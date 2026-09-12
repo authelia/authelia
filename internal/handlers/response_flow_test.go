@@ -151,7 +151,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 
 		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, strings.Repeat("A", 33))
 
-		mock.Assert200KO(t, messageOperationFailed)
+		assertConsentCompletionRedirect(t, mock, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to handle flow response as the user code is too long", nil)
 	})
@@ -331,7 +331,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflowDeviceState(t *testing.
 
 		handleFlowResponse(mock.Ctx, &userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
 
-		mock.Assert200KO(t, messageAuthenticationFailed)
+		assertConsentCompletionRedirect(t, mock, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred loading the client for the device code session", regexpAnyError)
 	})
@@ -351,4 +351,27 @@ func assertTestFlowResponseDeviceAuthorizationUserCodeRedirect(t *testing.T, moc
 	assert.Equal(t, oidc.FrontendEndpointPathConsentDeviceAuthorization, target.Path)
 	assert.Equal(t, userCode, target.Query().Get(queryArgUserCode))
 	assert.Equal(t, flowOpenIDConnectSubFlowNameDeviceAuthorization, target.Query().Get(queryArgSubflow))
+}
+
+func assertConsentCompletionRedirect(t *testing.T, mock *mocks.MockAutheliaCtx, subflow, debug string) {
+	t.Helper()
+
+	body := redirectResponse{}
+
+	mock.GetResponseData(t, &body)
+
+	target, err := url.Parse(body.Redirect)
+
+	require.NoError(t, err)
+
+	assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, target.Path)
+
+	query := target.Query()
+
+	assert.Equal(t, oidc.ErrFlowCouldNotContinue.ErrorField, query.Get(queryArgError))
+	assert.Equal(t, oidc.ErrFlowCouldNotContinue.DescriptionField, query.Get(queryArgErrorDescription))
+	assert.Equal(t, oidc.ErrFlowCouldNotContinue.HintField, query.Get(queryArgErrorHint))
+	assert.Equal(t, debug, query.Get(queryArgErrorDebug))
+	assert.Equal(t, flowNameOpenIDConnect, query.Get(queryArgFlow))
+	assert.Equal(t, subflow, query.Get(queryArgSubflow))
 }
