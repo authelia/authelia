@@ -23,6 +23,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -131,6 +132,8 @@ func (s *AuthzSuite) TestShouldAllowBasicAuthorizationForAUserWhoNeedNotChangeTh
 	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq("john")).
 		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": false}}, nil)
+
+	expectAuthnSuccess(mock, "john", events.StageFirstFactor, events.MethodPassword)
 
 	authz.Handler(mock.Ctx)
 
@@ -320,6 +323,8 @@ func TestFirstFactorPasskeyPOSTShouldHoldAUserWhoMustChangeTheirPassword(t *test
 			mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil)
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
+			expectAuthnSuccess(mock, testUsername, events.StageFirstFactor, events.MethodWebAuthn)
+
 			FirstFactorPasskeyPOST(mock.Ctx)
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -379,6 +384,8 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": true}}, nil)
 	mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 
+	expectExternalIdentitySuccess(mock, "example")
+
 	testExternalIdentityCallbackGET(mock, false)
 
 	assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
@@ -421,6 +428,8 @@ func TestFirstFactorPasswordPOSTShouldLookUpTheUserOnce(t *testing.T) {
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
 			mock.Ctx.Request.SetBodyString(`{"username": "test", "password": "hello"}`)
+
+			expectAuthnSuccess(mock, testValue, events.StageFirstFactor, events.MethodPassword)
 
 			FirstFactorPasswordPOST(nil)(mock.Ctx)
 
@@ -484,6 +493,10 @@ func TestChangePasswordPOSTShouldClearTheRequiredAttributeOutsideTheHeldFlow(t *
 
 	expectChangePasswordAttempt(mock, true)
 
+	mock.EventsMock.EXPECT().
+		Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordChanged, false))).
+		Times(1)
+
 	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -520,6 +533,8 @@ func TestFirstFactorPasswordPOSTShouldRefuseWhenTheAttributeIsNotABoolean(t *tes
 	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
 	mock.Ctx.Request.SetBodyString(`{"username": "test", "password": "hello"}`)
+
+	expectAuthnSuccess(mock, testValue, events.StageFirstFactor, events.MethodPassword)
 
 	FirstFactorPasswordPOST(nil)(mock.Ctx)
 

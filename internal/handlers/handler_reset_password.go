@@ -15,6 +15,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -233,14 +234,21 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred revoking the administrator session elevation after the password reset")
 	}
 
+	// The password has been reset whether or not the session is saved, so the user is still notified of it. The failure is
+	// reported once the notification has been attempted.
+	failed := false
+
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred saving the session while updating the password reset state")
-		ctx.SetJSONError(messageOperationFailed)
 
-		return
+		failed = true
 	}
 
-	complete := handleResetPasswordLogout(ctx, username, userSession.PublicID)
+	complete := true
+
+	if !failed {
+		complete = handleResetPasswordLogout(ctx, username, userSession.PublicID)
+	}
 
 	handleResetPasswordNotify(ctx, username)
 
@@ -251,7 +259,7 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	ctx.ReplyOK()
+	replyPasswordModified(ctx, failed)
 }
 
 func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string) (complete bool) {
@@ -279,11 +287,14 @@ func handleResetPasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details")
 
-		return
-	}
+		subject := events.Subject{Username: username}
 
-	if len(userInfo.Emails) == 0 {
-		ctx.GetLogger().WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details: user has no email address configured")
+		ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+			Type:         events.TypeUserPasswordReset,
+			Subject:      subject,
+			Actor:        events.NewActorUser(subject, ctx.RemoteIP().String()),
+			Notification: ctx.NewNotification(err, "Password changed successfully", nil, nil),
+		}))
 
 		return
 	}
@@ -300,12 +311,36 @@ func handleResetPasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
 		BodySuffix: eventEmailActionPasswordModifySuffix,
 	}
 
-	addresses := userInfo.Addresses()
+	notified := len(userInfo.Emails) != 0
 
-	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to inform that the password has changed.",
-		username, addresses[0].String())
+	if !notified {
+		err = fmt.Errorf("user has no email address configured")
 
-	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
+		ctx.GetLogger().WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details: user has no email address configured")
+	} else {
+		addresses := userInfo.Addresses()
+
+		ctx.GetLogger().Debugf("Sending an email to user %s (%s) to inform that the password has changed.",
+			username, addresses[0].String())
+
+		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
+	}
+
+	subject := subjectFromDetails(username, userInfo)
+
+	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+		Type:    events.TypeUserPasswordReset,
+		Subject: subject,
+		Actor:   events.NewActorUser(subject, ctx.RemoteIP().String()),
+		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
+			BodyPrefix: data.BodyPrefix,
+			BodyEvent:  data.BodyEvent,
+			BodySuffix: data.BodySuffix,
+			Details:    data.Details,
+		}),
+	}))
+
+	if notified && err != nil {
 		ctx.GetLogger().Error(err)
 	}
 }
@@ -353,13 +388,14 @@ func identityRetrieverFromStorage(ctx *middlewares.AutheliaCtx) (*session.Identi
 	}
 
 	if len(details.Emails) == 0 {
-		return nil, fmt.Errorf("user %s has no email address configured", requestBody.Username)
+		return nil, fmt.Errorf("user %s has no email address configured", details.Username)
 	}
 
 	return &session.Identity{
 		Username:    details.Username,
 		DisplayName: details.DisplayName,
 		Email:       details.Emails[0],
+		Emails:      details.Emails,
 	}, nil
 }
 

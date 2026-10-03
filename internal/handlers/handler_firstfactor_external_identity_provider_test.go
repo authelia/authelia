@@ -54,6 +54,8 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+
+				expectExternalIdentitySuccess(mock, "discord")
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -88,6 +90,8 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+
+				expectExternalIdentitySuccess(mock, "discord")
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -119,6 +123,8 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, "john", gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+
+				expectExternalIdentitySuccess(mock, "discord")
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -150,6 +156,8 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, "john", gomock.Any()).Return(errors.New("metadata failed"))
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+
+				expectExternalIdentitySuccess(mock, "discord")
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -192,6 +200,8 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+
+				expectExternalIdentitySuccess(mock, "discord")
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
