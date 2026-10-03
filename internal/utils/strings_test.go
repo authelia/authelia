@@ -217,6 +217,36 @@ func TestStringHTMLEscape(t *testing.T) {
 	}
 }
 
+func TestStringASCIIEscape(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+	}{
+		{"ShouldNotAlterPrintableASCII", "john.doe@example.com", "john.doe@example.com"},
+		{"ShouldNotAlterEmpty", "", ""},
+		{"ShouldEscapeNonASCII", "jöhn", `j\u00f6hn`},
+		{"ShouldEscapeNonBMP", "john😀", `john\U0001f600`},
+		{"ShouldEscapeLineBreaks", "john\r\nlevel=error msg=forged", `john\r\nlevel=error msg=forged`},
+		{"ShouldEscapeControl", "jo\x00hn\x1b[31m", `jo\x00hn\x1b[31m`},
+		{"ShouldEscapeBackslash", `j\u00f6hn`, `j\\u00f6hn`},
+		{"ShouldEscapeQuote", `jo"hn`, `jo\"hn`},
+		{"ShouldEscapeInvalidUTF8", "jo\xffhn", `jo\xffhn`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := StringASCIIEscape(tc.have)
+
+			assert.Equal(t, tc.expected, actual)
+
+			for _, r := range actual {
+				assert.True(t, r >= 0x20 && r <= 0x7e)
+			}
+		})
+	}
+}
+
 func TestStringSplitDelimitedEscaped(t *testing.T) {
 	testCases := []struct {
 		desc, have string

@@ -16,6 +16,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -439,7 +440,23 @@ func sendOneTimeCode(ctx *middlewares.AutheliaCtx, username, intent, description
 	ctx.GetLogger().WithFields(map[string]any{"signature": signature, "id": otp.PublicID.String(), "username": details.Username}).
 		Debugf("Sending an email to user to confirm identity for %s", description)
 
-	if err = ctx.Providers.Notifier.Send(ctx, details.Address(), data.Title, ctx.Providers.Templates.GetIdentityVerificationOTCEmailTemplate(), data); err != nil {
+	err = ctx.Providers.Notifier.Send(ctx, details.Address(), data.Title, ctx.Providers.Templates.GetIdentityVerificationOTCEmailTemplate(), data)
+
+	ctx.EmitEvent(events.NewEvent(&events.DataSessionElevation{
+		Username:    details.Username,
+		DisplayName: details.DisplayName,
+		Emails:      details.Emails,
+		RemoteIP:    ctx.RemoteIP().String(),
+		Notification: ctx.NewNotification(err, data.Title, []events.Recipient{
+			{Email: details.Emails[0], Username: details.Username, DisplayName: details.DisplayName},
+		}, &events.NotificationValues{
+			Domain:            data.Domain,
+			OneTimeCode:       data.OneTimeCode,
+			RevocationLinkURL: data.RevocationLinkURL,
+		}),
+	}))
+
+	if err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating %s One-Time Code challenge for user '%s': error occurred sending the user the notification", description, username)
 
 		ctx.SetStatusCode(fasthttp.StatusForbidden)

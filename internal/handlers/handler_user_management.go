@@ -16,6 +16,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -564,24 +565,36 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	addresses := userInfo.Addresses()
 
 	if len(addresses) == 0 {
-		ctx.ReplyOK()
+		err = fmt.Errorf("user has no email address configured")
+	} else {
+		ctx.Logger.WithFields(map[string]any{
+			"username": username,
+			"email":    addresses[0].String(),
+		}).
+			Debug("Sending an email to inform user that their password has changed.")
 
-		return
+		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
 	}
 
-	email := addresses[0].String()
+	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+		Type:        events.TypeUserPasswordChanged,
+		Username:    username,
+		DisplayName: userInfo.DisplayName,
+		Emails:      userInfo.Emails,
+		RemoteIP:    ctx.RemoteIP().String(),
+		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
+			BodyPrefix: data.BodyPrefix,
+			BodyEvent:  data.BodyEvent,
+			BodySuffix: data.BodySuffix,
+			Details:    data.Details,
+		}),
+	}))
 
-	ctx.Logger.WithFields(map[string]any{
-		"username": username,
-		"email":    email,
-	}).
-		Debug("Sending an email to inform user that their password has changed.")
-
-	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
+	if len(addresses) != 0 && err != nil {
 		ctx.Logger.WithError(err).
 			WithFields(map[string]any{
 				"username": username,
-				"email":    email,
+				"email":    addresses[0].String(),
 			}).
 			Debug("Unable to notify user of password change")
 	}

@@ -411,6 +411,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 						OneTimeCode:        "ABC123ABC1",
 					}).
 						Return(nil),
+					mock.EventsMock.EXPECT().Emit(mock.Ctx, gomock.Cond(condSessionElevation(true))),
 				)
 			},
 			`{"status":"OK","data":{"delete_id":"AQIDBAUGRyKJEBESExQVAA"}}`,
@@ -523,6 +524,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 						OneTimeCode:        "ABC123ABC1",
 					}).
 						Return(fmt.Errorf("rejected")),
+					mock.EventsMock.EXPECT().Emit(mock.Ctx, gomock.Cond(condSessionElevation(false))),
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
@@ -1640,6 +1642,8 @@ func TestUserSessionElevationPOSTShouldRegenerateSessionForPreventingSessionFixa
 		mock.NotifierMock.EXPECT().
 			Send(mock.Ctx, gomock.Any(), "Confirm your identity", gomock.Any(), gomock.Any()).
 			Return(nil),
+		mock.EventsMock.EXPECT().
+			Emit(mock.Ctx, gomock.Cond(condSessionElevation(true))),
 	)
 
 	before := string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))

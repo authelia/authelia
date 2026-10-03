@@ -23,6 +23,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -138,6 +139,93 @@ func TestHandleGetBasicShouldRejectEmptyCredentialsWithDelay(t *testing.T) {
 			assert.True(t, delayer.cached)
 		})
 	}
+}
+
+func TestHandleGetBasicShouldEscapeTheUsernameWhenTheUserIsNotFound(t *testing.T) {
+	testCases := []struct {
+		Name        string
+		Setup       func(mock *mocks.MockAutheliaCtx, username string)
+		Reason      string
+		ExpectError string
+	}{
+		{
+			Name: "ShouldEscapeWhenNotFound",
+			Setup: func(mock *mocks.MockAutheliaCtx, username string) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq(username)).Return(nil, authentication.ErrUserNotFound)
+			},
+			Reason:      events.ReasonUserNotFound,
+			ExpectError: `failed to retrieve user details for user j\u00f6hn\nlevel=info: user not found`,
+		},
+		{
+			Name: "ShouldEscapeWhenNoDetails",
+			Setup: func(mock *mocks.MockAutheliaCtx, username string) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq(username)).Return(nil, nil)
+			},
+			Reason:      events.ReasonInvalidCredentials,
+			ExpectError: `failed to retrieve user details for user j\u00f6hn\nlevel=info: no user details were returned`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			username := "j\u00f6hn\nlevel=info"
+
+			tc.Setup(mock, username)
+
+			mock.StorageMock.EXPECT().LoadBannedIP(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+
+			expectAuthnFailure(mock, "", events.StageFirstFactor, events.MethodPassword, tc.Reason)
+
+			authz := model.NewAuthorization()
+			require.NoError(t, authz.ParseBasic(username, "password"))
+
+			authn := &Authn{Level: authentication.NotAuthenticated, Username: anonymous}
+			authn.Header.Authorization = authz
+
+			targetURL, err := url.Parse("https://app.example.com/")
+			require.NoError(t, err)
+
+			object := authorization.NewObject(targetURL, fasthttp.MethodGet)
+
+			details, level, err := handleGetBasic(mock.Ctx, &testDelayer{}, authn, &object, headerProxyAuthorization, DefaultBasicAuthHandler, true)
+
+			require.EqualError(t, err, tc.ExpectError)
+			assert.Nil(t, details)
+			assert.Equal(t, authentication.NotAuthenticated, level)
+
+			var found bool
+
+			for _, entry := range mock.Hook.AllEntries() {
+				if entry.Data["username"] == `j\u00f6hn\nlevel=info` {
+					found = true
+				}
+
+				assert.NotEqual(t, username, entry.Data["username"])
+			}
+
+			assert.True(t, found)
+		})
+	}
+}
+
+func TestHandleAuthnCookieValidateShouldEscapeTheSessionUsernameHeader(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession := session.NewUserSession(testUsername)
+	userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+
+	mock.Ctx.Request.Header.SetBytesKV(headerSessionUsername, []byte("h\u00e4rry\x1b[31m"))
+
+	assert.True(t, handleAuthnCookieValidate(mock.Ctx, &userSession))
+
+	entry := mock.Hook.LastEntry()
+	require.NotNil(t, entry)
+	assert.Equal(t, `Session for user does not match the Session-Username header with value 'h\u00e4rry\x1b[31m' which could be a sign of a cookie hijack`, entry.Message)
 }
 
 func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
