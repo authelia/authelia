@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"time"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -33,6 +35,7 @@ func ChangePasswordPOST(delayer middlewares.Delayer) middlewares.RequestHandler 
 	}
 }
 
+//nolint:gocyclo
 func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 	var (
 		userSession session.UserSession
@@ -118,24 +121,26 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred revoking the administrator session elevation after the password change")
 	}
 
-	if !handleChangePasswordSession(ctx, provider, &userSession, username) {
-		return
-	}
+	// The password has changed whether or not the session is saved, so the user is still notified of it. The failure
+	// is reported once the notification has been attempted.
+	failed := !handleChangePasswordSession(ctx, provider, &userSession, username)
 
-	destroyOtherSessions(ctx, username, userSession.PublicID)
+	if !failed {
+		destroyOtherSessions(ctx, username, userSession.PublicID)
+	}
 
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving user details")
-		ctx.ReplyOK()
 
-		return
-	}
+		ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+			Type:         events.TypeUserPasswordChanged,
+			Username:     username,
+			RemoteIP:     ctx.RemoteIP().String(),
+			Notification: ctx.NewNotification(err, "Password changed successfully", nil, nil),
+		}))
 
-	if len(userInfo.Emails) == 0 {
-		ctx.GetLogger().WithFields(map[string]any{"username": username}).
-			Debug("user has no email address configured")
-		ctx.ReplyOK()
+		replyPasswordModified(ctx, failed)
 
 		return
 	}
@@ -152,24 +157,61 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		BodySuffix: eventEmailActionPasswordModifySuffix,
 	}
 
-	addresses := userInfo.Addresses()
+	var addresses []mail.Address
 
-	ctx.GetLogger().WithFields(map[string]any{
-		"username": username,
-		"email":    addresses[0].String(),
-	}).
-		Debug("Sending an email to inform user that their password has changed.")
+	notified := len(userInfo.Emails) != 0
 
-	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
+	if !notified {
+		err = fmt.Errorf("user has no email address configured")
+
+		ctx.GetLogger().WithFields(map[string]any{"username": username}).
+			Debug("user has no email address configured")
+	} else {
+		addresses = userInfo.Addresses()
+
+		ctx.GetLogger().WithFields(map[string]any{
+			"username": username,
+			"email":    addresses[0].String(),
+		}).
+			Debug("Sending an email to inform user that their password has changed.")
+
+		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
+	}
+
+	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+		Type:        events.TypeUserPasswordChanged,
+		Username:    username,
+		DisplayName: userInfo.DisplayName,
+		Emails:      userInfo.Emails,
+		RemoteIP:    ctx.RemoteIP().String(),
+		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
+			BodyPrefix: data.BodyPrefix,
+			BodyEvent:  data.BodyEvent,
+			BodySuffix: data.BodySuffix,
+			Details:    data.Details,
+		}),
+	}))
+
+	if !notified {
+		replyPasswordModified(ctx, failed)
+
+		return
+	}
+
+	if err != nil {
 		ctx.GetLogger().WithError(err).
 			WithFields(map[string]any{
 				"username": username,
 				"email":    addresses[0].String(),
 			}).
 			Debug("Unable to notify user of password change")
-		ctx.ReplyOK()
+		replyPasswordModified(ctx, failed)
 
 		return
+	}
+
+	if failed {
+		replyPasswordModified(ctx, failed)
 	}
 }
 
@@ -189,7 +231,6 @@ func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.
 			ctx.GetLogger().WithError(err).
 				WithFields(map[string]any{"username": username}).
 				Error("Unable to complete the required password change for user")
-			ctx.SetJSONError(messageOperationFailed)
 
 			return false
 		}
@@ -203,7 +244,6 @@ func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.
 		ctx.GetLogger().WithError(err).
 			WithFields(map[string]any{"username": username}).
 			Error("Unable to update password change state")
-		ctx.SetJSONError(messageOperationFailed)
 
 		return false
 	}

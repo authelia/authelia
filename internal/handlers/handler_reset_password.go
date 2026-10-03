@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -144,6 +145,8 @@ func ResetPasswordDELETE(ctx *middlewares.AutheliaCtx) {
 }
 
 // ResetPasswordPOST handler for resetting passwords.
+//
+//nolint:gocyclo
 func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	var (
 		userSession session.UserSession
@@ -231,24 +234,25 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred revoking the administrator session elevation after the password reset")
 	}
 
+	failed := false
+
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred saving the session while updating the password reset state")
-		ctx.SetJSONError(messageOperationFailed)
 
-		return
+		failed = true
 	}
 
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details")
-		ctx.ReplyOK()
 
-		return
-	}
+		ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+			Type:         events.TypeUserPasswordReset,
+			Subject:      events.Subject{Username: username, RemoteIP: ctx.RemoteIP().String()},
+			Notification: ctx.NewNotification(err, "Password changed successfully", nil, nil),
+		}))
 
-	if len(userInfo.Emails) == 0 {
-		ctx.GetLogger().WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details: user has no email address configured")
-		ctx.ReplyOK()
+		replyPasswordModified(ctx, failed)
 
 		return
 	}
@@ -265,16 +269,51 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		BodySuffix: eventEmailActionPasswordModifySuffix,
 	}
 
-	addresses := userInfo.Addresses()
+	notified := len(userInfo.Emails) != 0
 
-	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to inform that the password has changed.",
-		username, addresses[0].String())
+	if !notified {
+		err = fmt.Errorf("user has no email address configured")
 
-	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
-		ctx.GetLogger().Error(err)
-		ctx.ReplyOK()
+		ctx.GetLogger().WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details: user has no email address configured")
+	} else {
+		addresses := userInfo.Addresses()
+
+		ctx.GetLogger().Debugf("Sending an email to user %s (%s) to inform that the password has changed.",
+			username, addresses[0].String())
+
+		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
+	}
+
+	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+		Type:        events.TypeUserPasswordReset,
+		Username:    username,
+		DisplayName: userInfo.DisplayName,
+		Emails:      userInfo.Emails,
+		RemoteIP:    ctx.RemoteIP().String(),
+		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
+			BodyPrefix: data.BodyPrefix,
+			BodyEvent:  data.BodyEvent,
+			BodySuffix: data.BodySuffix,
+			Details:    data.Details,
+		}),
+	}))
+
+	if !notified {
+		replyPasswordModified(ctx, failed)
 
 		return
+	}
+
+	if err != nil {
+		ctx.GetLogger().Error(err)
+
+		replyPasswordModified(ctx, failed)
+
+		return
+	}
+
+	if failed {
+		replyPasswordModified(ctx, failed)
 	}
 }
 
@@ -321,7 +360,7 @@ func identityRetrieverFromStorage(ctx *middlewares.AutheliaCtx) (*session.Identi
 	}
 
 	if len(details.Emails) == 0 {
-		return nil, fmt.Errorf("user %s has no email address configured", requestBody.Username)
+		return nil, fmt.Errorf("user %s has no email address configured", details.Username)
 	}
 
 	return &session.Identity{

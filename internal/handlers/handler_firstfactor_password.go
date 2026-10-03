@@ -12,6 +12,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // FirstFactorPasswordPOST is the handler performing the first factor authn with a password.
@@ -45,7 +46,7 @@ func FirstFactorPasswordPOST(delayer middlewares.Delayer) middlewares.RequestHan
 		if details, extended, err = getFirstFactorUserDetails(ctx, bodyJSON.Username); err != nil || details == nil {
 			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeUnknown, "", nil), regulation.AuthType1FA, err)
 
-			ctx.GetLogger().WithError(err).Errorf("Error occurred getting details for user with username input '%s' which usually indicates they do not exist", bodyJSON.Username)
+			ctx.GetLogger().WithError(err).Errorf("Error occurred getting details for user with username input '%s' which usually indicates they do not exist", utils.StringASCIIEscape(bodyJSON.Username))
 
 			respondUnauthorized(ctx, messageAuthenticationFailed)
 
@@ -69,7 +70,7 @@ func FirstFactorPasswordPOST(delayer middlewares.Delayer) middlewares.RequestHan
 		}
 
 		if err = validatePasswordLength(bodyJSON.Password); err != nil {
-			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, details.Username, nil), regulation.AuthType1FA, err)
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, details.Username, nil), regulation.AuthType1FA, newErrAuthenticationRejected(err))
 
 			respondUnauthorized(ctx, messageAuthenticationFailed)
 
@@ -246,7 +247,7 @@ func FirstFactorReauthenticatePOST(delayer middlewares.Delayer) middlewares.Requ
 
 		if ban, value, expires, err = ctx.Providers.Regulator.BanCheck(ctx, userSession.Username); err != nil {
 			if errors.Is(err, regulation.ErrUserIsBanned) {
-				doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(ban, value, expires), regulation.AuthType1FA, nil)
+				doMarkAuthenticationAttemptWithUsername(ctx, false, regulation.NewBan(ban, value, expires), userSession.Username, regulation.AuthType1FA, nil)
 
 				respondUnauthorized(ctx, messageAuthenticationFailed)
 
@@ -261,7 +262,7 @@ func FirstFactorReauthenticatePOST(delayer middlewares.Delayer) middlewares.Requ
 		}
 
 		if err = validatePasswordLength(bodyJSON.Password); err != nil {
-			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthType1FA, err)
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthType1FA, newErrAuthenticationRejected(err))
 
 			respondUnauthorized(ctx, messageAuthenticationFailed)
 

@@ -737,6 +737,8 @@ func TestAdminSessionElevationPOST(t *testing.T) {
 					mock.NotifierMock.EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Confirm your identity for administration", gomock.Any(), gomock.Any()).
 						Return(fmt.Errorf("rejected")),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condSessionElevation(false))),
 				)
 			},
 			Expected:       `{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
@@ -1893,6 +1895,8 @@ func expectTestAdminElevationCodeSent(mock *mocks.MockAutheliaCtx, characters in
 				OneTimeCode:        "ABCD2345",
 			}).
 			Return(nil),
+		mock.EventsMock.EXPECT().
+			Emit(mock.Ctx, gomock.Cond(condSessionElevation(true))),
 	)
 }
 

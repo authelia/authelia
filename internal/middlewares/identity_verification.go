@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -128,7 +129,25 @@ func mintTokenAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs,
 	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to confirm identity for %s.",
 		identity.Username, identity.Email, args.ActionClaim)
 
-	if err = ctx.Providers.Notifier.Send(ctx, identity.Address(), args.MailTitle, ctx.Providers.Templates.GetIdentityVerificationJWTEmailTemplate(), data); err != nil {
+	err = ctx.Providers.Notifier.Send(ctx, identity.Address(), args.MailTitle, ctx.Providers.Templates.GetIdentityVerificationJWTEmailTemplate(), data)
+
+	ctx.EmitEvent(events.NewEvent(&events.DataIdentityVerification{
+		Action:      args.ActionClaim,
+		Username:    identity.Username,
+		DisplayName: identity.DisplayName,
+		Emails:      []string{identity.Email},
+		RemoteIP:    ctx.RemoteIP().String(),
+		Notification: ctx.NewNotification(err, args.MailTitle, []events.Recipient{
+			{Email: identity.Email, Username: identity.Username, DisplayName: identity.DisplayName},
+		}, &events.NotificationValues{
+			Domain:            data.Domain,
+			LinkURL:           data.LinkURL,
+			LinkText:          data.LinkText,
+			RevocationLinkURL: data.RevocationLinkURL,
+		}),
+	}))
+
+	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred sending the identity verification email")
 
 		return err
