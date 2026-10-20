@@ -142,7 +142,8 @@ Below you will find commented examples of the following docker deployment:
 - [Traefik]
 - Authelia portal
 - Protected endpoint (Nextcloud)
-- Protected endpoint with [Authorization] header for basic authentication (Heimdall)
+- Protected endpoint with [Authorization] header for basic authentication (Heimdall), which requires the
+  `forward-auth/basic` endpoint described in the [Basic Authentication](#basic-authentication) section
 
 The below configuration looks to provide examples of running [Traefik] 3.x with labels to protect your endpoint
 (Nextcloud in this case).
@@ -257,6 +258,11 @@ services:
       traefik.http.middlewares.authelia.forwardAuth.trustForwardHeader: 'true'
       traefik.http.middlewares.authelia.forwardAuth.maxResponseBodySize: '8192'
       traefik.http.middlewares.authelia.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Email,Remote-Name'
+      ## The following middleware requires the forward-auth/basic authz endpoint, see the Basic Authentication section.
+      traefik.http.middlewares.authelia-basic.forwardAuth.address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth/basic'
+      traefik.http.middlewares.authelia-basic.forwardAuth.trustForwardHeader: 'true'
+      traefik.http.middlewares.authelia-basic.forwardAuth.maxResponseBodySize: '8192'
+      traefik.http.middlewares.authelia-basic.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Email,Remote-Name'
   nextcloud:
     container_name: 'nextcloud'
     image: 'linuxserver/nextcloud'
@@ -461,9 +467,10 @@ http:
           ca: '/certificates/ca.public.crt'
           cert: '/certificates/traefik.public.crt'
           key: '/certificates/traefik.private.pem'
+    ## The following middleware requires the forward-auth/basic authz endpoint, see the Basic Authentication section.
     authelia-basic:
       forwardAuth:
-        address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/verify?auth=basic'
+        address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth/basic'
         trustForwardHeader: true
         maxResponseBodySize: 8192
         authResponseHeaders:
@@ -568,7 +575,27 @@ Authelia provides the means to be able to authenticate your first factor via the
 is compatible with [Traefik].
 
 If you have a use-case which requires the use of the [Authorization] header/basic authentication login prompt you can
-call Authelia's `/api/verify?auth=basic` endpoint to force a switch to the [Authorization] header.
+configure an [authz endpoint](../../configuration/miscellaneous/server-endpoints-authz.md) named `forward-auth/basic`
+with the `ForwardAuth` implementation and only the `HeaderAuthorization` strategy, which responds with a `401` status
+code and the `WWW-Authenticate` header when the [Authorization] header is absent or invalid. Configuring any authz
+endpoint replaces the default endpoints, so the default `forward-auth` endpoint must also be configured if it's used by
+other middlewares. For example:
+
+```yaml {title="configuration.yml"}
+server:
+  endpoints:
+    authz:
+      forward-auth:
+        implementation: 'ForwardAuth'
+      forward-auth/basic:
+        implementation: 'ForwardAuth'
+        authn_strategies:
+          - name: 'HeaderAuthorization'
+            schemes:
+              - 'Basic'
+```
+
+The `authelia-basic` middleware in the examples above uses this endpoint.
 
 ### Middleware authelia@docker not found
 

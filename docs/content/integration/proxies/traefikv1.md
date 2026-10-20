@@ -164,8 +164,26 @@ for your [Traefik] setup as this is not covered in the example below.
 ### Basic Authentication
 
 Authelia provides the means to be able to authenticate your first factor via the `Proxy-Authorization` header.
-Given that this is not compatible with [Traefik] 1.x you can call the **Authelia** `/api/verify` endpoint with the
-`auth=basic` query parameter to force a switch to the `Authentication` header.
+Given that this is not compatible with [Traefik] 1.x the Heimdall example below uses an
+[authz endpoint](../../configuration/miscellaneous/server-endpoints-authz.md) named `forward-auth/basic` with the
+`ForwardAuth` implementation and only the `HeaderAuthorization` strategy, which uses the `Authorization` header and
+responds with a `401` status code and the `WWW-Authenticate` header when it's absent or invalid. Configuring any authz
+endpoint replaces the default endpoints, so the default `forward-auth` endpoint used by the Nextcloud example must also
+be configured:
+
+```yaml {title="configuration.yml"}
+server:
+  endpoints:
+    authz:
+      forward-auth:
+        implementation: 'ForwardAuth'
+      forward-auth/basic:
+        implementation: 'ForwardAuth'
+        authn_strategies:
+          - name: 'HeaderAuthorization'
+            schemes:
+              - 'Basic'
+```
 
 #### compose.yml
 
