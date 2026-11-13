@@ -2,14 +2,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import { signOut } from "@services/SignOut";
+import { cancelSignOut, getSignOutPending, signOut } from "@services/SignOut";
 import SignOut from "@views/LoginPortal/SignOut/SignOut";
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
-    flowID: null as null | string,
     navigate: vi.fn(),
     redirectionURL: null as null | string,
     redirector: vi.fn(),
@@ -17,7 +16,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react-i18next", () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
+    useTranslation: () => ({
+        t: (key: string, options?: Record<string, string>) =>
+            options ? key.replace(/{{(\w+)}}/g, (_, name: string) => options[name] ?? "") : key,
+    }),
 }));
 
 vi.mock("react-router", () => ({
@@ -41,7 +43,7 @@ vi.mock("@contexts/NotificationsContext", () => ({
 }));
 
 vi.mock("@hooks/QueryParam", () => ({
-    useQueryParam: (key: string) => (key === "flow_id" ? mocks.flowID : mocks.redirectionURL),
+    useQueryParam: () => mocks.redirectionURL,
 }));
 
 vi.mock("@hooks/Redirector", () => ({
@@ -57,9 +59,13 @@ vi.mock("@layouts/MinimalLayout", () => ({
 }));
 
 vi.mock("@services/SignOut", () => ({
+    cancelSignOut: vi.fn(),
+    getSignOutPending: vi.fn(),
     signOut: vi.fn(),
 }));
 
+const cancelSignOutMock = vi.mocked(cancelSignOut);
+const getSignOutPendingMock = vi.mocked(getSignOutPending);
 const signOutMock = vi.mocked(signOut);
 
 async function advance(ms: number) {
@@ -73,9 +79,10 @@ beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.redirectionURL = null;
-    mocks.flowID = null;
     mocks.searchParams = new URLSearchParams();
     signOutMock.mockResolvedValue({ safeTargetURL: false } as any);
+    getSignOutPendingMock.mockResolvedValue({ pending: false });
+    cancelSignOutMock.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -87,8 +94,8 @@ describe("rendering", () => {
     it("renders sign out message", async () => {
         render(<SignOut />);
 
-        expect(screen.getByText(/You're being signed out and redirected/)).toBeInTheDocument();
         await waitFor(() => expect(signOutMock).toHaveBeenCalled());
+        expect(screen.getByText(/You're being signed out and redirected/)).toBeInTheDocument();
     });
 
     it("signs out with the redirection URL", async () => {
@@ -96,19 +103,7 @@ describe("rendering", () => {
 
         render(<SignOut />);
 
-        await waitFor(() =>
-            expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything(), null),
-        );
-    });
-
-    it("signs out with the flow id", async () => {
-        mocks.flowID = "6c2b5c4e-1f0a-4f6e-9a5c-3d7b2e1f0a9c";
-
-        render(<SignOut />);
-
-        await waitFor(() =>
-            expect(signOutMock).toHaveBeenCalledWith(null, expect.anything(), "6c2b5c4e-1f0a-4f6e-9a5c-3d7b2e1f0a9c"),
-        );
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything()));
     });
 });
 
@@ -223,5 +218,150 @@ describe("failures", () => {
         await advance(2000);
 
         expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+});
+
+describe("confirmation without a flow", () => {
+    it("signs out immediately without checking for a pending logout", async () => {
+        render(<SignOut />);
+
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledWith(null, expect.anything()));
+        expect(getSignOutPendingMock).not.toHaveBeenCalled();
+        expect(screen.queryByText(/Are you sure you want to sign out\?/)).not.toBeInTheDocument();
+    });
+
+    it("never asks for confirmation even when the server has a logout pending", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+
+        render(<SignOut />);
+
+        await waitFor(() => expect(signOutMock).toHaveBeenCalled());
+        expect(screen.queryByText("Cancel")).not.toBeInTheDocument();
+    });
+});
+
+describe("confirmation with a flow", () => {
+    beforeEach(() => {
+        mocks.searchParams = new URLSearchParams({ flow_id: "flow-1" });
+    });
+
+    it("asks for confirmation without naming a client when the flow's logout is no longer pending", async () => {
+        render(<SignOut />);
+
+        expect(await screen.findByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(getSignOutPendingMock).toHaveBeenCalledWith("flow-1", expect.anything());
+        expect(screen.queryByText(/has requested that you sign out/)).not.toBeInTheDocument();
+        expect(signOutMock).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out before it knows whether the logout is pending", async () => {
+        getSignOutPendingMock.mockReturnValue(new Promise(() => {}));
+
+        render(<SignOut />);
+
+        await waitFor(() => expect(getSignOutPendingMock).toHaveBeenCalled());
+        expect(signOutMock).not.toHaveBeenCalled();
+        expect(screen.queryByText("Sign out")).not.toBeInTheDocument();
+    });
+
+    it("asks for confirmation when the logout is pending", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", clientName: "My App", pending: true });
+
+        render(<SignOut />);
+
+        expect(await screen.findByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(screen.getByText(/My App has requested that you sign out/)).toBeInTheDocument();
+        expect(signOutMock).not.toHaveBeenCalled();
+    });
+
+    it("names the client by its identifier when it has no name", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+
+        render(<SignOut />);
+
+        expect(await screen.findByText(/app has requested that you sign out/)).toBeInTheDocument();
+    });
+
+    it("asks for confirmation when it can't determine whether the logout is pending", async () => {
+        getSignOutPendingMock.mockRejectedValue(new Error("boom"));
+
+        render(<SignOut />);
+
+        expect(await screen.findByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(signOutMock).not.toHaveBeenCalled();
+    });
+
+    it("signs out with the flow once the confirmation is accepted", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+
+        render(<SignOut />);
+
+        const button = await screen.findByText("Sign out");
+
+        await act(async () => {
+            fireEvent.click(button);
+        });
+
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledWith(null, expect.anything(), "flow-1"));
+        expect(screen.getByText(/You're being signed out and redirected/)).toBeInTheDocument();
+    });
+
+    it("redirects to the URL the server returns once signed out", async () => {
+        vi.useFakeTimers();
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+        signOutMock.mockResolvedValue({
+            redirectURL: "https://app.example.com/logged-out?state=abc",
+            safeTargetURL: false,
+        });
+
+        render(<SignOut />);
+
+        const button = await vi.waitFor(() => screen.getByText("Sign out"));
+
+        await act(async () => {
+            fireEvent.click(button);
+        });
+
+        await vi.waitFor(() => expect(signOutMock).toHaveBeenCalled());
+
+        await advance(2000);
+
+        expect(mocks.redirector).toHaveBeenCalledWith("https://app.example.com/logged-out?state=abc");
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it("cancels the flow's logout and stays signed in when the confirmation is rejected", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+
+        render(<SignOut />);
+
+        const button = await screen.findByText("Cancel");
+
+        await act(async () => {
+            fireEvent.click(button);
+        });
+
+        await waitFor(() => expect(cancelSignOutMock).toHaveBeenCalledWith("flow-1"));
+        expect(signOutMock).not.toHaveBeenCalled();
+        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.redirector).not.toHaveBeenCalled();
+    });
+
+    it("notifies when cancelling fails but still leaves the page", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+        cancelSignOutMock.mockRejectedValue(new Error("boom"));
+
+        render(<SignOut />);
+
+        const button = await screen.findByText("Cancel");
+
+        await act(async () => {
+            fireEvent.click(button);
+        });
+
+        await waitFor(() =>
+            expect(mocks.createErrorNotification).toHaveBeenCalledWith("There was an issue cancelling the sign out"),
+        );
+        expect(mocks.navigate).toHaveBeenCalledWith("/");
     });
 });
