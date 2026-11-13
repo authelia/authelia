@@ -195,6 +195,8 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 
 				broken = true
 
+				mock.Ctx.ResetUserValues()
+
 				refresh := func() *httptest.ResponseRecorder {
 					rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
 						testOIDCFormParameterGrantType:    []string{oidc.GrantTypeRefreshToken},

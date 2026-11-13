@@ -383,6 +383,8 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 
 			broken = true
 
+			mock.Ctx.ResetUserValues()
+
 			rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
 
 			ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)

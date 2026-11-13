@@ -1500,6 +1500,116 @@ func TestSQLProviderOAuth2BlacklistedJTI(t *testing.T) {
 	})
 }
 
+func TestSQLProviderSaveLoadOAuth2BlacklistedIssuerJTI(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	jti := model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "abc", time.Now().Add(time.Hour).Truncate(time.Second))
+
+	require.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, jti))
+
+	loaded, err := provider.LoadOAuth2BlacklistedIssuerJTI(ctx, jti.Issuer, jti.Signature)
+
+	require.NoError(t, err)
+	assert.Equal(t, jti.Issuer, loaded.Issuer)
+	assert.Equal(t, jti.Signature, loaded.Signature)
+	assert.True(t, jti.ExpiresAt.Equal(loaded.ExpiresAt))
+
+	_, err = provider.LoadOAuth2BlacklistedIssuerJTI(ctx, "https://other.example.com", jti.Signature)
+
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+}
+
+func TestSQLProviderSaveOAuth2BlacklistedIssuerJTIDuplicate(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	jti := model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "abc", time.Now().Add(time.Hour))
+
+	require.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, jti))
+
+	err := provider.SaveOAuth2BlacklistedIssuerJTI(ctx, jti)
+
+	assert.ErrorIs(t, err, ErrNoRowsAffected)
+
+	other := model.NewOAuth2BlacklistedIssuerJTI("https://other.example.com", "abc", time.Now().Add(time.Hour))
+
+	assert.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, other))
+
+	expired := model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "old", time.Now().Add(-time.Hour))
+
+	insertTestOAuth2BlacklistedIssuerJTI(t, provider, expired)
+
+	expired.ExpiresAt = time.Now().Add(time.Hour)
+
+	assert.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, expired))
+}
+
+func TestSQLProviderSaveOAuth2BlacklistedIssuerJTIExpired(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	expired := model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "abc", time.Now().Add(-time.Second))
+
+	assert.ErrorIs(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, expired), ErrNoRowsAffected)
+
+	_, err := provider.LoadOAuth2BlacklistedIssuerJTI(ctx, expired.Issuer, expired.Signature)
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+
+	insertTestOAuth2BlacklistedIssuerJTI(t, provider, expired)
+
+	assert.ErrorIs(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, expired), ErrNoRowsAffected)
+}
+
+func TestSQLProviderSaveOAuth2BlacklistedIssuerJTICaseSensitiveIssuer(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	upper := model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com/Realm", "abc", time.Now().Add(time.Hour))
+	lower := model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com/realm", "abc", time.Now().Add(time.Hour))
+
+	require.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, upper))
+
+	_, err := provider.LoadOAuth2BlacklistedIssuerJTI(ctx, lower.Issuer, lower.Signature)
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+
+	assert.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, lower))
+}
+
+func insertTestOAuth2BlacklistedIssuerJTI(t *testing.T, provider *SQLiteProvider, jti model.OAuth2BlacklistedIssuerJTI) {
+	t.Helper()
+
+	_, err := provider.db.ExecContext(context.Background(), "INSERT INTO oauth2_blacklisted_iss_jti (issuer, signature, expires_at) VALUES (?, ?, ?);", jti.Issuer, jti.Signature, jti.ExpiresAt.UTC())
+
+	require.NoError(t, err)
+}
+
+func TestSQLProviderDeleteExpiredOAuth2BlacklistedIssuerJTIs(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	insertTestOAuth2BlacklistedIssuerJTI(t, provider, model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "expired", time.Now().Add(-time.Hour)))
+	require.NoError(t, provider.SaveOAuth2BlacklistedIssuerJTI(ctx, model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "live", time.Now().Add(time.Hour))))
+
+	require.NoError(t, provider.DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx, time.Now()))
+
+	_, err := provider.LoadOAuth2BlacklistedIssuerJTI(ctx, "https://idp.example.com", model.NewOAuth2BlacklistedJTISignature("expired"))
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+
+	_, err = provider.LoadOAuth2BlacklistedIssuerJTI(ctx, "https://idp.example.com", model.NewOAuth2BlacklistedJTISignature("live"))
+	assert.NoError(t, err)
+}
+
 func TestSQLProviderOAuth2RequestReplay(t *testing.T) {
 	testCases := []struct {
 		Name     string

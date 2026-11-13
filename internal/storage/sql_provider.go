@@ -189,8 +189,11 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpdateExternalIdentityLinkSignIn:          fmt.Sprintf(queryFmtUpdateExternalIdentityLinkSignIn, tableUserExternalIdentityLinks),
 		sqlDeleteExternalIdentityLinkByUsernameAndID: fmt.Sprintf(queryFmtDeleteExternalIdentityLinkByUsernameAndID, tableUserExternalIdentityLinks),
 
-		sqlInsertOAuth2BlacklistedJTI: fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
-		sqlInsertOAuth2RequestReplay:  fmt.Sprintf(queryFmtInsertOAuth2RequestReplay, tableOAuth2RequestReplay),
+		sqlInsertOAuth2BlacklistedJTI:               fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
+		sqlInsertOAuth2BlacklistedIssuerJTI:         fmt.Sprintf(queryFmtInsertOAuth2BlacklistedIssuerJTI, tableOAuth2BlacklistedIssuerJTI),
+		sqlSelectOAuth2BlacklistedIssuerJTI:         fmt.Sprintf(queryFmtSelectOAuth2BlacklistedIssuerJTI, tableOAuth2BlacklistedIssuerJTI),
+		sqlDeleteExpiredOAuth2BlacklistedIssuerJTIs: fmt.Sprintf(queryFmtDeleteExpiredOAuth2BlacklistedIssuerJTIs, tableOAuth2BlacklistedIssuerJTI),
+		sqlInsertOAuth2RequestReplay:                fmt.Sprintf(queryFmtInsertOAuth2RequestReplay, tableOAuth2RequestReplay),
 
 		sqlDeleteExpiredOAuth2BlacklistedJTIs: fmt.Sprintf(queryFmtDeleteExpiredOAuth2BlacklistedJTIs, tableOAuth2BlacklistedJTI),
 		sqlDeleteExpiredOAuth2RequestReplays:  fmt.Sprintf(queryFmtDeleteExpiredOAuth2RequestReplays, tableOAuth2RequestReplay),
@@ -543,7 +546,11 @@ type SQLProvider struct {
 	sqlRevokeOAuth2RefreshTokenSessionsByUsername     string
 
 	sqlInsertOAuth2BlacklistedJTI string
-	sqlInsertOAuth2RequestReplay  string
+
+	sqlInsertOAuth2BlacklistedIssuerJTI         string
+	sqlSelectOAuth2BlacklistedIssuerJTI         string
+	sqlDeleteExpiredOAuth2BlacklistedIssuerJTIs string
+	sqlInsertOAuth2RequestReplay                string
 
 	sqlDeleteExpiredOAuth2BlacklistedJTIs string
 	sqlDeleteExpiredOAuth2RequestReplays  string
@@ -2350,6 +2357,40 @@ func (p *SQLProvider) LoadOAuth2BlacklistedJTI(ctx context.Context, clientID, si
 	return blacklistedJTI, nil
 }
 
+// SaveOAuth2BlacklistedIssuerJTI atomically saves an OAuth2.0 blacklisted JTI for an issuer to the storage provider. It
+// returns an error wrapping ErrNoRowsAffected when the JTI is already known for the issuer and has not expired, or when
+// the JTI has itself expired, so an expired grant can never replace the record of its earlier use.
+func (p *SQLProvider) SaveOAuth2BlacklistedIssuerJTI(ctx context.Context, blacklistedJTI model.OAuth2BlacklistedIssuerJTI) (err error) {
+	var result sql.Result
+
+	now := time.Now().UTC()
+
+	if !blacklistedJTI.ExpiresAt.After(now) {
+		return fmt.Errorf("error inserting oauth2 blacklisted JTI with signature '%s' for issuer '%s': the JTI has expired: %w", blacklistedJTI.Signature, blacklistedJTI.Issuer, ErrNoRowsAffected)
+	}
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertOAuth2BlacklistedIssuerJTI, blacklistedJTI.Issuer, blacklistedJTI.Signature, blacklistedJTI.ExpiresAt.UTC(), now); err != nil {
+		return fmt.Errorf("error inserting oauth2 blacklisted JTI with signature '%s' for issuer '%s': %w", blacklistedJTI.Signature, blacklistedJTI.Issuer, err)
+	}
+
+	if err = checkInsertResult(result); err != nil {
+		return fmt.Errorf("error inserting oauth2 blacklisted JTI with signature '%s' for issuer '%s': %w", blacklistedJTI.Signature, blacklistedJTI.Issuer, err)
+	}
+
+	return nil
+}
+
+// LoadOAuth2BlacklistedIssuerJTI loads an OAuth2.0 blacklisted JTI for an issuer from the storage provider.
+func (p *SQLProvider) LoadOAuth2BlacklistedIssuerJTI(ctx context.Context, issuer, signature string) (blacklistedJTI *model.OAuth2BlacklistedIssuerJTI, err error) {
+	blacklistedJTI = &model.OAuth2BlacklistedIssuerJTI{}
+
+	if err = p.conn(ctx).GetContext(ctx, blacklistedJTI, p.sqlSelectOAuth2BlacklistedIssuerJTI, issuer, signature); err != nil {
+		return nil, fmt.Errorf("error selecting oauth2 blacklisted JTI with signature '%s' for issuer '%s': %w", signature, issuer, err)
+	}
+
+	return blacklistedJTI, nil
+}
+
 // SaveOAuth2RequestReplay atomically records a value of an authorization request which may only be used once by a
 // client, such as a PKCE code challenge or an OpenID Connect nonce. It returns ErrNoRowsAffected when the value is
 // already recorded for the client and has not expired.
@@ -2372,6 +2413,16 @@ func (p *SQLProvider) SaveOAuth2RequestReplay(ctx context.Context, replay model.
 func (p *SQLProvider) DeleteExpiredOAuth2BlacklistedJTIs(ctx context.Context, now time.Time) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2BlacklistedJTIs, now.UTC()); err != nil {
 		return fmt.Errorf("error deleting expired oauth2 blacklisted jtis: %w", err)
+	}
+
+	return nil
+}
+
+// DeleteExpiredOAuth2BlacklistedIssuerJTIs removes every OAuth2.0 blacklisted JTI of a trusted issuer which expired at
+// or before now. A JTI is only blacklisted to reject the assertion presenting it a second time before it expires.
+func (p *SQLProvider) DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx context.Context, now time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2BlacklistedIssuerJTIs, now.UTC()); err != nil {
+		return fmt.Errorf("error deleting expired oauth2 blacklisted issuer jtis: %w", err)
 	}
 
 	return nil
