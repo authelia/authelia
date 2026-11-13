@@ -50,6 +50,8 @@ const (
 	maximumOIDCDPoPProofLifespan = time.Minute
 	maximumOIDCDPoPClockSkew     = time.Minute
 	maximumOIDCDPoPNonceLifespan = time.Hour
+
+	maximumOIDCBackChannelLogoutLifespan = 2 * time.Minute
 )
 
 // Hashing constants.
@@ -284,6 +286,10 @@ const (
 	errFmtOIDCProviderDPoPDurationNotPositive        = "identity_providers: oidc: dpop: option '%s' must be a positive duration but it's configured as '%s'"
 	errFmtOIDCProviderDPoPOptionRequiresEnabled      = "identity_providers: oidc: dpop: option '%s' can't be enabled when option 'enabled' is disabled"
 	errFmtOIDCProviderDPoPAllowedAlgorithmsInvalid   = "identity_providers: oidc: dpop: option 'allowed_algorithms' must only contain values from %s but it contains '%s'"
+	errFmtOIDCProviderBackChannelLogoutOption        = "identity_providers: oidc: backchannel_logout: option "
+	errFmtOIDCProviderBackChannelLogoutLifespanShort = errFmtOIDCProviderBackChannelLogoutOption + "'lifespan' must be at least 1 second but it's configured as '%s'"
+	errFmtOIDCProviderBackChannelLogoutLifespanLong  = errFmtOIDCProviderBackChannelLogoutOption + "'lifespan' is configured as '%s' which is longer than the recommended maximum of '2m' for a Logout Token"
+	errFmtOIDCProviderBackChannelLogoutConcurrency   = errFmtOIDCProviderBackChannelLogoutOption + "'concurrency' must be at least 1 but it's configured as '%d'"
 	errFmtOIDCProviderDPoPDurationExcessive          = "identity_providers: oidc: dpop: option '%s' is configured as '%s' which is greater than the recommended maximum of '%s'"
 	errFmtOIDCProviderInsecureParameterEntropy       = "identity_providers: oidc: option 'minimum_parameter_entropy' is "
 	errFmtOIDCProviderInsecureParameterEntropyUnsafe = errFmtOIDCProviderInsecureParameterEntropy +
@@ -405,6 +411,26 @@ const (
 	errFmtOIDCClientPostLogoutRedirectURIPublicHTTP = errFmtOIDCClientPostLogoutRedirectURIHas +
 		"an invalid value: post logout redirect uri '%s' must not use the 'http' scheme when option 'public' is true " +
 		"as this scheme is only permitted for the openid connect confidential client type"
+
+	errFmtOIDCClientBackChannelLogoutURIHas          = errFmtOIDCClientOption + "'backchannel_logout_uri' has "
+	errFmtOIDCClientBackChannelLogoutSessionRequired = errFmtOIDCClientOption + "'backchannel_logout_session_required' has no effect without option 'backchannel_logout_uri'"
+	errFmtOIDCClientBackChannelLogoutURICantBeParsed = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' could not be parsed: %v"
+	errFmtOIDCClientBackChannelLogoutURIAbsolute = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' must have a scheme but it's absent"
+	errFmtOIDCClientBackChannelLogoutURIFragment = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' must not have a fragment component"
+	errFmtOIDCClientBackChannelLogoutURIScheme = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' must use the 'https' or 'http' scheme but it uses the '%s' scheme"
+	errFmtOIDCClientBackChannelLogoutURIPublicHTTP = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' must not use the 'http' scheme when option 'public' is true " +
+		"as this scheme is only permitted for the openid connect confidential client type"
+	errFmtOIDCClientBackChannelLogoutURIHost = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' must have a host but it's absent"
+	errFmtOIDCClientBackChannelLogoutURIQuery = errFmtOIDCClientBackChannelLogoutURIHas +
+		"an invalid value: backchannel logout uri '%s' must have an 'application/x-www-form-urlencoded' formatted query component: %v"
+	errFmtOIDCClientBackChannelLogoutURISpecialUseAddress = errFmtOIDCClientOption + "'backchannel_logout_uri' with value '%s' uses the special-use address '%s' " +
+		"which the special-use address guard refuses unless option 'identity_providers.oidc.special_use_address_guard.allowed_networks' permits it"
 
 	errFmtOIDCClientRequestURIHas          = errFmtOIDCClientOption + "'request_uris' has "
 	errFmtOIDCClientRequestURICantBeParsed = errFmtOIDCClientRequestURIHas +
