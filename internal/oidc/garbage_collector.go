@@ -20,9 +20,10 @@ func (p *OpenIDConnectProvider) GarbageCollectionFrequency(ctx context.Context) 
 	return frequencyGarbageCollectionOAuth2
 }
 
-// GarbageCollection removes the expired rows of the OAuth 2.0 DPoP, blacklisted JTI, and request replay tables. Each
-// table gains a row per request which is only meaningful until the value it records expires, so without this the tables
-// grow for the lifetime of the deployment. This implements the middlewares.GarbageCollectorProvider interface.
+// GarbageCollection removes the expired rows of the OAuth 2.0 DPoP, blacklisted JTI, blacklisted issuer JTI, and request
+// replay tables. Each table gains a row per request which is only meaningful until the value it records expires, so
+// without this the tables grow for the lifetime of the deployment. This implements the
+// middlewares.GarbageCollectorProvider interface.
 func (p *OpenIDConnectProvider) GarbageCollection(ctx context.Context) (err error) {
 	if p == nil || p.Store == nil {
 		return nil
@@ -39,6 +40,10 @@ func (p *OpenIDConnectProvider) GarbageCollection(ctx context.Context) (err erro
 	}
 
 	if err = p.provider.DeleteExpiredOAuth2BlacklistedJTIs(ctx, now); err != nil {
+		return err
+	}
+
+	if err = p.provider.DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx, now); err != nil {
 		return err
 	}
 

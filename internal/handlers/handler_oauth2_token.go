@@ -10,6 +10,7 @@ import (
 	"net/url"
 
 	oauthelia2 "authelia.com/provider/oauth2"
+	"authelia.com/provider/oauth2/handler/rfc8693"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -30,7 +31,7 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 	)
 
 	defer func() {
-		logOAuth2TokenExchange(ctx, requester, responder, err)
+		logOAuth2TokenGrant(ctx, requester, responder, err)
 	}()
 
 	if issuer, err = ctx.IssuerURL(); err != nil {
@@ -138,27 +139,9 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, requester oautheli
 		return nil
 	}
 
-	exchange := requester.GetGrantTypes().ExactOne(oidc.GrantTypeTokenExchange)
-
 	var detailer oidc.UserDetailer
 
-	if exchange {
-		// The RFC 8693 token type handlers load the subject token into a fresh session, so the identity of the client
-		// performing the exchange and of the subject have to be established before the token is issued.
-		oidc.HydrateTokenExchangeSessionWithRequestingClient(client, session)
-
-		var details *authentication.UserDetailsExtended
-
-		// The exchange policy resolves the user and applies the client authorization policy, so the user is not resolved
-		// a second time.
-		if details, err = handleOAuth2TokenExchangePolicy(ctx, requester, client, session); err != nil {
-			return err
-		}
-
-		if details != nil {
-			detailer = details
-		}
-	} else if detailer, err = handleOAuth2TokenUser(ctx, requester, client, session); err != nil {
+	if detailer, err = handleOAuth2TokenGrantHydration(ctx, requester, client, session); err != nil {
 		return err
 	}
 
@@ -166,7 +149,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, requester oautheli
 		return err
 	}
 
-	if client.GetEnableJWTProfileOAuthAccessTokens() {
+	if client.GetEnableJWTProfileOAuthAccessTokens() && !isOAuth2TokenIDJAGIssueRequest(ctx, requester) {
 		scopes := handleOAuth2TokenGrantedScopes(requester, session)
 
 		ctx.GetLogger().WithFields(map[string]any{"subject": session.Subject, "scope": scopes}).Debug("Hydrate JWT Profile Access Token claims")
@@ -284,4 +267,52 @@ func getOAuth2TokenEndpointRequiredLevel(client oidc.Client, detailer oidc.UserD
 	policy = client.GetAuthorizationPolicy()
 
 	return policy, policy.GetRequiredLevelStrictestNetwork(authorization.Subject{Username: detailer.GetUsername(), Groups: detailer.GetGroups()})
+}
+
+func isOAuth2TokenIDJAGIssueRequest(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester) bool {
+	return requester.GetGrantTypes().ExactOne(oidc.GrantTypeTokenExchange) && rfc8693.IsIDJAGRequest(ctx, requester, ctx.Providers.OpenIDConnect)
+}
+
+func handleOAuth2TokenGrantHydration(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (detailer oidc.UserDetailer, err error) {
+	var details *authentication.UserDetailsExtended
+
+	// The token exchange and identity assertion policies resolve the user and apply the client authorization policy, so
+	// the user is not resolved a second time.
+	switch grants := requester.GetGrantTypes(); {
+	case grants.ExactOne(oidc.GrantTypeTokenExchange):
+		details, err = handleOAuth2TokenExchangeHydration(ctx, requester, client, session)
+	case grants.ExactOne(oidc.GrantTypeJWTBearer), grants.ExactOne(oidc.GrantTypeJWTDPoP):
+		details, err = handleOAuth2IDJAGRedeemPolicy(ctx, requester, client, session)
+	default:
+		return handleOAuth2TokenUser(ctx, requester, client, session)
+	}
+
+	if err != nil || details == nil {
+		return nil, err
+	}
+
+	return details, nil
+}
+
+func logOAuth2TokenGrant(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, responder oauthelia2.AccessResponder, err error) {
+	logOAuth2TokenExchange(ctx, requester, responder, err)
+	logOAuth2IDJAGRedeem(ctx, requester, responder, err)
+}
+
+func handleOAuth2TokenExchangeHydration(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (details *authentication.UserDetailsExtended, err error) {
+	// The RFC 8693 token type handlers load the subject token into a fresh session, so the identity of the client
+	// performing the exchange and of the subject have to be established before the token is issued.
+	oidc.HydrateTokenExchangeSessionWithRequestingClient(client, session)
+
+	if details, err = handleOAuth2TokenExchangePolicy(ctx, requester, client, session); err != nil {
+		return nil, err
+	}
+
+	if rfc8693.IsIDJAGRequest(ctx, requester, ctx.Providers.OpenIDConnect) {
+		if err = handleOAuth2IDJAGIssuePolicy(ctx, requester, session, details); err != nil {
+			return nil, err
+		}
+	}
+
+	return details, nil
 }
