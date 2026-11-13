@@ -271,6 +271,7 @@ func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileO
 		EndpointsDuo:                 !config.DuoAPI.Disable,
 		EndpointsRecoveryCodes:       !config.RecoveryCodes.Disable,
 		EndpointsOpenIDConnect:       config.IdentityProviders.OIDC != nil,
+		EndpointsOpenIDConnectDPoP:   config.IdentityProviders.OIDC != nil && config.IdentityProviders.OIDC.DPoP.Enabled,
 		EndpointsHealthVerbose:       config.Server.Endpoints.Health.Verbose,
 		EndpointsAuthz:               config.Server.Endpoints.Authz,
 	}
@@ -325,6 +326,7 @@ type TemplatedFileOptions struct {
 	EndpointsDuo                 bool
 	EndpointsRecoveryCodes       bool
 	EndpointsOpenIDConnect       bool
+	EndpointsOpenIDConnectDPoP   bool
 	EndpointsHealthVerbose       bool
 
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
@@ -402,6 +404,7 @@ func (options *TemplatedFileOptions) OpenAPIData(base, baseURL, domain, cookie, 
 		Duo:                 options.EndpointsDuo,
 		RecoveryCodes:       options.EndpointsRecoveryCodes,
 		OpenIDConnect:       options.EndpointsOpenIDConnect,
+		DPoP:                options.EndpointsOpenIDConnectDPoP,
 		HealthVerbose:       options.EndpointsHealthVerbose,
 		EndpointsAuthz:      options.EndpointsAuthz,
 	}
@@ -450,6 +453,7 @@ type TemplatedFileOpenAPIData struct {
 	Duo                 bool
 	RecoveryCodes       bool
 	OpenIDConnect       bool
+	DPoP                bool
 	HealthVerbose       bool
 
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
