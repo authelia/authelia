@@ -8,6 +8,7 @@ services:
     environment:
       X_AUTHELIA_CONFIG_FILTERS: 'template'
       X_AUTHELIA_CONFIG: '/config/configuration.yml,/tmp/conformance-clients.yml'
+      AUTHELIA_IDENTITY_PROVIDERS_OIDC_SPECIAL_USE_ADDRESS_GUARD_ALLOWED_NETWORKS: '${SUITE_SUBNET:-192.168.240}.100/32'
     volumes:
       - './OIDCConformance/configuration.yml:/config/configuration.yml'
       - './OIDCConformance/users.yml:/config/users.yml'
