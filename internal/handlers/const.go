@@ -314,3 +314,9 @@ const tmplSourceOAuth2AuthorizationBounce = `<!DOCTYPE html>
 `
 
 var tmplOAuth2AuthorizationBounce = template.Must(template.New("bounce").Parse(tmplSourceOAuth2AuthorizationBounce))
+
+const (
+	oidcFrontendEndpointPathLogout = "/logout"
+	oidcEndSessionLifespan         = time.Minute * 5
+	oidcEndSessionMaxBodySize      = 1 << 20
+)

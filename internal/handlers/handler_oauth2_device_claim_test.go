@@ -135,6 +135,7 @@ func TestOAuth2DeviceAuthorizationShouldCompleteTheUserCodeFlow(t *testing.T) {
 			require.Contains(t, string(mock.Ctx.Response.Body()), `"status":"OK"`)
 
 			setupTestOIDCSessionStore(t, mock)
+			setupTestOIDCSessionIDStore(t, mock)
 
 			mock.Ctx.Response.Reset()
 
@@ -251,6 +252,7 @@ func TestOAuth2DeviceAuthorizationPUTShouldMatchConsentToDevice(t *testing.T) {
 			setupTestOIDCDeviceCodeStore(t, mock)
 			setupTestOIDCSessionStore(t, mock)
 			setupTestOIDCSubjectStore(t, mock)
+			setupTestOIDCSessionIDStore(t, mock)
 			setupTestOIDCUserDetails(t, mock)
 
 			userCode := mustGetTestOIDCUserCode(t, mock)
