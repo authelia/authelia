@@ -120,7 +120,11 @@ func getReauthenticationEnrollment(ctx *AutheliaCtx, mode, username string) Enro
 		info.HasDuo = false
 	}
 
-	if info.HasTOTP || info.HasWebAuthn || info.HasDuo {
+	if ctx.Configuration.MobileCredential.Disable {
+		info.HasMobileApp = false
+	}
+
+	if info.HasTOTP || info.HasWebAuthn || info.HasDuo || info.HasMobileApp {
 		return EnrollmentSecondFactor
 	}
 

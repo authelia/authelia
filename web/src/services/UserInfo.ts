@@ -8,7 +8,7 @@ import { UserInfo2FAMethodPath, UserInfoPath } from "@services/Api";
 import { Get, Post, PostWithOptionalResponse } from "@services/Client";
 import { Translate } from "@services/ErrorCode";
 
-export type Method2FA = "mobile_push" | "totp" | "webauthn";
+export type Method2FA = "mobile_app" | "mobile_push" | "totp" | "webauthn";
 
 export interface UserInfoPayload {
     display_name: string;
@@ -24,6 +24,7 @@ export interface UserInfoPayload {
     has_totp: boolean;
     has_duo: boolean;
     administration?: Administration;
+    has_mobile_app: boolean;
 }
 
 export interface MethodPreferencePayload {
@@ -31,7 +32,7 @@ export interface MethodPreferencePayload {
 }
 
 export function isMethod2FA(method: string) {
-    return ["mobile_push", "totp", "webauthn"].includes(method);
+    return ["mobile_app", "mobile_push", "totp", "webauthn"].includes(method);
 }
 
 export function toSecondFactorMethod(method: Method2FA): SecondFactorMethod {
@@ -42,6 +43,8 @@ export function toSecondFactorMethod(method: Method2FA): SecondFactorMethod {
             return SecondFactorMethod.WebAuthn;
         case "mobile_push":
             return SecondFactorMethod.MobilePush;
+        case "mobile_app":
+            return SecondFactorMethod.MobileApp;
     }
 }
 
@@ -70,6 +73,8 @@ export function toMethod2FA(method: SecondFactorMethod): Method2FA {
             return "webauthn";
         case SecondFactorMethod.MobilePush:
             return "mobile_push";
+        case SecondFactorMethod.MobileApp:
+            return "mobile_app";
     }
 }
 
@@ -81,6 +86,8 @@ export function to2FAString(method: SecondFactorMethod, translate: Translate): s
             return translate("WebAuthn");
         case SecondFactorMethod.MobilePush:
             return translate("Mobile Push");
+        case SecondFactorMethod.MobileApp:
+            return translate("Authelia app");
     }
 }
 

@@ -78,6 +78,45 @@ server:
             requests: 10
           - period: '2 minutes'
             requests: 15
+      second_factor_app:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 10
+          - period: '2 minutes'
+            requests: 15
+      second_factor_app_user:
+        enable: true
+        buckets:
+          - period: '1 minute'
+            requests: 5
+          - period: '10 minutes'
+            requests: 20
+      mobile_credential_registration:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 10
+          - period: '10 minutes'
+            requests: 20
+      mobile_credential_check:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 30
+          - period: '10 minutes'
+            requests: 120
+      mobile_credential_confirmation:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 10
+          - period: '10 minutes'
+            requests: 30
       session_elevation_start:
         enable: true
         ipv6_mask: 64
@@ -248,6 +287,46 @@ See [Common Options](#common-options) for the individual options for this sectio
 
 Configures the rate limiter which applies to the [Recovery Codes](../second-factor/recovery-codes.md) endpoint code
 submissions for the second factor flow.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### second_factor_app
+
+Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoint
+which creates the challenge for the second factor flow.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### second_factor_app_user
+
+Configures the rate limiter which applies per user, rather than per IP address, to the
+[Mobile Credential](../second-factor/mobile-credential.md) endpoint which creates the challenge for the second factor
+flow. This limits how many requests can be pushed to a user's devices regardless of where they come from.
+
+When [sign_in_nonce_length](../second-factor/mobile-credential.md#sign_in_nonce_length) is `0` the number of requests
+in each bucket is halved, rounding up, as the user can then approve a request without entering a number.
+
+See [Common Options](#common-options) for the individual options for this section. The `ipv6_mask` option only applies
+to requests without an authenticated user, which are not expected as the endpoint requires one factor authentication.
+
+### mobile_credential_registration
+
+Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoints the
+app uses to register a device.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### mobile_credential_check
+
+Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoint the
+app uses to check for a pending challenge.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### mobile_credential_confirmation
+
+Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoints the
+app uses to confirm a challenge and to remove a device.
 
 See [Common Options](#common-options) for the individual options for this section.
 

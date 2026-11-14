@@ -124,6 +124,7 @@ const info = {
     display_name: "John",
     emails: ["john@example.com"],
     has_duo: false,
+    has_mobile_app: false,
     has_totp: true,
     has_webauthn: false,
     method: 1,

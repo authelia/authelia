@@ -194,6 +194,80 @@ type Provider interface {
 	// LoadWebAuthnCredentialByID loads a WebAuthn credential registration from the storage provider for a given id.
 	LoadWebAuthnCredentialByID(ctx context.Context, id int) (credential *model.WebAuthnCredential, err error)
 
+	// SaveMobileCredentialRegistration saves an Authelia app registration to the storage provider.
+	SaveMobileCredentialRegistration(ctx context.Context, r model.MobileCredentialRegistration) (err error)
+
+	// LoadMobileCredentialRegistrationByCode loads an Authelia app registration by the hash of its code.
+	LoadMobileCredentialRegistrationByCode(ctx context.Context, code []byte) (registration *model.MobileCredentialRegistration, err error)
+
+	// LoadMobileCredentialRegistrationByConfirmationID loads an Authelia app registration by the hash of its confirmation id.
+	LoadMobileCredentialRegistrationByConfirmationID(ctx context.Context, id []byte) (registration *model.MobileCredentialRegistration, err error)
+
+	// LoadMobileCredentialRegistrationByPortalBinding loads the newest Authelia app registration for a portal binding.
+	LoadMobileCredentialRegistrationByPortalBinding(ctx context.Context, binding []byte) (registration *model.MobileCredentialRegistration, err error)
+
+	// UpdateMobileCredentialRegistration updates the mutable columns of an Authelia app registration by id only if it is still in the expected state.
+	UpdateMobileCredentialRegistration(ctx context.Context, registration model.MobileCredentialRegistration, expectedState string) (updated bool, err error)
+
+	// CancelMobileCredentialRegistrations cancels all non-terminal Authelia app registrations for a portal binding.
+	CancelMobileCredentialRegistrations(ctx context.Context, binding []byte) (err error)
+
+	// SaveMobileCredential saves an Authelia app device to the storage provider.
+	SaveMobileCredential(ctx context.Context, d model.MobileCredential) (err error)
+
+	// LoadMobileCredentialByDeviceID loads an Authelia app device by its public device id.
+	LoadMobileCredentialByDeviceID(ctx context.Context, deviceID string) (device *model.MobileCredential, err error)
+
+	// LoadMobileCredentialByID loads an Authelia app device by its row id.
+	LoadMobileCredentialByID(ctx context.Context, id int) (device *model.MobileCredential, err error)
+
+	// LoadMobileCredentialsByUsername loads all Authelia app devices for a user.
+	LoadMobileCredentialsByUsername(ctx context.Context, username string) (devices []model.MobileCredential, err error)
+
+	// UpdateMobileCredentialPullIDs rotates the pull id hashes of a device if the current hash still equals expectedCurrent.
+	UpdateMobileCredentialPullIDs(ctx context.Context, id int, expectedCurrent, current, previous []byte) (updated bool, err error)
+
+	// UpdateMobileCredentialName updates the display name of an Authelia app device owned by the user.
+	UpdateMobileCredentialName(ctx context.Context, username string, id int, name string) (err error)
+
+	// UpdateMobileCredentialLastUsed updates the last used time of an Authelia app device.
+	UpdateMobileCredentialLastUsed(ctx context.Context, id int, at time.Time) (err error)
+
+	// DeleteMobileCredential deletes an Authelia app device, its request nonces and clears pending challenge bindings to it.
+	DeleteMobileCredential(ctx context.Context, deviceID string) (err error)
+
+	// SaveMobileCredentialChallenge saves an Authelia app challenge to the storage provider.
+	SaveMobileCredentialChallenge(ctx context.Context, c model.MobileCredentialChallenge) (err error)
+
+	// LoadMobileCredentialChallengeByConfirmationID loads an Authelia app challenge by its confirmation id.
+	LoadMobileCredentialChallengeByConfirmationID(ctx context.Context, id string) (challenge *model.MobileCredentialChallenge, err error)
+
+	// LoadMobileCredentialChallengeByPortalBinding loads the newest Authelia app challenge for a portal binding.
+	LoadMobileCredentialChallengeByPortalBinding(ctx context.Context, binding []byte) (challenge *model.MobileCredentialChallenge, err error)
+
+	// LoadMobileCredentialChallengePending loads the oldest pending unexpired Authelia app challenge for a user.
+	LoadMobileCredentialChallengePending(ctx context.Context, username string, now time.Time) (challenge *model.MobileCredentialChallenge, err error)
+
+	// UpdateMobileCredentialChallenge updates the mutable columns of an Authelia app challenge by id only if it is still in the expected state.
+	UpdateMobileCredentialChallenge(ctx context.Context, challenge model.MobileCredentialChallenge, expectedState string) (updated bool, err error)
+
+	// UpdateMobileCredentialChallengeDecision settles a pending Authelia app challenge with the state, decision time and
+	// deciding device of the given challenge only if its binding still equals the binding of the given challenge.
+	UpdateMobileCredentialChallengeDecision(ctx context.Context, challenge model.MobileCredentialChallenge) (updated bool, err error)
+
+	// ConsumeMobileCredentialChallenge marks an approved Authelia app challenge as consumed at the given time, returning
+	// false if it was not approved, was already consumed, or its expiration is before expiresNotBefore.
+	ConsumeMobileCredentialChallenge(ctx context.Context, id int, at, expiresNotBefore time.Time) (consumed bool, err error)
+
+	// VoidMobileCredentialChallengesByPortalBinding voids all pending Authelia app challenges for a portal binding.
+	VoidMobileCredentialChallengesByPortalBinding(ctx context.Context, binding []byte) (err error)
+
+	// SaveMobileCredentialRequestNonce records a request nonce, returning false if it was already present.
+	SaveMobileCredentialRequestNonce(ctx context.Context, deviceID, nonce string, expires time.Time) (inserted bool, err error)
+
+	// PruneMobileCredential deletes expired request nonces and stale registrations and challenges.
+	PruneMobileCredential(ctx context.Context, now time.Time) (err error)
+
 	// SavePreferredDuoDevice saves a Duo device to the storage provider.
 	SavePreferredDuoDevice(ctx context.Context, device model.DuoDevice) (err error)
 

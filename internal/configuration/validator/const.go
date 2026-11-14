@@ -667,16 +667,32 @@ const (
 	errFmtPrivacyPolicyURLNotHTTPS    = "privacy_policy: option 'policy_url' must have the 'https' scheme but it's configured as '%s'"
 )
 
+//nolint:gosec // The following are error messages, not hard coded credentials.
 const (
-	errFmtDuoMissingOption               = "duo_api: option '%s' is required when duo is enabled but it's absent"
-	errFmtDuoDisableCAPinningDuoHostname = "duo_api: option 'experimental_disable_ca_pinning' must be false when the option 'hostname' is a Duo hostname but it's configured as '%s'"
-	errDuoDisableCAPinningWarning        = "duo_api: option 'experimental_disable_ca_pinning' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
+	errFmtMobileCredentialLifespan                = "mobile_credential: option '%s' must be greater than 0 but it's configured as '%s'"
+	errFmtMobileCredentialChallengeLifespanLong   = "mobile_credential: option 'challenge_lifespan' is configured as '%s' which is longer than the recommended maximum of 5 minutes"
+	errFmtMobileCredentialRegistrationNonceLength = "mobile_credential: option 'registration_nonce_length' must be between 2 and 8 but it's configured as '%d'"
+	errFmtMobileCredentialSignInNonceLength       = "mobile_credential: option 'sign_in_nonce_length' must be 0 or between 2 and 8 but it's configured as '%d'"
+	errMobileCredentialSignInNonceDisabled        = "mobile_credential: option 'sign_in_nonce_length' is 0 which means sign in requests are approved without a number, which allows a user to approve a request they did not start and is not recommended"
+	errFmtMobileCredentialMode                    = "mobile_credential: attestation: option 'mode' must be one of %s but it's configured as '%s'"
+	errFmtMobileCredentialAppleTeamID             = "mobile_credential: attestation: apple: identity %d: option 'team_id' must match the pattern '^[A-Z0-9]{10}$' but it's configured as '%s'"
+	errFmtMobileCredentialAppleEnvironment        = "mobile_credential: attestation: apple: identity %d: option 'environment' must be one of 'production' or 'development' but it's configured as '%s'"
+	errFmtMobileCredentialIdentityMissing         = "mobile_credential: attestation: %s: identity %d: option '%s' is required"
+	errFmtMobileCredentialAndroidNoDigests        = "mobile_credential: attestation: android: identity %d: option 'signing_certificate_digests' must have at least one value"
+	errFmtMobileCredentialAndroidDigest           = "mobile_credential: attestation: android: identity %d: option 'signing_certificate_digests' value %d must be 32 bytes as 64 hex characters or 32 colon separated hex pairs"
+	errFmtMobileCredentialUnavailable             = "mobile_credential: app registration is unavailable as %s"
+	errMobileCredentialModeNone                   = "mobile_credential: attestation: option 'mode' is 'none' which means devices are not attested and this is not recommended"
+	errMobileCredentialModePreferred              = "mobile_credential: attestation: option 'mode' is 'preferred' which against an attacker is no stronger than 'none' and should only be used for testing"
+	errFmtDuoMissingOption                        = "duo_api: option '%s' is required when duo is enabled but it's absent"
+	errFmtDuoDisableCAPinningDuoHostname          = "duo_api: option 'experimental_disable_ca_pinning' must be false when the option 'hostname' is a Duo hostname but it's configured as '%s'"
+	errDuoDisableCAPinningWarning                 = "duo_api: option 'experimental_disable_ca_pinning' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
 )
 
 // Error constants.
 const (
-	errFmtInvalidDefault2FAMethod         = "option 'default_2fa_method' must be one of %s but it's configured as '%s'"
-	errFmtInvalidDefault2FAMethodDisabled = "option 'default_2fa_method' must be one of the enabled options %s but it's configured as '%s'"
+	errFmtInvalidDefault2FAMethod           = "option 'default_2fa_method' must be one of %s but it's configured as '%s'"
+	errFmtInvalidDefault2FAMethodDisabled   = "option 'default_2fa_method' must be one of the enabled options %s but it's configured as '%s'"
+	errDefault2FAMethodMobileAppUnavailable = "option 'default_2fa_method' is configured as 'mobile_app' but app registration is unavailable, see the 'mobile_credential' warnings"
 
 	errFmtReplacedConfigurationKey = "invalid configuration key '%s' was replaced by '%s'"
 
@@ -784,7 +800,7 @@ var uriParserExclusiveClasses = [][2]string{
 	{"path_dot_segment", "path_leading_dot_segment"},
 }
 
-var validDefault2FAMethods = []string{"totp", "webauthn", "mobile_push"}
+var validDefault2FAMethods = []string{"totp", "webauthn", "mobile_push", "mobile_app"}
 
 const (
 	attrOIDCKey                           = "key"

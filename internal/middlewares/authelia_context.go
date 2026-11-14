@@ -40,8 +40,20 @@ func NewRequestLogger(ctx *fasthttp.RequestCtx) (entry *logrus.Entry) {
 		logging.FieldPath:     string(ctx.Path()),
 	}
 
-	if uri, ok := ctx.UserValue(UserValueKeyRawURI).(string); ok {
+	uri, hasRawURI := ctx.UserValue(UserValueKeyRawURI).(string)
+
+	if hasRawURI {
 		fields[logging.FieldPathRaw] = uri
+	}
+
+	if redacted, ok := mobileCredentialPathRedacted(string(ctx.Path())); ok {
+		fields[logging.FieldPath] = redacted
+
+		if hasRawURI {
+			base, _ := ctx.UserValue(UserValueKeyBaseURL).(string)
+
+			fields[logging.FieldPathRaw] = base + redacted
+		}
 	}
 
 	return logging.Logger().WithFields(fields)
@@ -74,7 +86,7 @@ func (ctx *AutheliaCtx) AvailableSecondFactorMethods() (methods []string) {
 }
 
 func (ctx *AutheliaCtx) secondFactorMethods(webauthnAvailable bool) (methods []string) {
-	methods = make([]string, 0, 3)
+	methods = make([]string, 0, 4)
 
 	if !ctx.Configuration.TOTP.Disable {
 		methods = append(methods, model.SecondFactorMethodTOTP)
@@ -86,6 +98,10 @@ func (ctx *AutheliaCtx) secondFactorMethods(webauthnAvailable bool) (methods []s
 
 	if !ctx.Configuration.DuoAPI.Disable {
 		methods = append(methods, model.SecondFactorMethodDuo)
+	}
+
+	if !ctx.Configuration.MobileCredential.Disable {
+		methods = append(methods, model.SecondFactorMethodMobileApp)
 	}
 
 	return methods

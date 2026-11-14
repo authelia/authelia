@@ -53,7 +53,8 @@ func AdminSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 
 	response.HasSecondFactor = (info.HasTOTP && slices.Contains(methods, model.SecondFactorMethodTOTP)) ||
 		(info.HasWebAuthn && slices.Contains(methods, model.SecondFactorMethodWebAuthn)) ||
-		(info.HasDuo && slices.Contains(methods, model.SecondFactorMethodDuo))
+		(info.HasDuo && slices.Contains(methods, model.SecondFactorMethodDuo)) ||
+		(info.HasMobileApp && slices.Contains(methods, model.SecondFactorMethodMobileApp))
 
 	state := middlewares.GetAdminReauthenticationState(ctx, &userSession)
 

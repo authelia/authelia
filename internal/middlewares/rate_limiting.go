@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -399,6 +400,26 @@ func (l *IPRateLimitBucket) new(ip string) (limiter *BucketLimiter) {
 	l.bucket[ip] = limiter
 
 	return limiter
+}
+
+// NewUserRateLimitBucket returns a UserRateLimitBucket given a RateLimitBucketConfig.
+func NewUserRateLimitBucket(bucket RateLimitBucketConfig) (limiter RateLimitBucket) {
+	return &UserRateLimitBucket{IPRateLimitBucket: NewIPRateLimitBucket(bucket).(*IPRateLimitBucket)}
+}
+
+// UserRateLimitBucket is a RateLimitBucket which limits requests based on the username of the session. A request
+// without an authenticated session is delimited by IP in the same way as an IPRateLimitBucket, in a separate key space.
+type UserRateLimitBucket struct {
+	*IPRateLimitBucket
+}
+
+// FetchCtx fetches the *BucketLimiter given the *AutheliaCtx.
+func (l *UserRateLimitBucket) FetchCtx(ctx *AutheliaCtx) (limiter *BucketLimiter) {
+	if userSession, err := ctx.GetSession(); err == nil && userSession.Username != "" {
+		return l.Fetch("user:" + strings.ToLower(userSession.Username))
+	}
+
+	return l.Fetch("ip:" + l.key(ctx.RemoteIP()))
 }
 
 // NewRateLimitBucketsConfig converts a schema.ServerEndpointRateLimit to a RateLimitBucketConfig slice.

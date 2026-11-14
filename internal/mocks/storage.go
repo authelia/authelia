@@ -79,6 +79,20 @@ func (mr *MockStorageMockRecorder) BeginTX(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BeginTX", reflect.TypeOf((*MockStorage)(nil).BeginTX), ctx)
 }
 
+// CancelMobileCredentialRegistrations mocks base method.
+func (m *MockStorage) CancelMobileCredentialRegistrations(ctx context.Context, binding []byte) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CancelMobileCredentialRegistrations", ctx, binding)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CancelMobileCredentialRegistrations indicates an expected call of CancelMobileCredentialRegistrations.
+func (mr *MockStorageMockRecorder) CancelMobileCredentialRegistrations(ctx, binding any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CancelMobileCredentialRegistrations", reflect.TypeOf((*MockStorage)(nil).CancelMobileCredentialRegistrations), ctx, binding)
+}
+
 // ClaimOAuth2DeviceCodeSession mocks base method.
 func (m *MockStorage) ClaimOAuth2DeviceCodeSession(ctx context.Context, arg1 *model.OAuth2DeviceCodeSession) error {
 	m.ctrl.T.Helper()
@@ -148,6 +162,21 @@ func (m *MockStorage) ConsumeIdentityVerification(ctx context.Context, jti strin
 func (mr *MockStorageMockRecorder) ConsumeIdentityVerification(ctx, jti, ip any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumeIdentityVerification", reflect.TypeOf((*MockStorage)(nil).ConsumeIdentityVerification), ctx, jti, ip)
+}
+
+// ConsumeMobileCredentialChallenge mocks base method.
+func (m *MockStorage) ConsumeMobileCredentialChallenge(ctx context.Context, id int, at, expiresNotBefore time.Time) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ConsumeMobileCredentialChallenge", ctx, id, at, expiresNotBefore)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ConsumeMobileCredentialChallenge indicates an expected call of ConsumeMobileCredentialChallenge.
+func (mr *MockStorageMockRecorder) ConsumeMobileCredentialChallenge(ctx, id, at, expiresNotBefore any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumeMobileCredentialChallenge", reflect.TypeOf((*MockStorage)(nil).ConsumeMobileCredentialChallenge), ctx, id, at, expiresNotBefore)
 }
 
 // ConsumeOneTimeCode mocks base method.
@@ -363,6 +392,20 @@ func (m *MockStorage) DeleteIdentityVerificationsByUsername(ctx context.Context,
 func (mr *MockStorageMockRecorder) DeleteIdentityVerificationsByUsername(ctx, username any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteIdentityVerificationsByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteIdentityVerificationsByUsername), ctx, username)
+}
+
+// DeleteMobileCredential mocks base method.
+func (m *MockStorage) DeleteMobileCredential(ctx context.Context, deviceID string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteMobileCredential", ctx, deviceID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteMobileCredential indicates an expected call of DeleteMobileCredential.
+func (mr *MockStorageMockRecorder) DeleteMobileCredential(ctx, deviceID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteMobileCredential", reflect.TypeOf((*MockStorage)(nil).DeleteMobileCredential), ctx, deviceID)
 }
 
 // DeletePreferredDuoDevice mocks base method.
@@ -745,6 +788,141 @@ func (m *MockStorage) LoadIdentityVerification(ctx context.Context, jti string) 
 func (mr *MockStorageMockRecorder) LoadIdentityVerification(ctx, jti any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadIdentityVerification", reflect.TypeOf((*MockStorage)(nil).LoadIdentityVerification), ctx, jti)
+}
+
+// LoadMobileCredentialByDeviceID mocks base method.
+func (m *MockStorage) LoadMobileCredentialByDeviceID(ctx context.Context, deviceID string) (*model.MobileCredential, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialByDeviceID", ctx, deviceID)
+	ret0, _ := ret[0].(*model.MobileCredential)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialByDeviceID indicates an expected call of LoadMobileCredentialByDeviceID.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialByDeviceID(ctx, deviceID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialByDeviceID", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialByDeviceID), ctx, deviceID)
+}
+
+// LoadMobileCredentialByID mocks base method.
+func (m *MockStorage) LoadMobileCredentialByID(ctx context.Context, id int) (*model.MobileCredential, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialByID", ctx, id)
+	ret0, _ := ret[0].(*model.MobileCredential)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialByID indicates an expected call of LoadMobileCredentialByID.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialByID(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialByID", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialByID), ctx, id)
+}
+
+// LoadMobileCredentialChallengeByConfirmationID mocks base method.
+func (m *MockStorage) LoadMobileCredentialChallengeByConfirmationID(ctx context.Context, id string) (*model.MobileCredentialChallenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialChallengeByConfirmationID", ctx, id)
+	ret0, _ := ret[0].(*model.MobileCredentialChallenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialChallengeByConfirmationID indicates an expected call of LoadMobileCredentialChallengeByConfirmationID.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialChallengeByConfirmationID(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialChallengeByConfirmationID", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialChallengeByConfirmationID), ctx, id)
+}
+
+// LoadMobileCredentialChallengeByPortalBinding mocks base method.
+func (m *MockStorage) LoadMobileCredentialChallengeByPortalBinding(ctx context.Context, binding []byte) (*model.MobileCredentialChallenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialChallengeByPortalBinding", ctx, binding)
+	ret0, _ := ret[0].(*model.MobileCredentialChallenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialChallengeByPortalBinding indicates an expected call of LoadMobileCredentialChallengeByPortalBinding.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialChallengeByPortalBinding(ctx, binding any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialChallengeByPortalBinding", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialChallengeByPortalBinding), ctx, binding)
+}
+
+// LoadMobileCredentialChallengePending mocks base method.
+func (m *MockStorage) LoadMobileCredentialChallengePending(ctx context.Context, username string, now time.Time) (*model.MobileCredentialChallenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialChallengePending", ctx, username, now)
+	ret0, _ := ret[0].(*model.MobileCredentialChallenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialChallengePending indicates an expected call of LoadMobileCredentialChallengePending.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialChallengePending(ctx, username, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialChallengePending", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialChallengePending), ctx, username, now)
+}
+
+// LoadMobileCredentialRegistrationByCode mocks base method.
+func (m *MockStorage) LoadMobileCredentialRegistrationByCode(ctx context.Context, code []byte) (*model.MobileCredentialRegistration, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialRegistrationByCode", ctx, code)
+	ret0, _ := ret[0].(*model.MobileCredentialRegistration)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialRegistrationByCode indicates an expected call of LoadMobileCredentialRegistrationByCode.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialRegistrationByCode(ctx, code any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialRegistrationByCode", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialRegistrationByCode), ctx, code)
+}
+
+// LoadMobileCredentialRegistrationByConfirmationID mocks base method.
+func (m *MockStorage) LoadMobileCredentialRegistrationByConfirmationID(ctx context.Context, id []byte) (*model.MobileCredentialRegistration, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialRegistrationByConfirmationID", ctx, id)
+	ret0, _ := ret[0].(*model.MobileCredentialRegistration)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialRegistrationByConfirmationID indicates an expected call of LoadMobileCredentialRegistrationByConfirmationID.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialRegistrationByConfirmationID(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialRegistrationByConfirmationID", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialRegistrationByConfirmationID), ctx, id)
+}
+
+// LoadMobileCredentialRegistrationByPortalBinding mocks base method.
+func (m *MockStorage) LoadMobileCredentialRegistrationByPortalBinding(ctx context.Context, binding []byte) (*model.MobileCredentialRegistration, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialRegistrationByPortalBinding", ctx, binding)
+	ret0, _ := ret[0].(*model.MobileCredentialRegistration)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialRegistrationByPortalBinding indicates an expected call of LoadMobileCredentialRegistrationByPortalBinding.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialRegistrationByPortalBinding(ctx, binding any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialRegistrationByPortalBinding", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialRegistrationByPortalBinding), ctx, binding)
+}
+
+// LoadMobileCredentialsByUsername mocks base method.
+func (m *MockStorage) LoadMobileCredentialsByUsername(ctx context.Context, username string) ([]model.MobileCredential, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadMobileCredentialsByUsername", ctx, username)
+	ret0, _ := ret[0].([]model.MobileCredential)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadMobileCredentialsByUsername indicates an expected call of LoadMobileCredentialsByUsername.
+func (mr *MockStorageMockRecorder) LoadMobileCredentialsByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadMobileCredentialsByUsername", reflect.TypeOf((*MockStorage)(nil).LoadMobileCredentialsByUsername), ctx, username)
 }
 
 // LoadOAuth2BlacklistedJTI mocks base method.
@@ -1271,6 +1449,20 @@ func (mr *MockStorageMockRecorder) PruneAuthenticationLogs(ctx, cutoffDuration, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PruneAuthenticationLogs", reflect.TypeOf((*MockStorage)(nil).PruneAuthenticationLogs), ctx, cutoffDuration, batchSize)
 }
 
+// PruneMobileCredential mocks base method.
+func (m *MockStorage) PruneMobileCredential(ctx context.Context, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PruneMobileCredential", ctx, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// PruneMobileCredential indicates an expected call of PruneMobileCredential.
+func (mr *MockStorageMockRecorder) PruneMobileCredential(ctx, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PruneMobileCredential", reflect.TypeOf((*MockStorage)(nil).PruneMobileCredential), ctx, now)
+}
+
 // ReplaceRecoveryCodesByUsername mocks base method.
 func (m *MockStorage) ReplaceRecoveryCodesByUsername(ctx context.Context, username string, codes []*model.RecoveryCode, ip model.NullIP) error {
 	m.ctrl.T.Helper()
@@ -1507,6 +1699,63 @@ func (m *MockStorage) SaveIdentityVerification(ctx context.Context, verification
 func (mr *MockStorageMockRecorder) SaveIdentityVerification(ctx, verification any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveIdentityVerification", reflect.TypeOf((*MockStorage)(nil).SaveIdentityVerification), ctx, verification)
+}
+
+// SaveMobileCredential mocks base method.
+func (m *MockStorage) SaveMobileCredential(ctx context.Context, d model.MobileCredential) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveMobileCredential", ctx, d)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveMobileCredential indicates an expected call of SaveMobileCredential.
+func (mr *MockStorageMockRecorder) SaveMobileCredential(ctx, d any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveMobileCredential", reflect.TypeOf((*MockStorage)(nil).SaveMobileCredential), ctx, d)
+}
+
+// SaveMobileCredentialChallenge mocks base method.
+func (m *MockStorage) SaveMobileCredentialChallenge(ctx context.Context, c model.MobileCredentialChallenge) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveMobileCredentialChallenge", ctx, c)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveMobileCredentialChallenge indicates an expected call of SaveMobileCredentialChallenge.
+func (mr *MockStorageMockRecorder) SaveMobileCredentialChallenge(ctx, c any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveMobileCredentialChallenge", reflect.TypeOf((*MockStorage)(nil).SaveMobileCredentialChallenge), ctx, c)
+}
+
+// SaveMobileCredentialRegistration mocks base method.
+func (m *MockStorage) SaveMobileCredentialRegistration(ctx context.Context, r model.MobileCredentialRegistration) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveMobileCredentialRegistration", ctx, r)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveMobileCredentialRegistration indicates an expected call of SaveMobileCredentialRegistration.
+func (mr *MockStorageMockRecorder) SaveMobileCredentialRegistration(ctx, r any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveMobileCredentialRegistration", reflect.TypeOf((*MockStorage)(nil).SaveMobileCredentialRegistration), ctx, r)
+}
+
+// SaveMobileCredentialRequestNonce mocks base method.
+func (m *MockStorage) SaveMobileCredentialRequestNonce(ctx context.Context, deviceID, nonce string, expires time.Time) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveMobileCredentialRequestNonce", ctx, deviceID, nonce, expires)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SaveMobileCredentialRequestNonce indicates an expected call of SaveMobileCredentialRequestNonce.
+func (mr *MockStorageMockRecorder) SaveMobileCredentialRequestNonce(ctx, deviceID, nonce, expires any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveMobileCredentialRequestNonce", reflect.TypeOf((*MockStorage)(nil).SaveMobileCredentialRequestNonce), ctx, deviceID, nonce, expires)
 }
 
 // SaveOAuth2BlacklistedJTI mocks base method.
@@ -2095,6 +2344,94 @@ func (mr *MockStorageMockRecorder) UpdateExternalIdentityLinkSignIn(ctx, id, las
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateExternalIdentityLinkSignIn", reflect.TypeOf((*MockStorage)(nil).UpdateExternalIdentityLinkSignIn), ctx, id, lastUsedAt)
 }
 
+// UpdateMobileCredentialChallenge mocks base method.
+func (m *MockStorage) UpdateMobileCredentialChallenge(ctx context.Context, challenge model.MobileCredentialChallenge, expectedState string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialChallenge", ctx, challenge, expectedState)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateMobileCredentialChallenge indicates an expected call of UpdateMobileCredentialChallenge.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialChallenge(ctx, challenge, expectedState any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialChallenge", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialChallenge), ctx, challenge, expectedState)
+}
+
+// UpdateMobileCredentialChallengeDecision mocks base method.
+func (m *MockStorage) UpdateMobileCredentialChallengeDecision(ctx context.Context, challenge model.MobileCredentialChallenge) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialChallengeDecision", ctx, challenge)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateMobileCredentialChallengeDecision indicates an expected call of UpdateMobileCredentialChallengeDecision.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialChallengeDecision(ctx, challenge any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialChallengeDecision", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialChallengeDecision), ctx, challenge)
+}
+
+// UpdateMobileCredentialLastUsed mocks base method.
+func (m *MockStorage) UpdateMobileCredentialLastUsed(ctx context.Context, id int, at time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialLastUsed", ctx, id, at)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateMobileCredentialLastUsed indicates an expected call of UpdateMobileCredentialLastUsed.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialLastUsed(ctx, id, at any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialLastUsed", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialLastUsed), ctx, id, at)
+}
+
+// UpdateMobileCredentialName mocks base method.
+func (m *MockStorage) UpdateMobileCredentialName(ctx context.Context, username string, id int, name string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialName", ctx, username, id, name)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateMobileCredentialName indicates an expected call of UpdateMobileCredentialName.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialName(ctx, username, id, name any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialName", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialName), ctx, username, id, name)
+}
+
+// UpdateMobileCredentialPullIDs mocks base method.
+func (m *MockStorage) UpdateMobileCredentialPullIDs(ctx context.Context, id int, expectedCurrent, current, previous []byte) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialPullIDs", ctx, id, expectedCurrent, current, previous)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateMobileCredentialPullIDs indicates an expected call of UpdateMobileCredentialPullIDs.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialPullIDs(ctx, id, expectedCurrent, current, previous any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialPullIDs", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialPullIDs), ctx, id, expectedCurrent, current, previous)
+}
+
+// UpdateMobileCredentialRegistration mocks base method.
+func (m *MockStorage) UpdateMobileCredentialRegistration(ctx context.Context, registration model.MobileCredentialRegistration, expectedState string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialRegistration", ctx, registration, expectedState)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateMobileCredentialRegistration indicates an expected call of UpdateMobileCredentialRegistration.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialRegistration(ctx, registration, expectedState any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialRegistration", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialRegistration), ctx, registration, expectedState)
+}
+
 // UpdateOAuth2DeviceCodeSession mocks base method.
 func (m *MockStorage) UpdateOAuth2DeviceCodeSession(ctx context.Context, arg1 *model.OAuth2DeviceCodeSession) error {
 	m.ctrl.T.Helper()
@@ -2233,4 +2570,18 @@ func (m *MockStorage) UpdateWebAuthnCredentialSignIn(ctx context.Context, creden
 func (mr *MockStorageMockRecorder) UpdateWebAuthnCredentialSignIn(ctx, credential any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateWebAuthnCredentialSignIn", reflect.TypeOf((*MockStorage)(nil).UpdateWebAuthnCredentialSignIn), ctx, credential)
+}
+
+// VoidMobileCredentialChallengesByPortalBinding mocks base method.
+func (m *MockStorage) VoidMobileCredentialChallengesByPortalBinding(ctx context.Context, binding []byte) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "VoidMobileCredentialChallengesByPortalBinding", ctx, binding)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// VoidMobileCredentialChallengesByPortalBinding indicates an expected call of VoidMobileCredentialChallengesByPortalBinding.
+func (mr *MockStorageMockRecorder) VoidMobileCredentialChallengesByPortalBinding(ctx, binding any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VoidMobileCredentialChallengesByPortalBinding", reflect.TypeOf((*MockStorage)(nil).VoidMobileCredentialChallengesByPortalBinding), ctx, binding)
 }

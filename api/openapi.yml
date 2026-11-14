@@ -58,11 +58,15 @@ tags:
     description: First Factor Authentication
     externalDocs:
       url: https://www.authelia.com/configuration/first-factor/introduction/
-  {{- if (or .TOTP .WebAuthn .Duo .Passkeys .RecoveryCodes) }}
+  {{- if (or .TOTP .WebAuthn .Duo .MobileCredential .Passkeys .RecoveryCodes) }}
   - name: Second Factor
-    description: TOTP, WebAuthn, Duo and Recovery Code endpoints
+    description: TOTP, WebAuthn, Duo, Mobile Credential and Recovery Code endpoints
     externalDocs:
       url: https://www.authelia.com/configuration/second-factor/introduction/
+  {{- end }}
+  {{- if .MobileCredential }}
+  - name: Mobile Credential
+    description: Endpoints used by the Authelia mobile app
   {{- end }}
   {{- if .OpenIDConnect }}
   - name: OAuth 2.0
@@ -2860,6 +2864,454 @@ paths:
         - authelia_auth: []
           csrf_token: []
   {{- end }}
+  {{- if .MobileCredential }}
+  /api/secondfactor/app/registration:
+    put:
+      operationId: putSecondFactorAppRegistration
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Mobile Credential - Start Device Registration
+      description: >
+        This endpoint starts the registration of a mobile app device and returns the content for the QR code the app
+        scans. The session must be elevated. Registration is unavailable (403) when the attestation mode is required and
+        no trusted app identities are configured. Starting a new registration cancels any previous one for the session.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AppRegistrationStartResponse'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    get:
+      operationId: getSecondFactorAppRegistration
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Mobile Credential - Poll Device Registration
+      description: >
+        This endpoint reports the state of the device registration started by this session. When the state is
+        confirm_number the number must be entered in the app.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AppRegistrationStateResponse'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "404":
+          description: No registration exists for this session or it was cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    delete:
+      operationId: deleteSecondFactorAppRegistration
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Mobile Credential - Cancel Device Registration
+      description: >
+        This endpoint cancels the device registration started by this session. It succeeds when there is nothing to
+        cancel.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+  /api/secondfactor/app:
+    post:
+      operationId: postSecondFactorApp
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Second Factor Authentication - Mobile Credential
+      description: >
+        This endpoint creates a sign in challenge for the user and returns the number the user must enter in the app.
+        Any previous pending challenge of the session is voided. The body is optional.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.bodySignAppRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AppChallengeResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
+      security:
+        - authelia_auth: []
+  /api/secondfactor/app/status:
+    post:
+      operationId: postSecondFactorAppStatus
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Second Factor Authentication - Mobile Credential Status
+      description: >
+        This endpoint polls the challenge created by this session. While the challenge is not approved it returns the
+        state. On the first poll after the user approves in the app it upgrades the session and replies like the Duo
+        endpoint does, without a state. Only the session which created the challenge can poll it.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.bodySignAppRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/handlers.AppChallengeStateResponse'
+                  - $ref: '#/components/schemas/handlers.redirectResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+  /api/secondfactor/app/devices:
+    get:
+      operationId: getSecondFactorAppDevices
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Mobile Credential - List Devices
+      description: This endpoint lists the app devices registered by the user.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AppDevicesResponse'
+        "401":
+          description: Unauthorized
+      security:
+        - authelia_auth: []
+  /api/secondfactor/app/devices/{id}:
+    put:
+      operationId: putSecondFactorAppDevice
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Mobile Credential - Rename Device
+      description: This endpoint renames an app device. The session must be elevated.
+      parameters:
+        - $ref: '#/components/parameters/appDeviceID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  examples:
+                    - 'Work phone'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    delete:
+      operationId: deleteSecondFactorAppDevice
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Mobile Credential - Delete Device
+      description: This endpoint deletes an app device. The session must be elevated.
+      parameters:
+        - $ref: '#/components/parameters/appDeviceID'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+  /api/register/app/{random}:
+    post:
+      operationId: postRegisterApp
+      tags:
+        - Mobile Credential
+      summary: Mobile Credential - Begin Registration
+      description: >
+        This endpoint is used by the mobile app. It is not authenticated: the random value from the QR code is the
+        credential. The body is limited to 64 KiB. Errors use the bare JSON error body, not the status and data
+        envelope.
+      parameters:
+        - $ref: '#/components/parameters/appRandom'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AppRegisterBeginRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AppRegisterBeginResponse'
+        "400":
+          $ref: '#/components/responses/appError'
+        "404":
+          $ref: '#/components/responses/appError'
+        "409":
+          $ref: '#/components/responses/appError'
+        "410":
+          $ref: '#/components/responses/appError'
+        "429":
+          $ref: '#/components/responses/appError'
+  /api/register/app/confirm/{id}:
+    post:
+      operationId: postRegisterAppConfirm
+      tags:
+        - Mobile Credential
+      summary: Mobile Credential - Confirm Registration
+      description: >
+        This endpoint is used by the mobile app. It is not authenticated by header. A malformed request answers 400
+        invalid_request and does not consume the registration session. Every failure after the request is well formed
+        voids the registration session and answers 401 bad_signature, including a wrong number, an unacceptable
+        attestation, or signatures over a registration string which commits to another server key. A successful
+        response is a JWS signed with ES256 using the server key of the registration, whose claims are described by
+        handlers.AppRegisterConfirmResponse. Errors use the bare JSON error body and are not signed.
+      parameters:
+        - $ref: '#/components/parameters/appID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AppRegisterConfirmRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/authelia-app-registration-v1+jwt:
+              schema:
+                $ref: '#/components/schemas/handlers.AppSignedResponse'
+        "400":
+          $ref: '#/components/responses/appError'
+        "401":
+          $ref: '#/components/responses/appError'
+        "404":
+          $ref: '#/components/responses/appError'
+        "409":
+          $ref: '#/components/responses/appError'
+        "410":
+          $ref: '#/components/responses/appError'
+        "429":
+          $ref: '#/components/responses/appError'
+  /api/secondfactor/app/challenge/{pull_id}:
+    post:
+      operationId: postSecondFactorAppChallenge
+      tags:
+        - Mobile Credential
+      summary: Mobile Credential - Check for a Challenge
+      description: >
+        This endpoint is used by the mobile app to pull the pending challenge of its user. The pull identifier rotates
+        on every call. Requests are signed with the device transport key and carry an AutheliaApp Authorization
+        header. A pending challenge is bound to the code challenge and to the jti of this response. A successful
+        response is a JWS signed with ES256 using the server key of the device, whose claims are described by
+        handlers.AppCheckResponse. Errors use the bare JSON error body and are not signed.
+      parameters:
+        - $ref: '#/components/parameters/appPullID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AppCodeChallengeRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/authelia-app-challenge-v1+jwt:
+              schema:
+                $ref: '#/components/schemas/handlers.AppSignedResponse'
+        "400":
+          $ref: '#/components/responses/appError'
+        "401":
+          $ref: '#/components/responses/appError'
+        "404":
+          $ref: '#/components/responses/appError'
+        "429":
+          $ref: '#/components/responses/appError'
+      security:
+        - authelia_app: []
+  /api/secondfactor/app/confirmation/{id}:
+    post:
+      operationId: postSecondFactorAppConfirmation
+      tags:
+        - Mobile Credential
+      summary: Mobile Credential - Confirm a Challenge
+      description: >
+        This endpoint is used by the mobile app to approve or deny a challenge. The challenge gets exactly one attempt:
+        a wrong number, bad signature or mismatched verifier voids it and answers 200 with the result rejected.
+        Requests are signed with the device transport key and carry an AutheliaApp Authorization header. An approval is
+        signed with the device key over the approval string, which includes the jti of the check response that delivered
+        the challenge. A successful response is a JWS signed with ES256 using the server key of the device, whose claims
+        are described by handlers.AppConfirmationResponse. Errors use the bare JSON error body and are not signed.
+      parameters:
+        - $ref: '#/components/parameters/appID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AppConfirmationRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/authelia-app-confirmation-v1+jwt:
+              schema:
+                $ref: '#/components/schemas/handlers.AppSignedResponse'
+        "400":
+          $ref: '#/components/responses/appError'
+        "401":
+          $ref: '#/components/responses/appError'
+        "404":
+          $ref: '#/components/responses/appError'
+        "429":
+          $ref: '#/components/responses/appError'
+      security:
+        - authelia_app: []
+  /api/secondfactor/app/device:
+    delete:
+      operationId: deleteSecondFactorAppDeviceSelf
+      tags:
+        - Mobile Credential
+      summary: Mobile Credential - Remove Device
+      description: >
+        This endpoint is used by the mobile app to remove its own registration. The request has no body and is signed
+        with the device transport key. The whole credential is deleted in one transaction, including its server private key, and
+        any pending challenge bound to the device loses that binding. The device identifier is never reused, so every
+        later request carrying it fails with 401 bad_signature. A successful response is a JWS signed with ES256 using
+        the server key of the device before it is deleted, whose claims are described by handlers.AppDeletionResponse.
+        Errors use the bare JSON error body and are not signed.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/authelia-app-deletion-v1+jwt:
+              schema:
+                $ref: '#/components/schemas/handlers.AppSignedResponse'
+        "401":
+          $ref: '#/components/responses/appError'
+        "429":
+          $ref: '#/components/responses/appError'
+      security:
+        - authelia_app: []
+  {{- end }}
   {{- if .Passkeys }}
   /api/secondfactor/password:
     post:
@@ -4150,6 +4602,16 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/middlewares.Response.KO'
+    {{- if .MobileCredential }}
+    appError:
+      description: >
+        The bare JSON error body used by the app device endpoints, not the status and data envelope. A rate limited
+        request answers 429 with the error rate_limited.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/handlers.AppError'
+    {{- end }}
   parameters:
     admin.username:
       in: path
@@ -4158,6 +4620,39 @@ components:
       description: The percent encoded username of the user.
       schema:
         type: string
+    {{- if .MobileCredential }}
+    appDeviceID:
+      in: path
+      name: id
+      schema:
+        type: integer
+      required: true
+      description: Numeric mobile credential identifier
+    appRandom:
+      in: path
+      name: random
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,256}$'
+      required: true
+      description: The random value from the registration QR code
+    appID:
+      in: path
+      name: id
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,256}$'
+      required: true
+      description: The registration session or challenge confirmation identifier
+    appPullID:
+      in: path
+      name: pull_id
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,256}$'
+      required: true
+      description: The current or previous pull identifier of the device
+    {{- end }}
     credentialID:
       in: path
       name: credentialID
@@ -4320,6 +4815,467 @@ components:
         examples:
           - '713ef767-81bc-4a27-9b83-5fe2e101b2b4'
   schemas:
+    {{- if .MobileCredential }}
+    handlers.bodySignAppRequest:
+      type: object
+      properties:
+        targetURL:
+          type: string
+          examples:
+            - 'https://secure.{{ .Domain | default "example.com" }}'
+        flowID:
+          type: string
+          format: uuid
+        flow:
+          type: string
+          enum:
+            - 'openid_connect'
+        subflow:
+          type: string
+          enum:
+            - 'device_authorization'
+        userCode:
+          type: string
+          examples:
+            - 'XGQWWFMM'
+    handlers.AppRegistrationStartResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            qr:
+              type: string
+              description: >
+                The content of the QR code the app scans. The k parameter is the RFC 7638 thumbprint of the signing
+                key generated for this registration code, which the app checks the begin response against before it
+                pins the key.
+              examples:
+                - 'authelia-app://{{ .Domain | default "example.com" }}/api/register/app/RANDOM?k=x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM'
+            expires_at:
+              type: integer
+              description: Unix time at which the QR code expires.
+    handlers.AppRegistrationStateResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            state:
+              type: string
+              enum:
+                - waiting
+                - confirm_number
+                - registered
+                - failed
+                - expired
+            number:
+              type: string
+              description: The number to enter in the app. Present when the state is confirm_number.
+              examples:
+                - '07'
+            nonce_length:
+              type: integer
+              minimum: 2
+              maximum: 8
+            device:
+              type: object
+              description: The self reported device details. Present when the state is confirm_number.
+              properties:
+                platform:
+                  type: string
+                model:
+                  type: string
+                name:
+                  type: string
+            id:
+              type: integer
+              description: The identifier of the new device. Present when the state is registered.
+            expires_at:
+              type: integer
+              description: Unix time at which the code or the registration session expires.
+    handlers.AppChallengeResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            number:
+              type: string
+              description: The number to enter in the app, which is empty when the nonce length is 0.
+              examples:
+                - '42'
+            nonce_length:
+              type: integer
+              description: The length of the number, or 0 when the request is approved without one.
+              minimum: 0
+              maximum: 8
+            expires_at:
+              type: integer
+    handlers.AppChallengeStateResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            state:
+              type: string
+              enum:
+                - pending
+                - denied
+                - rejected
+                - expired
+    handlers.AppDevicesResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              created_at:
+                type: string
+                format: date-time
+              last_used_at:
+                type: string
+                format: date-time
+              name:
+                type: string
+              model:
+                type: string
+              platform:
+                type: string
+              attestation_format:
+                type: string
+                enum:
+                  - none
+                  - apple-appattest
+                  - android-key
+              attestation_identity:
+                type: string
+              attestation_detail:
+                type: string
+    handlers.AppSignedResponse:
+      type: string
+      description: >
+        The compact serialization of a JWS signed with ES256 using the server key of the registration or device, which
+        Authelia generates for each registration code and keeps encrypted with the device, with the JOSE header
+        {"alg":"ES256","typ":"<typ>","kid":"<server key id>"} and no crit header. The typ is the media type without the
+        application/ prefix, so a response issued for one endpoint is never accepted for another.
+    handlers.AppServerKey:
+      type: object
+      description: >
+        The public JWK of the server key generated for this registration code, whose RFC 7638 thumbprint is the QR code
+        k parameter and its kid. It never contains a private member.
+      properties:
+        kty:
+          type: string
+          enum:
+            - EC
+        crv:
+          type: string
+          enum:
+            - P-256
+        x:
+          type: string
+        y:
+          type: string
+        kid:
+          type: string
+        alg:
+          type: string
+          enum:
+            - ES256
+        use:
+          type: string
+          enum:
+            - sig
+    handlers.AppResponseClaims:
+      type: object
+      properties:
+        iss:
+          type: string
+          description: The origin of the base URL, without a path.
+        iat:
+          type: integer
+          description: The issue time in unix seconds.
+        exp:
+          type: integer
+          description: The expiry in unix seconds, 60 seconds after the issue time.
+        jti:
+          type: string
+          description: A unique identifier for this response.
+        sub:
+          type: string
+          description: The username.
+        aud:
+          type: string
+          description: The device identifier.
+        htm:
+          type: string
+          description: The request method.
+        htu:
+          type: string
+          description: The absolute request URL, exactly as the request signature covers it.
+        request_nonce:
+          type: string
+          description: The nonce from the request Authorization header. Absent from the registration response.
+    handlers.AppDeletionResponse:
+      type: object
+      description: The claims of a signed deletion response.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AppResponseClaims'
+      properties:
+        result:
+          type: string
+          enum:
+            - deleted
+    handlers.AppError:
+      type: object
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_request
+            - bad_signature
+            - stale_timestamp
+            - replay
+            - unknown
+            - already_used
+            - expired
+            - rate_limited
+            - internal
+        server_time:
+          type: integer
+    handlers.AppRegisterBeginRequest:
+      type: object
+      required:
+        - code_challenge
+        - code_challenge_method
+        - device
+      properties:
+        code_challenge:
+          type: string
+          description: The base64url SHA-256 of a fresh verifier, 43 characters.
+        code_challenge_method:
+          type: string
+          enum:
+            - S256
+        device:
+          type: object
+          properties:
+            platform:
+              type: string
+              enum:
+                - ios
+                - android
+                - node
+            model:
+              type: string
+            name:
+              type: string
+    handlers.AppRegisterBeginResponse:
+      type: object
+      properties:
+        challenge:
+          type: string
+        confirmation_url:
+          type: string
+        expires_at:
+          type: integer
+        attestation:
+          type: string
+          enum:
+            - required
+            - preferred
+            - none
+        nonce_length:
+          type: integer
+          description: >
+            The length of the registration number. A length of 2 to 4 is decimal digits, and a length of 5 to 8 uses the
+            upper case Crockford base32 alphabet, which omits I, L, O, and U. The app normalizes the number to upper case
+            and removes all whitespace before it signs it.
+          minimum: 2
+          maximum: 8
+        server_key:
+          $ref: '#/components/schemas/handlers.AppServerKey'
+        server_time:
+          type: integer
+    handlers.AppRegisterConfirmRequest:
+      type: object
+      required:
+        - verifier
+        - device_key
+        - device_transport_key
+        - device_signature
+        - device_transport_signature
+        - attestation
+      properties:
+        verifier:
+          type: string
+        device_key:
+          type: string
+          description: Base64url SPKI DER of the device key.
+        device_transport_key:
+          type: string
+          description: Base64url SPKI DER of the device transport key.
+        device_signature:
+          type: string
+          description: >
+            Base64url DER signature by the device key over the registration string, which ends with the thumbprints of
+            both device keys and of the server key.
+        device_transport_signature:
+          type: string
+          description: Base64url DER signature by the device transport key over the registration string.
+        attestation:
+          type: object
+          required:
+            - format
+          properties:
+            format:
+              type: string
+              enum:
+                - none
+                - apple-appattest
+                - android-key
+            key_id:
+              type: string
+            attestation_object:
+              type: string
+            device_certificate_chain:
+              type: array
+              items:
+                type: string
+            device_transport_certificate_chain:
+              type: array
+              items:
+                type: string
+    handlers.AppRegisterConfirmResponse:
+      type: object
+      description: The claims of a signed registration confirm response.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AppResponseClaims'
+      properties:
+        registration_challenge:
+          type: string
+          description: The challenge from the begin response.
+        base_url:
+          type: string
+        device_id:
+          type: string
+        pull_id:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+    handlers.AppCodeChallengeRequest:
+      type: object
+      required:
+        - code_challenge
+        - code_challenge_method
+      properties:
+        code_challenge:
+          type: string
+        code_challenge_method:
+          type: string
+          enum:
+            - S256
+    handlers.AppCheckResponse:
+      type: object
+      description: The claims of a signed check response.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AppResponseClaims'
+      properties:
+        pull_id:
+          type: string
+        challenge:
+          type: object
+          nullable: true
+          properties:
+            challenge:
+              type: string
+            confirmation_id:
+              type: string
+            expires_at:
+              type: integer
+            nonce_length:
+              type: integer
+              description: >
+                The length of the number, fixed when the challenge was created, or 0 when the challenge is approved
+                without a number, in which case the nonce in the approval string is empty. A length of 2 to 4 is decimal
+                digits, and a length of 5 to 8 uses the upper case Crockford base32 alphabet.
+              minimum: 0
+              maximum: 8
+            details:
+              type: object
+              properties:
+                portal_url:
+                  type: string
+                requested_url:
+                  type: string
+                remote_ip:
+                  type: string
+                user_agent:
+                  type: string
+                requested_at:
+                  type: integer
+    handlers.AppConfirmationRequest:
+      type: object
+      required:
+        - decision
+        - verifier
+      properties:
+        decision:
+          type: string
+          enum:
+            - approve
+            - deny
+        verifier:
+          type: string
+        signature:
+          type: string
+          description: >
+            Base64url DER signature by the device key over the approval string, which ends with the jti of the check
+            response that delivered the challenge. Required for approve.
+    handlers.AppConfirmationResponse:
+      type: object
+      description: The claims of a signed confirmation response.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AppResponseClaims'
+      properties:
+        confirmation_id:
+          type: string
+          description: The confirmation identifier from the request path.
+        result:
+          type: string
+          enum:
+            - approved
+            - denied
+            - rejected
+    {{- end }}
     handlers.checkURIWithinDomainRequestBody:
       type: object
       properties:
@@ -9098,6 +10054,15 @@ components:
         The credentials of a user, or an OAuth 2.0 Access Token where the bearer scheme is enabled, in the
         Proxy-Authorization header. Accepted by authorization endpoints using the HeaderProxyAuthorization,
         HeaderAuthRequestProxyAuthorization, or HeaderLegacy strategies.
+    {{- if .MobileCredential }}
+    authelia_app:
+      type: apiKey
+      name: Authorization
+      in: header
+      description: >
+        The AutheliaApp scheme: AutheliaApp device_id="...", ts="...", nonce="...", sig="...". The signature is made
+        with the device transport key over the request.
+    {{- end }}
     {{- if .OpenIDConnect }}
     openid:
       type: openIdConnect

@@ -1045,8 +1045,8 @@ func TestWebAuthnRelyingPartyConfigurationGET(t *testing.T) {
 		host     string
 		expected []string
 	}{
-		{"ShouldIncludeWebAuthnOnRelyingPartyOrigin", tRelyingPartyHost, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}},
-		{"ShouldExcludeWebAuthnOnUnlistedOrigin", tRelatedOriginHost, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo}},
+		{"ShouldIncludeWebAuthnOnRelyingPartyOrigin", tRelyingPartyHost, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}},
+		{"ShouldExcludeWebAuthnOnUnlistedOrigin", tRelatedOriginHost, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}},
 	}
 
 	for _, tc := range testCases {

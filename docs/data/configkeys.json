@@ -1270,6 +1270,41 @@
     "env": "AUTHELIA_LOG_LEVEL"
   },
   {
+    "path": "mobile_credential.attestation.mode",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_ATTESTATION_MODE"
+  },
+  {
+    "path": "mobile_credential.challenge_lifespan",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_CHALLENGE_LIFESPAN"
+  },
+  {
+    "path": "mobile_credential.disable",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_DISABLE"
+  },
+  {
+    "path": "mobile_credential.display_name",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_DISPLAY_NAME"
+  },
+  {
+    "path": "mobile_credential.registration_nonce_length",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_REGISTRATION_NONCE_LENGTH"
+  },
+  {
+    "path": "mobile_credential.registration_token_lifespan",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_REGISTRATION_TOKEN_LIFESPAN"
+  },
+  {
+    "path": "mobile_credential.sign_in_nonce_length",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_SIGN_IN_NONCE_LENGTH"
+  },
+  {
     "path": "notifier.disable_startup_check",
     "secret": false,
     "env": "AUTHELIA_NOTIFIER_DISABLE_STARTUP_CHECK"
@@ -1565,6 +1600,36 @@
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_HEALTH_IPV6_MASK"
   },
   {
+    "path": "server.endpoints.rate_limits.mobile_credential_check.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CHECK_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.mobile_credential_check.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CHECK_IPV6_MASK"
+  },
+  {
+    "path": "server.endpoints.rate_limits.mobile_credential_confirmation.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CONFIRMATION_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.mobile_credential_confirmation.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CONFIRMATION_IPV6_MASK"
+  },
+  {
+    "path": "server.endpoints.rate_limits.mobile_credential_registration.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_REGISTRATION_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.mobile_credential_registration.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_REGISTRATION_IPV6_MASK"
+  },
+  {
     "path": "server.endpoints.rate_limits.openid_connect_introspection.enable",
     "secret": false,
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_INTROSPECTION_ENABLE"
@@ -1643,6 +1708,26 @@
     "path": "server.endpoints.rate_limits.reset_password_start.ipv6_mask",
     "secret": false,
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_RESET_PASSWORD_START_IPV6_MASK"
+  },
+  {
+    "path": "server.endpoints.rate_limits.second_factor_app.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_SECOND_FACTOR_APP_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.second_factor_app.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_SECOND_FACTOR_APP_IPV6_MASK"
+  },
+  {
+    "path": "server.endpoints.rate_limits.second_factor_app_user.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_SECOND_FACTOR_APP_USER_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.second_factor_app_user.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_SECOND_FACTOR_APP_USER_IPV6_MASK"
   },
   {
     "path": "server.endpoints.rate_limits.second_factor_duo.enable",

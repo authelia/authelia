@@ -1686,7 +1686,8 @@
           "enum": [
             "totp",
             "webauthn",
-            "mobile_push"
+            "mobile_push",
+            "mobile_app"
           ],
           "title": "Default 2FA method",
           "description": "When a user logs in for the first time this is the 2FA method configured for them."
@@ -1730,6 +1731,11 @@
           "$ref": "#/$defs/RecoveryCodes",
           "title": "Recovery Codes",
           "description": "Recovery Codes Configuration."
+        },
+        "mobile_credential": {
+          "$ref": "#/$defs/MobileCredential",
+          "title": "Mobile Credential",
+          "description": "Mobile Credential Configuration."
         },
         "duo_api": {
           "$ref": "#/$defs/DuoAPI",
@@ -3763,6 +3769,154 @@
       "type": "object",
       "description": "Log represents the logging configuration."
     },
+    "MobileCredential": {
+      "properties": {
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables the mobile credential second factor method.",
+          "default": false
+        },
+        "display_name": {
+          "type": "string",
+          "title": "Display Name",
+          "description": "The name shown in the app for this server.",
+          "default": "Authelia"
+        },
+        "registration_token_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Registration Token Lifespan",
+          "description": "How long the registration QR code remains valid."
+        },
+        "challenge_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Challenge Lifespan",
+          "description": "How long a sign in challenge remains valid."
+        },
+        "registration_nonce_length": {
+          "type": "integer",
+          "maximum": 8,
+          "minimum": 2,
+          "title": "Registration Nonce Length",
+          "description": "The number of characters in the registration number matching prompt. A length of 2 to 4 is numeric and a length of 5 to 8 is alphanumeric.",
+          "default": 2
+        },
+        "sign_in_nonce_length": {
+          "type": "integer",
+          "maximum": 8,
+          "title": "Sign In Nonce Length",
+          "description": "The number of characters in the sign in number matching prompt, or 0 to approve without a number. A length of 2 to 4 is numeric and a length of 5 to 8 is alphanumeric.",
+          "default": 2
+        },
+        "attestation": {
+          "$ref": "#/$defs/MobileCredentialAttestation",
+          "title": "Attestation",
+          "description": "Device attestation settings."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "MobileCredential represents the configuration related to the Authelia mobile credential."
+    },
+    "MobileCredentialAndroidIdentity": {
+      "properties": {
+        "package_name": {
+          "type": "string",
+          "title": "Package Name",
+          "description": "The Android package name."
+        },
+        "signing_certificate_digests": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Signing Certificate Digests",
+          "description": "The SHA-256 digests of the trusted signing certificates."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "MobileCredentialAndroidIdentity represents a trusted Android app identity."
+    },
+    "MobileCredentialAppleIdentity": {
+      "properties": {
+        "team_id": {
+          "type": "string",
+          "title": "Team ID",
+          "description": "The Apple developer team identifier."
+        },
+        "bundle_id": {
+          "type": "string",
+          "title": "Bundle ID",
+          "description": "The app bundle identifier."
+        },
+        "environment": {
+          "type": "string",
+          "enum": [
+            "production",
+            "development"
+          ],
+          "title": "Environment",
+          "description": "The App Attest environment.",
+          "default": "production"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "MobileCredentialAppleIdentity represents a trusted Apple app identity."
+    },
+    "MobileCredentialAttestation": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "required",
+            "preferred",
+            "none"
+          ],
+          "title": "Mode",
+          "description": "The attestation mode.",
+          "default": "required"
+        },
+        "apple": {
+          "items": {
+            "$ref": "#/$defs/MobileCredentialAppleIdentity"
+          },
+          "type": "array",
+          "title": "Apple",
+          "description": "The trusted Apple app identities."
+        },
+        "android": {
+          "items": {
+            "$ref": "#/$defs/MobileCredentialAndroidIdentity"
+          },
+          "type": "array",
+          "title": "Android",
+          "description": "The trusted Android app identities."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "MobileCredentialAttestation represents the attestation configuration of the mobile credential."
+    },
     "NTP": {
       "properties": {
         "address": {
@@ -5203,6 +5357,31 @@
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "Second Factor Recovery Code",
           "description": "Configures the rate limiter which applies to the Recovery Code endpoint code submissions for the second factor flow."
+        },
+        "mobile_credential_registration": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Mobile Credential Registration",
+          "description": "Configures the rate limiter which applies to the mobile credential registration endpoint."
+        },
+        "mobile_credential_check": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Mobile Credential Check",
+          "description": "Configures the rate limiter which applies to the mobile credential pending challenge check endpoint."
+        },
+        "mobile_credential_confirmation": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Mobile Credential Confirmation",
+          "description": "Configures the rate limiter which applies to the mobile credential challenge confirmation endpoint."
+        },
+        "second_factor_app": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Second Factor App",
+          "description": "Configures the rate limiter which applies to the mobile credential endpoint which initializes the challenge for the second factor flow."
+        },
+        "second_factor_app_user": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Second Factor App User",
+          "description": "Configures the rate limiter which applies per user to the mobile credential endpoint which initializes the challenge for the second factor flow. The number of requests in each bucket is halved when the sign in nonce length is 0."
         },
         "second_factor_password": {
           "$ref": "#/$defs/ServerEndpointRateLimit",

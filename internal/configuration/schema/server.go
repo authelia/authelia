@@ -100,6 +100,11 @@ type ServerEndpointRateLimits struct {
 	SecondFactorTOTP                        ServerEndpointRateLimit `koanf:"second_factor_totp" yaml:"second_factor_totp,omitempty" toml:"second_factor_totp,omitempty" json:"second_factor_totp,omitempty" jsonschema:"title=Second Factor TOTP" jsonschema_description:"Configures the rate limiter which applies to the TOTP endpoint code submissions for the second factor flow."`
 	SecondFactorDuo                         ServerEndpointRateLimit `koanf:"second_factor_duo" yaml:"second_factor_duo,omitempty" toml:"second_factor_duo,omitempty" json:"second_factor_duo,omitempty" jsonschema:"title=Second Factor Duo" jsonschema_description:"Configures the rate limiter which applies to the Duo endpoint which initializes the application authorization flow for the second factor flow."`
 	SecondFactorRecoveryCode                ServerEndpointRateLimit `koanf:"second_factor_recovery_code" yaml:"second_factor_recovery_code,omitempty" toml:"second_factor_recovery_code,omitempty" json:"second_factor_recovery_code,omitempty" jsonschema:"title=Second Factor Recovery Code" jsonschema_description:"Configures the rate limiter which applies to the Recovery Code endpoint code submissions for the second factor flow."`
+	MobileCredentialRegistration            ServerEndpointRateLimit `koanf:"mobile_credential_registration" yaml:"mobile_credential_registration,omitempty" toml:"mobile_credential_registration,omitempty" json:"mobile_credential_registration,omitempty" jsonschema:"title=Mobile Credential Registration" jsonschema_description:"Configures the rate limiter which applies to the mobile credential registration endpoint."`
+	MobileCredentialCheck                   ServerEndpointRateLimit `koanf:"mobile_credential_check" yaml:"mobile_credential_check,omitempty" toml:"mobile_credential_check,omitempty" json:"mobile_credential_check,omitempty" jsonschema:"title=Mobile Credential Check" jsonschema_description:"Configures the rate limiter which applies to the mobile credential pending challenge check endpoint."`
+	MobileCredentialConfirmation            ServerEndpointRateLimit `koanf:"mobile_credential_confirmation" yaml:"mobile_credential_confirmation,omitempty" toml:"mobile_credential_confirmation,omitempty" json:"mobile_credential_confirmation,omitempty" jsonschema:"title=Mobile Credential Confirmation" jsonschema_description:"Configures the rate limiter which applies to the mobile credential challenge confirmation endpoint."`
+	SecondFactorApp                         ServerEndpointRateLimit `koanf:"second_factor_app" yaml:"second_factor_app,omitempty" toml:"second_factor_app,omitempty" json:"second_factor_app,omitempty" jsonschema:"title=Second Factor App" jsonschema_description:"Configures the rate limiter which applies to the mobile credential endpoint which initializes the challenge for the second factor flow."`
+	SecondFactorAppUser                     ServerEndpointRateLimit `koanf:"second_factor_app_user" yaml:"second_factor_app_user,omitempty" toml:"second_factor_app_user,omitempty" json:"second_factor_app_user,omitempty" jsonschema:"title=Second Factor App User" jsonschema_description:"Configures the rate limiter which applies per user to the mobile credential endpoint which initializes the challenge for the second factor flow. The number of requests in each bucket is halved when the sign in nonce length is 0."`
 	SecondFactorPassword                    ServerEndpointRateLimit `koanf:"second_factor_password" yaml:"second_factor_password,omitempty" toml:"second_factor_password,omitempty" json:"second_factor_password,omitempty" jsonschema:"title=Second Factor Password" jsonschema_description:"Configures the rate limiter which applies to the Password endpoint for the second factor flow."`
 	SessionElevationStart                   ServerEndpointRateLimit `koanf:"session_elevation_start" yaml:"session_elevation_start,omitempty" toml:"session_elevation_start,omitempty" json:"session_elevation_start,omitempty" jsonschema:"title=Session Elevation Start" jsonschema_description:"Configures the rate limiter which applies to the Elevated Session endpoint which initializes the code generation and notification for the elevated session flow."`
 	Health                                  ServerEndpointRateLimit `koanf:"health" yaml:"health,omitempty" toml:"health,omitempty" json:"health,omitempty" jsonschema:"title=Health" jsonschema_description:"Configures the rate limiter which applies to the verbose health check endpoint."`
@@ -122,6 +127,11 @@ func (r *ServerEndpointRateLimits) Endpoints() []ServerEndpointRateLimitEndpoint
 		{Name: "second_factor_totp", Config: &r.SecondFactorTOTP},
 		{Name: "second_factor_duo", Config: &r.SecondFactorDuo},
 		{Name: "second_factor_recovery_code", Config: &r.SecondFactorRecoveryCode},
+		{Name: "mobile_credential_registration", Config: &r.MobileCredentialRegistration},
+		{Name: "mobile_credential_check", Config: &r.MobileCredentialCheck},
+		{Name: "mobile_credential_confirmation", Config: &r.MobileCredentialConfirmation},
+		{Name: "second_factor_app", Config: &r.SecondFactorApp},
+		{Name: "second_factor_app_user", Config: &r.SecondFactorAppUser},
 		{Name: "second_factor_password", Config: &r.SecondFactorPassword},
 		{Name: "session_elevation_start", Config: &r.SessionElevationStart, Weight: weightElevatedSessionCodeLifespan},
 		{Name: "health", Config: &r.Health},
@@ -318,10 +328,40 @@ var DefaultServerConfiguration = Server{
 					{Period: 10 * time.Minute, Requests: 50},
 				},
 			},
+			SecondFactorApp: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 2 * time.Minute, Requests: 15},
+				},
+			},
+			SecondFactorAppUser: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 5},
+					{Period: 10 * time.Minute, Requests: 20},
+				},
+			},
 			SecondFactorRecoveryCode: ServerEndpointRateLimit{
 				Buckets: []ServerEndpointRateLimitBucket{
 					{Period: 1 * time.Minute, Requests: 10},
 					{Period: 2 * time.Minute, Requests: 15},
+				},
+			},
+			MobileCredentialRegistration: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 10 * time.Minute, Requests: 20},
+				},
+			},
+			MobileCredentialCheck: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 30},
+					{Period: 10 * time.Minute, Requests: 120},
+				},
+			},
+			MobileCredentialConfirmation: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 10 * time.Minute, Requests: 30},
 				},
 			},
 			SecondFactorPassword: ServerEndpointRateLimit{

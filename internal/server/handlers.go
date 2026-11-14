@@ -74,7 +74,7 @@ func handleError(cpath string, trustedProxies schema.ServerHeadersTrustedProxies
 
 		logging.Logger().WithFields(logrus.Fields{
 			logging.FieldMethod:     string(ctx.Method()),
-			logging.FieldPath:       string(ctx.Path()),
+			logging.FieldPath:       middlewares.RedactMobileCredentialPath(string(ctx.Path())),
 			logging.FieldRemoteIP:   middlewares.TrustedProxiesRemoteIP(ctx, trustedProxies).String(),
 			logging.FieldStatusCode: statusCode,
 		}).WithError(err).Error(message)
@@ -414,6 +414,32 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 		r.POST("/api/secondfactor/duo_device", middleware1FA(handlers.DuoDevicePOST))
 	}
 
+	handlerNotFound, handlerMethodNotAllowed := handleNotFound(bridge(serveIndexHandler)), fasthttp.RequestHandler(handleMethodNotAllowed)
+
+	if !config.MobileCredential.Disable {
+		middlewareRateLimitApp := newPortalAPIBridgeBuilder(config, providers).
+			WithPostMiddlewares(
+				middlewares.RequireCSRFToken,
+				middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SecondFactorApp), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(),
+				middlewares.Require1FA,
+				middlewares.NewRateLimiter(appUserRateLimitOptions(config, providers)...).Middleware(),
+			).
+			Build()
+
+		r.PUT("/api/secondfactor/app/registration", middlewareElevated1FA(handlers.MobileCredentialRegistrationPUT))
+		r.GET("/api/secondfactor/app/registration", middlewareElevated1FA(handlers.MobileCredentialRegistrationGET))
+		r.DELETE("/api/secondfactor/app/registration", middlewareElevated1FA(handlers.MobileCredentialRegistrationDELETE))
+
+		r.POST("/api/secondfactor/app", middlewareRateLimitApp(handlers.MobileCredentialPOST))
+		r.POST("/api/secondfactor/app/status", middleware1FA(handlers.MobileCredentialStatusPOST))
+
+		r.GET("/api/secondfactor/app/devices", middleware1FA(handlers.MobileCredentialsGET))
+		r.PUT("/api/secondfactor/app/devices/{id}", middlewareElevated1FA(handlers.MobileCredentialPUT))
+		r.DELETE("/api/secondfactor/app/devices/{id}", middlewareElevated1FA(handlers.MobileCredentialRemoveDELETE))
+
+		handlerNotFound, handlerMethodNotAllowed = registerMobileCredentialRoutes(r, config, providers, handlerNotFound, handlerMethodNotAllowed)
+	}
+
 	if config.Server.Endpoints.EnablePprof {
 		r.GET("/debug/pprof/{name?}", pprofhandler.PprofHandler)
 	}
@@ -428,8 +454,8 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 
 	r.RedirectFixedPath = false
 	r.HandleMethodNotAllowed = true
-	r.MethodNotAllowed = handleMethodNotAllowed
-	r.NotFound = handleNotFound(bridge(serveIndexHandler))
+	r.MethodNotAllowed = handlerMethodNotAllowed
+	r.NotFound = handlerNotFound
 
 	return r, nil
 }
@@ -483,6 +509,51 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
 
 	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
+}
+
+func registerMobileCredentialRoutes(r *router.Router, config *schema.Configuration, providers middlewares.Providers, notFound, methodNotAllowed fasthttp.RequestHandler) (fasthttp.RequestHandler, fasthttp.RequestHandler) {
+	newBridge := func(limit schema.ServerEndpointRateLimit) middlewares.Bridge {
+		return middlewares.NewBridgeBuilder(*config, providers).
+			WithPreMiddlewares(middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore, middlewares.SecurityHeadersCSPNone).
+			WithPostMiddlewares(middlewares.NewRateLimiter(
+				middlewares.WithRateLimitConfig(limit),
+				middlewares.WithRateLimitErrorHandler(handlers.MobileCredentialRateLimited),
+				middlewares.WithRateLimitCollector(providers.GarbageCollector),
+			).Middleware()).
+			Build()
+	}
+
+	bridgeRegistration := newBridge(config.Server.Endpoints.RateLimits.MobileCredentialRegistration)
+	bridgeCheck := newBridge(config.Server.Endpoints.RateLimits.MobileCredentialCheck)
+	bridgeConfirmation := newBridge(config.Server.Endpoints.RateLimits.MobileCredentialConfirmation)
+
+	r.POST("/api/register/app/{random}", bridgeRegistration(handlers.MobileCredentialRegistrationBeginPOST))
+	r.POST("/api/register/app/confirm/{id}", bridgeRegistration(handlers.MobileCredentialRegistrationConfirmPOST))
+	r.POST("/api/secondfactor/app/challenge/{pull_id}", bridgeCheck(handlers.MobileCredentialChallengeCheckPOST))
+	r.POST("/api/secondfactor/app/confirmation/{id}", bridgeConfirmation(handlers.MobileCredentialChallengeConfirmPOST))
+	r.DELETE("/api/secondfactor/app/device", bridgeConfirmation(handlers.MobileCredentialDELETE))
+
+	unknown := middlewares.NewBridgeBuilder(*config, providers).
+		WithPreMiddlewares(middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore, middlewares.SecurityHeadersCSPNone).
+		Build()(handlers.MobileCredentialUnknown)
+
+	for _, path := range []string{"/api/register/app/{random}", "/api/register/app/confirm/{id}", "/api/secondfactor/app/challenge/{pull_id}", "/api/secondfactor/app/confirmation/{id}", "/api/secondfactor/app/device"} {
+		r.OPTIONS(path, unknown)
+	}
+
+	return handleMobileCredentialUnknown(unknown, notFound), handleMobileCredentialUnknown(unknown, methodNotAllowed)
+}
+
+func handleMobileCredentialUnknown(unknown, next fasthttp.RequestHandler) fasthttp.RequestHandler {
+	return func(ctx *fasthttp.RequestCtx) {
+		if middlewares.IsMobileCredentialPath(string(ctx.Path())) {
+			unknown(ctx)
+
+			return
+		}
+
+		next(ctx)
+	}
 }
 
 // RegisterOpenIDConnectRoutes handles registration of OpenID Connect 1.0 routes.
@@ -639,4 +710,30 @@ func handlerMetrics(provider metrics.Provider, path string) fasthttp.RequestHand
 	r.NotFound = handlers.Status(fasthttp.StatusNotFound)
 
 	return r.Handler
+}
+
+// appUserRateLimitOptions returns the options of the per user rate limiter for mobile credential challenge creation.
+// When sign in requests are approved without a number the number of requests in each bucket is halved, rounding up.
+func appUserRateLimitOptions(config *schema.Configuration, providers middlewares.Providers) []middlewares.RateLimiterOption {
+	limit := config.Server.Endpoints.RateLimits.SecondFactorAppUser
+
+	opts := make([]middlewares.RateLimiterOption, 0, 4)
+
+	opts = append(opts,
+		middlewares.WithRateLimitConfig(limit),
+		middlewares.WithRateLimitBucketFunc(middlewares.NewUserRateLimitBucket),
+		middlewares.WithRateLimitCollector(providers.GarbageCollector),
+	)
+
+	if !limit.Enable || config.MobileCredential.SignInNonceLength != 0 {
+		return opts
+	}
+
+	buckets := middlewares.NewRateLimitBucketsConfig(limit)
+
+	for i := range buckets {
+		buckets[i].Requests = max(1, (buckets[i].Requests+1)/2)
+	}
+
+	return append(opts, middlewares.WithRateLimitBuckets(buckets...))
 }

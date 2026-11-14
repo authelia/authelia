@@ -52,6 +52,7 @@ func (s *UserSession) RequiresPersistence() bool {
 		s.WebAuthn != nil,
 		s.WebAuthnConditional != nil,
 		s.TOTP != nil,
+		s.MobileCredential != nil,
 		s.PasswordResetUsername != nil,
 		s.PasswordResetAction != "",
 		s.PasswordChangeRequiredUsername != nil,
@@ -150,6 +151,15 @@ func (s *UserSession) SetTwoFactorTOTP(now time.Time) {
 func (s *UserSession) SetTwoFactorDuo(now time.Time) {
 	s.setTwoFactorPossession(now)
 	s.AuthenticationMethodRefs.Duo = true
+}
+
+// SetTwoFactorApp sets the relevant Authelia app AMR's and sets the factor to 2FA.
+func (s *UserSession) SetTwoFactorApp(now time.Time, hardware, userVerified bool) {
+	s.setTwoFactorPossession(now)
+
+	s.AuthenticationMethodRefs.App = true
+	s.AuthenticationMethodRefs.AppHardware = hardware
+	s.AuthenticationMethodRefs.AppUserVerified = userVerified
 }
 
 // SetTwoFactorWebAuthn sets the relevant WebAuthn AMR's and sets the factor to 2FA.
