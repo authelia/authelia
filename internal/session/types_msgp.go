@@ -61,6 +61,9 @@ type UserSession struct {
 
 	TOTP *TOTP `msg:"otp,omitempty"`
 
+	// MobileCredential holds the Authelia app portal binding for this session.
+	MobileCredential *MobileCredential `msg:"app,omitempty"`
+
 	// PasswordResetUsername is given a value when a session exists where the password is being reset.
 	PasswordResetUsername *string `msg:"pru,omitempty"`
 
@@ -110,6 +113,12 @@ type TOTP struct {
 	Expires time.Time `msg:"exp"`
 }
 
+// MobileCredential holds the Authelia app state of a session.
+type MobileCredential struct {
+	// Binding is the random portal binding token which ties registrations and challenges to this session.
+	Binding string `msg:"b"`
+}
+
 // MessagePackAMR is the MessagePack representation of the authentication method references of a session.
 type MessagePackAMR struct {
 	KnowledgeBasedAuthentication bool     `msg:"kba"`
@@ -122,6 +131,9 @@ type MessagePackAMR struct {
 	WebAuthnUserPresence         bool     `msg:"up"`
 	WebAuthnUserVerified         bool     `msg:"uv"`
 	RecoveryCode                 bool     `msg:"rc"`
+	App                          bool     `msg:"app"`
+	AppHardware                  bool     `msg:"apphw"`
+	AppUserVerified              bool     `msg:"appuv"`
 	FederatedIdentity            bool     `msg:"fed"`
 	Extra                        []string `msg:"extra,omitempty"`
 }

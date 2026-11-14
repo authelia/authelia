@@ -38,6 +38,10 @@ func (s UserSession) deepCopy() (session UserSession) {
 		session.ExternalIdentityPending = new(*s.ExternalIdentityPending)
 	}
 
+	if s.MobileCredential != nil {
+		session.MobileCredential = new(*s.MobileCredential)
+	}
+
 	return session
 }
 

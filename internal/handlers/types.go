@@ -78,10 +78,11 @@ type bodyExternalIdentityPending struct {
 }
 
 type configurationBody struct {
-	AvailableMethods       MethodList `json:"available_methods"`
-	PasswordChangeDisabled bool       `json:"password_change_disabled"`
-	PasswordResetDisabled  bool       `json:"password_reset_disabled"`
-	RecoveryCodesDisabled  bool       `json:"recovery_codes_disabled"`
+	AvailableMethods             MethodList `json:"available_methods"`
+	PasswordChangeDisabled       bool       `json:"password_change_disabled"`
+	PasswordResetDisabled        bool       `json:"password_reset_disabled"`
+	RecoveryCodesDisabled        bool       `json:"recovery_codes_disabled"`
+	MobileCredentialRegistration bool       `json:"mobile_credential_registration"`
 }
 
 type bodyOAuth2ConsentUserCode struct {

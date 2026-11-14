@@ -10,10 +10,12 @@ import { Card, CardContent } from "@components/UI/Card";
 import { useLocalStorageMethodContext } from "@contexts/LocalStorageMethodContext";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
+import { useMobileCredentials } from "@hooks/MobileCredentials";
 import { useUserInfoPOST } from "@hooks/UserInfo";
 import { useUserInfoTOTPConfigurationOptional } from "@hooks/UserInfoTOTPConfiguration";
 import { useUserWebAuthnCredentials } from "@hooks/WebAuthnCredentials";
 import { SecondFactorMethod } from "@models/Methods";
+import MobileCredentialPanel from "@views/Settings/TwoFactorAuthentication/MobileCredentialPanel";
 import OneTimePasswordPanel from "@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel";
 import RecoveryCodesPanel from "@views/Settings/TwoFactorAuthentication/RecoveryCodesPanel";
 import RedirectAfterEnrollmentDialog from "@views/Settings/TwoFactorAuthentication/RedirectAfterEnrollmentDialog";
@@ -27,6 +29,7 @@ const TwoFactorAuthenticationView = function () {
     const [refreshState, setRefreshState] = useState(0);
     const [refreshWebAuthnState, setRefreshWebAuthnState] = useState(0);
     const [refreshTOTPState, setRefreshTOTPState] = useState(0);
+    const [refreshAppState, setRefreshAppState] = useState(0);
     const { createErrorNotification } = useNotifications();
 
     const [configuration, fetchConfiguration, , fetchConfigurationError] = useConfiguration();
@@ -35,9 +38,11 @@ const TwoFactorAuthenticationView = function () {
     const { localStorageMethodAvailable, setLocalStorageMethod } = useLocalStorageMethodContext();
     const [userWebAuthnCredentials, fetchUserWebAuthnCredentials, , fetchUserWebAuthnCredentialsError] =
         useUserWebAuthnCredentials();
+    const [appDevices, fetchAppDevices, , fetchAppDevicesError] = useMobileCredentials();
 
     const hasTOTP = userInfo?.has_totp ?? false;
     const hasWebAuthn = userInfo?.has_webauthn ?? false;
+    const hasMobileApp = userInfo?.has_mobile_app ?? false;
 
     const [redirectDialogOpen, setRedirectDialogOpen] = useState(false);
     const hadDevicesBeforeRef = useRef<boolean | null>(null);
@@ -83,7 +88,13 @@ const TwoFactorAuthenticationView = function () {
         setRefreshTOTPState((refreshTOTPState) => refreshTOTPState + 1);
     };
 
+    const handleRefreshAppState = () => {
+        setRefreshState((refreshState) => refreshState + 1);
+        setRefreshAppState((refreshAppState) => refreshAppState + 1);
+    };
+
     const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn);
+    const enabledMobileApp = configuration?.available_methods.has(SecondFactorMethod.MobileApp);
     const enabledTOTP = configuration?.available_methods.has(SecondFactorMethod.TOTP);
 
     useEffect(() => {
@@ -112,6 +123,14 @@ const TwoFactorAuthenticationView = function () {
 
         fetchUserWebAuthnCredentials();
     }, [enabledWebAuthn, fetchUserWebAuthnCredentials, hasWebAuthn, refreshWebAuthnState]);
+
+    useEffect(() => {
+        if (!enabledMobileApp) {
+            return;
+        }
+
+        fetchAppDevices();
+    }, [enabledMobileApp, fetchAppDevices, hasMobileApp, refreshAppState]);
 
     useEffect(() => {
         if (fetchConfigurationError) {
@@ -151,6 +170,16 @@ const TwoFactorAuthenticationView = function () {
         }
     }, [fetchUserWebAuthnCredentialsError, createErrorNotification, translate]);
 
+    useEffect(() => {
+        if (fetchAppDevicesError) {
+            createErrorNotification(
+                translate("There was an issue retrieving the {{item}}", {
+                    item: translate("Authelia app devices"),
+                }),
+            );
+        }
+    }, [fetchAppDevicesError, createErrorNotification, translate]);
+
     const handleRefreshUserInfo = () => {
         fetchUserInfo();
     };
@@ -160,7 +189,7 @@ const TwoFactorAuthenticationView = function () {
             return false;
         }
 
-        const hasAvailableMethods = enabledTOTP || enabledWebAuthn;
+        const hasAvailableMethods = enabledTOTP || enabledWebAuthn || enabledMobileApp;
 
         return !hasAvailableMethods;
     };
@@ -205,6 +234,16 @@ const TwoFactorAuthenticationView = function () {
             {!renderSecondFactorDisabled() && configuration?.recovery_codes_disabled === false ? (
                 <div className="w-full">
                     <RecoveryCodesPanel info={userInfo} />
+                </div>
+            ) : null}
+            {!renderSecondFactorDisabled() && enabledMobileApp ? (
+                <div className="w-full">
+                    <MobileCredentialPanel
+                        info={userInfo}
+                        devices={appDevices}
+                        registrationAvailable={configuration?.mobile_credential_registration ?? false}
+                        handleRefreshState={handleRefreshAppState}
+                    />
                 </div>
             ) : null}
             {configuration && userInfo ? (

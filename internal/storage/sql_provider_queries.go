@@ -39,7 +39,7 @@ const (
 
 const (
 	queryFmtSelectUserInfo = `
-		SELECT second_factor_method, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_totp, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_webauthn, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_duo
+		SELECT second_factor_method, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_totp, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_webauthn, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_duo, (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_mobile_app
 		FROM %s
 		WHERE username = ?;`
 
@@ -1008,6 +1008,7 @@ const (
 		FROM %s;`
 )
 
+//nolint:gosec // The following queries are not hard coded credentials.
 const (
 	queryFmtSelectAuthenticationLogsStats = `
 		SELECT
@@ -1050,4 +1051,177 @@ const (
 				LIMIT ?
 			) AS batch
 		);`
+
+	queryFmtInsertMobileCredential = `
+		INSERT INTO %s (created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_private_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+
+	queryFmtSelectMobileCredentialByDeviceID = `
+		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_private_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous
+		FROM %s
+		WHERE device_id = ?;`
+
+	queryFmtSelectMobileCredentialByID = `
+		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous
+		FROM %s
+		WHERE id = ?;`
+
+	queryFmtSelectMobileCredentialsByUsername = `
+		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous
+		FROM %s
+		WHERE username = ?
+		ORDER BY id;`
+
+	queryFmtUpdateMobileCredentialPullIDs = `
+		UPDATE %s
+		SET pull_id_current = ?, pull_id_previous = ?
+		WHERE id = ? AND pull_id_current = ?;`
+
+	queryFmtUpdateMobileCredentialName = `
+		UPDATE %s
+		SET name = ?
+		WHERE username = ? AND id = ?;`
+
+	queryFmtUpdateMobileCredentialLastUsed = `
+		UPDATE %s
+		SET last_used_at = ?
+		WHERE id = ?;`
+
+	queryFmtDeleteMobileCredential = `
+		DELETE FROM %s
+		WHERE device_id = ?;`
+
+	queryFmtDeleteMobileCredentialRequestNoncesByDeviceID = `
+		DELETE FROM %s
+		WHERE device_id = ?;`
+
+	queryFmtClearMobileCredentialChallengeBindingsByDeviceID = `
+		UPDATE %s
+		SET bound_device_id = NULL, bound_code_challenge = NULL, bound_jti = NULL
+		WHERE bound_device_id = ? AND state = 'pending';`
+
+	queryFmtInsertMobileCredentialRegistration = `
+		INSERT INTO %s (created_at, expires_at, code, username, portal_binding, base_url, number, nonce_length, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+
+	queryFmtSelectMobileCredentialRegistrationByCode = `
+		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, number, nonce_length, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id
+		FROM %s
+		WHERE code = ?;`
+
+	queryFmtSelectMobileCredentialRegistrationByConfirmationID = `
+		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, number, nonce_length, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id
+		FROM %s
+		WHERE confirmation_id = ?;`
+
+	queryFmtSelectMobileCredentialRegistrationByPortalBinding = `
+		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, number, nonce_length, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id
+		FROM %s
+		WHERE portal_binding = ?
+		ORDER BY id DESC
+		LIMIT 1;`
+
+	queryFmtUpdateMobileCredentialRegistration = `
+		UPDATE %s
+		SET expires_at = ?, portal_binding = ?, state = ?, begun_at = ?, session_expires_at = ?, confirmation_id = ?, challenge = ?, code_challenge = ?, device_platform = ?, device_model = ?, device_name = ?, device_id = ?, server_private_key = ?, server_key_id = ?
+		WHERE id = ? AND state = ?;`
+
+	queryFmtCancelMobileCredentialRegistrations = `
+		UPDATE %s
+		SET state = 'cancelled', server_private_key = NULL, server_key_id = NULL
+		WHERE portal_binding = ? AND state IN ('issued', 'begun');`
+
+	queryFmtInsertMobileCredentialChallenge = `
+		INSERT INTO %s (created_at, expires_at, confirmation_id, username, portal_binding, challenge, number, nonce_length, state, bound_device_id, bound_code_challenge, bound_jti, decided_at, decided_device_id, portal_url, requested_url, remote_ip, user_agent, consumed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+
+	queryFmtSelectMobileCredentialChallengeByConfirmationID = `
+		SELECT id, created_at, expires_at, confirmation_id, username, portal_binding, challenge, number, nonce_length, state, bound_device_id, bound_code_challenge, bound_jti, decided_at, decided_device_id, portal_url, requested_url, remote_ip, user_agent, consumed_at
+		FROM %s
+		WHERE confirmation_id = ?;`
+
+	queryFmtSelectMobileCredentialChallengeByPortalBinding = `
+		SELECT id, created_at, expires_at, confirmation_id, username, portal_binding, challenge, number, nonce_length, state, bound_device_id, bound_code_challenge, bound_jti, decided_at, decided_device_id, portal_url, requested_url, remote_ip, user_agent, consumed_at
+		FROM %s
+		WHERE portal_binding = ?
+		ORDER BY id DESC
+		LIMIT 1;`
+
+	queryFmtSelectMobileCredentialChallengePending = `
+		SELECT id, created_at, expires_at, confirmation_id, username, portal_binding, challenge, number, nonce_length, state, bound_device_id, bound_code_challenge, bound_jti, decided_at, decided_device_id, portal_url, requested_url, remote_ip, user_agent, consumed_at
+		FROM %s
+		WHERE username = ? AND state = 'pending' AND expires_at >= ?
+		ORDER BY id
+		LIMIT 1;`
+
+	queryFmtUpdateMobileCredentialChallenge = `
+		UPDATE %s
+		SET expires_at = ?, portal_binding = ?, state = ?, bound_device_id = ?, bound_code_challenge = ?, bound_jti = ?, decided_at = ?, decided_device_id = ?, portal_url = ?, requested_url = ?, remote_ip = ?, user_agent = ?, consumed_at = ?
+		WHERE id = ? AND state = ?;`
+
+	queryFmtUpdateMobileCredentialChallengeDecision = `
+		UPDATE %s
+		SET state = ?, decided_at = ?, decided_device_id = ?
+		WHERE id = ? AND state = 'pending' AND COALESCE(bound_device_id, '') = ? AND COALESCE(bound_code_challenge, '') = ? AND COALESCE(bound_jti, '') = ?;`
+
+	queryFmtConsumeMobileCredentialChallenge = `
+		UPDATE %s
+		SET consumed_at = ?
+		WHERE id = ? AND state = 'approved' AND consumed_at IS NULL AND expires_at >= ?;`
+
+	queryFmtVoidMobileCredentialChallengesByPortalBinding = `
+		UPDATE %s
+		SET state = 'voided'
+		WHERE portal_binding = ? AND state = 'pending';`
+
+	queryFmtInsertMobileCredentialRequestNonce = `
+		INSERT INTO %s (device_id, nonce, expires_at)
+		VALUES (?, ?, ?)
+			ON DUPLICATE KEY UPDATE device_id = device_id;`
+
+	queryFmtInsertMobileCredentialRequestNonceSQLite = `
+		INSERT OR IGNORE INTO %s (device_id, nonce, expires_at)
+		VALUES (?, ?, ?);`
+
+	queryFmtInsertMobileCredentialRequestNoncePostgreSQL = `
+		INSERT INTO %s (device_id, nonce, expires_at)
+		VALUES ($1, $2, $3)
+			ON CONFLICT (device_id, nonce)
+			DO NOTHING;`
+
+	queryFmtDeleteMobileCredentialRequestNoncesExpired = `
+		DELETE FROM %s
+		WHERE expires_at < ?;`
+
+	queryFmtClearMobileCredentialRegistrationServerPrivateKeysExpired = `
+		UPDATE %s
+		SET server_private_key = NULL, server_key_id = NULL
+		WHERE server_private_key IS NOT NULL AND ((state = 'issued' AND expires_at < ?) OR (state = 'begun' AND session_expires_at < ?) OR state NOT IN ('issued', 'begun'));`
+
+	queryFmtSelectMobileCredentialsEncryptedData = `
+		SELECT id, device_id, server_private_key
+		FROM %s;`
+
+	queryFmtUpdateMobileCredentialEncryptedData = `
+		UPDATE %s
+		SET server_private_key = ?
+		WHERE id = ?;`
+
+	queryFmtSelectMobileCredentialRegistrationsEncryptedData = `
+		SELECT id, code, server_private_key
+		FROM %s
+		WHERE server_private_key IS NOT NULL;`
+
+	queryFmtUpdateMobileCredentialRegistrationEncryptedData = `
+		UPDATE %s
+		SET server_private_key = ?
+		WHERE id = ?;`
+
+	queryFmtDeleteMobileCredentialRegistrationsStale = `
+		DELETE FROM %s
+		WHERE expires_at < ? AND (session_expires_at IS NULL OR session_expires_at < ?);`
+
+	queryFmtDeleteMobileCredentialChallengesStale = `
+		DELETE FROM %s
+		WHERE expires_at < ?;`
 )

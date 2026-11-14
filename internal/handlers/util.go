@@ -42,6 +42,7 @@ const (
 
 	eventLogCategoryOneTimePassword    = "One-Time Password"
 	eventLogCategoryWebAuthnCredential = "WebAuthn Credential" //nolint:gosec
+	eventLogCategoryMobileCredential   = "Authelia app"        //nolint:gosec // This is a log category, not a credential.
 )
 
 func passwordResetFailureReason(err error) string {

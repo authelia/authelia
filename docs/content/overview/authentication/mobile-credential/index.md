@@ -1,0 +1,113 @@
+---
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+title: "Mobile Credential"
+description: "An overview of Authelia's Mobile Credential second factor method which lets users approve sign in requests in the Authelia mobile app by matching a number."
+summary: "Authelia provides a mobile app second factor method where the user approves a sign in by entering the number shown in the browser."
+date: 2026-11-12T06:00:14+11:00
+draft: false
+images: []
+weight: 255
+toc: true
+seo:
+  title: "" # custom title (optional)
+  description: "" # custom description (recommended)
+  canonical: "" # custom canonical URL (optional)
+  noindex: false # false (default) or true
+---
+
+The Mobile Credential is a second factor method similar to [Duo / Mobile Push](../push-notification/index.md) which is
+provided by Authelia itself and does not rely on a third party service. The user approves a sign in request in the
+Authelia mobile app by entering the number which is shown in the browser.
+
+The method is enabled by default. See the [configuration documentation](../../../configuration/second-factor/mobile-credential.md)
+for the options, including the attestation settings which are required before devices can be registered.
+
+## Registration
+
+1. In the settings, open the two-factor authentication section and add a device. This requires an
+   [elevated session](../../../configuration/identity-validation/elevated-session.md).
+2. The portal shows a QR code. The app scans it, which tells the app which server to talk to.
+3. Once the app has started the registration the portal shows a number and the name and platform of the device.
+4. Enter the number in the app and unlock it with biometrics.
+5. The device appears in the list. The QR code is single use and expires after a few minutes.
+
+Each registration creates three keys. The app creates two of them: a device key which requires biometrics every time it
+is used and signs approvals, and a device transport key which signs every request the app makes. Both are held in the
+Secure Enclave or Android Keystore, and Authelia stores only their public keys.
+
+Authelia creates the third, a server key, when it shows the QR code. It signs every response the app acts on for that
+device, and no other device shares it. The QR code carries the thumbprint of the key, and the app pins the key at
+registration only if it matches. As the QR code reaches the phone through the browser rather than the phone's own
+connection, an attacker in that connection can not substitute their own key, and the app refuses any later response
+not signed by the pinned key. Authelia stores the server private key encrypted with the
+[storage encryption key](../../../configuration/storage/introduction.md#encryption_key), deletes it with the QR code
+if the registration does not complete, and deletes it with the device when the device is removed. Registering the
+device again replaces it.
+
+Where the platform supports it, the app also attests to the server that the keys were made by the genuine app on a
+genuine device.
+
+## Signing In
+
+1. Enter the username and password and choose the app method.
+2. The portal shows a number.
+3. Open the app. It checks for a pending request when opened, when brought to the foreground, and when refreshed. There
+   are no push notifications.
+4. The app shows the details of the request: the site, the client IP address, and the browser. Enter the number shown in
+   the browser and approve with biometrics, or deny the request.
+5. The browser notices the approval and continues to the original destination.
+
+## Number Matching
+
+The number has between 2 and 8 characters depending on the
+[registration_nonce_length](../../../configuration/second-factor/mobile-credential.md#registration_nonce_length) and
+[sign_in_nonce_length](../../../configuration/second-factor/mobile-credential.md#sign_in_nonce_length) options. By
+default it is 2 digits. A number of 2 to 4 characters is digits only, and a number of 5 to 8 characters also uses
+unambiguous upper case letters. The app accepts the number in any case and with spaces. The number makes the user look at the browser and enter what it shows, so they can
+not approve a request they did not start by accident, as the number is only visible to the browser which made the
+request.
+
+Each challenge allows exactly one attempt. Entering the wrong number, a bad signature, or any other failure voids the
+challenge and the user starts again from the browser. The same applies to the number at registration.
+
+Sign in can be configured to approve without a number, in which case the browser asks the user to approve the request
+in the app. This is not recommended, as a user can then approve a request they did not start with a single tap.
+Registration always uses a number.
+
+Only the browser session which created a challenge can use its approval, and an approval can only be used once.
+
+## Authentication Method References
+
+Signing in with the app reports the `pop`, `mfa`, and `mca` values, plus `hwk` for an attested device or `swk` for one
+which is not, plus `user` when the device is attested. See
+[Authentication Method References](../../../reference/guides/authentication-method-references.md).
+
+## Device Management
+
+The settings list the registered devices with the name, model, platform, when it was registered, and when it was last
+used. Each device shows its attestation status: the verified app identity, or that the device is not attested (for
+example when the [mode](../../../configuration/second-factor/mobile-credential.md#mode) is `preferred` or `none`).
+
+An elevated session is required to rename or remove a device. A user can also remove a device from within the app.
+Removing a device deletes its credential and immediately stops it from being able to approve any request. The app
+removes the account from the phone even when it can not reach Authelia, and only counts the device as removed from
+Authelia when Authelia's signed answer confirms it. Otherwise it asks the user to also remove the device in the
+settings.
+
+## Frequently Asked Questions
+
+### Why can't I add a device?
+
+With the default configuration the attestation mode is `required` and no trusted app identities are configured, so
+registration is not available and the settings page says so. An administrator must configure the
+[apple](../../../configuration/second-factor/mobile-credential.md#apple) or
+[android](../../../configuration/second-factor/mobile-credential.md#android) identities, or change the
+[mode](../../../configuration/second-factor/mobile-credential.md#mode).
+
+### Why doesn't the app show my request?
+
+The app only checks when it is opened, brought to the foreground, or refreshed. Open the app, and pull to refresh if the
+request is not shown. A request expires after the [challenge_lifespan](../../../configuration/second-factor/mobile-credential.md#challenge_lifespan).

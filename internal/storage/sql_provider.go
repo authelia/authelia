@@ -160,9 +160,39 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlDeleteDuoDevice: fmt.Sprintf(queryFmtDeleteDuoDevice, tableDuoDevices),
 		sqlSelectDuoDevice: fmt.Sprintf(queryFmtSelectDuoDevice, tableDuoDevices),
 
+		sqlInsertMobileCredential:                             fmt.Sprintf(queryFmtInsertMobileCredential, tableMobileCredentials),
+		sqlSelectMobileCredentialByDeviceID:                   fmt.Sprintf(queryFmtSelectMobileCredentialByDeviceID, tableMobileCredentials),
+		sqlSelectMobileCredentialByID:                         fmt.Sprintf(queryFmtSelectMobileCredentialByID, tableMobileCredentials),
+		sqlSelectMobileCredentialsByUsername:                  fmt.Sprintf(queryFmtSelectMobileCredentialsByUsername, tableMobileCredentials),
+		sqlUpdateMobileCredentialPullIDs:                      fmt.Sprintf(queryFmtUpdateMobileCredentialPullIDs, tableMobileCredentials),
+		sqlUpdateMobileCredentialName:                         fmt.Sprintf(queryFmtUpdateMobileCredentialName, tableMobileCredentials),
+		sqlUpdateMobileCredentialLastUsed:                     fmt.Sprintf(queryFmtUpdateMobileCredentialLastUsed, tableMobileCredentials),
+		sqlDeleteMobileCredential:                             fmt.Sprintf(queryFmtDeleteMobileCredential, tableMobileCredentials),
+		sqlDeleteMobileCredentialRequestNoncesByDeviceID:      fmt.Sprintf(queryFmtDeleteMobileCredentialRequestNoncesByDeviceID, tableMobileCredentialRequestNonces),
+		sqlClearMobileCredentialChallengeBindings:             fmt.Sprintf(queryFmtClearMobileCredentialChallengeBindingsByDeviceID, tableMobileCredentialChallenges),
+		sqlInsertMobileCredentialRegistration:                 fmt.Sprintf(queryFmtInsertMobileCredentialRegistration, tableMobileCredentialRegistrations),
+		sqlSelectMobileCredentialRegistrationByCode:           fmt.Sprintf(queryFmtSelectMobileCredentialRegistrationByCode, tableMobileCredentialRegistrations),
+		sqlSelectMobileCredentialRegistrationByConfirmationID: fmt.Sprintf(queryFmtSelectMobileCredentialRegistrationByConfirmationID, tableMobileCredentialRegistrations),
+		sqlSelectMobileCredentialRegistrationByPortalBinding:  fmt.Sprintf(queryFmtSelectMobileCredentialRegistrationByPortalBinding, tableMobileCredentialRegistrations),
+		sqlUpdateMobileCredentialRegistration:                 fmt.Sprintf(queryFmtUpdateMobileCredentialRegistration, tableMobileCredentialRegistrations),
+		sqlCancelMobileCredentialRegistrations:                fmt.Sprintf(queryFmtCancelMobileCredentialRegistrations, tableMobileCredentialRegistrations),
+		sqlInsertMobileCredentialChallenge:                    fmt.Sprintf(queryFmtInsertMobileCredentialChallenge, tableMobileCredentialChallenges),
+		sqlSelectMobileCredentialChallengeByConfirmationID:    fmt.Sprintf(queryFmtSelectMobileCredentialChallengeByConfirmationID, tableMobileCredentialChallenges),
+		sqlSelectMobileCredentialChallengeByPortalBinding:     fmt.Sprintf(queryFmtSelectMobileCredentialChallengeByPortalBinding, tableMobileCredentialChallenges),
+		sqlSelectMobileCredentialChallengePending:             fmt.Sprintf(queryFmtSelectMobileCredentialChallengePending, tableMobileCredentialChallenges),
+		sqlConsumeMobileCredentialChallenge:                   fmt.Sprintf(queryFmtConsumeMobileCredentialChallenge, tableMobileCredentialChallenges),
+		sqlUpdateMobileCredentialChallengeDecision:            fmt.Sprintf(queryFmtUpdateMobileCredentialChallengeDecision, tableMobileCredentialChallenges),
+		sqlUpdateMobileCredentialChallenge:                    fmt.Sprintf(queryFmtUpdateMobileCredentialChallenge, tableMobileCredentialChallenges),
+		sqlVoidMobileCredentialChallengesByPortalBinding:      fmt.Sprintf(queryFmtVoidMobileCredentialChallengesByPortalBinding, tableMobileCredentialChallenges),
+		sqlInsertMobileCredentialRequestNonce:                 fmt.Sprintf(queryFmtInsertMobileCredentialRequestNonce, tableMobileCredentialRequestNonces),
+		sqlDeleteMobileCredentialRequestNoncesExpired:         fmt.Sprintf(queryFmtDeleteMobileCredentialRequestNoncesExpired, tableMobileCredentialRequestNonces),
+		sqlDeleteMobileCredentialRegistrationsStale:           fmt.Sprintf(queryFmtDeleteMobileCredentialRegistrationsStale, tableMobileCredentialRegistrations),
+		sqlClearMobileCredentialRegistrationServerPrivateKeys: fmt.Sprintf(queryFmtClearMobileCredentialRegistrationServerPrivateKeysExpired, tableMobileCredentialRegistrations),
+		sqlDeleteMobileCredentialChallengesStale:              fmt.Sprintf(queryFmtDeleteMobileCredentialChallengesStale, tableMobileCredentialChallenges),
+
 		sqlUpsertPreferred2FAMethod: fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
 		sqlSelectPreferred2FAMethod: fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
-		sqlSelectUserInfo:           fmt.Sprintf(queryFmtSelectUserInfo, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
+		sqlSelectUserInfo:           fmt.Sprintf(queryFmtSelectUserInfo, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableMobileCredentials, tableUserPreferences),
 
 		sqlInsertUserOpaqueIdentifier:            fmt.Sprintf(queryFmtInsertUserOpaqueIdentifier, tableUserOpaqueIdentifier),
 		sqlSelectUserOpaqueIdentifier:            fmt.Sprintf(queryFmtSelectUserOpaqueIdentifier, tableUserOpaqueIdentifier),
@@ -384,6 +414,37 @@ type SQLProvider struct {
 	sqlUpsertDuoDevice string
 	sqlDeleteDuoDevice string
 	sqlSelectDuoDevice string
+
+	// Tables: mobile_credential_*.
+	sqlInsertMobileCredential                             string
+	sqlSelectMobileCredentialByDeviceID                   string
+	sqlSelectMobileCredentialByID                         string
+	sqlSelectMobileCredentialsByUsername                  string
+	sqlUpdateMobileCredentialPullIDs                      string
+	sqlUpdateMobileCredentialName                         string
+	sqlUpdateMobileCredentialLastUsed                     string
+	sqlDeleteMobileCredential                             string
+	sqlDeleteMobileCredentialRequestNoncesByDeviceID      string
+	sqlClearMobileCredentialChallengeBindings             string
+	sqlInsertMobileCredentialRegistration                 string
+	sqlSelectMobileCredentialRegistrationByCode           string
+	sqlSelectMobileCredentialRegistrationByConfirmationID string
+	sqlSelectMobileCredentialRegistrationByPortalBinding  string
+	sqlUpdateMobileCredentialRegistration                 string
+	sqlCancelMobileCredentialRegistrations                string
+	sqlInsertMobileCredentialChallenge                    string
+	sqlSelectMobileCredentialChallengeByConfirmationID    string
+	sqlSelectMobileCredentialChallengeByPortalBinding     string
+	sqlSelectMobileCredentialChallengePending             string
+	sqlConsumeMobileCredentialChallenge                   string
+	sqlUpdateMobileCredentialChallengeDecision            string
+	sqlUpdateMobileCredentialChallenge                    string
+	sqlVoidMobileCredentialChallengesByPortalBinding      string
+	sqlInsertMobileCredentialRequestNonce                 string
+	sqlDeleteMobileCredentialRequestNoncesExpired         string
+	sqlDeleteMobileCredentialRegistrationsStale           string
+	sqlClearMobileCredentialRegistrationServerPrivateKeys string
+	sqlDeleteMobileCredentialChallengesStale              string
 
 	// Table: user_preferences.
 	sqlUpsertPreferred2FAMethod string
@@ -645,7 +706,7 @@ func (p *SQLProvider) LoadPreferred2FAMethod(ctx context.Context, username strin
 
 // LoadUserInfo loads the model.UserInfo from the storage provider.
 func (p *SQLProvider) LoadUserInfo(ctx context.Context, username string) (info model.UserInfo, err error) {
-	err = p.conn(ctx).GetContext(ctx, &info, p.sqlSelectUserInfo, username, username, username, username)
+	err = p.conn(ctx).GetContext(ctx, &info, p.sqlSelectUserInfo, username, username, username, username, username)
 
 	switch {
 	case err == nil, errors.Is(err, sql.ErrNoRows):

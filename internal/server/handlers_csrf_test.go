@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fasthttp/router"
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
@@ -28,59 +29,7 @@ import (
 )
 
 func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *testing.T) {
-	provider, err := templates.New(templates.Config{})
-	require.NoError(t, err)
-
-	require.NoError(t, provider.LoadTemplatedAssets(assets))
-
-	config := &schema.Configuration{
-		Server: schema.Server{
-			Address:   schema.DefaultServerConfiguration.Address,
-			Endpoints: schema.DefaultServerConfiguration.Endpoints,
-		},
-		Session: schema.Session{
-			Cookies: []schema.SessionCookie{
-				{
-					SessionCookieCommon: schema.SessionCookieCommon{
-						Name:       "authelia_session",
-						RememberMe: schema.DefaultSessionConfiguration.RememberMe,
-						Expiration: schema.DefaultSessionConfiguration.Expiration,
-					},
-					Domain:                "example.com",
-					DefaultRedirectionURL: &url.URL{Scheme: "https", Host: "www.example.com"},
-					AutheliaURL:           &url.URL{Scheme: "https", Host: "login.example.com"},
-				},
-			},
-		},
-		AuthenticationBackend: schema.AuthenticationBackend{
-			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{ID: "example", Name: "Example", Issuer: "https://op.example.com"},
-				},
-			},
-		},
-		WebAuthn: schema.WebAuthn{
-			EnablePasskeyLogin: true,
-		},
-		IdentityProviders: schema.IdentityProviders{
-			OIDC: &schema.IdentityProvidersOpenIDConnect{},
-		},
-	}
-
-	providers := middlewares.NewProvidersBasic()
-	providers.Random = random.NewMathematical()
-	providers.Templates = provider
-	providers.Clock = clock.New()
-	providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, nil, provider)
-
-	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
-	require.NoError(t, err)
-
-	r, err := handlerRouter(config, providers)
-	require.NoError(t, err)
-
-	handler, err := handlerMain(config, providers)
-	require.NoError(t, err)
+	config, providers, r, handler := newTestCSRFRouteHandler(t)
 
 	exempt := map[string]bool{
 		"POST /api/checks/safe-redirection":           true,
@@ -93,6 +42,12 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/oidc/revocation":                   true,
 		"POST /api/oidc/token":                        true,
 		"POST /api/oidc/userinfo":                     true,
+
+		"POST /api/register/app/{random}":                true,
+		"POST /api/register/app/confirm/{id}":            true,
+		"POST /api/secondfactor/app/challenge/{pull_id}": true,
+		"POST /api/secondfactor/app/confirmation/{id}":   true,
+		"DELETE /api/secondfactor/app/device":            true,
 	}
 
 	hooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
@@ -165,6 +120,118 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 			}
 
 			assert.True(t, rejected, "the route was not rejected by the CSRF token check")
+		})
+	}
+}
+
+func newTestCSRFRouteHandler(t *testing.T) (*schema.Configuration, middlewares.Providers, *router.Router, fasthttp.RequestHandler) {
+	t.Helper()
+
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address:   schema.DefaultServerConfiguration.Address,
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+		},
+		Session: schema.Session{
+			Cookies: []schema.SessionCookie{
+				{
+					SessionCookieCommon: schema.SessionCookieCommon{
+						Name:       "authelia_session",
+						RememberMe: schema.DefaultSessionConfiguration.RememberMe,
+						Expiration: schema.DefaultSessionConfiguration.Expiration,
+					},
+					Domain:                "example.com",
+					DefaultRedirectionURL: &url.URL{Scheme: "https", Host: "www.example.com"},
+					AutheliaURL:           &url.URL{Scheme: "https", Host: "login.example.com"},
+				},
+			},
+		},
+		AuthenticationBackend: schema.AuthenticationBackend{
+			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{
+				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
+					{ID: "example", Name: "Example", Issuer: "https://op.example.com"},
+				},
+			},
+		},
+		WebAuthn: schema.WebAuthn{
+			EnablePasskeyLogin: true,
+		},
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{},
+		},
+	}
+
+	providers := middlewares.NewProvidersBasic()
+	providers.Random = random.NewMathematical()
+	providers.Templates = provider
+	providers.Clock = clock.New()
+	providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+	require.NoError(t, err)
+
+	r, err := handlerRouter(config, providers)
+	require.NoError(t, err)
+
+	handler, err := handlerMain(config, providers)
+	require.NoError(t, err)
+
+	return config, providers, r, handler
+}
+
+func TestHandlerRouterShouldNotRequireCSRFTokenForMobileCredentialRoutes(t *testing.T) {
+	config, providers, _, handler := newTestCSRFRouteHandler(t)
+
+	hooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+
+	t.Cleanup(func() {
+		logrus.StandardLogger().ReplaceHooks(hooks)
+	})
+
+	hook := test.NewGlobal()
+
+	testCases := []struct {
+		method, path string
+		status       int
+	}{
+		{fasthttp.MethodPost, "/api/register/app/example", fasthttp.StatusBadRequest},
+		{fasthttp.MethodPost, "/api/register/app/confirm/example", fasthttp.StatusBadRequest},
+		{fasthttp.MethodPost, "/api/secondfactor/app/challenge/example", fasthttp.StatusUnauthorized},
+		{fasthttp.MethodPost, "/api/secondfactor/app/confirmation/example", fasthttp.StatusUnauthorized},
+		{fasthttp.MethodDelete, "/api/secondfactor/app/device", fasthttp.StatusUnauthorized},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			cookies := newTestCSRFRouteSessionCookies(t, config, providers)
+
+			ctx := newAssetRequestCtx(tc.method, tc.path, "")
+			ctx.Request.Header.SetHost("login.example.com")
+			ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+			ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com")
+			ctx.Request.Header.Set("Sec-Fetch-Site", "cross-site")
+			ctx.Request.Header.Set(fasthttp.HeaderOrigin, "https://attacker.example.net")
+
+			for name, value := range cookies {
+				ctx.Request.Header.SetCookie(name, value)
+			}
+
+			hook.Reset()
+
+			handler(ctx)
+
+			assert.Equal(t, tc.status, ctx.Response.StatusCode())
+			assert.Equal(t, "application/json", string(ctx.Response.Header.ContentType()))
+			assert.Contains(t, string(ctx.Response.Body()), `"error":`)
+
+			for _, entry := range hook.AllEntries() {
+				assert.NotEqual(t, "Request rejected as it did not include a valid CSRF token", entry.Message)
+			}
 		})
 	}
 }
