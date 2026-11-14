@@ -5,6 +5,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { useConfiguration } from "@hooks/Configuration";
+import { useMobileCredentials } from "@hooks/MobileCredentials";
 import { useUserInfoPOST } from "@hooks/UserInfo";
 import { useUserInfoTOTPConfigurationOptional } from "@hooks/UserInfoTOTPConfiguration";
 import { useUserWebAuthnCredentials } from "@hooks/WebAuthnCredentials";
@@ -12,12 +13,15 @@ import { SecondFactorMethod } from "@models/Methods";
 import TwoFactorAuthenticationView from "@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView";
 
 const mocks = vi.hoisted(() => ({
+    appDevices: [] as any,
+    appDevicesError: null as Error | null,
     configuration: undefined as any,
     configurationError: null as Error | null,
     createErrorNotification: vi.fn(),
     credentials: [] as any,
     credentialsError: null as Error | null,
     localStorageMethodAvailable: false,
+    refetchAppDevices: vi.fn(),
     refetchConfiguration: vi.fn(),
     refetchCredentials: vi.fn(),
     refetchTOTPConfig: vi.fn(),
@@ -95,6 +99,24 @@ vi.mock("@hooks/WebAuthnCredentials", async () => {
     };
 });
 
+vi.mock("@hooks/MobileCredentials", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useMobileCredentials: vi.fn(() =>
+            mockQueryResult(mocks.appDevices, { error: mocks.appDevicesError, refetch: mocks.refetchAppDevices }),
+        ),
+    };
+});
+
+vi.mock("@views/Settings/TwoFactorAuthentication/MobileCredentialPanel", () => ({
+    default: (props: any) => (
+        <div data-testid="app-panel" data-registration={String(props.registrationAvailable)}>
+            <button data-testid="app-refresh" onClick={() => props.handleRefreshState()} />
+        </div>
+    ),
+}));
+
 vi.mock("@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel", () => ({
     default: (props: any) => (
         <div data-testid="otp-panel" data-has-info={props.info !== undefined}>
@@ -165,6 +187,8 @@ const userInfo = {
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.configuration = bothMethods;
+    mocks.appDevices = [];
+    mocks.appDevicesError = null;
     mocks.configurationError = null;
     mocks.credentials = [];
     mocks.credentialsError = null;
@@ -235,6 +259,69 @@ describe("rendering", () => {
         render(<TwoFactorAuthenticationView />);
 
         expect(screen.queryByTestId("options-panel")).not.toBeInTheDocument();
+    });
+});
+
+describe("Authelia app", () => {
+    it("hides the Authelia app panel when the method is not available", () => {
+        render(<TwoFactorAuthenticationView />);
+
+        expect(screen.queryByTestId("app-panel")).not.toBeInTheDocument();
+        expect(useMobileCredentials).toHaveBeenCalledWith(false);
+        expect(useMobileCredentials).not.toHaveBeenCalledWith(true);
+    });
+
+    it("shows the Authelia app panel and enables the devices query when the method is available", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.MobileApp]),
+            mobile_credential_registration: false,
+        };
+
+        render(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("app-panel")).toHaveAttribute("data-registration", "false");
+        expect(useMobileCredentials).toHaveBeenCalledWith(true);
+        expect(
+            screen.queryByText("There are no protected applications that require a second factor method"),
+        ).not.toBeInTheDocument();
+    });
+
+    it("passes the registration availability to the panel", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.MobileApp]),
+            mobile_credential_registration: true,
+        };
+
+        render(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("app-panel")).toHaveAttribute("data-registration", "true");
+    });
+
+    it("refetches the devices when the panel refreshes", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.MobileApp]),
+            mobile_credential_registration: true,
+        };
+
+        render(<TwoFactorAuthenticationView />);
+
+        fireEvent.click(screen.getByTestId("app-refresh"));
+
+        expect(mocks.refetchAppDevices).toHaveBeenCalled();
+        expect(mocks.refetchUserInfo).toHaveBeenCalled();
+        expect(mocks.refetchConfiguration).toHaveBeenCalled();
+    });
+
+    it("notifies when the devices cannot be retrieved", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.MobileApp]),
+            mobile_credential_registration: true,
+        };
+        mocks.appDevicesError = new Error("failed");
+
+        render(<TwoFactorAuthenticationView />);
+
+        expect(mocks.createErrorNotification).toHaveBeenCalledWith("There was an issue retrieving the {{item}}");
     });
 });
 

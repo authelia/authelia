@@ -83,6 +83,23 @@ func (p *SQLProvider) SchemaTables(ctx context.Context) (tables []string, err er
 	return tables, nil
 }
 
+func (p *SQLProvider) schemaTableExists(ctx context.Context, conn sqlx.QueryerContext, table string) (exists bool, err error) {
+	var tables []string
+
+	switch p.schema {
+	case "":
+		err = sqlx.SelectContext(ctx, conn, &tables, p.sqlSelectExistingTables)
+	default:
+		err = sqlx.SelectContext(ctx, conn, &tables, p.sqlSelectExistingTables, p.schema)
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("error selecting existing tables: %w", err)
+	}
+
+	return utils.IsStringInSlice(table, tables), nil
+}
+
 // SchemaVersion returns the version of the schema from the storage provider.
 func (p *SQLProvider) SchemaVersion(ctx context.Context) (version int, err error) {
 	tables, err := p.SchemaTables(ctx)

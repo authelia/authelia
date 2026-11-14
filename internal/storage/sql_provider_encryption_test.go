@@ -273,6 +273,18 @@ func TestSchemaEncryptionChangeKeyShouldErrOnCorruptData(t *testing.T) {
 			err:    "error changing the storage encryption key: error decrypting oauth2 access token session data with id '1': cipher: message authentication failed",
 		},
 		{
+			name:   "ShouldErrOnCorruptMobileCredentialServerPrivateKey",
+			table:  tableMobileCredentials,
+			column: columnServerPrivateKey,
+			err:    "error changing the storage encryption key: error decrypting mobile credential server private key with id '1': cipher: message authentication failed",
+		},
+		{
+			name:   "ShouldErrOnCorruptMobileCredentialRegistrationServerPrivateKey",
+			table:  tableMobileCredentialRegistrations,
+			column: columnServerPrivateKey,
+			err:    "error changing the storage encryption key: error decrypting mobile credential registration server private key with id '1': cipher: message authentication failed",
+		},
+		{
 			name:   "ShouldErrOnCorruptEncryptionValue",
 			table:  tableEncryption,
 			column: columnValue,
@@ -744,6 +756,13 @@ func TestRowScopedAADRejectsSubstitutedCiphertext(t *testing.T) {
 			rowB:   "signature-b",
 		},
 		{
+			name:   "ShouldRejectSubstitutedMobileCredentialServerPrivateKey",
+			table:  tableMobileCredentials,
+			column: columnServerPrivateKey,
+			rowA:   "device-a",
+			rowB:   "device-b",
+		},
+		{
 			name:   "ShouldRejectSubstitutedCachedData",
 			table:  tableCachedData,
 			column: columnValue,
@@ -876,6 +895,91 @@ func TestStorageRejectsWebAuthnCredentialMovedBetweenRelyingParties(t *testing.T
 	assert.EqualError(t, err, fmt.Sprintf("error decrypting WebAuthn credential public key of credential with id '%d' for user 'john': cipher: message authentication failed", credentials[0].ID))
 }
 
+func TestSchemaEncryptionChangeKeyShouldReencryptMobileCredentialServerPrivateKeys(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	seedAllEncryptedData(t, provider, ctx)
+
+	device, err := provider.LoadMobileCredentialByDeviceID(ctx, "device-1")
+	require.NoError(t, err)
+
+	registration, err := provider.LoadMobileCredentialRegistrationByCode(ctx, []byte{1})
+	require.NoError(t, err)
+
+	newKey := "authelia-new-test-key-not-a-secret-authelia-new-key"
+
+	require.NoError(t, provider.SchemaEncryptionChangeKey(ctx, newKey))
+
+	_, err = provider.LoadMobileCredentialByDeviceID(ctx, "device-1")
+	assert.ErrorContains(t, err, "error decrypting mobile credential server private key")
+
+	provider.config.Storage.EncryptionKey = newKey
+
+	rotated, err := NewSQLiteProvider(provider.config)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = rotated.Close() })
+
+	actualDevice, err := rotated.LoadMobileCredentialByDeviceID(ctx, "device-1")
+	require.NoError(t, err)
+	assert.Equal(t, device.ServerPrivateKey, actualDevice.ServerPrivateKey)
+
+	actualRegistration, err := rotated.LoadMobileCredentialRegistrationByCode(ctx, []byte{1})
+	require.NoError(t, err)
+	assert.Equal(t, registration.ServerPrivateKey, actualRegistration.ServerPrivateKey)
+
+	result, err := rotated.SchemaEncryptionCheckKey(ctx, true)
+	require.NoError(t, err)
+	assert.True(t, result.Success())
+	assert.Equal(t, 1, result.Tables[tableMobileCredentials].Total)
+	assert.Equal(t, 1, result.Tables[tableMobileCredentialRegistrations].Total)
+}
+
+func TestSchemaEncryptionCheckKeyShouldReportInvalidMobileCredentialServerPrivateKeys(t *testing.T) {
+	for _, table := range []string{tableMobileCredentials, tableMobileCredentialRegistrations} {
+		t.Run(table, func(t *testing.T) {
+			provider := newTestSQLiteProviderWithEncryption(t)
+			require.NoError(t, provider.StartupCheck())
+
+			ctx := context.Background()
+
+			seedAllEncryptedData(t, provider, ctx)
+
+			_, err := provider.db.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s = ?", table, columnServerPrivateKey), []byte("this-is-not-valid-ciphertext"))
+			require.NoError(t, err)
+
+			result, err := provider.SchemaEncryptionCheckKey(ctx, true)
+			require.NoError(t, err)
+
+			assert.False(t, result.Success())
+			assert.Equal(t, 1, result.Tables[table].Invalid)
+		})
+	}
+}
+
+func TestSchemaEncryptionShouldSkipMissingMobileCredentialTables(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	for _, table := range []string{tableMobileCredentials, tableMobileCredentialRegistrations} {
+		_, err := provider.db.ExecContext(ctx, fmt.Sprintf("DROP TABLE %s", table))
+		require.NoError(t, err)
+	}
+
+	result, err := provider.SchemaEncryptionCheckKey(ctx, true)
+	require.NoError(t, err)
+	assert.True(t, result.Success())
+	assert.Zero(t, result.Tables[tableMobileCredentials].Total)
+	assert.Zero(t, result.Tables[tableMobileCredentialRegistrations].Total)
+
+	assert.NoError(t, provider.SchemaEncryptionChangeKey(ctx, "authelia-new-test-key-not-a-secret-authelia-new-key"))
+}
+
 func seedAllEncryptedData(t *testing.T, provider *SQLiteProvider, ctx context.Context) {
 	t.Helper()
 
@@ -949,6 +1053,14 @@ func seedAllEncryptedData(t *testing.T, provider *SQLiteProvider, ctx context.Co
 		Value:     []byte("cache-value"),
 		Encrypted: true,
 	}))
+
+	require.NoError(t, provider.SaveMobileCredential(ctx, testAppDevice("device-1", "john")))
+
+	now := time.Now().Truncate(time.Second)
+
+	require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, testAppSigned(model.MobileCredentialRegistration{
+		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: "42", NonceLength: 2, State: model.MobileCredentialRegistrationStateIssued,
+	})))
 }
 
 func newTestSQLiteProviderWithEncryption(t *testing.T) *SQLiteProvider {

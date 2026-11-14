@@ -20,6 +20,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/metrics"
+	"github.com/authelia/authelia/v4/internal/mobile"
 	"github.com/authelia/authelia/v4/internal/notification"
 	"github.com/authelia/authelia/v4/internal/ntp"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -65,6 +66,7 @@ type Providers struct {
 	UserAttributeResolver expression.UserAttributeResolver
 	WebAuthnMetaData      webauthn.MetaDataProvider
 	Duo                   duo.Provider
+	MobileCredential      *mobile.Verifier
 
 	GarbageCollector *GarbageCollector
 

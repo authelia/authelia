@@ -750,7 +750,7 @@ func TestValidateAdministrationElevatedSession(t *testing.T) {
 
 			warns := validator.Warnings()
 
-			if assert.Len(t, warns, 1) {
+			if assert.Len(t, warns, 2) {
 				assert.EqualError(t, warns[0], "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests")
 			}
 		})

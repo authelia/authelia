@@ -325,7 +325,7 @@ func IsElevationSecondFactorRequired(ctx *AutheliaCtx, username string) (require
 		return true, err
 	}
 
-	return info.HasTOTP || info.HasWebAuthn || info.HasDuo, nil
+	return info.HasTOTP || info.HasWebAuthn || info.HasDuo || info.HasMobileApp, nil
 }
 
 // HasSecondFactorMethod returns true when the user has a second factor method which isn't disabled by the configuration. It
@@ -346,7 +346,8 @@ func HasSecondFactorMethod(ctx *AutheliaCtx, username string) (has bool, err err
 func HasSecondFactorMethodInfo(ctx *AutheliaCtx, info model.UserInfo) (has bool) {
 	return (info.HasTOTP && !ctx.Configuration.TOTP.Disable) ||
 		(info.HasWebAuthn && !ctx.Configuration.WebAuthn.Disable) ||
-		(info.HasDuo && !ctx.Configuration.DuoAPI.Disable)
+		(info.HasDuo && !ctx.Configuration.DuoAPI.Disable) ||
+		(info.HasMobileApp && !ctx.Configuration.MobileCredential.Disable)
 }
 
 func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession, check func(ctx *AutheliaCtx, username string) (required bool, err error)) (doNext bool) {

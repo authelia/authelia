@@ -260,6 +260,8 @@ The encrypted data in the database with the various AAD's used is as follows:
 |    oauth2_pkce_request_session    | session_data |     `authelia:storage:oauth2_pkce_request_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
 |   oauth2_openid_connect_session   | session_data |    `authelia:storage:oauth2_openid_connect_session:session_data:<signature>`    | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
 |        oauth2_par_context         | session_data | `authelia:storage:oauth2_pushed_authorization_session:session_data:<signature>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|        mobile_credentials         | server_private_key | `authelia:storage:mobile_credentials:server_private_key:<device_id>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|  mobile_credential_registrations  | server_private_key | `authelia:storage:mobile_credential_registrations:server_private_key:<code>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
 
 You will note that the pattern for the additional authenticated data is the same for all tables and columns with a few
 exceptions. The format is `authelia:storage:<table>:<column>:<row>` for basically every table, column, and row
@@ -268,14 +270,16 @@ combination, where the `<row>` placeholder is a value which uniquely identifies 
 The value used for the `<row>` placeholder differs per table, and is always a value which never changes for the life of
 the row:
 
-|        Table         | Row Identifier |
-| :------------------: | :------------: |
-|      encryption      |     `name`     |
-|     cached_data      |     `name`     |
-|    one_time_code     |  `signature`   |
-| totp_configurations  |   `username`   |
-| webauthn_credentials |     `kid`      |
-|      `oauth2_*`      |  `signature`   |
+|              Table              |   Row Identifier    |
+| :-----------------------------: | :-----------------: |
+|           encryption            |       `name`        |
+|           cached_data           |       `name`        |
+|          one_time_code          |     `signature`     |
+|       totp_configurations       |     `username`      |
+|      webauthn_credentials       |        `kid`        |
+|           `oauth2_*`            |     `signature`     |
+|    mobile_credentials    |     `device_id`     |
+| mobile_credential_registrations | `code`, hex encoded |
 
 The first exception is the `webauthn_credentials` table where the additional authenticated data is additionally different
 for each domain, specifically the `rpid` column is appended after the row identifier. If the `kid` value is `SFVCQQ` and

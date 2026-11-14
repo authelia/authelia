@@ -1755,6 +1755,9 @@ func TestShouldReturnCorrectSecondFactorMethods(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
+	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}, mock.Ctx.AvailableSecondFactorMethods())
+
+	mock.Ctx.Configuration.MobileCredential.Disable = true
 	mock.Ctx.Configuration.DuoAPI.Disable = true
 
 	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn}, mock.Ctx.AvailableSecondFactorMethods())
@@ -1774,11 +1777,15 @@ func TestShouldReturnCorrectSecondFactorMethods(t *testing.T) {
 	mock.Ctx.Configuration.DuoAPI.Disable = true
 
 	assert.Equal(t, []string{}, mock.Ctx.AvailableSecondFactorMethods())
+
+	mock.Ctx.Configuration.MobileCredential.Disable = false
+
+	assert.Equal(t, []string{model.SecondFactorMethodMobileApp}, mock.Ctx.AvailableSecondFactorMethods())
 }
 
 func TestAutheliaCtx_SecondFactorMethodsWithRelyingParties(t *testing.T) {
-	all := []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}
-	withoutWebAuthn := []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo}
+	all := []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}
+	withoutWebAuthn := []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}
 
 	testCases := []struct {
 		name       string
@@ -1816,8 +1823,8 @@ func TestAutheliaCtx_AvailableSecondFactorMethodsShouldExcludeWebAuthnWhenOrigin
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "!@NJK#N!@#IKJ!@NJK")
 
-	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo}, mock.Ctx.AvailableSecondFactorMethods())
-	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}, mock.Ctx.ConfiguredSecondFactorMethods())
+	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}, mock.Ctx.AvailableSecondFactorMethods())
+	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo, model.SecondFactorMethodMobileApp}, mock.Ctx.ConfiguredSecondFactorMethods())
 }
 
 func TestAutheliaCtx_QueryFuncs(t *testing.T) {

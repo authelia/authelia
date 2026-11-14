@@ -26,6 +26,7 @@ type UserInfoResponseBody struct {
 	HasTOTP          bool     `json:"has_totp"`
 	HasWebAuthn      bool     `json:"has_webauthn"`
 	HasDuo           bool     `json:"has_duo"`
+	HasMobileApp     bool     `json:"has_mobile_app"`
 	HasRecoveryCodes bool     `json:"has_recovery_codes"`
 	LowRecoveryCodes bool     `json:"low_recovery_codes"`
 }
@@ -52,6 +53,7 @@ func newUserInfoResponseBody(info model.UserInfo, emails []string) UserInfoRespo
 		HasTOTP:          info.HasTOTP,
 		HasWebAuthn:      info.HasWebAuthn,
 		HasDuo:           info.HasDuo,
+		HasMobileApp:     info.HasMobileApp,
 		HasRecoveryCodes: info.HasRecoveryCodes,
 		LowRecoveryCodes: info.LowRecoveryCodes,
 	}
@@ -135,6 +137,10 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 
 	if ctx.Configuration.DuoAPI.Disable {
 		userInfo.HasDuo = false
+	}
+
+	if ctx.Configuration.MobileCredential.Disable {
+		userInfo.HasMobileApp = false
 	}
 
 	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)

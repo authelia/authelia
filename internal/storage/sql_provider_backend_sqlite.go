@@ -51,6 +51,7 @@ func NewSQLiteProvider(config *schema.Configuration) (provider *SQLiteProvider, 
 	provider.sqlDeleteExpiredOAuth2ConsentSessions = fmt.Sprintf(queryFmtDeleteExpiredOAuth2ConsentSessionsSQLite, tableOAuth2ConsentSession)
 	provider.sqlDeleteExpiredOAuth2DeviceCodeSessions = fmt.Sprintf(queryFmtDeleteExpiredOAuth2DeviceCodeSessionsSQLite, tableOAuth2DeviceCodeSession)
 	provider.sqlDeleteExpiredOAuth2PushedAuthorizationSessions = fmt.Sprintf(queryFmtDeleteExpiredOAuth2PushedAuthorizationSessionsSQLite, tableOAuth2PARContext)
+	provider.sqlInsertMobileCredentialRequestNonce = fmt.Sprintf(queryFmtInsertMobileCredentialRequestNonceSQLite, tableMobileCredentialRequestNonces)
 
 	return provider, nil
 }

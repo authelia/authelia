@@ -116,6 +116,18 @@ type encTOTPConfiguration struct {
 	Secret   []byte `db:"secret"`
 }
 
+type encMobileCredential struct {
+	ID               int    `db:"id"`
+	DeviceID         string `db:"device_id"`
+	ServerPrivateKey []byte `db:"server_private_key"`
+}
+
+type encMobileCredentialRegistration struct {
+	ID               int    `db:"id"`
+	Code             []byte `db:"code"`
+	ServerPrivateKey []byte `db:"server_private_key"`
+}
+
 type encOneTimeCode struct {
 	ID        int    `db:"id"`
 	Signature string `db:"signature"`

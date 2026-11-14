@@ -23,4 +23,5 @@ export interface UserInfo {
     has_recovery_codes?: boolean;
     low_recovery_codes?: boolean;
     administration?: Administration;
+    has_mobile_app: boolean;
 }

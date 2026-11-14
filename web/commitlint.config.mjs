@@ -45,6 +45,7 @@ export default {
                 "logging",
                 "metrics",
                 "middlewares",
+                "mobile",
                 "mocks",
                 "model",
                 "notification",

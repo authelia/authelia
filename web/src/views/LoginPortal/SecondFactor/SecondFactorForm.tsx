@@ -28,6 +28,7 @@ const OneTimePasswordMethod = lazy(() => import("@views/LoginPortal/SecondFactor
 const PushNotificationMethod = lazy(() => import("@views/LoginPortal/SecondFactor/PushNotificationMethod"));
 const WebAuthnMethod = lazy(() => import("@views/LoginPortal/SecondFactor/WebAuthnMethod"));
 const PasswordMethod = lazy(() => import("@views/LoginPortal/SecondFactor/PasswordMethod"));
+const MobileCredentialMethod = lazy(() => import("@views/LoginPortal/SecondFactor/MobileCredentialMethod"));
 const RecoveryCodeMethod = lazy(() => import("@views/LoginPortal/SecondFactor/RecoveryCodeMethod"));
 
 export interface Props {
@@ -77,9 +78,25 @@ const SecondFactorForm = function (props: Props) {
         }
     };
 
-    const showMethods = props.factorKnowledge && props.configuration.available_methods.size > 1;
+    const appUsable = props.userInfo.has_mobile_app || props.configuration.mobile_credential_registration;
+    const availableMethods = appUsable
+        ? props.configuration.available_methods
+        : new Set([...props.configuration.available_methods].filter((m) => m !== SecondFactorMethod.MobileApp));
+    const showMethods = props.factorKnowledge && availableMethods.size > 1;
 
     const methods: SecondFactorMethodViews = {
+        mobileApp: (
+            <MobileCredentialMethod
+                id={"mobile-credential-method"}
+                authenticationLevel={props.authenticationLevel}
+                registered={props.userInfo.has_mobile_app}
+                onRegisterClick={() => {
+                    navigate(`${SettingsRoute}${SettingsTwoFactorAuthenticationSubRoute}`);
+                }}
+                onSignInError={(err) => createErrorNotification(err.message)}
+                onSignInSuccess={props.onAuthenticationSuccess}
+            />
+        ),
         oneTimePassword: (
             <OneTimePasswordMethod
                 id={"one-time-password-method"}
@@ -135,7 +152,7 @@ const SecondFactorForm = function (props: Props) {
             {showMethods ? (
                 <MethodSelectionDialog
                     open={methodSelectionOpen}
-                    methods={props.configuration.available_methods}
+                    methods={availableMethods}
                     webauthn={stateWebAuthnSupported}
                     onClose={() => setMethodSelectionOpen(false)}
                     onClick={handleMethodSelected}
@@ -192,6 +209,7 @@ const SecondFactorForm = function (props: Props) {
 };
 
 interface SecondFactorMethodViews {
+    mobileApp: ReactNode;
     oneTimePassword: ReactNode;
     password: ReactNode;
     pushNotification: ReactNode;
@@ -224,6 +242,10 @@ export function WebAuthnMethodView() {
 
 export function PushNotificationMethodView() {
     return useSecondFactorMethodView("pushNotification");
+}
+
+export function MobileCredentialMethodView() {
+    return useSecondFactorMethodView("mobileApp");
 }
 
 export default SecondFactorForm;

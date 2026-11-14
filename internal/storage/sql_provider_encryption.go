@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 
@@ -134,6 +135,7 @@ func (p *SQLProvider) SchemaEncryptionChangeKeyAdvanced(ctx context.Context, con
 		schemaEncryptionChangeKeyTOTP,
 		schemaEncryptionChangeKeyWebAuthn,
 		schemaEncryptionChangeKeyCachedData,
+		schemaEncryptionChangeKeyMobileCredential,
 	}
 
 	for i := 0; true; i++ {
@@ -184,6 +186,8 @@ func (p *SQLProvider) SchemaEncryptionCheckKey(ctx context.Context, verbose bool
 			schemaEncryptionCheckKeyTOTP,
 			schemaEncryptionCheckKeyWebAuthn,
 			schemaEncryptionCheckKeyCachedData,
+			schemaEncryptionCheckKeyMobileCredentials,
+			schemaEncryptionCheckKeyMobileCredentialRegistrations,
 		}
 
 		for i := 0; true; i++ {
@@ -288,6 +292,66 @@ func schemaEncryptionChangeKeyTOTP(ctx context.Context, provider *SQLProvider, c
 	}
 
 	provider.log.Debugf(logFmtEncryptionChangeKeyTableComplete, count, tableTOTPConfigurations)
+
+	return nil
+}
+
+func schemaEncryptionChangeKeyMobileCredential(ctx context.Context, provider *SQLProvider, conn SQLXConnection, init bool, decrypt, encrypt EncryptionAAD, key []byte) (err error) {
+	var exists bool
+
+	// The migrations which re-encrypt the database run at schema versions which predate these tables.
+	if exists, err = provider.schemaTableExists(ctx, conn, tableMobileCredentials); err != nil || !exists {
+		return err
+	}
+
+	var devices []encMobileCredential
+
+	if err = conn.SelectContext(ctx, &devices, fmt.Sprintf(queryFmtSelectMobileCredentialsEncryptedData, tableMobileCredentials)); err != nil {
+		return fmt.Errorf("error selecting mobile credentials: %w", err)
+	}
+
+	query := provider.db.Rebind(fmt.Sprintf(queryFmtUpdateMobileCredentialEncryptedData, tableMobileCredentials))
+
+	for _, d := range devices {
+		if d.ServerPrivateKey, err = utils.Decrypt(d.ServerPrivateKey, decrypt.Get(tableMobileCredentials, columnServerPrivateKey, d.DeviceID), provider.keys.encryption); err != nil {
+			return fmt.Errorf("error decrypting mobile credential server private key with id '%d': %w", d.ID, err)
+		}
+
+		if d.ServerPrivateKey, err = utils.Encrypt(d.ServerPrivateKey, encrypt.Get(tableMobileCredentials, columnServerPrivateKey, d.DeviceID), key); err != nil {
+			return fmt.Errorf("error encrypting mobile credential server private key with id '%d': %w", d.ID, err)
+		}
+
+		if _, err = conn.ExecContext(ctx, query, d.ServerPrivateKey, d.ID); err != nil {
+			return fmt.Errorf("error updating mobile credential server private key with id '%d': %w", d.ID, err)
+		}
+	}
+
+	var registrations []encMobileCredentialRegistration
+
+	if err = conn.SelectContext(ctx, &registrations, fmt.Sprintf(queryFmtSelectMobileCredentialRegistrationsEncryptedData, tableMobileCredentialRegistrations)); err != nil {
+		return fmt.Errorf("error selecting mobile credential registrations: %w", err)
+	}
+
+	query = provider.db.Rebind(fmt.Sprintf(queryFmtUpdateMobileCredentialRegistrationEncryptedData, tableMobileCredentialRegistrations))
+
+	for _, r := range registrations {
+		row := hex.EncodeToString(r.Code)
+
+		if r.ServerPrivateKey, err = utils.Decrypt(r.ServerPrivateKey, decrypt.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, row), provider.keys.encryption); err != nil {
+			return fmt.Errorf("error decrypting mobile credential registration server private key with id '%d': %w", r.ID, err)
+		}
+
+		if r.ServerPrivateKey, err = utils.Encrypt(r.ServerPrivateKey, encrypt.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, row), key); err != nil {
+			return fmt.Errorf("error encrypting mobile credential registration server private key with id '%d': %w", r.ID, err)
+		}
+
+		if _, err = conn.ExecContext(ctx, query, r.ServerPrivateKey, r.ID); err != nil {
+			return fmt.Errorf("error updating mobile credential registration server private key with id '%d': %w", r.ID, err)
+		}
+	}
+
+	provider.log.Debugf(logFmtEncryptionChangeKeyTableComplete, len(devices), tableMobileCredentials)
+	provider.log.Debugf(logFmtEncryptionChangeKeyTableComplete, len(registrations), tableMobileCredentialRegistrations)
 
 	return nil
 }
@@ -526,6 +590,62 @@ func schemaEncryptionCheckKeyTOTP(ctx context.Context, provider *SQLProvider, aa
 	_ = rows.Close()
 
 	return tableTOTPConfigurations, result
+}
+
+func schemaEncryptionCheckKeyMobileCredentials(ctx context.Context, provider *SQLProvider, aad EncryptionAAD) (table string, result EncryptionValidationTableResult) {
+	var (
+		devices []encMobileCredential
+		exists  bool
+		err     error
+	)
+
+	if exists, err = provider.schemaTableExists(ctx, provider.db, tableMobileCredentials); err != nil {
+		return tableMobileCredentials, EncryptionValidationTableResult{Error: err}
+	} else if !exists {
+		return tableMobileCredentials, result
+	}
+
+	if err = provider.db.SelectContext(ctx, &devices, fmt.Sprintf(queryFmtSelectMobileCredentialsEncryptedData, tableMobileCredentials)); err != nil {
+		return tableMobileCredentials, EncryptionValidationTableResult{Error: fmt.Errorf("error selecting mobile credentials: %w", err)}
+	}
+
+	for _, d := range devices {
+		result.Total++
+
+		if _, err = utils.Decrypt(d.ServerPrivateKey, aad.Get(tableMobileCredentials, columnServerPrivateKey, d.DeviceID), provider.keys.encryption); err != nil {
+			result.Invalid++
+		}
+	}
+
+	return tableMobileCredentials, result
+}
+
+func schemaEncryptionCheckKeyMobileCredentialRegistrations(ctx context.Context, provider *SQLProvider, aad EncryptionAAD) (table string, result EncryptionValidationTableResult) {
+	var (
+		registrations []encMobileCredentialRegistration
+		exists        bool
+		err           error
+	)
+
+	if exists, err = provider.schemaTableExists(ctx, provider.db, tableMobileCredentialRegistrations); err != nil {
+		return tableMobileCredentialRegistrations, EncryptionValidationTableResult{Error: err}
+	} else if !exists {
+		return tableMobileCredentialRegistrations, result
+	}
+
+	if err = provider.db.SelectContext(ctx, &registrations, fmt.Sprintf(queryFmtSelectMobileCredentialRegistrationsEncryptedData, tableMobileCredentialRegistrations)); err != nil {
+		return tableMobileCredentialRegistrations, EncryptionValidationTableResult{Error: fmt.Errorf("error selecting mobile credential registrations: %w", err)}
+	}
+
+	for _, r := range registrations {
+		result.Total++
+
+		if _, err = utils.Decrypt(r.ServerPrivateKey, aad.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, hex.EncodeToString(r.Code)), provider.keys.encryption); err != nil {
+			result.Invalid++
+		}
+	}
+
+	return tableMobileCredentialRegistrations, result
 }
 
 func schemaEncryptionCheckKeyWebAuthn(ctx context.Context, provider *SQLProvider, aad EncryptionAAD) (table string, result EncryptionValidationTableResult) {

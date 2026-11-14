@@ -155,6 +155,23 @@ func TestRequireElevated(t *testing.T) {
 			false,
 		},
 		{
+			"ShouldRequire2FAWhenElevatedMobileAppOnly",
+			authentication.OneFactor,
+			&elevation{
+				1, time.Minute, net.ParseIP("127.0.0.1"),
+			},
+			true,
+			false,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).
+					Return(model.UserInfo{HasMobileApp: true}, nil)
+			},
+			fasthttp.StatusForbidden,
+			false,
+			true,
+			false,
+		},
+		{
 			"ShouldNotRequire2FAWhenNotSetup",
 			authentication.OneFactor,
 			&elevation{
@@ -1353,6 +1370,7 @@ func TestRequireElevatedSecondFactor(t *testing.T) {
 		{name: "ShouldRefuseUserWithTOTP", info: model.UserInfo{HasTOTP: true}, secondFactor: true},
 		{name: "ShouldRefuseUserWithWebAuthn", info: model.UserInfo{HasWebAuthn: true}, secondFactor: true},
 		{name: "ShouldRefuseUserWithDuo", info: model.UserInfo{HasDuo: true}, secondFactor: true},
+		{name: "ShouldRefuseUserWithMobileApp", info: model.UserInfo{HasMobileApp: true}, secondFactor: true},
 		{name: "ShouldRefuseWhenTheSecondFactorMethodsCanNotBeLoaded", err: errors.New("bad conn"), secondFactor: true},
 		{name: "ShouldAdmitUserWhoUsedTheirSecondFactor", twoFactor: true, expected: true},
 		{name: "ShouldRefuseUserWhoUsedTheirSecondFactorAndIsNotElevated", twoFactor: true, notElevated: true},
@@ -1369,9 +1387,10 @@ func TestRequireElevatedSecondFactor(t *testing.T) {
 			},
 		},
 		{
-			name: "ShouldAdmitUserWhenTheirSecondFactorMethodsAreDisabled", info: model.UserInfo{HasTOTP: true, HasWebAuthn: true, HasDuo: true}, expected: true,
+			name: "ShouldAdmitUserWhenTheirSecondFactorMethodsAreDisabled", info: model.UserInfo{HasTOTP: true, HasWebAuthn: true, HasDuo: true, HasMobileApp: true}, expected: true,
 			configure: func(config *schema.Configuration) {
 				config.TOTP.Disable, config.WebAuthn.Disable, config.DuoAPI.Disable = true, true, true
+				config.MobileCredential.Disable = true
 			},
 		},
 	}

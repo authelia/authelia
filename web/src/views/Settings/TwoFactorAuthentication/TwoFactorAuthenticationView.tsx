@@ -10,10 +10,12 @@ import { Card, CardContent } from "@components/UI/Card";
 import { useLocalStorageMethodContext } from "@contexts/LocalStorageMethodContext";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
+import { useMobileCredentials } from "@hooks/MobileCredentials";
 import { useUserInfoPOST } from "@hooks/UserInfo";
 import { useUserInfoTOTPConfigurationOptional } from "@hooks/UserInfoTOTPConfiguration";
 import { useUserWebAuthnCredentials } from "@hooks/WebAuthnCredentials";
 import { SecondFactorMethod } from "@models/Methods";
+import MobileCredentialPanel from "@views/Settings/TwoFactorAuthentication/MobileCredentialPanel";
 import OneTimePasswordPanel from "@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel";
 import RecoveryCodesPanel from "@views/Settings/TwoFactorAuthentication/RecoveryCodesPanel";
 import RedirectAfterEnrollmentDialog from "@views/Settings/TwoFactorAuthentication/RedirectAfterEnrollmentDialog";
@@ -46,6 +48,7 @@ const TwoFactorAuthenticationView = function () {
 
     const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn) ?? false;
     const enabledTOTP = configuration?.available_methods.has(SecondFactorMethod.TOTP) ?? false;
+    const enabledMobileApp = configuration?.available_methods.has(SecondFactorMethod.MobileApp) ?? false;
 
     const {
         data: userTOTPConfig,
@@ -57,6 +60,11 @@ const TwoFactorAuthenticationView = function () {
         error: fetchUserWebAuthnCredentialsError,
         refetch: refetchUserWebAuthnCredentials,
     } = useUserWebAuthnCredentials(enabledWebAuthn);
+    const {
+        data: appDevices,
+        error: fetchAppDevicesError,
+        refetch: refetchAppDevices,
+    } = useMobileCredentials(enabledMobileApp);
 
     const [redirectDialogOpen, setRedirectDialogOpen] = useState(false);
     const [signOutSuggestionOpen, setSignOutSuggestionOpen] = useState(false);
@@ -111,6 +119,12 @@ const TwoFactorAuthenticationView = function () {
         void refetchUserTOTPConfig();
     };
 
+    const handleRefreshAppState = () => {
+        void refetchConfiguration();
+        void refetchUserInfo();
+        void refetchAppDevices();
+    };
+
     useEffect(() => {
         if (localStorageMethodAvailable && configuration?.available_methods.size === 1) {
             setLocalStorageMethod([...configuration.available_methods][0]);
@@ -155,6 +169,16 @@ const TwoFactorAuthenticationView = function () {
         }
     }, [fetchUserWebAuthnCredentialsError, createErrorNotification, translate]);
 
+    useEffect(() => {
+        if (fetchAppDevicesError) {
+            createErrorNotification(
+                translate("There was an issue retrieving the {{item}}", {
+                    item: translate("Authelia app devices"),
+                }),
+            );
+        }
+    }, [fetchAppDevicesError, createErrorNotification, translate]);
+
     const handleRefreshUserInfo = () => {
         void refetchUserInfo();
     };
@@ -164,7 +188,7 @@ const TwoFactorAuthenticationView = function () {
             return false;
         }
 
-        const hasAvailableMethods = enabledTOTP || enabledWebAuthn;
+        const hasAvailableMethods = enabledTOTP || enabledWebAuthn || enabledMobileApp;
 
         return !hasAvailableMethods;
     };
@@ -211,6 +235,16 @@ const TwoFactorAuthenticationView = function () {
             {!renderSecondFactorDisabled() && configuration?.recovery_codes_disabled === false ? (
                 <div className="w-full">
                     <RecoveryCodesPanel info={userInfo} onGenerated={handleMethodsChanged} />
+                </div>
+            ) : null}
+            {!renderSecondFactorDisabled() && enabledMobileApp ? (
+                <div className="w-full">
+                    <MobileCredentialPanel
+                        info={userInfo}
+                        devices={appDevices}
+                        registrationAvailable={configuration?.mobile_credential_registration ?? false}
+                        handleRefreshState={handleRefreshAppState}
+                    />
                 </div>
             ) : null}
             {configuration && userInfo ? (

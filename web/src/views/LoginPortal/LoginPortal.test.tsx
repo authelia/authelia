@@ -57,6 +57,7 @@ vi.mock("@constants/Routes", () => ({
     AuthenticatedRoute: "/authenticated",
     ExternalIdentityLinkRoute: "/external-identity/link",
     IndexRoute: "/",
+    SecondFactorAppSubRoute: "/app",
     SecondFactorPasswordSubRoute: "/password",
     SecondFactorPushSubRoute: "/push",
     SecondFactorRoute: "/2fa",
@@ -278,6 +279,7 @@ it("OneFactor with no 2FA methods navigates to /authenticated", async () => {
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set(),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -288,6 +290,7 @@ it("OneFactor with no 2FA methods navigates to /authenticated", async () => {
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: false,
             has_webauthn: false,
             method: 1,
@@ -309,6 +312,7 @@ it("OneFactor with TOTP preferred navigates to /2fa/totp", async () => {
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -319,6 +323,7 @@ it("OneFactor with TOTP preferred navigates to /2fa/totp", async () => {
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -340,6 +345,7 @@ it("OneFactor with unavailable WebAuthn preferred navigates to the registered av
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1, 3]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -350,6 +356,7 @@ it("OneFactor with unavailable WebAuthn preferred navigates to the registered av
             display_name: "test",
             emails: [],
             has_duo: true,
+            has_mobile_app: false,
             has_totp: false,
             has_webauthn: true,
             method: 2,
@@ -371,6 +378,7 @@ it("OneFactor with unavailable WebAuthn preferred and no registered available me
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1, 3]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -381,6 +389,7 @@ it("OneFactor with unavailable WebAuthn preferred and no registered available me
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: false,
             has_webauthn: true,
             method: 2,
@@ -402,6 +411,7 @@ it("OneFactor with WebAuthn preferred navigates to /2fa/webauthn", async () => {
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([2]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -412,6 +422,7 @@ it("OneFactor with WebAuthn preferred navigates to /2fa/webauthn", async () => {
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: false,
             has_webauthn: true,
             method: 2,
@@ -433,6 +444,7 @@ it("OneFactor with MobilePush preferred navigates to /2fa/push", async () => {
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([3]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -443,6 +455,7 @@ it("OneFactor with MobilePush preferred navigates to /2fa/push", async () => {
             display_name: "test",
             emails: [],
             has_duo: true,
+            has_mobile_app: false,
             has_totp: false,
             has_webauthn: false,
             method: 3,
@@ -457,13 +470,14 @@ it("OneFactor with MobilePush preferred navigates to /2fa/push", async () => {
     expect(mockNavigate).toHaveBeenNthCalledWith(1, "/2fa/push");
 });
 
-it("OneFactor with factor_knowledge false navigates to /2fa/password", async () => {
+it("OneFactor with MobileApp preferred navigates to /2fa/app", async () => {
     vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: false, username: "test" }),
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
     );
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
-            available_methods: new Set([1]),
+            available_methods: new Set([4]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -474,6 +488,40 @@ it("OneFactor with factor_knowledge false navigates to /2fa/password", async () 
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: true,
+            has_totp: false,
+            has_webauthn: false,
+            method: 4,
+        }),
+    );
+
+    await renderLoginPortal();
+
+    await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+    expect(mockNavigate).toHaveBeenNthCalledWith(1, "/2fa/app");
+});
+
+it("OneFactor with factor_knowledge false navigates to /2fa/password", async () => {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: false, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
+            available_methods: new Set([1]),
+            mobile_credential_registration: false,
+            password_change_disabled: false,
+            password_reset_disabled: false,
+            recovery_codes_disabled: false,
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
+            display_name: "test",
+            emails: [],
+            has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -495,6 +543,7 @@ it("localStorageMethod overrides userInfo.method", async () => {
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1, 2]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -505,6 +554,7 @@ it("localStorageMethod overrides userInfo.method", async () => {
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -534,6 +584,7 @@ it("resumes the external identity link on the link page", async () => {
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -544,6 +595,7 @@ it("resumes the external identity link on the link page", async () => {
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -581,6 +633,7 @@ it("does not redirect or navigate while the external identity link start is pend
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -591,6 +644,7 @@ it("does not redirect or navigate while the external identity link start is pend
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -633,6 +687,7 @@ it("does not resume the OpenID Connect linking flow when the parameter is absent
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -643,6 +698,7 @@ it("does not resume the OpenID Connect linking flow when the parameter is absent
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -667,6 +723,7 @@ it("does not resume the external identity link while a second factor is owed", a
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -677,6 +734,7 @@ it("does not resume the external identity link while a second factor is owed", a
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -700,6 +758,7 @@ it("ignores the external identity link parameter on the index page", async () =>
     vi.mocked(useConfiguration).mockReturnValue(
         mockQueryResult({
             available_methods: new Set([1]),
+            mobile_credential_registration: false,
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
@@ -710,6 +769,7 @@ it("ignores the external identity link parameter on the index page", async () =>
             display_name: "test",
             emails: [],
             has_duo: false,
+            has_mobile_app: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
@@ -776,6 +836,7 @@ describe("safe redirection", () => {
         emails: [],
         groups: [],
         has_duo: false,
+        has_mobile_app: false,
         has_totp: true,
         has_webauthn: false,
         method: 1,
@@ -826,6 +887,7 @@ describe("safe redirection", () => {
         vi.mocked(useConfiguration).mockReturnValue(
             mockQueryResult({
                 available_methods: new Set(),
+                mobile_credential_registration: false,
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
@@ -931,6 +993,7 @@ describe("second factor route", () => {
         emails: [],
         groups: [],
         has_duo: false,
+        has_mobile_app: false,
         has_totp: true,
         has_webauthn: false,
         method: 1,
@@ -942,6 +1005,7 @@ describe("second factor route", () => {
         vi.mocked(useConfiguration).mockReturnValue(
             mockQueryResult({
                 available_methods: new Set([1]),
+                mobile_credential_registration: false,
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
@@ -991,6 +1055,7 @@ describe("second factor route", () => {
         vi.mocked(useConfiguration).mockReturnValue(
             mockQueryResult({
                 available_methods: new Set([1]),
+                mobile_credential_registration: false,
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
@@ -1012,6 +1077,7 @@ describe("authenticated route", () => {
         emails: [],
         groups: [],
         has_duo: false,
+        has_mobile_app: false,
         has_totp: true,
         has_webauthn: false,
         method: 1,
@@ -1028,6 +1094,7 @@ describe("authenticated route", () => {
         vi.mocked(useConfiguration).mockReturnValue(
             mockQueryResult({
                 available_methods: new Set(),
+                mobile_credential_registration: false,
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,

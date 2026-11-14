@@ -11,6 +11,7 @@ export const SecondFactorPasswordSubRoute = "/password";
 export const SecondFactorWebAuthnSubRoute = "/webauthn";
 export const SecondFactorTOTPSubRoute = "/one-time-password";
 export const SecondFactorPushSubRoute = "/push-notification";
+export const SecondFactorAppSubRoute = "/app";
 
 export const ResetPasswordStep1Route: string = "/reset-password/step1";
 export const ResetPasswordStep2Route: string = "/reset-password/step2";

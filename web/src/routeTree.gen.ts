@@ -29,6 +29,7 @@ import { Route as SettingsGroupsRouteImport } from './routes/settings/groups'
 import { Route as SettingsSecurityRouteImport } from './routes/settings/security'
 import { Route as SettingsTwoFactorAuthenticationRouteImport } from './routes/settings/two-factor-authentication'
 import { Route as SettingsUsersRouteImport } from './routes/settings/users'
+import { Route as Login2faAppRouteImport } from './routes/_login/2fa/app'
 import { Route as Login2faOneTimePasswordRouteImport } from './routes/_login/2fa/one-time-password'
 import { Route as Login2faPasswordRouteImport } from './routes/_login/2fa/password'
 import { Route as Login2faPushNotificationRouteImport } from './routes/_login/2fa/push-notification'
@@ -138,6 +139,11 @@ const SettingsUsersRoute = SettingsUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => SettingsRoute,
 } as any)
+const Login2faAppRoute = Login2faAppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => Login2faRoute,
+} as any)
 const Login2faOneTimePasswordRoute = Login2faOneTimePasswordRouteImport.update({
   id: '/one-time-password',
   path: '/one-time-password',
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/settings/two-factor-authentication': typeof SettingsTwoFactorAuthenticationRoute
   '/settings/users': typeof SettingsUsersRoute
   '/settings/': typeof SettingsIndexRoute
+  '/2fa/app': typeof Login2faAppRoute
   '/2fa/one-time-password': typeof Login2faOneTimePasswordRoute
   '/2fa/password': typeof Login2faPasswordRoute
   '/2fa/push-notification': typeof Login2faPushNotificationRoute
@@ -224,6 +231,7 @@ export interface FileRoutesByTo {
   '/settings/users': typeof SettingsUsersRoute
   '/': typeof LoginIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/2fa/app': typeof Login2faAppRoute
   '/2fa/one-time-password': typeof Login2faOneTimePasswordRoute
   '/2fa/password': typeof Login2faPasswordRoute
   '/2fa/push-notification': typeof Login2faPushNotificationRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/settings/users': typeof SettingsUsersRoute
   '/_login/': typeof LoginIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/_login/2fa/app': typeof Login2faAppRoute
   '/_login/2fa/one-time-password': typeof Login2faOneTimePasswordRoute
   '/_login/2fa/password': typeof Login2faPasswordRoute
   '/_login/2fa/push-notification': typeof Login2faPushNotificationRoute
@@ -284,6 +293,7 @@ export interface FileRouteTypes {
     | '/settings/two-factor-authentication'
     | '/settings/users'
     | '/settings/'
+    | '/2fa/app'
     | '/2fa/one-time-password'
     | '/2fa/password'
     | '/2fa/push-notification'
@@ -311,6 +321,7 @@ export interface FileRouteTypes {
     | '/settings/users'
     | '/'
     | '/settings'
+    | '/2fa/app'
     | '/2fa/one-time-password'
     | '/2fa/password'
     | '/2fa/push-notification'
@@ -340,6 +351,7 @@ export interface FileRouteTypes {
     | '/settings/users'
     | '/_login/'
     | '/settings/'
+    | '/_login/2fa/app'
     | '/_login/2fa/one-time-password'
     | '/_login/2fa/password'
     | '/_login/2fa/push-notification'
@@ -503,6 +515,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsUsersRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/_login/2fa/app': {
+      id: '/_login/2fa/app'
+      path: '/app'
+      fullPath: '/2fa/app'
+      preLoaderRoute: typeof Login2faAppRouteImport
+      parentRoute: typeof Login2faRoute
+    }
     '/_login/2fa/one-time-password': {
       id: '/_login/2fa/one-time-password'
       path: '/one-time-password'
@@ -556,6 +575,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface Login2faRouteChildren {
+  Login2faAppRoute: typeof Login2faAppRoute
   Login2faOneTimePasswordRoute: typeof Login2faOneTimePasswordRoute
   Login2faPasswordRoute: typeof Login2faPasswordRoute
   Login2faPushNotificationRoute: typeof Login2faPushNotificationRoute
@@ -563,6 +583,7 @@ interface Login2faRouteChildren {
 }
 
 const Login2faRouteChildren: Login2faRouteChildren = {
+  Login2faAppRoute: Login2faAppRoute,
   Login2faOneTimePasswordRoute: Login2faOneTimePasswordRoute,
   Login2faPasswordRoute: Login2faPasswordRoute,
   Login2faPushNotificationRoute: Login2faPushNotificationRoute,

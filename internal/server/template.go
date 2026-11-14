@@ -274,6 +274,7 @@ func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileO
 		EndpointsPasskeys:            !config.WebAuthn.Disable && config.WebAuthn.EnablePasskeyLogin,
 		EndpointsTOTP:                !config.TOTP.Disable,
 		EndpointsDuo:                 !config.DuoAPI.Disable,
+		EndpointsMobileCredential:    !config.MobileCredential.Disable,
 		EndpointsRecoveryCodes:       !config.RecoveryCodes.Disable,
 		EndpointsOpenIDConnect:       config.IdentityProviders.OIDC != nil,
 		EndpointsOpenIDConnectDPoP:   config.IdentityProviders.OIDC != nil && config.IdentityProviders.OIDC.DPoP.Enabled,
@@ -329,6 +330,7 @@ type TemplatedFileOptions struct {
 	EndpointsPasskeys            bool
 	EndpointsTOTP                bool
 	EndpointsDuo                 bool
+	EndpointsMobileCredential    bool
 	EndpointsRecoveryCodes       bool
 	EndpointsOpenIDConnect       bool
 	EndpointsOpenIDConnectDPoP   bool
@@ -415,6 +417,7 @@ func (options *TemplatedFileOptions) OpenAPIData(base, baseURL, domain, cookie, 
 		Passkeys:            options.EndpointsPasskeys,
 		TOTP:                options.EndpointsTOTP,
 		Duo:                 options.EndpointsDuo,
+		MobileCredential:    options.EndpointsMobileCredential,
 		RecoveryCodes:       options.EndpointsRecoveryCodes,
 		OpenIDConnect:       options.EndpointsOpenIDConnect,
 		DPoP:                options.EndpointsOpenIDConnectDPoP,
@@ -465,6 +468,7 @@ type TemplatedFileOpenAPIData struct {
 	Passkeys            bool
 	TOTP                bool
 	Duo                 bool
+	MobileCredential    bool
 	RecoveryCodes       bool
 	OpenIDConnect       bool
 	DPoP                bool

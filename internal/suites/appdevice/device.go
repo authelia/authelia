@@ -1,0 +1,1148 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+// Package appdevice is a Go port of the Authelia app fake device. It holds software keys in memory and speaks the
+// device side of the mobile credential protocol, for use in tests only.
+package appdevice
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"mime"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const (
+	schemeQR     = "authelia-app://"
+	schemeQRHTTP = "authelia-app+http://"
+	separator    = "::"
+
+	// TypeRegistration is the typ of the signed registration confirm response.
+	TypeRegistration = "authelia-app-registration-v1+jwt"
+
+	// TypeChallenge is the typ of the signed check response.
+	TypeChallenge = "authelia-app-challenge-v1+jwt"
+
+	// TypeConfirmation is the typ of the signed confirmation response.
+	TypeConfirmation = "authelia-app-confirmation-v1+jwt"
+
+	// TypeDeletion is the typ of the signed deletion response.
+	TypeDeletion = "authelia-app-deletion-v1+jwt"
+
+	responseSkew        = 60
+	responseMaxLifespan = 300
+)
+
+var (
+	reQR         = regexp.MustCompile(`^((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?)((?:/[A-Za-z0-9._~-]+)*)/api/register/app/([A-Za-z0-9_-]+)\?k=([A-Za-z0-9_-]{43})$`)
+	reID         = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+	reChallenge  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`)
+	reRemainder  = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*(\?[A-Za-z0-9._~=&%-]*)?$`)
+	reDefaultTLS = regexp.MustCompile(`:443$`)
+)
+
+var (
+	// ErrInvalidQR is returned when the QR text is not an Authelia registration code.
+	ErrInvalidQR = errors.New("invalid_qr")
+
+	// ErrInvalidResponse is returned when the server response is not valid.
+	ErrInvalidResponse = errors.New("invalid_response")
+
+	// ErrBaseURLMismatch is returned when the server returns a URL outside the base URL.
+	ErrBaseURLMismatch = errors.New("base_url_mismatch")
+
+	// ErrRejected is returned when the device refuses to send a request, for example a number of the wrong length.
+	ErrRejected = errors.New("rejected")
+
+	// ErrStaleTimestamp is returned when the server rejects the timestamp twice.
+	ErrStaleTimestamp = errors.New("stale_timestamp")
+
+	// ErrKeyMismatch is returned when the server key of the begin response does not match the QR code thumbprint.
+	ErrKeyMismatch = errors.New("key_mismatch")
+
+	// ErrUnverified is returned when a response is not a JWS the device can verify with the pinned server key.
+	// Nothing in such a response is acted on.
+	ErrUnverified = errors.New("unverified")
+)
+
+// HTTPError is a non-2xx response from the server.
+type HTTPError struct {
+	Status     int
+	Code       string
+	ServerTime int64
+}
+
+// Error implements the error interface.
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("http %d: %s", e.Status, e.Code)
+}
+
+// BeginResult is the outcome of beginning a registration.
+type BeginResult struct {
+	BaseURL         string
+	ServerKeyID     string
+	ServerKey       *ecdsa.PublicKey
+	Challenge       string
+	ConfirmationURL string
+	ExpiresAt       int64
+	Attestation     string
+	NonceLength     int
+}
+
+// Challenge is a pending challenge pulled by a check.
+type Challenge struct {
+	Challenge      string
+	ConfirmationID string
+	ExpiresAt      int64
+	NonceLength    int
+	Details        map[string]any
+	Verifier       string
+	JTI            string
+}
+
+// Info is the device information sent when a registration begins.
+type Info struct {
+	Platform string `json:"platform"`
+	Model    string `json:"model"`
+	Name     string `json:"name"`
+}
+
+// Option configures a Device.
+type Option func(d *Device)
+
+// WithHTTPClient sets the HTTP client used for every request.
+func WithHTTPClient(client *http.Client) Option {
+	return func(d *Device) {
+		d.client = client
+	}
+}
+
+// WithClock sets the clock of the device.
+func WithClock(now func() time.Time) Option {
+	return func(d *Device) {
+		d.now = now
+	}
+}
+
+// WithClockOffset shifts the clock of the device by the given offset.
+func WithClockOffset(offset time.Duration) Option {
+	return func(d *Device) {
+		d.offset = offset
+	}
+}
+
+// WithAllowHTTP allows the authelia-app+http QR form.
+func WithAllowHTTP() Option {
+	return func(d *Device) {
+		d.allowHTTP = true
+	}
+}
+
+// WithInfo sets the device information sent when a registration begins.
+func WithInfo(info Info) Option {
+	return func(d *Device) {
+		d.info = info
+	}
+}
+
+// WithAttestation sets the function which produces the attestation object sent at registration confirmation.
+func WithAttestation(attest func(registrationString string) map[string]any) Option {
+	return func(d *Device) {
+		d.attest = attest
+	}
+}
+
+// Device is an in-memory software device.
+type Device struct {
+	client    *http.Client
+	now       func() time.Time
+	offset    time.Duration
+	allowHTTP bool
+	info      Info
+	attest    func(registrationString string) map[string]any
+
+	pending  *BeginResult
+	verifier string
+
+	DevicePrivateKey          *ecdsa.PrivateKey
+	DeviceTransportPrivateKey *ecdsa.PrivateKey
+
+	ServerKeyID string
+	ServerKey   *ecdsa.PublicKey
+
+	BaseURL     string
+	DeviceID    string
+	PullID      string
+	Username    string
+	DisplayName string
+
+	Last *Challenge
+
+	// TamperRegistration, when set, is called with the registration string and the confirmation body before the body
+	// is sent, allowing negative tests to alter it.
+	TamperRegistration func(registrationString string, body map[string]any)
+}
+
+// New returns a new Device.
+func New(opts ...Option) *Device {
+	d := &Device{
+		client: http.DefaultClient,
+		now:    time.Now,
+		info:   Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
+		attest: func(string) map[string]any {
+			return map[string]any{"format": "none"}
+		},
+	}
+
+	for _, opt := range opts {
+		opt(d)
+	}
+
+	return d
+}
+
+// SetClockOffset changes the clock offset of the device.
+func (d *Device) SetClockOffset(offset time.Duration) {
+	d.offset = offset
+}
+
+// ParseQR parses QR text into its base URL and registration URL.
+func (d *Device) ParseQR(text string) (baseURL, registrationURL string, err error) {
+	baseURL, registrationURL, _, err = d.parseQR(text)
+
+	return baseURL, registrationURL, err
+}
+
+func (d *Device) parseQR(text string) (baseURL, registrationURL, thumbprint string, err error) {
+	text = strings.TrimSpace(text)
+
+	scheme := "https://"
+
+	switch {
+	case d.allowHTTP && strings.HasPrefix(text, schemeQRHTTP):
+		scheme = "http://"
+		text = strings.TrimPrefix(text, schemeQRHTTP)
+	case strings.HasPrefix(text, schemeQR):
+		text = strings.TrimPrefix(text, schemeQR)
+	default:
+		return "", "", "", ErrInvalidQR
+	}
+
+	m := reQR.FindStringSubmatch(text)
+	if m == nil {
+		return "", "", "", ErrInvalidQR
+	}
+
+	authority, subpath, random, thumbprint := m[1], m[2], m[3], m[4]
+
+	for _, seg := range strings.Split(subpath, "/") {
+		if seg == "." || seg == ".." {
+			return "", "", "", ErrInvalidQR
+		}
+	}
+
+	if i := strings.LastIndex(authority, ":"); i != -1 && !strings.HasSuffix(authority, "]") {
+		if port, perr := strconv.Atoi(authority[i+1:]); perr != nil || port > 65535 {
+			return "", "", "", ErrInvalidQR
+		}
+	}
+
+	baseURL = scheme + reDefaultTLS.ReplaceAllString(strings.ToLower(authority), "") + subpath
+
+	return baseURL, baseURL + "/api/register/app/" + random, thumbprint, nil
+}
+
+// Register runs both registration steps with a number known in advance.
+func (d *Device) Register(qr, number string) error {
+	if NormalizeNonce(number) == "" {
+		return ErrRejected
+	}
+
+	if _, err := d.RegisterBegin(qr); err != nil {
+		return err
+	}
+
+	return d.RegisterConfirm(number)
+}
+
+// RegisterBegin begins a registration and creates the keys.
+func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
+	baseURL, registrationURL, pinned, err := d.parseQR(qr)
+	if err != nil {
+		return nil, err
+	}
+
+	verifier, codeChallenge, err := newVerifier()
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := d.postUnsigned(registrationURL, map[string]any{
+		"code_challenge":        codeChallenge,
+		"code_challenge_method": "S256",
+		"device":                d.info,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	result := &BeginResult{BaseURL: baseURL}
+
+	var thumbprint string
+
+	if result.ServerKey, result.ServerKeyID, thumbprint, err = serverKey(body["server_key"]); err != nil {
+		return nil, err
+	}
+
+	if thumbprint != pinned {
+		return nil, ErrKeyMismatch
+	}
+
+	if result.ConfirmationURL, err = str(body, "confirmation_url"); err != nil {
+		return nil, err
+	}
+
+	if result.Attestation, err = str(body, "attestation"); err != nil {
+		return nil, err
+	}
+
+	switch result.Attestation {
+	case "required", "preferred", "none":
+	default:
+		return nil, ErrInvalidResponse
+	}
+
+	if !withinBase(baseURL, result.ConfirmationURL) {
+		return nil, ErrBaseURLMismatch
+	}
+
+	if result.Challenge, err = match(body, "challenge", reChallenge); err != nil {
+		return nil, err
+	}
+
+	if result.ExpiresAt, err = num(body, "expires_at"); err != nil {
+		return nil, err
+	}
+
+	if result.NonceLength, err = nonceLength(body, false); err != nil {
+		return nil, err
+	}
+
+	if d.DevicePrivateKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		return nil, err
+	}
+
+	if d.DeviceTransportPrivateKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		return nil, err
+	}
+
+	d.pending, d.verifier = result, verifier
+
+	return result, nil
+}
+
+// SetRegistrationVerifier replaces the verifier of the begun registration, for negative tests.
+func (d *Device) SetRegistrationVerifier(verifier string) {
+	d.verifier = verifier
+}
+
+// RegisterConfirm confirms the begun registration with the number shown in the portal.
+func (d *Device) RegisterConfirm(number string) error {
+	if d.pending == nil {
+		return ErrRejected
+	}
+
+	p := d.pending
+
+	number = NormalizeNonce(number)
+
+	if !isNonce(number, p.NonceLength) {
+		return ErrRejected
+	}
+
+	deviceKey, err := x509.MarshalPKIXPublicKey(&d.DevicePrivateKey.PublicKey)
+	if err != nil {
+		return err
+	}
+
+	deviceTransportKey, err := x509.MarshalPKIXPublicKey(&d.DeviceTransportPrivateKey.PublicKey)
+	if err != nil {
+		return err
+	}
+
+	message := strings.Join([]string{"authelia-app-v1:register", b64(p.BaseURL), p.Challenge, number, d.verifier, thumbprint(deviceKey), thumbprint(deviceTransportKey), JWKThumbprint(p.ServerKey)}, separator)
+
+	deviceSignature, err := sign(d.DevicePrivateKey, message)
+	if err != nil {
+		return err
+	}
+
+	deviceTransportSignature, err := sign(d.DeviceTransportPrivateKey, message)
+	if err != nil {
+		return err
+	}
+
+	payload := map[string]any{
+		"verifier":                   d.verifier,
+		"device_key":                 base64.RawURLEncoding.EncodeToString(deviceKey),
+		"device_transport_key":       base64.RawURLEncoding.EncodeToString(deviceTransportKey),
+		"device_signature":           deviceSignature,
+		"device_transport_signature": deviceTransportSignature,
+		"attestation":                d.attest(message),
+	}
+
+	if d.TamperRegistration != nil {
+		d.TamperRegistration(message, payload)
+	}
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, p.ConfirmationURL, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	status, header, raw, err := d.do(req)
+	if err != nil {
+		return err
+	}
+
+	if status < 200 || status >= 300 {
+		return httpError(status, decodeError(raw))
+	}
+
+	return d.registerVerify(p, status, header, raw)
+}
+
+func (d *Device) registerVerify(p *BeginResult, status int, header http.Header, raw []byte) error {
+	claims, err := verifyResponse(p.ServerKey, p.ServerKeyID, TypeRegistration, status, header, raw)
+	if err != nil {
+		return err
+	}
+
+	baseURL, err := str(claims, "base_url")
+	if err != nil {
+		return err
+	}
+
+	if baseURL != p.BaseURL {
+		return ErrBaseURLMismatch
+	}
+
+	deviceID, err := match(claims, "device_id", reID)
+	if err != nil {
+		return err
+	}
+
+	username, err := str(claims, "username")
+	if err != nil {
+		return err
+	}
+
+	if err = checkClaims(claims, p.BaseURL, username, deviceID, http.MethodPost, p.ConfirmationURL, "", d.clock()); err != nil {
+		return err
+	}
+
+	if claims["registration_challenge"] != p.Challenge {
+		return fmt.Errorf("%w: registration_challenge", ErrUnverified)
+	}
+
+	pullID, err := match(claims, "pull_id", reID)
+	if err != nil {
+		return err
+	}
+
+	displayName, err := str(claims, "display_name")
+	if err != nil {
+		return err
+	}
+
+	d.DeviceID, d.PullID, d.Username, d.DisplayName = deviceID, pullID, username, displayName
+	d.ServerKeyID, d.ServerKey = p.ServerKeyID, p.ServerKey
+	d.BaseURL, d.pending, d.verifier = p.BaseURL, nil, ""
+
+	return nil
+}
+
+// Check pulls a pending challenge, storing the next pull id before anything else.
+func (d *Device) Check() (*Challenge, error) {
+	verifier, codeChallenge, err := newVerifier()
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := d.signedFetchVerified(TypeChallenge, http.MethodPost, d.BaseURL+"/api/secondfactor/app/challenge/"+d.PullID, map[string]any{
+		"code_challenge":        codeChallenge,
+		"code_challenge_method": "S256",
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	pullID, err := match(body, "pull_id", reID)
+	if err != nil {
+		return nil, err
+	}
+
+	raw, ok := body["challenge"]
+	if !ok {
+		return nil, fmt.Errorf("%w: challenge", ErrInvalidResponse)
+	}
+
+	d.PullID, d.Last = pullID, nil
+
+	if raw == nil {
+		return nil, nil
+	}
+
+	c, ok := raw.(map[string]any)
+	if !ok {
+		return nil, ErrInvalidResponse
+	}
+
+	challenge := &Challenge{Verifier: verifier, JTI: body["jti"].(string)}
+
+	if challenge.Details, err = details(c); err != nil {
+		return nil, err
+	}
+
+	if challenge.ExpiresAt, err = num(c, "expires_at"); err != nil {
+		return nil, err
+	}
+
+	if challenge.Challenge, err = match(c, "challenge", reChallenge); err != nil {
+		return nil, err
+	}
+
+	if challenge.ConfirmationID, err = match(c, "confirmation_id", reID); err != nil {
+		return nil, err
+	}
+
+	if challenge.NonceLength, err = nonceLength(c, true); err != nil {
+		return nil, err
+	}
+
+	d.Last = challenge
+
+	return challenge, nil
+}
+
+// Approve approves the challenge from the last check with the number shown in the portal.
+func (d *Device) Approve(number string) (string, error) {
+	if d.Last == nil {
+		return "", ErrRejected
+	}
+
+	c := d.Last
+
+	result, err := d.Confirm(c, "approve", number, d.DevicePrivateKey)
+	if err == nil || !errors.Is(err, ErrRejected) {
+		d.Last = nil
+	}
+
+	return result, err
+}
+
+// Deny denies the challenge from the last check.
+func (d *Device) Deny() (string, error) {
+	if d.Last == nil {
+		return "", ErrRejected
+	}
+
+	c := d.Last
+	d.Last = nil
+
+	return d.Confirm(c, "deny", "", nil)
+}
+
+// Confirm sends a decision for the given challenge. An approval is signed with the given key.
+func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.PrivateKey) (string, error) {
+	payload := map[string]any{"decision": decision, "verifier": c.Verifier}
+
+	if decision == "approve" {
+		number = NormalizeNonce(number)
+
+		if !isNonce(number, c.NonceLength) {
+			return "", ErrRejected
+		}
+
+		signature, err := sign(key, strings.Join([]string{"authelia-app-v1:approve", b64(d.BaseURL), d.DeviceID, c.Challenge, number, c.Verifier, c.JTI}, separator))
+		if err != nil {
+			return "", err
+		}
+
+		payload["signature"] = signature
+	}
+
+	body, err := d.signedFetchVerified(TypeConfirmation, http.MethodPost, d.BaseURL+"/api/secondfactor/app/confirmation/"+c.ConfirmationID, payload)
+	if err != nil {
+		return "", err
+	}
+
+	if body["confirmation_id"] != c.ConfirmationID {
+		return "", fmt.Errorf("%w: confirmation_id", ErrUnverified)
+	}
+
+	result, _ := body["result"].(string)
+
+	switch result {
+	case "approved", "denied", "rejected":
+		return result, nil
+	default:
+		return "", ErrInvalidResponse
+	}
+}
+
+// Remove removes the device from the server. It succeeds only on a verified deletion response.
+func (d *Device) Remove() error {
+	body, err := d.signedFetchVerified(TypeDeletion, http.MethodDelete, d.BaseURL+"/api/secondfactor/app/device", nil)
+	if err != nil {
+		return err
+	}
+
+	if body["result"] != "deleted" {
+		return fmt.Errorf("%w: result", ErrUnverified)
+	}
+
+	return nil
+}
+
+// SignRequest builds a request signed with the transport key at the current device time. The returned request can
+// be sent more than once by cloning it and resetting its body with GetBody.
+func (d *Device) SignRequest(method, url string, body []byte) (*http.Request, error) {
+	req, _, err := d.signRequest(method, url, body, d.clock())
+
+	return req, err
+}
+
+func (d *Device) signRequest(method, url string, body []byte, now time.Time) (*http.Request, string, error) {
+	nonce := make([]byte, 16)
+
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, "", err
+	}
+
+	ts := strconv.FormatInt(now.Unix(), 10)
+	requestNonce := base64.RawURLEncoding.EncodeToString(nonce)
+	hash := sha256.Sum256(body)
+
+	signed := strings.Join([]string{"authelia-app-v1:request", b64(d.BaseURL), d.DeviceID, strings.ToUpper(method), b64(url), ts, requestNonce, base64.RawURLEncoding.EncodeToString(hash[:])}, separator)
+
+	sig, err := sign(d.DeviceTransportPrivateKey, signed)
+	if err != nil {
+		return nil, "", err
+	}
+
+	var reader io.Reader
+
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+
+	req, err := http.NewRequest(method, url, reader)
+	if err != nil {
+		return nil, "", err
+	}
+
+	req.Header.Set("Authorization", fmt.Sprintf(`AutheliaApp device_id="%s", ts="%s", nonce="%s", sig="%s"`, d.DeviceID, ts, requestNonce, sig))
+
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	return req, requestNonce, nil
+}
+
+// Do sends a request and decodes the JSON response body.
+func (d *Device) Do(req *http.Request) (status int, body map[string]any, err error) {
+	status, _, data, err := d.do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	return status, decodeError(data), nil
+}
+
+func (d *Device) do(req *http.Request) (status int, header http.Header, data []byte, err error) {
+	res, err := d.client.Do(req)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+
+	defer res.Body.Close()
+
+	if data, err = io.ReadAll(res.Body); err != nil {
+		return 0, nil, nil, err
+	}
+
+	return res.StatusCode, res.Header, data, nil
+}
+
+func decodeError(data []byte) map[string]any {
+	body := map[string]any{}
+
+	_ = json.Unmarshal(data, &body)
+
+	return body
+}
+
+func (d *Device) clock() time.Time {
+	return d.now().Add(d.offset)
+}
+
+func (d *Device) signedFetchVerified(typ, method, url string, payload any) (map[string]any, error) {
+	var data []byte
+
+	if payload != nil {
+		var err error
+
+		if data, err = json.Marshal(payload); err != nil {
+			return nil, err
+		}
+	}
+
+	var offset time.Duration
+
+	for attempt := 0; attempt < 2; attempt++ {
+		now := d.clock().Add(offset)
+
+		req, nonce, err := d.signRequest(method, url, data, now)
+		if err != nil {
+			return nil, err
+		}
+
+		status, header, raw, err := d.do(req)
+		if err != nil {
+			return nil, err
+		}
+
+		if status >= 200 && status < 300 {
+			return d.VerifyResponse(typ, status, header, raw, method, url, nonce, now)
+		}
+
+		body := decodeError(raw)
+
+		if status == http.StatusUnauthorized && body["error"] == "stale_timestamp" {
+			if serverTime, ok := body["server_time"].(float64); ok && attempt == 0 {
+				offset = time.Unix(int64(serverTime), 0).Sub(d.clock())
+
+				continue
+			}
+
+			return nil, ErrStaleTimestamp
+		}
+
+		return nil, httpError(status, body)
+	}
+
+	return nil, ErrStaleTimestamp
+}
+
+func (d *Device) postUnsigned(url string, payload any) (map[string]any, error) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	status, body, err := d.Do(req)
+	if err != nil {
+		return nil, err
+	}
+
+	if status < 200 || status >= 300 {
+		return nil, httpError(status, body)
+	}
+
+	return body, nil
+}
+
+// VerifyResponse verifies a response to a signed request the way the app does, returning its claims. The method, URL
+// and nonce are those of the request it answers, and now is the device time, corrected by any measured offset.
+func (d *Device) VerifyResponse(typ string, status int, header http.Header, data []byte, method, requestURL, nonce string, now time.Time) (map[string]any, error) {
+	claims, err := verifyResponse(d.ServerKey, d.ServerKeyID, typ, status, header, data)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = checkClaims(claims, d.BaseURL, d.Username, d.DeviceID, method, requestURL, nonce, now); err != nil {
+		return nil, err
+	}
+
+	return claims, nil
+}
+
+func unverified(reason string) error {
+	return fmt.Errorf("%w: %s", ErrUnverified, reason)
+}
+
+//nolint:gocyclo
+func verifyResponse(key *ecdsa.PublicKey, kid, typ string, status int, header http.Header, data []byte) (map[string]any, error) {
+	if status != http.StatusOK {
+		return nil, unverified("status")
+	}
+
+	if mediaType, _, err := mime.ParseMediaType(header.Get("Content-Type")); err != nil || !strings.EqualFold(mediaType, "application/"+typ) {
+		return nil, unverified("content type")
+	}
+
+	parts := strings.Split(string(data), ".")
+	if len(parts) != 3 {
+		return nil, unverified("token shape")
+	}
+
+	decoded := make([][]byte, 3)
+
+	for i, part := range parts {
+		var err error
+
+		if decoded[i], err = base64.RawURLEncoding.Strict().DecodeString(part); err != nil || part == "" {
+			return nil, unverified("token encoding")
+		}
+	}
+
+	var jose map[string]any
+
+	if err := json.Unmarshal(decoded[0], &jose); err != nil || jose == nil {
+		return nil, unverified("header")
+	}
+
+	if _, ok := jose["crit"]; ok {
+		return nil, unverified("crit")
+	}
+
+	if jose["alg"] != "ES256" || jose["typ"] != typ || key == nil || jose["kid"] != kid {
+		return nil, unverified("header")
+	}
+
+	if len(decoded[2]) != 64 {
+		return nil, unverified("signature")
+	}
+
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+
+	if !ecdsa.Verify(key, digest[:], new(big.Int).SetBytes(decoded[2][:32]), new(big.Int).SetBytes(decoded[2][32:])) {
+		return nil, unverified("signature")
+	}
+
+	var claims map[string]any
+
+	if err := json.Unmarshal(decoded[1], &claims); err != nil || claims == nil {
+		return nil, unverified("payload")
+	}
+
+	return claims, nil
+}
+
+//nolint:gocyclo
+func checkClaims(claims map[string]any, baseURL, username, deviceID, method, requestURL, nonce string, now time.Time) error {
+	origin, err := responseOrigin(baseURL)
+	if err != nil {
+		return unverified("origin")
+	}
+
+	iat, okIAT := integer(claims["iat"])
+	exp, okEXP := integer(claims["exp"])
+	jti, _ := claims["jti"].(string)
+	unix := now.Unix()
+
+	switch {
+	case claims["iss"] != origin:
+		return unverified("iss")
+	case claims["sub"] != username:
+		return unverified("sub")
+	case claims["aud"] != deviceID:
+		return unverified("aud")
+	case !okIAT || iat > unix+responseSkew:
+		return unverified("iat")
+	case !okEXP || exp <= iat || exp-iat > responseMaxLifespan || exp < unix-responseSkew:
+		return unverified("exp")
+	case !reID.MatchString(jti):
+		return unverified("jti")
+	case claims["htm"] != strings.ToUpper(method):
+		return unverified("htm")
+	case claims["htu"] != requestURL:
+		return unverified("htu")
+	}
+
+	if nonce != "" && claims["request_nonce"] != nonce {
+		return unverified("request_nonce")
+	}
+
+	return nil
+}
+
+// JWKThumbprint returns the RFC 7638 SHA-256 thumbprint of a P-256 public key.
+func JWKThumbprint(key *ecdsa.PublicKey) string {
+	uncompressed, err := key.Bytes()
+	if err != nil || len(uncompressed) != 65 {
+		return ""
+	}
+
+	h := sha256.Sum256([]byte(`{"crv":"P-256","kty":"EC","x":"` + base64.RawURLEncoding.EncodeToString(uncompressed[1:33]) + `","y":"` + base64.RawURLEncoding.EncodeToString(uncompressed[33:]) + `"}`))
+
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+func serverKey(raw any) (key *ecdsa.PublicKey, kid, thumbprint string, err error) {
+	jwk, ok := raw.(map[string]any)
+	if !ok {
+		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
+	}
+
+	if _, ok = jwk["d"]; ok || jwk["kty"] != "EC" || jwk["crv"] != "P-256" {
+		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
+	}
+
+	if kid, ok = jwk["kid"].(string); !ok || kid == "" {
+		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
+	}
+
+	coordinate := func(name string) ([]byte, bool) {
+		v, ok := jwk[name].(string)
+		if !ok {
+			return nil, false
+		}
+
+		b, err := base64.RawURLEncoding.Strict().DecodeString(v)
+		if err != nil || len(b) != 32 {
+			return nil, false
+		}
+
+		return b, true
+	}
+
+	x, okX := coordinate("x")
+	y, okY := coordinate("y")
+
+	if !okX || !okY {
+		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
+	}
+
+	if key, err = ecdsa.ParseUncompressedPublicKey(elliptic.P256(), append(append([]byte{4}, x...), y...)); err != nil {
+		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
+	}
+
+	return key, kid, JWKThumbprint(key), nil
+}
+
+func responseOrigin(baseURL string) (string, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return "", err
+	}
+
+	if u.Scheme == "" || u.Host == "" {
+		return "", ErrInvalidResponse
+	}
+
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host), nil
+}
+
+func integer(v any) (int64, bool) {
+	f, ok := v.(float64)
+	if !ok || f != float64(int64(f)) {
+		return 0, false
+	}
+
+	return int64(f), true
+}
+
+func httpError(status int, body map[string]any) error {
+	e := &HTTPError{Status: status, Code: fmt.Sprintf("HTTP %d", status)}
+
+	if code, ok := body["error"].(string); ok {
+		e.Code = code
+	}
+
+	if serverTime, ok := body["server_time"].(float64); ok {
+		e.ServerTime = int64(serverTime)
+	}
+
+	return e
+}
+
+func newVerifier() (verifier, codeChallenge string, err error) {
+	b := make([]byte, 32)
+
+	if _, err = rand.Read(b); err != nil {
+		return "", "", err
+	}
+
+	verifier = base64.RawURLEncoding.EncodeToString(b)
+	h := sha256.Sum256([]byte(verifier))
+
+	return verifier, base64.RawURLEncoding.EncodeToString(h[:]), nil
+}
+
+func sign(key *ecdsa.PrivateKey, message string) (string, error) {
+	h := sha256.Sum256([]byte(message))
+
+	sig, err := ecdsa.SignASN1(rand.Reader, key, h[:])
+	if err != nil {
+		return "", err
+	}
+
+	return base64.RawURLEncoding.EncodeToString(sig), nil
+}
+
+func thumbprint(spki []byte) string {
+	h := sha256.Sum256(spki)
+
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+func b64(s string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(s))
+}
+
+// NormalizeNonce returns the nonce as the app signs it: upper case with every whitespace character removed.
+func NormalizeNonce(nonce string) string {
+	return strings.ToUpper(strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+
+		return r
+	}, nonce))
+}
+
+// isNonce reports whether the normalized nonce is valid for its length: decimal digits for a length of 2 to 4, and the
+// Crockford base32 alphabet, which omits I, L, O, and U, for a length of 5 to 8.
+func isNonce(nonce string, length int) bool {
+	alphabet := "0123456789"
+
+	if length > 4 {
+		alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	}
+
+	if len(nonce) != length {
+		return false
+	}
+
+	for _, r := range nonce {
+		if !strings.ContainsRune(alphabet, r) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func withinBase(baseURL, candidate string) bool {
+	base := strings.TrimRight(baseURL, "/")
+
+	if candidate == base {
+		return true
+	}
+
+	if !strings.HasPrefix(candidate, base+"/") {
+		return false
+	}
+
+	remainder := candidate[len(base):]
+
+	if !reRemainder.MatchString(remainder) {
+		return false
+	}
+
+	path, _, _ := strings.Cut(remainder, "?")
+
+	for _, seg := range strings.Split(path[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+
+	return true
+}
+
+func str(body map[string]any, key string) (string, error) {
+	v, ok := body[key].(string)
+	if !ok || v == "" {
+		return "", fmt.Errorf("%w: %s", ErrInvalidResponse, key)
+	}
+
+	return v, nil
+}
+
+func match(body map[string]any, key string, re *regexp.Regexp) (string, error) {
+	v, ok := body[key].(string)
+	if !ok || !re.MatchString(v) {
+		return "", fmt.Errorf("%w: %s", ErrInvalidResponse, key)
+	}
+
+	return v, nil
+}
+
+func num(body map[string]any, key string) (int64, error) {
+	v, ok := body[key].(float64)
+	if !ok {
+		return 0, fmt.Errorf("%w: %s", ErrInvalidResponse, key)
+	}
+
+	return int64(v), nil
+}
+
+func details(c map[string]any) (map[string]any, error) {
+	result := map[string]any{}
+
+	raw, ok := c["details"]
+	if !ok {
+		return result, nil
+	}
+
+	values, ok := raw.(map[string]any)
+	if !ok {
+		return nil, ErrInvalidResponse
+	}
+
+	for _, k := range []string{"portal_url", "requested_url", "remote_ip", "user_agent"} {
+		if v, ok := values[k].(string); ok {
+			result[k] = v
+		}
+	}
+
+	if v, ok := values["requested_at"].(float64); ok {
+		result["requested_at"] = v
+	}
+
+	return result, nil
+}
+
+func nonceLength(body map[string]any, disabled bool) (int, error) {
+	v, ok := body["nonce_length"].(float64)
+	if !ok || v != float64(int(v)) || (v != 0 && (v < 2 || v > 8)) || (v == 0 && !disabled) {
+		return 0, fmt.Errorf("%w: nonce_length", ErrInvalidResponse)
+	}
+
+	return int(v), nil
+}

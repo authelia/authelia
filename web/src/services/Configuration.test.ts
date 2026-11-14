@@ -36,3 +36,26 @@ it("gets configuration and transforms available methods", async () => {
     expect(result.password_change_disabled).toBe(false);
     expect(result.password_reset_disabled).toBe(true);
 });
+
+it("defaults the mobile credential registration to false", async () => {
+    (Get as any).mockResolvedValue({
+        available_methods: [],
+        password_change_disabled: false,
+        password_reset_disabled: false,
+    });
+
+    const result = await getConfiguration();
+    expect(result.mobile_credential_registration).toBe(false);
+});
+
+it("passes the mobile credential registration through", async () => {
+    (Get as any).mockResolvedValue({
+        available_methods: [],
+        mobile_credential_registration: true,
+        password_change_disabled: false,
+        password_reset_disabled: false,
+    });
+
+    const result = await getConfiguration();
+    expect(result.mobile_credential_registration).toBe(true);
+});

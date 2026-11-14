@@ -12,6 +12,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import {
+    SecondFactorAppSubRoute,
     SecondFactorPasswordSubRoute,
     SecondFactorPushSubRoute,
     SecondFactorRoute,
@@ -23,6 +24,7 @@ import { parseSearch, stringifySearch } from "@root/router/Search";
 import { AuthenticationLevel } from "@services/State";
 import { setPreferred2FAMethod } from "@services/UserInfo";
 import SecondFactorForm, {
+    MobileCredentialMethodView,
     OneTimePasswordMethodView,
     PasswordMethodView,
     PushNotificationMethodView,
@@ -68,6 +70,7 @@ vi.mock("@hooks/RouterNavigate", () => ({
 }));
 
 vi.mock("@constants/Routes", () => ({
+    SecondFactorAppSubRoute: "/app",
     SecondFactorPasswordSubRoute: "/password",
     SecondFactorPushSubRoute: "/push",
     SecondFactorRoute: "/2fa",
@@ -141,6 +144,16 @@ vi.mock("@views/LoginPortal/SecondFactor/PushNotificationMethod", () => ({
     ),
 }));
 
+vi.mock("@views/LoginPortal/SecondFactor/MobileCredentialMethod", () => ({
+    default: (props: any) => (
+        <div data-testid="app-method" data-registered={String(props.registered)}>
+            <button data-testid="app-register" onClick={() => props.onRegisterClick()} />
+            <button data-testid="app-error" onClick={() => props.onSignInError(new Error("app failed"))} />
+            <button data-testid="app-success" onClick={() => props.onSignInSuccess("https://example.com")} />
+        </div>
+    ),
+}));
+
 vi.mock("@views/LoginPortal/SecondFactor/PasswordMethod", () => ({
     default: (props: any) => (
         <div data-testid="password-method">
@@ -172,6 +185,7 @@ const defaultProps = {
         display_name: "John",
         groups: [],
         has_duo: false,
+        has_mobile_app: true,
         has_totp: true,
         has_webauthn: true,
         username: "John",
@@ -205,6 +219,11 @@ function createFormRouter(props: any, route: string) {
             component: PushNotificationMethodView,
             getParentRoute: () => formRoute,
             path: SecondFactorPushSubRoute,
+        }),
+        createRoute({
+            component: MobileCredentialMethodView,
+            getParentRoute: () => formRoute,
+            path: SecondFactorAppSubRoute,
         }),
     ];
 
@@ -266,6 +285,67 @@ describe("rendering", () => {
         expect(screen.queryByTestId("method-selection-dialog")).not.toBeInTheDocument();
     });
 
+    it("hides the Authelia app when the user has no device and registration is unavailable", async () => {
+        await renderForm({
+            configuration: {
+                available_methods: new Set([SecondFactorMethod.TOTP, SecondFactorMethod.MobileApp]),
+                mobile_credential_registration: false,
+            },
+            userInfo: { ...defaultProps.userInfo, has_mobile_app: false },
+        });
+        expect(screen.queryByText("Methods")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("method-selection-dialog")).not.toBeInTheDocument();
+    });
+
+    it("excludes the Authelia app from the dialog when the user has no device and registration is unavailable", async () => {
+        await renderForm({
+            configuration: {
+                available_methods: new Set([
+                    SecondFactorMethod.TOTP,
+                    SecondFactorMethod.WebAuthn,
+                    SecondFactorMethod.MobileApp,
+                ]),
+                mobile_credential_registration: false,
+            },
+            userInfo: { ...defaultProps.userInfo, has_mobile_app: false },
+        });
+        expect(screen.getByText("Methods")).toBeInTheDocument();
+        expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute(
+            "data-methods",
+            `${SecondFactorMethod.TOTP},${SecondFactorMethod.WebAuthn}`,
+        );
+    });
+
+    it("shows the Authelia app when the user has a device", async () => {
+        await renderForm({
+            configuration: {
+                available_methods: new Set([SecondFactorMethod.TOTP, SecondFactorMethod.MobileApp]),
+                mobile_credential_registration: false,
+            },
+            userInfo: { ...defaultProps.userInfo, has_mobile_app: true },
+        });
+        expect(screen.getByText("Methods")).toBeInTheDocument();
+        expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute(
+            "data-methods",
+            `${SecondFactorMethod.TOTP},${SecondFactorMethod.MobileApp}`,
+        );
+    });
+
+    it("shows the Authelia app when registration is available", async () => {
+        await renderForm({
+            configuration: {
+                available_methods: new Set([SecondFactorMethod.TOTP, SecondFactorMethod.MobileApp]),
+                mobile_credential_registration: true,
+            },
+            userInfo: { ...defaultProps.userInfo, has_mobile_app: false },
+        });
+        expect(screen.getByText("Methods")).toBeInTheDocument();
+        expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute(
+            "data-methods",
+            `${SecondFactorMethod.TOTP},${SecondFactorMethod.MobileApp}`,
+        );
+    });
+
     it("does not render methods button without the knowledge factor", async () => {
         await renderForm({ factorKnowledge: false });
         expect(screen.queryByText("Methods")).not.toBeInTheDocument();
@@ -324,6 +404,11 @@ describe("method routes", () => {
         expect(await screen.findByTestId("push-method")).toHaveAttribute("data-self-enrollment", "true");
     });
 
+    it("renders the Authelia app method", async () => {
+        await renderForm({}, "/app");
+        expect(await screen.findByTestId("app-method")).toHaveAttribute("data-registered", "true");
+    });
+
     it("renders the password method", async () => {
         await renderForm({}, "/password");
         expect(await screen.findByTestId("password-method")).toBeInTheDocument();
@@ -347,6 +432,33 @@ describe("method callbacks", () => {
         fireEvent.click(screen.getByTestId("webauthn-register"));
 
         expect(mocks.navigate).toHaveBeenCalledWith("/settings/2fa");
+    });
+
+    it("navigates to the settings page to register an Authelia app device", async () => {
+        await renderForm({}, "/app");
+        await screen.findByTestId("app-method");
+
+        fireEvent.click(screen.getByTestId("app-register"));
+
+        expect(mocks.navigate).toHaveBeenCalledWith("/settings/2fa");
+    });
+
+    it("surfaces Authelia app errors as notifications", async () => {
+        await renderForm({}, "/app");
+        await screen.findByTestId("app-method");
+
+        fireEvent.click(screen.getByTestId("app-error"));
+
+        expect(mocks.createErrorNotification).toHaveBeenCalledWith("app failed");
+    });
+
+    it("forwards a successful Authelia app sign in", async () => {
+        const { props } = await renderForm({}, "/app");
+        await screen.findByTestId("app-method");
+
+        fireEvent.click(screen.getByTestId("app-success"));
+
+        expect(props.onAuthenticationSuccess).toHaveBeenCalledWith("https://example.com");
     });
 
     it("surfaces one-time password errors as notifications", async () => {

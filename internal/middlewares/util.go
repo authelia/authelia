@@ -20,6 +20,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/metrics"
+	"github.com/authelia/authelia/v4/internal/mobile"
 	"github.com/authelia/authelia/v4/internal/notification"
 	"github.com/authelia/authelia/v4/internal/ntp"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -87,6 +88,14 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 	providers.UserAttributeResolver = expression.NewUserAttributes(config)
 	providers.UserProvider = NewAuthenticationProvider(config, caCertPool)
 	providers.Duo = duo.New(config)
+
+	if !config.MobileCredential.Disable {
+		providers.MobileCredential = mobile.NewVerifier(config.MobileCredential.Attestation, mobile.WithClock(providers.Clock))
+
+		if providers.StorageProvider != nil {
+			providers.GarbageCollector.Register(NewMobileCredentialGarbageCollector(providers.StorageProvider, providers.Clock))
+		}
+	}
 
 	providers.Cache = NewCacheProvider(config, caCertPool)
 

@@ -287,7 +287,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"dev", "admins"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":true,"group_management":true}}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_mobile_app":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":true,"group_management":true}}`,
 		},
 		{
 			Name: "ShouldIncludeAdministrationWithoutManagementForAdmin",
@@ -296,7 +296,7 @@ func TestUserInfoGET(t *testing.T) {
 				config.Administration.AdminGroup = "admins"
 			},
 			Groups:   []string{"admins"},
-			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
+			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_mobile_app":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationForNonAdmin",
@@ -307,7 +307,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"dev"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_mobile_app":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationWhenDisabled",
@@ -318,7 +318,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"admins"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_mobile_app":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
 		},
 		{
 			Name: "ShouldNotIncludeAdminListFields",
@@ -327,7 +327,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"admins", "dev"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_mobile_app":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
 		},
 	}
 
@@ -378,7 +378,7 @@ func TestUserInfoPOST(t *testing.T) {
 	}{
 		{
 			Name:     "ShouldMatchMasterResponseShape",
-			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_mobile_app":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
 		},
 	}
 
@@ -504,6 +504,34 @@ func TestUserInfoEndpoint_SetDefaultMethod(t *testing.T) {
 			saveErr: nil,
 		},
 		{
+			name: "ShouldSetMethodToMobileAppWhenItIsTheOnlyRegisteredMethod",
+			db: &model.UserInfo{
+				Method:       "",
+				HasMobileApp: true,
+			},
+			api: &model.UserInfo{
+				Method:       "mobile_app",
+				HasMobileApp: true,
+			},
+			config:  &schema.Configuration{},
+			loadErr: nil,
+			saveErr: nil,
+		},
+		{
+			name: "ShouldClearMobileAppWhenMobileCredentialIsDisabled",
+			db: &model.UserInfo{
+				Method:       "mobile_app",
+				HasMobileApp: true,
+			},
+			api: &model.UserInfo{
+				Method:       "totp",
+				HasMobileApp: false,
+			},
+			config:  &schema.Configuration{MobileCredential: schema.MobileCredential{Disable: true}},
+			loadErr: nil,
+			saveErr: nil,
+		},
+		{
 			name: "ShouldDefaultNewUsersToTOTPIfAllEnabled",
 			db: &model.UserInfo{
 				Method:      "",
@@ -614,6 +642,10 @@ func TestUserInfoEndpoint_SetDefaultMethod(t *testing.T) {
 
 				t.Run("registered duo", func(t *testing.T) {
 					assert.Equal(t, resp.api.HasDuo, actualPreferences.HasDuo)
+				})
+
+				t.Run("registered mobile app", func(t *testing.T) {
+					assert.Equal(t, resp.api.HasMobileApp, actualPreferences.HasMobileApp)
 				})
 			} else {
 				t.Run("expected status code", func(t *testing.T) {
@@ -1012,7 +1044,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenBadMethodProvided() {
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
-	s.mock.AssertLastLogMessage(s.T(), "Error occurred setting the second factor method preference as the method 'abc' is unknown or unavailable, it should be one of totp, webauthn, mobile_push", "")
+	s.mock.AssertLastLogMessage(s.T(), "Error occurred setting the second factor method preference as the method 'abc' is unknown or unavailable, it should be one of totp, webauthn, mobile_push, mobile_app", "")
 	assert.Equal(s.T(), logrus.ErrorLevel, s.mock.Hook.LastEntry().Level)
 }
 
