@@ -184,6 +184,16 @@ func isRegulatorSkippedErr(err error) bool {
 	return false
 }
 
+func validatePasswordLength(passwords ...string) (err error) {
+	for _, password := range passwords {
+		if len(password) > passwordMaxLength {
+			return fmt.Errorf("password exceeds the maximum length of %d bytes", passwordMaxLength)
+		}
+	}
+
+	return nil
+}
+
 // GenerateUserChangeLogWithMask returns the names, in the API vocabulary, of the fields in the provider update mask
 // which differ between the old and new user details. It never returns the values of the fields.
 func GenerateUserChangeLogWithMask(oldUser, newUser *authentication.UserDetailsExtended, providerMask []string) (changed []string) {

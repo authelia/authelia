@@ -33,6 +33,10 @@ const (
 	SessionStorageCache = "cache"
 )
 
+// PasswordMaxLength is the maximum length in bytes of a password which is accepted by any endpoint. The standard
+// password policy option 'max_length' must not exceed this value.
+const PasswordMaxLength = 256
+
 // DefinitionURIParserDefault is the name of the URI parser definition which always exists and is used by any authz
 // endpoint which doesn't configure a URI parser.
 const DefinitionURIParserDefault = "default"

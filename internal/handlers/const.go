@@ -29,6 +29,10 @@ const (
 	anonymous = "<anonymous>"
 )
 
+const (
+	passwordMaxLength = schema.PasswordMaxLength
+)
+
 var (
 	headerAuthorization   = []byte(fasthttp.HeaderAuthorization)
 	headerWWWAuthenticate = []byte(fasthttp.HeaderWWWAuthenticate)

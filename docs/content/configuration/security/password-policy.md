@@ -22,6 +22,13 @@ seo:
 
 _Authelia_ allows administrators to configure an enforced password policy.
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Regardless of the configured password policy, _Authelia_ rejects any password longer than 256 bytes when UTF-8 encoded
+on every endpoint which accepts a password, including signing in, reauthentication, changing a password, resetting a
+password, and the authorization endpoints which accept a password via a `Basic` scheme header. Users with an existing
+password longer than 256 bytes are unable to use it and must reset their password.
+{{< /callout >}}
+
 ## Configuration
 
 {{< config-alert-example >}}
@@ -65,7 +72,8 @@ Determines the minimum allowed password length.
 
 {{< confkey type="integer" default="0" required="no" >}}
 
-Determines the maximum allowed password length.
+Determines the maximum allowed password length in bytes when UTF-8 encoded. A value of `0` does not apply any
+additional limit beyond the 256 byte limit described above. This value can't be greater than `256`.
 
 #### require_uppercase
 

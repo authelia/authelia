@@ -190,7 +190,11 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.Providers.PasswordPolicy.Check(requestBody.Password); err != nil {
+	if err = validatePasswordLength(requestBody.Password); err == nil {
+		err = ctx.Providers.PasswordPolicy.Check(requestBody.Password)
+	}
+
+	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred checking the new password against the password policy")
 		ctx.SetJSONError(messagePasswordWeak)
 

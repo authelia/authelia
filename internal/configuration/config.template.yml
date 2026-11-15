@@ -857,7 +857,8 @@ identity_validation:
     ## Require a minimum length for passwords.
     # min_length: 8
 
-    ## Require a maximum length for passwords.
+    ## Require a maximum length for passwords. Can't be greater than 256 (bytes). Passwords longer than 256 bytes are
+    ## always rejected.
     # max_length: 0
 
     ## Require uppercase characters.

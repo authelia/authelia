@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -377,6 +378,88 @@ func TestResetPasswordPOST(t *testing.T) {
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: unexpected end of JSON input")
+			},
+		},
+		{
+			"ShouldHandlePasswordTooLongAsPolicyError",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("a", passwordMaxLength+1)))
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), templates.EmailEventValues{
+							Title:       eventLogActionPasswordResetFailure,
+							DisplayName: testDisplayName,
+							RemoteIP:    "0.0.0.0",
+							Details:     map[string]any{"Action": "Password Reset"},
+							BodyPrefix:  eventEmailActionPasswordModifyPrefix,
+							BodyEvent:   eventEmailActionPasswordReset,
+							BodySuffix:  eventEmailReasonPasswordPolicy,
+						}).
+						Return(nil),
+				)
+			},
+			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred checking the new password against the password policy", "password exceeds the maximum length of 256 bytes")
+			},
+		},
+		{
+			"ShouldHandlePasswordTooLongMultiByteAsPolicyError",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("é", passwordMaxLength/2)+"a"))
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), templates.EmailEventValues{
+							Title:       eventLogActionPasswordResetFailure,
+							DisplayName: testDisplayName,
+							RemoteIP:    "0.0.0.0",
+							Details:     map[string]any{"Action": "Password Reset"},
+							BodyPrefix:  eventEmailActionPasswordModifyPrefix,
+							BodyEvent:   eventEmailActionPasswordReset,
+							BodySuffix:  eventEmailReasonPasswordPolicy,
+						}).
+						Return(nil),
+				)
+			},
+			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred checking the new password against the password policy", "password exceeds the maximum length of 256 bytes")
+			},
+		},
+		{
+			"ShouldAcceptPasswordAtMaximumLengthMultiByte",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("é", passwordMaxLength/2)))
+
+				mock.UserProviderMock.
+					EXPECT().
+					UpdatePassword(testUsername, strings.Repeat("é", passwordMaxLength/2)).
+					Return(fmt.Errorf("failed to update"))
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "failed to update")
 			},
 		},
 		{

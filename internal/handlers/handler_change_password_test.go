@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -555,6 +556,141 @@ func TestChangePasswordPOST_ShouldFailWhenRequestBodyIsInvalid(t *testing.T) {
 	assert.Equal(t, "KO", errResponse.Status)
 	assert.Equal(t, messageUnableToChangePassword.Message, errResponse.Message)
 	assert.Equal(t, messageUnableToChangePassword.Code, errResponse.Code)
+}
+
+func TestChangePasswordPOSTPasswordLength(t *testing.T) {
+	testCases := []struct {
+		Name        string
+		OldPassword string
+		NewPassword string
+		Setup       func(mock *mocks.MockAutheliaCtx, oldPassword, newPassword string)
+		Status      int
+		Body        string
+		Message     string
+		Error       string
+	}{
+		{
+			Name:        "ShouldRejectIncorrectOldPassword",
+			OldPassword: testPasswordOld,
+			NewPassword: testPasswordNew,
+			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword, newPassword string) {
+				mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, newPassword).Return(authentication.ErrIncorrectPassword)
+			},
+			Status:  fasthttp.StatusUnauthorized,
+			Body:    `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Message: "Unable to change password for user as their old password was incorrect",
+			Error:   "incorrect password",
+		},
+		{
+			Name:        "ShouldRejectOldPasswordTooLongAsIncorrect",
+			OldPassword: strings.Repeat("a", passwordMaxLength+1),
+			NewPassword: testPasswordNew,
+			Setup:       nil,
+			Status:      fasthttp.StatusUnauthorized,
+			Body:        `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Message:     "Unable to change password for user as their old password was incorrect",
+			Error:       "incorrect password: password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:        "ShouldRejectOldPasswordTooLongMultiByteAsIncorrect",
+			OldPassword: strings.Repeat("é", passwordMaxLength/2) + "a",
+			NewPassword: testPasswordNew,
+			Setup:       nil,
+			Status:      fasthttp.StatusUnauthorized,
+			Body:        `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Message:     "Unable to change password for user as their old password was incorrect",
+			Error:       "incorrect password: password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:        "ShouldCheckOldPasswordAtMaximumLengthMultiByte",
+			OldPassword: strings.Repeat("é", passwordMaxLength/2),
+			NewPassword: testPasswordNew,
+			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword, newPassword string) {
+				mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, newPassword).Return(authentication.ErrIncorrectPassword)
+			},
+			Status:  fasthttp.StatusUnauthorized,
+			Body:    `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Message: "Unable to change password for user as their old password was incorrect",
+			Error:   "incorrect password",
+		},
+		{
+			Name:        "ShouldRejectWeakNewPassword",
+			OldPassword: testPasswordOld,
+			NewPassword: "weak",
+			Setup: func(mock *mocks.MockAutheliaCtx, _, _ string) {
+				mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{Standard: schema.PasswordPolicyStandard{Enabled: true, MinLength: 8}})
+			},
+			Status:  fasthttp.StatusBadRequest,
+			Body:    `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			Message: "Unable to change password for user as their new password was weak or empty",
+			Error:   "the supplied password does not met the security policy",
+		},
+		{
+			Name:        "ShouldRejectNewPasswordTooLongAsWeak",
+			OldPassword: testPasswordOld,
+			NewPassword: strings.Repeat("a", passwordMaxLength+1),
+			Setup:       nil,
+			Status:      fasthttp.StatusBadRequest,
+			Body:        `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			Message:     "Unable to change password for user as their new password was weak or empty",
+			Error:       "password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:        "ShouldRejectNewPasswordTooLongMultiByteAsWeak",
+			OldPassword: testPasswordOld,
+			NewPassword: strings.Repeat("é", passwordMaxLength/2) + "a",
+			Setup:       nil,
+			Status:      fasthttp.StatusBadRequest,
+			Body:        `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			Message:     "Unable to change password for user as their new password was weak or empty",
+			Error:       "password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:        "ShouldRejectBothPasswordsTooLongAsWeak",
+			OldPassword: strings.Repeat("a", passwordMaxLength+1),
+			NewPassword: strings.Repeat("a", passwordMaxLength+1),
+			Setup:       nil,
+			Status:      fasthttp.StatusBadRequest,
+			Body:        `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			Message:     "Unable to change password for user as their new password was weak or empty",
+			Error:       "password exceeds the maximum length of 256 bytes",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = testUsername
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+			if tc.Setup != nil {
+				tc.Setup(mock, tc.OldPassword, tc.NewPassword)
+			}
+
+			body, err := json.Marshal(changePasswordRequestBody{OldPassword: tc.OldPassword, NewPassword: tc.NewPassword})
+			require.NoError(t, err)
+
+			mock.Ctx.Request.SetBody(body)
+
+			ChangePasswordPOST(mock.Ctx)
+
+			assert.Equal(t, tc.Status, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Body, string(mock.Ctx.Response.Body()))
+			assert.Equal(t, "application/json; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
+
+			mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, tc.Message, map[string]any{"username": testUsername, "error": tc.Error})
+		})
+	}
 }
 
 func TestChangePasswordPOST_ShouldFailWhenOldPasswordIsIncorrect(t *testing.T) {

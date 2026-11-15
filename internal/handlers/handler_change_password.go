@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -70,7 +71,11 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.Providers.PasswordPolicy.Check(requestBody.NewPassword); err != nil {
+	if err = validatePasswordLength(requestBody.NewPassword); err == nil {
+		err = ctx.Providers.PasswordPolicy.Check(requestBody.NewPassword)
+	}
+
+	if err != nil {
 		ctx.GetLogger().WithError(err).
 			WithFields(map[string]any{"username": username}).
 			Debug("Unable to change password for user as their new password was weak or empty")
@@ -80,33 +85,14 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	if err = validatePasswordLength(requestBody.OldPassword); err != nil {
+		handleChangePasswordError(ctx, username, fmt.Errorf("%w: %w", authentication.ErrIncorrectPassword, err))
+
+		return
+	}
+
 	if err = ctx.Providers.UserProvider.ChangePassword(username, requestBody.OldPassword, requestBody.NewPassword); err != nil {
-		switch {
-		case errors.Is(err, authentication.ErrIncorrectPassword):
-			ctx.GetLogger().WithError(err).
-				WithFields(map[string]any{"username": username}).
-				Debug("Unable to change password for user as their old password was incorrect")
-			ctx.SetJSONError(messageIncorrectPassword)
-			ctx.SetStatusCode(http.StatusUnauthorized)
-		case errors.Is(err, authentication.ErrPasswordWeak):
-			ctx.GetLogger().WithError(err).
-				WithFields(map[string]any{"username": username}).
-				Debug("Unable to change password for user as their new password was weak or empty")
-			ctx.SetJSONError(messagePasswordWeak)
-			ctx.SetStatusCode(http.StatusBadRequest)
-		case errors.Is(err, authentication.ErrAuthenticationFailed):
-			ctx.GetLogger().WithError(err).
-				WithFields(map[string]any{"username": username}).
-				Error("Unable to change password for user as authentication failed for the user")
-			ctx.SetJSONError(messageOperationFailed)
-			ctx.SetStatusCode(http.StatusUnauthorized)
-		default:
-			ctx.GetLogger().WithError(err).
-				WithFields(map[string]any{"username": username}).
-				Error("Unable to change password for user for an unknown reason")
-			ctx.SetJSONError(messageOperationFailed)
-			ctx.SetStatusCode(http.StatusInternalServerError)
-		}
+		handleChangePasswordError(ctx, username, err)
 
 		return
 	}
@@ -210,4 +196,33 @@ func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.
 	}
 
 	return true
+}
+
+func handleChangePasswordError(ctx *middlewares.AutheliaCtx, username string, err error) {
+	switch {
+	case errors.Is(err, authentication.ErrIncorrectPassword):
+		ctx.GetLogger().WithError(err).
+			WithFields(map[string]any{"username": username}).
+			Debug("Unable to change password for user as their old password was incorrect")
+		ctx.SetJSONError(messageIncorrectPassword)
+		ctx.SetStatusCode(http.StatusUnauthorized)
+	case errors.Is(err, authentication.ErrPasswordWeak):
+		ctx.GetLogger().WithError(err).
+			WithFields(map[string]any{"username": username}).
+			Debug("Unable to change password for user as their new password was weak or empty")
+		ctx.SetJSONError(messagePasswordWeak)
+		ctx.SetStatusCode(http.StatusBadRequest)
+	case errors.Is(err, authentication.ErrAuthenticationFailed):
+		ctx.GetLogger().WithError(err).
+			WithFields(map[string]any{"username": username}).
+			Error("Unable to change password for user as authentication failed for the user")
+		ctx.SetJSONError(messageOperationFailed)
+		ctx.SetStatusCode(http.StatusUnauthorized)
+	default:
+		ctx.GetLogger().WithError(err).
+			WithFields(map[string]any{"username": username}).
+			Error("Unable to change password for user for an unknown reason")
+		ctx.SetJSONError(messageOperationFailed)
+		ctx.SetStatusCode(http.StatusInternalServerError)
+	}
 }
