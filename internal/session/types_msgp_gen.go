@@ -8,6 +8,7 @@ package session
 
 import (
 	"net"
+	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/tinylib/msgp/msgp"
@@ -2206,6 +2207,12 @@ func (z *UserSession) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "prx":
+			z.PasswordResetExpires, err = dc.ReadTime()
+			if err != nil {
+				err = msgp.WrapError(err, "PasswordResetExpires")
+				return
+			}
 		case "ttl":
 			z.RefreshTTL, err = dc.ReadTime()
 			if err != nil {
@@ -2268,8 +2275,8 @@ func (z *UserSession) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(21)
-	var zb0001Mask uint32 /* 21 bits */
+	zb0001Len := uint32(22)
+	var zb0001Mask uint32 /* 22 bits */
 	_ = zb0001Mask
 	if z.CSRF == nil {
 		zb0001Len--
@@ -2319,13 +2326,17 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 		zb0001Len--
 		zb0001Mask |= 0x10000
 	}
+	if z.PasswordResetExpires == (time.Time{}) {
+		zb0001Len--
+		zb0001Mask |= 0x20000
+	}
 	if z.ExternalIdentity == nil {
 		zb0001Len--
-		zb0001Mask |= 0x80000
+		zb0001Mask |= 0x100000
 	}
 	if z.ExternalIdentityPending == nil {
 		zb0001Len--
-		zb0001Mask |= 0x100000
+		zb0001Mask |= 0x200000
 	}
 	// variable map header, size zb0001Len
 	err = en.WriteMapHeader(zb0001Len)
@@ -2646,6 +2657,18 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
+		if (zb0001Mask & 0x20000) == 0 { // if not omitted
+			// write "prx"
+			err = en.Append(0xa3, 0x70, 0x72, 0x78)
+			if err != nil {
+				return
+			}
+			err = en.WriteTime(z.PasswordResetExpires)
+			if err != nil {
+				err = msgp.WrapError(err, "PasswordResetExpires")
+				return
+			}
+		}
 		// write "ttl"
 		err = en.Append(0xa3, 0x74, 0x74, 0x6c)
 		if err != nil {
@@ -2666,7 +2689,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 			err = msgp.WrapError(err, "Elevations")
 			return
 		}
-		if (zb0001Mask & 0x80000) == 0 { // if not omitted
+		if (zb0001Mask & 0x100000) == 0 { // if not omitted
 			// write "eid"
 			err = en.Append(0xa3, 0x65, 0x69, 0x64)
 			if err != nil {
@@ -2685,7 +2708,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x100000) == 0 { // if not omitted
+		if (zb0001Mask & 0x200000) == 0 { // if not omitted
 			// write "eidp"
 			err = en.Append(0xa4, 0x65, 0x69, 0x64, 0x70)
 			if err != nil {
@@ -2712,8 +2735,8 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 	// check for omitted fields
-	zb0001Len := uint32(21)
-	var zb0001Mask uint32 /* 21 bits */
+	zb0001Len := uint32(22)
+	var zb0001Mask uint32 /* 22 bits */
 	_ = zb0001Mask
 	if z.CSRF == nil {
 		zb0001Len--
@@ -2763,13 +2786,17 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 		zb0001Len--
 		zb0001Mask |= 0x10000
 	}
+	if z.PasswordResetExpires == (time.Time{}) {
+		zb0001Len--
+		zb0001Mask |= 0x20000
+	}
 	if z.ExternalIdentity == nil {
 		zb0001Len--
-		zb0001Mask |= 0x80000
+		zb0001Mask |= 0x100000
 	}
 	if z.ExternalIdentityPending == nil {
 		zb0001Len--
-		zb0001Mask |= 0x100000
+		zb0001Mask |= 0x200000
 	}
 	// variable map header, size zb0001Len
 	o = msgp.AppendMapHeader(o, zb0001Len)
@@ -2937,6 +2964,11 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				o = msgp.AppendString(o, *z.PasswordChangeRequiredUsername)
 			}
 		}
+		if (zb0001Mask & 0x20000) == 0 { // if not omitted
+			// string "prx"
+			o = append(o, 0xa3, 0x70, 0x72, 0x78)
+			o = msgp.AppendTime(o, z.PasswordResetExpires)
+		}
 		// string "ttl"
 		o = append(o, 0xa3, 0x74, 0x74, 0x6c)
 		o = msgp.AppendTime(o, z.RefreshTTL)
@@ -2947,7 +2979,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 			err = msgp.WrapError(err, "Elevations")
 			return
 		}
-		if (zb0001Mask & 0x80000) == 0 { // if not omitted
+		if (zb0001Mask & 0x100000) == 0 { // if not omitted
 			// string "eid"
 			o = append(o, 0xa3, 0x65, 0x69, 0x64)
 			if z.ExternalIdentity == nil {
@@ -2960,7 +2992,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x100000) == 0 { // if not omitted
+		if (zb0001Mask & 0x200000) == 0 { // if not omitted
 			// string "eidp"
 			o = append(o, 0xa4, 0x65, 0x69, 0x64, 0x70)
 			if z.ExternalIdentityPending == nil {
@@ -3236,6 +3268,12 @@ func (z *UserSession) UnmarshalMsg(bts []byte) (o []byte, err error) {
 					return
 				}
 			}
+		case "prx":
+			z.PasswordResetExpires, bts, err = msgp.ReadTimeBytes(bts)
+			if err != nil {
+				err = msgp.WrapError(err, "PasswordResetExpires")
+				return
+			}
 		case "ttl":
 			z.RefreshTTL, bts, err = msgp.ReadTimeBytes(bts)
 			if err != nil {
@@ -3338,7 +3376,7 @@ func (z *UserSession) Msgsize() (s int) {
 	} else {
 		s += msgp.StringPrefixSize + len(*z.PasswordChangeRequiredUsername)
 	}
-	s += 4 + msgp.TimeSize + 2 + z.Elevations.Msgsize() + 4
+	s += 4 + msgp.TimeSize + 4 + msgp.TimeSize + 2 + z.Elevations.Msgsize() + 4
 	if z.ExternalIdentity == nil {
 		s += msgp.NilSize
 	} else {

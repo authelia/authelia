@@ -69,6 +69,10 @@ type UserSession struct {
 	// while it is set: the password they proved is one an administrator issued, and it opens nothing.
 	PasswordChangeRequiredUsername *string `msg:"pcru,omitempty"`
 
+	// PasswordResetExpires is the time after which the password reset represented by PasswordResetUsername is no longer
+	// valid.
+	PasswordResetExpires time.Time `msg:"prx,omitempty"`
+
 	RefreshTTL time.Time `msg:"ttl"`
 
 	Elevations Elevations `msg:"e"`
