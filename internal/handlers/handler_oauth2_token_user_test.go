@@ -99,9 +99,9 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 				setupTestOIDCSessionStore(t, mock)
 
 				mock.StorageMock.EXPECT().
-					LoadOAuth2RefreshTokenSessionAccessSignature(gomock.Any(), gomock.Any()).
+					LoadOAuth2RefreshTokenSessionState(gomock.Any(), gomock.Any()).
 					AnyTimes().
-					Return("", nil)
+					Return(&model.OAuth2RefreshTokenSessionState{Active: true}, nil)
 
 				identifier := model.UserOpaqueIdentifier{Service: "openid", Username: testUsername, Identifier: uuid.Must(uuid.NewRandom())}
 
@@ -380,9 +380,9 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 	setupTestOIDCUserDetails(t, mock)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2RefreshTokenSessionAccessSignature(gomock.Any(), gomock.Any()).
+		LoadOAuth2RefreshTokenSessionState(gomock.Any(), gomock.Any()).
 		AnyTimes().
-		Return("", nil)
+		Return(&model.OAuth2RefreshTokenSessionState{Active: true}, nil)
 
 	subject := mustGetTestOIDCSubject(t, mock, testOIDCAuthorizationCodeID)
 
