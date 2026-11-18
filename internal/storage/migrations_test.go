@@ -452,5 +452,5 @@ func TestSQLProviderMigrationV0037(t *testing.T) {
 }
 
 const (
-	LatestVersion = 39
+	LatestVersion = 40
 )
