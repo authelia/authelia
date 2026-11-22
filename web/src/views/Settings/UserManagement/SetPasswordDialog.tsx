@@ -26,9 +26,11 @@ interface Props {
     open: boolean;
     username: string;
     onCancel: () => void;
+    onSuccess: () => void;
 }
 
 const SetPasswordDialog = (props: Props) => {
+    const { onSuccess } = props;
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification } = useNotifications();
 
@@ -64,6 +66,7 @@ const SetPasswordDialog = (props: Props) => {
         try {
             await postChangePasswordForUser(props.username, password);
             createSuccessNotification(translate("Password updated successfully."));
+            onSuccess();
             handleClose();
         } catch (err) {
             console.error(err);
@@ -76,6 +79,7 @@ const SetPasswordDialog = (props: Props) => {
         createErrorNotification,
         createSuccessNotification,
         handleClose,
+        onSuccess,
         password,
         passwordsMatch,
         props.username,

@@ -24,6 +24,7 @@ interface Props {
     user: null | UserDetailsExtended;
     open: boolean;
     onClose: () => void;
+    onSuccess: () => void;
 }
 
 const basicFields = ["username", "groups", "mail"];
@@ -62,7 +63,7 @@ const excludedFields = [
     "has_duo",
 ];
 
-const EditUserDialog = ({ onClose, open, user }: Props) => {
+const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification } = useNotifications();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
@@ -218,6 +219,7 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
             await patchChangeUser(user.username, changedData, updateMask);
             createSuccessNotification(translate("User modified successfully."));
             reset(data);
+            onSuccess();
             onClose();
         } catch (err) {
             createErrorNotification(

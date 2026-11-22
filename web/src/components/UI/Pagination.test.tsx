@@ -110,3 +110,18 @@ it("calls onPageSizeChange when a new page size is selected", () => {
     fireEvent.click(screen.getByText("50 / page"));
     expect(onPageSizeChange).toHaveBeenCalledWith(50);
 });
+
+it("clamps an out-of-range page", () => {
+    render(
+        <Pagination
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            page={2}
+            pageSize={25}
+            total={10}
+        />,
+    );
+    expect(screen.getByText("1-10 of 10")).toBeInTheDocument();
+    expect(document.getElementById("pagination-prev")).toBeDisabled();
+    expect(document.getElementById("pagination-next")).toBeDisabled();
+});

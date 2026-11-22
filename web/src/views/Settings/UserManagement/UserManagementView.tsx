@@ -83,8 +83,7 @@ const UserManagementView = () => {
 
     const handleCloseEditUserDialog = useCallback(() => {
         setIsEditUserDialogOpen(false);
-        fetchUsers();
-    }, [fetchUsers]);
+    }, []);
 
     const handleOpenNewUserDialog = useCallback(() => {
         setIsNewUserDialogOpen(true);
@@ -92,8 +91,7 @@ const UserManagementView = () => {
 
     const handleCloseNewUserDialog = useCallback(() => {
         setIsNewUserDialogOpen(false);
-        fetchUsers();
-    }, [fetchUsers]);
+    }, []);
 
     const handleOpenVerifyDeleteUserDialog = useCallback((username: string) => {
         setUserToDelete(username);
@@ -102,8 +100,7 @@ const UserManagementView = () => {
 
     const handleCloseVerifyDeleteUserDialog = useCallback(() => {
         setIsVerifyDeleteUserDialogOpen(false);
-        fetchUsers();
-    }, [fetchUsers]);
+    }, []);
 
     const handleOpenPasswordResetDialog = useCallback((username: string) => {
         setUserForPasswordReset(username);
@@ -112,8 +109,7 @@ const UserManagementView = () => {
 
     const handleClosePasswordResetDialog = useCallback(() => {
         setIsPasswordResetDialogOpen(false);
-        fetchUsers();
-    }, [fetchUsers]);
+    }, []);
 
     const handleOpenPasswordChangeDialog = useCallback((username: string) => {
         setUserForPasswordChange(username);
@@ -122,8 +118,7 @@ const UserManagementView = () => {
 
     const handleClosePasswordChangeDialog = useCallback(() => {
         setIsPasswordChangeDialogOpen(false);
-        fetchUsers();
-    }, [fetchUsers]);
+    }, []);
 
     const handleSendPasswordResetEmail = useCallback(async () => {
         try {
@@ -289,17 +284,20 @@ const UserManagementView = () => {
             <EditUserDialog
                 key={selectedUser?.username || "new"}
                 onClose={handleCloseEditUserDialog}
+                onSuccess={fetchUsers}
                 open={isEditUserDialogOpen}
                 user={selectedUser}
             />
-            <NewUserDialog onClose={handleCloseNewUserDialog} open={isNewUserDialogOpen} />
+            <NewUserDialog onClose={handleCloseNewUserDialog} onSuccess={fetchUsers} open={isNewUserDialogOpen} />
             <VerifyDeleteUserDialog
                 onCancel={handleCloseVerifyDeleteUserDialog}
+                onSuccess={fetchUsers}
                 open={isVerifyDeleteUserDialogOpen}
                 username={userToDelete || ""}
             />
             <SetPasswordDialog
                 onCancel={handleClosePasswordChangeDialog}
+                onSuccess={fetchUsers}
                 open={isPasswordChangeDialogOpen}
                 username={userForPasswordChange || ""}
             />

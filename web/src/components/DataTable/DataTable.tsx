@@ -135,20 +135,29 @@ function DataTable<T extends RowData>({
     const containerRef = useRef<HTMLDivElement>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-    const lastGlobalFilterRef = useRef(persisted.globalFilter);
+    const [syncedFilter, setSyncedFilter] = useState(persisted.globalFilter);
 
-    if (lastGlobalFilterRef.current !== persisted.globalFilter) {
-        lastGlobalFilterRef.current = persisted.globalFilter;
+    if (syncedFilter !== persisted.globalFilter) {
+        setSyncedFilter(persisted.globalFilter);
         setSearchValue(persisted.globalFilter);
     }
 
-    const lastFiltersRef = useRef({ columnFilters: persisted.columnFilters, globalFilter: persisted.globalFilter });
+    const [resetKey, setResetKey] = useState({
+        columnFilters: persisted.columnFilters,
+        globalFilter: persisted.globalFilter,
+        sorting: persisted.sorting,
+    });
 
     if (
-        lastFiltersRef.current.columnFilters !== persisted.columnFilters ||
-        lastFiltersRef.current.globalFilter !== persisted.globalFilter
+        resetKey.columnFilters !== persisted.columnFilters ||
+        resetKey.globalFilter !== persisted.globalFilter ||
+        resetKey.sorting !== persisted.sorting
     ) {
-        lastFiltersRef.current = { columnFilters: persisted.columnFilters, globalFilter: persisted.globalFilter };
+        setResetKey({
+            columnFilters: persisted.columnFilters,
+            globalFilter: persisted.globalFilter,
+            sorting: persisted.sorting,
+        });
         setPageIndex(0);
     }
 
@@ -192,14 +201,6 @@ function DataTable<T extends RowData>({
     const hasActions = Boolean(rowActions && rowActions.length > 0);
     const actionsLabel = translate("Actions");
 
-    const getRowIdRef = useRef(getRowId);
-
-    getRowIdRef.current = getRowId;
-
-    const rowActionsRef = useRef(rowActions);
-
-    rowActionsRef.current = rowActions;
-
     const tanstackColumns = useMemo(() => {
         const dataColumns = columns.map((column): TanStackColumnDef<typeof dataTableFeatures, T> => {
             const kind = column.kind ?? "string";
@@ -232,11 +233,11 @@ function DataTable<T extends RowData>({
         const actionsColumn: TanStackColumnDef<typeof dataTableFeatures, T> = {
             cell: ({ row }) => (
                 <div className="flex justify-end gap-1">
-                    {rowActionsRef.current!.map((action) => (
+                    {rowActions!.map((action) => (
                         <Button
                             aria-label={action.label}
                             color={action.destructive ? "destructive" : "default"}
-                            id={`${rowClassPrefix}${getRowIdRef.current(row.original)}-${action.id(row.original)}`}
+                            id={`${rowClassPrefix}${row.id}-${action.id(row.original)}`}
                             key={action.id(row.original)}
                             onClick={() => action.onClick(row.original)}
                             size="icon-sm"
@@ -254,11 +255,11 @@ function DataTable<T extends RowData>({
             enableSorting: false,
             header: actionsLabel,
             id: ACTIONS_COLUMN_ID,
-            size: rowActionsRef.current!.length * 32 + 16,
+            size: rowActions!.length * 32 + 16,
         };
 
         return [...dataColumns, actionsColumn];
-    }, [actionsLabel, columns, hasActions, rowClassPrefix]);
+    }, [actionsLabel, columns, hasActions, rowActions, rowClassPrefix]);
 
     const makeStateChange = <K extends keyof PersistedTableState>(key: K): OnChangeFn<PersistedTableState[K]> => {
         return (updater) => {
@@ -267,6 +268,7 @@ function DataTable<T extends RowData>({
     };
 
     const table = useTable({
+        autoResetPageIndex: false,
         columnResizeMode: "onChange",
         columns: tanstackColumns,
         data: rows,
@@ -300,6 +302,13 @@ function DataTable<T extends RowData>({
         },
     });
 
+    const filteredRowCount = table.getFilteredRowModel().rows.length;
+    const lastPageIndex = Math.max(0, Math.ceil(filteredRowCount / persisted.pageSize) - 1);
+
+    if (pageIndex > lastPageIndex) {
+        setPageIndex(lastPageIndex);
+    }
+
     const pageRows = table.getRowModel().rows;
 
     const { bottomSpacerHeight, endIndex, startIndex, topSpacerHeight } = useVirtualRows({
@@ -328,6 +337,13 @@ function DataTable<T extends RowData>({
         }
 
         debounceRef.current = setTimeout(() => table.setGlobalFilter(value), SEARCH_DEBOUNCE_MS);
+    };
+
+    const handleClearFilters = () => {
+        clearTimeout(debounceRef.current);
+
+        setSearchValue("");
+        resetFilters();
     };
 
     const handleExport = async () => {
@@ -426,7 +442,7 @@ function DataTable<T extends RowData>({
                                                     {translate("There are no results for the current filter(s).")}
                                                 </EmptyTitle>
                                                 <EmptyContent>
-                                                    <Button onClick={resetFilters} size="sm" variant="outline">
+                                                    <Button onClick={handleClearFilters} size="sm" variant="outline">
                                                         {translate("Clear Filters")}
                                                     </Button>
                                                 </EmptyContent>
@@ -484,7 +500,7 @@ function DataTable<T extends RowData>({
                     onPageSizeChange={(pageSize) => table.setPageSize(pageSize)}
                     page={pageIndex + 1}
                     pageSize={persisted.pageSize}
-                    total={table.getFilteredRowModel().rows.length}
+                    total={filteredRowCount}
                 />
             </div>
             <ManageColumnsDialog

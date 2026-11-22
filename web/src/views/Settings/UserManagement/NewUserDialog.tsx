@@ -24,6 +24,7 @@ import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
 interface Props {
     open: boolean;
     onClose: () => void;
+    onSuccess: () => void;
 }
 
 const basicFields = ["username", "mail", "password", "groups"];
@@ -61,7 +62,7 @@ const excludedFields = [
     "has_duo",
 ];
 
-const NewUserDialog = ({ onClose, open }: Props) => {
+const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
@@ -168,6 +169,7 @@ const NewUserDialog = ({ onClose, open }: Props) => {
             }
 
             reset();
+            onSuccess();
             onClose();
         } catch (err) {
             createErrorNotification(translateErrorCode(translate, getErrorCode(err), translate("Error creating user")));

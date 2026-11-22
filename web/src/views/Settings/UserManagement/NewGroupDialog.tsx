@@ -20,9 +20,10 @@ import { NewGroupRequest, postNewGroup } from "@services/GroupManagement";
 interface Props {
     open: boolean;
     onClose: () => void;
+    onSuccess: () => void;
 }
 
-const NewGroupDialog = ({ onClose, open }: Props) => {
+const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification } = useNotifications();
     const [metadata, refetch] = useUserManagementAttributeMetadataGET();
@@ -52,6 +53,7 @@ const NewGroupDialog = ({ onClose, open }: Props) => {
             await postNewGroup(data);
             createSuccessNotification(translate("Group created successfully."));
             reset();
+            onSuccess();
             onClose();
         } catch (err) {
             createErrorNotification(

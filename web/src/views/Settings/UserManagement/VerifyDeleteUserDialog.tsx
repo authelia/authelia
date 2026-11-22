@@ -25,9 +25,11 @@ interface Props {
     open: boolean;
     username: string;
     onCancel: () => void;
+    onSuccess: () => void;
 }
 
 const VerifyDeleteUserDialog = (props: Props) => {
+    const { onSuccess } = props;
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
 
@@ -58,6 +60,7 @@ const VerifyDeleteUserDialog = (props: Props) => {
                 createSuccessNotification(translate("User deleted successfully."));
             }
 
+            onSuccess();
             handleClose();
         } catch (err) {
             console.error(err);
@@ -71,6 +74,7 @@ const VerifyDeleteUserDialog = (props: Props) => {
         createSuccessNotification,
         createWarnNotification,
         handleClose,
+        onSuccess,
         props.username,
         translate,
     ]);

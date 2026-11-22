@@ -44,8 +44,7 @@ const GroupManagementView = () => {
 
     const handleCloseNewGroupDialog = useCallback(() => {
         setIsNewGroupDialogOpen(false);
-        fetchGroups();
-    }, [fetchGroups]);
+    }, []);
 
     const handleOpenVerifyDeleteGroupDialog = useCallback((groupName: string) => {
         setGroupToDelete(groupName);
@@ -54,8 +53,7 @@ const GroupManagementView = () => {
 
     const handleCloseVerifyDeleteGroupDialog = useCallback(() => {
         setIsVerifyDeleteGroupDialogOpen(false);
-        fetchGroups();
-    }, [fetchGroups]);
+    }, []);
 
     const columns = useMemo<ColumnDef<GroupRow>[]>(
         () => [{ field: "name", header: translate("Group Name"), value: (row) => row.name }],
@@ -81,10 +79,11 @@ const GroupManagementView = () => {
         <div className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden px-4 pt-4 pb-6 sm:h-[calc(100dvh-6.5rem)] sm:px-0 sm:pt-0">
             <h4 className="mb-4 shrink-0 text-2xl font-semibold">{translate("Group Management")}</h4>
 
-            <NewGroupDialog onClose={handleCloseNewGroupDialog} open={isNewGroupDialogOpen} />
+            <NewGroupDialog onClose={handleCloseNewGroupDialog} onSuccess={fetchGroups} open={isNewGroupDialogOpen} />
             <VerifyDeleteGroupDialog
                 groupName={groupToDelete || ""}
                 onCancel={handleCloseVerifyDeleteGroupDialog}
+                onSuccess={fetchGroups}
                 open={isVerifyDeleteGroupDialogOpen}
             />
 

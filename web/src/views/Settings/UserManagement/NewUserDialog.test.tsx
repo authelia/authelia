@@ -104,6 +104,7 @@ const ldapMetadata = {
 };
 
 const onClose = vi.fn();
+const onSuccess = vi.fn();
 
 const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
 const submit = () => byId("new-user-submit") as unknown as HTMLButtonElement;
@@ -115,6 +116,7 @@ beforeEach(() => {
     mockCreateSuccess.mockReset();
     mockCreateWarn.mockReset();
     onClose.mockReset();
+    onSuccess.mockReset();
     mocks.groups = ["admins", "dev"];
     mocks.groupsError = undefined;
     mocks.groupsLoading = false;
@@ -130,7 +132,7 @@ afterEach(() => {
 });
 
 it("fetches the attribute metadata and the groups when opened", () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(mocks.refetchMetadata).toHaveBeenCalled();
     expect(mocks.refetchGroups).toHaveBeenCalled();
@@ -142,14 +144,14 @@ it("does not fetch groups when the groups attribute is a plain text attribute", 
         supported_attributes: { ...ldapMetadata.supported_attributes, groups: { multiple: true, type: "text" } },
     };
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(mocks.refetchMetadata).toHaveBeenCalled();
     expect(mocks.refetchGroups).not.toHaveBeenCalled();
 });
 
 it("does not fetch anything while closed", () => {
-    render(<NewUserDialog open={false} onClose={onClose} />);
+    render(<NewUserDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(mocks.refetchMetadata).not.toHaveBeenCalled();
     expect(mocks.refetchGroups).not.toHaveBeenCalled();
@@ -157,7 +159,7 @@ it("does not fetch anything while closed", () => {
 });
 
 it("renders the basic fields and hides the additional ones behind a toggle", () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("New {{item}}:User")).toBeInTheDocument();
     expect(byId("new-user-username")).toBeInTheDocument();
@@ -183,7 +185,7 @@ it("renders the basic fields and hides the additional ones behind a toggle", () 
 });
 
 it("keeps save disabled until the form is dirty", () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(submit()).toBeDisabled();
 
@@ -193,7 +195,7 @@ it("keeps save disabled until the form is dirty", () => {
 });
 
 it("fills the password field with a generated password", () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(byId("new-user-generate-password"));
 
@@ -204,7 +206,7 @@ it("fills the password field with a generated password", () => {
 it("submits the user with extra attributes lifted into the extra object", async () => {
     vi.mocked(postNewUser).mockResolvedValue({});
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
     fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -229,12 +231,13 @@ it("submits the user with extra attributes lifted into the extra object", async 
 
     expect(mockCreateSuccess).toHaveBeenCalledWith("User created successfully.");
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("submits address fields under address", async () => {
     vi.mocked(postNewUser).mockResolvedValue({});
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
     fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -256,7 +259,7 @@ it("submits address fields under address", async () => {
 it("submits the correct JS type for every additional field type", async () => {
     vi.mocked(postNewUser).mockResolvedValue({});
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
     fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -300,7 +303,7 @@ it("submits the correct JS type for every additional field type", async () => {
 });
 
 it("rejects an invalid username without calling the API", async () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "bad user!" } });
     fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -316,7 +319,7 @@ it("rejects an invalid username without calling the API", async () => {
 it("notifies an error and keeps the dialog open when creation fails", async () => {
     vi.mocked(postNewUser).mockRejectedValue(new Error("boom"));
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
     fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -327,15 +330,17 @@ it("notifies an error and keeps the dialog open when creation fails", async () =
 
     await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error creating user"));
     expect(onClose).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("new-user-username").value).toBe("jane");
 });
 
 it("closes when cancel is clicked", () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(byId("new-user-cancel"));
 
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(postNewUser).not.toHaveBeenCalled();
 });
 
@@ -343,7 +348,7 @@ it("does not render the form while the metadata is loading", () => {
     mocks.metadata = undefined;
     mocks.metadataLoading = true;
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(byId("new-user-username")).toBeNull();
     expect(byId("new-user-submit")).toBeNull();
@@ -353,7 +358,7 @@ it("shows an error without the raw message when the metadata fails to load", () 
     mocks.metadata = undefined;
     mocks.metadataError = new Error("boom");
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Error loading the user attributes")).toBeInTheDocument();
     expect(screen.queryByText(/boom/)).toBeNull();
@@ -363,7 +368,7 @@ it("shows an error without the raw message when the metadata fails to load", () 
 it("shows an error without the raw message when the groups fail to load", () => {
     mocks.groupsError = new Error("boom");
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Error loading groups")).toBeInTheDocument();
     expect(screen.queryByText(/boom/)).toBeNull();
@@ -374,7 +379,7 @@ it("shows the translated message when the metadata load is refused", () => {
     mocks.metadata = undefined;
     mocks.metadataError = new ServiceError("Failed", 429, "rate_limited");
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("You have made too many requests")).toBeInTheDocument();
 });
@@ -382,7 +387,7 @@ it("shows the translated message when the metadata load is refused", () => {
 it("treats 207 as created with a warning", async () => {
     vi.mocked(postNewUser).mockResolvedValue({ warning: "user_create_incomplete" });
 
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
     fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -392,6 +397,7 @@ it("treats 207 as created with a warning", async () => {
     });
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSuccess).toHaveBeenCalledOnce();
     expect(mockCreateWarn).toHaveBeenCalledWith("The user has been created but metadata creation failed");
     expect(mockCreateSuccess).not.toHaveBeenCalled();
     expect(mockCreateError).not.toHaveBeenCalled();
@@ -441,7 +447,7 @@ describe("creation failures", () => {
                 } as AxiosResponse),
             );
 
-            render(<NewUserDialog open={true} onClose={onClose} />);
+            render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
             fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
             fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -452,28 +458,33 @@ describe("creation failures", () => {
 
             await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith(tc.expected));
             expect(onClose).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
         });
     }
 });
 
 it("asks for confirmation on cancel when there are unsaved changes", () => {
-    render(<NewUserDialog open={true} onClose={onClose} />);
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
     fireEvent.click(byId("new-user-cancel"));
 
     expect(screen.getByText("Unsaved Changes")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
 
     fireEvent.click(byId("verify-exit-cancel"));
 
     expect(onClose).not.toHaveBeenCalled();
+
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("new-user-username").value).toBe("jane");
 
     fireEvent.click(byId("new-user-cancel"));
     fireEvent.click(byId("verify-exit-confirm"));
 
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(postNewUser).not.toHaveBeenCalled();
 });
 
@@ -514,7 +525,7 @@ describe("admin elevation during submit", () => {
             const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
             setAdminElevationHandler(handler);
 
-            render(<NewUserDialog open={true} onClose={onClose} />);
+            render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
             fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
             fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
@@ -527,6 +538,7 @@ describe("admin elevation during submit", () => {
             expect(byId("new-user-username").value).toBe("jane");
             expect(byId("new-user-password").value).toBe("secret");
             expect(onClose).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
 
             await act(async () => {
                 finish(tc.elevated);
@@ -536,6 +548,7 @@ describe("admin elevation during submit", () => {
 
             if (tc.elevated) {
                 await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+                expect(onSuccess).toHaveBeenCalledOnce();
                 expect(calls).toHaveLength(2);
                 expect(calls[1]).toEqual(calls[0]);
                 expect(calls[1][1]).toMatchObject({ password: "secret", username: "jane" });
@@ -544,6 +557,7 @@ describe("admin elevation during submit", () => {
                 await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error creating user"));
                 expect(calls).toHaveLength(1);
                 expect(onClose).not.toHaveBeenCalled();
+                expect(onSuccess).not.toHaveBeenCalled();
                 expect(byId("new-user-username").value).toBe("jane");
                 expect(byId("new-user-password").value).toBe("secret");
             }

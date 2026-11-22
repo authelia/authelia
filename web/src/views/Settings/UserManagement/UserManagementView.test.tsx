@@ -5,7 +5,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosResponse } from "axios";
 
-import { postChangePasswordForUser, postSendResetPasswordEmailForUser } from "@services/UserManagement";
+import {
+    deleteUser,
+    postChangePasswordForUser,
+    postNewUser,
+    postSendResetPasswordEmailForUser,
+} from "@services/UserManagement";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
 
 vi.mock("react-i18next", () => ({
@@ -16,11 +21,13 @@ vi.mock("react-i18next", () => ({
 
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
+const mockCreateWarn = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
         createSuccessNotification: mockCreateSuccess,
+        createWarnNotification: mockCreateWarn,
     }),
 }));
 
@@ -28,6 +35,9 @@ const mocks = vi.hoisted(() => ({
     error: undefined as Error | undefined,
     fetchState: vi.fn(),
     fetchUsers: vi.fn(),
+    metadata: undefined as any,
+    realDeleteUserDialog: false,
+    realNewUserDialog: false,
     realSetPasswordDialog: false,
     state: undefined as any,
     stateError: undefined as Error | undefined,
@@ -36,6 +46,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@hooks/UserManagement", () => ({
     useAllUserInfoGET: () => [mocks.users, mocks.fetchUsers, false, mocks.error],
+    useUserManagementAttributeMetadataGET: () => [mocks.metadata, vi.fn(), false, undefined],
+}));
+
+vi.mock("@hooks/GroupManagement", () => ({
+    useAllGroupsGET: () => [undefined, vi.fn(), false, undefined],
 }));
 
 vi.mock("@hooks/State", () => ({
@@ -43,7 +58,9 @@ vi.mock("@hooks/State", () => ({
 }));
 
 vi.mock("@services/UserManagement", () => ({
+    deleteUser: vi.fn(),
     postChangePasswordForUser: vi.fn(),
+    postNewUser: vi.fn(),
     postSendResetPasswordEmailForUser: vi.fn(),
 }));
 
@@ -51,25 +68,64 @@ vi.mock("@views/Settings/UserManagement/EditUserDialog", () => ({
     default: (props: any) => (
         <div data-testid="edit-user-dialog" data-open={String(props.open)} data-username={props.user?.username ?? ""}>
             <button data-testid="edit-user-close" onClick={() => props.onClose()} />
+            <button
+                data-testid="edit-user-success"
+                onClick={() => {
+                    props.onSuccess();
+                    props.onClose();
+                }}
+            />
         </div>
     ),
 }));
 
-vi.mock("@views/Settings/UserManagement/NewUserDialog", () => ({
-    default: (props: any) => (
-        <div data-testid="new-user-dialog" data-open={String(props.open)}>
-            <button data-testid="new-user-close" onClick={() => props.onClose()} />
-        </div>
-    ),
-}));
+vi.mock("@views/Settings/UserManagement/NewUserDialog", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@views/Settings/UserManagement/NewUserDialog")>();
 
-vi.mock("@views/Settings/UserManagement/VerifyDeleteUserDialog", () => ({
-    default: (props: any) => (
-        <div data-testid="verify-delete-user-dialog" data-open={String(props.open)} data-username={props.username}>
-            <button data-testid="verify-delete-user-close" onClick={() => props.onCancel()} />
-        </div>
-    ),
-}));
+    return {
+        default: (props: any) =>
+            mocks.realNewUserDialog ? (
+                <actual.default {...props} />
+            ) : (
+                <div data-testid="new-user-dialog" data-open={String(props.open)}>
+                    <button data-testid="new-user-close" onClick={() => props.onClose()} />
+                    <button
+                        data-testid="new-user-success"
+                        onClick={() => {
+                            props.onSuccess();
+                            props.onClose();
+                        }}
+                    />
+                </div>
+            ),
+    };
+});
+
+vi.mock("@views/Settings/UserManagement/VerifyDeleteUserDialog", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@views/Settings/UserManagement/VerifyDeleteUserDialog")>();
+
+    return {
+        default: (props: any) =>
+            mocks.realDeleteUserDialog ? (
+                <actual.default {...props} />
+            ) : (
+                <div
+                    data-testid="verify-delete-user-dialog"
+                    data-open={String(props.open)}
+                    data-username={props.username}
+                >
+                    <button data-testid="verify-delete-user-close" onClick={() => props.onCancel()} />
+                    <button
+                        data-testid="verify-delete-user-success"
+                        onClick={() => {
+                            props.onSuccess();
+                            props.onCancel();
+                        }}
+                    />
+                </div>
+            ),
+    };
+});
 
 vi.mock("@views/Settings/UserManagement/SetPasswordDialog", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@views/Settings/UserManagement/SetPasswordDialog")>();
@@ -81,6 +137,13 @@ vi.mock("@views/Settings/UserManagement/SetPasswordDialog", async (importOrigina
             ) : (
                 <div data-testid="set-password-dialog" data-open={String(props.open)} data-username={props.username}>
                     <button data-testid="set-password-close" onClick={() => props.onCancel()} />
+                    <button
+                        data-testid="set-password-success"
+                        onClick={() => {
+                            props.onSuccess();
+                            props.onCancel();
+                        }}
+                    />
                 </div>
             ),
     };
@@ -136,13 +199,19 @@ const renderView = async () => {
 
 beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(deleteUser).mockReset();
     vi.mocked(postChangePasswordForUser).mockReset();
+    vi.mocked(postNewUser).mockReset();
     vi.mocked(postSendResetPasswordEmailForUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
+    mockCreateWarn.mockReset();
     mocks.error = undefined;
     mocks.fetchState.mockReset();
     mocks.fetchUsers.mockReset();
+    mocks.metadata = undefined;
+    mocks.realDeleteUserDialog = false;
+    mocks.realNewUserDialog = false;
     mocks.realSetPasswordDialog = false;
     mocks.state = undefined;
     mocks.stateError = undefined;
@@ -157,7 +226,7 @@ it("fetches the users on mount and renders the heading", async () => {
     await renderView();
 
     expect(mocks.fetchUsers).toHaveBeenCalledOnce();
-    expect(mocks.fetchState).toHaveBeenCalledOnce();
+    expect(mocks.fetchState).toHaveBeenCalled();
     expect(screen.getByText("User Management")).toBeInTheDocument();
     expect(byId("user-management-add")).toHaveTextContent("Add a {{item}}:user");
 });
@@ -206,7 +275,7 @@ it("renders no rows while the users are not loaded", async () => {
     expect(mockCreateError).not.toHaveBeenCalled();
 });
 
-it("opens the new user dialog and refetches when it closes", async () => {
+it("opens and closes the new user dialog", async () => {
     await renderView();
 
     expect(dialog("new-user-dialog")).toHaveAttribute("data-open", "false");
@@ -216,7 +285,6 @@ it("opens the new user dialog and refetches when it closes", async () => {
 
     fireEvent.click(screen.getByTestId("new-user-close"));
     expect(dialog("new-user-dialog")).toHaveAttribute("data-open", "false");
-    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
 });
 
 it("opens the edit dialog for the row's user from the edit action", async () => {
@@ -230,7 +298,6 @@ it("opens the edit dialog for the row's user from the edit action", async () => 
     fireEvent.click(screen.getByTestId("edit-user-close"));
 
     expect(dialog("edit-user-dialog")).toHaveAttribute("data-open", "false");
-    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
 });
 
 it("opens the edit dialog when a row is double clicked", async () => {
@@ -253,7 +320,6 @@ it("opens the delete confirmation for the row's user from the delete action", as
     fireEvent.click(screen.getByTestId("verify-delete-user-close"));
 
     expect(dialog("verify-delete-user-dialog")).toHaveAttribute("data-open", "false");
-    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
 });
 
 it("offers the extra actions in the row menu", async () => {
@@ -267,7 +333,7 @@ it("offers the extra actions in the row menu", async () => {
     expect(screen.getByText("Delete User")).toBeInTheDocument();
 });
 
-it("sends a password reset email after confirmation", async () => {
+it("sends a password reset email after confirmation without refetching", async () => {
     vi.mocked(postSendResetPasswordEmailForUser).mockResolvedValue(undefined);
 
     await renderView();
@@ -286,7 +352,7 @@ it("sends a password reset email after confirmation", async () => {
     expect(postSendResetPasswordEmailForUser).toHaveBeenCalledWith("john");
     expect(mockCreateSuccess).toHaveBeenCalledWith("Password reset email sent successfully");
     await waitFor(() => expect(dialog("verify-action-dialog")).toHaveAttribute("data-open", "false"));
-    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchUsers).toHaveBeenCalledOnce();
 });
 
 it("keeps the confirmation open and notifies when the reset email fails", async () => {
@@ -328,7 +394,6 @@ it("opens the set password dialog from the row menu", async () => {
     fireEvent.click(screen.getByTestId("set-password-close"));
 
     expect(dialog("set-password-dialog")).toHaveAttribute("data-open", "false");
-    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
 });
 
 it("opens the edit dialog from the row menu", async () => {
@@ -508,4 +573,142 @@ it("shows the translated message when a password change is refused for the admin
     expect(mockCreateError).toHaveBeenCalledWith(
         "An administrator cannot change their own password here, use the password change in the user settings:portal",
     );
+});
+
+const dialogCases = [
+    {
+        cancel: "edit-user-close",
+        dialog: "edit-user-dialog",
+        name: "edit user",
+        open: () => fireEvent.click(byId("user-row-john-edit")),
+        success: "edit-user-success",
+    },
+    {
+        cancel: "new-user-close",
+        dialog: "new-user-dialog",
+        name: "new user",
+        open: () => fireEvent.click(byId("user-management-add")),
+        success: "new-user-success",
+    },
+    {
+        cancel: "verify-delete-user-close",
+        dialog: "verify-delete-user-dialog",
+        name: "delete user",
+        open: () => fireEvent.click(byId("user-row-alice-delete")),
+        success: "verify-delete-user-success",
+    },
+    {
+        cancel: "set-password-close",
+        dialog: "set-password-dialog",
+        name: "set password",
+        open: () => {
+            fireEvent.click(byId("user-row-alice-more"));
+            fireEvent.click(screen.getByText("Change Password"));
+        },
+        success: "set-password-success",
+    },
+];
+
+describe("does not refetch when a dialog is cancelled", () => {
+    for (const tc of [
+        ...dialogCases,
+        {
+            cancel: "verify-action-cancel",
+            dialog: "verify-action-dialog",
+            name: "password reset email",
+            open: () => {
+                fireEvent.click(byId("user-row-alice-more"));
+                fireEvent.click(screen.getByText("Send Password Reset Email"));
+            },
+            success: "",
+        },
+    ]) {
+        it(tc.name, async () => {
+            await renderView();
+
+            tc.open();
+            expect(dialog(tc.dialog)).toHaveAttribute("data-open", "true");
+
+            fireEvent.click(screen.getByTestId(tc.cancel));
+
+            expect(dialog(tc.dialog)).toHaveAttribute("data-open", "false");
+            expect(mocks.fetchUsers).toHaveBeenCalledOnce();
+        });
+    }
+});
+
+describe("refetches after success", () => {
+    for (const tc of dialogCases) {
+        it(tc.name, async () => {
+            await renderView();
+
+            tc.open();
+            fireEvent.click(screen.getByTestId(tc.success));
+
+            expect(dialog(tc.dialog)).toHaveAttribute("data-open", "false");
+            expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
+        });
+    }
+});
+
+it("refetches after a user is created with a warning", async () => {
+    mocks.realNewUserDialog = true;
+    mocks.metadata = {
+        required_attributes: ["username", "password"],
+        supported_attributes: { password: { type: "password" }, username: { type: "text" } },
+        username_rule: { max_length: 100, min_length: 1, pattern: "^[a-z]+$" },
+    };
+    vi.mocked(postNewUser).mockResolvedValue({ warning: "user_create_incomplete" });
+
+    await renderView();
+
+    fireEvent.click(byId("user-management-add"));
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+    await act(async () => {
+        fireEvent.click(byId("new-user-submit"));
+    });
+
+    await waitFor(() => expect(mocks.fetchUsers).toHaveBeenCalledTimes(2));
+    expect(mockCreateWarn).toHaveBeenCalledWith("The user has been created but metadata creation failed:portal");
+    expect(mockCreateError).not.toHaveBeenCalled();
+});
+
+it("refetches after a user is deleted with a warning", async () => {
+    mocks.realDeleteUserDialog = true;
+    vi.mocked(deleteUser).mockResolvedValue({ warning: "user_delete_incomplete" });
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-alice-delete"));
+    fireEvent.change(byId("verify-delete-user-input"), { target: { value: "alice" } });
+
+    await act(async () => {
+        fireEvent.click(byId("verify-delete-user-confirm"));
+    });
+
+    expect(deleteUser).toHaveBeenCalledWith("alice");
+    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
+    expect(mockCreateWarn).toHaveBeenCalledWith(
+        "The user has been deleted but some of their data could not be removed:portal",
+    );
+    expect(mockCreateError).not.toHaveBeenCalled();
+});
+
+it("does not refetch when deleting a user fails", async () => {
+    mocks.realDeleteUserDialog = true;
+    vi.mocked(deleteUser).mockRejectedValue(new Error("boom"));
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-alice-delete"));
+    fireEvent.change(byId("verify-delete-user-input"), { target: { value: "alice" } });
+
+    await act(async () => {
+        fireEvent.click(byId("verify-delete-user-confirm"));
+    });
+
+    expect(mockCreateError).toHaveBeenCalledWith("Error deleting user.");
+    expect(mocks.fetchUsers).toHaveBeenCalledOnce();
 });

@@ -27,6 +27,7 @@ vi.mock("@services/UserManagement", () => ({
 }));
 
 const onCancel = vi.fn();
+const onSuccess = vi.fn();
 
 const password = () => document.getElementById("set-password-password") as HTMLInputElement;
 const confirm = () => document.getElementById("set-password-confirm") as HTMLInputElement;
@@ -39,6 +40,7 @@ beforeEach(() => {
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     onCancel.mockReset();
+    onSuccess.mockReset();
 });
 
 afterEach(() => {
@@ -46,7 +48,7 @@ afterEach(() => {
 });
 
 it("renders the title and the username in the message", () => {
-    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Set User Password")).toBeInTheDocument();
     expect(screen.getByText("Set a new password for user {{item}}.:john")).toBeInTheDocument();
@@ -55,7 +57,7 @@ it("renders the title and the username in the message", () => {
 });
 
 it("keeps submit disabled until both passwords are non-empty and match", () => {
-    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     expect(submit()).toBeDisabled();
 
@@ -70,7 +72,7 @@ it("keeps submit disabled until both passwords are non-empty and match", () => {
 });
 
 it("only shows the mismatch message once the confirmation is non-empty", () => {
-    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(password(), { target: { value: "secret1" } });
     expect(screen.queryByText("Passwords do not match")).not.toBeInTheDocument();
@@ -85,7 +87,7 @@ it("only shows the mismatch message once the confirmation is non-empty", () => {
 it("submits the password, notifies and closes on success", async () => {
     vi.mocked(postChangePasswordForUser).mockResolvedValue(undefined);
 
-    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(password(), { target: { value: "secret1" } });
     fireEvent.change(confirm(), { target: { value: "secret1" } });
@@ -97,12 +99,13 @@ it("submits the password, notifies and closes on success", async () => {
     expect(postChangePasswordForUser).toHaveBeenCalledWith("john", "secret1");
     expect(mockCreateSuccess).toHaveBeenCalledWith("Password updated successfully.");
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("notifies an error and keeps the dialog open with its values on failure", async () => {
     vi.mocked(postChangePasswordForUser).mockRejectedValue(new Error("boom"));
 
-    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(password(), { target: { value: "secret1" } });
     fireEvent.change(confirm(), { target: { value: "secret1" } });
@@ -113,6 +116,7 @@ it("notifies an error and keeps the dialog open with its values on failure", asy
 
     expect(mockCreateError).toHaveBeenCalledWith("Error updating password.");
     expect(onCancel).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(password().value).toBe("secret1");
     expect(confirm().value).toBe("secret1");
     expect(submit()).toBeEnabled();
@@ -126,7 +130,7 @@ it("disables the inputs and buttons while the request is in flight", async () =>
         }),
     );
 
-    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(password(), { target: { value: "secret1" } });
     fireEvent.change(confirm(), { target: { value: "secret1" } });
@@ -145,18 +149,22 @@ it("disables the inputs and buttons while the request is in flight", async () =>
     });
 
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("clears the fields and closes when cancel is clicked", () => {
-    const { rerender } = render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    const { rerender } = render(
+        <SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />,
+    );
 
     fireEvent.change(password(), { target: { value: "secret1" } });
     fireEvent.click(cancel());
 
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(postChangePasswordForUser).not.toHaveBeenCalled();
 
-    rerender(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+    rerender(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
     expect(password().value).toBe("");
 });
 
@@ -186,7 +194,7 @@ describe("password change failures", () => {
                 } as AxiosResponse),
             );
 
-            render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+            render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
             fireEvent.change(password(), { target: { value: "secret1" } });
             fireEvent.change(confirm(), { target: { value: "secret1" } });
@@ -197,6 +205,7 @@ describe("password change failures", () => {
 
             expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
             expect(onCancel).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
         });
     }
 });

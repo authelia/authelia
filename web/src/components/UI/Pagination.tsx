@@ -4,6 +4,8 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react
 import { Button } from "@components/UI/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@components/UI/DropdownMenu";
 
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+
 interface PaginationProps {
     page: number;
     pageSize: number;
@@ -18,12 +20,13 @@ function Pagination({
     className,
     onPageChange,
     onPageSizeChange,
-    page,
+    page: requestedPage,
     pageSize,
-    pageSizeOptions = [10, 25, 50, 100],
+    pageSizeOptions = PAGE_SIZE_OPTIONS,
     total,
 }: PaginationProps) {
     const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, lastPage);
     const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
     const rangeEnd = Math.min(total, page * pageSize);
 
@@ -83,4 +86,4 @@ function Pagination({
     );
 }
 
-export { Pagination };
+export { PAGE_SIZE_OPTIONS, Pagination };

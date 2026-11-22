@@ -29,6 +29,7 @@ vi.mock("@services/UserManagement", () => ({
 }));
 
 const onCancel = vi.fn();
+const onSuccess = vi.fn();
 
 const input = () => document.getElementById("verify-delete-user-input") as HTMLInputElement;
 const confirmButton = () => document.getElementById("verify-delete-user-confirm") as HTMLButtonElement;
@@ -40,6 +41,7 @@ beforeEach(() => {
     mockCreateSuccess.mockReset();
     mockCreateWarn.mockReset();
     onCancel.mockReset();
+    onSuccess.mockReset();
 });
 
 afterEach(() => {
@@ -47,7 +49,7 @@ afterEach(() => {
 });
 
 it("renders the title and the username in the message", () => {
-    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     expect(screen.getAllByText("Delete User").length).toBeGreaterThanOrEqual(1);
     expect(
@@ -56,7 +58,7 @@ it("renders the title and the username in the message", () => {
 });
 
 it("keeps the delete button disabled until the exact username is typed", () => {
-    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     expect(confirmButton()).toBeDisabled();
 
@@ -76,7 +78,7 @@ it("keeps the delete button disabled until the exact username is typed", () => {
 it("deletes the user, notifies and closes on success", async () => {
     vi.mocked(deleteUser).mockResolvedValue({});
 
-    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(input(), { target: { value: "john" } });
 
@@ -88,12 +90,13 @@ it("deletes the user, notifies and closes on success", async () => {
     expect(mockCreateSuccess).toHaveBeenCalledWith("User deleted successfully.");
     expect(mockCreateError).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("treats 207 as deleted with a warning", async () => {
     vi.mocked(deleteUser).mockResolvedValue({ warning: "user_delete_incomplete" });
 
-    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(input(), { target: { value: "john" } });
 
@@ -107,12 +110,13 @@ it("treats 207 as deleted with a warning", async () => {
     expect(mockCreateSuccess).not.toHaveBeenCalled();
     expect(mockCreateError).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("notifies an error and stays open when deletion fails", async () => {
     vi.mocked(deleteUser).mockRejectedValue(new Error("boom"));
 
-    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(input(), { target: { value: "john" } });
 
@@ -123,25 +127,29 @@ it("notifies an error and stays open when deletion fails", async () => {
     expect(mockCreateError).toHaveBeenCalledWith("Error deleting user.");
     expect(mockCreateSuccess).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
 });
 
 it("closes without deleting when cancel is clicked", () => {
-    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     fireEvent.change(input(), { target: { value: "john" } });
     fireEvent.click(document.getElementById("verify-delete-user-cancel")!);
 
     expect(deleteUser).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
 });
 
 it("resets the typed name when the dialog is closed", () => {
-    const { rerender } = render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    const { rerender } = render(
+        <VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />,
+    );
 
     fireEvent.change(input(), { target: { value: "john" } });
     fireEvent.click(document.getElementById("verify-delete-user-cancel")!);
 
-    rerender(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+    rerender(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
     expect(input().value).toBe("");
     expect(confirmButton()).toBeDisabled();
@@ -172,7 +180,7 @@ describe("user deletion failures", () => {
                 } as AxiosResponse),
             );
 
-            render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+            render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
             fireEvent.change(input(), { target: { value: "john" } });
 
@@ -182,6 +190,7 @@ describe("user deletion failures", () => {
 
             expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
             expect(onCancel).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
         });
     }
 });

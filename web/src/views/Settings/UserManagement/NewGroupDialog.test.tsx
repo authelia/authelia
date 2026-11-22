@@ -32,6 +32,7 @@ vi.mock("@hooks/UserManagement", () => ({
 }));
 
 const onClose = vi.fn();
+const onSuccess = vi.fn();
 const refetch = vi.fn();
 
 const groupRule = {
@@ -59,6 +60,7 @@ beforeEach(() => {
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     onClose.mockReset();
+    onSuccess.mockReset();
     refetch.mockReset();
     mockMetadata(groupRule);
 });
@@ -68,7 +70,7 @@ afterEach(() => {
 });
 
 it("renders the title and the group name field", () => {
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("New {{item}}:Group")).toBeInTheDocument();
     expect(name()).toBeInTheDocument();
@@ -76,7 +78,7 @@ it("renders the title and the group name field", () => {
 });
 
 it("keeps save disabled until the name is changed", () => {
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(submit()).toBeDisabled();
 
@@ -90,7 +92,7 @@ it("keeps save disabled until the name is changed", () => {
 it("creates the group, notifies and closes on success", async () => {
     vi.mocked(postNewGroup).mockResolvedValue(undefined);
 
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: "dev" } });
 
@@ -101,12 +103,13 @@ it("creates the group, notifies and closes on success", async () => {
     expect(postNewGroup).toHaveBeenCalledWith({ name: "dev" });
     expect(mockCreateSuccess).toHaveBeenCalledWith("Group created successfully.");
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("notifies an error and keeps the dialog open on failure", async () => {
     vi.mocked(postNewGroup).mockRejectedValue(new Error("boom"));
 
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: "dev" } });
 
@@ -116,31 +119,33 @@ it("notifies an error and keeps the dialog open on failure", async () => {
 
     expect(mockCreateError).toHaveBeenCalledWith("Error creating group");
     expect(onClose).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(name().value).toBe("dev");
 });
 
 it("closes without creating when cancel is clicked", () => {
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: "dev" } });
     fireEvent.click(cancel());
 
     expect(postNewGroup).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
 });
 
 it("fetches the group rule when opened and not when closed", () => {
-    const { rerender } = render(<NewGroupDialog open={false} onClose={onClose} />);
+    const { rerender } = render(<NewGroupDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(refetch).not.toHaveBeenCalled();
 
-    rerender(<NewGroupDialog open={true} onClose={onClose} />);
+    rerender(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(refetch).toHaveBeenCalledOnce();
 });
 
 it("rejects an invalid group name without calling the API", async () => {
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: "not a valid group!" } });
 
@@ -159,7 +164,7 @@ it("rejects an invalid group name without calling the API", async () => {
 it("accepts a group name with an inner space", async () => {
     vi.mocked(postNewGroup).mockResolvedValue(undefined);
 
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: "dev team" } });
 
@@ -172,7 +177,7 @@ it("accepts a group name with an inner space", async () => {
 
 for (const value of [" dev", "dev "]) {
     it(`rejects a leading or trailing space in "${value}"`, async () => {
-        render(<NewGroupDialog open={true} onClose={onClose} />);
+        render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
         fireEvent.change(name(), { target: { value } });
 
@@ -193,7 +198,7 @@ it("leaves validation to the server when no group rule was served", async () => 
     mockMetadata(undefined);
     vi.mocked(postNewGroup).mockResolvedValue(undefined);
 
-    render(<NewGroupDialog open={true} onClose={onClose} />);
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: " odd name!" } });
 
@@ -205,12 +210,12 @@ it("leaves validation to the server when no group rule was served", async () => 
 });
 
 it("resets the form when reopened after closing", () => {
-    const { rerender } = render(<NewGroupDialog open={true} onClose={onClose} />);
+    const { rerender } = render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.change(name(), { target: { value: "dev" } });
 
-    rerender(<NewGroupDialog open={false} onClose={onClose} />);
-    rerender(<NewGroupDialog open={true} onClose={onClose} />);
+    rerender(<NewGroupDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(name().value).toBe("");
     expect(submit()).toBeDisabled();
@@ -242,7 +247,7 @@ describe("group creation failures", () => {
                 } as AxiosResponse),
             );
 
-            render(<NewGroupDialog open={true} onClose={onClose} />);
+            render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
             fireEvent.change(name(), { target: { value: "dev" } });
 
@@ -252,6 +257,7 @@ describe("group creation failures", () => {
 
             expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
             expect(onClose).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
         });
     }
 });

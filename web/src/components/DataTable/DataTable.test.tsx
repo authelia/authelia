@@ -7,6 +7,10 @@ import { Pencil, Trash2 } from "lucide-react";
 
 import { type ColumnDef, DataTable, type RowAction } from "@components/DataTable/DataTable";
 
+vi.mock("@hooks/State", () => ({
+    useAutheliaState: () => [{ username: "john" }, vi.fn()],
+}));
+
 interface Row {
     username: string;
     displayName: string;
@@ -39,6 +43,23 @@ function baseProps() {
     };
 }
 
+function manyRowsOf(count: number): Row[] {
+    return Array.from({ length: count }, (_, index) => ({
+        displayName: `Display ${index}`,
+        username: `user${index}`,
+    }));
+}
+
+function rangeText(): string {
+    return document.querySelector('[data-slot="pagination-range"]')!.textContent ?? "";
+}
+
+function goToPage(page: number) {
+    for (let current = 1; current < page; current++) {
+        fireEvent.click(document.getElementById("pagination-next")!);
+    }
+}
+
 function getColumnOptionsButton(headerText: string): HTMLElement {
     const headerCell = screen.getByText(headerText).closest("th")!;
 
@@ -53,6 +74,10 @@ function tableBodyRowTexts(): string[] {
         .filter((row) => row.querySelector("td"))
         .map((row) => row.textContent ?? "");
 }
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 beforeEach(() => {
     window.localStorage.clear();
@@ -77,13 +102,13 @@ it("shows a hidden column once made visible via the Manage Columns dialog", asyn
     expect(screen.getAllByText("hidden-value")).toHaveLength(rows.length);
 });
 
-it("persists column visibility changes to localStorage under the v2 key", async () => {
+it("persists column visibility changes to localStorage under the user scoped key", async () => {
     render(<DataTable {...baseProps()} />);
 
     fireEvent.click(getColumnOptionsButton("Username"));
     fireEvent.click(await screen.findByText("Hide Column"));
 
-    const stored = JSON.parse(window.localStorage.getItem("datatable:user-management-table:v2")!);
+    const stored = JSON.parse(window.localStorage.getItem("datatable:john:user-management-table:v3")!);
 
     expect(stored.columnVisibility.username).toBe(false);
 });
@@ -198,6 +223,7 @@ it("shows a filtered-empty hint with a Clear Filters action when a filter matche
     fireEvent.click(screen.getByText("Clear Filters"));
 
     expect(tableBodyRowTexts()).toHaveLength(2);
+    expect(input).toHaveValue("");
 
     vi.useRealTimers();
 });
@@ -266,4 +292,111 @@ it("only renders a bounded window of rows out of 500", () => {
 
     expect(renderedDataRows.length).toBeLessThan(100);
     expect(renderedDataRows.length).toBeGreaterThan(0);
+});
+
+it("keeps the page index when rows are replaced", async () => {
+    const { rerender } = render(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+
+    goToPage(3);
+    expect(rangeText()).toBe("21-30 of 30");
+
+    await act(async () => {
+        rerender(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+    });
+
+    expect(rangeText()).toBe("21-30 of 30");
+    expect(tableBodyRowTexts()[0]).toContain("user20");
+});
+
+it("clamps the page index when rows shrink", async () => {
+    const { rerender } = render(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+
+    goToPage(3);
+    expect(rangeText()).toBe("21-30 of 30");
+
+    await act(async () => {
+        rerender(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(12)} />);
+    });
+
+    expect(rangeText()).toBe("11-12 of 12");
+    expect(tableBodyRowTexts()).toHaveLength(2);
+    expect(tableBodyRowTexts()[0]).toContain("user10");
+    expect(document.getElementById("pagination-next")).toBeDisabled();
+});
+
+it("clamps the page index to the first page when every row is removed", async () => {
+    const { rerender } = render(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+
+    goToPage(2);
+    await act(async () => {
+        rerender(<DataTable {...baseProps()} initialPageSize={10} rows={[]} />);
+    });
+
+    expect(rangeText()).toBe("0-0 of 0");
+    expect(screen.getByText("No rows")).toBeInTheDocument();
+
+    await act(async () => {
+        rerender(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+    });
+
+    expect(rangeText()).toBe("1-10 of 30");
+});
+
+it("returns to the first page when the sort changes", () => {
+    render(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+
+    goToPage(2);
+    expect(rangeText()).toBe("11-20 of 30");
+
+    fireEvent.click(screen.getByText("Display Name"));
+
+    expect(rangeText()).toBe("1-10 of 30");
+});
+
+it("returns to the first page when the search changes", () => {
+    vi.useFakeTimers();
+    render(<DataTable {...baseProps()} initialPageSize={10} rows={manyRowsOf(30)} />);
+
+    goToPage(2);
+    expect(rangeText()).toBe("11-20 of 30");
+
+    fireEvent.change(document.getElementById("user-management-table-search")!, { target: { value: "user" } });
+    act(() => vi.advanceTimersByTime(250));
+
+    expect(rangeText()).toBe("1-10 of 30");
+
+    vi.useRealTimers();
+});
+
+it("uses the latest row actions after they change", async () => {
+    const { rerender } = render(<DataTable {...baseProps()} rowActions={rowActions} />);
+
+    const onClick = vi.fn();
+    const replaced: RowAction<Row>[] = [{ icon: <Pencil />, id: () => "edit", label: "Edit", onClick }];
+
+    await act(async () => {
+        rerender(<DataTable {...baseProps()} rowActions={replaced} />);
+    });
+
+    fireEvent.click(document.getElementById("user-row-alice-edit")!);
+
+    expect(onClick).toHaveBeenCalledWith(rows[1]);
+    expect(rowActions[0].onClick).not.toHaveBeenCalled();
+    expect(document.getElementById("user-row-alice-delete")).not.toBeInTheDocument();
+});
+
+it("clear filters cancels a pending search", () => {
+    vi.useFakeTimers();
+    render(<DataTable {...baseProps()} />);
+
+    const input = document.getElementById("user-management-table-search")!;
+
+    fireEvent.change(input, { target: { value: "nobody-matches-this" } });
+    act(() => vi.advanceTimersByTime(250));
+    fireEvent.change(input, { target: { value: "another" } });
+    fireEvent.click(screen.getByText("Clear Filters"));
+    act(() => vi.advanceTimersByTime(500));
+
+    expect(input).toHaveValue("");
+    expect(tableBodyRowTexts()).toHaveLength(2);
 });

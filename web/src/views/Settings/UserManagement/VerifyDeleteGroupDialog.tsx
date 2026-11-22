@@ -25,9 +25,11 @@ interface Props {
     open: boolean;
     groupName: string;
     onCancel: () => void;
+    onSuccess: () => void;
 }
 
 const VerifyDeleteGroupDialog = (props: Props) => {
+    const { onSuccess } = props;
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification } = useNotifications();
 
@@ -52,6 +54,7 @@ const VerifyDeleteGroupDialog = (props: Props) => {
         try {
             await deleteGroup(props.groupName);
             createSuccessNotification(translate("Group deleted successfully."));
+            onSuccess();
             handleClose();
         } catch (err) {
             console.error(err);
@@ -59,7 +62,15 @@ const VerifyDeleteGroupDialog = (props: Props) => {
                 translateErrorCode(translate, getErrorCode(err), translate("Error deleting group.")),
             );
         }
-    }, [canDelete, createErrorNotification, createSuccessNotification, handleClose, props.groupName, translate]);
+    }, [
+        canDelete,
+        createErrorNotification,
+        createSuccessNotification,
+        handleClose,
+        onSuccess,
+        props.groupName,
+        translate,
+    ]);
 
     return (
         <Dialog

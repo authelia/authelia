@@ -125,6 +125,7 @@ const allTypesUser: UserDetailsExtended = {
 };
 
 const onClose = vi.fn();
+const onSuccess = vi.fn();
 
 const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
 const submit = () => byId("edit-user-submit") as unknown as HTMLButtonElement;
@@ -136,6 +137,7 @@ beforeEach(() => {
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     onClose.mockReset();
+    onSuccess.mockReset();
     mocks.groups = ["admins", "dev"];
     mocks.groupsError = undefined;
     mocks.metadata = metadata;
@@ -150,14 +152,14 @@ afterEach(() => {
 });
 
 it("fetches the attribute metadata and the groups when opened", () => {
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(mocks.refetchMetadata).toHaveBeenCalled();
     expect(mocks.refetchGroups).toHaveBeenCalled();
 });
 
 it("renders the title with the username and a disabled username field", () => {
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText(/^Edit .* john$/)).toBeInTheDocument();
     expect(byId("edit-user-username")).toBeDisabled();
@@ -177,6 +179,7 @@ it("shows common_name read-only when editing", () => {
             open={true}
             user={{ ...user, common_name: "John Doe" } as UserDetailsExtended}
             onClose={onClose}
+            onSuccess={onSuccess}
         />,
     );
 
@@ -189,20 +192,20 @@ it("shows common_name read-only when editing", () => {
 it("shows the description of a read-only field", () => {
     mocks.translations["user_management.attributes.username.description"] = "Cannot be changed";
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Cannot be changed")).toBeInTheDocument();
 });
 
 it("shows read-only fields empty without a user", () => {
-    render(<EditUserDialog open={true} user={null} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={null} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(byId("edit-user-username")).toBeDisabled();
     expect(byId("edit-user-username").value).toBe("");
 });
 
 it("pre-fills the editable fields from the user", () => {
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
 
@@ -211,7 +214,7 @@ it("pre-fills the editable fields from the user", () => {
 });
 
 it("keeps save disabled until a field is changed", () => {
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(submit()).toBeDisabled();
 
@@ -224,7 +227,7 @@ it("keeps save disabled until a field is changed", () => {
 it("patches only the changed top-level fields with a matching update mask", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
     fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
@@ -237,12 +240,20 @@ it("patches only the changed top-level fields with a matching update mask", asyn
     expect(patchChangeUser).toHaveBeenCalledWith("john", { display_name: "Johnny" }, ["display_name"]);
     expect(mockCreateSuccess).toHaveBeenCalledWith("User modified successfully.");
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
 });
 
 it("saves an edit when the read-only username fails the rule and leaves it out of the update", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
 
-    render(<EditUserDialog open={true} user={{ ...user, username: "bad user!" }} onClose={onClose} />);
+    render(
+        <EditUserDialog
+            open={true}
+            user={{ ...user, username: "bad user!" }}
+            onClose={onClose}
+            onSuccess={onSuccess}
+        />,
+    );
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
     fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
@@ -258,7 +269,7 @@ it("saves an edit when the read-only username fails the rule and leaves it out o
 it("sends bare address names in the update mask", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
     fireEvent.change(byId("edit-user-address-locality"), { target: { value: "Lyon" } });
@@ -278,7 +289,7 @@ it("sends bare address names in the update mask", async () => {
 it("prefixes extra fields in the update mask and nests them under extra", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
     fireEvent.change(byId("edit-user-extra-custom_field"), { target: { value: "b" } });
@@ -295,7 +306,7 @@ it("submits the correct JS type for every additional field type when edited", as
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
     mocks.metadata = allTypesMetadata;
 
-    render(<EditUserDialog open={true} user={allTypesUser} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={allTypesUser} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
 
@@ -348,7 +359,7 @@ it("submits the correct JS type for every additional field type when edited", as
 it("notifies an error and keeps the dialog open when the patch fails", async () => {
     vi.mocked(patchChangeUser).mockRejectedValue(new Error("boom"));
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
     fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
@@ -359,6 +370,7 @@ it("notifies an error and keeps the dialog open when the patch fails", async () 
 
     await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error modifying user"));
     expect(onClose).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("edit-user-display_name").value).toBe("Johnny");
 });
 
@@ -405,7 +417,7 @@ describe("modification failures", () => {
                 } as AxiosResponse),
             );
 
-            render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+            render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
             fireEvent.click(screen.getByText("Show Additional Fields"));
             fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
@@ -416,6 +428,7 @@ describe("modification failures", () => {
 
             await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith(tc.expected));
             expect(onClose).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
         });
     }
 });
@@ -424,7 +437,7 @@ it("shows an error without the raw message when the metadata fails to load", () 
     mocks.metadata = undefined;
     mocks.metadataError = new Error("boom");
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Error loading the user attributes")).toBeInTheDocument();
     expect(screen.queryByText(/boom/)).toBeNull();
@@ -434,7 +447,7 @@ it("shows an error without the raw message when the metadata fails to load", () 
 it("shows an error without the raw message when the groups fail to load", () => {
     mocks.groupsError = new Error("boom");
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Error loading groups")).toBeInTheDocument();
     expect(screen.queryByText(/boom/)).toBeNull();
@@ -447,22 +460,23 @@ it("shows the translated message when the groups load is refused", () => {
         status: 429,
     } as AxiosResponse);
 
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("You have made too many requests")).toBeInTheDocument();
 });
 
 it("closes immediately on cancel when nothing changed", () => {
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(cancel());
 
     expect(screen.queryByText("Unsaved Changes")).not.toBeInTheDocument();
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
 });
 
 it("asks for confirmation on cancel when there are unsaved changes", () => {
-    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByText("Show Additional Fields"));
     fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
@@ -470,21 +484,25 @@ it("asks for confirmation on cancel when there are unsaved changes", () => {
 
     expect(screen.getByText("Unsaved Changes")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
 
     fireEvent.click(byId("verify-exit-cancel"));
 
     expect(onClose).not.toHaveBeenCalled();
+
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("edit-user-display_name").value).toBe("Johnny");
 
     fireEvent.click(cancel());
     fireEvent.click(byId("verify-exit-confirm"));
 
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(patchChangeUser).not.toHaveBeenCalled();
 });
 
 it("renders nothing when closed", () => {
-    render(<EditUserDialog open={false} user={user} onClose={onClose} />);
+    render(<EditUserDialog open={false} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(byId("edit-user-username")).toBeNull();
     expect(mocks.refetchMetadata).not.toHaveBeenCalled();
@@ -527,7 +545,7 @@ describe("admin elevation during submit", () => {
             const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
             setAdminElevationHandler(handler);
 
-            render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+            render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
             fireEvent.click(screen.getByText("Show Additional Fields"));
             fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
@@ -539,6 +557,7 @@ describe("admin elevation during submit", () => {
             await waitFor(() => expect(handler).toHaveBeenCalledOnce());
             expect(byId("edit-user-display_name").value).toBe("Johnny");
             expect(onClose).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
 
             await act(async () => {
                 finish(tc.elevated);
@@ -548,6 +567,7 @@ describe("admin elevation during submit", () => {
 
             if (tc.elevated) {
                 await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+                expect(onSuccess).toHaveBeenCalledOnce();
                 expect(calls).toHaveLength(2);
                 expect(calls[1]).toEqual(calls[0]);
                 expect(calls[1]).toEqual([
@@ -559,6 +579,7 @@ describe("admin elevation during submit", () => {
                 await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error modifying user"));
                 expect(calls).toHaveLength(1);
                 expect(onClose).not.toHaveBeenCalled();
+                expect(onSuccess).not.toHaveBeenCalled();
                 expect(byId("edit-user-display_name").value).toBe("Johnny");
             }
 
