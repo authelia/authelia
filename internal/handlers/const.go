@@ -136,6 +136,8 @@ var (
 	messageIncompleteUserDeletion                = middlewares.ErrorMessageUserDeleteIncomplete
 	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
 	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported
+	messageUserSelfResetForbidden                = middlewares.ErrorMessageUserSelfResetForbidden
+	messageUserNoEmail                           = middlewares.ErrorMessageUserNoEmail
 	messageUnableToSendPasswordResetEmail        = middlewares.ErrorMessageUserPasswordResetEmailFailed
 	messageGroupNotFound                         = middlewares.ErrorMessageGroupNotFound
 	messageGroupAlreadyExists                    = middlewares.ErrorMessageGroupAlreadyExists

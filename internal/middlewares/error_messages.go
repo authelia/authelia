@@ -52,6 +52,8 @@ var (
 	ErrorMessageUserSelfPasswordChangeForbidden = ErrorMessage{Code: "user_self_password_change_forbidden", Message: "An administrator cannot change their own password here. Use the password change in the user settings."}
 	ErrorMessageUserSelfDeleteForbidden         = ErrorMessage{Code: "user_self_delete_forbidden", Message: "An administrator cannot delete their own account."}
 	ErrorMessageUserSelfDemoteForbidden         = ErrorMessage{Code: "user_self_demote_forbidden", Message: "An administrator cannot remove themselves from the administrator group."}
+	ErrorMessageUserSelfResetForbidden          = ErrorMessage{Code: "user_self_reset_forbidden", Message: "An administrator cannot send themselves a password reset. Use the password change in the user settings."}
+	ErrorMessageUserNoEmail                     = ErrorMessage{Code: "user_no_email", Message: "The user has no email address. Change their password directly instead."}
 	ErrorMessageUserPasswordResetEmailFailed    = ErrorMessage{Code: "user_password_reset_email_failed", Message: "Unable to send password reset email."}
 	ErrorMessageGroupNotFound                   = ErrorMessage{Code: "group_not_found", Message: "Group not found."}
 	ErrorMessageGroupAlreadyExists              = ErrorMessage{Code: "group_already_exists", Message: "Group already exists."}
@@ -109,6 +111,8 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserSelfPasswordChangeForbidden,
 	ErrorMessageUserSelfDeleteForbidden,
 	ErrorMessageUserSelfDemoteForbidden,
+	ErrorMessageUserSelfResetForbidden,
+	ErrorMessageUserNoEmail,
 	ErrorMessageUserPasswordResetEmailFailed,
 	ErrorMessageGroupNotFound,
 	ErrorMessageGroupAlreadyExists,

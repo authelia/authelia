@@ -436,6 +436,52 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 			assertTestAdminRoutesRateLimiters,
 		},
 		{
+			"ShouldRegisterAdminResetWhenPasswordResetDisabled",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.Contains(t, listTestAdminRoutes(t, config, providers), testResetRouteAdmin)
+			},
+		},
+		{
+			"ShouldRegisterAdminResetWhenCustomURLConfigured",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.Contains(t, listTestAdminRoutes(t, config, providers), testResetRouteAdmin)
+			},
+		},
+		{
+			"ShouldNotRegisterAdminResetWithoutUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Administration.EnableUserManagement = false
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.NotContains(t, listTestAdminRoutes(t, config, providers), testResetRouteAdmin)
+			},
+		},
+		{
+			"ShouldNotShareTheResetStartRateLimiterBetweenUserAndAdministrator",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Server.Endpoints.RateLimits.ResetPasswordStart = schema.ServerEndpointRateLimit{Enable: true, Buckets: []schema.ServerEndpointRateLimitBucket{{Period: time.Minute, Requests: 1}}}
+				})
+			},
+			false,
+			assertTestAdminResetRateLimiters,
+		},
+		{
 			"ShouldRegisterResetRoutesWhenResetEnabledWithoutAdministration",
 			func() *schema.Configuration {
 				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
@@ -822,6 +868,38 @@ func assertTestAdminRoutesRateLimiters(t *testing.T, config *schema.Configuratio
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
 			ctx := newAssetRequestCtx(tc.Method, tc.Path, "")
+			ctx.Request.Header.SetHost("login.example.com")
+
+			r.Handler(ctx)
+
+			assert.Equal(t, tc.Expected, ctx.Response.StatusCode())
+		})
+	}
+}
+
+func assertTestAdminResetRateLimiters(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	var err error
+
+	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+	require.NoError(t, err)
+
+	r, err := newRouterMain(config, providers)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		Name     string
+		Path     string
+		Expected int
+	}{
+		{"ShouldPassFirstUserResetStart", "/api/reset-password/identity/start", fasthttp.StatusOK},
+		{"ShouldLimitSecondUserResetStart", "/api/reset-password/identity/start", fasthttp.StatusTooManyRequests},
+		{"ShouldNotLimitFirstAdminReset", "/api/admin/users/john/password/reset", fasthttp.StatusForbidden},
+		{"ShouldLimitSecondAdminReset", "/api/admin/users/john/password/reset", fasthttp.StatusTooManyRequests},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx := newAssetRequestCtx(fasthttp.MethodPost, tc.Path, "")
 			ctx.Request.Header.SetHost("login.example.com")
 
 			r.Handler(ctx)

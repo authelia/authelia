@@ -349,27 +349,250 @@ func TestDeleteUserDELETE(t *testing.T) {
 }
 
 func TestAdminResetPasswordPOST(t *testing.T) {
+	bodyOK := `{"status":"OK"}`
+	bodySelf := `{"status":"KO","code":"user_self_reset_forbidden","message":"An administrator cannot send themselves a password reset. Use the password change in the user settings."}`
+	bodyNotFound := `{"status":"KO","code":"user_not_found","message":"User not found."}`
+	bodyNoEmail := `{"status":"KO","code":"user_no_email","message":"The user has no email address. Change their password directly instead."}`
+	bodyFailed := `{"status":"KO","code":"user_password_reset_email_failed","message":"Unable to send password reset email."}`
+
+	user := func(username string, emails ...string) *authentication.UserDetailsExtended {
+		return &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: username, DisplayName: "Display", Emails: emails}}
+	}
+
+	expectSend := func(t *testing.T, mock *mocks.MockAutheliaCtx, address, username, linkHost string) {
+		var stored model.IdentityVerification
+
+		mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).
+			DoAndReturn(func(_ context.Context, verification model.IdentityVerification) error {
+				stored = verification
+
+				return nil
+			})
+		mock.NotifierMock.EXPECT().
+			Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, to mail.Address, _ string, _ any, data any) error {
+				assert.Equal(t, address, to.Address)
+
+				values, ok := data.(templates.EmailIdentityVerificationJWTValues)
+				require.True(t, ok)
+
+				link, err := url.Parse(values.LinkURL)
+				require.NoError(t, err)
+
+				assert.Equal(t, linkHost, link.Host)
+				assert.Equal(t, "/reset-password/step2", link.Path)
+
+				claims := &model.IdentityVerificationClaim{}
+
+				_, err = jwt.ParseWithClaims(link.Query().Get("token"), claims, func(token *jwt.Token) (any, error) {
+					return []byte("secret"), nil
+				}, jwt.WithoutClaimsValidation())
+				require.NoError(t, err)
+
+				assert.Equal(t, ActionAdminResetPassword, claims.Action)
+				assert.Equal(t, username, claims.Username)
+				assert.Equal(t, ActionAdminResetPassword, stored.Action)
+				assert.Equal(t, username, stored.Username)
+				assert.Equal(t, claims.ID, stored.JTI.String())
+
+				return nil
+			})
+	}
+
+	assertOK := func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+	}
+
+	assertSelf := func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+		assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, bodySelf, string(mock.Ctx.Response.Body()))
+	}
+
 	testCases := []struct {
 		Name       string
-		DetailsErr error
+		Username   string
+		NoUsername bool
 		Setup      func(t *testing.T, mock *mocks.MockAutheliaCtx)
 		Assert     func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
 		{
-			Name:       "ShouldLogWhenDetailsCannotBeRetrieved",
-			DetailsErr: errors.New("backend down"),
+			Name:       "ShouldRequireUsername",
+			NoUsername: true,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldSendMail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to retrieve details for user 'john' to reset their password", map[string]any{
-					"error": "backend down",
-				})
+				expectSend(t, mock, "john@example.com", "john", "login.example.com:8080")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertOK(t, mock)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User's password reset was initiated by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name: "ShouldSendMailWhenPasswordResetDisabled",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.Disable = true
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
+
+				expectSend(t, mock, "john@example.com", "john", "login.example.com:8080")
+			},
+			Assert: assertOK,
+		},
+		{
+			Name: "ShouldSendMailWhenCustomURLConfigured",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
+
+				expectSend(t, mock, "john@example.com", "john", "login.example.com:8080")
+			},
+			Assert: assertOK,
+		},
+		{
+			Name: "ShouldNotReturnTokenOrAddress",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
+
+				expectSend(t, mock, "john@example.com", "john", "login.example.com:8080")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertOK(t, mock)
+
+				assert.NotContains(t, string(mock.Ctx.Response.Body()), "john@example.com")
+				assert.NotContains(t, string(mock.Ctx.Response.Body()), "token")
+			},
+		},
+		{
+			Name:     "ShouldUseCanonicalUsernameWhenAddressedByEmail",
+			Username: "john@example.com",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john@example.com").Return(user("john", "john@example.com"), nil)
+
+				expectSend(t, mock, "john@example.com", "john", "login.example.com:8080")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertOK(t, mock)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User's password reset was initiated by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name:     "ShouldAllowResettingAnotherAdministrator",
+			Username: "root",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				root := user("root", "root@example.com")
+				root.Groups = []string{"admins"}
+
+				mock.UserProviderMock.EXPECT().GetUser("root").Return(root, nil)
+
+				expectSend(t, mock, "root@example.com", "root", "login.example.com:8080")
+			},
+			Assert: assertOK,
+		},
+		{
+			Name:     "ShouldRefuseSelfReset",
+			Username: "admin",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.UserProviderMock.EXPECT().GetUser("admin").Return(user("admin", "admin@example.com"), nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertSelf(t, mock)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to reset password for user as it is the account of the administrator making the request", map[string]any{"admin": "admin", "username": "admin", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name:     "ShouldRefuseSelfResetWhenAddressedByEmail",
+			Username: "admin@example.com",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("admin@example.com").Return(user("admin", "admin@example.com"), nil)
+			},
+			Assert: assertSelf,
+		},
+		{
+			Name:     "ShouldRefuseSelfResetWhenAddressedByDifferentCase",
+			Username: "ADMIN",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("ADMIN").Return(user("Admin", "admin@example.com"), nil)
+			},
+			Assert: assertSelf,
+		},
+		{
+			Name:     "ShouldRefuseSelfResetBeforeCheckingEmail",
+			Username: "admin",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("admin").Return(user("admin"), nil)
+			},
+			Assert: assertSelf,
+		},
+		{
+			Name:     "ShouldReturnNotFound",
+			Username: "missing",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.UserProviderMock.EXPECT().GetUser("missing").Return(nil, authentication.ErrUserNotFound)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusNotFound, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyNotFound, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "User 'missing' not found for password reset", nil)
+			},
+		},
+		{
+			Name: "ShouldReturnConflictWithoutEmail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john"), nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusConflict, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyNoEmail, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to reset password for user as they have no email address", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenProviderFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(nil, errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyFailed, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to retrieve specified user 'john' for password reset", map[string]any{"error": "backend down"})
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenStorageFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(errors.New("no storage"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyFailed, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
 			Name: "ShouldReturnErrorWhenNotifierFails",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
 				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
 				mock.NotifierMock.EXPECT().
 					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
@@ -385,65 +608,11 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			Name: "ShouldReturnErrorWhenIssuerUnknown",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "http")
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(user("john", "john@example.com"), nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageUserPasswordResetEmailFailed)
-			},
-		},
-		{
-			Name: "ShouldCreateWhenMailIsSent",
-			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
-				mock.NotifierMock.EXPECT().
-					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
-					Return(nil)
-			},
-			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
-
-				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User's password reset was initiated by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
-			},
-		},
-		{
-			Name: "ShouldMintTokenWithAdminAction",
-			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				var stored model.IdentityVerification
-
-				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).
-					DoAndReturn(func(_ context.Context, verification model.IdentityVerification) error {
-						stored = verification
-
-						return nil
-					})
-				mock.NotifierMock.EXPECT().
-					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
-					DoAndReturn(func(_ context.Context, _ mail.Address, _ string, _ any, data any) error {
-						values, ok := data.(templates.EmailIdentityVerificationJWTValues)
-						require.True(t, ok)
-
-						link, err := url.Parse(values.LinkURL)
-						require.NoError(t, err)
-
-						assert.Equal(t, "/reset-password/step2", link.Path)
-
-						claims := &model.IdentityVerificationClaim{}
-
-						_, err = jwt.ParseWithClaims(link.Query().Get("token"), claims, func(token *jwt.Token) (any, error) {
-							return []byte("secret"), nil
-						}, jwt.WithoutClaimsValidation())
-						require.NoError(t, err)
-
-						assert.Equal(t, ActionAdminResetPassword, claims.Action)
-						assert.Equal(t, "john", claims.Username)
-						assert.Equal(t, ActionAdminResetPassword, stored.Action)
-						assert.Equal(t, "john", stored.Username)
-						assert.Equal(t, claims.ID, stored.JTI.String())
-
-						return nil
-					})
-			},
-			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
 			},
 		},
 	}
@@ -464,15 +633,14 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-			if tc.DetailsErr != nil {
-				mock.UserProviderMock.EXPECT().GetDetails("john").Return(nil, tc.DetailsErr)
-			} else {
-				mock.UserProviderMock.EXPECT().
-					GetDetails("john").
-					Return(&authentication.UserDetails{Username: "john", Emails: []string{"john@example.com"}}, nil)
-			}
+			if !tc.NoUsername {
+				username := tc.Username
+				if username == "" {
+					username = "john"
+				}
 
-			mock.Ctx.SetUserValue("username", "john")
+				mock.Ctx.SetUserValue("username", username)
+			}
 
 			if tc.Setup != nil {
 				tc.Setup(t, mock)

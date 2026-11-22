@@ -450,6 +450,10 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminElevated, middlewares.RequireSameOrigin).
 		Build()
 
+	middlewareAdminReset := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminElevated, middlewares.RequireSameOrigin).
+		Build()
+
 	r.GET("/api/admin/session/elevation", middlewareAdminUser(handlers.AdminSessionElevationGET))
 	r.POST("/api/admin/session/elevation", middlewareAdminElevationStart(handlers.AdminSessionElevationPOST))
 	r.PUT("/api/admin/session/elevation", middlewareAdminElevationFinish(handlers.AdminSessionElevationPUT))
@@ -477,7 +481,7 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
 
 	if middlewares.IsPasswordResetAdminEnabled(config) {
-		r.POST("/api/admin/users/{username}/password/reset", middlewareAdminElevated(handlers.AdminResetPasswordPOST))
+		r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
 	}
 }
 

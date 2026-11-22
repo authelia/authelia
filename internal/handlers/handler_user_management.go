@@ -647,27 +647,53 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	var (
 		err         error
+		userInfo    *authentication.UserDetailsExtended
 		userSession session.UserSession
 	)
 
-	userSession, _ = ctx.GetSession()
+	if userInfo, err = ctx.Providers.UserProvider.GetUser(username); err != nil {
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found for password reset", username)
 
-	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
-	if err != nil {
-		ctx.Logger.WithError(err).Errorf("Unable to retrieve details for user '%s' to reset their password", username)
-		ctx.ReplyOK()
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
+
+			return
+		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve specified user '%s' for password reset", username)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageUnableToSendPasswordResetEmail)
 
 		return
 	}
 
-	var email string
-	if len(userInfo.Addresses()) != 0 {
-		email = userInfo.Addresses()[0].String()
+	userSession, _ = ctx.GetSession()
+
+	if isActingAdministrator(userSession, userInfo.Username) {
+		ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).
+			Debug("Unable to reset password for user as it is the account of the administrator making the request")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageUserSelfResetForbidden)
+
+		return
+	}
+
+	if len(userInfo.Emails) == 0 {
+		ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).
+			Debug("Unable to reset password for user as they have no email address")
+
+		ctx.SetStatusCode(fasthttp.StatusConflict)
+		ctx.SetJSONError(messageUserNoEmail)
+
+		return
 	}
 
 	var userIdentity = &session.Identity{
 		Username:    userInfo.Username,
-		Email:       email,
+		Email:       userInfo.Emails[0],
 		DisplayName: userInfo.DisplayName,
 	}
 
@@ -693,7 +719,6 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).
 		Info("User's password reset was initiated by admin")
 
-	ctx.SetStatusCode(fasthttp.StatusCreated)
 	ctx.ReplyOK()
 }
 
