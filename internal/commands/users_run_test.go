@@ -21,6 +21,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/storage"
 )
 
 func newTestCmd(t *testing.T) (cmd *cobra.Command, stdout, stderr *bytes.Buffer) {
@@ -829,44 +830,117 @@ func TestUsersUpdateRunE(t *testing.T) {
 }
 
 func TestUsersDeleteRunE(t *testing.T) {
-	t.Run("ShouldDeleteUserAndAllAssociatedData", func(t *testing.T) {
-		ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
-		defer ctrl.Finish()
+	expectCleanup := func(sp *mocks.MockStorage, username string, overrides map[string]error) {
+		fail := func(key string) error {
+			return overrides[key]
+		}
 
-		userProvider.EXPECT().DeleteUser("john").Return(nil)
-		storageProvider.EXPECT().DeleteTOTPConfiguration(gomock.Any(), "john").Return(nil)
-		storageProvider.EXPECT().DeleteWebAuthnCredentialByUsername(gomock.Any(), "john", "").Return(nil)
-		storageProvider.EXPECT().DeletePreferredDuoDevice(gomock.Any(), "john").Return(nil)
-		storageProvider.EXPECT().DeleteUserByUsername(gomock.Any(), "john").Return(nil)
-		storageProvider.EXPECT().Close().Return(nil)
+		sp.EXPECT().DeleteTOTPConfiguration(gomock.Any(), username).Return(fail("totp"))
+		sp.EXPECT().DeleteWebAuthnCredentialByUsername(gomock.Any(), username, "").Return(fail("webauthn"))
+		sp.EXPECT().DeleteWebAuthnUsersByUsername(gomock.Any(), username).Return(nil)
+		sp.EXPECT().DeletePreferredDuoDevice(gomock.Any(), username).Return(nil)
+		sp.EXPECT().RevokeRecoveryCodesByUsername(gomock.Any(), username, model.NullIP{}).Return(nil)
+		sp.EXPECT().LoadExternalIdentityLinksByUsername(gomock.Any(), username).Return(nil, storage.ErrNoExternalIdentityLink)
+		sp.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), username).Return(fail("oauth2"))
+		sp.EXPECT().DeleteUserPreferencesByUsername(gomock.Any(), username).Return(nil)
+		sp.EXPECT().DeleteUserByUsername(gomock.Any(), username).Return(nil)
+	}
 
-		cmd, stdout, _ := newTestCmd(t)
+	testCases := []struct {
+		Name      string
+		arg       string
+		setup     func(up *mocks.MockUserProvider, sp *mocks.MockStorage)
+		expectErr string
+		expectOut string
+		expectLog string
+	}{
+		{
+			Name: "ShouldDeleteUserAndAllAssociatedData",
+			arg:  "john",
+			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				up.EXPECT().DeleteUser("john").Return(nil)
+				expectCleanup(sp, "john", nil)
+			},
+			expectOut: "Successfully deleted user 'john'.\n",
+		},
+		{
+			Name: "ShouldUseCanonicalUsernameForCleanup",
+			arg:  "JOHN",
+			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetUser("JOHN").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				up.EXPECT().DeleteUser("john").Return(nil)
+				expectCleanup(sp, "john", nil)
+			},
+			expectOut: "Successfully deleted user 'john'.\n",
+		},
+		{
+			Name: "ShouldRevokeOAuth2State",
+			arg:  "john",
+			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				up.EXPECT().DeleteUser("john").Return(nil)
+				expectCleanup(sp, "john", nil)
+			},
+			expectOut: "Successfully deleted user 'john'.\n",
+		},
+		{
+			Name: "ShouldNotTouchStorageWhenUserNotFound",
+			arg:  "ghost",
+			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetUser("ghost").Return(nil, authentication.ErrUserNotFound)
+			},
+			expectErr: authentication.ErrUserNotFound.Error(),
+			expectLog: "Error occurred retrieving user 'ghost' from the authentication backend: " + authentication.ErrUserNotFound.Error() + "\n",
+		},
+		{
+			Name: "ShouldNotTouchStorageWhenBackendDeleteFails",
+			arg:  "john",
+			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				up.EXPECT().DeleteUser("john").Return(errors.New("auth backend down"))
+			},
+			expectErr: "auth backend down",
+			expectLog: "Error occurred deleting user 'john' from the authentication backend: auth backend down\n",
+		},
+		{
+			Name: "ShouldJoinCleanupErrorsAfterSuccessfulDelete",
+			arg:  "john",
+			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				up.EXPECT().DeleteUser("john").Return(nil)
+				expectCleanup(sp, "john", map[string]error{"webauthn": errors.New("webauthn store down"), "oauth2": errors.New("oauth2 store down")})
+			},
+			expectErr: "error deleting the WebAuthn credentials: webauthn store down\nerror revoking the OAuth 2.0 sessions: oauth2 store down",
+			expectLog: "Error occurred deleting data for user 'john': error deleting the WebAuthn credentials: webauthn store down\nerror revoking the OAuth 2.0 sessions: oauth2 store down\n",
+		},
+	}
 
-		err := ctx.UsersDeleteRunE()(cmd, []string{"john"})
-		require.NoError(t, err)
-		assert.Contains(t, stdout.String(), "Successfully deleted user 'john'.")
-	})
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
+			defer ctrl.Finish()
 
-	t.Run("ShouldContinueDeletingAfterPartialFailuresAndJoinErrors", func(t *testing.T) {
-		ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
-		defer ctrl.Finish()
+			storageProvider.EXPECT().Close().Return(nil)
 
-		userProvider.EXPECT().DeleteUser("john").Return(errors.New("auth backend down"))
-		storageProvider.EXPECT().DeleteTOTPConfiguration(gomock.Any(), "john").Return(nil)
-		storageProvider.EXPECT().DeleteWebAuthnCredentialByUsername(gomock.Any(), "john", "").Return(errors.New("webauthn store down"))
-		storageProvider.EXPECT().DeletePreferredDuoDevice(gomock.Any(), "john").Return(nil)
-		storageProvider.EXPECT().DeleteUserByUsername(gomock.Any(), "john").Return(nil)
-		storageProvider.EXPECT().Close().Return(nil)
+			if tc.setup != nil {
+				tc.setup(userProvider, storageProvider)
+			}
 
-		cmd, _, stderr := newTestCmd(t)
+			cmd, stdout, stderr := newTestCmd(t)
 
-		err := ctx.UsersDeleteRunE()(cmd, []string{"john"})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "auth backend down")
-		assert.Contains(t, err.Error(), "webauthn store down")
-		assert.Contains(t, stderr.String(), "Error occurred deleting user 'john' from the authentication backend")
-		assert.Contains(t, stderr.String(), "Error occurred deleting WebAuthn data for user 'john'")
-	})
+			err := ctx.UsersDeleteRunE()(cmd, []string{tc.arg})
+
+			if tc.expectErr != "" {
+				assert.EqualError(t, err, tc.expectErr)
+			} else {
+				assert.NoError(t, err)
+			}
+
+			assert.Equal(t, tc.expectOut, stdout.String())
+			assert.Equal(t, tc.expectLog, stderr.String())
+		})
+	}
 }
 
 func TestUsersGroupsListRunE(t *testing.T) {

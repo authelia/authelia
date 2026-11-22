@@ -21,6 +21,8 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/validator"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -818,7 +820,7 @@ func (ctx *CmdCtx) UsersUpdateRunE() func(cmd *cobra.Command, args []string) (er
 	}
 }
 
-// UsersDeleteRunE deletes a user from the authentication backend along with their TOTP, WebAuthn, Duo, and metadata records.
+// UsersDeleteRunE deletes a user from the authentication backend along with the data held for them in storage.
 func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
 		defer func() {
@@ -829,34 +831,25 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 
 		username := args[0]
 
-		var errs []error
+		var details *authentication.UserDetailsExtended
 
-		if e := ctx.providers.UserProvider.DeleteUser(username); e != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting user '%s' from the authentication backend: %v\n", username, e)
-			errs = append(errs, e)
+		if details, err = ctx.providers.UserProvider.GetUser(username); err != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred retrieving user '%s' from the authentication backend: %v\n", username, err)
+
+			return err
 		}
 
-		if e := ctx.providers.StorageProvider.DeleteTOTPConfiguration(ctx, username); e != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting TOTP data for user '%s': %v\n", username, e)
-			errs = append(errs, e)
+		username = details.Username
+
+		if err = ctx.providers.UserProvider.DeleteUser(username); err != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting user '%s' from the authentication backend: %v\n", username, err)
+
+			return err
 		}
 
-		if e := ctx.providers.StorageProvider.DeleteWebAuthnCredentialByUsername(ctx, username, ""); e != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting WebAuthn data for user '%s': %v\n", username, e)
-			errs = append(errs, e)
-		}
+		if err = storage.DeleteUserData(ctx, ctx.providers.StorageProvider, username, model.NullIP{}); err != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting data for user '%s': %v\n", username, err)
 
-		if e := ctx.providers.StorageProvider.DeletePreferredDuoDevice(ctx, username); e != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting Duo data for user '%s': %v\n", username, e)
-			errs = append(errs, e)
-		}
-
-		if e := ctx.providers.StorageProvider.DeleteUserByUsername(ctx, username); e != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting metadata for user '%s': %v\n", username, e)
-			errs = append(errs, e)
-		}
-
-		if err = errors.Join(errs...); err != nil {
 			return err
 		}
 
