@@ -86,15 +86,11 @@ func NewLDAPUserProviderWithFactory(config *schema.AuthenticationBackendLDAP, di
 
 	switch config.Implementation {
 	case schema.LDAPImplementationActiveDirectory:
-		provider.Management = &ActiveDirectoryUserManagement{
-			provider: provider,
-		}
+		provider.Management = newActiveDirectoryUserManagement(provider)
 	case schema.LDAPImplementationRFC2307bis:
 		fallthrough
 	default:
-		provider.Management = &RFC2307bisUserManagement{
-			provider: provider,
-		}
+		provider.Management = newRFC2307bisUserManagement(provider)
 	}
 
 	return provider
