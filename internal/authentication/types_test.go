@@ -9,6 +9,7 @@ import (
 	"net/mail"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -324,54 +325,103 @@ func TestUserDetailsExtended(t *testing.T) {
 	}
 }
 
-func TestUserDetailsExtended_MarshalJSON(t *testing.T) {
-	tag, err := language.Parse("en-US")
-	require.NoError(t, err)
-
-	have := &UserDetailsExtended{
-		GivenName:  "john",
-		FamilyName: "smith",
-		Profile:    &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"},
-		Picture:    &url.URL{Scheme: "https", Host: "example1.com"},
-		Website:    &url.URL{Scheme: "https", Host: "example2.com"},
-		Locale:     &tag,
-		UserDetails: &UserDetails{
-			Username: "john",
-			Emails:   []string{"john@example.com"},
-		},
-		Password: "supersecret",
-	}
-
-	data, err := json.Marshal(have)
-	require.NoError(t, err)
-
-	assert.NotContains(t, string(data), "supersecret")
-	assert.NotContains(t, string(data), `"password"`)
-
-	var raw map[string]any
-
-	require.NoError(t, json.Unmarshal(data, &raw))
-
-	assert.Equal(t, "https://example.com/profile", raw["profile"])
-	assert.Equal(t, "https://example1.com", raw["picture"])
-	assert.Equal(t, "https://example2.com", raw["website"])
-	assert.Equal(t, "en-US", raw["locale"])
-	assert.Equal(t, "john", raw["given_name"])
-	assert.Equal(t, "smith", raw["family_name"])
-	assert.Equal(t, "john", raw["username"])
-	assert.Equal(t, []any{"john@example.com"}, raw["mail"])
-}
-
-func TestUserDetailsExtended_UnmarshalJSON(t *testing.T) {
+func TestUserDetailsMarshalJSON(t *testing.T) {
 	testCases := []struct {
-		name    string
-		data    string
-		err     string
-		asserts func(t *testing.T, d *UserDetailsExtended)
+		Name     string
+		have     any
+		expected string
 	}{
 		{
-			"ShouldUnmarshalFullObject",
-			`{
+			Name: "ShouldMarshalExactShape",
+			have: &UserDetails{
+				Username:    "john",
+				DisplayName: "John Smith",
+				Emails:      []string{"john@example.com", "john.smith@example.com"},
+				Groups:      []string{"admins", "dev"},
+			},
+			expected: `{"username":"john","display_name":"John Smith","mail":["john@example.com","john.smith@example.com"],"groups":["admins","dev"]}`,
+		},
+		{
+			Name:     "ShouldOmitEmptyOptionalFields",
+			have:     &UserDetails{},
+			expected: `{"username":"","display_name":"","mail":null,"groups":null}`,
+		},
+		{
+			Name: "ShouldMarshalValueExactShape",
+			have: UserDetails{
+				Username: "john",
+				Emails:   []string{},
+				Groups:   []string{},
+			},
+			expected: `{"username":"john","display_name":"","mail":[],"groups":[]}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			data, err := json.Marshal(tc.have)
+
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.expected, string(data))
+		})
+	}
+}
+
+func TestUserDetailsExtendedMarshalJSON(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		have     any
+		expected string
+	}{
+		{
+			Name:     "ShouldMarshalExactShape",
+			have:     newUserDetailsExtendedJSONFixture(t),
+			expected: userDetailsExtendedJSONFixture,
+		},
+		{
+			Name:     "ShouldOmitEmptyOptionalFields",
+			have:     &UserDetailsExtended{},
+			expected: `{}`,
+		},
+		{
+			Name:     "ShouldMarshalEmbeddedUserDetailsWithoutOmitEmpty",
+			have:     &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}},
+			expected: `{"username":"john","display_name":"","mail":null,"groups":null}`,
+		},
+		{
+			Name:     "ShouldNeverMarshalPassword",
+			have:     &UserDetailsExtended{Password: "supersecret", UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}},
+			expected: `{"username":"john","display_name":"","mail":["john@example.com"],"groups":null}`,
+		},
+		{
+			Name:     "ShouldMarshalSliceElementsExactShape",
+			have:     []UserDetailsExtended{*newUserDetailsExtendedJSONFixture(t)},
+			expected: "[" + userDetailsExtendedJSONFixture + "]",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			data, err := json.Marshal(tc.have)
+
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.expected, string(data))
+			assert.NotContains(t, string(data), "supersecret")
+			assert.NotContains(t, string(data), `"password"`)
+		})
+	}
+}
+
+func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		data     string
+		err      string
+		expected func(t *testing.T) *UserDetailsExtended
+	}{
+		{
+			Name: "ShouldUnmarshalFullObject",
+			data: `{
 				"username": "john",
 				"given_name": "john",
 				"family_name": "smith",
@@ -382,152 +432,211 @@ func TestUserDetailsExtended_UnmarshalJSON(t *testing.T) {
 				"locale": "en-US",
 				"password": "supersecret"
 			}`,
-			"",
-			func(t *testing.T, d *UserDetailsExtended) {
-				assert.Equal(t, "john", d.GivenName)
-				assert.Equal(t, "smith", d.FamilyName)
-				assert.Equal(t, "supersecret", d.Password)
-				assert.Equal(t, []string{"john@example.com"}, d.Emails)
-				assert.Equal(t, "https://example.com/profile", stringURL(d.Profile))
-				assert.Equal(t, "https://example1.com", stringURL(d.Picture))
-				assert.Equal(t, "https://example2.com", stringURL(d.Website))
-				require.NotNil(t, d.Locale)
-				assert.Equal(t, "en-US", d.Locale.String())
+			expected: func(t *testing.T) *UserDetailsExtended {
+				tag, err := language.Parse("en-US")
+				require.NoError(t, err)
+
+				return &UserDetailsExtended{
+					GivenName:  "john",
+					FamilyName: "smith",
+					Profile:    mustParseURL(t, "https://example.com/profile"),
+					Picture:    mustParseURL(t, "https://example1.com"),
+					Website:    mustParseURL(t, "https://example2.com"),
+					Locale:     &tag,
+					UserDetails: &UserDetails{
+						Username: "john",
+						Emails:   []string{"john@example.com"},
+					},
+					Password: "supersecret",
+				}
 			},
 		},
 		{
-			"ShouldUnmarshalMailArray",
-			`{"mail": ["john@example.com", "other@example.com"]}`,
-			"",
-			func(t *testing.T, d *UserDetailsExtended) {
-				assert.Equal(t, []string{"john@example.com", "other@example.com"}, d.Emails)
+			Name: "ShouldUnmarshalMailArray",
+			data: `{"mail": ["john@example.com", "other@example.com"]}`,
+			expected: func(t *testing.T) *UserDetailsExtended {
+				return &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"john@example.com", "other@example.com"}}}
 			},
 		},
 		{
-			"ShouldHandleEmptyMailString",
-			`{"mail": ""}`,
-			"",
-			func(t *testing.T, d *UserDetailsExtended) {
-				assert.Nil(t, d.UserDetails)
+			Name: "ShouldHandleEmptyMailString",
+			data: `{"mail": ""}`,
+			expected: func(t *testing.T) *UserDetailsExtended {
+				return &UserDetailsExtended{}
 			},
 		},
 		{
-			"ShouldHandleNoSpecialFields",
-			`{"gender": "male"}`,
-			"",
-			func(t *testing.T, d *UserDetailsExtended) {
-				assert.Equal(t, "male", d.Gender)
-				assert.Empty(t, d.Password)
-				assert.Nil(t, d.Profile)
-				assert.Nil(t, d.Picture)
-				assert.Nil(t, d.Website)
-				assert.Nil(t, d.Locale)
+			Name: "ShouldHandleNoSpecialFields",
+			data: `{"gender": "male"}`,
+			expected: func(t *testing.T) *UserDetailsExtended {
+				return &UserDetailsExtended{Gender: "male"}
 			},
 		},
 		{
-			"ShouldErrorOnInvalidPassword",
-			`{"password": 123}`,
-			"invalid password:",
-			nil,
+			Name: "ShouldRoundTripMarshaledDocument",
+			data: userDetailsExtendedJSONFixture,
+			expected: func(t *testing.T) *UserDetailsExtended {
+				expected := newUserDetailsExtendedJSONFixture(t)
+
+				expected.Password = ""
+
+				return expected
+			},
 		},
 		{
-			"ShouldErrorOnInvalidProfileType",
-			`{"profile": 123}`,
-			"invalid profile:",
-			nil,
+			Name: "ShouldErrorOnInvalidPassword",
+			data: `{"password": 123}`,
+			err:  "invalid password: json: cannot unmarshal number into Go value of type string",
 		},
 		{
-			"ShouldErrorOnInvalidPictureType",
-			`{"picture": 123}`,
-			"invalid picture:",
-			nil,
+			Name: "ShouldErrorOnInvalidProfileType",
+			data: `{"profile": 123}`,
+			err:  "invalid profile: json: cannot unmarshal number into Go value of type string",
 		},
 		{
-			"ShouldErrorOnInvalidWebsiteType",
-			`{"website": 123}`,
-			"invalid website:",
-			nil,
+			Name: "ShouldErrorOnInvalidPictureType",
+			data: `{"picture": 123}`,
+			err:  "invalid picture: json: cannot unmarshal number into Go value of type string",
 		},
 		{
-			"ShouldErrorOnInvalidLocaleType",
-			`{"locale": 123}`,
-			"invalid locale:",
-			nil,
+			Name: "ShouldErrorOnInvalidWebsiteType",
+			data: `{"website": 123}`,
+			err:  "invalid website: json: cannot unmarshal number into Go value of type string",
 		},
 		{
-			"ShouldErrorOnInvalidLocaleValue",
-			`{"locale": "!!!not-a-locale!!!"}`,
-			"invalid locale:",
-			nil,
+			Name: "ShouldErrorOnInvalidLocaleType",
+			data: `{"locale": 123}`,
+			err:  "invalid locale: json: cannot unmarshal number into Go value of type string",
 		},
 		{
-			"ShouldErrorOnInvalidMailType",
-			`{"mail": 123}`,
-			"mail must be a string or array of strings:",
-			nil,
+			Name: "ShouldErrorOnInvalidLocaleValue",
+			data: `{"locale": "!!!not-a-locale!!!"}`,
+			err:  "invalid locale: language: tag is not well-formed",
 		},
 		{
-			"ShouldErrorOnMalformedJSON",
-			`{`,
-			"unexpected end of JSON input",
-			nil,
+			Name: "ShouldErrorOnInvalidMailType",
+			data: `{"mail": 123}`,
+			err:  "mail must be a string or array of strings: json: cannot unmarshal number into Go value of type []string",
+		},
+		{
+			Name: "ShouldErrorOnMalformedJSON",
+			data: `{`,
+			err:  "unexpected end of JSON input",
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			d := &UserDetailsExtended{}
+		t.Run(tc.Name, func(t *testing.T) {
+			actual := &UserDetailsExtended{}
 
-			err := json.Unmarshal([]byte(tc.data), d)
+			err := json.Unmarshal([]byte(tc.data), actual)
 
 			if tc.err != "" {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.err)
+				assert.EqualError(t, err, tc.err)
 
 				return
 			}
 
 			require.NoError(t, err)
 
-			if tc.asserts != nil {
-				tc.asserts(t, d)
+			if tc.expected != nil {
+				assert.Equal(t, tc.expected(t), actual)
 			}
 		})
 	}
 }
 
-func TestUserDetailsExtended_JSONRoundTrip(t *testing.T) {
-	tag, err := language.Parse("en-US")
+const userDetailsExtendedJSONFixture = `{
+	"username": "john",
+	"display_name": "John Smith",
+	"mail": ["john@example.com", "john.smith@example.com"],
+	"groups": ["admins", "dev"],
+	"given_name": "John",
+	"family_name": "Smith",
+	"middle_name": "Jacob",
+	"common_name": "John Jacob Smith",
+	"nickname": "Johnny",
+	"profile": "https://example.com/profile",
+	"picture": "https://example.com/picture.png",
+	"website": "https://example.com",
+	"gender": "male",
+	"birthdate": "1990-01-02",
+	"zoneinfo": "Australia/Melbourne",
+	"locale": "en-AU",
+	"phone_number": "+61 400 000 000",
+	"phone_extension": "1234",
+	"address": {
+		"street_address": "1 Example St",
+		"locality": "Melbourne",
+		"region": "VIC",
+		"postal_code": "3000",
+		"country": "AU"
+	},
+	"extra": {"example": "value"},
+	"last_logged_in": "2026-01-02T03:04:05Z",
+	"last_password_change": "2026-01-03T03:04:05Z",
+	"user_created_at": "2026-01-01T03:04:05Z",
+	"method": "webauthn",
+	"has_totp": true,
+	"has_webauthn": true,
+	"has_duo": true
+}`
+
+func newUserDetailsExtendedJSONFixture(t *testing.T) *UserDetailsExtended {
+	t.Helper()
+
+	tag, err := language.Parse("en-AU")
 	require.NoError(t, err)
 
-	have := &UserDetailsExtended{
-		GivenName:  "john",
-		FamilyName: "smith",
-		Profile:    &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"},
-		Picture:    &url.URL{Scheme: "https", Host: "example1.com"},
-		Website:    &url.URL{Scheme: "https", Host: "example2.com"},
-		Locale:     &tag,
-		UserDetails: &UserDetails{
-			Username: "john",
-			Emails:   []string{"john@example.com"},
+	lastLoggedIn := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	lastPasswordChange := time.Date(2026, 1, 3, 3, 4, 5, 0, time.UTC)
+	userCreatedAt := time.Date(2026, 1, 1, 3, 4, 5, 0, time.UTC)
+
+	return &UserDetailsExtended{
+		GivenName:      "John",
+		FamilyName:     "Smith",
+		MiddleName:     "Jacob",
+		CommonName:     "John Jacob Smith",
+		Nickname:       "Johnny",
+		Profile:        mustParseURL(t, "https://example.com/profile"),
+		Picture:        mustParseURL(t, "https://example.com/picture.png"),
+		Website:        mustParseURL(t, "https://example.com"),
+		Gender:         "male",
+		Birthdate:      "1990-01-02",
+		ZoneInfo:       "Australia/Melbourne",
+		Locale:         &tag,
+		PhoneNumber:    "+61 400 000 000",
+		PhoneExtension: "1234",
+		Address: &UserDetailsAddress{
+			StreetAddress: "1 Example St",
+			Locality:      "Melbourne",
+			Region:        "VIC",
+			PostalCode:    "3000",
+			Country:       "AU",
 		},
 		Extra: map[string]any{"example": "value"},
+		UserDetails: &UserDetails{
+			Username:    "john",
+			DisplayName: "John Smith",
+			Emails:      []string{"john@example.com", "john.smith@example.com"},
+			Groups:      []string{"admins", "dev"},
+		},
+		Password:           "supersecret",
+		LastLoggedIn:       &lastLoggedIn,
+		LastPasswordChange: &lastPasswordChange,
+		UserCreatedAt:      &userCreatedAt,
+		Method:             "webauthn",
+		HasTOTP:            true,
+		HasWebAuthn:        true,
+		HasDuo:             true,
 	}
+}
 
-	data, err := json.Marshal(have)
+func mustParseURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+
+	uri, err := url.Parse(raw)
 	require.NoError(t, err)
 
-	result := &UserDetailsExtended{}
-
-	require.NoError(t, json.Unmarshal(data, result))
-
-	assert.Equal(t, have.GivenName, result.GivenName)
-	assert.Equal(t, have.FamilyName, result.FamilyName)
-	assert.Equal(t, have.GetProfile(), result.GetProfile())
-	assert.Equal(t, have.GetPicture(), result.GetPicture())
-	assert.Equal(t, have.GetWebsite(), result.GetWebsite())
-	assert.Equal(t, have.GetLocale(), result.GetLocale())
-	assert.Equal(t, have.Emails, result.Emails)
-	assert.Equal(t, have.Extra, result.Extra)
-	assert.Empty(t, result.Password)
+	return uri
 }
