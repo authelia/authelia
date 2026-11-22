@@ -735,46 +735,6 @@ func (r *RFC2307bisUserManagement) ListGroups() ([]string, error) {
 	return groups, nil
 }
 
-// GetGroups returns the LDAP entries for all groups.
-func (r *RFC2307bisUserManagement) GetGroups() ([]*ldap.Entry, error) {
-	var (
-		client LDAPExtendedClient
-		err    error
-	)
-	if client, err = r.provider.factory.GetClient(); err != nil {
-		return nil, fmt.Errorf("unable to get LDAP client for group update: %w", err)
-	}
-
-	defer func() {
-		if err := r.provider.factory.ReleaseClient(client); err != nil {
-			r.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
-
-	searchRequest := ldap.NewSearchRequest(
-		r.provider.groupsBaseDN,
-		ldap.ScopeSingleLevel,
-		ldap.NeverDerefAliases,
-		0,
-		0,
-		false,
-		rfc2307bisGroupObjectClassFilter,
-		[]string{"cn", "member", "uniqueMember", "gidNumber"},
-		nil,
-	)
-
-	searchResult, err := r.provider.search(client, searchRequest)
-	if err != nil {
-		if ldapErr, ok := errors.AsType[*ldap.Error](err); ok && ldapErr.ResultCode == ldap.LDAPResultNoSuchObject {
-			return []*ldap.Entry{}, nil
-		}
-
-		return nil, fmt.Errorf("error occurred searching for all groups: %w", err)
-	}
-
-	return searchResult.Entries, nil
-}
-
 // AddGroup creates a new group in LDAP.
 func (r *RFC2307bisUserManagement) AddGroup(groupName string) error {
 	var (

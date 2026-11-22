@@ -114,7 +114,6 @@ var (
 	messageUserNotFound                          = middlewares.ErrorMessageUserNotFound
 	messageUserAlreadyExists                     = middlewares.ErrorMessageUserAlreadyExists
 	messageUsernameRequired                      = middlewares.ErrorMessageUserUsernameRequired
-	messageFamilyNameRequired                    = middlewares.ErrorMessageUserFamilyNameRequired
 	messageInvalidEmailAddress                   = middlewares.ErrorMessageUserEmailInvalid
 	messageIncompleteUserCreation                = middlewares.ErrorMessageUserCreateIncomplete
 	messageUnableToUpdateUser                    = middlewares.ErrorMessageUserModifyFailed

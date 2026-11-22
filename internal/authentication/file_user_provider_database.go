@@ -31,7 +31,6 @@ type FileUserProviderDatabase interface {
 	Save() (err error)
 	Load() (err error)
 	GetUserDetails(username string) (user FileUserDatabaseUserDetails, err error)
-	GetAllUserDetails() (users []UserDetails, err error)
 	SetUserDetails(username string, details *FileUserDatabaseUserDetails)
 	DeleteUserDetails(username string)
 	GetAllUsers() map[string]FileUserDatabaseUserDetails
@@ -222,47 +221,8 @@ func (m *FileUserDatabase) GetAllUsers() map[string]FileUserDatabaseUserDetails 
 	return usersCopy
 }
 
-// GetAllUserDetails get a FileUserDatabaseUserDetails given a username as a value type where the username must be the users actual
-// username.
-func (m *FileUserDatabase) GetAllUserDetails() ([]UserDetails, error) {
-	m.RLock()
-
-	defer m.RUnlock()
-
-	allUsers := make([]UserDetails, 0, len(m.Users))
-
-	for username, details := range m.Users {
-		publicDetails := UserDetails{
-			Username:    username,
-			DisplayName: details.DisplayName,
-			Emails:      []string{details.Email},
-			Groups:      details.Groups,
-		}
-		allUsers = append(allUsers, publicDetails)
-	}
-
-	if len(allUsers) == 0 {
-		return []UserDetails{}, nil
-	}
-
-	return allUsers, nil
-}
-
 // SetUserDetails sets the FileUserDatabaseUserDetails for a given user.
 func (m *FileUserDatabase) SetUserDetails(username string, details *FileUserDatabaseUserDetails) {
-	if details == nil {
-		return
-	}
-
-	m.Lock()
-
-	defer m.Unlock()
-
-	m.setUserDetails(username, details)
-}
-
-// AddUserDetails adds the FileUserDatabaseUserDetails for a given user.
-func (m *FileUserDatabase) AddUserDetails(username string, details *FileUserDatabaseUserDetails) {
 	if details == nil {
 		return
 	}

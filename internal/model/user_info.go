@@ -52,17 +52,6 @@ type UserInfo struct {
 	LowRecoveryCodes bool `db:"-" json:"low_recovery_codes"`
 }
 
-// UserInfoChanges represents the fields of a user's info that can change.
-type UserInfoChanges struct {
-	Username               string   `json:"username"`
-	DisplayName            string   `json:"display_name"`
-	Emails                 []string `json:"emails"`
-	Groups                 []string `json:"groups"`
-	PasswordChangeRequired bool     `json:"password_change_required"`
-	LogoutRequired         bool     `json:"logout_required"`
-	Disabled               bool     `json:"disabled"`
-}
-
 // SetDefaultPreferred2FAMethod configures the default method based on what is configured as available and the users available methods.
 func (i *UserInfo) SetDefaultPreferred2FAMethod(methods []string, fallback string) (changed bool) {
 	if len(methods) == 0 {

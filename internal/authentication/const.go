@@ -85,9 +85,7 @@ const (
 	ldapAttributeUnicodePwd   = "unicodePwd"
 	ldapAttributeUserPassword = "userPassword"
 
-	ldapAttrMail        = "mail"
 	ldapAttrCommonName  = "cn"
-	ldapAttrMemberOf    = "memberOf"
 	ldapAttrObjectClass = "objectClass"
 )
 
@@ -154,15 +152,6 @@ var (
 
 	// ErrPasswordWeak is returned when the password provided does not meet the password policy requirements.
 	ErrPasswordWeak = errors.New("your supplied password does not meet the password policy requirements")
-
-	// ErrPasswordReuse is returned when the new password is the same as the existing password.
-	ErrPasswordReuse = errors.New("you cannot reuse your old password")
-
-	// ErrEmptyInput is returned when an empty string or nil value is used to set a value.
-	ErrEmptyInput = errors.New("empty input is not valid")
-
-	// ErrPasswordEmpty is returned when the password provided is blank.
-	ErrPasswordEmpty = errors.New("your password cannot be blank")
 
 	// ErrAuthenticationFailed is returned when authentication of a user fails.
 	ErrAuthenticationFailed = errors.New("authentication failed")

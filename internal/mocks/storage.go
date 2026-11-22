@@ -253,20 +253,6 @@ func (mr *MockStorageMockRecorder) CountUsersWithRecoveryCodes(ctx any) *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUsersWithRecoveryCodes", reflect.TypeOf((*MockStorage)(nil).CountUsersWithRecoveryCodes), ctx)
 }
 
-// CreateExistingUserMetadata mocks base method.
-func (m *MockStorage) CreateExistingUserMetadata(ctx context.Context, username string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreateExistingUserMetadata", ctx, username)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// CreateExistingUserMetadata indicates an expected call of CreateExistingUserMetadata.
-func (mr *MockStorageMockRecorder) CreateExistingUserMetadata(ctx, username any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateExistingUserMetadata", reflect.TypeOf((*MockStorage)(nil).CreateExistingUserMetadata), ctx, username)
-}
-
 // CreateNewUserMetadata mocks base method.
 func (m *MockStorage) CreateNewUserMetadata(ctx context.Context, username string) error {
 	m.ctrl.T.Helper()
@@ -524,21 +510,6 @@ func (mr *MockStorageMockRecorder) GetAuthenticationLogsStats(ctx any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuthenticationLogsStats", reflect.TypeOf((*MockStorage)(nil).GetAuthenticationLogsStats), ctx)
 }
 
-// LoadAllUserInfo mocks base method.
-func (m *MockStorage) LoadAllUserInfo(ctx context.Context) ([]model.UserInfo, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LoadAllUserInfo", ctx)
-	ret0, _ := ret[0].([]model.UserInfo)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// LoadAllUserInfo indicates an expected call of LoadAllUserInfo.
-func (mr *MockStorageMockRecorder) LoadAllUserInfo(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadAllUserInfo", reflect.TypeOf((*MockStorage)(nil).LoadAllUserInfo), ctx)
-}
-
 // LoadAllUserInfoAndMetadata mocks base method.
 func (m *MockStorage) LoadAllUserInfoAndMetadata(ctx context.Context) ([]model.UserInfo, error) {
 	m.ctrl.T.Helper()
@@ -552,21 +523,6 @@ func (m *MockStorage) LoadAllUserInfoAndMetadata(ctx context.Context) ([]model.U
 func (mr *MockStorageMockRecorder) LoadAllUserInfoAndMetadata(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadAllUserInfoAndMetadata", reflect.TypeOf((*MockStorage)(nil).LoadAllUserInfoAndMetadata), ctx)
-}
-
-// LoadAllUsersMetadata mocks base method.
-func (m *MockStorage) LoadAllUsersMetadata(ctx context.Context) ([]model.UserInfo, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LoadAllUsersMetadata", ctx)
-	ret0, _ := ret[0].([]model.UserInfo)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// LoadAllUsersMetadata indicates an expected call of LoadAllUsersMetadata.
-func (mr *MockStorageMockRecorder) LoadAllUsersMetadata(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadAllUsersMetadata", reflect.TypeOf((*MockStorage)(nil).LoadAllUsersMetadata), ctx)
 }
 
 // LoadBannedIP mocks base method.

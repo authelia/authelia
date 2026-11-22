@@ -193,20 +193,6 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	userData := userDataBuilder.Build()
 
 	if err = ctx.Providers.UserProvider.ValidateUserData(userData); err != nil {
-		if errors.Is(err, authentication.ErrUsernameIsRequired) {
-			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-			ctx.SetJSONError(messageUsernameRequired)
-
-			return
-		}
-
-		if errors.Is(err, authentication.ErrFamilyNameIsRequired) {
-			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-			ctx.SetJSONError(messageFamilyNameRequired)
-
-			return
-		}
-
 		ctx.Logger.WithError(err).Errorf("Validation failed for new user '%s'", newUserRequest.Username)
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageOperationFailed)
@@ -254,11 +240,6 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	ctx.Logger.Debugf("User '%s' was added.", newUserRequest.Username)
 	ctx.Response.SetStatusCode(fasthttp.StatusCreated)
 	ctx.ReplyOK()
-}
-
-// FieldMask represents the set of fields a partial update request targets.
-type FieldMask struct {
-	Paths []string `json:"paths"`
 }
 
 // ChangeUserPATCH updates specific fields of a user based on the provided update_mask.

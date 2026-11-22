@@ -30,14 +30,8 @@ type Provider interface {
 		Implementation for Basic User Metadata
 	*/
 
-	// CreateExistingUserMetadata add an existing user's attribute record to the storage provider without setting creation date.
-	CreateExistingUserMetadata(ctx context.Context, username string) (err error)
-
 	// CreateNewUserMetadata add a new user's attribute record to the storage provider along with the user's creation date.
 	CreateNewUserMetadata(ctx context.Context, username string) (err error)
-
-	// LoadAllUsersMetadata load all user metadata from the database.
-	LoadAllUsersMetadata(ctx context.Context) (allUserMetadata []model.UserInfo, err error)
 
 	// LoadUserMetadataByUsername load the user metadata for a specific user.
 	LoadUserMetadataByUsername(ctx context.Context, username string) (userMetadata model.UserInfo, err error)
@@ -63,9 +57,6 @@ type Provider interface {
 
 	// LoadUserInfo loads the model.UserInfo from the storage provider for a specific user.
 	LoadUserInfo(ctx context.Context, username string) (info model.UserInfo, err error)
-
-	// LoadAllUserInfo loads the model.UserInfo from the storage provider for all users.
-	LoadAllUserInfo(ctx context.Context) (info []model.UserInfo, err error)
 
 	// LoadAllUserInfoAndMetadata loads the model.UserInfo from the storage provider for all users.
 	LoadAllUserInfoAndMetadata(ctx context.Context) (info []model.UserInfo, err error)

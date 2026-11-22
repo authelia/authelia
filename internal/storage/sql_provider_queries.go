@@ -38,15 +38,6 @@ const (
 )
 
 const (
-	queryFmtSelectAllUserInfo = `
-	SELECT
-		u.username,
-		u.second_factor_method,
-		EXISTS (SELECT id FROM %s WHERE username = u.username) AS has_totp,
-		EXISTS (SELECT id FROM %s WHERE username = u.username) AS has_webauthn,
-		EXISTS (SELECT id FROM %s WHERE username = u.username) AS has_duo
-	FROM %s u;`
-
 	queryFmtSelectUserInfoByUsername = `
 		SELECT
 			second_factor_method,
@@ -615,10 +606,6 @@ const (
 
 //nolint:gosec // The following queries are not hard coded credentials.
 const (
-	queryFmtInsertUserMetadata = `
-	INSERT INTO %s (username)
-	VALUES (?);`
-
 	queryFmtInsertNewUserMetadata = `
 	INSERT INTO %s (username, user_created_at)
 	VALUES (?, ?);`
@@ -630,16 +617,6 @@ const (
 	queryFmtInsertExistingUserAtPasswordChangeMetadata = `
 	INSERT INTO %s (username, last_password_change)
 	VALUES (?, ?);`
-
-	queryFmtSelectUserMetadata = `
-	SELECT username, last_logged_in, last_password_change, user_created_at
-	FROM %s
-	ORDER BY id ASC;`
-
-	queryFmtSelectMultipleUserMetadataByUsername = `
-	SELECT username, last_logged_in, last_password_change, user_created_at
-	FROM %s
-	WHERE username IN (?);`
 
 	queryFmtSelectUserByUsername = `
 	SELECT username, last_logged_in, last_password_change, user_created_at

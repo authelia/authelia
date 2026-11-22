@@ -93,12 +93,9 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectCachedData: fmt.Sprintf(queryFmtSelectCachedData, tableCachedData),
 		sqlDeleteCachedData: fmt.Sprintf(queryFmtDeleteCachedData, tableCachedData),
 
-		sqlInsertUserMetadata:                          fmt.Sprintf(queryFmtInsertUserMetadata, tableUserMetadata),
 		sqlInsertNewUserMetadata:                       fmt.Sprintf(queryFmtInsertNewUserMetadata, tableUserMetadata),
 		sqlInsertExistingUserAtLoginMetadata:           fmt.Sprintf(queryFmtInsertNewUserAtLoginMetadata, tableUserMetadata),
 		sqlInsertExistingUserAtPasswordChangeMetadata:  fmt.Sprintf(queryFmtInsertExistingUserAtPasswordChangeMetadata, tableUserMetadata),
-		sqlSelectUserMetadata:                          fmt.Sprintf(queryFmtSelectUserMetadata, tableUserMetadata),
-		sqlSelectMultipleUserMetadataByUsername:        fmt.Sprintf(queryFmtSelectMultipleUserMetadataByUsername, tableUserMetadata),
 		sqlSelectUserMetadataByUsername:                fmt.Sprintf(queryFmtSelectUserByUsername, tableUserMetadata),
 		sqlSelectAllUserInfoAndMetadata:                fmt.Sprintf(queryFmtSelectAllUserInfoAndMetadata, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserMetadata, tableUserPreferences),
 		sqlUpdateUserRecordSignInByUsername:            fmt.Sprintf(queryFmtUpdateUserRecordSignInByUsername, tableUserMetadata),
@@ -175,7 +172,6 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpsertPreferred2FAMethod: fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
 		sqlSelectPreferred2FAMethod: fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
 		sqlSelectUserInfo:           fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
-		sqlSelectAllUserInfo:        fmt.Sprintf(queryFmtSelectAllUserInfo, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
 
 		sqlInsertUserOpaqueIdentifier:            fmt.Sprintf(queryFmtInsertUserOpaqueIdentifier, tableUserOpaqueIdentifier),
 		sqlSelectUserOpaqueIdentifier:            fmt.Sprintf(queryFmtSelectUserOpaqueIdentifier, tableUserOpaqueIdentifier),
@@ -321,12 +317,9 @@ type SQLProvider struct {
 	sqlDeleteCachedData string
 
 	// Table: user_metadata.
-	sqlInsertUserMetadata                          string
 	sqlInsertNewUserMetadata                       string
 	sqlInsertExistingUserAtLoginMetadata           string
 	sqlInsertExistingUserAtPasswordChangeMetadata  string
-	sqlSelectUserMetadata                          string
-	sqlSelectMultipleUserMetadataByUsername        string
 	sqlSelectUserMetadataByUsername                string
 	sqlSelectAllUserInfoAndMetadata                string
 	sqlDeleteUserMetadataByUsername                string
@@ -415,7 +408,6 @@ type SQLProvider struct {
 	sqlUpsertPreferred2FAMethod string
 	sqlSelectPreferred2FAMethod string
 	sqlSelectUserInfo           string
-	sqlSelectAllUserInfo        string
 
 	// Table: user_opaque_identifier.
 	sqlInsertUserOpaqueIdentifier            string
@@ -647,15 +639,6 @@ func (p *SQLProvider) Close() (err error) {
 	return p.db.Close()
 }
 
-// CreateExistingUserMetadata add an existing user's metadata record to the storage provider without setting creation date.
-func (p *SQLProvider) CreateExistingUserMetadata(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertUserMetadata, username); err != nil {
-		return fmt.Errorf("error creating exiting user Metadata for user '%s': %w", username, err)
-	}
-
-	return nil
-}
-
 // CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date.
 func (p *SQLProvider) CreateNewUserMetadata(ctx context.Context, username string) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertNewUserMetadata, username, time.Now()); err != nil {
@@ -681,107 +664,6 @@ func (p *SQLProvider) CreateExistingUserMetadataAtPasswordChange(ctx context.Con
 	}
 
 	return nil
-}
-
-// LoadAllUsersMetadata load all user Metadata from the database.
-func (p *SQLProvider) LoadAllUsersMetadata(ctx context.Context) (allUserMetadata []model.UserInfo, err error) {
-	rows, err := p.conn(ctx).QueryContext(ctx, p.sqlSelectUserMetadata)
-	if err != nil {
-		return nil, fmt.Errorf("error querying user Metadata: %w", err)
-	}
-	defer rows.Close()
-
-	var users []model.UserInfo
-
-	for rows.Next() {
-		var user model.UserInfo
-
-		var lastLoggedIn, lastPasswordChange, userCreatedAt sql.NullTime
-
-		err := rows.Scan(
-			&user.Username,
-			&lastLoggedIn,
-			&lastPasswordChange,
-			&userCreatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("error scanning user Metadata: %w", err)
-		}
-
-		if lastLoggedIn.Valid {
-			user.LastLoggedIn = &lastLoggedIn.Time
-		}
-
-		if lastPasswordChange.Valid {
-			user.LastPasswordChange = &lastPasswordChange.Time
-		}
-
-		if userCreatedAt.Valid {
-			user.UserCreatedAt = &userCreatedAt.Time
-		}
-
-		users = append(users, user)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating user Metadata: %w", err)
-	}
-
-	return users, nil
-}
-
-// LoadMultipleUsersMetadataByUsername loads multiple users' metadata from the database.
-func (p *SQLProvider) LoadMultipleUsersMetadataByUsername(ctx context.Context, usernames []string) (allUserMetadata []model.UserInfo, err error) {
-	query, args, err := sqlx.In(fmt.Sprintf(queryFmtSelectMultipleUserMetadataByUsername, tableUserMetadata), usernames)
-	if err != nil {
-		return nil, fmt.Errorf("error expanding user Metadata query: %w", err)
-	}
-
-	conn := p.conn(ctx)
-
-	rows, err := conn.QueryContext(ctx, conn.Rebind(query), args...)
-	if err != nil {
-		return nil, fmt.Errorf("error querying user Metadata: %w", err)
-	}
-	defer rows.Close()
-
-	var users []model.UserInfo
-
-	for rows.Next() {
-		var user model.UserInfo
-
-		var lastLoggedIn, lastPasswordChange, userCreatedAt sql.NullTime
-
-		err := rows.Scan(
-			&user.Username,
-			&lastLoggedIn,
-			&lastPasswordChange,
-			&userCreatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("error scanning user Metadata: %w", err)
-		}
-
-		if lastLoggedIn.Valid {
-			user.LastLoggedIn = &lastLoggedIn.Time
-		}
-
-		if lastPasswordChange.Valid {
-			user.LastPasswordChange = &lastPasswordChange.Time
-		}
-
-		if userCreatedAt.Valid {
-			user.UserCreatedAt = &userCreatedAt.Time
-		}
-
-		users = append(users, user)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating user Metadata: %w", err)
-	}
-
-	return users, nil
 }
 
 // LoadUserMetadataByUsername load the user Metadata for a specific user.
@@ -903,41 +785,6 @@ func (p *SQLProvider) LoadUserInfo(ctx context.Context, username string) (info m
 	default:
 		return model.UserInfo{}, fmt.Errorf("error selecting user info for user '%s': %w", username, err)
 	}
-}
-
-// LoadAllUserInfo loads the model.UserInfo from the storage provider for all users.
-func (p *SQLProvider) LoadAllUserInfo(ctx context.Context) (info []model.UserInfo, err error) {
-	rows, err := p.conn(ctx).QueryContext(ctx, p.sqlSelectAllUserInfo)
-	if err != nil {
-		return nil, fmt.Errorf("error selecting user info for all users: %w", err)
-	}
-
-	defer rows.Close()
-
-	var users []model.UserInfo
-
-	for rows.Next() {
-		var user model.UserInfo
-
-		err := rows.Scan(
-			&user.Username,
-			&user.Method,
-			&user.HasTOTP,
-			&user.HasWebAuthn,
-			&user.HasDuo,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("error scanning all user info: %w", err)
-		}
-
-		users = append(users, user)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating user info: %w", err)
-	}
-
-	return users, nil
 }
 
 // LoadAllUserInfoAndMetadata loads the model.UserInfo from the storage provider for all users.

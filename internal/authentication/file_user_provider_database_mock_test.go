@@ -54,21 +54,6 @@ func (mr *MockFileUserDatabaseMockRecorder) DeleteUserDetails(username any) *gom
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUserDetails", reflect.TypeOf((*MockFileUserDatabase)(nil).DeleteUserDetails), username)
 }
 
-// GetAllUserDetails mocks base method.
-func (m *MockFileUserDatabase) GetAllUserDetails() ([]UserDetails, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetAllUserDetails")
-	ret0, _ := ret[0].([]UserDetails)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetAllUserDetails indicates an expected call of GetAllUserDetails.
-func (mr *MockFileUserDatabaseMockRecorder) GetAllUserDetails() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllUserDetails", reflect.TypeOf((*MockFileUserDatabase)(nil).GetAllUserDetails))
-}
-
 // GetAllUsers mocks base method.
 func (m *MockFileUserDatabase) GetAllUsers() map[string]FileUserDatabaseUserDetails {
 	m.ctrl.T.Helper()
