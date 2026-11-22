@@ -734,6 +734,62 @@ func TestResetPasswordPOST(t *testing.T) {
 	}
 }
 
+func TestResetPasswordIdentityStart(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Groups []string
+		Admin  bool
+	}{
+		{
+			Name:   "ShouldStartResetForUser",
+			Groups: []string{"users"},
+		},
+		{
+			Name:   "ShouldStartResetForAdministrator",
+			Groups: []string{"admins"},
+			Admin:  true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = "secret"
+
+			if tc.Admin {
+				us, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				us.Username = testUsername
+				us.SetOneFactorPassword(mock.Clock.Now(), false)
+				us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+			}
+
+			mock.Ctx.Request.SetBodyString(`{"username":"john"}`)
+
+			mock.UserProviderMock.EXPECT().
+				GetDetails(testUsername).
+				Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}, Groups: tc.Groups}, nil)
+
+			mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+
+			mock.NotifierMock.EXPECT().
+				Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Reset your password", gomock.Any(), gomock.Any()).
+				Return(nil)
+
+			ResetPasswordIdentityStart(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+		})
+	}
+}
+
 func TestIdentityRetrieverFromStorage(t *testing.T) {
 	testCases := []struct {
 		name     string

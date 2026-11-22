@@ -384,6 +384,21 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 			},
 		},
 		{
+			"ShouldRegisterAdminPasswordChangeWhenUserPasswordChangeDisabled",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordChange.Disable = true
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				routes := listTestAdminRoutes(t, config, providers)
+
+				assert.Contains(t, routes, "POST /api/admin/users/{username}/password/change")
+				assert.ElementsMatch(t, append(append(testAdminRoutesElevation(), testAdminRoutesUsers()...), testAdminRoutesGroups()...), routes)
+			},
+		},
+		{
 			"ShouldRegisterOnlyTheElevationRoutesWithoutUserManagement",
 			func() *schema.Configuration {
 				return newTestAdminRoutesConfig(func(config *schema.Configuration) {

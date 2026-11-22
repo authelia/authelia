@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -15,9 +16,11 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/session"
 )
 
 func TestDeleteUserDELETE(t *testing.T) {
@@ -424,27 +427,302 @@ func TestChangeUserPATCH(t *testing.T) {
 }
 
 func TestAdminChangePasswordPOST(t *testing.T) {
+	cookies := map[string][]byte{}
+
+	destroyed := 0
+
+	bodyOK := `{"status":"OK"}`
+	bodyForbidden := `{"status":"KO","code":"user_self_password_change_forbidden","message":"An administrator cannot change their own password here. Use the password change in the user settings."}`
+	password := `{"password":"Sup3rS3cret!Passw0rd"}`
+
+	john := func(emails ...string) *authentication.UserDetailsExtended {
+		return &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", DisplayName: "John", Emails: emails}}
+	}
+
 	testCases := []struct {
-		Name   string
-		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
-		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Name       string
+		Username   string
+		NoUsername bool
+		Disabled   bool
+		Body       string
+		Setup      func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert     func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
 		{
+			Name:       "ShouldRequireUsername",
+			NoUsername: true,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameRequired, fasthttp.StatusBadRequest)
+			},
+		},
+		{
 			Name: "ShouldRejectInvalidBody",
+			Body: "not json",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString("not json")
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessagePasswordChangeFailed)
+			},
+		},
+		{
+			Name: "ShouldRejectWeakPassword",
+			Body: `{"password":"a"}`,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldReturnNotFoundForUnknownUser",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(nil, authentication.ErrUserNotFound)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert404KO(t, middlewares.ErrorMessageUserNotFound)
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenUserLookupFails",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(nil, errors.New("backend unavailable"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessagePasswordChangeFailed)
+			},
+		},
+		{
+			Name: "ShouldReturnWeakWhenBackendRejectsComplexity",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(errors.New("0000052D"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldNotDestroySessionsWhenChangeFails",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(errors.New("backend unavailable"))
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+
+				assert.Equal(t, 0, destroyed)
+			},
+		},
+		{
+			Name: "ShouldChangePasswordWithoutNotifyingUserWithoutEmail",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldChangePasswordByCanonicalNameAndNotifyUser",
+			Username: "john@example.com",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john@example.com").Return(john("john@example.com"), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.NotifierMock.EXPECT().
+					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Password changed successfully"), gomock.Any(), gomock.Any()).
+					Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldAnswerOKWhenNotifierFails",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john("john@example.com"), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.NotifierMock.EXPECT().
+					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Password changed successfully"), gomock.Any(), gomock.Any()).
+					Return(errors.New("no notif"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldDestroyTargetSessions",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				for _, s := range []struct{ domain, username string }{{"example.com", "john"}, {"example2.com", "john"}, {"example2.com", "fred"}, {"example.com", "admin"}} {
+					strategy, err := mock.Ctx.Providers.Session.GetStrategy(s.domain)
+					require.NoError(t, err)
+
+					ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
+
+					userSession := strategy.New(s.username)
+
+					require.NoError(t, strategy.Save(ctx, &userSession))
+
+					cookies[s.domain+"/"+s.username] = ctx.Request.Header.Cookie(strategy.GetConfig().Name)
+				}
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+
+				for _, expected := range []struct{ domain, username, actual string }{{"example.com", "john", ""}, {"example2.com", "john", ""}, {"example2.com", "fred", "fred"}, {"example.com", "admin", "admin"}} {
+					strategy, err := mock.Ctx.Providers.Session.GetStrategy(expected.domain)
+					require.NoError(t, err)
+
+					ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
+
+					ctx.Request.Header.SetCookieBytesKV([]byte(strategy.GetConfig().Name), cookies[expected.domain+"/"+expected.username])
+
+					userSession, err := strategy.Get(ctx)
+					require.NoError(t, err)
+
+					assert.Equal(t, expected.actual, userSession.Username)
+				}
+			},
+		},
+		{
+			Name: "ShouldAnswerOKAndLogErrorWhenSessionDestructionFails",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, 1, destroyed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User's password was changed but some of their sessions could not be destroyed", map[string]any{
+					"username":       "john",
+					"admin_username": "admin",
+					"error":          "sessions not destroyed",
+				})
+			},
+		},
+		{
+			Name:     "ShouldChangePasswordWhenUserPasswordChangeDisabled",
+			Body:     password,
+			Disabled: true,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRefuseOwnAccount",
+			Username: "admin",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("admin").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin", Emails: []string{"admin@example.com"}}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyForbidden, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRefuseOwnAccountWhenAddressedByEmail",
+			Username: "admin@example.com",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("admin@example.com").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin", Emails: []string{"admin@example.com"}}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyForbidden, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRefuseOwnAccountWhenAddressedByDifferentCase",
+			Username: "ADMIN",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("ADMIN").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "Admin"}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyForbidden, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRefuseOwnAccountWhenUserPasswordChangeDisabled",
+			Username: "admin",
+			Body:     password,
+			Disabled: true,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("admin").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin"}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyForbidden, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRefuseOwnAccountBeforeValidatingBody",
+			Username: "admin",
+			Body:     "",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("admin").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin"}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyForbidden, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldAllowChangingAnotherAdministrator",
+			Username: "root",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("root").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "root", Groups: []string{"admins"}}}, nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("root", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
 			},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
+			destroyed = 0
+
 			mock := mocks.NewMockAutheliaCtx(t)
 
 			defer mock.Close()
+
+			mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.Disable = tc.Disabled
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{Standard: schema.PasswordPolicyStandard{Enabled: true, MinLength: 8}})
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -454,7 +732,16 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-			mock.Ctx.SetUserValue("username", "john")
+			if !tc.NoUsername {
+				username := tc.Username
+				if username == "" {
+					username = "john"
+				}
+
+				mock.Ctx.SetUserValue("username", username)
+			}
+
+			mock.Ctx.Request.SetBodyString(tc.Body)
 
 			if tc.Setup != nil {
 				tc.Setup(t, mock)
@@ -467,6 +754,18 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			}
 		})
 	}
+}
+
+type failingSessionProvider struct {
+	session.Provider
+
+	calls *int
+}
+
+func (p *failingSessionProvider) DestroyByUsername(_ context.Context, _ string, _ ...string) error {
+	*p.calls++
+
+	return errors.New("sessions not destroyed")
 }
 
 func expectDeleteUserData(mock *mocks.MockAutheliaCtx, username string) {

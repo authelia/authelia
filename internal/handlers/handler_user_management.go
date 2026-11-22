@@ -563,7 +563,9 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 	ctx.Response.SetStatusCode(fasthttp.StatusOK)
 }
 
-// AdminChangePasswordPOST allows an administrator to change a user's password.
+// AdminChangePasswordPOST allows an administrator to change a user's password. It ignores
+// authentication_backend.password_change.disable by design, ends every session of the user whose password changed, and
+// refuses the account of the administrator making the request.
 func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	usernameRaw := ctx.UserValue("username")
 	if usernameRaw == nil {
@@ -577,10 +579,41 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	var (
 		err         error
+		userDetails *authentication.UserDetailsExtended
 		userSession session.UserSession
 	)
 
+	if userDetails, err = ctx.Providers.UserProvider.GetUser(username); err != nil {
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found for password change", username)
+
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
+
+			return
+		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve specified user '%s' for password change", username)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageUnableToChangePassword)
+
+		return
+	}
+
+	username = userDetails.Username
+
 	userSession, _ = ctx.GetSession()
+
+	if isActingAdministrator(userSession, username) {
+		ctx.Logger.WithFields(map[string]any{"username": username}).
+			Debug("Unable to change password for user as it is the account of the administrator making the request")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageUserSelfPasswordChangeForbidden)
+
+		return
+	}
 
 	var changePasswordRequestBody struct {
 		Password string `json:"password"`
@@ -631,13 +664,13 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		"admin_username": userSession.Username,
 	}).Debug("User's password was changed by admin")
 
-	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
-	if err != nil {
-		ctx.Logger.Error(err)
-		ctx.ReplyOK()
-
-		return
+	if err = ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
+		ctx.Logger.WithError(err).
+			WithFields(map[string]any{"username": username, "admin_username": userSession.Username}).
+			Error("User's password was changed but some of their sessions could not be destroyed")
 	}
+
+	userInfo := userDetails.UserDetails
 
 	//TODO: should this email be sent? should it have a different action name? remote ip?
 	data := templates.EmailEventValues{
@@ -675,10 +708,9 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 				"email":    email,
 			}).
 			Debug("Unable to notify user of password change")
-		ctx.ReplyOK()
-
-		return
 	}
+
+	ctx.ReplyOK()
 }
 
 // AdminResetPasswordPOST allows an administrator to reset a user's password and notify them by email.
@@ -808,4 +840,8 @@ func filterAddressFields(updateMask []string) []string {
 	}
 
 	return addressFields
+}
+
+func isActingAdministrator(userSession session.UserSession, username string) bool {
+	return strings.EqualFold(userSession.Username, username)
 }

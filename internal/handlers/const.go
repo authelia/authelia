@@ -118,6 +118,7 @@ var (
 	messageIncompleteUserCreation                = middlewares.ErrorMessageUserCreateIncomplete
 	messageUnableToUpdateUser                    = middlewares.ErrorMessageUserModifyFailed
 	messageUnableToDeleteUser                    = middlewares.ErrorMessageUserDeleteFailed
+	messageUserSelfPasswordChangeForbidden       = middlewares.ErrorMessageUserSelfPasswordChangeForbidden
 	messageIncompleteUserDeletion                = middlewares.ErrorMessageUserDeleteIncomplete
 	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
 	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported

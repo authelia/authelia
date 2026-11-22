@@ -60,6 +60,30 @@ func TestChangePasswordPOST(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldChangeOwnPasswordForAdministrator",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().
+						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+						Return(nil),
+					mock.UserProviderMock.EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}, Groups: []string{"admins"}}, nil),
+					mock.NotifierMock.EXPECT().
+						Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			Expected:       "",
+			ExpectedStatus: fasthttp.StatusOK,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, testUsername, us.Username)
+			},
+		},
+		{
 			Name: "ShouldKeepAdminElevationWhenOldPasswordIsIncorrect",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().

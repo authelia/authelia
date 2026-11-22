@@ -468,7 +468,6 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 		r.DELETE("/api/admin/groups/{group}", middlewareAdminElevated(handlers.DeleteGroupDELETE))
 	}
 
-	//TODO: add config option to allow disabling this separately from the existing flags.
 	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
 	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminElevated(handlers.AdminResetPasswordPOST))
 }

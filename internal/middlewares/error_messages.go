@@ -44,6 +44,7 @@ var (
 	ErrorMessageUserDeleteIncomplete            = ErrorMessage{Code: "user_delete_incomplete", Message: "The user has been deleted but some of their data could not be removed."}
 	ErrorMessageUserUpdateMaskInvalid           = ErrorMessage{Code: "user_update_mask_invalid", Message: "The update mask is missing or contains an unsupported field."}
 	ErrorMessageUserPasswordModifyUnsupported   = ErrorMessage{Code: "user_password_modify_unsupported", Message: "Password modification is not supported. Use the password change endpoint."}
+	ErrorMessageUserSelfPasswordChangeForbidden = ErrorMessage{Code: "user_self_password_change_forbidden", Message: "An administrator cannot change their own password here. Use the password change in the user settings."}
 	ErrorMessageUserPasswordResetEmailFailed    = ErrorMessage{Code: "user_password_reset_email_failed", Message: "Unable to send password reset email."}
 	ErrorMessageGroupNotFound                   = ErrorMessage{Code: "group_not_found", Message: "Group not found."}
 	ErrorMessageGroupAlreadyExists              = ErrorMessage{Code: "group_already_exists", Message: "Group already exists."}
@@ -90,6 +91,7 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserDeleteIncomplete,
 	ErrorMessageUserUpdateMaskInvalid,
 	ErrorMessageUserPasswordModifyUnsupported,
+	ErrorMessageUserSelfPasswordChangeForbidden,
 	ErrorMessageUserPasswordResetEmailFailed,
 	ErrorMessageGroupNotFound,
 	ErrorMessageGroupAlreadyExists,
