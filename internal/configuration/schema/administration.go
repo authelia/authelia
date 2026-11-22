@@ -16,6 +16,11 @@ type Administration struct {
 	ElevatedSession      AdministrationElevatedSession `koanf:"elevated_session" yaml:"elevated_session,omitempty" toml:"elevated_session,omitempty" json:"elevated_session,omitempty" jsonschema:"title=Elevated Session" jsonschema_description:"Administration options for obtaining an administrator Elevated Session which is required for the administration features."`
 }
 
+// IsUserManagementEnabled returns true when both the administration features and user management are enabled.
+func (a Administration) IsUserManagementEnabled() bool {
+	return a.Enabled && a.EnableUserManagement
+}
+
 // AdministrationElevatedSession represents the tunable aspects of the administrator elevated session.
 type AdministrationElevatedSession struct {
 	CodeLifespan        time.Duration `koanf:"code_lifespan" yaml:"code_lifespan,omitempty" toml:"code_lifespan,omitempty" json:"code_lifespan,omitempty" jsonschema:"title=Code Lifespan,default=5 minutes" jsonschema_description:"The lifespan of the randomly generated administrator One Time Code after which it's considered invalid."`

@@ -138,7 +138,7 @@ func IsPasswordResetSelfServiceEnabled(config *schema.Configuration) bool {
 // IsPasswordResetAdminEnabled returns true when administrators can send a user a password reset, i.e. administration
 // and user management are both enabled.
 func IsPasswordResetAdminEnabled(config *schema.Configuration) bool {
-	return config.Administration.Enabled && config.Administration.EnableUserManagement
+	return config.Administration.IsUserManagementEnabled()
 }
 
 func formatRequestMethod(method string) string {
