@@ -18,6 +18,7 @@ import {
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { deleteGroup } from "@services/GroupManagement";
 
 interface Props {
@@ -54,7 +55,9 @@ const VerifyDeleteGroupDialog = (props: Props) => {
             handleClose();
         } catch (err) {
             console.error(err);
-            createErrorNotification(translate("Error deleting group."));
+            createErrorNotification(
+                translateErrorCode(translate, getErrorCode(err), translate("Error deleting group.")),
+            );
         }
     }, [canDelete, createErrorNotification, createSuccessNotification, handleClose, props.groupName, translate]);
 

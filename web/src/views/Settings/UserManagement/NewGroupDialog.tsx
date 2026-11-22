@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -11,8 +11,10 @@ import { Button } from "@components/UI/Button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@components/UI/Dialog";
 import { Field, FieldError, FieldLabel } from "@components/UI/Field";
 import { Input } from "@components/UI/Input";
-import { REGEX } from "@constants/Regex";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
+import { compileNameRule } from "@models/UserManagement";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { NewGroupRequest, postNewGroup } from "@services/GroupManagement";
 
 interface Props {
@@ -23,6 +25,8 @@ interface Props {
 const NewGroupDialog = ({ onClose, open }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const [metadata, refetch] = useUserManagementAttributeMetadataGET();
+    const isValid = useMemo(() => compileNameRule(metadata?.group_rule), [metadata]);
 
     const {
         formState: { errors, isDirty },
@@ -36,10 +40,12 @@ const NewGroupDialog = ({ onClose, open }: Props) => {
     });
 
     useEffect(() => {
-        if (!open) {
+        if (open) {
+            refetch();
+        } else {
             reset();
         }
-    }, [open, reset]);
+    }, [open, refetch, reset]);
 
     const onSubmit = async (data: NewGroupRequest) => {
         try {
@@ -47,8 +53,10 @@ const NewGroupDialog = ({ onClose, open }: Props) => {
             createSuccessNotification(translate("Group created successfully."));
             reset();
             onClose();
-        } catch {
-            createErrorNotification(translate("Error creating group"));
+        } catch (err) {
+            createErrorNotification(
+                translateErrorCode(translate, getErrorCode(err), translate("Error creating group")),
+            );
         }
     };
 
@@ -77,11 +85,13 @@ const NewGroupDialog = ({ onClose, open }: Props) => {
                             required
                             error={!!errors.name}
                             {...register("name", {
-                                pattern: {
-                                    message: translate("Invalid group name"),
-                                    value: REGEX.GROUP,
-                                },
                                 required: translate("Group name is required"),
+                                validate: (value: string) =>
+                                    !isValid ||
+                                    isValid(value) ||
+                                    translate(
+                                        "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+                                    ),
                             })}
                         />
                         {errors.name ? <FieldError>{errors.name.message}</FieldError> : null}

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
 import { postChangePasswordForUser } from "@services/UserManagement";
 import SetUserPasswordDialog from "@views/Settings/UserManagement/SetPasswordDialog";
@@ -157,4 +158,45 @@ it("clears the fields and closes when cancel is clicked", () => {
 
     rerender(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
     expect(password().value).toBe("");
+});
+
+const failureCodeCases = [
+    {
+        code: "user_self_password_change_forbidden",
+        expected:
+            "An administrator cannot change their own password here, use the password change in the user settings",
+        name: "shows the translated message for user_self_password_change_forbidden",
+        status: 403,
+    },
+    {
+        code: "password_policy",
+        expected: "Your supplied password does not meet the password policy requirements",
+        name: "shows the translated message for password_policy",
+        status: 400,
+    },
+];
+
+describe("password change failures", () => {
+    for (const tc of failureCodeCases) {
+        it(tc.name, async () => {
+            vi.mocked(postChangePasswordForUser).mockRejectedValue(
+                new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                    data: { code: tc.code, message: "raw", status: "KO" },
+                    status: tc.status,
+                } as AxiosResponse),
+            );
+
+            render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} />);
+
+            fireEvent.change(password(), { target: { value: "secret1" } });
+            fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+            await act(async () => {
+                fireEvent.click(submit());
+            });
+
+            expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
+            expect(onCancel).not.toHaveBeenCalled();
+        });
+    }
 });

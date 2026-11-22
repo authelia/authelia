@@ -18,6 +18,7 @@ import {
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { deleteUser } from "@services/UserManagement";
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
 
 const VerifyDeleteUserDialog = (props: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
 
     const [usernameInput, setUsernameInput] = useState<string>("");
 
@@ -49,14 +50,30 @@ const VerifyDeleteUserDialog = (props: Props) => {
         }
 
         try {
-            await deleteUser(props.username);
-            createSuccessNotification(translate("User deleted successfully."));
+            const { warning } = await deleteUser(props.username);
+
+            if (warning) {
+                createWarnNotification(translateErrorCode(translate, warning, translate("User deleted successfully.")));
+            } else {
+                createSuccessNotification(translate("User deleted successfully."));
+            }
+
             handleClose();
         } catch (err) {
             console.error(err);
-            createErrorNotification(translate("Error deleting user."));
+            createErrorNotification(
+                translateErrorCode(translate, getErrorCode(err), translate("Error deleting user.")),
+            );
         }
-    }, [canDelete, createErrorNotification, createSuccessNotification, handleClose, props.username, translate]);
+    }, [
+        canDelete,
+        createErrorNotification,
+        createSuccessNotification,
+        createWarnNotification,
+        handleClose,
+        props.username,
+        translate,
+    ]);
 
     return (
         <Dialog

@@ -16,8 +16,10 @@ import {
     DropdownMenuSeparator,
 } from "@components/UI/DropdownMenu";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAutheliaState } from "@hooks/State";
 import { useAllUserInfoGET } from "@hooks/UserManagement";
 import { UserDetailsExtended } from "@models/UserManagement";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { Method2FA, to2FAString, toSecondFactorMethodOptional } from "@services/UserInfo";
 import { postSendResetPasswordEmailForUser } from "@services/UserManagement";
 import VerifyActionDialog from "@views/Settings/Common/VerifyActionDialog";
@@ -36,6 +38,7 @@ const UserManagementView = () => {
     const { createErrorNotification, createSuccessNotification } = useNotifications();
 
     const [users, fetchUsers, loading, fetchUsersError] = useAllUserInfoGET();
+    const [state, fetchState] = useAutheliaState();
 
     const [selectedUser, setSelectedUser] = useState<null | UserDetailsExtended>(null);
     const [userToDelete, setUserToDelete] = useState("");
@@ -53,6 +56,10 @@ const UserManagementView = () => {
     useEffect(() => {
         fetchUsers();
     }, [fetchUsers]);
+
+    useEffect(() => {
+        fetchState();
+    }, [fetchState]);
 
     useEffect(() => {
         if (fetchUsersError) {
@@ -125,7 +132,9 @@ const UserManagementView = () => {
             handleClosePasswordResetDialog();
         } catch (err) {
             console.error(err);
-            createErrorNotification(translate("Error sending password reset email"));
+            createErrorNotification(
+                translateErrorCode(translate, getErrorCode(err), translate("Error sending password reset email")),
+            );
         }
     }, [
         createErrorNotification,
@@ -176,6 +185,8 @@ const UserManagementView = () => {
         handleCloseMoreMenu();
         handleOpenVerifyDeleteUserDialog(username);
     }, [handleCloseMoreMenu, handleOpenVerifyDeleteUserDialog, moreMenuAnchor]);
+
+    const isOwnRow = state !== undefined && moreMenuAnchor?.username.toLowerCase() === state.username.toLowerCase();
 
     const columns = useMemo<ColumnDef<UserDetailsExtended>[]>(
         () => [
@@ -314,15 +325,19 @@ const UserManagementView = () => {
                 open={Boolean(moreMenuAnchor)}
             >
                 <DropdownMenuContent align="end" anchor={moreMenuAnchor?.element} id="user-row-menu">
-                    <DropdownMenuItem id="user-menu-reset-email" onClick={handleMenuResetEmail}>
-                        <Mail />
-                        {translate("Send Password Reset Email")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem id="user-menu-change-password" onClick={handleMenuChangePassword}>
-                        <KeyRound />
-                        {translate("Change Password")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
+                    {isOwnRow ? null : (
+                        <>
+                            <DropdownMenuItem id="user-menu-reset-email" onClick={handleMenuResetEmail}>
+                                <Mail />
+                                {translate("Send Password Reset Email")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem id="user-menu-change-password" onClick={handleMenuChangePassword}>
+                                <KeyRound />
+                                {translate("Change Password")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                        </>
+                    )}
                     <DropdownMenuItem id="user-menu-edit" onClick={handleMenuEdit}>
                         <Pencil />
                         {translate("Edit User")}

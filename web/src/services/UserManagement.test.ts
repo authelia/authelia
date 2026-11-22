@@ -5,7 +5,13 @@
 import { AxiosError, AxiosResponse } from "axios";
 
 import { setAdminElevationHandler } from "@services/AdminSessionElevation";
-import { DeleteWithOptionalResponse, Get, PatchWithOptionalResponse, PostWithOptionalResponse } from "@services/Client";
+import {
+    DeleteWithWarning,
+    Get,
+    PatchWithOptionalResponse,
+    PostWithOptionalResponse,
+    PostWithWarning,
+} from "@services/Client";
 import {
     deleteUser,
     getAllUserInfo,
@@ -26,10 +32,11 @@ vi.mock("@services/Api", () => ({
 }));
 
 vi.mock("@services/Client", () => ({
-    DeleteWithOptionalResponse: vi.fn(),
+    DeleteWithWarning: vi.fn(),
     Get: vi.fn(),
     PatchWithOptionalResponse: vi.fn(),
     PostWithOptionalResponse: vi.fn(),
+    PostWithWarning: vi.fn(),
 }));
 
 function forbidden(data: unknown) {
@@ -94,16 +101,33 @@ it("keeps a non-empty password in the patch body", async () => {
 
 it("posts a new user", async () => {
     const user = { password: "secret", username: "jane" };
+    vi.mocked(PostWithWarning).mockResolvedValue({});
 
-    await postNewUser(user);
+    await expect(postNewUser(user)).resolves.toEqual({});
 
-    expect(PostWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users", user);
+    expect(PostWithWarning).toHaveBeenCalledWith("/api/admin/users", user);
+});
+
+it("returns the warning of a partially created user", async () => {
+    vi.mocked(PostWithWarning).mockResolvedValue({ warning: "user_create_incomplete" });
+
+    await expect(postNewUser({ password: "secret", username: "jane" })).resolves.toEqual({
+        warning: "user_create_incomplete",
+    });
 });
 
 it("deletes a user", async () => {
-    await deleteUser("jane");
+    vi.mocked(DeleteWithWarning).mockResolvedValue({});
 
-    expect(DeleteWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/jane");
+    await expect(deleteUser("jane")).resolves.toEqual({});
+
+    expect(DeleteWithWarning).toHaveBeenCalledWith("/api/admin/users/jane");
+});
+
+it("returns the warning of a partially deleted user", async () => {
+    vi.mocked(DeleteWithWarning).mockResolvedValue({ warning: "user_delete_incomplete" });
+
+    await expect(deleteUser("jane")).resolves.toEqual({ warning: "user_delete_incomplete" });
 });
 
 it("changes a user password", async () => {
@@ -150,7 +174,7 @@ describe.each(pathCases)("with the name $name", ({ encoded, name }) => {
     it("deletes the user at the encoded path", async () => {
         await deleteUser(name);
 
-        expect(DeleteWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/users/${encoded}`);
+        expect(DeleteWithWarning).toHaveBeenCalledWith(`/api/admin/users/${encoded}`);
     });
 
     it("changes the password at the encoded path", async () => {
@@ -188,16 +212,16 @@ describe("admin elevation", () => {
         it(`sends a POST that receives ${tc.name} exactly twice with an identical body`, async () => {
             const handler = vi.fn().mockResolvedValue(true);
             setAdminElevationHandler(handler);
-            vi.mocked(PostWithOptionalResponse)
+            vi.mocked(PostWithWarning)
                 .mockRejectedValueOnce(forbidden(tc.body))
-                .mockResolvedValueOnce(undefined);
+                .mockResolvedValueOnce({ warning: "user_create_incomplete" });
 
-            await postNewUser(user);
+            await expect(postNewUser(user)).resolves.toEqual({ warning: "user_create_incomplete" });
 
             expect(handler).toHaveBeenCalledTimes(1);
-            expect(PostWithOptionalResponse).toHaveBeenCalledTimes(2);
-            expect(PostWithOptionalResponse).toHaveBeenNthCalledWith(1, "/api/admin/users", user);
-            expect(PostWithOptionalResponse).toHaveBeenNthCalledWith(2, "/api/admin/users", user);
+            expect(PostWithWarning).toHaveBeenCalledTimes(2);
+            expect(PostWithWarning).toHaveBeenNthCalledWith(1, "/api/admin/users", user);
+            expect(PostWithWarning).toHaveBeenNthCalledWith(2, "/api/admin/users", user);
         });
     }
 
@@ -220,23 +244,35 @@ describe("admin elevation", () => {
     it("rejects without a second request when the elevation is cancelled", async () => {
         setAdminElevationHandler(vi.fn().mockResolvedValue(false));
         const err = forbidden({ data: { admin_elevation: true }, status: "KO" });
-        vi.mocked(PostWithOptionalResponse).mockRejectedValue(err);
+        vi.mocked(PostWithWarning).mockRejectedValue(err);
 
         await expect(postNewUser(user)).rejects.toBe(err);
-        expect(PostWithOptionalResponse).toHaveBeenCalledTimes(1);
+        expect(PostWithWarning).toHaveBeenCalledTimes(1);
     });
 
     it("does not retry a second 403", async () => {
         const handler = vi.fn().mockResolvedValue(true);
         setAdminElevationHandler(handler);
         const second = forbidden({ data: { admin_elevation: true }, status: "KO" });
-        vi.mocked(DeleteWithOptionalResponse)
+        vi.mocked(DeleteWithWarning)
             .mockRejectedValueOnce(forbidden({ data: { admin_elevation: true }, status: "KO" }))
             .mockRejectedValueOnce(second);
 
         await expect(deleteUser("jane")).rejects.toBe(second);
         expect(handler).toHaveBeenCalledTimes(1);
-        expect(DeleteWithOptionalResponse).toHaveBeenCalledTimes(2);
+        expect(DeleteWithWarning).toHaveBeenCalledTimes(2);
+    });
+
+    it("retries a DELETE after the elevation and returns its warning", async () => {
+        const handler = vi.fn().mockResolvedValue(true);
+        setAdminElevationHandler(handler);
+        vi.mocked(DeleteWithWarning)
+            .mockRejectedValueOnce(forbidden({ data: { admin_elevation: true }, status: "KO" }))
+            .mockResolvedValueOnce({ warning: "user_delete_incomplete" });
+
+        await expect(deleteUser("jane")).resolves.toEqual({ warning: "user_delete_incomplete" });
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(DeleteWithWarning).toHaveBeenCalledTimes(2);
     });
 
     const passCases = [

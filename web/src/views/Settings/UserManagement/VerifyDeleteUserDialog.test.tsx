@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
 import { deleteUser } from "@services/UserManagement";
 import VerifyDeleteUserDialog from "@views/Settings/UserManagement/VerifyDeleteUserDialog";
@@ -13,11 +14,13 @@ vi.mock("react-i18next", () => ({
 
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
+const mockCreateWarn = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
         createSuccessNotification: mockCreateSuccess,
+        createWarnNotification: mockCreateWarn,
     }),
 }));
 
@@ -35,6 +38,7 @@ beforeEach(() => {
     vi.mocked(deleteUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
+    mockCreateWarn.mockReset();
     onCancel.mockReset();
 });
 
@@ -70,7 +74,7 @@ it("keeps the delete button disabled until the exact username is typed", () => {
 });
 
 it("deletes the user, notifies and closes on success", async () => {
-    vi.mocked(deleteUser).mockResolvedValue(undefined);
+    vi.mocked(deleteUser).mockResolvedValue({});
 
     render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
 
@@ -82,6 +86,25 @@ it("deletes the user, notifies and closes on success", async () => {
 
     expect(deleteUser).toHaveBeenCalledWith("john");
     expect(mockCreateSuccess).toHaveBeenCalledWith("User deleted successfully.");
+    expect(mockCreateError).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it("treats 207 as deleted with a warning", async () => {
+    vi.mocked(deleteUser).mockResolvedValue({ warning: "user_delete_incomplete" });
+
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+
+    fireEvent.change(input(), { target: { value: "john" } });
+
+    await act(async () => {
+        fireEvent.click(confirmButton());
+    });
+
+    expect(mockCreateWarn).toHaveBeenCalledWith(
+        "The user has been deleted but some of their data could not be removed",
+    );
+    expect(mockCreateSuccess).not.toHaveBeenCalled();
     expect(mockCreateError).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
 });
@@ -122,4 +145,43 @@ it("resets the typed name when the dialog is closed", () => {
 
     expect(input().value).toBe("");
     expect(confirmButton()).toBeDisabled();
+});
+
+const failureCodeCases = [
+    {
+        code: "user_self_delete_forbidden",
+        expected: "An administrator cannot delete their own account",
+        name: "shows the translated message for user_self_delete_forbidden",
+        status: 403,
+    },
+    {
+        code: "user_not_found",
+        expected: "User not found",
+        name: "shows the translated message for user_not_found",
+        status: 404,
+    },
+];
+
+describe("user deletion failures", () => {
+    for (const tc of failureCodeCases) {
+        it(tc.name, async () => {
+            vi.mocked(deleteUser).mockRejectedValue(
+                new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                    data: { code: tc.code, message: "raw", status: "KO" },
+                    status: tc.status,
+                } as AxiosResponse),
+            );
+
+            render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} />);
+
+            fireEvent.change(input(), { target: { value: "john" } });
+
+            await act(async () => {
+                fireEvent.click(confirmButton());
+            });
+
+            expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
+            expect(onCancel).not.toHaveBeenCalled();
+        });
+    }
 });

@@ -90,6 +90,11 @@ export interface OKResponse {
     status: "OK";
 }
 
+export interface WarningResponse extends OKResponse {
+    code?: ErrorCode;
+    message?: string;
+}
+
 export type AuthenticationResponse<T> = AuthenticationErrorResponse | Response<T>;
 export type AuthenticationOKResponse = AuthenticationErrorResponse | OKResponse;
 export type OptionalDataServiceResponse<T> = ErrorResponse | OptionalDataResponse<T>;

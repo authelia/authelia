@@ -13,7 +13,8 @@ import EditUserDialog from "@views/Settings/UserManagement/EditUserDialog";
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({
-        t: (key: string, opts?: any) => opts?.defaultValue ?? (opts?.item ? `${key}:${opts.item}` : key),
+        t: (key: string, opts?: any) =>
+            mocks.translations[key] ?? opts?.defaultValue ?? (opts?.item ? `${key}:${opts.item}` : key),
     }),
 }));
 
@@ -29,17 +30,20 @@ vi.mock("@contexts/NotificationsContext", () => ({
 
 const mocks = vi.hoisted(() => ({
     groups: undefined as string[] | undefined,
+    groupsError: undefined as Error | undefined,
     metadata: undefined as any,
+    metadataError: undefined as Error | undefined,
     refetchGroups: vi.fn(),
     refetchMetadata: vi.fn(),
+    translations: {} as Record<string, string>,
 }));
 
 vi.mock("@hooks/UserManagement", () => ({
-    useUserManagementAttributeMetadataGET: () => [mocks.metadata, mocks.refetchMetadata, false, undefined],
+    useUserManagementAttributeMetadataGET: () => [mocks.metadata, mocks.refetchMetadata, false, mocks.metadataError],
 }));
 
 vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [mocks.groups, mocks.refetchGroups, false, undefined],
+    useAllGroupsGET: () => [mocks.groups, mocks.refetchGroups, false, mocks.groupsError],
 }));
 
 vi.mock("@services/UserManagement", () => ({
@@ -133,7 +137,10 @@ beforeEach(() => {
     mockCreateSuccess.mockReset();
     onClose.mockReset();
     mocks.groups = ["admins", "dev"];
+    mocks.groupsError = undefined;
     mocks.metadata = metadata;
+    mocks.metadataError = undefined;
+    mocks.translations = {};
     mocks.refetchGroups.mockReset();
     mocks.refetchMetadata.mockReset();
 });
@@ -157,6 +164,41 @@ it("renders the title with the username and a disabled username field", () => {
     expect(byId("edit-user-username").value).toBe("john");
     expect(byId("edit-user-password")).toBeNull();
     expect(byId("edit-user-last_logged_in")).toBeNull();
+});
+
+it("shows common_name read-only when editing", () => {
+    mocks.metadata = {
+        ...metadata,
+        supported_attributes: { ...metadata.supported_attributes, common_name: { type: "text" } },
+    };
+
+    render(
+        <EditUserDialog
+            open={true}
+            user={{ ...user, common_name: "John Doe" } as UserDetailsExtended}
+            onClose={onClose}
+        />,
+    );
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    expect(byId("edit-user-common_name")).toBeDisabled();
+    expect(byId("edit-user-display_name")).toBeEnabled();
+});
+
+it("shows the description of a read-only field", () => {
+    mocks.translations["user_management.attributes.username.description"] = "Cannot be changed";
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+
+    expect(screen.getByText("Cannot be changed")).toBeInTheDocument();
+});
+
+it("shows read-only fields empty without a user", () => {
+    render(<EditUserDialog open={true} user={null} onClose={onClose} />);
+
+    expect(byId("edit-user-username")).toBeDisabled();
+    expect(byId("edit-user-username").value).toBe("");
 });
 
 it("pre-fills the editable fields from the user", () => {
@@ -197,7 +239,23 @@ it("patches only the changed top-level fields with a matching update mask", asyn
     expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("prefixes address fields in the update mask", async () => {
+it("saves an edit when the read-only username fails the rule and leaves it out of the update", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+
+    render(<EditUserDialog open={true} user={{ ...user, username: "bad user!" }} onClose={onClose} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("bad user!", { display_name: "Johnny" }, ["display_name"]);
+});
+
+it("sends bare address names in the update mask", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
 
     render(<EditUserDialog open={true} user={user} onClose={onClose} />);
@@ -213,7 +271,7 @@ it("prefixes address fields in the update mask", async () => {
 
     const [username, body, mask] = vi.mocked(patchChangeUser).mock.calls[0];
     expect(username).toBe("john");
-    expect(mask).toEqual(["address.locality"]);
+    expect(mask).toEqual(["locality"]);
     expect(body).toEqual({ address: { locality: "Lyon" } });
 });
 
@@ -302,6 +360,96 @@ it("notifies an error and keeps the dialog open when the patch fails", async () 
     await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error modifying user"));
     expect(onClose).not.toHaveBeenCalled();
     expect(byId("edit-user-display_name").value).toBe("Johnny");
+});
+
+const failureCodeCases = [
+    {
+        code: "user_self_demote_forbidden",
+        expected: "An administrator cannot remove themselves from the administrator group",
+        name: "shows the translated message for user_self_demote_forbidden",
+        status: 403,
+    },
+    {
+        code: "user_attribute_required",
+        expected: "A required attribute cannot be cleared",
+        name: "shows the translated message for user_attribute_required",
+        status: 400,
+    },
+    {
+        code: "user_display_name_invalid",
+        expected: "The display name must be 1 to 100 printable characters with no line breaks or control characters",
+        name: "shows the translated message for user_display_name_invalid",
+        status: 400,
+    },
+    {
+        code: "user_email_multiple",
+        expected: "Only one email address is supported",
+        name: "shows the translated message for user_email_multiple",
+        status: 400,
+    },
+    {
+        code: "user_invalid",
+        expected: "The user details are invalid",
+        name: "shows the translated message for user_invalid",
+        status: 400,
+    },
+];
+
+describe("modification failures", () => {
+    for (const tc of failureCodeCases) {
+        it(tc.name, async () => {
+            vi.mocked(patchChangeUser).mockRejectedValue(
+                new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                    data: { code: tc.code, message: "raw", status: "KO" },
+                    status: tc.status,
+                } as AxiosResponse),
+            );
+
+            render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+
+            fireEvent.click(screen.getByText("Show Additional Fields"));
+            fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+            await act(async () => {
+                fireEvent.click(submit());
+            });
+
+            await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith(tc.expected));
+            expect(onClose).not.toHaveBeenCalled();
+        });
+    }
+});
+
+it("shows an error without the raw message when the metadata fails to load", () => {
+    mocks.metadata = undefined;
+    mocks.metadataError = new Error("boom");
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+
+    expect(screen.getByText("Error loading the user attributes")).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
+    expect(submit()).toBeNull();
+});
+
+it("shows an error without the raw message when the groups fail to load", () => {
+    mocks.groupsError = new Error("boom");
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+
+    expect(screen.getByText("Error loading groups")).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
+    expect(submit()).toBeNull();
+});
+
+it("shows the translated message when the groups load is refused", () => {
+    mocks.groupsError = new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+        data: { code: "rate_limited", message: "raw", status: "KO" },
+        status: 429,
+    } as AxiosResponse);
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+
+    expect(screen.getByText("You have made too many requests")).toBeInTheDocument();
 });
 
 it("closes immediately on cancel when nothing changed", () => {

@@ -19,6 +19,7 @@ import { FieldError } from "@components/UI/Field";
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { postChangePasswordForUser } from "@services/UserManagement";
 
 interface Props {
@@ -66,7 +67,9 @@ const SetPasswordDialog = (props: Props) => {
             handleClose();
         } catch (err) {
             console.error(err);
-            createErrorNotification(translate("Error updating password."));
+            createErrorNotification(
+                translateErrorCode(translate, getErrorCode(err), translate("Error updating password.")),
+            );
             setSubmitting(false);
         }
     }, [

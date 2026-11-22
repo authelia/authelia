@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
+import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { postNewGroup } from "@services/GroupManagement";
 import NewGroupDialog from "@views/Settings/UserManagement/NewGroupDialog";
 
@@ -25,7 +27,27 @@ vi.mock("@services/GroupManagement", () => ({
     postNewGroup: vi.fn(),
 }));
 
+vi.mock("@hooks/UserManagement", () => ({
+    useUserManagementAttributeMetadataGET: vi.fn(),
+}));
+
 const onClose = vi.fn();
+const refetch = vi.fn();
+
+const groupRule = {
+    max_length: 100,
+    min_length: 1,
+    pattern: "^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$",
+};
+
+const mockMetadata = (rule: typeof groupRule | undefined) => {
+    vi.mocked(useUserManagementAttributeMetadataGET).mockReturnValue([
+        rule ? { group_rule: rule, required_attributes: [], supported_attributes: {} } : undefined,
+        refetch,
+        false,
+        undefined,
+    ]);
+};
 
 const name = () => document.getElementById("new-group-name") as HTMLInputElement;
 const submit = () => document.getElementById("new-group-submit") as HTMLButtonElement;
@@ -37,6 +59,8 @@ beforeEach(() => {
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     onClose.mockReset();
+    refetch.mockReset();
+    mockMetadata(groupRule);
 });
 
 afterEach(() => {
@@ -105,6 +129,16 @@ it("closes without creating when cancel is clicked", () => {
     expect(onClose).toHaveBeenCalledOnce();
 });
 
+it("fetches the group rule when opened and not when closed", () => {
+    const { rerender } = render(<NewGroupDialog open={false} onClose={onClose} />);
+
+    expect(refetch).not.toHaveBeenCalled();
+
+    rerender(<NewGroupDialog open={true} onClose={onClose} />);
+
+    expect(refetch).toHaveBeenCalledOnce();
+});
+
 it("rejects an invalid group name without calling the API", async () => {
     render(<NewGroupDialog open={true} onClose={onClose} />);
 
@@ -114,8 +148,60 @@ it("rejects an invalid group name without calling the API", async () => {
         fireEvent.click(submit());
     });
 
-    expect(await screen.findByText("Invalid group name")).toBeInTheDocument();
+    expect(
+        await screen.findByText(
+            "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+        ),
+    ).toBeInTheDocument();
     expect(postNewGroup).not.toHaveBeenCalled();
+});
+
+it("accepts a group name with an inner space", async () => {
+    vi.mocked(postNewGroup).mockResolvedValue(undefined);
+
+    render(<NewGroupDialog open={true} onClose={onClose} />);
+
+    fireEvent.change(name(), { target: { value: "dev team" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(postNewGroup).toHaveBeenCalledWith({ name: "dev team" });
+});
+
+for (const value of [" dev", "dev "]) {
+    it(`rejects a leading or trailing space in "${value}"`, async () => {
+        render(<NewGroupDialog open={true} onClose={onClose} />);
+
+        fireEvent.change(name(), { target: { value } });
+
+        await act(async () => {
+            fireEvent.click(submit());
+        });
+
+        expect(
+            await screen.findByText(
+                "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+            ),
+        ).toBeInTheDocument();
+        expect(postNewGroup).not.toHaveBeenCalled();
+    });
+}
+
+it("leaves validation to the server when no group rule was served", async () => {
+    mockMetadata(undefined);
+    vi.mocked(postNewGroup).mockResolvedValue(undefined);
+
+    render(<NewGroupDialog open={true} onClose={onClose} />);
+
+    fireEvent.change(name(), { target: { value: " odd name!" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(postNewGroup).toHaveBeenCalledWith({ name: " odd name!" });
 });
 
 it("resets the form when reopened after closing", () => {
@@ -128,4 +214,44 @@ it("resets the form when reopened after closing", () => {
 
     expect(name().value).toBe("");
     expect(submit()).toBeDisabled();
+});
+
+const failureCodeCases = [
+    {
+        code: "group_name_invalid",
+        expected:
+            "The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters",
+        name: "shows the translated message for group_name_invalid",
+        status: 400,
+    },
+    {
+        code: "group_already_exists",
+        expected: "Group already exists",
+        name: "shows the translated message for group_already_exists",
+        status: 409,
+    },
+];
+
+describe("group creation failures", () => {
+    for (const tc of failureCodeCases) {
+        it(tc.name, async () => {
+            vi.mocked(postNewGroup).mockRejectedValue(
+                new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                    data: { code: tc.code, message: "raw", status: "KO" },
+                    status: tc.status,
+                } as AxiosResponse),
+            );
+
+            render(<NewGroupDialog open={true} onClose={onClose} />);
+
+            fireEvent.change(name(), { target: { value: "dev" } });
+
+            await act(async () => {
+                fireEvent.click(submit());
+            });
+
+            expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
+            expect(onClose).not.toHaveBeenCalled();
+        });
+    }
 });

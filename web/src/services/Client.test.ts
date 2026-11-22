@@ -265,3 +265,160 @@ it("forwards the abort signal to axios on patch", async () => {
     await Client.PatchWithOptionalResponse("/path", { body: 1 }, signal);
     expect(axios.patch).toHaveBeenLastCalledWith("/path", { body: 1 }, { signal });
 });
+
+it("accepts a 201 on post with optional response", async () => {
+    const mockRes = { data: { status: "OK" }, status: 201 };
+    (axios.post as any).mockResolvedValue(mockRes);
+    (hasServiceError as any).mockReturnValue({ errored: false });
+    (toData as any).mockReturnValue(undefined);
+
+    await expect(Client.PostWithOptionalResponse("/path", {})).resolves.toBeUndefined();
+});
+
+it("throws on a 207 to post with optional response", async () => {
+    const mockRes = { data: { code: "user_create_incomplete", message: "partial", status: "OK" }, status: 207 };
+    (axios.post as any).mockResolvedValue(mockRes);
+    (hasServiceError as any).mockReturnValue({ errored: false, message: null });
+
+    await expect(Client.PostWithOptionalResponse("/path", {})).rejects.toThrow(
+        "Failed POST to /path. Code: 207. Message: null",
+    );
+});
+
+it("throws on delete with optional response with a KO body", async () => {
+    const mockRes = { data: { code: "user_delete_failed", message: "error", status: "KO" }, status: 200 };
+    (axios.delete as any).mockResolvedValue(mockRes);
+    (hasServiceError as any).mockReturnValue({ code: "user_delete_failed", errored: true, message: "error" });
+
+    const err = await Client.DeleteWithOptionalResponse("/path").catch((e) => e);
+
+    expect(err).toBeInstanceOf(ServiceError);
+    expect(err.message).toBe("Failed DELETE to /path. Code: 200. Message: error");
+    expect(err.code).toBe("user_delete_failed");
+});
+
+const warningCases = [
+    {
+        call: () => Client.PostWithWarning("/path", { body: 1 }),
+        expected: {},
+        method: "post" as const,
+        name: "accepts a 200 on post with warning",
+        res: { data: { status: "OK" }, status: 200 },
+    },
+    {
+        call: () => Client.PostWithWarning("/path", { body: 1 }),
+        expected: {},
+        method: "post" as const,
+        name: "accepts a 201 on post with warning",
+        res: { data: { status: "OK" }, status: 201 },
+    },
+    {
+        call: () => Client.PostWithWarning("/path", { body: 1 }),
+        expected: { warning: "user_create_incomplete" },
+        method: "post" as const,
+        name: "returns the warning of a 207 on post with warning",
+        res: { data: { code: "user_create_incomplete", message: "partial", status: "OK" }, status: 207 },
+    },
+    {
+        call: () => Client.DeleteWithWarning("/path"),
+        expected: {},
+        method: "delete" as const,
+        name: "accepts a 200 on delete with warning",
+        res: { data: { status: "OK" }, status: 200 },
+    },
+    {
+        call: () => Client.DeleteWithWarning("/path"),
+        expected: { warning: "user_delete_incomplete" },
+        method: "delete" as const,
+        name: "returns the warning of a 207 on delete with warning",
+        res: { data: { code: "user_delete_incomplete", message: "partial", status: "OK" }, status: 207 },
+    },
+];
+
+describe("warning results", () => {
+    for (const tc of warningCases) {
+        it(tc.name, async () => {
+            (axios[tc.method] as any).mockResolvedValue(tc.res);
+            (hasServiceError as any).mockReturnValue({ errored: false, message: null });
+
+            await expect(tc.call()).resolves.toEqual(tc.expected);
+        });
+    }
+});
+
+const warningFailureCases = [
+    {
+        call: () => Client.PostWithWarning("/path", {}),
+        code: "user_already_exists",
+        errored: true,
+        message: "Failed POST to /path. Code: 200. Message: exists",
+        method: "post" as const,
+        name: "throws a service error on post with warning with a KO body",
+        res: { data: { code: "user_already_exists", message: "exists", status: "KO" }, status: 200 },
+        status: 200,
+    },
+    {
+        call: () => Client.PostWithWarning("/path", {}),
+        code: undefined,
+        errored: false,
+        message: "Failed POST to /path. Code: 202. Message: null",
+        method: "post" as const,
+        name: "throws a service error on post with warning with an unexpected status",
+        res: { data: { status: "OK" }, status: 202 },
+        status: 202,
+    },
+    {
+        call: () => Client.DeleteWithWarning("/path"),
+        code: "user_delete_failed",
+        errored: true,
+        message: "Failed DELETE to /path. Code: 200. Message: error",
+        method: "delete" as const,
+        name: "throws a service error on delete with warning with a KO body",
+        res: { data: { code: "user_delete_failed", message: "error", status: "KO" }, status: 200 },
+        status: 200,
+    },
+    {
+        call: () => Client.DeleteWithWarning("/path"),
+        code: undefined,
+        errored: false,
+        message: "Failed DELETE to /path. Code: 201. Message: null",
+        method: "delete" as const,
+        name: "throws a service error on delete with warning with an unexpected status",
+        res: { data: { status: "OK" }, status: 201 },
+        status: 201,
+    },
+];
+
+describe("warning result failures", () => {
+    for (const tc of warningFailureCases) {
+        it(tc.name, async () => {
+            (axios[tc.method] as any).mockResolvedValue(tc.res);
+            (hasServiceError as any).mockReturnValue(
+                tc.errored
+                    ? { code: tc.code, errored: true, message: tc.res.data.message }
+                    : { errored: false, message: null },
+            );
+
+            const err = await tc.call().catch((e) => e);
+
+            expect(err).toBeInstanceOf(ServiceError);
+            expect(err.message).toBe(tc.message);
+            expect(err.status).toBe(tc.status);
+            expect(err.code).toBe(tc.code);
+        });
+    }
+});
+
+it("forwards the body and abort signal on the warning helpers", async () => {
+    const signal = new AbortController().signal;
+    const mockRes = { data: { status: "OK" }, status: 200 };
+    (axios.post as any).mockResolvedValue(mockRes);
+    (axios.delete as any).mockResolvedValue(mockRes);
+    (hasServiceError as any).mockReturnValue({ errored: false, message: null });
+
+    await Client.PostWithWarning("/path", { body: 1 }, signal);
+    expect(axios.post).toHaveBeenLastCalledWith("/path", { body: 1 }, { signal });
+
+    await Client.DeleteWithWarning("/path", { body: 1 }, signal);
+    expect(axios.delete).toHaveBeenLastCalledWith("/path", { data: { body: 1 }, signal });
+});

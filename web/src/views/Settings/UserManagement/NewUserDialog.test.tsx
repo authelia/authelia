@@ -6,7 +6,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { AxiosError, AxiosResponse } from "axios";
 
 import { setAdminElevationHandler } from "@services/AdminSessionElevation";
-import { PostWithOptionalResponse } from "@services/Client";
+import { PostWithWarning } from "@services/Client";
+import { ServiceError } from "@services/ServiceError";
 import { postNewUser } from "@services/UserManagement";
 import NewUserDialog from "@views/Settings/UserManagement/NewUserDialog";
 
@@ -18,11 +19,13 @@ vi.mock("react-i18next", () => ({
 
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
+const mockCreateWarn = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
         createSuccessNotification: mockCreateSuccess,
+        createWarnNotification: mockCreateWarn,
     }),
 }));
 
@@ -55,7 +58,7 @@ vi.mock("@services/UserManagement", () => ({
 }));
 
 vi.mock("@services/Client", () => ({
-    PostWithOptionalResponse: vi.fn(),
+    PostWithWarning: vi.fn(),
 }));
 
 vi.mock("@utils/GeneratePassword", () => ({
@@ -66,6 +69,11 @@ vi.mock("@utils/GeneratePassword", () => ({
 // `supported_attributes` (see FileUserManagement.GetSupportedAttributes), so the fixture keys
 // below mirror that shape for every attribute that isn't a real, named schema field.
 const ldapMetadata = {
+    group_rule: {
+        max_length: 100,
+        min_length: 1,
+        pattern: "^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$",
+    },
     required_attributes: ["username", "password"],
     supported_attributes: {
         birthdate: { type: "date" },
@@ -80,11 +88,18 @@ const ldapMetadata = {
         "extra.newsletter": { type: "checkbox" },
         groups: { multiple: true, type: "groups" },
         last_logged_in: { type: "text" },
+        locality: { type: "text" },
         mail: { multiple: true, type: "email" },
         password: { type: "password" },
         phone_number: { type: "tel" },
         username: { type: "text" },
         website: { type: "url" },
+    },
+    username_rule: {
+        email_pattern: "^[a-zA-Z0-9+._~!#$%&'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$",
+        max_length: 100,
+        min_length: 1,
+        pattern: "^[a-zA-Z0-9._-]{1,100}$",
     },
 };
 
@@ -98,6 +113,7 @@ beforeEach(() => {
     vi.mocked(postNewUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
+    mockCreateWarn.mockReset();
     onClose.mockReset();
     mocks.groups = ["admins", "dev"];
     mocks.groupsError = undefined;
@@ -186,7 +202,7 @@ it("fills the password field with a generated password", () => {
 });
 
 it("submits the user with extra attributes lifted into the extra object", async () => {
-    vi.mocked(postNewUser).mockResolvedValue(undefined);
+    vi.mocked(postNewUser).mockResolvedValue({});
 
     render(<NewUserDialog open={true} onClose={onClose} />);
 
@@ -215,8 +231,30 @@ it("submits the user with extra attributes lifted into the extra object", async 
     expect(onClose).toHaveBeenCalledOnce();
 });
 
+it("submits address fields under address", async () => {
+    vi.mocked(postNewUser).mockResolvedValue({});
+
+    render(<NewUserDialog open={true} onClose={onClose} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("new-user-address-locality"), { target: { value: "Paris" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
+
+    const body = vi.mocked(postNewUser).mock.calls[0][0] as any;
+
+    expect(body.address).toEqual({ locality: "Paris" });
+    expect(body.locality).toBeUndefined();
+});
+
 it("submits the correct JS type for every additional field type", async () => {
-    vi.mocked(postNewUser).mockResolvedValue(undefined);
+    vi.mocked(postNewUser).mockResolvedValue({});
 
     render(<NewUserDialog open={true} onClose={onClose} />);
 
@@ -271,7 +309,7 @@ it("rejects an invalid username without calling the API", async () => {
         fireEvent.click(submit());
     });
 
-    expect(await screen.findByText(/Usernames must contain only alphanumeric characters/)).toBeInTheDocument();
+    expect(await screen.findByText(/Usernames must be 1 to 100 characters/)).toBeInTheDocument();
     expect(postNewUser).not.toHaveBeenCalled();
 });
 
@@ -311,14 +349,111 @@ it("does not render the form while the metadata is loading", () => {
     expect(byId("new-user-submit")).toBeNull();
 });
 
-it("shows an error when the metadata fails to load", () => {
+it("shows an error without the raw message when the metadata fails to load", () => {
     mocks.metadata = undefined;
     mocks.metadataError = new Error("boom");
 
     render(<NewUserDialog open={true} onClose={onClose} />);
 
-    expect(screen.getByText(/boom/)).toBeInTheDocument();
+    expect(screen.getByText("Error loading the user attributes")).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
     expect(byId("new-user-submit")).toBeNull();
+});
+
+it("shows an error without the raw message when the groups fail to load", () => {
+    mocks.groupsError = new Error("boom");
+
+    render(<NewUserDialog open={true} onClose={onClose} />);
+
+    expect(screen.getByText("Error loading groups")).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
+    expect(byId("new-user-submit")).toBeNull();
+});
+
+it("shows the translated message when the metadata load is refused", () => {
+    mocks.metadata = undefined;
+    mocks.metadataError = new ServiceError("Failed", 429, "rate_limited");
+
+    render(<NewUserDialog open={true} onClose={onClose} />);
+
+    expect(screen.getByText("You have made too many requests")).toBeInTheDocument();
+});
+
+it("treats 207 as created with a warning", async () => {
+    vi.mocked(postNewUser).mockResolvedValue({ warning: "user_create_incomplete" });
+
+    render(<NewUserDialog open={true} onClose={onClose} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(mockCreateWarn).toHaveBeenCalledWith("The user has been created but metadata creation failed");
+    expect(mockCreateSuccess).not.toHaveBeenCalled();
+    expect(mockCreateError).not.toHaveBeenCalled();
+});
+
+const failureCodeCases = [
+    {
+        code: "user_username_invalid",
+        expected:
+            "The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address",
+        name: "shows the translated message for user_username_invalid",
+        status: 400,
+    },
+    {
+        code: "user_display_name_invalid",
+        expected: "The display name must be 1 to 100 printable characters with no line breaks or control characters",
+        name: "shows the translated message for user_display_name_invalid",
+        status: 400,
+    },
+    {
+        code: "user_email_multiple",
+        expected: "Only one email address is supported",
+        name: "shows the translated message for user_email_multiple",
+        status: 400,
+    },
+    {
+        code: "user_invalid",
+        expected: "The user details are invalid",
+        name: "shows the translated message for user_invalid",
+        status: 400,
+    },
+    {
+        code: "user_already_exists",
+        expected: "User already exists",
+        name: "shows the translated message for user_already_exists",
+        status: 409,
+    },
+];
+
+describe("creation failures", () => {
+    for (const tc of failureCodeCases) {
+        it(tc.name, async () => {
+            vi.mocked(postNewUser).mockRejectedValue(
+                new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                    data: { code: tc.code, message: "raw", status: "KO" },
+                    status: tc.status,
+                } as AxiosResponse),
+            );
+
+            render(<NewUserDialog open={true} onClose={onClose} />);
+
+            fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+            fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+            await act(async () => {
+                fireEvent.click(submit());
+            });
+
+            await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith(tc.expected));
+            expect(onClose).not.toHaveBeenCalled();
+        });
+    }
 });
 
 it("asks for confirmation on cancel when there are unsaved changes", () => {
@@ -365,7 +500,7 @@ describe("admin elevation during submit", () => {
         it(tc.name, async () => {
             const actual = await vi.importActual<typeof import("@services/UserManagement")>("@services/UserManagement");
             vi.mocked(postNewUser).mockImplementation(actual.postNewUser);
-            vi.mocked(PostWithOptionalResponse)
+            vi.mocked(PostWithWarning)
                 .mockReset()
                 .mockRejectedValueOnce(
                     new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
@@ -373,7 +508,7 @@ describe("admin elevation during submit", () => {
                         status: 403,
                     } as AxiosResponse),
                 )
-                .mockResolvedValueOnce(undefined);
+                .mockResolvedValueOnce({});
 
             let finish: (_ok: boolean) => void = () => undefined;
             const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
@@ -397,7 +532,7 @@ describe("admin elevation during submit", () => {
                 finish(tc.elevated);
             });
 
-            const calls = vi.mocked(PostWithOptionalResponse).mock.calls;
+            const calls = vi.mocked(PostWithWarning).mock.calls;
 
             if (tc.elevated) {
                 await waitFor(() => expect(onClose).toHaveBeenCalledOnce());

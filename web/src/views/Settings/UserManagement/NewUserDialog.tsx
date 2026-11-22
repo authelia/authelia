@@ -15,7 +15,8 @@ import UserFormField from "@components/UserInputField";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { CreateUserRequest } from "@models/UserManagement";
+import { CreateUserRequest, addressFields } from "@models/UserManagement";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { postNewUser } from "@services/UserManagement";
 import { generateRandomPassword } from "@utils/GeneratePassword";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
@@ -62,7 +63,7 @@ const excludedFields = [
 
 const NewUserDialog = ({ onClose, open }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
     const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
     const [showAdditional, setShowAdditional] = useState(false);
@@ -148,7 +149,7 @@ const NewUserDialog = ({ onClose, open }: Props) => {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
             label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
             meta: metadata.supported_attributes[fieldName],
-            name: fieldName as Path<CreateUserRequest>,
+            name: (addressFields.includes(fieldName) ? `address.${fieldName}` : fieldName) as Path<CreateUserRequest>,
             required: metadata.required_attributes.includes(fieldName),
         };
     };
@@ -158,12 +159,18 @@ const NewUserDialog = ({ onClose, open }: Props) => {
             // Extra attribute names from the backend already carry the "extra." prefix (e.g.
             // "extra.test_flag"), so react-hook-form nests their values under `data.extra` on its
             // own - no manual lifting of top-level fields into an `extra` object is needed here.
-            await postNewUser(data);
-            createSuccessNotification(translate("User created successfully."));
+            const { warning } = await postNewUser(data);
+
+            if (warning) {
+                createWarnNotification(translateErrorCode(translate, warning, translate("User created successfully.")));
+            } else {
+                createSuccessNotification(translate("User created successfully."));
+            }
+
             reset();
             onClose();
-        } catch {
-            createErrorNotification(translate("Error creating user"));
+        } catch (err) {
+            createErrorNotification(translateErrorCode(translate, getErrorCode(err), translate("Error creating user")));
         }
     };
 
@@ -217,14 +224,22 @@ const NewUserDialog = ({ onClose, open }: Props) => {
                     {error && (
                         <Alert variant="destructive">
                             <AlertDescription>
-                                {translate("Error loading users")}: {error.message}
+                                {translateErrorCode(
+                                    translate,
+                                    getErrorCode(error),
+                                    translate("Error loading the user attributes"),
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
                     {groupsError && (
                         <Alert variant="destructive">
                             <AlertDescription>
-                                {translate("Error loading groups")}: {groupsError.message}
+                                {translateErrorCode(
+                                    translate,
+                                    getErrorCode(groupsError),
+                                    translate("Error loading groups"),
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
@@ -241,6 +256,8 @@ const NewUserDialog = ({ onClose, open }: Props) => {
                                     errors={errors}
                                     setValue={setValue}
                                     options={groups}
+                                    usernameRule={metadata.username_rule}
+                                    groupRule={metadata.group_rule}
                                     onGeneratePassword={field!.name === "password" ? generatePassword : undefined}
                                 />
                             ))}
@@ -270,6 +287,8 @@ const NewUserDialog = ({ onClose, open }: Props) => {
                                         control={control}
                                         errors={errors}
                                         setValue={setValue}
+                                        usernameRule={metadata.username_rule}
+                                        groupRule={metadata.group_rule}
                                         onGeneratePassword={field!.name === "password" ? generatePassword : undefined}
                                     />
                                 ))}

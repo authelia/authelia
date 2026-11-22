@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { REGEX } from "@constants/Regex.js";
-import { AttributeMetadata, UserAttributeMetadataBody } from "@services/UserManagement.js";
+import { AttributeMetadata, NameRuleBody, UserAttributeMetadataBody } from "@services/UserManagement.js";
 
 export interface UserAddress {
     street_address?: string;
@@ -12,6 +12,10 @@ export interface UserAddress {
     postal_code?: string;
     country?: string;
 }
+
+export const addressFields = ["street_address", "locality", "region", "postal_code", "country"];
+
+export const nonMaskableFields = ["username", "password", "common_name"];
 
 export interface UserDetailsExtended {
     username: string;
@@ -115,35 +119,25 @@ export function getAttributeMetadata(
     return metadata.supported_attributes[fieldName];
 }
 
-export function ValidateUsername(username: string) {
-    if (!username) return false;
-
-    if (!username.trim()) return false;
-
-    if (username.includes("@")) {
-        return REGEX.EMAIL.test(username);
-    }
-    return REGEX.USERNAME.test(username);
-}
-
-export function ValidateDisplayName(displayName: string) {
-    if (!displayName) return false;
-
-    if (!displayName.trim()) return false;
-
-    return REGEX.DISPLAY_NAME.test(displayName);
-}
-
 export function ValidateEmail(email: string) {
     if (!email.trim()) return false;
 
     return REGEX.EMAIL.test(email);
 }
 
-export function ValidateGroup(group: string) {
-    if (!group) return false;
+export type NameValidator = (value: string) => boolean;
 
-    if (!group.trim()) return false;
+export function compileNameRule(rule: NameRuleBody | undefined): NameValidator | undefined {
+    if (!rule) return undefined;
 
-    return REGEX.GROUP.test(group);
+    try {
+        const pattern = new RegExp(rule.pattern, "u");
+        const email = rule.email_pattern ? new RegExp(rule.email_pattern, "u") : undefined;
+
+        return (value: string) =>
+            pattern.test(value) ||
+            (email !== undefined && value.includes("@") && value.length <= rule.max_length && email.test(value));
+    } catch {
+        return undefined;
+    }
 }

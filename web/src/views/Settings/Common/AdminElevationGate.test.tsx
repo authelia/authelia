@@ -14,7 +14,7 @@ import {
     verifyAdminSessionElevation,
     withAdminElevation,
 } from "@services/AdminSessionElevation";
-import { Get, PostWithOptionalResponse } from "@services/Client";
+import { Get, PostWithOptionalResponse, PostWithWarning } from "@services/Client";
 import { getUserInfo } from "@services/UserInfo";
 import AdminElevationGate from "@views/Settings/Common/AdminElevationGate";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
@@ -46,9 +46,11 @@ vi.mock("@services/UserInfo", async (importOriginal) => ({
 
 vi.mock("@services/Client", () => ({
     DeleteWithOptionalResponse: vi.fn(),
+    DeleteWithWarning: vi.fn(),
     Get: vi.fn(),
     PatchWithOptionalResponse: vi.fn(),
     PostWithOptionalResponse: vi.fn(),
+    PostWithWarning: vi.fn(),
 }));
 
 vi.mock("@services/UserSessionElevation", () => ({
@@ -125,6 +127,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getAdminSessionElevation).mockReset();
     vi.mocked(PostWithOptionalResponse).mockReset();
+    vi.mocked(PostWithWarning).mockReset();
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(getUserInfo).mockResolvedValue({
         display_name: "John",
@@ -137,7 +140,12 @@ beforeEach(() => {
     vi.mocked(deleteAdminSessionElevation).mockResolvedValue(undefined);
     vi.mocked(generateAdminSessionElevation).mockResolvedValue({ delete_id: "delete-id" });
     vi.mocked(verifyAdminSessionElevation).mockResolvedValue("ok");
-    vi.mocked(Get).mockImplementation(async (path: string) => (path.endsWith("/user-fields") ? metadata : users));
+    vi.mocked(Get).mockImplementation(async (path: string) => {
+        if (path.endsWith("/user-fields")) return metadata;
+        if (path.endsWith("/api/state")) return { authentication_level: 2, factor_knowledge: true, username: "admin" };
+
+        return users;
+    });
 });
 
 afterEach(() => {
@@ -358,7 +366,7 @@ describe("user management under a lapsed elevation", () => {
             .mockResolvedValueOnce(status(true))
             .mockResolvedValueOnce(status(false))
             .mockResolvedValue(status(true));
-        vi.mocked(PostWithOptionalResponse).mockRejectedValueOnce(forbidden()).mockResolvedValueOnce(undefined);
+        vi.mocked(PostWithWarning).mockRejectedValueOnce(forbidden()).mockResolvedValueOnce({});
 
         await openNewUserDialog();
 
@@ -379,7 +387,7 @@ describe("user management under a lapsed elevation", () => {
             },
         );
 
-        const calls = vi.mocked(PostWithOptionalResponse).mock.calls;
+        const calls = vi.mocked(PostWithWarning).mock.calls;
 
         expect(calls).toHaveLength(2);
         expect(calls[1]).toEqual(calls[0]);
@@ -389,7 +397,7 @@ describe("user management under a lapsed elevation", () => {
 
     it("keeps entered values when the elevation is cancelled during submit", async () => {
         vi.mocked(getAdminSessionElevation).mockResolvedValueOnce(status(true)).mockResolvedValue(status(false));
-        vi.mocked(PostWithOptionalResponse).mockRejectedValue(forbidden());
+        vi.mocked(PostWithWarning).mockRejectedValue(forbidden());
 
         await openNewUserDialog();
 
@@ -403,7 +411,7 @@ describe("user management under a lapsed elevation", () => {
         fireEvent.click(byId("admin-elevation-cancel"));
 
         await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("Error creating user"));
-        expect(PostWithOptionalResponse).toHaveBeenCalledTimes(1);
+        expect(PostWithWarning).toHaveBeenCalledTimes(1);
         expect(byId("admin-elevation-lapsed")).toBeInTheDocument();
         expectValuesKept();
     });
@@ -422,6 +430,6 @@ describe("user management under a lapsed elevation", () => {
 
         await waitFor(() => expect(byId("admin-elevation-lapsed")).toBeInTheDocument());
         expectValuesKept();
-        expect(PostWithOptionalResponse).not.toHaveBeenCalled();
+        expect(PostWithWarning).not.toHaveBeenCalled();
     });
 });

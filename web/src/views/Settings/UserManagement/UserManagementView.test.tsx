@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
-import { postSendResetPasswordEmailForUser } from "@services/UserManagement";
+import { postChangePasswordForUser, postSendResetPasswordEmailForUser } from "@services/UserManagement";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
 
 vi.mock("react-i18next", () => ({
@@ -25,7 +26,11 @@ vi.mock("@contexts/NotificationsContext", () => ({
 
 const mocks = vi.hoisted(() => ({
     error: undefined as Error | undefined,
+    fetchState: vi.fn(),
     fetchUsers: vi.fn(),
+    realSetPasswordDialog: false,
+    state: undefined as any,
+    stateError: undefined as Error | undefined,
     users: undefined as any[] | undefined,
 }));
 
@@ -33,7 +38,12 @@ vi.mock("@hooks/UserManagement", () => ({
     useAllUserInfoGET: () => [mocks.users, mocks.fetchUsers, false, mocks.error],
 }));
 
+vi.mock("@hooks/State", () => ({
+    useAutheliaState: () => [mocks.state, mocks.fetchState, false, mocks.stateError],
+}));
+
 vi.mock("@services/UserManagement", () => ({
+    postChangePasswordForUser: vi.fn(),
     postSendResetPasswordEmailForUser: vi.fn(),
 }));
 
@@ -61,13 +71,20 @@ vi.mock("@views/Settings/UserManagement/VerifyDeleteUserDialog", () => ({
     ),
 }));
 
-vi.mock("@views/Settings/UserManagement/SetPasswordDialog", () => ({
-    default: (props: any) => (
-        <div data-testid="set-password-dialog" data-open={String(props.open)} data-username={props.username}>
-            <button data-testid="set-password-close" onClick={() => props.onCancel()} />
-        </div>
-    ),
-}));
+vi.mock("@views/Settings/UserManagement/SetPasswordDialog", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@views/Settings/UserManagement/SetPasswordDialog")>();
+
+    return {
+        default: (props: any) =>
+            mocks.realSetPasswordDialog ? (
+                <actual.default {...props} />
+            ) : (
+                <div data-testid="set-password-dialog" data-open={String(props.open)} data-username={props.username}>
+                    <button data-testid="set-password-close" onClick={() => props.onCancel()} />
+                </div>
+            ),
+    };
+});
 
 vi.mock("@views/Settings/Common/VerifyActionDialog", () => ({
     default: (props: any) => (
@@ -119,11 +136,16 @@ const renderView = async () => {
 
 beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(postChangePasswordForUser).mockReset();
     vi.mocked(postSendResetPasswordEmailForUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     mocks.error = undefined;
+    mocks.fetchState.mockReset();
     mocks.fetchUsers.mockReset();
+    mocks.realSetPasswordDialog = false;
+    mocks.state = undefined;
+    mocks.stateError = undefined;
     mocks.users = users;
 });
 
@@ -135,6 +157,7 @@ it("fetches the users on mount and renders the heading", async () => {
     await renderView();
 
     expect(mocks.fetchUsers).toHaveBeenCalledOnce();
+    expect(mocks.fetchState).toHaveBeenCalledOnce();
     expect(screen.getByText("User Management")).toBeInTheDocument();
     expect(byId("user-management-add")).toHaveTextContent("Add a {{item}}:user");
 });
@@ -326,4 +349,163 @@ it("opens the delete confirmation from the row menu", async () => {
 
     expect(dialog("verify-delete-user-dialog")).toHaveAttribute("data-open", "true");
     expect(dialog("verify-delete-user-dialog")).toHaveAttribute("data-username", "john");
+});
+
+const forbidden = (code: string) =>
+    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+        data: { code, message: "raw", status: "KO" },
+        status: 403,
+    } as AxiosResponse);
+
+const signedInAs = (username: string) => ({
+    authentication_level: 2,
+    factor_knowledge: true,
+    username,
+});
+
+it("hides the reset email action on the administrator's own row", async () => {
+    mocks.state = signedInAs("john");
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+
+    expect(byId("user-menu-reset-email")).toBeNull();
+    expect(screen.queryByText("Send Password Reset Email")).toBeNull();
+});
+
+it("hides the password change action on the administrator's own row", async () => {
+    mocks.state = signedInAs("john");
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+
+    expect(byId("user-menu-change-password")).toBeNull();
+    expect(screen.queryByText("Change Password")).toBeNull();
+});
+
+it("matches the own row without regard to case", async () => {
+    mocks.state = signedInAs("JoHn");
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+
+    expect(byId("user-menu-reset-email")).toBeNull();
+    expect(byId("user-menu-change-password")).toBeNull();
+});
+
+it("keeps edit and delete on the own row", async () => {
+    mocks.state = signedInAs("john");
+
+    await renderView();
+
+    expect(byId("user-row-john-edit")).toBeInTheDocument();
+    expect(byId("user-row-john-delete")).toBeInTheDocument();
+
+    fireEvent.click(byId("user-row-john-more"));
+
+    expect(byId("user-menu-edit")).toBeInTheDocument();
+    expect(byId("user-menu-delete")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Delete User"));
+
+    expect(dialog("verify-delete-user-dialog")).toHaveAttribute("data-open", "true");
+    expect(dialog("verify-delete-user-dialog")).toHaveAttribute("data-username", "john");
+});
+
+it("shows both password actions on another administrator's row", async () => {
+    mocks.state = signedInAs("john");
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-alice-more"));
+
+    expect(byId("user-menu-reset-email")).toBeInTheDocument();
+    expect(byId("user-menu-change-password")).toBeInTheDocument();
+});
+
+it("shows both password actions while the state is not loaded", async () => {
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+
+    expect(byId("user-menu-reset-email")).toBeInTheDocument();
+    expect(byId("user-menu-change-password")).toBeInTheDocument();
+});
+
+it("shows both password actions when the state fails to load", async () => {
+    mocks.stateError = new Error("boom");
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+
+    expect(byId("user-menu-reset-email")).toBeInTheDocument();
+    expect(byId("user-menu-change-password")).toBeInTheDocument();
+});
+
+it("shows the translated message when a reset is refused for the administrator's own account", async () => {
+    mocks.stateError = new Error("boom");
+    vi.mocked(postSendResetPasswordEmailForUser).mockRejectedValue(forbidden("user_self_reset_forbidden"));
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+    fireEvent.click(screen.getByText("Send Password Reset Email"));
+
+    await act(async () => {
+        fireEvent.click(screen.getByTestId("verify-action-confirm"));
+    });
+
+    expect(mockCreateError).toHaveBeenCalledWith(
+        "An administrator cannot send themselves a password reset, use the password change in the user settings:portal",
+    );
+    expect(dialog("verify-action-dialog")).toHaveAttribute("data-open", "true");
+});
+
+it("shows the translated message when a reset is refused because the user has no email", async () => {
+    vi.mocked(postSendResetPasswordEmailForUser).mockRejectedValue(
+        new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+            data: { code: "user_no_email", message: "raw", status: "KO" },
+            status: 400,
+        } as AxiosResponse),
+    );
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-alice-more"));
+    fireEvent.click(screen.getByText("Send Password Reset Email"));
+
+    await act(async () => {
+        fireEvent.click(screen.getByTestId("verify-action-confirm"));
+    });
+
+    expect(mockCreateError).toHaveBeenCalledWith(
+        "The user has no email address, change their password directly instead:portal",
+    );
+});
+
+it("shows the translated message when a password change is refused for the administrator's own account", async () => {
+    mocks.stateError = new Error("boom");
+    mocks.realSetPasswordDialog = true;
+    vi.mocked(postChangePasswordForUser).mockRejectedValue(forbidden("user_self_password_change_forbidden"));
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+    fireEvent.click(screen.getByText("Change Password"));
+
+    fireEvent.change(byId("set-password-password"), { target: { value: "secret1" } });
+    fireEvent.change(byId("set-password-confirm"), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(byId("set-password-submit"));
+    });
+
+    expect(postChangePasswordForUser).toHaveBeenCalledWith("john", "secret1");
+    expect(mockCreateError).toHaveBeenCalledWith(
+        "An administrator cannot change their own password here, use the password change in the user settings:portal",
+    );
 });

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
 import { deleteGroup } from "@services/GroupManagement";
 import VerifyDeleteGroupDialog from "@views/Settings/UserManagement/VerifyDeleteGroupDialog";
@@ -101,4 +102,50 @@ it("closes without deleting when cancel is clicked", () => {
 
     expect(deleteGroup).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
+});
+
+const failureCodeCases = [
+    {
+        code: "group_protected",
+        expected: "The administrator group cannot be deleted",
+        name: "shows the translated message for group_protected",
+        status: 403,
+    },
+    {
+        code: "group_in_use",
+        expected:
+            "The group is referenced by an access control rule or an OpenID Connect authorization policy and cannot be deleted",
+        name: "shows the translated message for group_in_use",
+        status: 409,
+    },
+    {
+        code: "group_not_found",
+        expected: "Group not found",
+        name: "shows the translated message for group_not_found",
+        status: 404,
+    },
+];
+
+describe("group deletion failures", () => {
+    for (const tc of failureCodeCases) {
+        it(tc.name, async () => {
+            vi.mocked(deleteGroup).mockRejectedValue(
+                new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                    data: { code: tc.code, message: "raw", status: "KO" },
+                    status: tc.status,
+                } as AxiosResponse),
+            );
+
+            render(<VerifyDeleteGroupDialog open={true} groupName="dev" onCancel={onCancel} />);
+
+            fireEvent.change(input(), { target: { value: "dev" } });
+
+            await act(async () => {
+                fireEvent.click(confirmButton());
+            });
+
+            expect(mockCreateError).toHaveBeenCalledWith(tc.expected);
+            expect(onCancel).not.toHaveBeenCalled();
+        });
+    }
 });
