@@ -110,3 +110,180 @@ it("without freeSolo, pressing Enter on typed text does not add it", () => {
 
     expect(onChange).not.toHaveBeenCalled();
 });
+
+it("freeSolo: blurring with pending text commits it", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.change(input, { target: { value: "  Pending  " } });
+    fireEvent.blur(input);
+
+    expect(onChange).toHaveBeenCalledWith(["Pending"]);
+    expect(input).toHaveValue("");
+});
+
+it("freeSolo: blurring without pending text does nothing", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.blur(input);
+
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it("without freeSolo, blurring does not commit typed text", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.change(input, { target: { value: "Typed" } });
+    fireEvent.blur(input);
+
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it("freeSolo: pasting comma and line break separated text adds each unique item", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo initial={["one"]} onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.paste(input, { clipboardData: { getData: () => "one, two,\nthree\r\n two,,  " } });
+
+    expect(onChange).toHaveBeenCalledWith(["one", "two", "three"]);
+});
+
+it("freeSolo: pasting only existing items changes nothing", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo initial={["one"]} onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.paste(input, { clipboardData: { getData: () => "one,\n" } });
+
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it("freeSolo: pasting text without separators is left to the browser", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    const notPrevented = fireEvent.paste(input, { clipboardData: { getData: () => "plain" } });
+
+    expect(notPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it("without freeSolo, pasting separated text is left to the browser", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    const notPrevented = fireEvent.paste(input, { clipboardData: { getData: () => "a,b" } });
+
+    expect(notPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("freeSolo=%s: Backspace on empty input removes the last value", (freeSolo) => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo={freeSolo} initial={["Alpha", "Beta"]} onChange={onChange} />);
+
+    fireEvent.keyDown(document.getElementById("my-combobox")!, { key: "Backspace" });
+
+    expect(onChange).toHaveBeenCalledWith(["Alpha"]);
+});
+
+it.each([true, false])("freeSolo=%s: Backspace with typed text or no values removes nothing", (freeSolo) => {
+    const onChange = vi.fn();
+    const { unmount } = render(<ControlledCombobox freeSolo={freeSolo} initial={["Alpha"]} onChange={onChange} />);
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.change(input, { target: { value: "x" } });
+    fireEvent.keyDown(input, { key: "Backspace" });
+    unmount();
+
+    render(<ControlledCombobox freeSolo={freeSolo} onChange={onChange} />);
+    fireEvent.keyDown(document.getElementById("my-combobox")!, { key: "Backspace" });
+
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it("freeSolo: Enter and comma with only whitespace typed do nothing", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+    fireEvent.change(input, { target: { value: " " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "," });
+
+    expect(onChange).not.toHaveBeenCalled();
+});
+
+it("freeSolo: Enter on typed text is kept from submitting the form and Enter on empty text is not", () => {
+    render(<ControlledCombobox freeSolo onChange={vi.fn()} />);
+
+    const input = document.getElementById("my-combobox")!;
+
+    fireEvent.change(input, { target: { value: "Typed" } });
+
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
+});
+
+it("freeSolo: moving focus to a badge remove button does not commit the pending text", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo initial={["Alpha"]} onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+
+    fireEvent.change(input, { target: { value: "Pending" } });
+    fireEvent.blur(input, { relatedTarget: screen.getByLabelText("Remove Alpha") });
+
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("Remove Alpha"));
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledWith([]);
+});
+
+it("freeSolo: moving focus to an option does not commit the pending text", async () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+
+    fireEvent.focus(input);
+    fireEvent.pointerDown(input);
+    fireEvent.mouseDown(input);
+    fireEvent.click(input);
+    fireEvent.change(input, { target: { value: "Bet" } });
+
+    const option = await screen.findByText("Beta");
+
+    fireEvent.blur(input, { relatedTarget: option });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledWith(["Beta"]);
+});
+
+it("freeSolo: moving focus elsewhere still commits the pending text", () => {
+    const onChange = vi.fn();
+    render(
+        <>
+            <ControlledCombobox freeSolo onChange={onChange} />
+            <button type="button">Save</button>
+        </>,
+    );
+
+    const input = document.getElementById("my-combobox")!;
+
+    fireEvent.change(input, { target: { value: "Pending" } });
+    fireEvent.blur(input, { relatedTarget: screen.getByText("Save") });
+
+    expect(onChange).toHaveBeenCalledWith(["Pending"]);
+});
