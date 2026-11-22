@@ -102,6 +102,35 @@ func TestConfigValidateUserBackendRunE(t *testing.T) {
 		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
 		require.Error(t, err)
 	})
+
+	t.Run("ShouldValidateUserManagementWhenAdministrationDisabled", func(t *testing.T) {
+		ctx := NewCmdCtx()
+		ctx.cconfig = NewCmdCtxConfig()
+		ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+			Path: "/tmp/users.yml",
+			UserManagement: schema.AuthenticationBackendFileUserManagement{
+				RequiredAttributes: []string{"mail", "common_name"},
+			},
+		}
+
+		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
+		require.EqualError(t, err, "authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'")
+	})
+
+	t.Run("ShouldNotDuplicateUserManagementErrorsWhenAdministrationEnabled", func(t *testing.T) {
+		ctx := NewCmdCtx()
+		ctx.cconfig = NewCmdCtxConfig()
+		ctx.config.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+		ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+			Path: "/tmp/users.yml",
+			UserManagement: schema.AuthenticationBackendFileUserManagement{
+				RequiredAttributes: []string{"mail", "common_name"},
+			},
+		}
+
+		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
+		require.EqualError(t, err, "authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'")
+	})
 }
 
 func TestLoadProvidersUserBackendRunE(t *testing.T) {
@@ -525,6 +554,46 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 
 		err = ctx.UsersAddRunE()(cmd, nil)
 		require.EqualError(t, err, "error occurred creating user 'john': backend unavailable")
+	})
+
+	t.Run("ShouldRejectInvalidNames", func(t *testing.T) {
+		testCases := []struct {
+			Name     string
+			User     authentication.UserDetailsExtended
+			Expected string
+		}{
+			{
+				Name:     "ShouldRejectInvalidUsername",
+				User:     authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john doe"}, Password: "apple123"},
+				Expected: "username 'john doe' is invalid: The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address.",
+			},
+			{
+				Name:     "ShouldRejectInvalidGroup",
+				User:     authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Groups: []string{"dev", " admins"}}, Password: "apple123"},
+				Expected: "group name ' admins' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.Name, func(t *testing.T) {
+				ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
+				defer ctrl.Finish()
+
+				payload, err := marshalTestUser(tc.User)
+				require.NoError(t, err)
+
+				userProvider.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				storageProvider.EXPECT().Close().Return(nil)
+
+				cmd, _, _ := newTestCmd(t)
+				cmd.SetIn(strings.NewReader(payload))
+				cmd.Flags().StringP(cmdFlagNameFile, "f", "", "")
+				require.NoError(t, cmd.Flags().Set(cmdFlagNameFile, "-"))
+
+				err = ctx.UsersAddRunE()(cmd, nil)
+				require.EqualError(t, err, tc.Expected)
+			})
+		}
 	})
 }
 
@@ -1065,6 +1134,16 @@ func TestUsersGroupsAddRunE(t *testing.T) {
 
 		err := ctx.UsersGroupsAddRunE()(cmd, []string{"admins"})
 		require.EqualError(t, err, "error occurred creating group 'admins': boom")
+	})
+
+	t.Run("ShouldRejectInvalidGroupName", func(t *testing.T) {
+		ctx, ctrl, _, _ := newTestUsersCmdCtx(t)
+		defer ctrl.Finish()
+
+		cmd, _, _ := newTestCmd(t)
+
+		err := ctx.UsersGroupsAddRunE()(cmd, []string{"admins "})
+		require.EqualError(t, err, "group name 'admins ' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.")
 	})
 }
 

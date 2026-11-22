@@ -76,6 +76,10 @@ func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (
 
 	validator.ValidateAuthenticationBackend(ctx.config, ctx.cconfig.validator)
 
+	if !ctx.config.Administration.IsUserManagementEnabled() {
+		validator.ValidateAuthenticationBackendUserManagement(ctx.config, ctx.cconfig.validator)
+	}
+
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
 		for i, e := range errs {
 			if i == 0 {
@@ -422,6 +426,14 @@ func (ctx *CmdCtx) UsersAddRunE() func(cmd *cobra.Command, args []string) (err e
 			default:
 				return fmt.Errorf("validation failed for user '%s': %w", newUser.GetUsername(), err)
 			}
+		}
+
+		if !utils.ValidateUsername(newUser.GetUsername()) {
+			return fmt.Errorf("username '%s' is invalid: %s", newUser.GetUsername(), middlewares.ErrorMessageUserUsernameInvalid.Message)
+		}
+
+		if valid, group := utils.ValidateGroups(newUser.GetGroups()); !valid {
+			return fmt.Errorf("group name '%s' is invalid: %s", group, middlewares.ErrorMessageGroupNameInvalid.Message)
 		}
 
 		passwordPolicy := middlewares.NewPasswordPolicyProvider(ctx.config.PasswordPolicy)
@@ -904,6 +916,10 @@ func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string)
 func (ctx *CmdCtx) UsersGroupsAddRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
 		group := args[0]
+
+		if !utils.ValidateGroup(group) {
+			return fmt.Errorf("group name '%s' is invalid: %s", group, middlewares.ErrorMessageGroupNameInvalid.Message)
+		}
 
 		if err = ctx.providers.UserProvider.AddGroup(group); err != nil {
 			return fmt.Errorf("error occurred creating group '%s': %w", group, err)
