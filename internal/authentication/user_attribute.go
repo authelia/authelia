@@ -86,7 +86,6 @@ var UserAttributes = []UserAttribute{
 		func(u *UserDetailsExtended) string { return u.GetNickname() }),
 	{
 		Name:         AttributeCommonName,
-		Maskable:     true,
 		RequiredLDAP: true,
 		Value:        func(u *UserDetailsExtended) string { return u.CommonName },
 	},

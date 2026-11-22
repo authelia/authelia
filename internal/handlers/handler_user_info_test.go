@@ -777,3 +777,30 @@ func (s *SaveSuite) TestShouldReturn200WhenMethodIsSuccessfullySaved() {
 
 	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
 }
+
+func TestGetUserGET(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Username any
+		Expected middlewares.ErrorMessage
+	}{
+		{Name: "ShouldRejectInvalidPathEncodingInUsername", Username: "jo%zzhn", Expected: middlewares.ErrorMessageUserUsernameInvalid},
+		{Name: "ShouldRequireUsernameInPath", Username: nil, Expected: middlewares.ErrorMessageUserUsernameRequired},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.Username != nil {
+				mock.Ctx.SetUserValue("username", tc.Username)
+			}
+
+			GetUserGET(mock.Ctx)
+
+			mock.AssertKO(t, tc.Expected, fasthttp.StatusBadRequest)
+		})
+	}
+}

@@ -37,8 +37,12 @@ var (
 	ErrorMessageUserAlreadyExists               = ErrorMessage{Code: "user_already_exists", Message: "User already exists."}
 	ErrorMessageUserUsernameRequired            = ErrorMessage{Code: "user_username_required", Message: "Username is required."}
 	ErrorMessageUserInvalid                     = ErrorMessage{Code: "user_invalid", Message: "The user details are invalid."}
+	ErrorMessageUserUsernameInvalid             = ErrorMessage{Code: "user_username_invalid", Message: "The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address."}
+	ErrorMessageUserDisplayNameInvalid          = ErrorMessage{Code: "user_display_name_invalid", Message: "The display name must be 1 to 100 printable characters with no line breaks or control characters."}
 	ErrorMessageUserFamilyNameRequired          = ErrorMessage{Code: "user_family_name_required", Message: "Last name is required."}
 	ErrorMessageUserEmailInvalid                = ErrorMessage{Code: "user_email_invalid", Message: "Invalid email address."}
+	ErrorMessageUserEmailMultiple               = ErrorMessage{Code: "user_email_multiple", Message: "Only one email address is supported."}
+	ErrorMessageUserAttributeRequired           = ErrorMessage{Code: "user_attribute_required", Message: "A required attribute can't be cleared."}
 	ErrorMessageUserCreateIncomplete            = ErrorMessage{Code: "user_create_incomplete", Message: "The user has been created but metadata creation failed."}
 	ErrorMessageUserModifyFailed                = ErrorMessage{Code: "user_modify_failed", Message: "Unable to modify specified user."}
 	ErrorMessageUserDeleteFailed                = ErrorMessage{Code: "user_delete_failed", Message: "Unable to delete specified user."}
@@ -46,10 +50,15 @@ var (
 	ErrorMessageUserUpdateMaskInvalid           = ErrorMessage{Code: "user_update_mask_invalid", Message: "The update mask is missing or contains an unsupported field."}
 	ErrorMessageUserPasswordModifyUnsupported   = ErrorMessage{Code: "user_password_modify_unsupported", Message: "Password modification is not supported. Use the password change endpoint."}
 	ErrorMessageUserSelfPasswordChangeForbidden = ErrorMessage{Code: "user_self_password_change_forbidden", Message: "An administrator cannot change their own password here. Use the password change in the user settings."}
+	ErrorMessageUserSelfDeleteForbidden         = ErrorMessage{Code: "user_self_delete_forbidden", Message: "An administrator cannot delete their own account."}
+	ErrorMessageUserSelfDemoteForbidden         = ErrorMessage{Code: "user_self_demote_forbidden", Message: "An administrator cannot remove themselves from the administrator group."}
 	ErrorMessageUserPasswordResetEmailFailed    = ErrorMessage{Code: "user_password_reset_email_failed", Message: "Unable to send password reset email."}
 	ErrorMessageGroupNotFound                   = ErrorMessage{Code: "group_not_found", Message: "Group not found."}
 	ErrorMessageGroupAlreadyExists              = ErrorMessage{Code: "group_already_exists", Message: "Group already exists."}
 	ErrorMessageGroupNameRequired               = ErrorMessage{Code: "group_name_required", Message: "Group name is required."}
+	ErrorMessageGroupNameInvalid                = ErrorMessage{Code: "group_name_invalid", Message: "The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters."}
+	ErrorMessageGroupProtected                  = ErrorMessage{Code: "group_protected", Message: "The administrator group cannot be deleted."}
+	ErrorMessageGroupInUse                      = ErrorMessage{Code: "group_in_use", Message: "The group is referenced by an access control rule or an OpenID Connect 1.0 authorization policy and cannot be deleted."}
 	ErrorMessageGroupCreateFailed               = ErrorMessage{Code: "group_create_failed", Message: "Unable to create the group."}
 	ErrorMessageExternalIdentityLoginFailed     = ErrorMessage{Code: "external_identity_login_failed", Message: "Could not start the external login."}
 	ErrorMessageExternalIdentityLinkFailed      = ErrorMessage{Code: "external_identity_link_failed", Message: "Unable to link the external account."}
@@ -85,8 +94,12 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserAlreadyExists,
 	ErrorMessageUserUsernameRequired,
 	ErrorMessageUserInvalid,
+	ErrorMessageUserUsernameInvalid,
+	ErrorMessageUserDisplayNameInvalid,
 	ErrorMessageUserFamilyNameRequired,
 	ErrorMessageUserEmailInvalid,
+	ErrorMessageUserEmailMultiple,
+	ErrorMessageUserAttributeRequired,
 	ErrorMessageUserCreateIncomplete,
 	ErrorMessageUserModifyFailed,
 	ErrorMessageUserDeleteFailed,
@@ -94,10 +107,15 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserUpdateMaskInvalid,
 	ErrorMessageUserPasswordModifyUnsupported,
 	ErrorMessageUserSelfPasswordChangeForbidden,
+	ErrorMessageUserSelfDeleteForbidden,
+	ErrorMessageUserSelfDemoteForbidden,
 	ErrorMessageUserPasswordResetEmailFailed,
 	ErrorMessageGroupNotFound,
 	ErrorMessageGroupAlreadyExists,
 	ErrorMessageGroupNameRequired,
+	ErrorMessageGroupNameInvalid,
+	ErrorMessageGroupProtected,
+	ErrorMessageGroupInUse,
 	ErrorMessageGroupCreateFailed,
 	ErrorMessageExternalIdentityLoginFailed,
 	ErrorMessageExternalIdentityLinkFailed,

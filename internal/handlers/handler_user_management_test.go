@@ -6,12 +6,19 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/mail"
 	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -38,6 +45,31 @@ func TestDeleteUserDELETE(t *testing.T) {
 		Assert   func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
 		{
+			Name:     "ShouldRefuseSelfDelete",
+			Username: "admin",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().
+					GetUser("admin").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin"}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"KO","code":"user_self_delete_forbidden","message":"An administrator cannot delete their own account."}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRefuseSelfDeleteWhenAddressedByEmail",
+			Username: "Admin@example.com",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().
+					GetUser("Admin@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "Admin"}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert403KO(t, middlewares.ErrorMessageUserSelfDeleteForbidden)
+			},
+		},
+		{
 			Name:     "ShouldDeleteByCanonicalNameWhenAddressedByEmail",
 			Username: "john@example.com",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -51,7 +83,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Empty(t, mock.Ctx.Response.Body())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -80,9 +112,9 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Empty(t, mock.Ctx.Response.Body())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was deleted by admin", map[string]any{"username": "john", "admin_username": "admin"})
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was deleted by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
 			},
 		},
 		{
@@ -108,12 +140,14 @@ func TestDeleteUserDELETE(t *testing.T) {
 				)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertKO(t, middlewares.ErrorMessageUserDeleteIncomplete, fasthttp.StatusMultiStatus)
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User was deleted but some of their data could not be removed", map[string]any{
-					"username":       "john",
-					"admin_username": "admin",
-					"error":          "error revoking the OAuth 2.0 sessions: error revoking oauth2 consent sessions for user 'john': boom",
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+					"error":     "error revoking the OAuth 2.0 sessions: error revoking oauth2 consent sessions for user 'john': boom",
 				})
 			},
 		},
@@ -144,7 +178,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Empty(t, mock.Ctx.Response.Body())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 
 				for _, expected := range []struct{ domain, username, actual string }{{"example.com", "john", ""}, {"example2.com", "john", ""}, {"example2.com", "fred", "fred"}} {
 					strategy, err := mock.Ctx.Providers.Session.GetStrategy(expected.domain)
@@ -184,15 +218,17 @@ func TestDeleteUserDELETE(t *testing.T) {
 				mock.StorageMock.EXPECT().DeleteUserByUsername(mock.Ctx, "john").Return(errors.New("metadata"))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertKO(t, middlewares.ErrorMessageUserDeleteIncomplete, fasthttp.StatusMultiStatus)
-				assert.Equal(t, `{"status":"KO","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User was deleted but some of their data could not be removed", map[string]any{
-					"username":       "john",
-					"admin_username": "admin",
-					"error":          "error deleting the TOTP configuration: totp\nerror deleting the metadata: metadata",
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+					"error":     "error deleting the TOTP configuration: totp\nerror deleting the metadata: metadata",
 				})
-				mock.AssertLogEntryAdvanced(t, 1, logrus.InfoLevel, "User was deleted by admin", map[string]any{"username": "john", "admin_username": "admin"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.InfoLevel, "User was deleted by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
 			},
 		},
 		{
@@ -243,6 +279,44 @@ func TestDeleteUserDELETE(t *testing.T) {
 				mock.Assert500KO(t, middlewares.ErrorMessageUserDeleteFailed)
 			},
 		},
+		{
+			Name:     "ShouldDecodeEncodedUsernameInPath",
+			Username: "john%40example.com",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().
+					GetUser("john@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				expectDeleteUserData(mock, "john")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRejectInvalidPathEncodingInUsername",
+			Username: "jo%zzhn",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to read the username from the path as it is not correctly encoded", map[string]any{
+					"error": `invalid URL escape "%zz"`,
+				})
+			},
+		},
+		{
+			Name:     "ShouldRequireUsernameInPath",
+			Username: "",
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameRequired, fasthttp.StatusBadRequest)
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -276,10 +350,23 @@ func TestDeleteUserDELETE(t *testing.T) {
 
 func TestAdminResetPasswordPOST(t *testing.T) {
 	testCases := []struct {
-		Name   string
-		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
-		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Name       string
+		DetailsErr error
+		Setup      func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert     func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
+		{
+			Name:       "ShouldLogWhenDetailsCannotBeRetrieved",
+			DetailsErr: errors.New("backend down"),
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to retrieve details for user 'john' to reset their password", map[string]any{
+					"error": "backend down",
+				})
+			},
+		},
 		{
 			Name: "ShouldReturnErrorWhenNotifierFails",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -290,6 +377,8 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageUserPasswordResetEmailFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "unable to send reset password email", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
 			},
 		},
 		{
@@ -311,6 +400,8 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User's password reset was initiated by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
 			},
 		},
 		{
@@ -373,9 +464,13 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-			mock.UserProviderMock.EXPECT().
-				GetDetails("john").
-				Return(&authentication.UserDetails{Username: "john", Emails: []string{"john@example.com"}}, nil)
+			if tc.DetailsErr != nil {
+				mock.UserProviderMock.EXPECT().GetDetails("john").Return(nil, tc.DetailsErr)
+			} else {
+				mock.UserProviderMock.EXPECT().
+					GetDetails("john").
+					Return(&authentication.UserDetails{Username: "john", Emails: []string{"john@example.com"}}, nil)
+			}
 
 			mock.Ctx.SetUserValue("username", "john")
 
@@ -406,7 +501,7 @@ func TestUserManagementAttributesGet(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 	}
@@ -447,9 +542,165 @@ func TestNewUserPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred creating user 'john'", map[string]any{
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{
 					"error": "user details are invalid for user 'john': failed to convert extra attribute 'count': invalid integer value: 1.5",
 				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForEmptyBody",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString("")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
+					"error": "unable to parse body: unexpected end of JSON input",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForMalformedBody",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString("not json")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
+					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForBodyWithoutDetails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"apple123"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameRequired, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user: the request body did not include a username", nil)
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForEmptyObject",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameRequired, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWhenPasswordDoesNotMeetPolicy",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{Standard: schema.PasswordPolicyStandard{Enabled: true, MinLength: 20}})
+
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john' as their password does not meet the password policy", map[string]any{
+					"error": "the supplied password does not met the security policy",
+				})
+			},
+		},
+		{
+			Name: "ShouldMapConstraintViolationToPasswordPolicy",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					AddUser(gomock.Any()).
+					Return(errors.Join(errors.New("rolled back"), ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("password rejected"))))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{
+					"error": "rolled back\nLDAP Result Code 19 \"Constraint Violation\": password rejected",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnConflictWhenLDAPEntryAlreadyExists",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					AddUser(gomock.Any()).
+					Return(ldap.NewError(ldap.LDAPResultEntryAlreadyExists, errors.New("exists")))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAlreadyExists, fasthttp.StatusConflict)
+			},
+		},
+		{
+			Name: "ShouldReturnConflictWhenUserExists",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(authentication.ErrUserExists)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAlreadyExists, fasthttp.StatusConflict)
+			},
+		},
+		{
+			Name: "ShouldReturnInternalServerErrorWhenAddFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+			},
+		},
+		{
+			Name: "ShouldReturnMultiStatusWithOKBodyWhenMetadataFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
+				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(errors.New("metadata"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_create_incomplete","message":"The user has been created but metadata creation failed."}`, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User 'john' was created but their metadata could not be created", map[string]any{
+					"error": "metadata",
+				})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.InfoLevel, "User was created by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name: "ShouldReplyOKOnSuccess",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
+				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was created by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name: "ShouldReplyOKWhenMetadataAlreadyExists",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -487,6 +738,72 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
 			},
 		},
+		{
+			Name: "ShouldRejectInvalidUsername",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"jo=hn","password":"apple123"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'jo=hn': the username is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectUsernameWithSpace",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"john doe","password":"apple123"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'john doe': the username is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectControlCharactersInDisplayName",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","display_name":"John\nDoe"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserDisplayNameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'john': the display name is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectInvalidGroupNameOnFileBackend",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Providers.UserProvider = authentication.NewFileUserProvider(&schema.AuthenticationBackendFile{})
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["admins"," padded"]}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'john': the group name ' padded' is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldAcceptExistingDirectoryGroupWithOtherCharacters",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["R&D"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"R&D"}, nil)
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(authentication.ErrUserInvalid)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -494,6 +811,14 @@ func TestNewUserPOST(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 
 			defer mock.Close()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = "admin"
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 			mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","mail":"john@example.com","extra":{"count":1.5}}`)
@@ -517,6 +842,22 @@ func TestChangeUserPATCH(t *testing.T) {
 		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
 		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
+		{
+			Name: "ShouldRefuseSelfDemotion",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.AdminGroup = "admins"
+				mock.Ctx.SetUserValue("username", "admin@example.com")
+				mock.Ctx.QueryArgs().Set("update_mask", "groups")
+				mock.Ctx.Request.SetBodyString(`{"groups":["dev"]}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("admin@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin", Groups: []string{"admins", "dev"}}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert403KO(t, middlewares.ErrorMessageUserSelfDemoteForbidden)
+			},
+		},
 		{
 			Name: "ShouldRejectMissingUpdateMask",
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -547,6 +888,127 @@ func TestChangeUserPATCH(t *testing.T) {
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred updating user 'john'", map[string]any{
 					"error": "user details are invalid for user 'john': error loading authentication database: email 'x@example.com' is also a username which isn't allowed when email search is enabled",
 				})
+			},
+		},
+		{
+			Name: "ShouldReturnNotFoundForUnknownUser",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+				mock.Ctx.Request.SetBodyString(`{"given_name":"Johnny"}`)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(nil, authentication.ErrUserNotFound)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert404KO(t, middlewares.ErrorMessageUserNotFound)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "User 'john' not found for modification", nil)
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenLookupFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+				mock.Ctx.Request.SetBodyString(`{"given_name":"Johnny"}`)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(nil, errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageUserModifyFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to retrieve user 'john' for modification", map[string]any{
+					"error": "backend down",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForMalformedBody",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+				mock.Ctx.Request.SetBodyString("not json")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to modify user 'john': unable to parse request body", map[string]any{
+					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForInvalidEmail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.QueryArgs().Set("update_mask", "mail")
+				mock.Ctx.Request.SetBodyString(`{"mail":"not-an-email"}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				mock.UserProviderMock.EXPECT().
+					GetSupportedAttributes().
+					Return(map[string]authentication.UserManagementAttributeMetadata{"mail": {Type: authentication.Text}}).
+					AnyTimes()
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserEmailInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "unable to modify user 'john': invalid email address", nil)
+			},
+		},
+		{
+			Name: "ShouldReturnConflictWhenEmailInUse",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGivenNameSetup(mock)
+
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", gomock.Any(), []string{"given_name"}).
+					Return(authentication.ErrUserExists)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAlreadyExists, fasthttp.StatusConflict)
+			},
+		},
+		{
+			Name: "ShouldReturnNotFoundWhenUserRemovedDuringUpdate",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGivenNameSetup(mock)
+
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", gomock.Any(), []string{"given_name"}).
+					Return(authentication.ErrUserNotFound)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert404KO(t, middlewares.ErrorMessageUserNotFound)
+			},
+		},
+		{
+			Name: "ShouldReturnInternalServerErrorWhenUpdateFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGivenNameSetup(mock)
+
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", gomock.Any(), []string{"given_name"}).
+					Return(errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageUserModifyFailed)
+			},
+		},
+		{
+			Name: "ShouldReplyOKOnSuccess",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGivenNameSetup(mock)
+
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", gomock.Any(), []string{"given_name"}).
+					Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -586,6 +1048,497 @@ func TestChangeUserPATCH(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
 			},
 		},
+		{
+			Name: "ShouldRejectControlCharactersInDisplayName",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.QueryArgs().Set("update_mask", "display_name")
+				mock.Ctx.Request.SetBodyString(`{"display_name":"John\tDoe"}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				mock.UserProviderMock.EXPECT().
+					GetSupportedAttributes().
+					Return(map[string]authentication.UserManagementAttributeMetadata{"display_name": {Type: authentication.Text}}).
+					AnyTimes()
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserDisplayNameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': the display name is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectInvalidGroupNameOnFileBackend",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Providers.UserProvider = newTestFileUserProvider(t)
+				mock.Ctx.QueryArgs().Set("update_mask", "groups")
+				mock.Ctx.Request.SetBodyString(`{"groups":["admins","a,b"]}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': the group name 'a,b' is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldAcceptGroupNameWithInnerSpaceOnFileBackend",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.UserProvider = newTestFileUserProvider(t)
+				mock.Ctx.QueryArgs().Set("update_mask", "groups")
+				mock.Ctx.Request.SetBodyString(`{"groups":["my group"]}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldAcceptExistingDirectoryGroupWithOtherCharacters",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGroupsSetup(mock)
+
+				mock.Ctx.Request.SetBodyString(`{"groups":["R&D"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"R&D"}, nil)
+				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"groups"}).Return(nil)
+				mock.UserProviderMock.EXPECT().UpdateUserWithMask("john", gomock.Any(), []string{"groups"}).Return(authentication.ErrUserInvalid)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldDecodeEncodedUsernameInPath",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.SetUserValue("username", "john%40example.com")
+				mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+				mock.Ctx.Request.SetBodyString(`{"given_name":"Johnny"}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john@example.com"}}, nil)
+				mock.UserProviderMock.EXPECT().
+					GetSupportedAttributes().
+					Return(map[string]authentication.UserManagementAttributeMetadata{"given_name": {Type: authentication.Text}}).
+					AnyTimes()
+				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"given_name"}).Return(nil)
+				mock.UserProviderMock.EXPECT().UpdateUserWithMask("john@example.com", gomock.Any(), []string{"given_name"}).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldRejectInvalidPathEncodingInUsername",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.SetUserValue("username", "jo%zzhn")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldClearGroupsWhenMaskedAndOmitted",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "groups", `{}`, "groups")
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Groups: []string{}}}, "groups")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldClearOptionalAttributeWhenMaskedAndOmitted",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "given_name", `{}`, "given_name")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, "given_name")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldClearExtraWhenMaskedAndOmitted",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "extra.badge", `{}`, "extra.badge")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"badge": ""}}, "extra.badge")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldSetExtraFromBody",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "extra.badge", `{"extra":{"badge":"gold"}}`, "extra.badge")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"badge": "gold"}}, "extra.badge")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldTranslateAddressFieldsForProvider",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "street_address,country", `{"address":{"street_address":"1 Main St","country":"NZ"}}`, "street_address", "country")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Address: &authentication.UserDetailsAddress{StreetAddress: "1 Main St", Country: "NZ"}}, "address.street_address", "address.country")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldClearAddressFieldWhenAddressOmitted",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "locality", `{}`, "locality")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Address: &authentication.UserDetailsAddress{}}, "address.locality")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyRequiredAttribute",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				patchMaskSetup(mock, "family_name", `{"family_name":""}`, "family_name")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAttributeRequired, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': the required attribute 'family_name' can't be cleared", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyDisplayName",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				patchMaskSetup(mock, "display_name", `{"display_name":""}`, "display_name")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAttributeRequired, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': the required attribute 'display_name' can't be cleared", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyMail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username", "password", "display_name"})
+
+				patchMaskSetup(mock, "mail", `{}`, "mail")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAttributeRequired, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': the required attribute 'mail' can't be cleared", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectMultipleMails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				patchMaskSetup(mock, "mail", `{"mail":["john@example.com","johnny@example.com"]}`, "mail")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserEmailMultiple, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': only one email address is supported", nil)
+			},
+		},
+		{
+			Name: "ShouldUpdateSingleMail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "mail", `{"mail":"johnny@example.com"}`, "mail")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Emails: []string{"johnny@example.com"}}}, "mail")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyRequiredExtra",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username", "password", "extra.badges"})
+
+				patchMaskSetup(mock, "extra.badges", `{"extra":{"badges":[]}}`, "extra.badges")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAttributeRequired, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': the required attribute 'extra.badges' can't be cleared", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyRequiredExtraNamedWithoutPrefix",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username", "password", "badge"})
+
+				patchMaskSetup(mock, "extra.badge", `{"extra":{"badge":null}}`, "extra.badge")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserAttributeRequired, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldNotTreatRequiredStandardAttributeAsRequiredExtra",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username", "password", "nickname"})
+
+				patchMaskSetup(mock, "extra.nickname", `{}`, "extra.nickname")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"nickname": ""}}, "extra.nickname")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldAcceptZeroForRequiredExtra",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username", "password", "extra.level"})
+
+				patchMaskSetup(mock, "extra.level", `{"extra":{"level":0}}`, "extra.level")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"level": float64(0)}}, "extra.level")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldRejectUnknownMaskPath",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "address.street_address", `{"address":{"street_address":"1 Main St"}}`, "street_address")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUpdateMaskInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Invalid update_mask", map[string]any{
+					"error": "field 'address.street_address' is not a valid or modifiable field. Supported fields: street_address",
+				})
+			},
+		},
+		{
+			Name: "ShouldRejectCommonName",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "common_name", `{"common_name":"John Doe"}`, "given_name")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUpdateMaskInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Invalid update_mask", map[string]any{
+					"error": "field 'common_name' is not a modifiable field",
+				})
+			},
+		},
+		{
+			Name: "ShouldDeduplicateMask",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, " given_name,given_name, , given_name ", `{"given_name":"Johnny"}`, "given_name")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{GivenName: "Johnny", UserDetails: &authentication.UserDetails{Username: "john"}}, "given_name")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was modified by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0", "fields": "given_name"})
+			},
+		},
+		{
+			Name: "ShouldLogMailOnlyChangeWithoutValues",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "mail", `{"mail":"new@example.com"}`, "mail")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Emails: []string{"new@example.com"}}}, "mail")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was modified by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0", "fields": "mail"})
+
+				assert.NotContains(t, mock.LogEntryN(0).Data, "new@example.com")
+			},
+		},
+		{
+			Name: "ShouldLogAddressAndExtraChangeWithAPINames",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "locality,extra.employee_id", `{"address":{"locality":"Paris"},"extra":{"employee_id":"7"}}`, "locality", "extra.employee_id")
+				patchExpectUpdate(mock, &authentication.UserDetailsExtended{
+					UserDetails: &authentication.UserDetails{Username: "john"},
+					Address:     &authentication.UserDetailsAddress{Locality: "Paris"},
+					Extra:       map[string]any{"employee_id": "7"},
+				}, "address.locality", "extra.employee_id")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was modified by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0", "fields": "locality,extra.employee_id"})
+			},
+		},
+		{
+			Name: "ShouldRejectPasswordInMask",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.QueryArgs().Set("update_mask", "password")
+				mock.Ctx.Request.SetBodyString(`{}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserPasswordModifyUnsupported, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWhenPartialUpdateInvalid",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "street_address", `{"address":{"street_address":"1 Main St"}}`, "street_address")
+
+				mock.UserProviderMock.EXPECT().
+					ValidatePartialUpdate(gomock.Any(), []string{"address.street_address"}).
+					Return(errors.New("invalid street address"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Validation failed for user 'john'", map[string]any{
+					"error": "invalid street address",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWhenGroupRemovedDuringUpdate",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchMaskSetup(mock, "groups", `{"groups":["dev"]}`, "groups")
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"dev"}, nil)
+				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"groups"}).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", gomock.Any(), []string{"groups"}).
+					Return(fmt.Errorf("%w: 'dev'", authentication.ErrGroupNotFound))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNotFound, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldRejectBlankMask",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.QueryArgs().Set("update_mask", " , ")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUpdateMaskInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldAcceptEveryAdvertisedPath",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.UserProvider = newTestFileUserProviderWithConfig(t, &schema.AuthenticationBackendFile{
+					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{
+						"badge": {ValueType: "string"},
+						"level": {ValueType: "integer"},
+					},
+				})
+
+				UserManagementAttributesGet(mock.Ctx)
+
+				response := struct {
+					Data UserManagementAttributesResponse `json:"data"`
+				}{}
+
+				require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &response))
+
+				mock.Ctx.Response.Reset()
+
+				values := map[string]any{
+					"display_name":    "John Doe",
+					"given_name":      "John",
+					"family_name":     "Doe",
+					"middle_name":     "Q",
+					"nickname":        "Johnny",
+					"gender":          "male",
+					"birthdate":       "1990-01-01",
+					"website":         "https://example.com/website",
+					"profile":         "https://example.com/profile",
+					"picture":         "https://example.com/picture.png",
+					"zoneinfo":        "Europe/London",
+					"locale":          "en-GB",
+					"phone_number":    "+1 555 0100",
+					"phone_extension": "123",
+					"mail":            "john.doe@example.com",
+					"groups":          []string{"dev"},
+				}
+
+				address := map[string]any{
+					"street_address": "1 Main St",
+					"locality":       "Springfield",
+					"region":         "State",
+					"postal_code":    "12345",
+					"country":        "NZ",
+				}
+
+				extra := map[string]any{
+					"badge": "gold",
+					"level": 3,
+				}
+
+				var mask []string
+
+				for _, field := range slices.Sorted(maps.Keys(response.Data.SupportedFields)) {
+					if attribute, ok := authentication.LookupUserAttribute(field); ok && !attribute.Maskable {
+						continue
+					}
+
+					name, isExtra := strings.CutPrefix(field, authentication.PrefixAttributeExtra)
+
+					switch {
+					case isExtra:
+						require.Contains(t, extra, name)
+					case address[field] != nil:
+					default:
+						require.Contains(t, values, field)
+					}
+
+					mask = append(mask, field)
+				}
+
+				require.Len(t, mask, 23)
+
+				values["address"] = address
+				values["extra"] = extra
+
+				body, err := json.Marshal(values)
+				require.NoError(t, err)
+
+				mock.Ctx.QueryArgs().Set("update_mask", strings.Join(mask, ","))
+				mock.Ctx.Request.SetBody(body)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+
+				details, err := mock.Ctx.Providers.UserProvider.GetUser("john")
+				require.NoError(t, err)
+
+				assert.Equal(t, "John Doe", details.DisplayName)
+				assert.Equal(t, []string{"john.doe@example.com"}, details.Emails)
+				assert.Equal(t, []string{"dev"}, details.Groups)
+				assert.Equal(t, "Q", details.MiddleName)
+				assert.Equal(t, "https://example.com/website", details.GetWebsite())
+				assert.Equal(t, "en-GB", details.GetLocale())
+				assert.Equal(t, "1 Main St", details.GetStreetAddress())
+				assert.Equal(t, "NZ", details.GetCountry())
+				assert.Equal(t, map[string]any{"badge": "gold", "level": int64(3)}, details.Extra)
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -607,6 +1560,8 @@ func TestChangeUserPATCH(t *testing.T) {
 			if tc.Setup != nil {
 				tc.Setup(t, mock)
 			}
+
+			mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username", "password", "family_name", "mail"}).AnyTimes()
 
 			ChangeUserPATCH(mock.Ctx)
 
@@ -647,13 +1602,18 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldRejectInvalidBody",
+			Name: "ShouldReturnBadRequestForMalformedBody",
 			Body: "not json",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Assert500KO(t, middlewares.ErrorMessagePasswordChangeFailed)
+				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to change password for user: unable to parse request body", map[string]any{
+					"username": "john",
+					"error":    "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+				})
 			},
 		},
 		{
@@ -809,9 +1769,10 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				assert.Equal(t, 1, destroyed)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User's password was changed but some of their sessions could not be destroyed", map[string]any{
-					"username":       "john",
-					"admin_username": "admin",
-					"error":          "sessions not destroyed",
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+					"error":     "sessions not destroyed",
 				})
 			},
 		},
@@ -826,6 +1787,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User's password was changed by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
 			},
 		},
 		{
@@ -960,18 +1923,50 @@ func TestValidateUpdateMask(t *testing.T) {
 			Supported: map[string]authentication.UserManagementAttributeMetadata{"mail": {Type: authentication.Email}},
 		},
 		{
-			Name: "ShouldAcceptAddressSubfield",
-			Mask: []string{"address.street_address", "address.locality", "address.region", "address.postal_code", "address.country"},
+			Name: "ShouldAcceptAddressFields",
+			Mask: []string{"street_address", "locality", "region", "postal_code", "country"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{
+				"street_address": {Type: authentication.Text},
+				"locality":       {Type: authentication.Text},
+				"region":         {Type: authentication.Text},
+				"postal_code":    {Type: authentication.Text},
+				"country":        {Type: authentication.Text},
+			},
 		},
 		{
-			Name: "ShouldRejectUnknownAddressSubfield",
-			Mask: []string{"address.unknown"},
-			Err:  "field 'address.unknown' is not a valid address field. Valid address fields: street_address, locality, region, postal_code, country",
+			Name:      "ShouldAcceptExtraField",
+			Mask:      []string{"extra.badge"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"extra.badge": {Type: authentication.Text}},
 		},
 		{
-			Name: "ShouldRejectNonAddressAttributeAsAddressSubfield",
-			Mask: []string{"address.mail"},
-			Err:  "field 'address.mail' is not a valid address field. Valid address fields: street_address, locality, region, postal_code, country",
+			Name:      "ShouldRejectPrefixedAddressField",
+			Mask:      []string{"address.street_address"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"street_address": {Type: authentication.Text}},
+			Err:       "field 'address.street_address' is not a valid or modifiable field. Supported fields: street_address",
+		},
+		{
+			Name:      "ShouldRejectAddressObject",
+			Mask:      []string{"address"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"street_address": {Type: authentication.Text}},
+			Err:       "field 'address' is not a valid or modifiable field. Supported fields: street_address",
+		},
+		{
+			Name:      "ShouldRejectExtraObject",
+			Mask:      []string{"extra"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"extra.badge": {Type: authentication.Text}},
+			Err:       "field 'extra' is not a valid or modifiable field. Supported fields: extra.badge",
+		},
+		{
+			Name:      "ShouldRejectUnconfiguredExtraField",
+			Mask:      []string{"extra.level"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"extra.badge": {Type: authentication.Text}},
+			Err:       "field 'extra.level' is not a valid or modifiable field. Supported fields: extra.badge",
+		},
+		{
+			Name:      "ShouldRejectCommonName",
+			Mask:      []string{"common_name"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"common_name": {Type: authentication.Text}},
+			Err:       "field 'common_name' is not a modifiable field",
 		},
 		{
 			Name:      "ShouldRejectUsername",
@@ -990,6 +1985,18 @@ func TestValidateUpdateMask(t *testing.T) {
 			Mask:      []string{"nickname"},
 			Supported: map[string]authentication.UserManagementAttributeMetadata{"mail": {Type: authentication.Email}},
 			Err:       "field 'nickname' is not a valid or modifiable field. Supported fields: mail",
+		},
+		{
+			Name: "ShouldRejectUnknownMaskPath",
+			Mask: []string{"mail", "unknown"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{
+				"username":    {Type: authentication.Text},
+				"password":    {Type: authentication.Password},
+				"mail":        {Type: authentication.Email},
+				"groups":      {Type: authentication.Groups},
+				"extra.badge": {Type: authentication.Text},
+			},
+			Err: "field 'unknown' is not a valid or modifiable field. Supported fields: extra.badge, groups, mail",
 		},
 	}
 
@@ -1030,6 +2037,51 @@ func expectDeleteUserData(mock *mocks.MockAutheliaCtx, username string) {
 	mock.StorageMock.EXPECT().DeleteUserByUsername(mock.Ctx, username).Return(nil)
 }
 
+func newTestFileUserProvider(t *testing.T) *authentication.FileUserProvider {
+	t.Helper()
+
+	return newTestFileUserProviderWithConfig(t, &schema.AuthenticationBackendFile{})
+}
+
+func newTestFileUserProviderWithConfig(t *testing.T, config *schema.AuthenticationBackendFile) *authentication.FileUserProvider {
+	t.Helper()
+
+	config.Path = filepath.Join(t.TempDir(), "users.yml")
+
+	require.NoError(t, os.WriteFile(config.Path, []byte("users:\n  john:\n    displayname: John\n    password: \"$argon2id$v=19$m=32768,t=1,p=8$eUhVT1dQa082YVk2VUhDMQ$E8QI4jHbUBt3EdsU1NFDu4Bq5jObKNx7nBKSn1EYQxk\"\n    email: john@example.com\n"), 0o600))
+
+	provider := authentication.NewFileUserProvider(config)
+
+	_, err := provider.Reload()
+	require.NoError(t, err)
+
+	return provider
+}
+
+func patchMaskSetup(mock *mocks.MockAutheliaCtx, mask, body string, supported ...string) {
+	metadata := make(map[string]authentication.UserManagementAttributeMetadata, len(supported))
+
+	for _, field := range supported {
+		metadata[field] = authentication.UserManagementAttributeMetadata{Type: authentication.Text}
+	}
+
+	mock.Ctx.QueryArgs().Set("update_mask", mask)
+	mock.Ctx.Request.SetBodyString(body)
+
+	mock.UserProviderMock.EXPECT().
+		GetUser("john").
+		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+	mock.UserProviderMock.EXPECT().
+		GetSupportedAttributes().
+		Return(metadata).
+		AnyTimes()
+}
+
+func patchExpectUpdate(mock *mocks.MockAutheliaCtx, partial *authentication.UserDetailsExtended, mask ...string) {
+	mock.UserProviderMock.EXPECT().ValidatePartialUpdate(partial, mask).Return(nil)
+	mock.UserProviderMock.EXPECT().UpdateUserWithMask("john", partial, mask).Return(nil)
+}
+
 func patchGroupsSetup(mock *mocks.MockAutheliaCtx) {
 	mock.Ctx.QueryArgs().Set("update_mask", "groups")
 	mock.Ctx.Request.SetBodyString(`{"groups":["ghost"]}`)
@@ -1041,4 +2093,18 @@ func patchGroupsSetup(mock *mocks.MockAutheliaCtx) {
 		GetSupportedAttributes().
 		Return(map[string]authentication.UserManagementAttributeMetadata{"groups": {Type: authentication.Text}}).
 		AnyTimes()
+}
+
+func patchGivenNameSetup(mock *mocks.MockAutheliaCtx) {
+	mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+	mock.Ctx.Request.SetBodyString(`{"given_name":"Johnny"}`)
+
+	mock.UserProviderMock.EXPECT().
+		GetUser("john").
+		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+	mock.UserProviderMock.EXPECT().
+		GetSupportedAttributes().
+		Return(map[string]authentication.UserManagementAttributeMetadata{"given_name": {Type: authentication.Text}}).
+		AnyTimes()
+	mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"given_name"}).Return(nil)
 }

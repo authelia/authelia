@@ -219,15 +219,10 @@ func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 
 // GetUserGET gets the info related to a specific user.
 func GetUserGET(ctx *middlewares.AutheliaCtx) {
-	usernameRaw := ctx.UserValue("username")
-	if usernameRaw == nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameRequired)
-
+	username, ok := getPathUsername(ctx)
+	if !ok {
 		return
 	}
-
-	username := usernameRaw.(string)
 
 	var (
 		err         error
@@ -342,4 +337,25 @@ func MethodPreferencePOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	ctx.ReplyOK()
+}
+
+func getPathUsername(ctx *middlewares.AutheliaCtx) (username string, ok bool) {
+	var err error
+
+	if username, err = middlewares.PathParam(ctx, "username"); err != nil {
+		ctx.Logger.WithError(err).Debug("Unable to read the username from the path as it is not correctly encoded")
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageUsernameInvalid)
+
+		return "", false
+	}
+
+	if username == "" {
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageUsernameRequired)
+
+		return "", false
+	}
+
+	return username, true
 }

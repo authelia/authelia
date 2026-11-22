@@ -35,7 +35,7 @@ func TestUserAttributes(t *testing.T) {
 		{Name: AttributeFamilyName, Maskable: true, File: true, LDAP: true, Mapping: "sn", Value: "Doe", Metadata: &UserManagementAttributeMetadata{Type: Text, Label: "Last Name"}},
 		{Name: AttributeMiddleName, Maskable: true, File: true, LDAP: true, Mapping: "middleName", Value: "Q", Metadata: &UserManagementAttributeMetadata{Type: Text, Label: "Middle Name"}},
 		{Name: AttributeNickname, Maskable: true, File: true, LDAP: true, Mapping: "nickname", Value: "Johnny", Metadata: &UserManagementAttributeMetadata{Type: Text, Label: "Nickname"}},
-		{Name: AttributeCommonName, Maskable: true, LDAP: true, Value: "John Q Doe"},
+		{Name: AttributeCommonName, LDAP: true, Value: "John Q Doe"},
 		{Name: AttributeGender, Maskable: true, File: true, LDAP: true, Mapping: "gender", Value: "male", Metadata: &UserManagementAttributeMetadata{Type: Text, Label: "Gender"}},
 		{Name: AttributeBirthdate, Maskable: true, File: true, LDAP: true, Mapping: "birthDate", Value: "1990-01-01", Metadata: &UserManagementAttributeMetadata{Type: Date, Label: "Birthdate"}},
 		{Name: AttributeWebsite, Maskable: true, File: true, LDAP: true, Mapping: "website", Value: "https://example.com/website", Metadata: &UserManagementAttributeMetadata{Type: URL, Label: "Website"}},

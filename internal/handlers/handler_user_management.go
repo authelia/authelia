@@ -7,6 +7,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,6 +28,17 @@ import (
 type UserManagementAttributesResponse struct {
 	RequiredFields  []string                                                  `json:"required_attributes"`
 	SupportedFields map[string]authentication.UserManagementAttributeMetadata `json:"supported_attributes"`
+	UsernameRule    UserManagementNameRule                                    `json:"username_rule"`
+	GroupRule       UserManagementNameRule                                    `json:"group_rule"`
+}
+
+// UserManagementNameRule describes the rule a username or group name must satisfy. Pattern is an expression valid in both
+// Go and JavaScript, and EmailPattern is the expression an alternative email address must satisfy if it is present.
+type UserManagementNameRule struct {
+	Pattern      string `json:"pattern"`
+	EmailPattern string `json:"email_pattern,omitempty"`
+	MinLength    int    `json:"min_length"`
+	MaxLength    int    `json:"max_length"`
 }
 
 // NewUserPOST creates a new user.
@@ -38,14 +50,52 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		newUserRequest *authentication.UserDetailsExtended
 	)
 
-	newUserRequest = &authentication.UserDetailsExtended{}
+	newUserRequest = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 	if err = ctx.ParseBody(newUserRequest); err != nil {
-		ctx.Logger.Error(err, messageUnableToModifyUser)
+		ctx.Logger.WithError(err).Error("Unable to create user: unable to parse request body")
 
-		ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
-		ctx.SetJSONError(messageOperationFailed)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageInvalidRequest)
 
 		return
+	}
+
+	if newUserRequest.UserDetails == nil || newUserRequest.Username == "" {
+		ctx.Logger.Debug("Unable to create user: the request body did not include a username")
+
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageUsernameRequired)
+
+		return
+	}
+
+	if !utils.ValidateUsername(newUserRequest.Username) {
+		ctx.Logger.Debugf("Unable to create user '%s': the username is invalid", newUserRequest.Username)
+
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageUsernameInvalid)
+
+		return
+	}
+
+	if newUserRequest.DisplayName != "" && !utils.ValidatePrintableUnicodeString(newUserRequest.DisplayName) {
+		ctx.Logger.Debugf("Unable to create user '%s': the display name is invalid", newUserRequest.Username)
+
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageDisplayNameInvalid)
+
+		return
+	}
+
+	if len(newUserRequest.Groups) > 0 && !authentication.SupportsGroupManagement(ctx.Providers.UserProvider) {
+		if valid, group := utils.ValidateGroups(newUserRequest.Groups); !valid {
+			ctx.Logger.Debugf("Unable to create user '%s': the group name '%s' is invalid", newUserRequest.Username, group)
+
+			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageGroupNameInvalid)
+
+			return
+		}
 	}
 
 	userDataBuilder := authentication.NewUser(newUserRequest.Username, newUserRequest.Password)
@@ -159,7 +209,7 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if err = ctx.Providers.PasswordPolicy.Check(newUserRequest.Password); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred creating user '%s'", newUserRequest.Username)
+		ctx.Logger.WithError(err).Errorf("Unable to create user '%s' as their password does not meet the password policy", newUserRequest.Username)
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messagePasswordWeak)
 
@@ -167,9 +217,16 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if err = ctx.Providers.UserProvider.AddUser(userData); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred creating user '%s'", newUserRequest.Username)
+		ctx.Logger.WithError(err).Errorf("Unable to create user '%s'", newUserRequest.Username)
 
-		if ldap.IsErrorAnyOf(err, ldap.LDAPResultEntryAlreadyExists, ldap.LDAPResultConstraintViolation) || errors.Is(err, authentication.ErrUserExists) {
+		if ldap.IsErrorAnyOf(err, ldap.LDAPResultConstraintViolation) {
+			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messagePasswordWeak)
+
+			return
+		}
+
+		if ldap.IsErrorAnyOf(err, ldap.LDAPResultEntryAlreadyExists) || errors.Is(err, authentication.ErrUserExists) {
 			ctx.Response.SetStatusCode(fasthttp.StatusConflict)
 			ctx.SetJSONError(messageUserAlreadyExists)
 
@@ -189,11 +246,16 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	adminSession, _ := ctx.GetSession()
+
+	ctx.Logger.WithFields(newAdminAuditFields(ctx, adminSession.Username, "username", newUserRequest.Username)).
+		Info("User was created by admin")
+
 	if _, err = ctx.Providers.StorageProvider.LoadUserMetadataByUsername(ctx, newUserRequest.Username); err != nil {
 		if err = ctx.Providers.StorageProvider.CreateNewUserMetadata(ctx, newUserRequest.Username); err != nil {
-			ctx.Logger.WithError(err).Errorf("Error occurred creating metadata for user '%s'", newUserRequest.Username)
+			ctx.Logger.WithError(err).Errorf("User '%s' was created but their metadata could not be created", newUserRequest.Username)
 			ctx.Response.SetStatusCode(fasthttp.StatusMultiStatus)
-			ctx.SetJSONError(messageIncompleteUserCreation)
+			ctx.SetJSONWarning(messageIncompleteUserCreation)
 
 			return
 		}
@@ -202,7 +264,6 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	//TODO: Add user email to notify new user of their new account. Configurable.
-	ctx.Logger.Debugf("User '%s' was added.", newUserRequest.Username)
 	ctx.Response.SetStatusCode(fasthttp.StatusCreated)
 	ctx.ReplyOK()
 }
@@ -211,15 +272,10 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 //
 //nolint:gocyclo
 func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
-	usernameRaw := ctx.UserValue("username")
-	if usernameRaw == nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameRequired)
-
+	username, ok := getPathUsername(ctx)
+	if !ok {
 		return
 	}
-
-	username := usernameRaw.(string)
 
 	var (
 		err         error
@@ -229,8 +285,8 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 
 	adminUser, _ = ctx.GetSession()
 
-	updateMaskStr := string(ctx.QueryArgs().Peek("update_mask"))
-	if updateMaskStr == "" {
+	updateMask := parseUpdateMask(string(ctx.QueryArgs().Peek("update_mask")))
+	if len(updateMask) == 0 {
 		ctx.Logger.Debug("update_mask is required")
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageUpdateMaskInvalid)
@@ -238,14 +294,9 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	updateMask := strings.Split(updateMaskStr, ",")
-	for i := range updateMask {
-		updateMask[i] = strings.TrimSpace(updateMask[i])
-	}
-
 	var requestBody authentication.UserDetailsExtended
 	if err = ctx.ParseBody(&requestBody); err != nil {
-		ctx.Logger.WithError(err).Error(messageUnableToModifyUser)
+		ctx.Logger.WithError(err).Errorf("Unable to modify user '%s': unable to parse request body", username)
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageInvalidRequest)
 
@@ -269,9 +320,28 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if userDetails, err = ctx.Providers.UserProvider.GetUser(username); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error retrieving details for user '%s'", username)
-		ctx.Response.SetStatusCode(fasthttp.StatusNotFound)
-		ctx.SetJSONError(messageUserNotFound)
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found for modification", username)
+			ctx.Response.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
+
+			return
+		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve user '%s' for modification", username)
+		ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageUnableToUpdateUser)
+
+		return
+	}
+
+	if slices.Contains(updateMask, "groups") && isActingAdministrator(adminUser, userDetails.Username) &&
+		!slices.Contains(requestBody.GetGroups(), ctx.Configuration.Administration.AdminGroup) {
+		ctx.Logger.WithFields(map[string]any{"username": userDetails.Username}).
+			Debug("Unable to remove the administrator group from the account of the administrator making the request")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageUserSelfDemoteForbidden)
 
 		return
 	}
@@ -284,156 +354,12 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	partialUpdate := &authentication.UserDetailsExtended{
-		UserDetails: &authentication.UserDetails{
-			Username: username,
-		},
+	partialUpdate, providerMask, ok := newPartialUpdate(ctx, username, &requestBody, updateMask)
+	if !ok {
+		return
 	}
 
-	addressFields := filterAddressFields(updateMask)
-	if len(addressFields) > 0 {
-		partialUpdate.Address = &authentication.UserDetailsAddress{}
-	}
-
-	supportedFields := ctx.Providers.UserProvider.GetSupportedAttributes()
-
-	for _, field := range updateMask {
-		switch {
-		case field == "display_name":
-			partialUpdate.DisplayName = requestBody.GetDisplayName()
-		case field == "mail":
-			partialUpdate.Emails = requestBody.GetEmails()
-
-			if len(partialUpdate.Emails) == 0 || !utils.ValidateEmailString(partialUpdate.Emails[0]) {
-				ctx.Logger.Debugf("unable to add user '%s': %s", partialUpdate.GetUsername(), messageInvalidEmail)
-				ctx.SetStatusCode(fasthttp.StatusBadRequest)
-				ctx.SetJSONError(messageInvalidEmailAddress)
-
-				return
-			}
-		case field == "groups":
-			groups := requestBody.GetGroups()
-
-			if err := authentication.ValidateGroupsExist(ctx.Providers.UserProvider, groups); err != nil {
-				if errors.Is(err, authentication.ErrGroupNotFound) {
-					ctx.Logger.Debugf("Group validation failed: %s", err)
-					ctx.SetStatusCode(fasthttp.StatusBadRequest)
-					ctx.SetJSONError(messageGroupNotFound)
-
-					return
-				}
-
-				ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
-				ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-				ctx.SetJSONError(messageOperationFailed)
-
-				return
-			}
-
-			partialUpdate.Groups = groups
-		case field == "given_name":
-			partialUpdate.GivenName = requestBody.GivenName
-		case field == "family_name":
-			partialUpdate.FamilyName = requestBody.FamilyName
-		case field == "middle_name":
-			partialUpdate.MiddleName = requestBody.MiddleName
-		case field == "common_name":
-			partialUpdate.CommonName = requestBody.CommonName
-		case field == "nickname":
-			partialUpdate.Nickname = requestBody.Nickname
-		case field == "profile":
-			partialUpdate.Profile = requestBody.Profile
-		case field == "picture":
-			partialUpdate.Picture = requestBody.Picture
-		case field == "website":
-			partialUpdate.Website = requestBody.Website
-		case field == "gender":
-			partialUpdate.Gender = requestBody.Gender
-		case field == "birthdate":
-			partialUpdate.Birthdate = requestBody.Birthdate
-		case field == "zoneinfo":
-			partialUpdate.ZoneInfo = requestBody.ZoneInfo
-		case field == "locale":
-			partialUpdate.Locale = requestBody.Locale
-		case field == "phone_number":
-			partialUpdate.PhoneNumber = requestBody.PhoneNumber
-		case field == "phone_extension":
-			partialUpdate.PhoneExtension = requestBody.PhoneExtension
-		case field == "extra":
-			partialUpdate.Extra = requestBody.Extra
-		//nolint:goconst
-		case field == "address":
-			partialUpdate.Address = requestBody.Address
-		case strings.HasPrefix(field, "address."):
-			if requestBody.Address == nil {
-				ctx.Logger.Debugf("Address object not provided for field '%s'", field)
-				ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-				ctx.SetJSONError(messageInvalidRequest)
-
-				return
-			}
-
-			subField := strings.TrimPrefix(field, "address.")
-			switch subField {
-			case "street_address":
-				partialUpdate.Address.StreetAddress = requestBody.Address.StreetAddress
-			case "locality":
-				partialUpdate.Address.Locality = requestBody.Address.Locality
-			case "region":
-				partialUpdate.Address.Region = requestBody.Address.Region
-			case "postal_code":
-				partialUpdate.Address.PostalCode = requestBody.Address.PostalCode
-			case "country":
-				partialUpdate.Address.Country = requestBody.Address.Country
-			default:
-				ctx.Logger.Errorf("Unknown address subfield: '%s'", subField)
-				ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-				ctx.SetJSONError(messageUpdateMaskInvalid)
-
-				return
-			}
-		case strings.HasPrefix(field, "extra."):
-			extraField := strings.TrimPrefix(field, "extra.")
-
-			if _, isExtraField := supportedFields[field]; isExtraField && ctx.Providers.UserProvider.IsExtraAttribute(extraField) {
-				if partialUpdate.Extra == nil {
-					partialUpdate.Extra = make(map[string]interface{})
-				}
-
-				if requestBody.Extra != nil {
-					if value, exists := requestBody.Extra[extraField]; exists {
-						partialUpdate.Extra[extraField] = value
-					} else {
-						ctx.Logger.Debugf("Extra field '%s' not provided in extra object", extraField)
-						ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-						ctx.SetJSONError(messageInvalidRequest)
-
-						return
-					}
-				} else {
-					ctx.Logger.Debugf("Extra object not provided for extra field '%s'", extraField)
-					ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-					ctx.SetJSONError(messageInvalidRequest)
-
-					return
-				}
-			} else {
-				ctx.Logger.Errorf("Unknown extra field: '%s'", extraField)
-				ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-				ctx.SetJSONError(messageUpdateMaskInvalid)
-
-				return
-			}
-		default:
-			ctx.Logger.Errorf("Unhandled field in update_mask: '%s'", field)
-			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-			ctx.SetJSONError(messageUpdateMaskInvalid)
-
-			return
-		}
-	}
-
-	if err = ctx.Providers.UserProvider.ValidatePartialUpdate(partialUpdate, updateMask); err != nil {
+	if err = ctx.Providers.UserProvider.ValidatePartialUpdate(partialUpdate, providerMask); err != nil {
 		ctx.Logger.WithError(err).Errorf("Validation failed for user '%s'", username)
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageInvalidRequest)
@@ -441,7 +367,7 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.Providers.UserProvider.UpdateUserWithMask(username, partialUpdate, updateMask); err != nil {
+	if err = ctx.Providers.UserProvider.UpdateUserWithMask(username, partialUpdate, providerMask); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred updating user '%s'", username)
 
 		if errors.Is(err, authentication.ErrGroupNotFound) {
@@ -465,31 +391,34 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 			return
 		}
 
+		if errors.Is(err, authentication.ErrUserExists) {
+			ctx.Response.SetStatusCode(fasthttp.StatusConflict)
+			ctx.SetJSONError(messageUserAlreadyExists)
+
+			return
+		}
+
 		ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
 		ctx.SetJSONError(messageUnableToUpdateUser)
 
 		return
 	}
 
-	if changes := GenerateUserChangeLogWithMask(userDetails, partialUpdate, updateMask); len(changes) > 0 {
-		ctx.Logger.WithFields(changes).Infof("User '%s' modified by administrator '%s' (fields: %s)",
-			username, adminUser.Username, strings.Join(updateMask, ", "))
-	}
+	fields := newAdminAuditFields(ctx, adminUser.Username, "username", username)
+	fields["fields"] = strings.Join(GenerateUserChangeLogWithMask(userDetails, partialUpdate, providerMask), ",")
+
+	ctx.Logger.WithFields(fields).Info("User was modified by admin")
 
 	ctx.Response.SetStatusCode(fasthttp.StatusOK)
+	ctx.ReplyOK()
 }
 
 // DeleteUserDELETE deletes a user.
 func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
-	usernameRaw := ctx.UserValue("username")
-	if usernameRaw == nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameRequired)
-
+	username, ok := getPathUsername(ctx)
+	if !ok {
 		return
 	}
-
-	username := usernameRaw.(string)
 
 	var (
 		err         error
@@ -516,6 +445,18 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 
 	username = userDetails.Username
 
+	userSession, _ := ctx.GetSession()
+
+	if isActingAdministrator(userSession, username) {
+		ctx.Logger.WithFields(map[string]any{"username": username}).
+			Debug("Unable to delete user as it is the account of the administrator making the request")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageUserSelfDeleteForbidden)
+
+		return
+	}
+
 	if err = ctx.Providers.UserProvider.DeleteUser(username); err != nil {
 		if errors.Is(err, authentication.ErrUserNotFound) {
 			ctx.Logger.Debugf("User '%s' not found for deletion", username)
@@ -534,9 +475,7 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	userSession, _ := ctx.GetSession()
-
-	fields := map[string]any{"username": username, "admin_username": userSession.Username}
+	fields := newAdminAuditFields(ctx, userSession.Username, "username", username)
 
 	ctx.Logger.WithFields(fields).Info("User was deleted by admin")
 
@@ -547,27 +486,23 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).WithFields(fields).Error("User was deleted but some of their data could not be removed")
 
 		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
-		ctx.SetJSONError(messageIncompleteUserDeletion)
+		ctx.SetJSONWarning(messageIncompleteUserDeletion)
 
 		return
 	}
 
 	ctx.Response.SetStatusCode(fasthttp.StatusOK)
+	ctx.ReplyOK()
 }
 
 // AdminChangePasswordPOST allows an administrator to change a user's password. It ignores
 // authentication_backend.password_change.disable by design, ends every session of the user whose password changed, and
 // refuses the account of the administrator making the request.
 func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
-	usernameRaw := ctx.UserValue("username")
-	if usernameRaw == nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameRequired)
-
+	username, ok := getPathUsername(ctx)
+	if !ok {
 		return
 	}
-
-	username := usernameRaw.(string)
 
 	var (
 		err         error
@@ -615,8 +550,8 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).
 			WithFields(map[string]any{"username": username}).
 			Error("Unable to change password for user: unable to parse request body")
-		ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
-		ctx.SetJSONError(messageUnableToChangePassword)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageInvalidRequest)
 
 		return
 	}
@@ -651,14 +586,12 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	ctx.Logger.WithFields(map[string]any{
-		"username":       username,
-		"admin_username": userSession.Username,
-	}).Debug("User's password was changed by admin")
+	ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
+		Info("User's password was changed by admin")
 
 	if err = ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
 		ctx.Logger.WithError(err).
-			WithFields(map[string]any{"username": username, "admin_username": userSession.Username}).
+			WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
 			Error("User's password was changed but some of their sessions could not be destroyed")
 	}
 
@@ -707,15 +640,10 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 // AdminResetPasswordPOST allows an administrator to reset a user's password and notify them by email.
 func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
-	usernameRaw := ctx.UserValue("username")
-	if usernameRaw == nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameRequired)
-
+	username, ok := getPathUsername(ctx)
+	if !ok {
 		return
 	}
-
-	username := usernameRaw.(string)
 
 	var (
 		err         error
@@ -726,7 +654,7 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
-		ctx.Logger.Error(err)
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve details for user '%s' to reset their password", username)
 		ctx.ReplyOK()
 
 		return
@@ -754,10 +682,7 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if err = middlewares.MintTokenAndSendPasswordResetEmail(ctx, ivArgs, userIdentity); err != nil {
-		ctx.Logger.WithError(err).WithFields(map[string]any{
-			"username":       userInfo.Username,
-			"admin_username": userSession.Username,
-		}).Errorf("unable to send reset password email")
+		ctx.Logger.WithError(err).WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).Errorf("unable to send reset password email")
 
 		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
 		ctx.SetJSONError(messageUnableToSendPasswordResetEmail)
@@ -765,12 +690,11 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	ctx.Logger.WithFields(map[string]any{
-		"username":       userInfo.Username,
-		"admin_username": userSession.Username,
-	}).Debugf("Successfully sent reset password email")
+	ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).
+		Info("User's password reset was initiated by admin")
 
 	ctx.SetStatusCode(fasthttp.StatusCreated)
+	ctx.ReplyOK()
 }
 
 // UserManagementAttributesGet returns the field metadata for user management operations.
@@ -780,6 +704,17 @@ func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
 	response := UserManagementAttributesResponse{
 		RequiredFields:  ctx.Providers.UserProvider.GetRequiredAttributes(),
 		SupportedFields: ctx.Providers.UserProvider.GetSupportedAttributes(),
+		UsernameRule: UserManagementNameRule{
+			Pattern:      utils.UsernamePattern,
+			EmailPattern: utils.UsernameEmailPattern,
+			MinLength:    utils.NameMinLength,
+			MaxLength:    utils.NameMaxLength,
+		},
+		GroupRule: UserManagementNameRule{
+			Pattern:   utils.GroupPattern,
+			MinLength: utils.NameMinLength,
+			MaxLength: utils.NameMaxLength,
+		},
 	}
 
 	if err = ctx.SetJSONBody(response); err != nil {
@@ -793,56 +728,236 @@ func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
 	ctx.SetStatusCode(fasthttp.StatusOK)
 }
 
+func parseUpdateMask(value string) (updateMask []string) {
+	for field := range strings.SplitSeq(value, ",") {
+		if field = strings.TrimSpace(field); field != "" && !slices.Contains(updateMask, field) {
+			updateMask = append(updateMask, field)
+		}
+	}
+
+	return updateMask
+}
+
 func validateUpdateMask(updateMask []string, supportedFields map[string]authentication.UserManagementAttributeMetadata) error {
 	for _, field := range updateMask {
-		if subField, ok := strings.CutPrefix(field, authentication.PrefixAttributeAddress); ok {
-			if attribute, ok := authentication.LookupUserAttribute(subField); !ok || !attribute.Address {
-				return fmt.Errorf("field 'address.%s' is not a valid address field. Valid address fields: %s",
-					subField, strings.Join(getUserAttributeAddressFields(), ", "))
-			}
-
-			continue
-		}
-
 		if attribute, ok := authentication.LookupUserAttribute(field); ok && !attribute.Maskable {
 			return fmt.Errorf("field '%s' is not a modifiable field", field)
 		}
 
 		if _, exists := supportedFields[field]; !exists {
-			validFields := make([]string, 0, len(supportedFields))
-			for fieldName := range supportedFields {
-				validFields = append(validFields, fieldName)
-			}
-
 			return fmt.Errorf("field '%s' is not a valid or modifiable field. Supported fields: %s",
-				field, strings.Join(validFields, ", "))
+				field, strings.Join(getMaskableFields(supportedFields), ", "))
 		}
 	}
 
 	return nil
 }
 
-func getUserAttributeAddressFields() (fields []string) {
-	for _, attribute := range authentication.UserAttributes {
-		if attribute.Address {
-			fields = append(fields, attribute.Name)
+func getMaskableFields(supportedFields map[string]authentication.UserManagementAttributeMetadata) (fields []string) {
+	for _, field := range slices.Sorted(maps.Keys(supportedFields)) {
+		if attribute, ok := authentication.LookupUserAttribute(field); !ok || attribute.Maskable {
+			fields = append(fields, field)
 		}
 	}
 
 	return fields
 }
 
-// filterAddressFields returns only the address-related fields from the update mask.
-func filterAddressFields(updateMask []string) []string {
-	var addressFields []string
+func newPartialUpdate(ctx *middlewares.AutheliaCtx, username string, body *authentication.UserDetailsExtended, updateMask []string) (partial *authentication.UserDetailsExtended, providerMask []string, ok bool) {
+	required := ctx.Providers.UserProvider.GetRequiredAttributes()
+
+	partial = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: username}}
+	providerMask = make([]string, 0, len(updateMask))
 
 	for _, field := range updateMask {
-		if field == "address" || strings.HasPrefix(field, "address.") {
-			addressFields = append(addressFields, field)
+		if isRequiredUpdateMaskFieldEmpty(body, field, required) {
+			ctx.Logger.Debugf("Unable to modify user '%s': the required attribute '%s' can't be cleared", username, field)
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageUserAttributeRequired)
+
+			return nil, nil, false
+		}
+
+		if !validateUpdateMaskFieldValue(ctx, username, body, field) {
+			return nil, nil, false
+		}
+
+		providerMask = append(providerMask, applyUpdateMaskField(partial, body, field))
+	}
+
+	return partial, providerMask, true
+}
+
+func isRequiredUpdateMaskFieldEmpty(body *authentication.UserDetailsExtended, field string, required []string) bool {
+	if name, ok := strings.CutPrefix(field, authentication.PrefixAttributeExtra); ok {
+		_, standard := authentication.LookupUserAttribute(name)
+
+		return isEmptyExtraValue(body.GetExtra()[name]) && (slices.Contains(required, field) || (!standard && slices.Contains(required, name)))
+	}
+
+	attribute, ok := authentication.LookupUserAttribute(field)
+
+	return ok && attribute.Value != nil && attribute.Value(body) == "" &&
+		(field == authentication.AttributeDisplayName || field == authentication.AttributeMail || slices.Contains(required, field))
+}
+
+func isEmptyExtraValue(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return true
+	case string:
+		return v == ""
+	case []any:
+		return len(v) == 0
+	default:
+		return false
+	}
+}
+
+func validateUpdateMaskFieldValue(ctx *middlewares.AutheliaCtx, username string, body *authentication.UserDetailsExtended, field string) bool {
+	switch field {
+	case authentication.AttributeDisplayName:
+		if !utils.ValidatePrintableUnicodeString(body.GetDisplayName()) {
+			ctx.Logger.Debugf("Unable to modify user '%s': the display name is invalid", username)
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageDisplayNameInvalid)
+
+			return false
+		}
+	case authentication.AttributeMail:
+		emails := body.GetEmails()
+
+		if len(emails) > 1 {
+			ctx.Logger.Debugf("Unable to modify user '%s': only one email address is supported", username)
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageEmailMultiple)
+
+			return false
+		}
+
+		if !utils.ValidateEmailString(emails[0]) {
+			ctx.Logger.Debugf("unable to modify user '%s': %s", username, messageInvalidEmail)
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageInvalidEmailAddress)
+
+			return false
+		}
+	case authentication.AttributeGroups:
+		return validateUpdateMaskGroups(ctx, username, body.GetGroups())
+	}
+
+	return true
+}
+
+func validateUpdateMaskGroups(ctx *middlewares.AutheliaCtx, username string, groups []string) bool {
+	if !authentication.SupportsGroupManagement(ctx.Providers.UserProvider) {
+		if valid, group := utils.ValidateGroups(groups); !valid {
+			ctx.Logger.Debugf("Unable to modify user '%s': the group name '%s' is invalid", username, group)
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageGroupNameInvalid)
+
+			return false
 		}
 	}
 
-	return addressFields
+	if err := authentication.ValidateGroupsExist(ctx.Providers.UserProvider, groups); err != nil {
+		if errors.Is(err, authentication.ErrGroupNotFound) {
+			ctx.Logger.Debugf("Group validation failed: %s", err)
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageGroupNotFound)
+
+			return false
+		}
+
+		ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return false
+	}
+
+	return true
+}
+
+// applyUpdateMaskField copies the value of the update mask field from the body to the partial update and returns the
+// name the providers use for the field.
+//
+//nolint:gocyclo
+func applyUpdateMaskField(partial, body *authentication.UserDetailsExtended, field string) string {
+	if name, ok := strings.CutPrefix(field, authentication.PrefixAttributeExtra); ok {
+		value := body.GetExtra()[name]
+		if value == nil {
+			value = ""
+		}
+
+		if partial.Extra == nil {
+			partial.Extra = map[string]any{}
+		}
+
+		partial.Extra[name] = value
+
+		return field
+	}
+
+	if attribute, _ := authentication.LookupUserAttribute(field); attribute.Address {
+		if partial.Address == nil {
+			partial.Address = &authentication.UserDetailsAddress{}
+		}
+
+		switch field {
+		case authentication.AttributeAddressStreetAddress:
+			partial.Address.StreetAddress = body.GetStreetAddress()
+		case authentication.AttributeAddressLocality:
+			partial.Address.Locality = body.GetLocality()
+		case authentication.AttributeAddressRegion:
+			partial.Address.Region = body.GetRegion()
+		case authentication.AttributeAddressPostalCode:
+			partial.Address.PostalCode = body.GetPostalCode()
+		case authentication.AttributeAddressCountry:
+			partial.Address.Country = body.GetCountry()
+		}
+
+		return authentication.PrefixAttributeAddress + field
+	}
+
+	switch field {
+	case authentication.AttributeDisplayName:
+		partial.DisplayName = body.GetDisplayName()
+	case authentication.AttributeMail:
+		partial.Emails = body.GetEmails()
+	case authentication.AttributeGroups:
+		if partial.Groups = body.GetGroups(); partial.Groups == nil {
+			partial.Groups = []string{}
+		}
+	case authentication.AttributeGivenName:
+		partial.GivenName = body.GivenName
+	case authentication.AttributeFamilyName:
+		partial.FamilyName = body.FamilyName
+	case authentication.AttributeMiddleName:
+		partial.MiddleName = body.MiddleName
+	case authentication.AttributeNickname:
+		partial.Nickname = body.Nickname
+	case authentication.AttributeProfile:
+		partial.Profile = body.Profile
+	case authentication.AttributePicture:
+		partial.Picture = body.Picture
+	case authentication.AttributeWebsite:
+		partial.Website = body.Website
+	case authentication.AttributeGender:
+		partial.Gender = body.Gender
+	case authentication.AttributeBirthdate:
+		partial.Birthdate = body.Birthdate
+	case authentication.AttributeZoneInfo:
+		partial.ZoneInfo = body.ZoneInfo
+	case authentication.AttributeLocale:
+		partial.Locale = body.Locale
+	case authentication.AttributePhoneNumber:
+		partial.PhoneNumber = body.PhoneNumber
+	case authentication.AttributePhoneExtension:
+		partial.PhoneExtension = body.PhoneExtension
+	}
+
+	return field
 }
 
 func isActingAdministrator(userSession session.UserSession, username string) bool {

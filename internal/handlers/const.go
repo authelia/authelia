@@ -118,12 +118,21 @@ var (
 	messageUserNotFound                          = middlewares.ErrorMessageUserNotFound
 	messageUserAlreadyExists                     = middlewares.ErrorMessageUserAlreadyExists
 	messageUsernameRequired                      = middlewares.ErrorMessageUserUsernameRequired
+	messageUsernameInvalid                       = middlewares.ErrorMessageUserUsernameInvalid
+	messageDisplayNameInvalid                    = middlewares.ErrorMessageUserDisplayNameInvalid
+	messageGroupNameInvalid                      = middlewares.ErrorMessageGroupNameInvalid
 	messageUserInvalid                           = middlewares.ErrorMessageUserInvalid
 	messageInvalidEmailAddress                   = middlewares.ErrorMessageUserEmailInvalid
+	messageEmailMultiple                         = middlewares.ErrorMessageUserEmailMultiple
+	messageUserAttributeRequired                 = middlewares.ErrorMessageUserAttributeRequired
 	messageIncompleteUserCreation                = middlewares.ErrorMessageUserCreateIncomplete
 	messageUnableToUpdateUser                    = middlewares.ErrorMessageUserModifyFailed
 	messageUnableToDeleteUser                    = middlewares.ErrorMessageUserDeleteFailed
 	messageUserSelfPasswordChangeForbidden       = middlewares.ErrorMessageUserSelfPasswordChangeForbidden
+	messageUserSelfDeleteForbidden               = middlewares.ErrorMessageUserSelfDeleteForbidden
+	messageUserSelfDemoteForbidden               = middlewares.ErrorMessageUserSelfDemoteForbidden
+	messageGroupProtected                        = middlewares.ErrorMessageGroupProtected
+	messageGroupInUse                            = middlewares.ErrorMessageGroupInUse
 	messageIncompleteUserDeletion                = middlewares.ErrorMessageUserDeleteIncomplete
 	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
 	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported
@@ -135,19 +144,7 @@ var (
 )
 
 const (
-	messageUnableToModifyUser = "Unable to modify specified user"
-	messageInvalidEmail       = "invalid email address"
-)
-
-const (
-	//nolint:unused
-	messageUsernameWrongFormat = "Username must be either a valid email address or contain only: letters, numbers, hyphens(-), commas(,), and underscores(_)."
-	//nolint:unused
-	messageGroupsWrongFormat = "Groups must only contain: letters, numbers, hyphens(-), commas(,), and underscores(_)."
-	//nolint:unused
-	messageDisplayNameWrongFormat = "Display Name must contain only printable unicode characters (no invisible or control characters)."
-	//nolint:unused
-	messageEmailWrongFormat = "Username must be a valid email address."
+	messageInvalidEmail = "invalid email address"
 )
 
 const (

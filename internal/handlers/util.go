@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -183,246 +184,49 @@ func isRegulatorSkippedErr(err error) bool {
 	return false
 }
 
-// GenerateUserChangeLogWithMask creates a log of changes between old and new user details, but only for fields specified in the update mask.
-//
-//nolint:gocyclo
-func GenerateUserChangeLogWithMask(oldUser, newUser *authentication.UserDetailsExtended, updateMask []string) map[string]interface{} {
-	//TODO: refactor to handle arbitrary fields.
-	changes := make(map[string]interface{})
+// GenerateUserChangeLogWithMask returns the names, in the API vocabulary, of the fields in the provider update mask
+// which differ between the old and new user details. It never returns the values of the fields.
+func GenerateUserChangeLogWithMask(oldUser, newUser *authentication.UserDetailsExtended, providerMask []string) (changed []string) {
+	changed = []string{}
 
 	if oldUser == nil || newUser == nil {
-		return changes
+		return changed
 	}
 
-	maskSet := make(map[string]bool)
-	for _, field := range updateMask {
-		maskSet[field] = true
-	}
+	for _, field := range providerMask {
+		name := strings.TrimPrefix(field, authentication.PrefixAttributeAddress)
 
-	inMask := func(field string) bool {
-		if maskSet[field] {
-			return true
-		}
-
-		if strings.Contains(field, ".") {
-			parent := field[:strings.LastIndex(field, ".")]
-			if maskSet[parent] {
-				return true
-			}
-		}
-
-		return false
-	}
-
-	if inMask("display_name") && oldUser.GetDisplayName() != newUser.GetDisplayName() {
-		changes["display_name"] = map[string]interface{}{
-			"from": oldUser.GetDisplayName(),
-			"to":   newUser.GetDisplayName(),
+		if userFieldChanged(oldUser, newUser, name) {
+			changed = append(changed, name)
 		}
 	}
 
-	if inMask("given_name") && oldUser.GivenName != newUser.GivenName {
-		changes["given_name"] = map[string]interface{}{
-			"from": oldUser.GivenName,
-			"to":   newUser.GivenName,
+	return changed
+}
+
+func userFieldChanged(oldUser, newUser *authentication.UserDetailsExtended, name string) bool {
+	if key, ok := strings.CutPrefix(name, authentication.PrefixAttributeExtra); ok {
+		oldValue, newValue := oldUser.GetExtra()[key], newUser.GetExtra()[key]
+
+		if isEmptyExtraValue(oldValue) && isEmptyExtraValue(newValue) {
+			return false
 		}
+
+		return !reflect.DeepEqual(oldValue, newValue)
 	}
 
-	if inMask("family_name") && oldUser.FamilyName != newUser.FamilyName {
-		changes["family_name"] = map[string]interface{}{
-			"from": oldUser.FamilyName,
-			"to":   newUser.FamilyName,
-		}
+	switch name {
+	case authentication.AttributeGroups:
+		return !slices.Equal(oldUser.GetGroups(), newUser.GetGroups())
+	case authentication.AttributeMail:
+		return !slices.Equal(oldUser.GetEmails(), newUser.GetEmails())
 	}
 
-	if inMask("middle_name") && oldUser.MiddleName != newUser.MiddleName {
-		changes["middle_name"] = map[string]interface{}{
-			"from": oldUser.MiddleName,
-			"to":   newUser.MiddleName,
-		}
-	}
+	attribute, ok := authentication.LookupUserAttribute(name)
 
-	if inMask(authentication.AttributeCommonName) && oldUser.CommonName != newUser.CommonName {
-		changes[authentication.AttributeCommonName] = map[string]interface{}{
-			"from": oldUser.CommonName,
-			"to":   newUser.CommonName,
-		}
-	}
+	return ok && attribute.Value != nil && attribute.Value(oldUser) != attribute.Value(newUser)
+}
 
-	if inMask("nickname") && oldUser.Nickname != newUser.Nickname {
-		changes["nickname"] = map[string]interface{}{
-			"from": oldUser.Nickname,
-			"to":   newUser.Nickname,
-		}
-	}
-
-	if inMask("gender") && oldUser.Gender != newUser.Gender {
-		changes["gender"] = map[string]interface{}{
-			"from": oldUser.Gender,
-			"to":   newUser.Gender,
-		}
-	}
-
-	if inMask("birthdate") && oldUser.Birthdate != newUser.Birthdate {
-		changes["birthdate"] = map[string]interface{}{
-			"from": oldUser.Birthdate,
-			"to":   newUser.Birthdate,
-		}
-	}
-
-	if inMask("zoneinfo") && oldUser.ZoneInfo != newUser.ZoneInfo {
-		changes["zoneinfo"] = map[string]interface{}{
-			"from": oldUser.ZoneInfo,
-			"to":   newUser.ZoneInfo,
-		}
-	}
-
-	if inMask("phone_number") && oldUser.PhoneNumber != newUser.PhoneNumber {
-		changes["phone_number"] = map[string]interface{}{
-			"from": oldUser.PhoneNumber,
-			"to":   newUser.PhoneNumber,
-		}
-	}
-
-	if inMask("phone_extension") && oldUser.PhoneExtension != newUser.PhoneExtension {
-		changes["phone_extension"] = map[string]interface{}{
-			"from": oldUser.PhoneExtension,
-			"to":   newUser.PhoneExtension,
-		}
-	}
-
-	if inMask("locale") && oldUser.GetLocale() != newUser.GetLocale() {
-		changes["locale"] = map[string]interface{}{
-			"from": oldUser.GetLocale(),
-			"to":   newUser.GetLocale(),
-		}
-	}
-
-	if inMask("profile") && oldUser.GetProfile() != newUser.GetProfile() {
-		changes["profile"] = map[string]interface{}{
-			"from": oldUser.GetProfile(),
-			"to":   newUser.GetProfile(),
-		}
-	}
-
-	if inMask("picture") && oldUser.GetPicture() != newUser.GetPicture() {
-		changes["picture"] = map[string]interface{}{
-			"from": oldUser.GetPicture(),
-			"to":   newUser.GetPicture(),
-		}
-	}
-
-	if inMask("website") && oldUser.GetWebsite() != newUser.GetWebsite() {
-		changes["website"] = map[string]interface{}{
-			"from": oldUser.GetWebsite(),
-			"to":   newUser.GetWebsite(),
-		}
-	}
-
-	if inMask(authentication.AttributeMail) && !reflect.DeepEqual(oldUser.GetEmails(), newUser.GetEmails()) {
-		changes[authentication.AttributeMail] = map[string]interface{}{
-			"from": oldUser.GetEmails(),
-			"to":   newUser.GetEmails(),
-		}
-	}
-
-	if inMask("groups") && !reflect.DeepEqual(oldUser.GetGroups(), newUser.GetGroups()) {
-		changes["groups"] = map[string]interface{}{
-			"from": oldUser.GetGroups(),
-			"to":   newUser.GetGroups(),
-		}
-	}
-
-	if inMask("address") || inMask("address.street_address") || inMask("address.locality") ||
-		inMask("address.region") || inMask("address.postal_code") || inMask("address.country") {
-		addressChanges := make(map[string]map[string]interface{})
-
-		oldAddr := oldUser.Address
-		newAddr := newUser.Address
-
-		//nolint:gocritic
-		if oldAddr == nil && newAddr != nil {
-			changes["address"] = map[string]interface{}{
-				"from": nil,
-				"to":   newAddr,
-			}
-		} else if oldAddr != nil && newAddr == nil {
-			changes["address"] = map[string]interface{}{
-				"from": oldAddr,
-				"to":   nil,
-			}
-		} else if oldAddr != nil && newAddr != nil {
-			if (inMask("address") || inMask("address.street_address")) &&
-				oldAddr.StreetAddress != newAddr.StreetAddress {
-				addressChanges["street_address"] = map[string]interface{}{
-					"from": oldAddr.StreetAddress,
-					"to":   newAddr.StreetAddress,
-				}
-			}
-
-			if (inMask("address") || inMask("address.locality")) &&
-				oldAddr.Locality != newAddr.Locality {
-				addressChanges["locality"] = map[string]interface{}{
-					"from": oldAddr.Locality,
-					"to":   newAddr.Locality,
-				}
-			}
-
-			if (inMask("address") || inMask("address.region")) &&
-				oldAddr.Region != newAddr.Region {
-				addressChanges["region"] = map[string]interface{}{
-					"from": oldAddr.Region,
-					"to":   newAddr.Region,
-				}
-			}
-
-			if (inMask("address") || inMask("address.postal_code")) &&
-				oldAddr.PostalCode != newAddr.PostalCode {
-				addressChanges["postal_code"] = map[string]interface{}{
-					"from": oldAddr.PostalCode,
-					"to":   newAddr.PostalCode,
-				}
-			}
-
-			if (inMask("address") || inMask("address.country")) &&
-				oldAddr.Country != newAddr.Country {
-				addressChanges["country"] = map[string]interface{}{
-					"from": oldAddr.Country,
-					"to":   newAddr.Country,
-				}
-			}
-
-			if len(addressChanges) > 0 {
-				changes["address"] = addressChanges
-			}
-		}
-	}
-
-	if inMask("extra") {
-		extraChanges := make(map[string]interface{})
-
-		for key, newVal := range newUser.Extra {
-			if oldVal, exists := oldUser.Extra[key]; !exists || !reflect.DeepEqual(oldVal, newVal) {
-				extraChanges[key] = map[string]interface{}{
-					"from": oldUser.Extra[key],
-					"to":   newVal,
-				}
-			}
-		}
-
-		for key := range oldUser.Extra {
-			if _, exists := newUser.Extra[key]; !exists {
-				extraChanges[key] = map[string]interface{}{
-					"from": oldUser.Extra[key],
-					"to":   nil,
-				}
-			}
-		}
-
-		if len(extraChanges) > 0 {
-			changes["extra"] = extraChanges
-		}
-	}
-
-	return changes
+func newAdminAuditFields(ctx *middlewares.AutheliaCtx, admin, key, value string) map[string]any {
+	return map[string]any{"admin": admin, key: value, "remote_ip": ctx.RemoteIP().String()}
 }
