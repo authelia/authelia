@@ -64,7 +64,7 @@ func newUserInfoAdministration(ctx *middlewares.AutheliaCtx, groups []string) *U
 
 	return &UserInfoAdministration{
 		UserManagement:  ctx.Configuration.Administration.EnableUserManagement,
-		GroupManagement: ctx.Configuration.Administration.EnableUserManagement && SupportsStandaloneGroupManagement(ctx),
+		GroupManagement: ctx.Configuration.Administration.EnableUserManagement && authentication.SupportsGroupManagement(ctx.Providers.UserProvider),
 	}
 }
 
@@ -264,7 +264,7 @@ func GetUserGET(ctx *middlewares.AutheliaCtx) {
 		userInfo = model.UserInfo{Username: username}
 	}
 
-	userDetails = MergeUserDetailsWithInfo(userDetails, userInfo)
+	userDetails = authentication.MergeUserDetailsWithInfo(userDetails, userInfo)
 
 	err = ctx.SetJSONBody(userDetails)
 	if err != nil {
@@ -295,7 +295,7 @@ func AllUsersInfoGET(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	usersDetails = MergeUserDetailsWithInfoMany(usersDetails, userInfo)
+	usersDetails = authentication.MergeUserDetailsWithInfoMany(usersDetails, userInfo)
 
 	err = ctx.SetJSONBody(usersDetails)
 	if err != nil {

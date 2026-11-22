@@ -67,27 +67,20 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if len(newUserRequest.Groups) > 0 {
-		// Only validate groups exist for providers with standalone group management (e.g., LDAP)
-		// File provider treats groups as arbitrary strings.
-		if SupportsStandaloneGroupManagement(ctx) {
-			availableGroups, err := ctx.Providers.UserProvider.ListGroups()
-			if err != nil {
-				ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
-				ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-				ctx.SetJSONError(messageOperationFailed)
+		if err := authentication.ValidateGroupsExist(ctx.Providers.UserProvider, newUserRequest.Groups); err != nil {
+			if errors.Is(err, authentication.ErrGroupNotFound) {
+				ctx.Logger.Debugf("Group validation failed: %s", err)
+				ctx.SetStatusCode(fasthttp.StatusBadRequest)
+				ctx.SetJSONError(messageGroupNotFound)
 
 				return
 			}
 
-			for _, group := range newUserRequest.Groups {
-				if !slices.Contains(availableGroups, group) {
-					ctx.Logger.Debugf("Group '%s' does not exist", group)
-					ctx.SetStatusCode(fasthttp.StatusBadRequest)
-					ctx.SetJSONError(messageGroupNotFound)
+			ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
+			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+			ctx.SetJSONError(messageOperationFailed)
 
-					return
-				}
-			}
+			return
 		}
 
 		userDataBuilder = userDataBuilder.WithGroups(newUserRequest.Groups)
@@ -331,25 +324,20 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 		case field == "groups":
 			groups := requestBody.GetGroups()
 
-			if SupportsStandaloneGroupManagement(ctx) {
-				availableGroups, err := ctx.Providers.UserProvider.ListGroups()
-				if err != nil {
-					ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
-					ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-					ctx.SetJSONError(messageOperationFailed)
+			if err := authentication.ValidateGroupsExist(ctx.Providers.UserProvider, groups); err != nil {
+				if errors.Is(err, authentication.ErrGroupNotFound) {
+					ctx.Logger.Debugf("Group validation failed: %s", err)
+					ctx.SetStatusCode(fasthttp.StatusBadRequest)
+					ctx.SetJSONError(messageGroupNotFound)
 
 					return
 				}
 
-				for _, group := range groups {
-					if !slices.Contains(availableGroups, group) {
-						ctx.Logger.Debugf("Group '%s' does not exist", group)
-						ctx.SetStatusCode(fasthttp.StatusBadRequest)
-						ctx.SetJSONError(messageGroupNotFound)
+				ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
+				ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+				ctx.SetJSONError(messageOperationFailed)
 
-						return
-					}
-				}
+				return
 			}
 
 			partialUpdate.Groups = groups

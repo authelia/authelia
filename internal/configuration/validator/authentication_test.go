@@ -1725,6 +1725,85 @@ func TestLDAPUserManagementRequiredAttributesValidation(t *testing.T) {
 	}
 }
 
+func TestValidateAuthenticationBackendUserManagement(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Administration schema.Administration
+		RequiredAttrs  []string
+		Expected       []string
+		NilLDAP        bool
+		NilConfig      bool
+	}{
+		{
+			Name:    "ShouldNotPanicWhenLDAPNil",
+			NilLDAP: true,
+		},
+		{
+			Name:      "ShouldNotPanicWhenConfigNil",
+			NilConfig: true,
+		},
+		{
+			Name:           "ShouldValidateWhenAdministrationDisabled",
+			Administration: schema.Administration{},
+			RequiredAttrs:  []string{"mail", "phone_number"},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name:           "ShouldValidateWhenAdministrationEnabled",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+			RequiredAttrs:  []string{"mail", "phone_number"},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name:           "ShouldPassValidAttributesWhenAdministrationDisabled",
+			Administration: schema.Administration{},
+			RequiredAttrs:  []string{"mail"},
+			Expected:       nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Administration: tc.Administration,
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Attributes: schema.AuthenticationBackendLDAPAttributes{Mail: "mail"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							RequiredAttributes: tc.RequiredAttrs,
+							UserObjectClasses:  []string{"top", "person"},
+							GroupObjectClasses: []string{"top", "groupOfNames"},
+						},
+					},
+				},
+			}
+
+			if tc.NilLDAP {
+				config.AuthenticationBackend.LDAP = nil
+			}
+
+			if tc.NilConfig {
+				config = nil
+			}
+
+			ValidateAuthenticationBackendUserManagement(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Expected, actual)
+		})
+	}
+}
+
 //nolint:unparam
 func mustParseAddress(uri string) *schema.AddressLDAP {
 	addr, err := schema.NewAddress(uri)

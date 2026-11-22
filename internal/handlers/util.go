@@ -12,7 +12,6 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
-	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -182,42 +181,6 @@ func isRegulatorSkippedErr(err error) bool {
 	}
 
 	return false
-}
-
-// MergeUserDetailsWithInfoMany merges the storage-backed model.UserInfo into each corresponding authentication.UserDetailsExtended.
-func MergeUserDetailsWithInfoMany(userDetails []authentication.UserDetailsExtended, userInfoList []model.UserInfo) []authentication.UserDetailsExtended {
-	userInfoMap := make(map[string]model.UserInfo)
-	for _, info := range userInfoList {
-		userInfoMap[info.Username] = info
-	}
-
-	result := make([]authentication.UserDetailsExtended, 0, len(userDetails))
-	for _, details := range userDetails {
-		if details.UserDetails != nil {
-			if info, exists := userInfoMap[details.Username]; exists {
-				result = append(result, *MergeUserDetailsWithInfo(&details, info))
-			} else {
-				result = append(result, details)
-			}
-		}
-	}
-
-	return result
-}
-
-// MergeUserDetailsWithInfo merges the storage-backed model.UserInfo into an authentication.UserDetailsExtended.
-func MergeUserDetailsWithInfo(userDetails *authentication.UserDetailsExtended, userInfo model.UserInfo) *authentication.UserDetailsExtended {
-	merged := userDetails
-
-	merged.LastLoggedIn = userInfo.LastLoggedIn
-	merged.LastPasswordChange = userInfo.LastPasswordChange
-	merged.UserCreatedAt = userInfo.UserCreatedAt
-	merged.Method = userInfo.Method
-	merged.HasTOTP = userInfo.HasTOTP
-	merged.HasWebAuthn = userInfo.HasWebAuthn
-	merged.HasDuo = userInfo.HasDuo
-
-	return merged
 }
 
 // GenerateUserChangeLogWithMask creates a log of changes between old and new user details, but only for fields specified in the update mask.

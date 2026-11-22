@@ -405,11 +405,18 @@ func validateLDAPAuthenticationBackend(config *schema.Configuration, validator *
 	validateLDAPRequiredParameters(config, validator)
 
 	if config.Administration.Enabled && config.Administration.EnableUserManagement {
-		validateLDAPAuthenticationBackendUserManagement(config, validator)
+		ValidateAuthenticationBackendUserManagement(config, validator)
 	}
 }
 
-func validateLDAPAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+// ValidateAuthenticationBackendUserManagement validates the LDAP user management options regardless of the
+// administration settings, so that callers such as the CLI can run the same checks the server runs at startup. It is a
+// no-op when the configuration is nil or the LDAP authentication backend is not configured.
+func ValidateAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+	if config == nil || config.AuthenticationBackend.LDAP == nil {
+		return
+	}
+
 	validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
 	validateLDAPAuthenticationBackendUserManagementRequiredAttributes(config, validator)
 	validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)

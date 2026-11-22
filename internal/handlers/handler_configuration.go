@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 )
 
@@ -36,13 +35,6 @@ func ConfigurationGET(ctx *middlewares.AutheliaCtx) {
 	if err := ctx.SetJSONBody(body); err != nil {
 		ctx.Logger.Errorf("Unable to set configuration response in body: %s", err)
 	}
-}
-
-// SupportsStandaloneGroupManagement checks if the user provider supports standalone group management.
-// File-based providers do not support standalone groups; groups are managed as user attributes.
-func SupportsStandaloneGroupManagement(ctx *middlewares.AutheliaCtx) bool {
-	_, isFileProvider := ctx.Providers.UserProvider.(*authentication.FileUserProvider)
-	return !isFileProvider
 }
 
 func secondFactorUsable(ctx *middlewares.AutheliaCtx) bool {

@@ -406,6 +406,41 @@ func TestNewUserPOST(t *testing.T) {
 				})
 			},
 		},
+		{
+			Name: "ShouldReturnBadRequestWhenGroupDoesNotExist",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["ghost"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNotFound, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldReturnInternalServerErrorWhenGroupsCannotBeListed",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["admins"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, fmt.Errorf("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusInternalServerError)
+			},
+		},
+		{
+			Name: "ShouldAcceptExistingGroups",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["admins"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(authentication.ErrUserInvalid)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -466,6 +501,43 @@ func TestChangeUserPATCH(t *testing.T) {
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred updating user 'john'", map[string]any{
 					"error": "user details are invalid for user 'john': error loading authentication database: email 'x@example.com' is also a username which isn't allowed when email search is enabled",
 				})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWhenGroupDoesNotExist",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGroupsSetup(mock)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNotFound, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldReturnInternalServerErrorWhenGroupsCannotBeListed",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGroupsSetup(mock)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, fmt.Errorf("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusInternalServerError)
+			},
+		},
+		{
+			Name: "ShouldAcceptExistingGroups",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				patchGroupsSetup(mock)
+
+				mock.Ctx.Request.SetBodyString(`{"groups":["admins"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"groups"}).Return(nil)
+				mock.UserProviderMock.EXPECT().UpdateUserWithMask("john", gomock.Any(), []string{"groups"}).Return(authentication.ErrUserInvalid)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
 			},
 		},
 	}
@@ -851,4 +923,17 @@ func expectDeleteUserData(mock *mocks.MockAutheliaCtx, username string) {
 	mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(mock.Ctx, username).Return(nil)
 	mock.StorageMock.EXPECT().DeleteUserPreferencesByUsername(mock.Ctx, username).Return(nil)
 	mock.StorageMock.EXPECT().DeleteUserByUsername(mock.Ctx, username).Return(nil)
+}
+
+func patchGroupsSetup(mock *mocks.MockAutheliaCtx) {
+	mock.Ctx.QueryArgs().Set("update_mask", "groups")
+	mock.Ctx.Request.SetBodyString(`{"groups":["ghost"]}`)
+
+	mock.UserProviderMock.EXPECT().
+		GetUser("john").
+		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+	mock.UserProviderMock.EXPECT().
+		GetSupportedAttributes().
+		Return(map[string]authentication.UserManagementAttributeMetadata{"groups": {Type: authentication.Text}}).
+		AnyTimes()
 }
