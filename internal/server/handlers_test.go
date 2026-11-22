@@ -435,6 +435,77 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 			false,
 			assertTestAdminRoutesRateLimiters,
 		},
+		{
+			"ShouldRegisterResetRoutesWhenResetEnabledWithoutAdministration",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteStart, testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE),
+		},
+		{
+			"ShouldRegisterResetRoutesWhenResetEnabledWithUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(nil)
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteStart, testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin),
+		},
+		{
+			"ShouldNotRegisterResetRoutesWhenResetDisabledWithoutAdministration",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(),
+		},
+		{
+			"ShouldNotRegisterResetRoutesWhenResetDisabledWithAdministrationWithoutUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+					config.Administration.EnableUserManagement = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(),
+		},
+		{
+			"ShouldRegisterResetFinishButNotStartWhenResetDisabledWithUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin),
+		},
+		{
+			"ShouldNotRegisterResetRoutesWhenCustomURLWithoutAdministration",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(),
+		},
+		{
+			"ShouldRegisterResetFinishButNotStartWhenCustomURLWithUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin),
+		},
 	}
 
 	for _, tc := range testCases {
@@ -757,6 +828,42 @@ func assertTestAdminRoutesRateLimiters(t *testing.T, config *schema.Configuratio
 
 			assert.Equal(t, tc.Expected, ctx.Response.StatusCode())
 		})
+	}
+}
+
+const (
+	testResetRouteStart  = "POST /api/reset-password/identity/start"
+	testResetRouteFinish = "POST /api/reset-password/identity/finish"
+	testResetRoutePOST   = "POST /api/reset-password"
+	testResetRouteDELETE = "DELETE /api/reset-password"
+	testResetRouteAdmin  = "POST /api/admin/users/{username}/password/reset"
+)
+
+func newTestResetRoutesAssertion(expected ...string) func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	return func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+		r, err := newRouterMain(config, providers)
+		require.NoError(t, err)
+
+		registered := r.List()
+
+		for _, route := range []string{testResetRouteStart, testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin} {
+			t.Run(route, func(t *testing.T) {
+				method, path, _ := strings.Cut(route, " ")
+
+				assert.Equal(t, slices.Contains(expected, route), slices.Contains(registered[method], path))
+
+				if slices.Contains(expected, route) {
+					return
+				}
+
+				ctx := newAssetRequestCtx(method, strings.ReplaceAll(path, "{username}", "john"), "")
+				ctx.Request.Header.SetHost("login.example.com")
+
+				r.Handler(ctx)
+
+				assert.Equal(t, fasthttp.StatusNotFound, ctx.Response.StatusCode())
+			})
+		}
 	}
 }
 

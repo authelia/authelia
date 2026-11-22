@@ -409,9 +409,13 @@ func validateLDAPAuthenticationBackend(config *schema.Configuration, validator *
 }
 
 func validateAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
-	if config.Administration.Enabled && config.Administration.EnableUserManagement {
+	if isUserManagementEnabled(config) {
 		ValidateAuthenticationBackendUserManagement(config, validator)
 	}
+}
+
+func isUserManagementEnabled(config *schema.Configuration) bool {
+	return config.Administration.Enabled && config.Administration.EnableUserManagement
 }
 
 // ValidateAuthenticationBackendUserManagement validates the file and LDAP user management options regardless of the
@@ -552,6 +556,10 @@ func validateLDAPRequiredParameters(config *schema.Configuration, validator *sch
 
 		if !config.AuthenticationBackend.PasswordReset.Disable {
 			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled))
+		}
+
+		if isUserManagementEnabled(config) {
+			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithUserManagement))
 		}
 	} else {
 		if config.AuthenticationBackend.LDAP.User == "" {

@@ -25,7 +25,7 @@ func ValidateIdentityValidation(config *schema.Configuration, validator *schema.
 		validator.Push(fmt.Errorf(errFmtIdentityValidationResetPasswordJWTAlgorithm, utils.StringJoinOr(validIdentityValidationJWTAlgorithms), config.IdentityValidation.ResetPassword.JWTAlgorithm))
 	}
 
-	if !config.AuthenticationBackend.PasswordReset.Disable && len(config.IdentityValidation.ResetPassword.JWTSecret) == 0 {
+	if (!config.AuthenticationBackend.PasswordReset.Disable || isUserManagementEnabled(config)) && len(config.IdentityValidation.ResetPassword.JWTSecret) == 0 {
 		validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecret))
 	}
 

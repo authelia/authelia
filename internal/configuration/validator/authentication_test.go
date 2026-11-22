@@ -1909,6 +1909,76 @@ func TestValidateAuthenticationBackendUserManagement(t *testing.T) {
 	}
 }
 
+func TestValidateAuthenticationBackend(t *testing.T) {
+	testCases := []struct {
+		Name                      string
+		PermitUnauthenticatedBind bool
+		Administration            schema.Administration
+		Expected                  []string
+	}{
+		{
+			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
+			PermitUnauthenticatedBind: true,
+			Administration:            schema.Administration{Enabled: true, EnableUserManagement: true},
+			Expected:                  []string{"authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"},
+		},
+		{
+			Name:                      "ShouldAllowUnauthenticatedBindWithoutUserManagement",
+			PermitUnauthenticatedBind: true,
+		},
+		{
+			Name:                      "ShouldAllowUnauthenticatedBindWithAdministrationWithoutUserManagement",
+			PermitUnauthenticatedBind: true,
+			Administration:            schema.Administration{Enabled: true},
+		},
+		{
+			Name:           "ShouldAllowAuthenticatedBindWithUserManagement",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Administration: tc.Administration,
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset: schema.AuthenticationBackendPasswordReset{Disable: true},
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation:            schema.LDAPImplementationCustom,
+						Address:                   &schema.AddressLDAP{Address: *testLDAPAddress},
+						BaseDN:                    testLDAPBaseDN,
+						UsersFilter:               "({username_attribute}={input})",
+						GroupsFilter:              "(cn={input})",
+						PermitUnauthenticatedBind: tc.PermitUnauthenticatedBind,
+						Attributes:                schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							UserObjectClasses:  []string{"top", "person"},
+							GroupObjectClasses: []string{"top", "groupOfNames"},
+						},
+					},
+				},
+			}
+
+			if !tc.PermitUnauthenticatedBind {
+				config.AuthenticationBackend.LDAP.User = testLDAPUser
+				config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+			}
+
+			ValidateAuthenticationBackend(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Expected, actual)
+			assert.Len(t, validator.Warnings(), 0)
+		})
+	}
+}
+
 func mustParseAddress(uri string) *schema.AddressLDAP {
 	addr, err := schema.NewAddress(uri)
 	if err != nil {

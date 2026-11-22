@@ -78,6 +78,74 @@ func TestValidateIdentityValidationElevatedSessionCharacters(t *testing.T) {
 	}
 }
 
+func TestValidateIdentityValidation(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Disable        bool
+		Administration schema.Administration
+		JWTSecret      string
+		Expected       []string
+	}{
+		{
+			Name:     "ShouldRequireResetSecretWhenResetEnabled",
+			Expected: []string{"identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"},
+		},
+		{
+			Name:           "ShouldRequireResetSecretWhenResetDisabledWithUserManagement",
+			Disable:        true,
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+			Expected:       []string{"identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"},
+		},
+		{
+			Name:           "ShouldAcceptResetSecretWhenResetDisabledWithUserManagement",
+			Disable:        true,
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+			JWTSecret:      testJWTSecret,
+		},
+		{
+			Name:    "ShouldNotRequireResetSecretWhenResetDisabledWithoutUserManagement",
+			Disable: true,
+		},
+		{
+			Name:           "ShouldNotRequireResetSecretWhenAdministrationEnabledWithoutUserManagement",
+			Disable:        true,
+			Administration: schema.Administration{Enabled: true},
+		},
+		{
+			Name:           "ShouldNotRequireResetSecretWhenUserManagementEnabledWithoutAdministration",
+			Disable:        true,
+			Administration: schema.Administration{EnableUserManagement: true},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset: schema.AuthenticationBackendPasswordReset{Disable: tc.Disable},
+				},
+				Administration: tc.Administration,
+				IdentityValidation: schema.IdentityValidation{
+					ResetPassword:   schema.IdentityValidationResetPassword{JWTSecret: tc.JWTSecret},
+					ElevatedSession: schema.IdentityValidationElevatedSession{Characters: 8},
+				},
+			}
+
+			ValidateIdentityValidation(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Expected, actual)
+			assert.Len(t, validator.Warnings(), 0)
+		})
+	}
+}
+
 func TestShouldWarnOnDisableRemoteIPCheck(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := newDefaultConfig()

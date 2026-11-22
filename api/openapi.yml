@@ -40,7 +40,7 @@ tags:
     description: User configuration endpoints
   - name: User Elevation
     description: User session elevation endpoints
-  {{- if .PasswordReset }}
+  {{- if .PasswordResetFinish }}
   - name: Password Reset
     description: Password reset endpoints
   {{- end }}
@@ -1026,7 +1026,7 @@ paths:
         - authelia_auth: []
           csrf_token: []
   {{- end }}
-  {{- if .PasswordReset }}
+  {{- if .PasswordResetStart }}
   /api/reset-password/identity/start:
     post:
       operationId: postResetPasswordIdentityStart
@@ -1077,6 +1077,8 @@ paths:
         - {}
         - authelia_auth: []
           csrf_token: []
+  {{- end }}
+  {{- if .PasswordResetFinish }}
   /api/reset-password/identity/finish:
     post:
       operationId: postResetPasswordIdentityFinish
@@ -4040,7 +4042,7 @@ components:
           examples:
             - new_password456
     {{- end }}
-    {{- if .PasswordReset }}
+    {{- if .PasswordResetStart }}
     handlers.PasswordResetStep1RequestBody:
       required:
         - 'username'
@@ -4050,6 +4052,8 @@ components:
           type: string
           examples:
             - john
+    {{- end }}
+    {{- if .PasswordResetFinish }}
     handlers.PasswordResetStep2RequestBody:
       required:
         - 'password'

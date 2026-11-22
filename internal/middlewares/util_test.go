@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -101,6 +102,63 @@ func TestNewAuthenticationProviderLDAP(t *testing.T) {
 	provider := NewAuthenticationProvider(&config, nil)
 
 	assert.NotNil(t, provider)
+}
+
+func TestIsPasswordResetSelfServiceEnabled(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Disable        bool
+		CustomURL      url.URL
+		Administration schema.Administration
+		Expected       bool
+	}{
+		{Name: "ShouldBeEnabledByDefault", Expected: true},
+		{Name: "ShouldBeEnabledWithUserManagement", Administration: schema.Administration{Enabled: true, EnableUserManagement: true}, Expected: true},
+		{Name: "ShouldBeDisabledWhenDisabled", Disable: true},
+		{Name: "ShouldBeDisabledWhenDisabledWithUserManagement", Disable: true, Administration: schema.Administration{Enabled: true, EnableUserManagement: true}},
+		{Name: "ShouldBeDisabledWithCustomURL", CustomURL: url.URL{Scheme: "https", Host: "reset.example.com"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset: schema.AuthenticationBackendPasswordReset{Disable: tc.Disable, CustomURL: tc.CustomURL},
+				},
+				Administration: tc.Administration,
+			}
+
+			assert.Equal(t, tc.Expected, IsPasswordResetSelfServiceEnabled(config))
+		})
+	}
+}
+
+func TestIsPasswordResetAdminEnabled(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Disable        bool
+		Administration schema.Administration
+		Expected       bool
+	}{
+		{Name: "ShouldBeDisabledByDefault"},
+		{Name: "ShouldBeDisabledWithAdministrationWithoutUserManagement", Administration: schema.Administration{Enabled: true}},
+		{Name: "ShouldBeDisabledWithUserManagementWithoutAdministration", Administration: schema.Administration{EnableUserManagement: true}},
+		{Name: "ShouldBeEnabledWithUserManagement", Administration: schema.Administration{Enabled: true, EnableUserManagement: true}, Expected: true},
+		{Name: "ShouldBeEnabledWithUserManagementWhenResetDisabled", Disable: true, Administration: schema.Administration{Enabled: true, EnableUserManagement: true}, Expected: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset: schema.AuthenticationBackendPasswordReset{Disable: tc.Disable},
+				},
+				Administration: tc.Administration,
+			}
+
+			assert.Equal(t, tc.Expected, IsPasswordResetAdminEnabled(config))
+		})
+	}
 }
 
 func TestNewProvidersBasic(t *testing.T) {

@@ -121,12 +121,24 @@ func NewAuthenticationProvider(config *schema.Configuration, caCertPool *x509.Ce
 	case config.AuthenticationBackend.File != nil:
 		return authentication.NewFileUserProvider(config.AuthenticationBackend.File)
 	case config.AuthenticationBackend.LDAP != nil:
-		provider = authentication.NewLDAPUserProvider(config.AuthenticationBackend, caCertPool)
+		provider = authentication.NewLDAPUserProvider(config.AuthenticationBackend, caCertPool, authentication.WithAdminPasswordWrites(IsPasswordResetAdminEnabled(config)))
 	default:
 		return nil
 	}
 
 	return authentication.NewCachedUserProvider(provider, config.AuthenticationBackend.RefreshInterval)
+}
+
+// IsPasswordResetSelfServiceEnabled returns true when users can start a password reset themselves using the built-in
+// password reset flow, i.e. the password reset is not disabled and no custom URL replaces it.
+func IsPasswordResetSelfServiceEnabled(config *schema.Configuration) bool {
+	return !config.AuthenticationBackend.PasswordReset.Disable && config.AuthenticationBackend.PasswordReset.CustomURL.String() == ""
+}
+
+// IsPasswordResetAdminEnabled returns true when administrators can send a user a password reset, i.e. administration
+// and user management are both enabled.
+func IsPasswordResetAdminEnabled(config *schema.Configuration) bool {
+	return config.Administration.Enabled && config.Administration.EnableUserManagement
 }
 
 func formatRequestMethod(method string) string {

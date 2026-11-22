@@ -35,7 +35,7 @@ type LDAPUserProvider struct {
 
 	clock clock.Provider
 
-	disableResetPassword bool
+	passwordWritesDisabled bool
 
 	// Dynamically generated users values.
 	usersBaseDN                                        string
@@ -59,8 +59,23 @@ type LDAPUserProvider struct {
 	groupsBatch     *ldapGroupsBatchPlan
 }
 
+// LDAPUserProviderOption is an option which alters how NewLDAPUserProvider creates the LDAPUserProvider.
+type LDAPUserProviderOption func(opts *ldapUserProviderOptions)
+
+type ldapUserProviderOptions struct {
+	adminPasswordWrites bool
+}
+
+// WithAdminPasswordWrites indicates if administrators can write passwords, in which case the provider does not consider
+// password writes disabled when the self-service password reset is disabled.
+func WithAdminPasswordWrites(enabled bool) LDAPUserProviderOption {
+	return func(opts *ldapUserProviderOptions) {
+		opts.adminPasswordWrites = enabled
+	}
+}
+
 // NewLDAPUserProvider creates a new instance of LDAPUserProvider with the StandardLDAPClientFactory.
-func NewLDAPUserProvider(config schema.AuthenticationBackend, certs *x509.CertPool) (provider *LDAPUserProvider) {
+func NewLDAPUserProvider(config schema.AuthenticationBackend, certs *x509.CertPool, opts ...LDAPUserProviderOption) (provider *LDAPUserProvider) {
 	if config.LDAP.TLS == nil {
 		config.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.TLS
 	}
@@ -73,17 +88,23 @@ func NewLDAPUserProvider(config schema.AuthenticationBackend, certs *x509.CertPo
 		factory = NewStandardLDAPClientFactory(config.LDAP, certs, nil)
 	}
 
-	return NewLDAPUserProviderWithFactory(config.LDAP, config.PasswordReset.Disable, factory)
+	options := &ldapUserProviderOptions{}
+
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	return NewLDAPUserProviderWithFactory(config.LDAP, config.PasswordReset.Disable && !options.adminPasswordWrites, factory)
 }
 
 // NewLDAPUserProviderWithFactory creates a new instance of LDAPUserProvider with the specified LDAPClientFactory.
-func NewLDAPUserProviderWithFactory(config *schema.AuthenticationBackendLDAP, disableResetPassword bool, factory LDAPClientFactory) (provider *LDAPUserProvider) {
+func NewLDAPUserProviderWithFactory(config *schema.AuthenticationBackendLDAP, passwordWritesDisabled bool, factory LDAPClientFactory) (provider *LDAPUserProvider) {
 	provider = &LDAPUserProvider{
-		config:               config,
-		log:                  logging.Logger(),
-		factory:              factory,
-		disableResetPassword: disableResetPassword,
-		clock:                clock.New(),
+		config:                 config,
+		log:                    logging.Logger(),
+		factory:                factory,
+		passwordWritesDisabled: passwordWritesDisabled,
+		clock:                  clock.New(),
 	}
 
 	provider.parseDynamicUsersConfiguration()
