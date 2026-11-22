@@ -121,8 +121,6 @@ func TestDeleteUserDELETE(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Configuration.Administration.AdminGroup = "authelia-admin"
-
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
 
@@ -130,10 +128,6 @@ func TestDeleteUserDELETE(t *testing.T) {
 			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
-
-			mock.UserProviderMock.EXPECT().
-				GetDetailsCached("admin").
-				Return(&authentication.UserDetails{Username: "admin", Groups: []string{"authelia-admin"}}, nil)
 
 			mock.Ctx.SetUserValue("username", tc.Username)
 
@@ -197,7 +191,6 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Configuration.Administration.AdminGroup = "authelia-admin"
 			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = "secret"
 
 			userSession, err := mock.Ctx.GetSession()
@@ -207,10 +200,6 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
-
-			mock.UserProviderMock.EXPECT().
-				GetDetailsCached("admin").
-				Return(&authentication.UserDetails{Username: "admin", Groups: []string{"authelia-admin"}}, nil)
 
 			mock.UserProviderMock.EXPECT().
 				GetDetails("john").
@@ -223,6 +212,133 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			}
 
 			AdminResetPasswordPOST(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
+func TestUserManagementAttributesGet(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldReturnAttributes",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetRequiredAttributes().Return([]string{"username"})
+				mock.UserProviderMock.EXPECT().GetSupportedAttributes().Return(map[string]authentication.UserManagementAttributeMetadata{"username": {Type: authentication.Text}})
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}}}}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			UserManagementAttributesGet(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
+func TestChangeUserPATCH(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldRejectMissingUpdateMask",
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUpdateMaskInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = "admin"
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			mock.Ctx.SetUserValue("username", "john")
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			ChangeUserPATCH(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
+func TestAdminChangePasswordPOST(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldRejectInvalidBody",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString("not json")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessagePasswordChangeFailed)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = "admin"
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			mock.Ctx.SetUserValue("username", "john")
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			AdminChangePasswordPOST(mock.Ctx)
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)

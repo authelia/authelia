@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -219,18 +218,6 @@ func MergeUserDetailsWithInfo(userDetails *authentication.UserDetailsExtended, u
 	merged.HasDuo = userInfo.HasDuo
 
 	return merged
-}
-
-// UserIsAdmin returns true if the user is a member of the configured administration group.
-func UserIsAdmin(ctx *middlewares.AutheliaCtx, username string) bool {
-	details, err := ctx.GetUserProvider().GetDetailsCached(username)
-	if err != nil || details == nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred loading user details for user '%s' while checking admin group membership", username)
-
-		return false
-	}
-
-	return slices.Contains(details.Groups, ctx.Configuration.Administration.AdminGroup)
 }
 
 // GenerateUserChangeLogWithMask creates a log of changes between old and new user details, but only for fields specified in the update mask.

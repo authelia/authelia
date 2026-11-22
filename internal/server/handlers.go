@@ -112,7 +112,7 @@ type RegisterRoutesBridgedFunc = func(r *router.Router, config *schema.Configura
 func handlerMain(config *schema.Configuration, providers middlewares.Providers) (handler fasthttp.RequestHandler, err error) {
 	var r *router.Router
 
-	if r, err = handlerRouter(config, providers); err != nil {
+	if r, err = newRouterMain(config, providers); err != nil {
 		return nil, err
 	}
 
@@ -128,7 +128,7 @@ func handlerMain(config *schema.Configuration, providers middlewares.Providers) 
 }
 
 //nolint:gocyclo
-func handlerRouter(config *schema.Configuration, providers middlewares.Providers) (r *router.Router, err error) {
+func newRouterMain(config *schema.Configuration, providers middlewares.Providers) (r *router.Router, err error) {
 	optsTemplatedFile := NewTemplatedFileOptions(config)
 
 	serveIndexHandler := ServeTemplatedFile(providers.Templates.GetAssetIndexTemplate(), optsTemplatedFile)
@@ -219,10 +219,6 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireElevatedOrPasswordChangeRequired).
 		Build()
 
-	RequireAdminUser1FA := newPortalAPIBridgeBuilder(config, providers).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminUser, middlewares.Require1FA).
-		Build()
-
 	r.HEAD("/api/health", middlewareAPI(handlers.HealthGET))
 	r.GET("/api/health", middlewareAPI(handlers.HealthGET))
 
@@ -300,28 +296,7 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 	r.POST("/api/user/info/2fa_method", middleware1FA(handlers.MethodPreferencePOST))
 
 	if config.Administration.Enabled {
-		r.GET("/api/admin/config", RequireAdminUser1FA(handlers.AdminConfigurationGET))
-
-		if config.Administration.EnableUserManagement {
-			r.GET("/api/admin/user-fields", RequireAdminUser1FA(handlers.UserManagementAttributesGet))
-
-			r.GET("/api/admin/users", RequireAdminUser1FA(handlers.AllUsersInfoGET))
-			r.POST("/api/admin/users", RequireAdminUser1FA(handlers.NewUserPOST))
-
-			r.GET("/api/admin/users/{username}", RequireAdminUser1FA(handlers.GetUserGET))
-			r.PATCH("/api/admin/users/{username}", RequireAdminUser1FA(handlers.ChangeUserPATCH))
-			r.DELETE("/api/admin/users/{username}", RequireAdminUser1FA(handlers.DeleteUserDELETE))
-
-			if config.AuthenticationBackend.File == nil {
-				r.GET("/api/admin/groups", RequireAdminUser1FA(handlers.GetGroupsGET))
-				r.POST("/api/admin/groups", RequireAdminUser1FA(handlers.NewGroupPOST))
-				r.DELETE("/api/admin/groups/{group}", RequireAdminUser1FA(handlers.DeleteGroupDELETE))
-			}
-
-			//TODO: add config option to allow disabling this separately from the existing flags.
-			r.POST("/api/admin/users/{username}/password/change", RequireAdminUser1FA(handlers.AdminChangePasswordPOST))
-			r.POST("/api/admin/users/{username}/password/reset", RequireAdminUser1FA(handlers.AdminResetPasswordPOST))
-		}
+		registerAdminRoutes(r, config, providers)
 	}
 
 	// User Session Elevation.
@@ -449,6 +424,53 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 	r.NotFound = handleNotFound(bridge(serveIndexHandler))
 
 	return r, nil
+}
+
+func registerAdminRoutes(r *router.Router, config *schema.Configuration, providers middlewares.Providers) {
+	middlewareAdminUser := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminUser, middlewares.RequireSameOrigin).
+		Build()
+
+	middlewareAdminElevationStart := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser, middlewares.RequireSameOrigin).
+		Build()
+
+	middlewareAdminElevationFinish := newPortalAPIBridgeBuilder(config, providers).
+		WithPreMiddlewares(middlewares.ArbitraryDelay(time.Second)).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationFinish), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser, middlewares.RequireSameOrigin).
+		Build()
+
+	middlewareAdminElevated := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminElevated, middlewares.RequireSameOrigin).
+		Build()
+
+	r.GET("/api/admin/session/elevation", middlewareAdminUser(handlers.AdminSessionElevationGET))
+	r.POST("/api/admin/session/elevation", middlewareAdminElevationStart(handlers.AdminSessionElevationPOST))
+	r.PUT("/api/admin/session/elevation", middlewareAdminElevationFinish(handlers.AdminSessionElevationPUT))
+	r.DELETE("/api/admin/session/elevation", middlewareAdminUser(handlers.AdminSessionElevationDELETE))
+
+	if !config.Administration.EnableUserManagement {
+		return
+	}
+
+	r.GET("/api/admin/user-fields", middlewareAdminElevated(handlers.UserManagementAttributesGet))
+
+	r.GET("/api/admin/users", middlewareAdminElevated(handlers.AllUsersInfoGET))
+	r.POST("/api/admin/users", middlewareAdminElevated(handlers.NewUserPOST))
+
+	r.GET("/api/admin/users/{username}", middlewareAdminElevated(handlers.GetUserGET))
+	r.PATCH("/api/admin/users/{username}", middlewareAdminElevated(handlers.ChangeUserPATCH))
+	r.DELETE("/api/admin/users/{username}", middlewareAdminElevated(handlers.DeleteUserDELETE))
+
+	if config.AuthenticationBackend.File == nil {
+		r.GET("/api/admin/groups", middlewareAdminElevated(handlers.GetGroupsGET))
+		r.POST("/api/admin/groups", middlewareAdminElevated(handlers.NewGroupPOST))
+		r.DELETE("/api/admin/groups/{group}", middlewareAdminElevated(handlers.DeleteGroupDELETE))
+	}
+
+	//TODO: add config option to allow disabling this separately from the existing flags.
+	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
+	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminElevated(handlers.AdminResetPasswordPOST))
 }
 
 // RegisterOpenIDConnectRoutes handles registration of OpenID Connect 1.0 routes.

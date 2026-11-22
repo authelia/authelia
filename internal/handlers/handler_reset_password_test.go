@@ -648,6 +648,56 @@ func TestResetPasswordPOST(t *testing.T) {
 			},
 		},
 		{
+			"ShouldClearAdminElevation",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				username := testUsername
+
+				us.Username = testUsername
+				us.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+				us.PasswordResetUsername = &username
+				us.Elevations.User = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
+				us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername).
+						Return(nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			``,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, testUsername, us.Username)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Nil(t, us.Elevations.Admin)
+				assert.NotNil(t, us.Elevations.User)
+			},
+		},
+		{
 			"ShouldHandleGetSessionError",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")

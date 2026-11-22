@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/valyala/fasthttp"
@@ -170,78 +171,11 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	var (
-		otp *model.OneTimeCode
+		deleteID string
+		ok       bool
 	)
 
-	if otp, err = model.NewOneTimeCode(ctx, userSession.Username, ctx.Configuration.IdentityValidation.ElevatedSession.Characters, ctx.Configuration.IdentityValidation.ElevatedSession.CodeLifespan); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred generating the challenge", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	details, err := ctx.GetUserProvider().GetDetails(userSession.Username)
-	if err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the user details", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if len(details.Emails) == 0 {
-		ctx.GetLogger().WithError(fmt.Errorf("no email address was found for user")).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the user details", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	var signature string
-
-	if signature, err = ctx.Providers.StorageProvider.SaveOneTimeCode(ctx, *otp); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred saving the challenge to the storage backend", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	deleteID := base64.RawURLEncoding.EncodeToString(otp.PublicID[:])
-
-	query := linkURL.Query()
-
-	query.Set("id", deleteID)
-
-	linkURL.RawQuery = query.Encode()
-	linkURL = linkURL.JoinPath("/revoke/one-time-code")
-
-	domain, _ := ctx.GetCookieDomain()
-
-	data := templates.EmailIdentityVerificationOTCValues{
-		Title:              "Confirm your identity",
-		RevocationLinkURL:  linkURL.String(),
-		RevocationLinkText: "Revoke",
-		DisplayName:        details.DisplayName,
-		RemoteIP:           ctx.RemoteIP().String(),
-		Domain:             domain,
-		OneTimeCode:        string(otp.Code),
-	}
-
-	ctx.GetLogger().WithFields(map[string]any{"signature": signature, "id": otp.PublicID.String(), "username": details.Username}).
-		Debug("Sending an email to user to confirm identity for session elevation")
-
-	if err = ctx.Providers.Notifier.Send(ctx, details.Address(), data.Title, ctx.Providers.Templates.GetIdentityVerificationOTCEmailTemplate(), data); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred sending the user the notification", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
+	if deleteID, ok = sendOneTimeCode(ctx, userSession.Username, model.OTCIntentUserSessionElevation, descriptionUserSessionElevation, titleUserSessionElevation, linkURL, ctx.Configuration.IdentityValidation.ElevatedSession.Characters, ctx.Configuration.IdentityValidation.ElevatedSession.CodeLifespan); !ok {
 		return
 	}
 
@@ -258,14 +192,13 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 }
 
 // UserSessionElevationPUT validates an elevation session and puts it into effect.
-//
-//nolint:gocyclo
 func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	bodyJSON := bodyPUTUserSessionElevate{}
 
 	var (
 		userSession session.UserSession
 		code        *model.OneTimeCode
+		ok          bool
 		err         error
 	)
 	if userSession, err = ctx.GetSession(); err != nil {
@@ -306,66 +239,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if code, err = ctx.Providers.StorageProvider.LoadOneTimeCode(ctx, userSession.Username, model.NewIP(ctx.RemoteIP()), model.OTCIntentUserSessionElevation, bodyJSON.OneTimeCode); err != nil {
-		ctx.GetLogger().WithError(err).
-			Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the code challenge from the storage backend", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	} else if code == nil {
-		ctx.GetLogger().WithError(fmt.Errorf("the code didn't match any recorded code challenges")).
-			Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the code challenge from the storage backend", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if code.ExpiresAt.Before(ctx.GetClock().Now()) {
-		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has expired")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if code.RevokedAt.Valid {
-		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has been revoked")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if code.ConsumedAt.Valid {
-		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has already been consumed")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if code.Intent != model.OTCIntentUserSessionElevation {
-		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has the '%s' intent but the '%s' intent is required", code.Intent, model.OTCIntentUserSessionElevation)).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if subtle.ConstantTimeCompare(code.Code, []byte(bodyJSON.OneTimeCode)) != 1 {
-		ctx.GetLogger().WithError(fmt.Errorf("the code does not match the code stored in the challenge")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
+	if code, ok = validateOneTimeCode(ctx, userSession.Username, model.OTCIntentUserSessionElevation, descriptionUserSessionElevation, bodyJSON.OneTimeCode); !ok {
 		return
 	}
 
@@ -477,7 +351,7 @@ func UserSessionElevateDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if code.Intent != model.OTCIntentUserSessionElevation {
+	if code.Intent != model.OTCIntentUserSessionElevation && code.Intent != model.OTCIntentAdminSessionElevation {
 		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has the '%s' intent but the '%s' intent is required", code.Intent, model.OTCIntentUserSessionElevation)).Errorf("Error occurred revoking user session elevation One-Time Code challenge")
 
 		ctx.SetJSONError(messageOperationFailed)
@@ -494,4 +368,154 @@ func UserSessionElevateDELETE(ctx *middlewares.AutheliaCtx) {
 	}
 
 	ctx.ReplyOK()
+}
+
+func sendOneTimeCode(ctx *middlewares.AutheliaCtx, username, intent, description, title string, linkURL *url.URL, characters int, lifespan time.Duration) (deleteID string, ok bool) {
+	var (
+		otp *model.OneTimeCode
+		err error
+	)
+
+	if otp, err = model.NewOneTimeCode(ctx, username, intent, characters, lifespan); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred creating %s One-Time Code challenge for user '%s': error occurred generating the challenge", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return "", false
+	}
+
+	details, err := ctx.GetUserProvider().GetDetails(username)
+	if err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred creating %s One-Time Code challenge for user '%s': error occurred retrieving the user details", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return "", false
+	}
+
+	if len(details.Emails) == 0 {
+		ctx.GetLogger().WithError(fmt.Errorf("no email address was found for user")).Errorf("Error occurred creating %s One-Time Code challenge for user '%s': error occurred retrieving the user details", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return "", false
+	}
+
+	var signature string
+
+	if signature, err = ctx.Providers.StorageProvider.SaveOneTimeCode(ctx, *otp); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred creating %s One-Time Code challenge for user '%s': error occurred saving the challenge to the storage backend", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return "", false
+	}
+
+	deleteID = base64.RawURLEncoding.EncodeToString(otp.PublicID[:])
+
+	query := linkURL.Query()
+
+	query.Set("id", deleteID)
+
+	linkURL.RawQuery = query.Encode()
+	linkURL = linkURL.JoinPath("/revoke/one-time-code")
+
+	domain, _ := ctx.GetCookieDomain()
+
+	data := templates.EmailIdentityVerificationOTCValues{
+		Title:              title,
+		RevocationLinkURL:  linkURL.String(),
+		RevocationLinkText: "Revoke",
+		DisplayName:        details.DisplayName,
+		RemoteIP:           ctx.RemoteIP().String(),
+		Domain:             domain,
+		OneTimeCode:        string(otp.Code),
+	}
+
+	ctx.GetLogger().WithFields(map[string]any{"signature": signature, "id": otp.PublicID.String(), "username": details.Username}).
+		Debugf("Sending an email to user to confirm identity for %s", description)
+
+	if err = ctx.Providers.Notifier.Send(ctx, details.Address(), data.Title, ctx.Providers.Templates.GetIdentityVerificationOTCEmailTemplate(), data); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred creating %s One-Time Code challenge for user '%s': error occurred sending the user the notification", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return "", false
+	}
+
+	return deleteID, true
+}
+
+func validateOneTimeCode(ctx *middlewares.AutheliaCtx, username, intent, description, value string) (code *model.OneTimeCode, ok bool) {
+	var err error
+
+	if code, err = ctx.Providers.StorageProvider.LoadOneTimeCode(ctx, username, model.NewIP(ctx.RemoteIP()), intent, value); err != nil {
+		ctx.GetLogger().WithError(err).
+			Errorf("Error occurred validating %s One-Time Code challenge for user '%s': error occurred retrieving the code challenge from the storage backend", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	} else if code == nil {
+		ctx.GetLogger().WithError(fmt.Errorf("the code didn't match any recorded code challenges")).
+			Errorf("Error occurred validating %s One-Time Code challenge for user '%s': error occurred retrieving the code challenge from the storage backend", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	}
+
+	if code.ExpiresAt.Before(ctx.GetClock().Now()) {
+		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has expired")).Errorf("Error occurred validating %s One-Time Code challenge for user '%s'", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	}
+
+	if code.RevokedAt.Valid {
+		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has been revoked")).Errorf("Error occurred validating %s One-Time Code challenge for user '%s'", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	}
+
+	if code.ConsumedAt.Valid {
+		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has already been consumed")).Errorf("Error occurred validating %s One-Time Code challenge for user '%s'", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	}
+
+	if code.Intent != intent {
+		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has the '%s' intent but the '%s' intent is required", code.Intent, intent)).Errorf("Error occurred validating %s One-Time Code challenge for user '%s'", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	}
+
+	if subtle.ConstantTimeCompare(code.Code, []byte(value)) != 1 {
+		ctx.GetLogger().WithError(fmt.Errorf("the code does not match the code stored in the challenge")).Errorf("Error occurred validating %s One-Time Code challenge for user '%s'", description, username)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return nil, false
+	}
+
+	return code, true
 }

@@ -6,7 +6,6 @@ package handlers
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/valyala/fasthttp"
 
@@ -40,32 +39,8 @@ func NewGroupPOST(ctx *middlewares.AutheliaCtx) {
 		err         error
 		userSession session.UserSession
 	)
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred adding new group: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred adding new group")
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Errorf("Error occurred adding new group: %s", fmt.Sprintf(logFmtErrUserNotAdmin, userSession.Username))
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	userSession, _ = ctx.GetSession()
 
 	var requestBody struct {
 		GroupName string `json:"name"`
@@ -126,32 +101,8 @@ func DeleteGroupDELETE(ctx *middlewares.AutheliaCtx) {
 		err         error
 		userSession session.UserSession
 	)
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred retrieving user session: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred deleting group")
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Errorf("Error occurred deleting group: %s", fmt.Sprintf(logFmtErrUserNotAdmin, userSession.Username))
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	userSession, _ = ctx.GetSession()
 
 	if err = ctx.Providers.UserProvider.DeleteGroup(groupName); err != nil {
 		if errors.Is(err, authentication.ErrGroupNotFound) {

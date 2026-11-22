@@ -115,6 +115,8 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		WithFields(map[string]any{"username": username}).
 		Debug("User has changed their password")
 
+	userSession.Elevations.Admin = nil
+
 	if !handleChangePasswordSession(ctx, provider, &userSession, username) {
 		return
 	}

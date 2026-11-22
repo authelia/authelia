@@ -213,6 +213,7 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	handleClearPasswordChangeRequired(ctx, username)
 
 	userSession.PasswordResetUsername = nil
+	userSession.Elevations.Admin = nil
 
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred saving the session while updating the password reset state")

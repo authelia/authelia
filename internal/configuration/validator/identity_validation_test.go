@@ -39,17 +39,43 @@ func TestShouldErrorOnInvalidAlgorithms(t *testing.T) {
 	assert.EqualError(t, validator.Warnings()[0], "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests")
 }
 
-func TestShouldErrorOnInvalidCharLen(t *testing.T) {
-	validator := schema.NewStructValidator()
-	config := newDefaultConfig()
-	config.IdentityValidation.ElevatedSession.Characters = 40
+func TestValidateIdentityValidationElevatedSessionCharacters(t *testing.T) {
+	const warning = "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests"
 
-	ValidateConfiguration(&config, validator)
-	require.Len(t, validator.Errors(), 1)
-	require.Len(t, validator.Warnings(), 1)
+	testCases := []struct {
+		Name       string
+		characters int
+		err        string
+	}{
+		{Name: "ShouldErrorOnZero", characters: 0, err: "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 0"},
+		{Name: "ShouldErrorOnNegative", characters: -1, err: "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as -1"},
+		{Name: "ShouldErrorOnFive", characters: 5, err: "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 5"},
+		{Name: "ShouldAcceptSix", characters: 6},
+		{Name: "ShouldAcceptEight", characters: 8},
+		{Name: "ShouldAcceptTwelve", characters: 12},
+		{Name: "ShouldErrorOnThirteen", characters: 13, err: "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 13"},
+		{Name: "ShouldErrorOnForty", characters: 40, err: "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 40"},
+	}
 
-	assert.EqualError(t, validator.Errors()[0], "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as 40")
-	assert.EqualError(t, validator.Warnings()[0], "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests")
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := newDefaultConfig()
+			config.IdentityValidation.ElevatedSession.Characters = tc.characters
+
+			ValidateConfiguration(&config, validator)
+
+			if tc.err == "" {
+				assert.Len(t, validator.Errors(), 0)
+			} else {
+				require.Len(t, validator.Errors(), 1)
+				assert.EqualError(t, validator.Errors()[0], tc.err)
+			}
+
+			require.Len(t, validator.Warnings(), 1)
+			assert.EqualError(t, validator.Warnings()[0], warning)
+		})
+	}
 }
 
 func TestShouldWarnOnDisableRemoteIPCheck(t *testing.T) {

@@ -160,7 +160,6 @@ const (
 	logFmtErrSessionSave          = "Could not save session with the %s during %s %s for user '%s'"
 	logFmtErrObtainProfileDetails = "Could not obtain profile details during %s authentication for user '%s'"
 	logFmtTraceProfileDetails     = "Profile details for user '%s' => groups: %s, emails %s"
-	logFmtErrUserNotAdmin         = "user '%s' is not an admin"
 
 	logFmtErrExternalIdentityCallback = "Error occurred handling an external identity callback"
 )
@@ -248,6 +247,14 @@ const (
 	errStrUserSessionDataSave             = "error occurred saving the user session data"
 	errStrExternalIdentityProviderUnknown = "the external provider is not configured"
 	errStrSessionProvider                 = "error occurred retrieving the session provider"
+)
+
+const (
+	titleUserSessionElevation  = "Confirm your identity"
+	titleAdminSessionElevation = "Confirm your identity for administration"
+
+	descriptionUserSessionElevation  = "user session elevation"
+	descriptionAdminSessionElevation = "administrator session elevation"
 )
 
 const (

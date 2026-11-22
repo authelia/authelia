@@ -33,35 +33,8 @@ type UserManagementAttributesResponse struct {
 func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	var (
 		err            error
-		userSession    session.UserSession
 		newUserRequest *authentication.UserDetailsExtended
 	)
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred adding new user: %s", errStrUserSessionData)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred adding new user")
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Errorf("Error occurred adding new user: %s", fmt.Sprintf(logFmtErrUserNotAdmin, userSession.Username))
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
 
 	newUserRequest = &authentication.UserDetailsExtended{}
 	if err = ctx.ParseBody(newUserRequest); err != nil {
@@ -261,29 +234,8 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 		userDetails *authentication.UserDetailsExtended
 		adminUser   session.UserSession
 	)
-	if adminUser, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred modifying user: %s", errStrUserSessionData)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
 
-		return
-	}
-
-	if adminUser.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred modifying user")
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, adminUser.Username) {
-		ctx.Logger.Errorf("Error occurred modifying user: %s", fmt.Sprintf(logFmtErrUserNotAdmin, adminUser.Username))
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	adminUser, _ = ctx.GetSession()
 
 	updateMaskStr := string(ctx.QueryArgs().Peek("update_mask"))
 	if updateMaskStr == "" {
@@ -547,35 +499,8 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 
 	var (
 		err         error
-		userSession session.UserSession
+		userDetails *authentication.UserDetailsExtended
 	)
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred retrieving user session: %s", errStrUserSessionData)
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred deleting specified user")
-
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Warnf("problem retrieving user management fields: user '%s' is not an admin", userSession.Username)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	var userDetails *authentication.UserDetailsExtended
 
 	if userDetails, err = ctx.Providers.UserProvider.GetUser(username); err != nil {
 		if errors.Is(err, authentication.ErrUserNotFound) {
@@ -653,29 +578,7 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		userSession session.UserSession
 	)
 
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred retrieving user management fields: %s", errStrUserSessionData)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred retrieving user management fields")
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Warnf("problem retrieving user management fields: user '%s' is not an admin", userSession.Username)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	userSession, _ = ctx.GetSession()
 
 	var changePasswordRequestBody struct {
 		Password string `json:"password"`
@@ -793,29 +696,7 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		userSession session.UserSession
 	)
 
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred retrieving user management fields: %s", errStrUserSessionData)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred retrieving user management fields")
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Warnf("problem retrieving user management fields: user '%s' is not an admin", userSession.Username)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	userSession, _ = ctx.GetSession()
 
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
@@ -868,34 +749,7 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 // UserManagementAttributesGet returns the field metadata for user management operations.
 func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
-	var (
-		err         error
-		userSession session.UserSession
-	)
-
-	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred retrieving user management fields: %s", errStrUserSessionData)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if userSession.IsAnonymous() {
-		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred retrieving user management fields")
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if !UserIsAdmin(ctx, userSession.Username) {
-		ctx.Logger.Warnf("problem retrieving user management fields: user '%s' is not an admin", userSession.Username)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	var err error
 
 	response := UserManagementAttributesResponse{
 		RequiredFields:  ctx.Providers.UserProvider.GetRequiredAttributes(),

@@ -353,6 +353,68 @@ func TestDefaultStrategy_SaveShouldApplyRememberMeExpiration(t *testing.T) {
 	}
 }
 
+func TestDefaultStrategyRegenerate(t *testing.T) {
+	testCases := []struct {
+		Name       string
+		Have       Elevations
+		Possession int64
+		Assert     func(t *testing.T, actual UserSession)
+	}{
+		{
+			Name: "ShouldPreserveElevationsOnRegenerate",
+			Have: Elevations{
+				User:  &Elevation{ID: 1, RemoteIP: net.ParseIP("192.0.2.1"), Expires: time.Unix(1700000000, 0).UTC()},
+				Admin: &Elevation{ID: 2, RemoteIP: net.ParseIP("192.0.2.2"), Expires: time.Unix(1700001800, 0).UTC()},
+			},
+			Assert: func(t *testing.T, actual UserSession) {
+				require.NotNil(t, actual.Elevations.User)
+				require.NotNil(t, actual.Elevations.Admin)
+				assert.Equal(t, 1, actual.Elevations.User.ID)
+				assert.Equal(t, 2, actual.Elevations.Admin.ID)
+				assert.Equal(t, "192.0.2.2", actual.Elevations.Admin.RemoteIP.String())
+			},
+		},
+		{
+			Name: "ShouldNotInventAdminElevationOnRegenerate",
+			Have: Elevations{User: &Elevation{ID: 1}},
+			Assert: func(t *testing.T, actual UserSession) {
+				require.NotNil(t, actual.Elevations.User)
+				assert.Nil(t, actual.Elevations.Admin)
+			},
+		},
+		{
+			Name:       "ShouldPreservePossessionTimestampOnRegenerate",
+			Possession: 1700000000,
+			Assert: func(t *testing.T, actual UserSession) {
+				assert.Equal(t, int64(1700000000), actual.SecondFactorPossessionAuthnTimestamp)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			strategy := newTestStrategy(t, nil)
+			ctx := newTestContext()
+
+			userSession := strategy.NewDefault()
+			userSession.Username = testUsername
+			userSession.Elevations = tc.Have
+			userSession.SecondFactorPossessionAuthnTimestamp = tc.Possession
+
+			require.NoError(t, strategy.Save(ctx, &userSession))
+			require.NoError(t, strategy.Regenerate(ctx))
+
+			actual, err := strategy.Get(ctx)
+
+			require.NoError(t, err)
+
+			if tc.Assert != nil {
+				tc.Assert(t, *actual)
+			}
+		})
+	}
+}
+
 func TestDefaultStrategy_RegenerateShouldChangeCookieAndPreserveSession(t *testing.T) {
 	strategy := newTestStrategy(t, nil)
 	ctx := newTestContext()

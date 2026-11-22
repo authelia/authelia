@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -120,6 +121,161 @@ func TestUserInfoEndpoint_SetCorrectMethod(t *testing.T) {
 		}
 
 		mock.Close()
+	}
+}
+
+func TestUserInfoGET(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Config   func(config *schema.Configuration)
+		Groups   []string
+		Emails   []string
+		Expected string
+	}{
+		{
+			Name: "ShouldIncludeAdministrationForAdmin",
+			Config: func(config *schema.Configuration) {
+				config.Administration.Enabled = true
+				config.Administration.EnableUserManagement = true
+				config.Administration.AdminGroup = "admins"
+			},
+			Groups:   []string{"dev", "admins"},
+			Emails:   []string{"john@example.com"},
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":true,"group_management":true}}`,
+		},
+		{
+			Name: "ShouldIncludeAdministrationWithoutManagementForAdmin",
+			Config: func(config *schema.Configuration) {
+				config.Administration.Enabled = true
+				config.Administration.AdminGroup = "admins"
+			},
+			Groups:   []string{"admins"},
+			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
+		},
+		{
+			Name: "ShouldOmitAdministrationForNonAdmin",
+			Config: func(config *schema.Configuration) {
+				config.Administration.Enabled = true
+				config.Administration.EnableUserManagement = true
+				config.Administration.AdminGroup = "admins"
+			},
+			Groups:   []string{"dev"},
+			Emails:   []string{"john@example.com"},
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+		},
+		{
+			Name: "ShouldOmitAdministrationWhenDisabled",
+			Config: func(config *schema.Configuration) {
+				config.Administration.Enabled = false
+				config.Administration.EnableUserManagement = true
+				config.Administration.AdminGroup = "admins"
+			},
+			Groups:   []string{"admins"},
+			Emails:   []string{"john@example.com"},
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+		},
+		{
+			Name: "ShouldNotIncludeAdminListFields",
+			Config: func(config *schema.Configuration) {
+				config.Administration.Enabled = false
+			},
+			Groups:   []string{"admins", "dev"},
+			Emails:   []string{"john@example.com"},
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.Config != nil {
+				tc.Config(&mock.Ctx.Configuration)
+			}
+
+			userSession, err := mock.Ctx.GetSession()
+			assert.NoError(t, err)
+
+			userSession.Username = testUsername
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+			assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			now := time.Now()
+
+			mock.StorageMock.EXPECT().
+				LoadUserInfo(mock.Ctx, gomock.Eq("john")).
+				Return(model.UserInfo{Method: "totp", HasTOTP: true, LastLoggedIn: &now, LastPasswordChange: &now, UserCreatedAt: &now}, nil)
+
+			mock.StorageMock.EXPECT().
+				CountUnusedRecoveryCodesByUsername(gomock.Any(), gomock.Any()).
+				AnyTimes().
+				Return(0, nil)
+
+			mock.UserProviderMock.EXPECT().
+				GetDetailsCached(gomock.Eq("john")).
+				Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: tc.Emails, Groups: tc.Groups}, nil)
+
+			UserInfoGET(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, `{"status":"OK","data":`+tc.Expected+`}`, string(mock.Ctx.Response.Body()))
+		})
+	}
+}
+
+func TestUserInfoPOST(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Expected string
+	}{
+		{
+			Name:     "ShouldMatchMasterResponseShape",
+			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.Administration.Enabled = true
+			mock.Ctx.Configuration.Administration.AdminGroup = "admins"
+
+			userSession, err := mock.Ctx.GetSession()
+			assert.NoError(t, err)
+
+			userSession.Username = testUsername
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+			assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			now := time.Now()
+
+			mock.StorageMock.EXPECT().
+				LoadPreferred2FAMethod(mock.Ctx, gomock.Eq("john")).
+				Return("totp", nil)
+
+			mock.StorageMock.EXPECT().
+				LoadUserInfo(mock.Ctx, gomock.Eq("john")).
+				Return(model.UserInfo{Method: "totp", HasTOTP: true, LastLoggedIn: &now, LastPasswordChange: &now, UserCreatedAt: &now}, nil)
+
+			mock.StorageMock.EXPECT().
+				CountUnusedRecoveryCodesByUsername(gomock.Any(), gomock.Any()).
+				AnyTimes().
+				Return(0, nil)
+
+			mock.UserProviderMock.EXPECT().
+				GetDetailsCached(gomock.Eq("john")).
+				Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}, Groups: []string{"admins"}}, nil)
+
+			UserInfoPOST(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, `{"status":"OK","data":`+tc.Expected+`}`, string(mock.Ctx.Response.Body()))
+		})
 	}
 }
 

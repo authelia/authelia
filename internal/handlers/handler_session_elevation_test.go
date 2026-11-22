@@ -1094,6 +1094,44 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 		},
 		{
+			"ShouldRejectAdminIntentCode",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.Username = testUsername
+
+				us.AuthenticationMethodRefs.UsernameAndPassword = true
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				code := &model.OneTimeCode{
+					ID:        1,
+					PublicID:  uuid.Must(uuid.Parse("01020304-0506-4722-8910-111213141500")),
+					IssuedAt:  mock.Clock.Now(),
+					IssuedIP:  model.NewIP(net.ParseIP("0.0.0.0")),
+					ExpiresAt: mock.Clock.Now().Add(time.Minute),
+					Username:  testUsername,
+					Intent:    model.OTCIntentAdminSessionElevation,
+					Code:      []byte("ABC123ABC1"),
+				}
+
+				gomock.InOrder(
+					mock.StorageMock.
+						EXPECT().
+						LoadOneTimeCode(mock.Ctx, testUsername, model.NewIP(mock.Ctx.RemoteIP()), model.OTCIntentUserSessionElevation, "ABC123ABC1").
+						Return(code, nil),
+				)
+			},
+			`{"otc":"ABC123ABC1"}`,
+			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
+			fasthttp.StatusForbidden,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john'", "the code challenge has the 'ase' intent but the 'use' intent is required")
+			},
+		},
+		{
 			"ShouldHandleNilChallenge",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1216,6 +1254,46 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 					ExpiresAt: mock.Clock.Now().Add(-time.Minute),
 					Username:  testUsername,
 					Intent:    model.OTCIntentUserSessionElevation,
+					Code:      []byte("ABC123ABC1"),
+				}
+
+				gomock.InOrder(
+					mock.StorageMock.
+						EXPECT().
+						LoadOneTimeCodeByPublicID(mock.Ctx, id).
+						Return(code, nil),
+					mock.StorageMock.
+						EXPECT().
+						RevokeOneTimeCode(mock.Ctx, id, model.NewIP(net.ParseIP("0.0.0.0"))).
+						Return(nil),
+				)
+			},
+			eid,
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldRevokeAdminIntentCode",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.Username = testUsername
+
+				us.AuthenticationMethodRefs.UsernameAndPassword = true
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				code := &model.OneTimeCode{
+					ID:        1,
+					PublicID:  uuid.Must(uuid.Parse("01020304-0506-4722-8910-111213141500")),
+					IssuedAt:  mock.Clock.Now(),
+					IssuedIP:  model.NewIP(net.ParseIP("0.0.0.0")),
+					ExpiresAt: mock.Clock.Now().Add(-time.Minute),
+					Username:  testUsername,
+					Intent:    model.OTCIntentAdminSessionElevation,
 					Code:      []byte("ABC123ABC1"),
 				}
 

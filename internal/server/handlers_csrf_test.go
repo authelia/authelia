@@ -76,7 +76,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
 	require.NoError(t, err)
 
-	r, err := handlerRouter(config, providers)
+	r, err := newRouterMain(config, providers)
 	require.NoError(t, err)
 
 	handler, err := handlerMain(config, providers)

@@ -28,6 +28,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/regulation"
+	"github.com/authelia/authelia/v4/internal/session"
 )
 
 func TestFirstFactorSuite(t *testing.T) {
@@ -1966,4 +1967,111 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldReply200WhenUnsafe
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
 
 	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorSuite) TestShouldNotCarryAdminElevationIntoNewSession() {
+	previous, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	previous.Username = testValue
+	previous.SetOneFactorPassword(s.mock.Ctx.GetClock().Now(), false)
+	previous.SetTwoFactorTOTP(s.mock.Ctx.GetClock().Now())
+	previous.Elevations.User = &session.Elevation{ID: 1, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
+	previous.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+	s.Require().NoError(s.mock.Ctx.SaveSession(&previous))
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
+		Return(true, nil)
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		GetDetails(gomock.Eq(testValue)).
+		Return(&authentication.UserDetails{
+			Username: testValue,
+			Emails:   []string{"test@example.com"},
+			Groups:   []string{"dev", "admins"},
+		}, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		LoadBannedIP(gomock.Eq(s.mock.Ctx), gomock.Eq(model.NewIP(s.mock.Ctx.RemoteIP()))).Return(nil, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue)).
+		Return(nil)
+
+	s.mock.Ctx.Request.SetBodyString(`{"username":"test","password":"hello","keepMeLoggedIn":false}`)
+
+	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
+
+	s.Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	s.Equal(`{"status":"OK"}`, string(s.mock.Ctx.Response.Body()))
+
+	userSession, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	s.Equal(testValue, userSession.Username)
+	s.Equal(authentication.OneFactor, userSession.AuthenticationLevel(s.mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA))
+	s.Nil(userSession.Elevations.Admin)
+	s.Nil(userSession.Elevations.User)
+}
+
+func (s *FirstFactorReauthenticateSuite) TestShouldKeepAdminElevationWhenRegeneratingSession() {
+	previous, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	previous.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(30 * time.Minute).Truncate(time.Second)}
+
+	s.Require().NoError(s.mock.Ctx.SaveSession(&previous))
+
+	before := string(s.mock.Ctx.Response.Header.PeekCookie("authelia_session"))
+
+	s.Require().NotEmpty(before)
+
+	s.ExpectNoBans()
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
+		Return(true, nil)
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		GetDetails(gomock.Eq(testValue)).
+		Return(&authentication.UserDetails{Username: testValue}, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue)).
+		Return(nil)
+
+	s.mock.Ctx.Request.SetBodyString(`{"password":"hello"}`)
+
+	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
+
+	s.Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	s.NotEqual(before, string(s.mock.Ctx.Response.Header.PeekCookie("authelia_session")))
+
+	userSession, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	s.Equal(previous.Elevations.Admin, userSession.Elevations.Admin)
 }

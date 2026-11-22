@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -21,7 +22,98 @@ import (
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
+	"github.com/authelia/authelia/v4/internal/session"
 )
+
+func TestChangePasswordPOST(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Setup          func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Expected       string
+		ExpectedStatus int
+		Assert         func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldClearAdminElevation",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().
+						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+						Return(nil),
+					mock.UserProviderMock.EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.EXPECT().
+						Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			Expected:       "",
+			ExpectedStatus: fasthttp.StatusOK,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, testUsername, us.Username)
+				assert.Nil(t, us.Elevations.Admin)
+				assert.Equal(t, &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(10 * time.Minute)}, us.Elevations.User)
+			},
+		},
+		{
+			Name: "ShouldKeepAdminElevationWhenOldPasswordIsIncorrect",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().
+					ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+					Return(authentication.ErrIncorrectPassword)
+			},
+			Expected:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			ExpectedStatus: fasthttp.StatusUnauthorized,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}, us.Elevations.Admin)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Providers.Clock = &mock.Clock
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+			us, err := mock.Ctx.GetSession()
+
+			require.NoError(t, err)
+
+			us.Username = testUsername
+			us.SetOneFactorPassword(mock.Clock.Now(), false)
+			us.Elevations.User = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(10 * time.Minute)}
+			us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
+
+			require.NoError(t, mock.Ctx.SaveSession(&us))
+
+			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"old_password":%q,"new_password":%q}`, testPasswordOld, testPasswordNew))
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			ChangePasswordPOST(mock.Ctx)
+
+			assert.Equal(t, tc.ExpectedStatus, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Expected, string(mock.Ctx.Response.Body()))
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
 
 func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)

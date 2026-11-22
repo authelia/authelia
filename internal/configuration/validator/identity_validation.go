@@ -37,9 +37,7 @@ func ValidateIdentityValidation(config *schema.Configuration, validator *schema.
 		config.IdentityValidation.ElevatedSession.ElevationLifespan = schema.DefaultIdentityValidation.ElevatedSession.ElevationLifespan
 	}
 
-	if config.IdentityValidation.ElevatedSession.Characters <= 0 {
-		config.IdentityValidation.ElevatedSession.Characters = schema.DefaultIdentityValidation.ElevatedSession.Characters
-	} else if config.IdentityValidation.ElevatedSession.Characters > 20 {
+	if config.IdentityValidation.ElevatedSession.Characters < 6 || config.IdentityValidation.ElevatedSession.Characters > 12 {
 		validator.Push(fmt.Errorf(errFmtIdentityValidationElevatedSessionCharacterLength, config.IdentityValidation.ElevatedSession.Characters))
 	}
 

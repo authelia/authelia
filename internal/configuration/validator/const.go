@@ -680,8 +680,16 @@ const (
 const (
 	errFmtIdentityValidationResetPasswordJWTAlgorithm               = "identity_validation: reset_password: option 'jwt_algorithm' must be one of %s but it's configured as '%s'"
 	errFmtIdentityValidationResetPasswordJWTSecret                  = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
-	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as %d"
+	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
 	errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning = "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
+)
+
+const (
+	errFmtAdministrationElevatedSessionCharacters                   = "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
+	errFmtAdministrationElevatedSessionReauthenticationLifespan     = "administration: elevated_session: option 'reauthentication_lifespan' must be greater than or equal to option 'elevation_lifespan' but it's configured as '%s' while 'elevation_lifespan' is '%s'"
+	errFmtAdministrationElevatedSessionRequireReauthenticationOff   = "administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of %s"
+	errFmtAdministrationElevatedSessionRequireReauthentication      = "administration: elevated_session: option 'require_reauthentication' must be one of %s but it's configured as '%s'"
+	errFmtAdministrationElevatedSessionRequireSecondFactorNoMethods = "administration: elevated_session: option 'require_second_factor' is enabled but no second factor method is enabled"
 )
 
 const (
@@ -808,6 +816,10 @@ const (
 
 var (
 	validIdentityValidationJWTAlgorithms = []string{oidc.SigningAlgHMACUsingSHA256, oidc.SigningAlgHMACUsingSHA384, oidc.SigningAlgHMACUsingSHA512}
+)
+
+var (
+	validAdministrationElevatedSessionReauthentication = []string{schema.ElevatedSessionReauthenticationPassword, schema.ElevatedSessionReauthenticationSecondFactor, schema.ElevatedSessionReauthenticationAny}
 )
 
 var (

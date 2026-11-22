@@ -1784,6 +1784,32 @@ func TestSQLProviderOneTimeCode(t *testing.T) {
 		assert.Equal(t, loaded.ID, byID.ID)
 	})
 
+	t.Run("ShouldNotLoadOneTimeCodeAcrossIntents", func(t *testing.T) {
+		pubID3, err := uuid.NewRandom()
+		require.NoError(t, err)
+
+		_, err = provider.SaveOneTimeCode(ctx, model.OneTimeCode{
+			PublicID:  pubID3,
+			IssuedAt:  time.Now().Truncate(time.Second),
+			IssuedIP:  model.NewIP(net.ParseIP("127.0.0.1")),
+			ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Second),
+			Username:  "john",
+			Intent:    model.OTCIntentUserSessionElevation,
+			Code:      []byte("ABC123ABC1"),
+		})
+		require.NoError(t, err)
+
+		loaded, err := provider.LoadOneTimeCode(ctx, "john", model.NewIP(net.ParseIP("127.0.0.1")), model.OTCIntentAdminSessionElevation, "ABC123ABC1")
+
+		assert.NoError(t, err)
+		assert.Nil(t, loaded)
+
+		loaded, err = provider.LoadOneTimeCode(ctx, "john", model.NewIP(net.ParseIP("127.0.0.1")), model.OTCIntentUserSessionElevation, "ABC123ABC1")
+
+		assert.NoError(t, err)
+		assert.NotNil(t, loaded)
+	})
+
 	t.Run("ShouldReturnNilForUnknownCode", func(t *testing.T) {
 		loaded, err := provider.LoadOneTimeCode(ctx, "nobody", model.NewIP(net.ParseIP("192.168.1.1")), "unknown", "000000")
 

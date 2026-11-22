@@ -17,6 +17,7 @@ func (s UserSession) deepCopy() (session UserSession) {
 	session.AuthenticationMethodRefs.Extra = slices.Clone(s.AuthenticationMethodRefs.Extra)
 	session.WebAuthn = s.WebAuthn.deepCopy()
 	session.Elevations.User = s.Elevations.User.deepCopy()
+	session.Elevations.Admin = s.Elevations.Admin.deepCopy()
 
 	if s.PasswordResetUsername != nil {
 		session.PasswordResetUsername = new(*s.PasswordResetUsername)

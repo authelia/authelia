@@ -18,6 +18,56 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+// UserInfoResponseBody is the response of the self-service user information endpoints.
+type UserInfoResponseBody struct {
+	DisplayName      string   `json:"display_name"`
+	Emails           []string `json:"emails"`
+	Method           string   `json:"method"`
+	HasTOTP          bool     `json:"has_totp"`
+	HasWebAuthn      bool     `json:"has_webauthn"`
+	HasDuo           bool     `json:"has_duo"`
+	HasRecoveryCodes bool     `json:"has_recovery_codes"`
+	LowRecoveryCodes bool     `json:"low_recovery_codes"`
+}
+
+// UserInfoGETResponseBody is the response of GET /api/user/info, which adds the optional administration object.
+type UserInfoGETResponseBody struct {
+	UserInfoResponseBody
+
+	Administration *UserInfoAdministration `json:"administration,omitempty"`
+}
+
+// UserInfoAdministration describes the administration features available to an administrator. It is a display hint
+// and authorizes nothing. New keys may be added.
+type UserInfoAdministration struct {
+	UserManagement  bool `json:"user_management"`
+	GroupManagement bool `json:"group_management"`
+}
+
+func newUserInfoResponseBody(info model.UserInfo, emails []string) UserInfoResponseBody {
+	return UserInfoResponseBody{
+		DisplayName:      info.DisplayName,
+		Emails:           emails,
+		Method:           info.Method,
+		HasTOTP:          info.HasTOTP,
+		HasWebAuthn:      info.HasWebAuthn,
+		HasDuo:           info.HasDuo,
+		HasRecoveryCodes: info.HasRecoveryCodes,
+		LowRecoveryCodes: info.LowRecoveryCodes,
+	}
+}
+
+func newUserInfoAdministration(ctx *middlewares.AutheliaCtx, groups []string) *UserInfoAdministration {
+	if !ctx.Configuration.Administration.Enabled || !utils.IsStringInSlice(ctx.Configuration.Administration.AdminGroup, groups) {
+		return nil
+	}
+
+	return &UserInfoAdministration{
+		UserManagement:  ctx.Configuration.Administration.EnableUserManagement,
+		GroupManagement: ctx.Configuration.Administration.EnableUserManagement && SupportsStandaloneGroupManagement(ctx),
+	}
+}
+
 // UserInfoPOST handles setting up info for users if necessary when they log in.
 func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 	var (
@@ -90,9 +140,8 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)
 
 	userInfo.DisplayName = details.DisplayName
-	userInfo.Emails = details.Emails
 
-	err = ctx.SetJSONBody(userInfo)
+	err = ctx.SetJSONBody(newUserInfoResponseBody(userInfo, nil))
 	if err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred trying to set user info response in body")
 	}
@@ -149,15 +198,20 @@ func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 
 	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)
 
-	userInfo.Username = userSession.Username
 	userInfo.DisplayName = details.DisplayName
-	userInfo.Groups = details.Groups
+
+	var emails []string
 
 	for _, email := range details.Emails {
-		userInfo.Emails = append(userInfo.Emails, redactEmail(email))
+		emails = append(emails, redactEmail(email))
 	}
 
-	err = ctx.SetJSONBody(userInfo)
+	body := UserInfoGETResponseBody{
+		UserInfoResponseBody: newUserInfoResponseBody(userInfo, emails),
+		Administration:       newUserInfoAdministration(ctx, details.Groups),
+	}
+
+	err = ctx.SetJSONBody(body)
 	if err != nil {
 		ctx.Logger.Errorf("Unable to set user info response in body: %+v", err)
 	}

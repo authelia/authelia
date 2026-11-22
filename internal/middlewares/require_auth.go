@@ -44,8 +44,11 @@ func RequireAdminUser(next RequestHandler) RequestHandler {
 
 		var details *authentication.UserDetails
 
-		if details, err = ctx.GetUserProvider().GetDetailsCached(s.Username); err != nil || details == nil {
+		if details, err = ctx.GetUserProvider().GetDetails(s.Username); err != nil || details == nil {
+			ctx.Logger.WithError(err).WithFields(map[string]any{"username": s.Username}).Error("Error occurred loading the user details while checking the administrator group membership.")
+
 			ctx.ReplyForbidden()
+
 			return
 		}
 
@@ -56,6 +59,119 @@ func RequireAdminUser(next RequestHandler) RequestHandler {
 
 		next(ctx)
 	}
+}
+
+// RequireAdminElevated requires the user to be a member of the administrator group, to have recently authenticated
+// as required by the administrator elevated session, to have performed second factor authentication when required, and
+// to have a valid administrator elevation. The group membership is always checked against the uncached user details.
+func RequireAdminElevated(next RequestHandler) RequestHandler {
+	return func(ctx *AutheliaCtx) {
+		userSession, err := ctx.GetSession()
+		if err != nil {
+			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user session during an administrator elevation check.")
+
+			replyAdminElevatedForbidden(ctx, AdminElevatedForbiddenResponse{FirstFactor: true})
+
+			return
+		}
+
+		level := userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA)
+
+		if level < authentication.OneFactor {
+			ctx.Logger.Warn("An anonymous user attempted to access an administrator elevated protected endpoint.")
+
+			replyAdminElevatedForbidden(ctx, AdminElevatedForbiddenResponse{FirstFactor: true})
+
+			return
+		}
+
+		if !isAdminUserUncached(ctx, &userSession) {
+			ctx.ReplyForbidden()
+
+			return
+		}
+
+		if state := GetAdminReauthenticationState(ctx, &userSession); state.Required {
+			ctx.Logger.WithFields(map[string]any{"username": userSession.Username}).Info("The administrator session elevation was not checked as the user must reauthenticate.")
+
+			replyAdminElevatedForbidden(ctx, AdminElevatedForbiddenResponse{Reauthentication: true})
+
+			return
+		}
+
+		if ctx.Configuration.Administration.ElevatedSession.RequireSecondFactor && level < authentication.TwoFactor {
+			ctx.Logger.WithFields(map[string]any{"username": userSession.Username}).Info("The administrator session elevation was not checked as the user must have also performed second factor authentication.")
+
+			replyAdminElevatedForbidden(ctx, AdminElevatedForbiddenResponse{SecondFactor: true})
+
+			return
+		}
+
+		if !isAdminElevationValid(ctx, &userSession) {
+			replyAdminElevatedForbidden(ctx, AdminElevatedForbiddenResponse{AdminElevation: true})
+
+			return
+		}
+
+		next(ctx)
+	}
+}
+
+func isAdminUserUncached(ctx *AutheliaCtx, userSession *session.UserSession) (admin bool) {
+	details, err := ctx.GetUserProvider().GetDetails(userSession.Username)
+
+	switch {
+	case err != nil || details == nil:
+		ctx.Logger.WithError(err).WithFields(map[string]any{"username": userSession.Username}).Error("Error occurred loading the user details during an administrator elevation check.")
+	case !slices.Contains(details.Groups, ctx.Configuration.Administration.AdminGroup):
+		ctx.Logger.WithFields(map[string]any{"username": userSession.Username}).Warn("A user who is not a member of the administrator group attempted to access an administrator elevated protected endpoint.")
+	default:
+		return true
+	}
+
+	if userSession.Elevations.Admin != nil {
+		destroyAdminElevation(ctx, userSession)
+	}
+
+	return false
+}
+
+func isAdminElevationValid(ctx *AutheliaCtx, userSession *session.UserSession) (valid bool) {
+	if userSession.Elevations.Admin == nil {
+		return false
+	}
+
+	valid = true
+
+	if ctx.GetClock().Now().After(userSession.Elevations.Admin.Expires) {
+		valid = false
+
+		ctx.Logger.WithFields(map[string]any{"username": userSession.Username, "expired": userSession.Elevations.Admin.Expires.Unix()}).Info("The administrator session elevation was expired. It will be destroyed and the users access will be forbidden.")
+	}
+
+	if !ctx.RemoteIP().Equal(userSession.Elevations.Admin.RemoteIP) {
+		valid = false
+
+		ctx.Logger.WithFields(map[string]any{"username": userSession.Username, "expected_ip": userSession.Elevations.Admin.RemoteIP.String()}).Warn("The administrator session elevation did not have a matching IP. It will be destroyed and the users access will be forbidden.")
+	}
+
+	if !valid {
+		destroyAdminElevation(ctx, userSession)
+	}
+
+	return valid
+}
+
+func destroyAdminElevation(ctx *AutheliaCtx, userSession *session.UserSession) {
+	userSession.Elevations.Admin = nil
+
+	if err := ctx.SaveSession(userSession); err != nil {
+		ctx.Logger.WithError(err).Error("Error occurred trying to save the user session after destroying the administrator session elevation.")
+	}
+}
+
+func replyAdminElevatedForbidden(ctx *AutheliaCtx, response AdminElevatedForbiddenResponse) {
+	_ = ctx.ReplyJSON(OKResponse{Status: "KO", Data: response}, fasthttp.StatusForbidden)
 }
 
 // RequireElevated requires various elevation criteria.
