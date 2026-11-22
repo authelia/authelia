@@ -6,7 +6,7 @@
 title: "Administration"
 description: "Administration Configuration."
 summary: "This describes a section of the configuration for enabling administrator user and group management features."
-date: 2024-03-14T06:00:14+11:00
+date: 2026-09-13T13:25:26-07:00
 draft: false
 images: []
 weight: 199500
@@ -27,7 +27,13 @@ administration:
   enabled: false
   admin_group: 'authelia-admin'
   enable_user_management: false
-  allow_admins_to_add_admins: false
+  elevated_session:
+    code_lifespan: '5 minutes'
+    elevation_lifespan: '30 minutes'
+    characters: 8
+    require_second_factor: true
+    require_reauthentication: 'second_factor'
+    reauthentication_lifespan: '30 minutes'
 ```
 
 ## Options
@@ -52,8 +58,97 @@ The group that will allow a user to access Authelia administration features.
 
 Enables the user management interface for users with the [admin_group](#admin_group) group.
 
-### allow_admins_to_add_admins
+### elevated_session
 
-{{< confkey type="boolean" default="false" required="no" >}}
+Administrators must obtain an elevated session before they can use the administration features. These options
+configure that process. They are separate from the [identity_validation](../identity-validation/elevated-session.md)
+elevated session options: none of the options in that section, `skip_second_factor` included, affect the administrator
+elevation. The rate limits applied are the same as those for the
+[identity validation elevated session](../identity-validation/elevated-session.md).
 
-Allows admins with the [admin_group](#admin_group) group to give the admin group to other users.
+Three requirements all apply to an administrator elevation:
+
+1. The emailed One-Time Code, always. There is no way to elevate with a code alone, or without one.
+2. A recent authentication, always, of the kind configured by [require_reauthentication](#require_reauthentication).
+3. A two factor session, unless [require_second_factor](#require_second_factor) is set to `false`, in which case an
+   administrator elevates at one factor.
+
+The reauthentication requirement is checked on every administration request, not just when the elevation is created.
+
+Administrators can change the password of any user even when
+[password_change.disable](../first-factor/introduction.md#password_change) is configured for the authentication
+backend, and can send any user a password reset email even when the
+[password_reset.disable](../first-factor/introduction.md#password_reset) option is set or a `custom_url` is configured,
+in which case the user completes the reset on Authelia's own page. An administrator can do neither for their own
+account from the administration interface, and instead uses the ordinary password change or reset which follow the
+user facing settings. If both of those are disabled, another administrator or the command line must make the change.
+
+#### code_lifespan
+
+{{< confkey type="duration" default="5 minutes" required="no" >}}
+
+The lifespan of the randomly generated One-Time Code emailed to the administrator, after which it is considered
+invalid.
+
+#### elevation_lifespan
+
+{{< confkey type="duration" default="30 minutes" required="no" >}}
+
+The lifespan of the administrator elevation after the One-Time Code has been validated, after which the administrator
+must elevate again.
+
+#### characters
+
+{{< confkey type="integer" default="8" required="no" >}}
+
+The number of characters the random One-Time Code has. The value must be between 6 and 12; any other value, including
+0, is a startup error.
+
+#### require_second_factor
+
+{{< confkey type="boolean" default="true" required="no" >}}
+
+Requires the administrator to have a two factor session to obtain and use an administrator elevated session. Setting
+this to `false` removes that requirement: an administrator can elevate with a one factor session, and the emailed
+One-Time Code and the [require_reauthentication](#require_reauthentication) requirement are the only protections.
+
+When this option is `true` and administration is enabled, the configuration is refused at startup unless at least one
+second factor method (TOTP, WebAuthn, or Duo) is enabled.
+
+#### require_reauthentication
+
+{{< confkey type="string" default="derived" required="no" >}}
+
+Requires the administrator to have recently authenticated using the specified method, within the
+[reauthentication_lifespan](#reauthentication_lifespan), before an elevated session can be obtained or used. An
+authentication made at sign-in counts while it is inside the lifespan.
+
+|      Value      |                                                     Description                                                      |
+| :-------------: | :------------------------------------------------------------------------------------------------------------------: |
+|   `password`    |      A first factor authentication inside the lifespan: a password or passkey sign-in, or a password re-entry.       |
+| `second_factor` | A second factor authentication inside the lifespan. An administrator with no second factor method uses the password. |
+|      `any`      |                                                 Either of the above.                                                 |
+
+The value `disabled` is not accepted for this block and is a startup error, so the administration interface is never
+protected by the emailed code alone.
+
+The default is derived: `second_factor` when [require_second_factor](#require_second_factor) is `true` and a second
+factor method is enabled, and `password` otherwise.
+
+The `second_factor` or `any` value is the one to use for deployments where administrators sign in only through an
+external identity provider or a passkey and have no usable backend password.
+
+#### reauthentication_lifespan
+
+{{< confkey type="duration" default="the value of elevation_lifespan" required="no" >}}
+
+The duration after an authentication during which it satisfies the
+[require_reauthentication](#require_reauthentication) requirement. It must be at least the
+[elevation_lifespan](#elevation_lifespan) and defaults to it when not configured, so the default follows a configured
+`elevation_lifespan`. A value lower than the `elevation_lifespan` is a startup error. This means an authentication made
+while elevating lasts for that elevation, and the lifespan can be raised further but not lowered below the elevation
+lifespan.
+
+This differs from the `reauthentication_lifespan` option of the
+[identity_validation elevated session](../identity-validation/elevated-session.md), which has a fixed default and no
+minimum.

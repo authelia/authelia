@@ -3,8 +3,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
 import { UserDetailsExtended } from "@models/UserManagement";
+import { setAdminElevationHandler } from "@services/AdminSessionElevation";
+import { PatchWithOptionalResponse } from "@services/Client";
 import { patchChangeUser } from "@services/UserManagement";
 import EditUserDialog from "@views/Settings/UserManagement/EditUserDialog";
 
@@ -41,6 +44,10 @@ vi.mock("@hooks/GroupManagement", () => ({
 
 vi.mock("@services/UserManagement", () => ({
     patchChangeUser: vi.fn(),
+}));
+
+vi.mock("@services/Client", () => ({
+    PatchWithOptionalResponse: vi.fn(),
 }));
 
 // The backend already prefixes extra (non-standard) attribute names with "extra." in
@@ -333,4 +340,81 @@ it("renders nothing when closed", () => {
 
     expect(byId("edit-user-username")).toBeNull();
     expect(mocks.refetchMetadata).not.toHaveBeenCalled();
+});
+
+const elevationCases = [
+    {
+        elevated: true,
+        name: "keeps entered values when the elevation expires and is re-obtained during submit",
+        response: { admin_elevation: true },
+    },
+    {
+        elevated: false,
+        name: "keeps entered values when the elevation expires and is cancelled during submit",
+        response: { admin_elevation: true },
+    },
+    {
+        elevated: true,
+        name: "keeps entered values when reauthentication is required during submit",
+        response: { reauthentication: true },
+    },
+];
+
+describe("admin elevation during submit", () => {
+    for (const tc of elevationCases) {
+        it(tc.name, async () => {
+            const actual = await vi.importActual<typeof import("@services/UserManagement")>("@services/UserManagement");
+            vi.mocked(patchChangeUser).mockImplementation(actual.patchChangeUser);
+            vi.mocked(PatchWithOptionalResponse)
+                .mockReset()
+                .mockRejectedValueOnce(
+                    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                        data: { data: tc.response, status: "KO" },
+                        status: 403,
+                    } as AxiosResponse),
+                )
+                .mockResolvedValueOnce(undefined);
+
+            let finish: (_ok: boolean) => void = () => undefined;
+            const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+            setAdminElevationHandler(handler);
+
+            render(<EditUserDialog open={true} user={user} onClose={onClose} />);
+
+            fireEvent.click(screen.getByText("Show Additional Fields"));
+            fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+            await act(async () => {
+                fireEvent.click(submit());
+            });
+
+            await waitFor(() => expect(handler).toHaveBeenCalledOnce());
+            expect(byId("edit-user-display_name").value).toBe("Johnny");
+            expect(onClose).not.toHaveBeenCalled();
+
+            await act(async () => {
+                finish(tc.elevated);
+            });
+
+            const calls = vi.mocked(PatchWithOptionalResponse).mock.calls;
+
+            if (tc.elevated) {
+                await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+                expect(calls).toHaveLength(2);
+                expect(calls[1]).toEqual(calls[0]);
+                expect(calls[1]).toEqual([
+                    "/api/admin/users/john?update_mask=display_name",
+                    { display_name: "Johnny" },
+                ]);
+                expect(mockCreateSuccess).toHaveBeenCalledWith("User modified successfully.");
+            } else {
+                await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error modifying user"));
+                expect(calls).toHaveLength(1);
+                expect(onClose).not.toHaveBeenCalled();
+                expect(byId("edit-user-display_name").value).toBe("Johnny");
+            }
+
+            setAdminElevationHandler(undefined);
+        });
+    }
 });

@@ -3,14 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useRemoteCall } from "@hooks/RemoteCall";
-import { getAdminConfiguration, getAllUserInfo, getUser, getUserAttributeMetadata } from "@services/UserManagement";
+import { getAllUserInfo, getUser, getUserAttributeMetadata } from "@services/UserManagement";
 
 export function useAllUserInfoGET() {
     return useRemoteCall(getAllUserInfo);
-}
-
-export function useAdminConfigurationGET() {
-    return useRemoteCall(getAdminConfiguration);
 }
 
 export function useUserManagementAttributeMetadataGET() {

@@ -4,11 +4,14 @@
 
 import { SecondFactorMethod } from "@models/Methods";
 
+export interface Administration {
+    user_management: boolean;
+    group_management: boolean;
+}
+
 export interface UserInfo {
-    username: string;
     display_name: string;
     emails: string[];
-    groups: string[];
     disabled?: boolean;
     last_logged_in?: Date;
     last_password_change?: Date;
@@ -19,4 +22,5 @@ export interface UserInfo {
     has_duo: boolean;
     has_recovery_codes?: boolean;
     low_recovery_codes?: boolean;
+    administration?: Administration;
 }

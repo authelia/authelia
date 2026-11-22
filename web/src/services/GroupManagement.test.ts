@@ -2,11 +2,15 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { AxiosError, AxiosResponse } from "axios";
+
+import { setAdminElevationHandler } from "@services/AdminSessionElevation";
 import { DeleteWithOptionalResponse, Get, PostWithOptionalResponse } from "@services/Client";
 import { deleteGroup, getAllGroups, postNewGroup } from "@services/GroupManagement";
 
 vi.mock("@services/Api", () => ({
     AdminGroupRestPath: "/api/admin/groups",
+    AdminSessionElevationPath: "/api/admin/session/elevation",
 }));
 
 vi.mock("@services/Client", () => ({
@@ -53,4 +57,25 @@ describe.each(pathCases)("with the name $name", ({ encoded, name }) => {
 
         expect(DeleteWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/groups/${encoded}`);
     });
+});
+
+it("retries a group request once after the elevation is obtained", async () => {
+    const handler = vi.fn().mockResolvedValue(true);
+    setAdminElevationHandler(handler);
+    vi.mocked(PostWithOptionalResponse)
+        .mockRejectedValueOnce(
+            new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                data: { data: { admin_elevation: true }, status: "KO" },
+                status: 403,
+            } as AxiosResponse),
+        )
+        .mockResolvedValueOnce(undefined);
+
+    await postNewGroup({ name: "dev" });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(PostWithOptionalResponse).toHaveBeenCalledTimes(2);
+    expect(PostWithOptionalResponse).toHaveBeenNthCalledWith(2, "/api/admin/groups", { name: "dev" });
+
+    setAdminElevationHandler(undefined);
 });

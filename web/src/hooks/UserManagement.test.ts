@@ -5,20 +5,14 @@
 import { renderHook } from "@testing-library/react";
 
 import { useRemoteCall } from "@hooks/RemoteCall";
-import {
-    useAdminConfigurationGET,
-    useAllUserInfoGET,
-    useUserGET,
-    useUserManagementAttributeMetadataGET,
-} from "@hooks/UserManagement";
-import { getAdminConfiguration, getAllUserInfo, getUser, getUserAttributeMetadata } from "@services/UserManagement";
+import { useAllUserInfoGET, useUserGET, useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
+import { getAllUserInfo, getUser, getUserAttributeMetadata } from "@services/UserManagement";
 
 vi.mock("@hooks/RemoteCall", () => ({
     useRemoteCall: vi.fn(),
 }));
 
 vi.mock("@services/UserManagement", () => ({
-    getAdminConfiguration: vi.fn(),
     getAllUserInfo: vi.fn(),
     getUser: vi.fn(),
     getUserAttributeMetadata: vi.fn(),
@@ -33,13 +27,6 @@ it("calls useRemoteCall with getAllUserInfo", () => {
     const { result } = renderHook(() => useAllUserInfoGET());
 
     expect(useRemoteCall).toHaveBeenCalledWith(getAllUserInfo);
-    expect(result.current).toBe("result");
-});
-
-it("calls useRemoteCall with getAdminConfiguration", () => {
-    const { result } = renderHook(() => useAdminConfigurationGET());
-
-    expect(useRemoteCall).toHaveBeenCalledWith(getAdminConfiguration);
     expect(result.current).toBe("result");
 });
 

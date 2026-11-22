@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { withAdminElevation } from "@services/AdminSessionElevation";
 import { AdminGroupRestPath } from "@services/Api";
 import { DeleteWithOptionalResponse, Get, PostWithOptionalResponse } from "@services/Client";
 
@@ -10,13 +11,15 @@ export interface NewGroupRequest {
 }
 
 export async function getAllGroups(): Promise<string[]> {
-    return await Get<string[]>(AdminGroupRestPath);
+    return withAdminElevation(() => Get<string[]>(AdminGroupRestPath));
 }
 
 export async function postNewGroup(groupData: NewGroupRequest) {
-    return PostWithOptionalResponse(AdminGroupRestPath, groupData);
+    return withAdminElevation(() => PostWithOptionalResponse(AdminGroupRestPath, groupData));
 }
 
 export async function deleteGroup(groupName: string) {
-    return DeleteWithOptionalResponse(`${AdminGroupRestPath}/${encodeURIComponent(groupName)}`);
+    return withAdminElevation(() =>
+        DeleteWithOptionalResponse(`${AdminGroupRestPath}/${encodeURIComponent(groupName)}`),
+    );
 }

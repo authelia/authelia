@@ -18,10 +18,11 @@ import {
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoGET } from "@hooks/UserInfo";
-import { useAdminConfigurationGET } from "@hooks/UserManagement";
 import SettingsLayout from "@layouts/SettingsLayout";
+import { Administration } from "@models/UserInfo";
 import { AuthenticationLevel } from "@services/State";
 import { getExternalIdentityLogin } from "@utils/Configuration";
+import AdminElevationGate from "@views/Settings/Common/AdminElevationGate";
 import ExternalIdentityView from "@views/Settings/ExternalIdentity/ExternalIdentityView";
 import SecurityView from "@views/Settings/Security/SecurityView";
 import SettingsView from "@views/Settings/SettingsView";
@@ -57,7 +58,7 @@ const SettingsRouter = function () {
                 <Route
                     path={SettingsUserManagementSubRoute}
                     element={
-                        <AdminRoute>
+                        <AdminRoute requires="user_management">
                             <UserManagementView />
                         </AdminRoute>
                     }
@@ -65,7 +66,7 @@ const SettingsRouter = function () {
                 <Route
                     path={SettingsGroupManagementSubRoute}
                     element={
-                        <AdminRoute>
+                        <AdminRoute requires="group_management">
                             <GroupManagementView />
                         </AdminRoute>
                     }
@@ -77,28 +78,21 @@ const SettingsRouter = function () {
 
 interface AdminRouteProps {
     children: ReactNode;
+    requires: keyof Administration;
 }
 
 const AdminRoute = function (props: AdminRouteProps) {
     const navigate = useRouterNavigate();
 
     const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
-    const [adminConfig, fetchAdminConfig, , fetchAdminConfigError] = useAdminConfigurationGET();
 
     useEffect(() => {
         fetchUserInfo();
-        fetchAdminConfig();
-    }, [fetchUserInfo, fetchAdminConfig]);
+    }, [fetchUserInfo]);
 
-    const loaded =
-        (adminConfig !== undefined || fetchAdminConfigError !== undefined) &&
-        (userInfo !== undefined || fetchUserInfoError !== undefined);
+    const loaded = userInfo !== undefined || fetchUserInfoError !== undefined;
 
-    const isAdmin =
-        !fetchAdminConfigError &&
-        !fetchUserInfoError &&
-        !!adminConfig?.enabled &&
-        !!userInfo?.groups?.includes(adminConfig.admin_group);
+    const isAdmin = !fetchUserInfoError && userInfo?.administration?.[props.requires] === true;
 
     useEffect(() => {
         if (loaded && !isAdmin) {
@@ -110,7 +104,7 @@ const AdminRoute = function (props: AdminRouteProps) {
         return null;
     }
 
-    return <>{props.children}</>;
+    return <AdminElevationGate>{props.children}</AdminElevationGate>;
 };
 
 export default SettingsRouter;

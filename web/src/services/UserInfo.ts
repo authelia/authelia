@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SecondFactorMethod } from "@models/Methods";
-import { UserInfo } from "@models/UserInfo";
+import { Administration, UserInfo } from "@models/UserInfo";
 import { UserInfo2FAMethodPath, UserInfoPath } from "@services/Api";
 import { Get, Post, PostWithOptionalResponse } from "@services/Client";
 
@@ -11,9 +11,7 @@ export type Method2FA = "mobile_push" | "totp" | "webauthn";
 
 export interface UserInfoPayload {
     display_name: string;
-    username: string;
     emails: string[];
-    groups: string[];
     disabled?: boolean;
     last_logged_in?: Date;
     password_change_required?: boolean;
@@ -24,6 +22,7 @@ export interface UserInfoPayload {
     has_webauthn: boolean;
     has_totp: boolean;
     has_duo: boolean;
+    administration?: Administration;
 }
 
 export interface MethodPreferencePayload {

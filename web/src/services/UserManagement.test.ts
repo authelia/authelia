@@ -2,10 +2,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { AxiosError, AxiosResponse } from "axios";
+
+import { setAdminElevationHandler } from "@services/AdminSessionElevation";
 import { DeleteWithOptionalResponse, Get, PatchWithOptionalResponse, PostWithOptionalResponse } from "@services/Client";
 import {
     deleteUser,
-    getAdminConfiguration,
     getAllUserInfo,
     getUser,
     getUserAttributeMetadata,
@@ -17,8 +19,8 @@ import {
 
 vi.mock("@services/Api", () => ({
     AdminChangePasswordRestSubPath: "/password/change",
-    AdminConfigPath: "/api/admin/config",
     AdminSendResetPasswordEmailRestSubPath: "/password/reset",
+    AdminSessionElevationPath: "/api/admin/session/elevation",
     AdminUserAttributeMetadataPath: "/api/admin/user-fields",
     AdminUserRestPath: "/api/admin/users",
 }));
@@ -30,21 +32,16 @@ vi.mock("@services/Client", () => ({
     PostWithOptionalResponse: vi.fn(),
 }));
 
+function forbidden(data: unknown) {
+    return new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+        data,
+        status: 403,
+    } as AxiosResponse);
+}
+
 beforeEach(() => {
     vi.clearAllMocks();
-});
-
-it("gets the admin configuration", async () => {
-    const config = {
-        admin_group: "admins",
-        allow_admins_to_add_admins: false,
-        enabled: true,
-        group_management_enabled: true,
-    };
-    vi.mocked(Get).mockResolvedValue(config);
-
-    await expect(getAdminConfiguration()).resolves.toEqual(config);
-    expect(Get).toHaveBeenCalledWith("/api/admin/config");
+    setAdminElevationHandler(undefined);
 });
 
 it("gets the user attribute metadata", async () => {
@@ -177,4 +174,94 @@ it("encodes characters in the update mask", async () => {
     expect(PatchWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/john?update_mask=a%26b%2Cc%23d", {
         display_name: "X",
     });
+});
+
+describe("admin elevation", () => {
+    const user = { password: "secret", username: "jane" };
+
+    const retryCases = [
+        { body: { data: { admin_elevation: true }, status: "KO" }, name: "admin_elevation" },
+        { body: { data: { reauthentication: true }, status: "KO" }, name: "reauthentication" },
+    ];
+
+    for (const tc of retryCases) {
+        it(`sends a POST that receives ${tc.name} exactly twice with an identical body`, async () => {
+            const handler = vi.fn().mockResolvedValue(true);
+            setAdminElevationHandler(handler);
+            vi.mocked(PostWithOptionalResponse)
+                .mockRejectedValueOnce(forbidden(tc.body))
+                .mockResolvedValueOnce(undefined);
+
+            await postNewUser(user);
+
+            expect(handler).toHaveBeenCalledTimes(1);
+            expect(PostWithOptionalResponse).toHaveBeenCalledTimes(2);
+            expect(PostWithOptionalResponse).toHaveBeenNthCalledWith(1, "/api/admin/users", user);
+            expect(PostWithOptionalResponse).toHaveBeenNthCalledWith(2, "/api/admin/users", user);
+        });
+    }
+
+    it("retries at the encoded path", async () => {
+        setAdminElevationHandler(vi.fn().mockResolvedValue(true));
+        vi.mocked(PatchWithOptionalResponse)
+            .mockRejectedValueOnce(forbidden({ data: { admin_elevation: true }, status: "KO" }))
+            .mockResolvedValueOnce(undefined);
+
+        await patchChangeUser("a/b", { display_name: "X" }, ["display_name"]);
+
+        expect(PatchWithOptionalResponse).toHaveBeenCalledTimes(2);
+        expect(PatchWithOptionalResponse).toHaveBeenNthCalledWith(
+            2,
+            "/api/admin/users/a%2Fb?update_mask=display_name",
+            { display_name: "X" },
+        );
+    });
+
+    it("rejects without a second request when the elevation is cancelled", async () => {
+        setAdminElevationHandler(vi.fn().mockResolvedValue(false));
+        const err = forbidden({ data: { admin_elevation: true }, status: "KO" });
+        vi.mocked(PostWithOptionalResponse).mockRejectedValue(err);
+
+        await expect(postNewUser(user)).rejects.toBe(err);
+        expect(PostWithOptionalResponse).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not retry a second 403", async () => {
+        const handler = vi.fn().mockResolvedValue(true);
+        setAdminElevationHandler(handler);
+        const second = forbidden({ data: { admin_elevation: true }, status: "KO" });
+        vi.mocked(DeleteWithOptionalResponse)
+            .mockRejectedValueOnce(forbidden({ data: { admin_elevation: true }, status: "KO" }))
+            .mockRejectedValueOnce(second);
+
+        await expect(deleteUser("jane")).rejects.toBe(second);
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(DeleteWithOptionalResponse).toHaveBeenCalledTimes(2);
+    });
+
+    const passCases = [
+        {
+            code: "user_self_reset_forbidden",
+            name: "passes user_self_reset_forbidden to the caller with no prompt and no retry",
+            request: () => postSendResetPasswordEmailForUser("jane"),
+        },
+        {
+            code: "user_self_password_change_forbidden",
+            name: "passes user_self_password_change_forbidden to the caller with no prompt and no retry",
+            request: () => postChangePasswordForUser("jane", "secret"),
+        },
+    ];
+
+    for (const tc of passCases) {
+        it(tc.name, async () => {
+            const handler = vi.fn();
+            setAdminElevationHandler(handler);
+            const err = forbidden({ code: tc.code, message: "Forbidden", status: "KO" });
+            vi.mocked(PostWithOptionalResponse).mockRejectedValue(err);
+
+            await expect(tc.request()).rejects.toBe(err);
+            expect(handler).not.toHaveBeenCalled();
+            expect(PostWithOptionalResponse).toHaveBeenCalledTimes(1);
+        });
+    }
 });

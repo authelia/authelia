@@ -3,7 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AxiosError, AxiosResponse } from "axios";
 
+import { setAdminElevationHandler } from "@services/AdminSessionElevation";
+import { PostWithOptionalResponse } from "@services/Client";
 import { postNewUser } from "@services/UserManagement";
 import NewUserDialog from "@views/Settings/UserManagement/NewUserDialog";
 
@@ -49,6 +52,10 @@ vi.mock("@hooks/GroupManagement", () => ({
 
 vi.mock("@services/UserManagement", () => ({
     postNewUser: vi.fn(),
+}));
+
+vi.mock("@services/Client", () => ({
+    PostWithOptionalResponse: vi.fn(),
 }));
 
 vi.mock("@utils/GeneratePassword", () => ({
@@ -333,4 +340,80 @@ it("asks for confirmation on cancel when there are unsaved changes", () => {
 
     expect(onClose).toHaveBeenCalledOnce();
     expect(postNewUser).not.toHaveBeenCalled();
+});
+
+const elevationCases = [
+    {
+        elevated: true,
+        name: "keeps entered values when the elevation expires and is re-obtained during submit",
+        response: { admin_elevation: true },
+    },
+    {
+        elevated: false,
+        name: "keeps entered values when the elevation expires and is cancelled during submit",
+        response: { admin_elevation: true },
+    },
+    {
+        elevated: true,
+        name: "keeps entered values when reauthentication is required during submit",
+        response: { reauthentication: true },
+    },
+];
+
+describe("admin elevation during submit", () => {
+    for (const tc of elevationCases) {
+        it(tc.name, async () => {
+            const actual = await vi.importActual<typeof import("@services/UserManagement")>("@services/UserManagement");
+            vi.mocked(postNewUser).mockImplementation(actual.postNewUser);
+            vi.mocked(PostWithOptionalResponse)
+                .mockReset()
+                .mockRejectedValueOnce(
+                    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                        data: { data: tc.response, status: "KO" },
+                        status: 403,
+                    } as AxiosResponse),
+                )
+                .mockResolvedValueOnce(undefined);
+
+            let finish: (_ok: boolean) => void = () => undefined;
+            const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+            setAdminElevationHandler(handler);
+
+            render(<NewUserDialog open={true} onClose={onClose} />);
+
+            fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+            fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+            await act(async () => {
+                fireEvent.click(submit());
+            });
+
+            await waitFor(() => expect(handler).toHaveBeenCalledOnce());
+            expect(byId("new-user-username").value).toBe("jane");
+            expect(byId("new-user-password").value).toBe("secret");
+            expect(onClose).not.toHaveBeenCalled();
+
+            await act(async () => {
+                finish(tc.elevated);
+            });
+
+            const calls = vi.mocked(PostWithOptionalResponse).mock.calls;
+
+            if (tc.elevated) {
+                await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+                expect(calls).toHaveLength(2);
+                expect(calls[1]).toEqual(calls[0]);
+                expect(calls[1][1]).toMatchObject({ password: "secret", username: "jane" });
+                expect(mockCreateSuccess).toHaveBeenCalledWith("User created successfully.");
+            } else {
+                await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error creating user"));
+                expect(calls).toHaveLength(1);
+                expect(onClose).not.toHaveBeenCalled();
+                expect(byId("new-user-username").value).toBe("jane");
+                expect(byId("new-user-password").value).toBe("secret");
+            }
+
+            setAdminElevationHandler(undefined);
+        });
+    }
 });
