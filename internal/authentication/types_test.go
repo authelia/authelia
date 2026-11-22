@@ -43,6 +43,33 @@ func TestUserDetails_Addresses(t *testing.T) {
 	assert.Equal(t, []mail.Address{{Address: "abc@123.com"}}, details.Addresses())
 }
 
+func TestUserDetailsExtended_Addresses(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		have     *UserDetailsExtended
+		expected []mail.Address
+	}{
+		{
+			Name: "ShouldReturnNilForNilReceiver",
+		},
+		{
+			Name: "ShouldReturnNilForNilUserDetails",
+			have: &UserDetailsExtended{},
+		},
+		{
+			Name:     "ShouldReturnAddresses",
+			have:     &UserDetailsExtended{UserDetails: &UserDetails{DisplayName: "Example", Emails: []string{"abc@123.com", "two@apple.com"}}},
+			expected: []mail.Address{{Name: "Example", Address: "abc@123.com"}, {Name: "Example", Address: "two@apple.com"}},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, tc.have.Addresses())
+		})
+	}
+}
+
 func TestUserDetails_Address(t *testing.T) {
 	assert.Equal(t, mail.Address{}, (&UserDetails{DisplayName: "Example"}).Address())
 	assert.Equal(t, mail.Address{Name: "Example", Address: "abc@123.com"}, (&UserDetails{DisplayName: "Example", Emails: []string{"abc@123.com", "two@apple.com"}}).Address())
@@ -534,6 +561,23 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 			err:  "mail must be a string or array of strings: json: cannot unmarshal number into Go value of type []string",
 		},
 		{
+			Name: "ShouldUnmarshalMailStringWithoutUserDetails",
+			data: `{"mail": "john@example.com"}`,
+			expected: func(t *testing.T) *UserDetailsExtended {
+				return &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"john@example.com"}}}
+			},
+		},
+		{
+			Name: "ShouldErrorOnNonObjectJSON",
+			data: `[]`,
+			err:  "json: cannot unmarshal array into Go value of type map[string]jsontext.Value",
+		},
+		{
+			Name: "ShouldErrorOnInvalidRemainingFieldType",
+			data: `{"username": 123}`,
+			err:  "json: cannot unmarshal number into Go struct field Alias.username of type string",
+		},
+		{
 			Name: "ShouldErrorOnMalformedJSON",
 			data: `{`,
 			err:  "unexpected end of JSON input",
@@ -563,49 +607,166 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 
 func TestNewUser(t *testing.T) {
 	tag := language.MustParse("en-AU")
+	profile := &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"}
+	picture := &url.URL{Scheme: "https", Host: "example.com", Path: "/picture.png"}
+	website := &url.URL{Scheme: "https", Host: "example.com"}
 
 	testCases := []struct {
-		Name     string
-		Profile  *url.URL
-		Picture  *url.URL
-		Website  *url.URL
-		Locale   *language.Tag
-		Expected *UserDetailsExtended
+		Name   string
+		build  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder
+		modify func(d *UserDetailsExtended)
 	}{
 		{
-			Name:    "ShouldSetParsedValues",
-			Profile: &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"},
-			Picture: &url.URL{Scheme: "https", Host: "example.com", Path: "/picture.png"},
-			Website: &url.URL{Scheme: "https", Host: "example.com"},
-			Locale:  &tag,
-			Expected: &UserDetailsExtended{
-				UserDetails: &UserDetails{Username: "john", Emails: []string{}, Groups: []string{}},
-				Password:    "password",
-				Profile:     &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"},
-				Picture:     &url.URL{Scheme: "https", Host: "example.com", Path: "/picture.png"},
-				Website:     &url.URL{Scheme: "https", Host: "example.com"},
-				Locale:      &tag,
+			Name:   "ShouldBuildDefaults",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b },
+			modify: nil,
+		},
+		{
+			Name: "ShouldSetDisplayName",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithDisplayName("John Smith")
 			},
+			modify: func(d *UserDetailsExtended) { d.DisplayName = "John Smith" },
+		},
+		{
+			Name: "ShouldSetEmail",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithEmail("john@example.com")
+			},
+			modify: func(d *UserDetailsExtended) { d.Emails = []string{"john@example.com"} },
+		},
+		{
+			Name: "ShouldSetEmails",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithEmails([]string{"a@example.com", "b@example.com"})
+			},
+			modify: func(d *UserDetailsExtended) { d.Emails = []string{"a@example.com", "b@example.com"} },
+		},
+		{
+			Name: "ShouldSetGroups",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithGroups([]string{"admins"})
+			},
+			modify: func(d *UserDetailsExtended) { d.Groups = []string{"admins"} },
+		},
+		{
+			Name:   "ShouldSetCommonName",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithCommonName("John Smith") },
+			modify: func(d *UserDetailsExtended) { d.CommonName = "John Smith" },
+		},
+		{
+			Name:   "ShouldSetGivenName",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithGivenName("John") },
+			modify: func(d *UserDetailsExtended) { d.GivenName = "John" },
+		},
+		{
+			Name:   "ShouldSetFamilyName",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithFamilyName("Smith") },
+			modify: func(d *UserDetailsExtended) { d.FamilyName = "Smith" },
+		},
+		{
+			Name:   "ShouldSetMiddleName",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithMiddleName("Jacob") },
+			modify: func(d *UserDetailsExtended) { d.MiddleName = "Jacob" },
+		},
+		{
+			Name:   "ShouldSetNickname",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithNickname("Johnny") },
+			modify: func(d *UserDetailsExtended) { d.Nickname = "Johnny" },
+		},
+		{
+			Name:   "ShouldSetGender",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithGender("male") },
+			modify: func(d *UserDetailsExtended) { d.Gender = "male" },
+		},
+		{
+			Name:   "ShouldSetBirthdate",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithBirthdate("1990-01-02") },
+			modify: func(d *UserDetailsExtended) { d.Birthdate = "1990-01-02" },
+		},
+		{
+			Name: "ShouldSetPhoneNumber",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithPhoneNumber("+61 400 000 000")
+			},
+			modify: func(d *UserDetailsExtended) { d.PhoneNumber = "+61 400 000 000" },
+		},
+		{
+			Name:   "ShouldSetPhoneExtension",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithPhoneExtension("1234") },
+			modify: func(d *UserDetailsExtended) { d.PhoneExtension = "1234" },
+		},
+		{
+			Name: "ShouldSetZoneInfo",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithZoneInfo("Australia/Melbourne")
+			},
+			modify: func(d *UserDetailsExtended) { d.ZoneInfo = "Australia/Melbourne" },
+		},
+		{
+			Name:   "ShouldSetProfile",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithProfile(profile) },
+			modify: func(d *UserDetailsExtended) { d.Profile = profile },
+		},
+		{
+			Name:   "ShouldSetPicture",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithPicture(picture) },
+			modify: func(d *UserDetailsExtended) { d.Picture = picture },
+		},
+		{
+			Name:   "ShouldSetWebsite",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithWebsite(website) },
+			modify: func(d *UserDetailsExtended) { d.Website = website },
+		},
+		{
+			Name:   "ShouldSetLocale",
+			build:  func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder { return b.WithLocale(&tag) },
+			modify: func(d *UserDetailsExtended) { d.Locale = &tag },
 		},
 		{
 			Name: "ShouldLeaveNilValuesUnset",
-			Expected: &UserDetailsExtended{
-				UserDetails: &UserDetails{Username: "john", Emails: []string{}, Groups: []string{}},
-				Password:    "password",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithProfile(nil).WithPicture(nil).WithWebsite(nil).WithLocale(nil)
 			},
+			modify: nil,
+		},
+		{
+			Name: "ShouldSetAddress",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithAddress("1 Example St", "Melbourne", "VIC", "3000", "AU")
+			},
+			modify: func(d *UserDetailsExtended) {
+				d.Address = &UserDetailsAddress{StreetAddress: "1 Example St", Locality: "Melbourne", Region: "VIC", PostalCode: "3000", Country: "AU"}
+			},
+		},
+		{
+			Name: "ShouldSetExtra",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithExtra("example", "value")
+			},
+			modify: func(d *UserDetailsExtended) { d.Extra = map[string]any{"example": "value"} },
+		},
+		{
+			Name: "ShouldAppendExtra",
+			build: func(b *UserDetailsExtendedBuilder) *UserDetailsExtendedBuilder {
+				return b.WithExtra("a", "1").WithExtra("b", int64(2))
+			},
+			modify: func(d *UserDetailsExtended) { d.Extra = map[string]any{"a": "1", "b": int64(2)} },
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			actual := NewUser("john", "password").
-				WithProfile(tc.Profile).
-				WithPicture(tc.Picture).
-				WithWebsite(tc.Website).
-				WithLocale(tc.Locale).
-				Build()
+			expected := &UserDetailsExtended{
+				UserDetails: &UserDetails{Username: "john", Emails: []string{}, Groups: []string{}},
+				Password:    "password",
+			}
 
-			assert.Equal(t, tc.Expected, actual)
+			if tc.modify != nil {
+				tc.modify(expected)
+			}
+
+			assert.Equal(t, expected, tc.build(NewUser("john", "password")).Build())
 		})
 	}
 }

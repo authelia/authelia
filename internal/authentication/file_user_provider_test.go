@@ -6,6 +6,7 @@ package authentication
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1924,6 +1925,278 @@ users:
       - admins
       - dev
 `)
+
+func TestFileUserProviderListUsers(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		content  []byte
+		setup    func(t *testing.T, provider *FileUserProvider, path string)
+		err      string
+		expected []string
+	}{
+		{
+			Name:     "ShouldListAllUsersIncludingDisabled",
+			content:  UserDatabaseContent,
+			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+		},
+		{
+			Name:    "ShouldReloadChangedDatabase",
+			content: UserDatabaseContent,
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+		},
+		{
+			Name:    "ShouldReturnReloadError",
+			content: UserDatabaseContent,
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "failed to reload user database: failed to reload: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+		{
+			Name:    "ShouldIgnoreReloadCooldown",
+			content: UserDatabaseContent,
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.timeoutReload = time.Now().Add(time.Hour)
+
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, tc.content, func(path string) {
+				provider := newTestFileUserProviderFromPath(t, path)
+
+				provider.timeoutReload = time.Now().Add(-time.Second)
+
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
+				}
+
+				users, err := provider.ListUsers()
+
+				if tc.err != "" {
+					assert.Nil(t, users)
+					assert.EqualError(t, err, tc.err)
+
+					return
+				}
+
+				require.NoError(t, err)
+
+				actual := make([]string, 0, len(users))
+
+				for _, user := range users {
+					actual = append(actual, user.Username)
+				}
+
+				assert.ElementsMatch(t, tc.expected, actual)
+			})
+		})
+	}
+}
+
+func TestFileUserProviderGetUser(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		username string
+		err      string
+		disabled bool
+		email    string
+	}{
+		{
+			Name:     "ShouldReturnUser",
+			username: "john",
+			email:    "john.doe@authelia.com",
+		},
+		{
+			Name:     "ShouldReturnDisabledUser",
+			username: "dis",
+			disabled: true,
+			email:    "disabled@authelia.com",
+		},
+		{
+			Name:     "ShouldErrorOnUnknownUser",
+			username: "unknown",
+			err:      "user not found",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				provider := newTestFileUserProviderFromPath(t, path)
+
+				user, err := provider.GetUser(tc.username)
+
+				if tc.err != "" {
+					assert.Nil(t, user)
+					assert.EqualError(t, err, tc.err)
+
+					return
+				}
+
+				require.NoError(t, err)
+
+				assert.Equal(t, tc.username, user.Username)
+				assert.Equal(t, []string{tc.email}, user.Emails)
+			})
+		})
+	}
+}
+
+func TestFileUserProviderManagementDelegation(t *testing.T) {
+	user := &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}
+	mask := []string{"display_name"}
+
+	testCases := []struct {
+		Name     string
+		call     func(p *FileUserProvider) any
+		nilValue any
+		expected any
+	}{
+		{
+			Name:     "ShouldDelegateListGroups",
+			call:     func(p *FileUserProvider) any { _, err := p.ListGroups(); return err },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateDeleteGroup",
+			call:     func(p *FileUserProvider) any { return p.DeleteGroup("group") },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateAddGroup",
+			call:     func(p *FileUserProvider) any { return p.AddGroup("group") },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateAddUser",
+			call:     func(p *FileUserProvider) any { return p.AddUser(user) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateUpdateUserWithMask",
+			call:     func(p *FileUserProvider) any { return p.UpdateUserWithMask("john", user, mask) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateDeleteUser",
+			call:     func(p *FileUserProvider) any { return p.DeleteUser("john") },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateValidateUserData",
+			call:     func(p *FileUserProvider) any { return p.ValidateUserData(user) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateValidatePartialUpdate",
+			call:     func(p *FileUserProvider) any { return p.ValidatePartialUpdate(user, mask) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateGetRequiredAttributes",
+			call:     func(p *FileUserProvider) any { return p.GetRequiredAttributes() },
+			nilValue: []string{},
+			expected: []string{"stub"},
+		},
+		{
+			Name:     "ShouldDelegateGetSupportedAttributes",
+			call:     func(p *FileUserProvider) any { return p.GetSupportedAttributes() },
+			nilValue: map[string]UserManagementAttributeMetadata{},
+			expected: map[string]UserManagementAttributeMetadata{"stub": {Type: Text}},
+		},
+		{
+			Name:     "ShouldReportExtraAttribute",
+			call:     func(p *FileUserProvider) any { return p.IsExtraAttribute("example") },
+			nilValue: true,
+			expected: true,
+		},
+		{
+			Name:     "ShouldNotReportUnknownExtraAttribute",
+			call:     func(p *FileUserProvider) any { return p.IsExtraAttribute("unknown") },
+			nilValue: false,
+			expected: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := NewFileUserProvider(&schema.AuthenticationBackendFile{
+				ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: ValueTypeString}},
+			})
+
+			provider.Management = nil
+
+			assert.Equal(t, tc.nilValue, tc.call(provider))
+
+			provider.Management = &stubFileUserManagement{}
+
+			assert.Equal(t, tc.expected, tc.call(provider))
+		})
+	}
+}
+
+var (
+	errTestManagementNotConfigured = errors.New("user management is not configured for this provider")
+	errTestManagementStub          = errors.New("stub")
+)
+
+type stubFileUserManagement struct{}
+
+func (s *stubFileUserManagement) AddUser(userData *UserDetailsExtended) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) UpdateUserWithMask(username string, userData *UserDetailsExtended, updateMask []string) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) DeleteUser(username string) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) AddGroup(newGroup string) error {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) DeleteGroup(group string) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) ListGroups() ([]string, error) {
+	return nil, errTestManagementStub
+}
+
+func (s *stubFileUserManagement) GetRequiredAttributes() []string {
+	return []string{"stub"}
+}
+
+func (s *stubFileUserManagement) GetSupportedAttributes() map[string]UserManagementAttributeMetadata {
+	return map[string]UserManagementAttributeMetadata{"stub": {Type: Text}}
+}
+
+func (s *stubFileUserManagement) ValidateUserData(userData *UserDetailsExtended) error {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) ValidatePartialUpdate(userData *UserDetailsExtended, updateMask []string) error {
+	return errTestManagementStub
+}
 
 func WithDatabase(t *testing.T, content []byte, f func(path string)) {
 	t.Helper()

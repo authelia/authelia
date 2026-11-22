@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -269,7 +270,7 @@ func TestFileUserManagementUpdateUserWithMaskMail(t *testing.T) {
 	t.Run("ShouldUpdateWhenEmailsPresent", func(t *testing.T) {
 		provider := newTestFileUserManagementProvider(t, UserDatabaseContent, nil)
 
-		userData := &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"new@example.com", "other@example.com"}}}
+		userData := &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"new@example.com"}}}
 
 		require.NoError(t, provider.Management.UpdateUserWithMask("john", userData, []string{AttributeMail}))
 
@@ -444,6 +445,94 @@ func TestFileUserManagementAddUser(t *testing.T) {
 			user: "new",
 			expect: func(t *testing.T, provider *FileUserProvider, path string) {
 				assertTestFileUserProviderPassword(t, newTestFileUserProviderFromPath(t, path), "new", "apple123")
+			},
+		},
+		{
+			Name: "ShouldRejectNilUserDetails",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.UserDetails = nil
+			},
+			err: "userData and userData.UserDetails cannot be nil",
+		},
+		{
+			Name: "ShouldRejectMissingPassword",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.Password = ""
+			},
+			err:     "user details are invalid for user 'new': missing required attributes: password",
+			invalid: true,
+			expect:  assertTestFileUserManagementUserAbsent("new"),
+		},
+		{
+			Name: "ShouldReturnHashError",
+			user: "new",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				mock := NewMockHash(gomock.NewController(t))
+
+				mock.EXPECT().Hash("apple123").Return(nil, errors.New("failed to mock hash"))
+
+				provider.hash = mock
+			},
+			err:    "failed to hash password for user 'new': failed to mock hash",
+			expect: assertTestFileUserManagementUserAbsent("new"),
+		},
+		{
+			Name: "ShouldStoreGroupsAndAddress",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.Groups = []string{"admins", "dev"}
+				user.Address = &UserDetailsAddress{StreetAddress: "1 Example St", Locality: "Melbourne", Region: "VIC", PostalCode: "3000", Country: "AU"}
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				details, err := newTestFileUserProviderFromPath(t, path).database.GetUserDetails("new")
+				require.NoError(t, err)
+
+				assert.Equal(t, []string{"admins", "dev"}, details.Groups)
+				assert.Equal(t, &FileUserDatabaseUserDetailsAddressModel{StreetAddress: "1 Example St", Locality: "Melbourne", Region: "VIC", PostalCode: "3000", Country: "AU"}, details.Address)
+			},
+		},
+		{
+			Name: "ShouldDeriveDisplayNameFromGivenAndFamilyName",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.DisplayName = ""
+				user.GivenName = "John"
+				user.FamilyName = "Smith"
+			},
+			expect: assertTestFileUserManagementDisplayName("new", "John Smith"),
+		},
+		{
+			Name: "ShouldDeriveDisplayNameFromGivenName",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.DisplayName = ""
+				user.GivenName = "John"
+			},
+			expect: assertTestFileUserManagementDisplayName("new", "John"),
+		},
+		{
+			Name: "ShouldDeriveDisplayNameFromFamilyName",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.DisplayName = ""
+				user.FamilyName = "Smith"
+			},
+			expect: assertTestFileUserManagementDisplayName("new", "Smith"),
+		},
+		{
+			Name:  "ShouldSkipEmptyExtraValues",
+			user:  "new",
+			extra: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: ValueTypeString}, "other": {ValueType: ValueTypeString}},
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.Extra = map[string]any{"example": "", "other": nil}
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				details, err := provider.database.GetUserDetails("new")
+				require.NoError(t, err)
+
+				assert.Nil(t, details.Extra)
 			},
 		},
 		{
@@ -784,6 +873,14 @@ func TestFileUserManagementDeleteUser(t *testing.T) {
 			},
 			err: "failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
 		},
+		{
+			Name: "ShouldReturnSaveError",
+			user: "bob",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &saveErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "unable to delete user 'bob': save failed",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -978,14 +1075,11 @@ func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
 			},
 		},
 		{
-			Name:   "ShouldRestoreMemoryWhenCandidateFailsToLoad",
-			search: schema.AuthenticationBackendFileSearch{Email: true},
-			data:   &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"BOB.DYLAN@authelia.com"}}, GivenName: "Changed"},
-			mask:   []string{AttributeGivenName, AttributeMail},
-			errs: []string{
-				"user details are invalid for user 'john': error loading authentication database: email 'bob.dylan@authelia.com' is configured for more than one user (users are 'john', 'bob') which isn't allowed when email search is enabled",
-				"user details are invalid for user 'john': error loading authentication database: email 'bob.dylan@authelia.com' is configured for more than one user (users are 'bob', 'john') which isn't allowed when email search is enabled",
-			},
+			Name:    "ShouldRestoreMemoryWhenCandidateFailsToLoad",
+			search:  schema.AuthenticationBackendFileSearch{Email: true},
+			data:    &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "Changed", Profile: mustParseURL(t, "ftp://example.com/profile")},
+			mask:    []string{AttributeGivenName, AttributeProfile},
+			err:     "user details are invalid for user 'john': error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'ftp://example.com/profile': invalid URL scheme 'ftp' for the attribute",
 			invalid: true,
 			expect: func(t *testing.T, provider *FileUserProvider, path string) {
 				assertTestFileUserManagementJohnUnchanged(t, provider, path)
@@ -997,6 +1091,24 @@ func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
 				details, err = provider.GetDetails("john.doe@authelia.com")
 				require.NoError(t, err)
 				assert.Equal(t, "john", details.Username)
+			},
+		},
+		{
+			Name: "ShouldKeepExistingAddressWhenUpdatingOtherFields",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				details, err := provider.database.GetUserDetails("john")
+				require.NoError(t, err)
+
+				details.Address = &FileUserDatabaseUserDetailsAddressModel{StreetAddress: "1 Example St", Locality: "Melbourne"}
+
+				provider.database.SetUserDetails("john", &details)
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				details, err := provider.database.GetUserDetails("john")
+				require.NoError(t, err)
+
+				assert.Equal(t, "Johnny", details.GivenName)
+				assert.Equal(t, &FileUserDatabaseUserDetailsAddressModel{StreetAddress: "1 Example St", Locality: "Melbourne"}, details.Address)
 			},
 		},
 		{
@@ -1050,6 +1162,268 @@ func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
 					tc.expect(t, provider, path)
 				}
 			})
+		})
+	}
+}
+
+func TestFileUserManagementAddGroup(t *testing.T) {
+	testCases := []struct {
+		Name string
+		err  string
+	}{
+		{
+			Name: "ShouldReturnUnsupportedError",
+			err:  "standalone group creation is not supported for file-based authentication - groups are managed as user attributes",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := newTestFileUserManagementProvider(t, UserDatabaseContent, nil)
+
+			assert.EqualError(t, provider.Management.AddGroup("group"), tc.err)
+		})
+	}
+}
+
+func TestFileUserManagementDeleteGroup(t *testing.T) {
+	testCases := []struct {
+		Name string
+		err  string
+	}{
+		{
+			Name: "ShouldReturnUnsupportedError",
+			err:  "standalone group deletion is not supported for file-based authentication - groups are managed as user attributes",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := newTestFileUserManagementProvider(t, UserDatabaseContent, nil)
+
+			assert.EqualError(t, provider.Management.DeleteGroup("group"), tc.err)
+		})
+	}
+}
+
+func TestFileUserManagementGetRequiredAttributes(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		required []string
+		expected []string
+	}{
+		{
+			Name:     "ShouldReturnBaseAttributes",
+			expected: []string{"username", "password", "display_name", "mail"},
+		},
+		{
+			Name:     "ShouldAppendConfiguredAttributes",
+			required: []string{"given_name", "family_name"},
+			expected: []string{"username", "password", "display_name", "mail", "given_name", "family_name"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := NewFileUserProvider(&schema.AuthenticationBackendFile{
+				UserManagement: schema.AuthenticationBackendFileUserManagement{RequiredAttributes: tc.required},
+			})
+
+			assert.Equal(t, tc.expected, provider.GetRequiredAttributes())
+		})
+	}
+}
+
+func TestFileUserManagementGetSupportedAttributes(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		extra    map[string]schema.AuthenticationBackendExtraAttribute
+		expected map[string]UserManagementAttributeMetadata
+	}{
+		{
+			Name: "ShouldReturnStandardAttributesWithoutExtras",
+		},
+		{
+			Name: "ShouldIncludeConfiguredExtras",
+			extra: map[string]schema.AuthenticationBackendExtraAttribute{
+				"flag":    {ValueType: ValueTypeBoolean},
+				"count":   {ValueType: ValueTypeInteger, MultiValued: true},
+				"text":    {ValueType: ValueTypeString},
+				"default": {},
+				"unknown": {ValueType: "unknown"},
+			},
+			expected: map[string]UserManagementAttributeMetadata{
+				"extra.flag":    {Type: Checkbox},
+				"extra.count":   {Type: Number, Multiple: true},
+				"extra.text":    {Type: Text},
+				"extra.default": {Type: Text},
+				"extra.unknown": {Type: Text},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := NewFileUserProvider(&schema.AuthenticationBackendFile{ExtraAttributes: tc.extra})
+
+			actual := provider.GetSupportedAttributes()
+
+			for _, blocked := range []string{"group_member", "group_name", "member_of", "distinguished_name"} {
+				assert.NotContains(t, actual, blocked)
+			}
+
+			assert.Equal(t, UserManagementAttributeMetadata{Type: Text, Multiple: true}, actual[AttributeGroups])
+			assert.Contains(t, actual, AttributeUsername)
+
+			for name, meta := range tc.expected {
+				assert.Equal(t, meta, actual[name])
+			}
+
+			if tc.expected == nil {
+				for name := range actual {
+					assert.NotContains(t, name, PrefixAttributeExtra)
+				}
+			}
+		})
+	}
+}
+
+func TestFileUserManagementValidateUserData(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		required []string
+		data     *UserDetailsExtended
+		err      string
+	}{
+		{
+			Name: "ShouldRejectNilUserData",
+			err:  "user data cannot be nil",
+		},
+		{
+			Name: "ShouldRejectNilUserDetails",
+			data: &UserDetailsExtended{},
+			err:  "user details cannot be nil",
+		},
+		{
+			Name: "ShouldRejectMissingRequiredAttributes",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{}},
+			err:  "missing required attributes: username, password, display_name, mail",
+		},
+		{
+			Name:     "ShouldRejectMissingConfiguredRequiredAttributes",
+			required: []string{"given_name", "extra.example"},
+			data:     newTestFileUserManagementUser("new", "New"),
+			err:      "missing required attributes: given_name, extra.example",
+		},
+		{
+			Name: "ShouldAcceptMissingDisplayNameWithGivenName",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "new", Emails: []string{"new@example.com"}}, Password: "apple123", GivenName: "John"},
+		},
+		{
+			Name: "ShouldAcceptMissingDisplayNameWithFamilyName",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "new", Emails: []string{"new@example.com"}}, Password: "apple123", FamilyName: "Smith"},
+		},
+		{
+			Name: "ShouldRejectMultipleEmails",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "new", DisplayName: "New", Emails: []string{"a@example.com", "b@example.com"}}, Password: "apple123"},
+			err:  "multiple emails not supported, only one email address is allowed",
+		},
+		{
+			Name: "ShouldRejectInvalidEmail",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "new", DisplayName: "New", Emails: []string{"not-an-email"}}, Password: "apple123"},
+			err:  "invalid email address: not-an-email",
+		},
+		{
+			Name: "ShouldRejectNonHTTPURL",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "new", DisplayName: "New", Emails: []string{"new@example.com"}}, Password: "apple123", Website: mustParseURL(t, "ftp://example.com")},
+			err:  "error occurred parsing user details for 'new': failed to parse the 'website' attribute with value 'ftp://example.com': invalid URL scheme 'ftp' for the attribute",
+		},
+		{
+			Name:     "ShouldAcceptCompleteUserWithAddressAndExtra",
+			required: []string{"given_name", AttributeAddressLocality, "extra.example"},
+			data: &UserDetailsExtended{
+				UserDetails: &UserDetails{Username: "new", DisplayName: "New", Emails: []string{"new@example.com"}},
+				Password:    "apple123",
+				GivenName:   "John",
+				Address:     &UserDetailsAddress{Locality: "Melbourne"},
+				Extra:       map[string]any{"example": "value", "nil": nil},
+				Profile:     mustParseURL(t, "https://example.com/profile"),
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := NewFileUserProvider(&schema.AuthenticationBackendFile{
+				UserManagement: schema.AuthenticationBackendFileUserManagement{RequiredAttributes: tc.required},
+			})
+
+			err := provider.ValidateUserData(tc.data)
+
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
+
+				return
+			}
+
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestFileUserManagementValidatePartialUpdate(t *testing.T) {
+	testCases := []struct {
+		Name string
+		data *UserDetailsExtended
+		mask []string
+		err  string
+	}{
+		{
+			Name: "ShouldRejectNilUserData",
+			err:  "user data cannot be nil",
+		},
+		{
+			Name: "ShouldRejectInvalidEmailInMask",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"not-an-email"}}},
+			mask: []string{AttributeMail},
+			err:  "invalid email address: not-an-email",
+		},
+		{
+			Name: "ShouldRejectMultipleEmails",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"a@example.com", "b@example.com"}}},
+			mask: []string{AttributeMail},
+			err:  "multiple emails not supported, only one email address is allowed",
+		},
+		{
+			Name: "ShouldIgnoreInvalidEmailOutsideMask",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"not-an-email"}}},
+			mask: []string{AttributeGivenName},
+		},
+		{
+			Name: "ShouldAcceptValidEmailInMask",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"new@example.com"}}},
+			mask: []string{AttributeMail},
+		},
+		{
+			Name: "ShouldAcceptNilUserDetailsInMask",
+			data: &UserDetailsExtended{},
+			mask: []string{AttributeMail},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := NewFileUserProvider(&schema.AuthenticationBackendFile{})
+
+			err := provider.ValidatePartialUpdate(tc.data, tc.mask)
+
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
+
+				return
+			}
+
+			assert.NoError(t, err)
 		})
 	}
 }
@@ -1184,6 +1558,17 @@ func assertTestFileUserManagementJohnUnchanged(t *testing.T, provider *FileUserP
 	assert.Nil(t, details.Extra)
 
 	assertTestFileUserManagementReloads(t, provider)
+}
+
+func assertTestFileUserManagementDisplayName(username, expected string) func(t *testing.T, provider *FileUserProvider, path string) {
+	return func(t *testing.T, provider *FileUserProvider, path string) {
+		t.Helper()
+
+		details, err := provider.database.GetUserDetails(username)
+		require.NoError(t, err)
+
+		assert.Equal(t, expected, details.DisplayName)
+	}
 }
 
 func newTestFileUserManagementSearchProvider(t *testing.T, path string) *FileUserProvider {
