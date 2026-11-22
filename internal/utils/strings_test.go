@@ -431,6 +431,36 @@ func TestStringJoinBuild(t *testing.T) {
 	}
 }
 
+func TestIsEmptyValue(t *testing.T) {
+	empty := ""
+	value := "value"
+
+	testCases := []struct {
+		Name     string
+		have     any
+		expected bool
+	}{
+		{Name: "ShouldBeEmptyWhenNil", have: nil, expected: true},
+		{Name: "ShouldBeEmptyWhenEmptyString", have: "", expected: true},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyString", have: "value", expected: false},
+		{Name: "ShouldBeEmptyWhenEmptyStringSlice", have: []string{}, expected: true},
+		{Name: "ShouldBeEmptyWhenNilStringSlice", have: []string(nil), expected: true},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyStringSlice", have: []string{"value"}, expected: false},
+		{Name: "ShouldNotBeEmptyWhenEmptyMap", have: map[string]any{}, expected: false},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyMap", have: map[string]any{"a": "b"}, expected: false},
+		{Name: "ShouldNotBeEmptyWhenZeroNumber", have: 0, expected: false},
+		{Name: "ShouldNotBeEmptyWhenNonZeroNumber", have: 1, expected: false},
+		{Name: "ShouldNotBeEmptyWhenPointerToEmptyString", have: &empty, expected: false},
+		{Name: "ShouldNotBeEmptyWhenPointerToString", have: &value, expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, IsEmptyValue(tc.have))
+		})
+	}
+}
+
 func TestStripEmpty(t *testing.T) {
 	testCases := []struct {
 		name     string

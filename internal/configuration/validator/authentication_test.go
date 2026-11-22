@@ -1914,8 +1914,14 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 		Name                      string
 		PermitUnauthenticatedBind bool
 		Administration            schema.Administration
+		ExternalIdentity          *schema.AuthenticationBackendExternalIdentity
 		Expected                  []string
 	}{
+		{
+			Name:             "ShouldValidateExternalIdentityWhenConfigured",
+			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
+			Expected:         []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
+		},
 		{
 			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
 			PermitUnauthenticatedBind: true,
@@ -1943,7 +1949,8 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 			config := &schema.Configuration{
 				Administration: tc.Administration,
 				AuthenticationBackend: schema.AuthenticationBackend{
-					PasswordReset: schema.AuthenticationBackendPasswordReset{Disable: true},
+					PasswordReset:    schema.AuthenticationBackendPasswordReset{Disable: true},
+					ExternalIdentity: tc.ExternalIdentity,
 					LDAP: &schema.AuthenticationBackendLDAP{
 						Implementation:            schema.LDAPImplementationCustom,
 						Address:                   &schema.AddressLDAP{Address: *testLDAPAddress},
@@ -1975,6 +1982,82 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 
 			assert.ElementsMatch(t, tc.Expected, actual)
 			assert.Len(t, validator.Warnings(), 0)
+		})
+	}
+}
+
+func TestValidateLDAPAuthenticationBackendUserManagementObjectClasses(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Have           schema.AuthenticationBackendLDAPUserManagement
+		Expected       schema.AuthenticationBackendLDAPUserManagement
+		Errors         []string
+	}{
+		{
+			Name:           "ShouldDefaultObjectClassesForRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.UserObjectClasses,
+				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.GroupObjectClasses,
+			},
+		},
+		{
+			Name:           "ShouldDefaultObjectClassesForActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.UserObjectClasses,
+				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.GroupObjectClasses,
+			},
+		},
+		{
+			Name:           "ShouldRequireObjectClassesForCustom",
+			Implementation: schema.LDAPImplementationCustom,
+			Errors: []string{
+				"authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers",
+				"authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers",
+			},
+		},
+		{
+			Name:           "ShouldKeepConfiguredObjectClasses",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  []string{"top", "person"},
+				GroupObjectClasses: []string{"top", "group"},
+			},
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  []string{"top", "person"},
+				GroupObjectClasses: []string{"top", "group"},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: tc.Implementation,
+						UserManagement: tc.Have,
+					},
+				},
+			}
+
+			validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Errors, actual)
+
+			if len(tc.Errors) == 0 {
+				assert.Equal(t, tc.Expected.UserObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses)
+				assert.Equal(t, tc.Expected.GroupObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses)
+			}
 		})
 	}
 }
