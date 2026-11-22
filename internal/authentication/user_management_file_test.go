@@ -1054,6 +1054,71 @@ func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
 	}
 }
 
+func TestFileUserManagementListGroups(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Content  []byte
+		Expected []string
+	}{
+		{
+			Name: "ShouldReturnSortedGroups",
+			Content: []byte(`
+users:
+  john:
+    displayname: "John Doe"
+    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
+    email: john.doe@authelia.com
+    groups:
+      - zeta
+      - admins
+      - mu
+  harry:
+    displayname: "Harry Potter"
+    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
+    email: harry.potter@authelia.com
+    groups:
+      - gamma
+      - dev
+      - admins
+  bob:
+    displayname: "Bob Dylan"
+    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
+    email: bob.dylan@authelia.com
+    groups:
+      - beta
+      - omega
+      - dev
+`),
+			Expected: []string{"admins", "beta", "dev", "gamma", "mu", "omega", "zeta"},
+		},
+		{
+			Name: "ShouldReturnEmptyWhenNoGroups",
+			Content: []byte(`
+users:
+  harry:
+    displayname: "Harry Potter"
+    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
+    email: harry.potter@authelia.com
+    groups: []
+`),
+			Expected: []string{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := newTestFileUserManagementProvider(t, tc.Content, nil)
+
+			for range 10 {
+				groups, err := provider.Management.ListGroups()
+
+				require.NoError(t, err)
+				assert.Equal(t, tc.Expected, groups)
+			}
+		})
+	}
+}
+
 func newTestFileUserManagementConfiguredProvider(t *testing.T, path string, search schema.AuthenticationBackendFileSearch, extra map[string]schema.AuthenticationBackendExtraAttribute, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
 	t.Helper()
 

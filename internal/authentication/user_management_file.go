@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/go-crypt/crypt/algorithm"
@@ -551,6 +552,8 @@ func (f *FileUserManagement) ListGroups() ([]string, error) {
 	for group := range groupSet {
 		groups = append(groups, group)
 	}
+
+	slices.Sort(groups)
 
 	return groups, nil
 }
