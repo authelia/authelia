@@ -91,6 +91,7 @@
 	"Extended information for One-Time Password": "Extended information for One-Time Password",
 	"Extended information for WebAuthn Credential": "Extended information for WebAuthn Credential {{description}}",
 	"Failed to end the administrator session": "Failed to end the administrator session",
+	"Failed to export the data": "Failed to export the data",
 	"Failed to generate recovery codes": "Failed to generate recovery codes",
 	"Failed to generate the One-Time Code. Please try again later.": "Failed to generate the One-Time Code. Please try again later.",
 	"Failed to get session elevation status": "Failed to get session elevation status",

@@ -8,11 +8,13 @@ interface CsvColumn<T> {
 }
 
 function escapeCsvValue(value: string): string {
-    if (/[",\n\r]/.test(value)) {
-        return `"${value.replace(/"/g, '""')}"`;
+    const text = value === "" ? value : `'${value}`;
+
+    if (/[",\t\n\r]/.test(text)) {
+        return `"${text.replace(/"/g, '""')}"`;
     }
 
-    return value;
+    return text;
 }
 
 function toCsv<T>(columns: CsvColumn<T>[], rows: T[]): string {

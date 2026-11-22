@@ -33,6 +33,16 @@ interface MoreMenuAnchor {
     element: HTMLElement;
 }
 
+const methodText = (row: UserDetailsExtended): string => {
+    if (!row.has_totp && !row.has_webauthn && !row.has_duo) {
+        return "";
+    }
+
+    const method = toSecondFactorMethodOptional(row.method as Method2FA | undefined);
+
+    return method ? to2FAString(method) : "";
+};
+
 const UserManagementView = () => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createInfoNotification, createSuccessNotification } = useNotifications();
@@ -189,11 +199,13 @@ const UserManagementView = () => {
             {
                 field: "display_name",
                 header: translate("Display Name"),
+                text: (row) => row.display_name ?? "",
                 value: (row) => row.display_name || "-",
             },
             {
                 field: "mail",
                 header: translate("Email"),
+                text: (row) => (row.mail ?? []).join("; "),
                 value: (row) => (row.mail && row.mail.length > 0 ? row.mail.join(", ") : "-"),
             },
             {
@@ -201,6 +213,7 @@ const UserManagementView = () => {
                 header: translate("Last Log In"),
                 kind: "date",
                 raw: (row) => (row.last_logged_in ? new Date(row.last_logged_in).getTime() : null),
+                text: (row) => (row.last_logged_in ? new Date(row.last_logged_in).toISOString() : ""),
                 value: (row) => (row.last_logged_in ? new Date(row.last_logged_in).toLocaleString() : "-"),
             },
             {
@@ -208,6 +221,7 @@ const UserManagementView = () => {
                 header: translate("Last Password Change"),
                 kind: "date",
                 raw: (row) => (row.last_password_change ? new Date(row.last_password_change).getTime() : null),
+                text: (row) => (row.last_password_change ? new Date(row.last_password_change).toISOString() : ""),
                 value: (row) => (row.last_password_change ? new Date(row.last_password_change).toLocaleString() : "-"),
             },
             {
@@ -215,20 +229,14 @@ const UserManagementView = () => {
                 header: translate("User Created At"),
                 kind: "date",
                 raw: (row) => (row.user_created_at ? new Date(row.user_created_at).getTime() : null),
+                text: (row) => (row.user_created_at ? new Date(row.user_created_at).toISOString() : ""),
                 value: (row) => (row.user_created_at ? new Date(row.user_created_at).toLocaleString() : "-"),
             },
             {
                 field: "method",
                 header: translate("Default 2FA Method"),
-                value: (row) => {
-                    if (!row.has_totp && !row.has_webauthn && !row.has_duo) {
-                        return "-";
-                    }
-
-                    const method = toSecondFactorMethodOptional(row.method as Method2FA | undefined);
-
-                    return method ? to2FAString(method) : "-";
-                },
+                text: (row) => methodText(row),
+                value: (row) => methodText(row) || "-",
             },
             {
                 field: "has_webauthn",
@@ -352,6 +360,7 @@ const UserManagementView = () => {
 
             <DataTable
                 columns={columns}
+                csvFileName="users.csv"
                 emptyText={translate("No {{item}} found", { item: translate("User").toLowerCase() })}
                 getRowId={(row) => row.username}
                 id="user-management-table"

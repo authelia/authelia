@@ -5,6 +5,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosResponse } from "axios";
 
+import { downloadCsv } from "@components/DataTable/csv";
 import {
     deleteUser,
     postChangePasswordForUser,
@@ -18,6 +19,12 @@ vi.mock("react-i18next", () => ({
         t: (key: string, opts?: any) => (opts ? `${key}:${Object.values(opts).join(",")}` : key),
     }),
 }));
+
+vi.mock("@components/DataTable/csv", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@components/DataTable/csv")>();
+
+    return { ...actual, downloadCsv: vi.fn() };
+});
 
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
@@ -264,6 +271,30 @@ it("renders one row per user with the formatted columns", async () => {
     expect(within(alice).queryByText("TOTP")).not.toBeInTheDocument();
     expect(within(alice).queryByText("WebAuthn")).not.toBeInTheDocument();
     expect(within(alice).getAllByText("-").length).toBeGreaterThanOrEqual(4);
+});
+
+it("exports users as CSV", async () => {
+    mocks.users = [
+        { ...users[0], last_password_change: "2023-12-02T00:00:00Z" },
+        users[1],
+        { has_duo: true, has_totp: false, has_webauthn: false, method: "webauthn", username: "carol" },
+        { display_name: "=HYPERLINK(1)", mail: ["a@x.com", "b@x.com"], username: "-5" },
+    ];
+
+    await renderView();
+
+    fireEvent.click(byId("user-management-table-export"));
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith(
+        "users.csv",
+        [
+            "'Username,'Display Name,'Email,'Last Log In,'Last Password Change,'User Created At,'Default 2FA Method",
+            "'-5,'=HYPERLINK(1),'a@x.com; b@x.com,,,,",
+            "'alice,'Alice,,,,,",
+            "'carol,,,,,,'WebAuthn",
+            "'john,'John Doe,'john@example.com,'2024-01-02T03:04:05.000Z,'2023-12-02T00:00:00.000Z,'2023-12-01T00:00:00.000Z,'TOTP",
+        ].join("\r\n"),
+    );
 });
 
 it("sorts the rows by username ascending", async () => {

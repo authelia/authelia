@@ -5,7 +5,20 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Pencil, Trash2 } from "lucide-react";
 
+import { downloadCsv } from "@components/DataTable/csv";
 import { type ColumnDef, DataTable, type RowAction } from "@components/DataTable/DataTable";
+
+const mockCreateError = vi.fn();
+
+vi.mock("@contexts/NotificationsContext", () => ({
+    useNotifications: () => ({ createErrorNotification: mockCreateError }),
+}));
+
+vi.mock("@components/DataTable/csv", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@components/DataTable/csv")>();
+
+    return { ...actual, downloadCsv: vi.fn() };
+});
 
 vi.mock("@hooks/State", () => ({
     useAutheliaState: () => [{ username: "john" }, vi.fn()],
@@ -77,6 +90,8 @@ function tableBodyRowTexts(): string[] {
 
 afterEach(() => {
     vi.useRealTimers();
+    mockCreateError.mockReset();
+    vi.mocked(downloadCsv).mockReset();
 });
 
 beforeEach(() => {
@@ -399,4 +414,157 @@ it("clear filters cancels a pending search", () => {
 
     expect(input).toHaveValue("");
     expect(tableBodyRowTexts()).toHaveLength(2);
+});
+
+it("shows no export button without csvFileName", () => {
+    render(<DataTable {...baseProps()} />);
+
+    expect(document.getElementById("user-management-table-export")).toBeNull();
+});
+
+it("exports the filtered rows and the visible columns in order", () => {
+    const withText: ColumnDef<Row>[] = [
+        {
+            field: "displayName",
+            header: "Display Name",
+            text: (row) => `text:${row.displayName}`,
+            value: (row) => row.displayName,
+        },
+        { field: "username", header: "Username", value: (row) => row.username },
+        columns[2],
+    ];
+
+    vi.useFakeTimers();
+    render(
+        <DataTable
+            {...baseProps()}
+            columns={withText}
+            csvFileName="users.csv"
+            initialSort={{ direction: "asc", field: "username" }}
+            rowActions={rowActions}
+            rows={[...rows, { displayName: "Carol C", username: "carol" }]}
+        />,
+    );
+
+    fireEvent.change(document.getElementById("user-management-table-search")!, { target: { value: " A" } });
+    act(() => vi.advanceTimersByTime(250));
+    fireEvent.click(document.getElementById("user-management-table-export")!);
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith(
+        "users.csv",
+        "'Display Name,'Username\r\n'text:Alice A,'alice\r\n'text:Bob B,'bob\r\n'text:Carol C,'carol",
+    );
+});
+
+it("exports only the rows matching the filters", () => {
+    vi.useFakeTimers();
+    render(<DataTable {...baseProps()} csvFileName="users.csv" />);
+
+    fireEvent.change(document.getElementById("user-management-table-search")!, { target: { value: "bob" } });
+    act(() => vi.advanceTimersByTime(250));
+    fireEvent.click(document.getElementById("user-management-table-export")!);
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith("users.csv", "'Username,'Display Name\r\n'bob,'Bob B");
+});
+
+it("exports the rows matching a column filter", async () => {
+    render(<DataTable {...baseProps()} csvFileName="users.csv" />);
+
+    fireEvent.click(getColumnOptionsButton("Username"));
+
+    const popover = (await screen.findByPlaceholderText("Search values")).closest(
+        '[data-slot="popover-content"]',
+    ) as HTMLElement;
+
+    fireEvent.click(within(popover).getByRole("checkbox", { name: "bob" }));
+    fireEvent.click(document.getElementById("user-management-table-export")!);
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith("users.csv", "'Username,'Display Name\r\n'bob,'Bob B");
+});
+
+it("exports the rows in the current sort order rather than the input order", () => {
+    render(
+        <DataTable
+            {...baseProps()}
+            csvFileName="users.csv"
+            initialSort={{ direction: "desc", field: "username" }}
+            rows={[...rows].reverse()}
+        />,
+    );
+
+    fireEvent.click(document.getElementById("user-management-table-export")!);
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith(
+        "users.csv",
+        "'Username,'Display Name\r\n'bob,'Bob B\r\n'alice,'Alice A",
+    );
+});
+
+it("includes a hidden column once it is made visible", async () => {
+    render(<DataTable {...baseProps()} csvFileName="users.csv" />);
+
+    fireEvent.click(document.getElementById("user-management-table-export")!);
+
+    expect(vi.mocked(downloadCsv).mock.calls[0][1]).toBe("'Username,'Display Name\r\n'bob,'Bob B\r\n'alice,'Alice A");
+
+    fireEvent.click(getColumnOptionsButton("Username"));
+    fireEvent.click(await screen.findByText("Manage Columns"));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Secret" }));
+    fireEvent.click(document.getElementById("user-management-table-export")!);
+
+    expect(vi.mocked(downloadCsv).mock.calls[1][1]).toBe(
+        "'Username,'Display Name,'Secret\r\n'bob,'Bob B,'hidden-value\r\n'alice,'Alice A,'hidden-value",
+    );
+});
+
+it("uses onExportAll when provided", async () => {
+    const onExportAll = vi.fn().mockResolvedValue([{ displayName: "Zed Z", username: "zed" }]);
+
+    render(<DataTable {...baseProps()} csvFileName="users.csv" onExportAll={onExportAll} />);
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("user-management-table-export")!);
+    });
+
+    expect(onExportAll).toHaveBeenCalledOnce();
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith("users.csv", "'Username,'Display Name\r\n'zed,'Zed Z");
+});
+
+it("disables the button while exporting", async () => {
+    let resolve: (value: Row[]) => void = () => {};
+    const onExportAll = vi.fn().mockReturnValue(
+        new Promise<Row[]>((r) => {
+            resolve = r;
+        }),
+    );
+
+    render(<DataTable {...baseProps()} csvFileName="users.csv" onExportAll={onExportAll} />);
+
+    const button = document.getElementById("user-management-table-export")!;
+
+    await act(async () => {
+        fireEvent.click(button);
+    });
+
+    expect(button).toBeDisabled();
+
+    await act(async () => {
+        resolve([]);
+    });
+
+    expect(button).toBeEnabled();
+});
+
+it("shows an error and re-enables the button when the export fails", async () => {
+    const onExportAll = vi.fn().mockRejectedValue(new Error("boom"));
+
+    render(<DataTable {...baseProps()} csvFileName="users.csv" onExportAll={onExportAll} />);
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("user-management-table-export")!);
+    });
+
+    expect(mockCreateError).toHaveBeenCalledExactlyOnceWith("Failed to export the data");
+    expect(downloadCsv).not.toHaveBeenCalled();
+    expect(document.getElementById("user-management-table-export")).toBeEnabled();
 });

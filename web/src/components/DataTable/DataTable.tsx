@@ -30,6 +30,7 @@ import { Input } from "@components/UI/Input";
 import { Pagination } from "@components/UI/Pagination";
 import { Spinner } from "@components/UI/Spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@components/UI/Table";
+import { useNotifications } from "@contexts/NotificationsContext";
 
 const SEARCH_DEBOUNCE_MS = 250;
 const DEFAULT_CONTAINER_HEIGHT = 400;
@@ -65,6 +66,7 @@ interface ColumnDef<T extends RowData> {
     resizable?: boolean;
     size?: number;
     sortable?: boolean;
+    text?: (row: T) => string;
     value: (row: T) => string;
 }
 
@@ -114,6 +116,7 @@ function DataTable<T extends RowData>({
     toolbarEnd,
 }: Readonly<DataTableProps<T>>) {
     const { t: translate } = useTranslation("settings");
+    const { createErrorNotification } = useNotifications();
 
     const initialSorting = useMemo<SortingState>(
         () => (initialSort ? [{ desc: initialSort.direction === "desc", id: initialSort.field }] : []),
@@ -356,9 +359,17 @@ function DataTable<T extends RowData>({
         try {
             const exportRows = onExportAll
                 ? await onExportAll()
-                : table.getFilteredRowModel().rows.map((row) => row.original);
+                : table.getSortedRowModel().rows.map((row) => row.original);
 
-            downloadCsv(csvFileName, toCsv(columns, exportRows));
+            const exportColumns = table
+                .getVisibleLeafColumns()
+                .filter((column) => column.id !== ACTIONS_COLUMN_ID)
+                .map((column) => columns.find((candidate) => candidate.field === column.id)!)
+                .map((column) => ({ header: column.header, value: column.text ?? column.value }));
+
+            downloadCsv(csvFileName, toCsv(exportColumns, exportRows));
+        } catch {
+            createErrorNotification(translate("Failed to export the data"));
         } finally {
             setExporting(false);
         }
