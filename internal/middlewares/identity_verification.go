@@ -194,7 +194,7 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 // IdentityVerificationFinish the middleware for finishing the identity validation process.
 //
 //nolint:gocyclo
-func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(ctx *AutheliaCtx, username string)) RequestHandler {
+func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(ctx *AutheliaCtx, username, action string)) RequestHandler {
 	return func(ctx *AutheliaCtx) {
 		var finishBody IdentityVerificationFinishBody
 
@@ -297,7 +297,15 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 		}
 
 		// Verify that the action claim in the token is the one expected for the given endpoint.
-		if claims.Action != args.ActionClaim {
+		switch {
+		case args.IsActionValidFunc != nil:
+			if !args.IsActionValidFunc(ctx, claims.Action) {
+				ctx.GetLogger().Errorf("Error occurred handling the identity verification token, the token action '%s' is not allowed by the endpoint", claims.Action)
+				ctx.SetJSONError(messageOperationFailed)
+
+				return
+			}
+		case claims.Action != args.ActionClaim:
 			ctx.GetLogger().Errorf("Error occurred handling the identity verification token, the token action '%s' does not match the endpoint action '%s' which is not allowed", claims.Action, args.ActionClaim)
 			ctx.SetJSONError(messageOperationFailed)
 
@@ -325,6 +333,6 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 			return
 		}
 
-		next(ctx, claims.Username)
+		next(ctx, claims.Username, claims.Action)
 	}
 }

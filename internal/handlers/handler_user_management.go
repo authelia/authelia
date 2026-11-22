@@ -749,7 +749,7 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		MailButtonRevokeContent: "Revoke",
 		TargetEndpoint:          "/reset-password/step2",
 		RevokeEndpoint:          "/revoke/reset-password",
-		ActionClaim:             ActionResetPassword,
+		ActionClaim:             ActionAdminResetPassword,
 		IdentityRetrieverFunc:   nil,
 	}
 

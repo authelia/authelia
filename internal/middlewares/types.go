@@ -146,8 +146,13 @@ type IdentityVerificationStartArgs struct {
 // IdentityVerificationFinishArgs represent the arguments used to customize the finishing phase
 // of the identity verification process.
 type IdentityVerificationFinishArgs struct {
-	// The action claim that should be in the token to consider the action legitimate.
+	// The action claim that should be in the token to consider the action legitimate. It is ignored when
+	// IsActionValidFunc is set.
 	ActionClaim string
+
+	// The function for checking the action claim in the token is valid for the current endpoint. When nil the action
+	// claim must equal ActionClaim.
+	IsActionValidFunc func(ctx *AutheliaCtx, action string) bool
 
 	// The function for checking the user in the token is valid for the current action.
 	IsTokenUserValidFunc func(ctx *AutheliaCtx, username string) bool

@@ -8,8 +8,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/mail"
+	"net/url"
 	"testing"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,6 +25,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/templates"
 )
 
 func TestDeleteUserDELETE(t *testing.T) {
@@ -304,6 +308,48 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 				mock.NotifierMock.EXPECT().
 					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
 					Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldMintTokenWithAdminAction",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				var stored model.IdentityVerification
+
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).
+					DoAndReturn(func(_ context.Context, verification model.IdentityVerification) error {
+						stored = verification
+
+						return nil
+					})
+				mock.NotifierMock.EXPECT().
+					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
+					DoAndReturn(func(_ context.Context, _ mail.Address, _ string, _ any, data any) error {
+						values, ok := data.(templates.EmailIdentityVerificationJWTValues)
+						require.True(t, ok)
+
+						link, err := url.Parse(values.LinkURL)
+						require.NoError(t, err)
+
+						assert.Equal(t, "/reset-password/step2", link.Path)
+
+						claims := &model.IdentityVerificationClaim{}
+
+						_, err = jwt.ParseWithClaims(link.Query().Get("token"), claims, func(token *jwt.Token) (any, error) {
+							return []byte("secret"), nil
+						}, jwt.WithoutClaimsValidation())
+						require.NoError(t, err)
+
+						assert.Equal(t, ActionAdminResetPassword, claims.Action)
+						assert.Equal(t, "john", claims.Username)
+						assert.Equal(t, ActionAdminResetPassword, stored.Action)
+						assert.Equal(t, "john", stored.Username)
+						assert.Equal(t, claims.ID, stored.JTI.String())
+
+						return nil
+					})
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())

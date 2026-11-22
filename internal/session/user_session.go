@@ -53,6 +53,7 @@ func (s *UserSession) RequiresPersistence() bool {
 		s.WebAuthnConditional != nil,
 		s.TOTP != nil,
 		s.PasswordResetUsername != nil,
+		s.PasswordResetAction != "",
 		s.PasswordChangeRequiredUsername != nil,
 		s.Elevations.User != nil,
 		s.Elevations.Admin != nil,

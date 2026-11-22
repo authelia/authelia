@@ -96,6 +96,38 @@ func TestUserSessionDecodeMsg(t *testing.T) {
 				assert.Equal(t, int64(20000), actual.SecondFactorPossessionAuthnTimestamp)
 			},
 		},
+		{
+			Name: "ShouldDecodeSessionWithoutPasswordResetAction",
+			Have: func(t *testing.T) []byte {
+				b := msgp.AppendMapHeader(nil, 2)
+				b = msgp.AppendString(b, "u")
+				b = msgp.AppendString(b, "john")
+				b = msgp.AppendString(b, "pru")
+				b = msgp.AppendString(b, "john")
+
+				return b
+			},
+			Assert: func(t *testing.T, actual UserSession) {
+				require.NotNil(t, actual.PasswordResetUsername)
+				assert.Equal(t, "john", *actual.PasswordResetUsername)
+				assert.Equal(t, "", actual.PasswordResetAction)
+			},
+		},
+		{
+			Name: "ShouldRoundTripPasswordResetAction",
+			Have: func(t *testing.T) []byte {
+				b, err := (&UserSession{PasswordResetUsername: new("john"), PasswordResetAction: "AdminResetPassword"}).MarshalMsg(nil)
+
+				require.NoError(t, err)
+
+				return b
+			},
+			Assert: func(t *testing.T, actual UserSession) {
+				require.NotNil(t, actual.PasswordResetUsername)
+				assert.Equal(t, "john", *actual.PasswordResetUsername)
+				assert.Equal(t, "AdminResetPassword", actual.PasswordResetAction)
+			},
+		},
 	}
 
 	for _, tc := range testCases {

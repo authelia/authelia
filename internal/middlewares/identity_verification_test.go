@@ -411,6 +411,95 @@ func TestMintTokenAndSendPasswordResetEmail(t *testing.T) {
 	})
 }
 
+func TestIdentityVerificationFinish(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Action         string
+		Args           middlewares.IdentityVerificationFinishArgs
+		Accepted       bool
+		ExpectedLog    string
+		ExpectedAction string
+	}{
+		{
+			Name:   "ShouldUseIsActionValidFuncWhenSet",
+			Action: "OTHER_ACTION",
+			Args: middlewares.IdentityVerificationFinishArgs{
+				ActionClaim:       "EXP_ACTION",
+				IsActionValidFunc: func(ctx *middlewares.AutheliaCtx, action string) bool { return action == "OTHER_ACTION" },
+			},
+			Accepted:       true,
+			ExpectedAction: "OTHER_ACTION",
+		},
+		{
+			Name:   "ShouldRejectWhenIsActionValidFuncRefuses",
+			Action: "EXP_ACTION",
+			Args: middlewares.IdentityVerificationFinishArgs{
+				ActionClaim:       "EXP_ACTION",
+				IsActionValidFunc: func(ctx *middlewares.AutheliaCtx, action string) bool { return false },
+			},
+			ExpectedLog: "Error occurred handling the identity verification token, the token action 'EXP_ACTION' is not allowed by the endpoint",
+		},
+		{
+			Name:        "ShouldCompareActionClaimWhenFuncIsNil",
+			Action:      "OTHER_ACTION",
+			Args:        middlewares.IdentityVerificationFinishArgs{ActionClaim: "EXP_ACTION"},
+			ExpectedLog: "Error occurred handling the identity verification token, the token action 'OTHER_ACTION' does not match the endpoint action 'EXP_ACTION' which is not allowed",
+		},
+		{
+			Name:           "ShouldPassActionToNext",
+			Action:         "EXP_ACTION",
+			Args:           middlewares.IdentityVerificationFinishArgs{ActionClaim: "EXP_ACTION"},
+			Accepted:       true,
+			ExpectedAction: "EXP_ACTION",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
+
+			token, verification := createToken(t, mock, "john", tc.Action, time.Now().Add(time.Minute))
+
+			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"token":"%s"}`, token))
+
+			mock.StorageMock.EXPECT().
+				FindIdentityVerification(mock.Ctx, verification.JTI.String()).
+				Return(true, nil)
+
+			if tc.Accepted {
+				mock.StorageMock.EXPECT().
+					ConsumeIdentityVerification(mock.Ctx, verification.JTI.String(), model.NewNullIP(mock.Ctx.RemoteIP())).
+					Return(nil)
+			}
+
+			var (
+				called                       bool
+				actualUsername, actualAction string
+			)
+
+			middlewares.IdentityVerificationFinish(tc.Args, func(ctx *middlewares.AutheliaCtx, username, action string) {
+				called, actualUsername, actualAction = true, username, action
+			})(mock.Ctx)
+
+			assert.Equal(t, tc.Accepted, called)
+
+			if tc.Accepted {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, "", string(mock.Ctx.Response.Body()))
+				assert.Equal(t, "john", actualUsername)
+				assert.Equal(t, tc.ExpectedAction, actualAction)
+			} else {
+				mock.Assert200KO(t, middlewares.ErrorMessageOperationFailed)
+				mock.AssertLastLogMessage(t, tc.ExpectedLog, "")
+			}
+		})
+	}
+}
+
 func TestRunIdentityVerificationFinish(t *testing.T) {
 	s := new(IdentityVerificationFinishProcess)
 	suite.Run(t, s)
@@ -794,7 +883,7 @@ func createToken(t *testing.T, ctx *mocks.MockAutheliaCtx, username, action stri
 	return ss, verification
 }
 
-func next(ctx *middlewares.AutheliaCtx, username string) {}
+func next(ctx *middlewares.AutheliaCtx, username, action string) {}
 
 func newFinishArgs() middlewares.IdentityVerificationFinishArgs {
 	return middlewares.IdentityVerificationFinishArgs{

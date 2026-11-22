@@ -19,6 +19,10 @@ import (
 const (
 	// ActionResetPassword is the string representation of the action for which the token has been produced.
 	ActionResetPassword = "ResetPassword"
+
+	// ActionAdminResetPassword is the string representation of the action for which the token has been produced when
+	// an administrator initiated the password reset.
+	ActionAdminResetPassword = "AdminResetPassword"
 )
 
 const (

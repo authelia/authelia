@@ -56,6 +56,16 @@ func TestUserSessionDeepCopy(t *testing.T) {
 				assert.Equal(t, int64(20000), actual.SecondFactorAuthnTimestamp)
 			},
 		},
+		{
+			Name: "ShouldCopyPasswordResetAction",
+			Have: UserSession{PasswordResetUsername: new("john"), PasswordResetAction: "AdminResetPassword"},
+			Assert: func(t *testing.T, have, actual UserSession) {
+				require.NotNil(t, actual.PasswordResetUsername)
+				assert.NotSame(t, have.PasswordResetUsername, actual.PasswordResetUsername)
+				assert.Equal(t, "john", *actual.PasswordResetUsername)
+				assert.Equal(t, "AdminResetPassword", actual.PasswordResetAction)
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -157,6 +167,7 @@ func newPopulatedUserSession() (session UserSession) {
 	session.RemoteNetworkBits = 24
 	session.AuthenticationMethodRefs.Extra = []string{"extra"}
 	session.PasswordResetUsername = &reset
+	session.PasswordResetAction = "AdminResetPassword"
 	session.TOTP = &TOTP{Issuer: "issuer", Algorithm: "SHA1", Digits: 6, Period: 30, Secret: "secret"}
 	session.Elevations.User = &Elevation{ID: 1, RemoteIP: net.ParseIP("192.0.2.1"), Expires: time.Unix(1700000000, 0).UTC()}
 	session.Elevations.Admin = &Elevation{ID: 2, RemoteIP: net.ParseIP("192.0.2.2"), Expires: time.Unix(1700000600, 0).UTC()}
