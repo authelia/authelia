@@ -764,6 +764,28 @@ func TestNewUserPOST(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldReturnBadRequestWithoutPassword",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"john","mail":"john@example.com"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'john': the request body did not include a password", nil)
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWithEmptyPassword",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"","mail":"john@example.com"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+			},
+		},
+		{
 			Name: "ShouldReturnBadRequestWhenPasswordDoesNotMeetPolicy",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{Standard: schema.PasswordPolicyStandard{Enabled: true, MinLength: 20}})
@@ -1815,6 +1837,22 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to change password for user: unable to parse request body", map[string]any{
 					"username": "john",
 					"error":    "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+				})
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyPassword",
+			Body: `{"password":""}`,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to change password for user as the request body did not include a password", map[string]any{
+					"username": "john",
 				})
 			},
 		},

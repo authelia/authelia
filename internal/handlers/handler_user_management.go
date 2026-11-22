@@ -78,6 +78,15 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	if newUserRequest.Password == "" {
+		ctx.Logger.Debugf("Unable to create user '%s': the request body did not include a password", newUserRequest.Username)
+
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messagePasswordWeak)
+
+		return
+	}
+
 	if newUserRequest.DisplayName != "" && !utils.ValidatePrintableUnicodeString(newUserRequest.DisplayName) {
 		ctx.Logger.Debugf("Unable to create user '%s': the display name is invalid", newUserRequest.Username)
 
@@ -562,6 +571,15 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 			Error("Unable to change password for user: unable to parse request body")
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageInvalidRequest)
+
+		return
+	}
+
+	if changePasswordRequestBody.Password == "" {
+		ctx.Logger.WithFields(map[string]any{"username": username}).
+			Debug("Unable to change password for user as the request body did not include a password")
+		ctx.SetJSONError(messagePasswordWeak)
+		ctx.SetStatusCode(http.StatusBadRequest)
 
 		return
 	}
