@@ -45,7 +45,6 @@ func ConfigurationGET(ctx *middlewares.AutheliaCtx) {
 type AdminConfigurationResponseBody struct {
 	Enabled                bool   `json:"enabled"`
 	AdminGroup             string `json:"admin_group"`
-	AllowAdminsToAddAdmins bool   `json:"allow_admins_to_add_admins"`
 	GroupManagementEnabled bool   `json:"group_management_enabled"`
 }
 
@@ -77,7 +76,6 @@ func AdminConfigurationGET(ctx *middlewares.AutheliaCtx) {
 	adminConfig = AdminConfigurationResponseBody{
 		Enabled:                ctx.Configuration.Administration.Enabled,
 		AdminGroup:             ctx.Configuration.Administration.AdminGroup,
-		AllowAdminsToAddAdmins: ctx.Configuration.Administration.AllowAdminsToAddAdmins,
 		GroupManagementEnabled: SupportsStandaloneGroupManagement(ctx),
 	}
 
