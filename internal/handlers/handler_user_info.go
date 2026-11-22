@@ -245,10 +245,10 @@ func GetUserGET(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	userInfo, err = ctx.Providers.StorageProvider.LoadUserMetadataByUsername(ctx, username)
+	userInfo, err = ctx.Providers.StorageProvider.LoadUserInfoAndMetadataByUsername(ctx, userDetails.Username)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			ctx.Logger.WithError(err).Errorf("Unable to load user metadata for user '%s'", username)
+			ctx.Logger.WithError(err).Errorf("Unable to load user metadata for user '%s'", userDetails.Username)
 
 			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
 			ctx.SetJSONError(messageOperationFailed)
@@ -256,7 +256,7 @@ func GetUserGET(ctx *middlewares.AutheliaCtx) {
 			return
 		}
 
-		userInfo = model.UserInfo{Username: username}
+		userInfo = model.UserInfo{Username: userDetails.Username}
 	}
 
 	userDetails = authentication.MergeUserDetailsWithInfo(userDetails, userInfo)

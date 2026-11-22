@@ -366,6 +366,57 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldLoadInfoAndMetadataByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataSecond))
+				require.NoError(t, provider.SavePreferred2FAMethod(ctx, "john", "webauthn"))
+				newTestUserMetadataWebAuthn(t, ctx, provider, "john")
+				newTestUserMetadataDuo(t, ctx, provider, "fred")
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserInfoAndMetadataByUsername(ctx, "john")
+
+				return err
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				info, err := provider.LoadUserInfoAndMetadataByUsername(ctx, "john")
+
+				require.NoError(t, err)
+				assert.Equal(t, model.UserInfo{Username: "john", Method: "webauthn", LastLoggedIn: &testUserMetadataSecond, HasWebAuthn: true}, info)
+
+				info, err = provider.LoadUserInfoAndMetadataByUsername(ctx, "fred")
+
+				require.NoError(t, err)
+				assert.Equal(t, model.UserInfo{Username: "fred", HasDuo: true}, info)
+			},
+		},
+		{
+			Name: "ShouldReturnNoRowsForUnknownUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataSecond))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserInfoAndMetadataByUsername(ctx, "ghost")
+
+				return err
+			},
+			Err: "sql: no rows in result set",
+		},
+		{
+			Name: "ShouldReturnErrorOnLoadInfoAndMetadataByUsernameFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				_, err := provider.db.ExecContext(ctx, "DROP TABLE "+tableUserPreferences)
+
+				require.NoError(t, err)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserInfoAndMetadataByUsername(ctx, "john")
+
+				return err
+			},
+			Err: "error selecting user info and metadata for user 'john': no such table: user_preferences",
+		},
+		{
 			Name:   "ShouldReturnNoInfoWithoutUsers",
 			Invoke: invokeTestUserMetadataLoadAll,
 			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
@@ -577,6 +628,18 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 				return provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst)
 			},
 			Err: "error updating latest password change time for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseLoadUserInfoAndMetadataByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserInfoAndMetadataByUsername(ctx, "john")
+
+				return err
+			},
+			Err: "error selecting user info and metadata for user 'john': sql: database is closed",
 		},
 		{
 			Name: "ShouldReturnErrorOnClosedDatabaseLoadAllUserInfoAndMetadata",

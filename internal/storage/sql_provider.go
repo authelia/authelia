@@ -96,6 +96,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpsertNewUserMetadata:                       fmt.Sprintf(queryFmtUpsertNewUserMetadata, tableUserMetadata),
 		sqlSelectUserMetadataByUsername:                fmt.Sprintf(queryFmtSelectUserByUsername, tableUserMetadata),
 		sqlSelectAllUserInfoAndMetadata:                fmt.Sprintf(queryFmtSelectAllUserInfoAndMetadata, tableUserMetadata, tableUserPreferences, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices),
+		sqlSelectUserInfoAndMetadataByUsername:         fmt.Sprintf(queryFmtSelectUserInfoAndMetadataByUsername, tableUserMetadata, tableUserPreferences, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices),
 		sqlUpsertUserMetadataSignInByUsername:          fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsername, tableUserMetadata),
 		sqlDeleteUserMetadataByUsername:                fmt.Sprintf(queryFmtDeleteUserMetadataByUsername, tableUserMetadata),
 		sqlUpsertUserMetadataPasswordChangedByUsername: fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsername, tableUserMetadata),
@@ -328,6 +329,7 @@ type SQLProvider struct {
 	sqlUpsertNewUserMetadata                       string
 	sqlSelectUserMetadataByUsername                string
 	sqlSelectAllUserInfoAndMetadata                string
+	sqlSelectUserInfoAndMetadataByUsername         string
 	sqlDeleteUserMetadataByUsername                string
 	sqlUpsertUserMetadataPasswordChangedByUsername string
 	sqlUpsertUserMetadataSignInByUsername          string
@@ -863,6 +865,30 @@ func (p *SQLProvider) LoadAllUserInfoAndMetadata(ctx context.Context) (info []mo
 	}
 
 	return users, nil
+}
+
+// LoadUserInfoAndMetadataByUsername loads the model.UserInfo from the storage provider for a specific user, returning
+// [sql.ErrNoRows] when the user has no stored data.
+func (p *SQLProvider) LoadUserInfoAndMetadataByUsername(ctx context.Context, username string) (info model.UserInfo, err error) {
+	err = p.conn(ctx).QueryRowxContext(ctx, p.sqlSelectUserInfoAndMetadataByUsername, username).Scan(
+		&info.Username,
+		&info.Method,
+		&info.LastLoggedIn,
+		&info.LastPasswordChange,
+		&info.UserCreatedAt,
+		&info.HasTOTP,
+		&info.HasWebAuthn,
+		&info.HasDuo,
+	)
+
+	switch {
+	case err == nil:
+		return info, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return model.UserInfo{}, sql.ErrNoRows
+	default:
+		return model.UserInfo{}, fmt.Errorf("error selecting user info and metadata for user '%s': %w", username, err)
+	}
 }
 
 // SaveUserOpaqueIdentifier saves a new opaque user identifier to the storage provider.

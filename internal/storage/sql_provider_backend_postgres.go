@@ -237,6 +237,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 
 	provider.sqlSelectUserMetadataByUsername = provider.db.Rebind(provider.sqlSelectUserMetadataByUsername)
 	provider.sqlSelectAllUserInfoAndMetadata = provider.db.Rebind(provider.sqlSelectAllUserInfoAndMetadata)
+	provider.sqlSelectUserInfoAndMetadataByUsername = provider.db.Rebind(provider.sqlSelectUserInfoAndMetadataByUsername)
 	provider.sqlDeleteUserMetadataByUsername = provider.db.Rebind(provider.sqlDeleteUserMetadataByUsername)
 	provider.sqlDeleteUserPreferencesByUsername = provider.db.Rebind(provider.sqlDeleteUserPreferencesByUsername)
 	provider.sqlDeleteWebAuthnUsersByUsername = provider.db.Rebind(provider.sqlDeleteWebAuthnUsersByUsername)

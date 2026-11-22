@@ -1077,6 +1077,21 @@ func (mr *MockStorageMockRecorder) LoadUserInfo(ctx, username any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadUserInfo", reflect.TypeOf((*MockStorage)(nil).LoadUserInfo), ctx, username)
 }
 
+// LoadUserInfoAndMetadataByUsername mocks base method.
+func (m *MockStorage) LoadUserInfoAndMetadataByUsername(ctx context.Context, username string) (model.UserInfo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadUserInfoAndMetadataByUsername", ctx, username)
+	ret0, _ := ret[0].(model.UserInfo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadUserInfoAndMetadataByUsername indicates an expected call of LoadUserInfoAndMetadataByUsername.
+func (mr *MockStorageMockRecorder) LoadUserInfoAndMetadataByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadUserInfoAndMetadataByUsername", reflect.TypeOf((*MockStorage)(nil).LoadUserInfoAndMetadataByUsername), ctx, username)
+}
+
 // LoadUserMetadataByUsername mocks base method.
 func (m *MockStorage) LoadUserMetadataByUsername(ctx context.Context, username string) (model.UserInfo, error) {
 	m.ctrl.T.Helper()

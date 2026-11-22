@@ -779,13 +779,101 @@ func (s *SaveSuite) TestShouldReturn200WhenMethodIsSuccessfullySaved() {
 }
 
 func TestGetUserGET(t *testing.T) {
+	loginAt := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+
 	testCases := []struct {
 		Name     string
 		Username any
-		Expected middlewares.ErrorMessage
+		Setup    func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert   func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
-		{Name: "ShouldRejectInvalidPathEncodingInUsername", Username: "jo%zzhn", Expected: middlewares.ErrorMessageUserUsernameInvalid},
-		{Name: "ShouldRequireUsernameInPath", Username: nil, Expected: middlewares.ErrorMessageUserUsernameRequired},
+		{
+			Name:     "ShouldRejectInvalidPathEncodingInUsername",
+			Username: "jo%zzhn",
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldRequireUsernameInPath",
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameRequired, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name:     "ShouldReturnSecondFactorFlags",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("john").Return(authentication.NewUser("john", "").Build(), nil)
+				mock.StorageMock.EXPECT().LoadUserInfoAndMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{
+					Username:     "john",
+					Method:       "webauthn",
+					LastLoggedIn: &loginAt,
+					HasTOTP:      true,
+					HasWebAuthn:  true,
+					HasDuo:       true,
+				}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"last_logged_in":"2026-01-02T10:00:00Z","method":"webauthn","has_totp":true,"has_webauthn":true,"has_duo":true}}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldLookUpMetadataByCanonicalName",
+			Username: "JOHN",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("JOHN").Return(authentication.NewUser("john", "").Build(), nil)
+				mock.StorageMock.EXPECT().LoadUserInfoAndMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{Username: "john", Method: "totp", HasTOTP: true}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"method":"totp","has_totp":true}}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldReturnDetailsWhenUserHasNoStoredData",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("john").Return(authentication.NewUser("john", "").Build(), nil)
+				mock.StorageMock.EXPECT().LoadUserInfoAndMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, sql.ErrNoRows)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[]}}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldReturnNotFound",
+			Username: "ghost",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("ghost").Return(nil, authentication.ErrUserNotFound)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert404KO(t, middlewares.ErrorMessageUserNotFound)
+			},
+		},
+		{
+			Name:     "ShouldReturnErrorWhenProviderFails",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("john").Return(nil, errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+			},
+		},
+		{
+			Name:     "ShouldReturnErrorWhenStorageFails",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("john").Return(authentication.NewUser("john", "").Build(), nil)
+				mock.StorageMock.EXPECT().LoadUserInfoAndMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("storage down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -798,9 +886,13 @@ func TestGetUserGET(t *testing.T) {
 				mock.Ctx.SetUserValue("username", tc.Username)
 			}
 
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
 			GetUserGET(mock.Ctx)
 
-			mock.AssertKO(t, tc.Expected, fasthttp.StatusBadRequest)
+			tc.Assert(t, mock)
 		})
 	}
 }

@@ -67,6 +67,10 @@ type Provider interface {
 	// LoadAllUserInfoAndMetadata loads the model.UserInfo from the storage provider for all users.
 	LoadAllUserInfoAndMetadata(ctx context.Context) (info []model.UserInfo, err error)
 
+	// LoadUserInfoAndMetadataByUsername loads the model.UserInfo from the storage provider for a specific user including
+	// the metadata dates, returning [sql.ErrNoRows] when the user has no stored data.
+	LoadUserInfoAndMetadataByUsername(ctx context.Context, username string) (info model.UserInfo, err error)
+
 	/*
 		Implementation for User Opaque Identifiers.
 	*/

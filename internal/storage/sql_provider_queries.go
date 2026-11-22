@@ -638,7 +638,7 @@ const (
 	FROM %s
 	WHERE username = ?;`
 
-	queryFmtSelectAllUserInfoAndMetadata = `
+	queryFmtSelectUserInfoAndMetadata = `
 	SELECT
 		usernames.username AS username,
 		COALESCE(preferences.second_factor_method, '') AS second_factor_method,
@@ -660,8 +660,13 @@ const (
 		SELECT username FROM %[5]s
 	) usernames
 	LEFT JOIN %[1]s metadata ON metadata.username = usernames.username
-	LEFT JOIN %[2]s preferences ON preferences.username = usernames.username
+	LEFT JOIN %[2]s preferences ON preferences.username = usernames.username`
+
+	queryFmtSelectAllUserInfoAndMetadata = queryFmtSelectUserInfoAndMetadata + `
 	ORDER BY usernames.username;`
+
+	queryFmtSelectUserInfoAndMetadataByUsername = queryFmtSelectUserInfoAndMetadata + `
+	WHERE usernames.username = ?;`
 
 	queryFmtUpsertUserMetadataSignInByUsername = `
 	INSERT INTO %s (username, last_logged_in)
