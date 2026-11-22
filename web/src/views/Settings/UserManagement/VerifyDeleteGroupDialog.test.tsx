@@ -197,3 +197,12 @@ it("closes when Escape is pressed", () => {
 
     expect(onCancel).toHaveBeenCalledOnce();
 });
+
+it("does not delete anything when there is no group name to confirm", () => {
+    render(<VerifyDeleteGroupDialog open={true} groupName="" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.click(confirmButton());
+
+    expect(deleteGroup).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+});

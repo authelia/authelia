@@ -1,0 +1,107 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { getAllUserInfo } from "@services/UserManagement";
+import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
+
+vi.mock("react-i18next", () => ({
+    useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock("@contexts/NotificationsContext", () => ({
+    useNotifications: () => ({
+        createErrorNotification: vi.fn(),
+        createInfoNotification: vi.fn(),
+        createSuccessNotification: vi.fn(),
+        createWarnNotification: vi.fn(),
+    }),
+}));
+
+vi.mock("@hooks/State", () => ({
+    useAutheliaState: () => [{ username: "admin" }, vi.fn(), false, undefined],
+}));
+
+vi.mock("@services/UserManagement", () => ({
+    getAllUserInfo: vi.fn(),
+}));
+
+vi.mock("@views/Settings/UserManagement/NewUserDialog", () => ({
+    default: (props: any) => (
+        <button data-testid="new-user-success" onClick={() => props.onSuccess()}>
+            created
+        </button>
+    ),
+}));
+
+vi.mock("@views/Settings/UserManagement/EditUserDialog", () => ({ default: () => null }));
+vi.mock("@views/Settings/UserManagement/SetPasswordDialog", () => ({ default: () => null }));
+vi.mock("@views/Settings/UserManagement/VerifyDeleteUserDialog", () => ({ default: () => null }));
+vi.mock("@views/Settings/Common/VerifyActionDialog", () => ({ default: () => null }));
+
+function makeUsers(count: number) {
+    return Array.from({ length: count }, (_, index) => ({
+        display_name: `User ${index}`,
+        has_duo: false,
+        has_totp: false,
+        has_webauthn: false,
+        mail: [],
+        username: `user${String(index).padStart(3, "0")}`,
+    }));
+}
+
+function rangeText(): string {
+    return document.querySelector('[data-slot="pagination-range"]')!.textContent ?? "";
+}
+
+beforeEach(() => {
+    window.localStorage.clear();
+    vi.mocked(getAllUserInfo).mockReset();
+});
+
+it("keeps the page after the users are refetched", async () => {
+    vi.mocked(getAllUserInfo).mockImplementation(async () => makeUsers(60) as never);
+
+    await act(async () => {
+        render(<UserManagementView />);
+    });
+
+    await waitFor(() => expect(rangeText()).toBe("1-25 of 60"));
+
+    fireEvent.click(document.getElementById("pagination-next")!);
+    fireEvent.click(document.getElementById("pagination-next")!);
+
+    expect(rangeText()).toBe("51-60 of 60");
+
+    await act(async () => {
+        fireEvent.click(screen.getByTestId("new-user-success"));
+    });
+
+    await waitFor(() => expect(getAllUserInfo).toHaveBeenCalledTimes(2));
+
+    expect(rangeText()).toBe("51-60 of 60");
+    expect(screen.getByText("user059")).toBeInTheDocument();
+});
+
+it("moves to the last page when the refetch returns fewer users", async () => {
+    vi.mocked(getAllUserInfo)
+        .mockImplementationOnce(async () => makeUsers(60) as never)
+        .mockImplementation(async () => makeUsers(30) as never);
+
+    await act(async () => {
+        render(<UserManagementView />);
+    });
+
+    await waitFor(() => expect(rangeText()).toBe("1-25 of 60"));
+
+    fireEvent.click(document.getElementById("pagination-next")!);
+    fireEvent.click(document.getElementById("pagination-next")!);
+
+    await act(async () => {
+        fireEvent.click(screen.getByTestId("new-user-success"));
+    });
+
+    await waitFor(() => expect(rangeText()).toBe("26-30 of 30"));
+});

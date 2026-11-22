@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Pencil, Trash2 } from "lucide-react";
 
 import { downloadCsv } from "@components/DataTable/csv";
@@ -89,6 +89,8 @@ function tableBodyRowTexts(): string[] {
 }
 
 afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
     mockCreateError.mockReset();
     vi.mocked(downloadCsv).mockReset();
@@ -567,4 +569,124 @@ it("shows an error and re-enables the button when the export fails", async () =>
     expect(mockCreateError).toHaveBeenCalledExactlyOnceWith("Failed to export the data");
     expect(downloadCsv).not.toHaveBeenCalled();
     expect(document.getElementById("user-management-table-export")).toBeEnabled();
+});
+
+function renderedDataRowCount(): number {
+    return tableBodyRowTexts().filter((text) => text.startsWith("user")).length;
+}
+
+function renderBigTable() {
+    return render(<DataTable {...baseProps()} initialPageSize={500} rows={manyRowsOf(500)} />);
+}
+
+function stubObserver() {
+    type Callback = (entries: { contentRect: { height: number } }[]) => void;
+
+    const observers: { callback: Callback; target?: Element }[] = [];
+
+    class FakeResizeObserver {
+        private readonly entry: { callback: Callback; target?: Element };
+
+        constructor(callback: Callback) {
+            this.entry = { callback };
+            observers.push(this.entry);
+        }
+
+        disconnect = vi.fn();
+        observe = (target: Element) => {
+            this.entry.target = target;
+        };
+    }
+
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+    return () =>
+        observers.find((observer) => observer.target === document.querySelector('[data-slot="table-container"]'))!
+            .callback;
+}
+
+it("sizes the rendered window from the container height", () => {
+    renderBigTable();
+
+    const defaultCount = renderedDataRowCount();
+
+    cleanup();
+
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(80);
+
+    renderBigTable();
+
+    expect(renderedDataRowCount()).toBeLessThan(defaultCount);
+});
+
+it("follows the observed container height and ignores empty observations", () => {
+    const containerObserver = stubObserver();
+
+    renderBigTable();
+
+    const defaultCount = renderedDataRowCount();
+
+    act(() => containerObserver()([{ contentRect: { height: 80 } }]));
+
+    const resizedCount = renderedDataRowCount();
+
+    expect(resizedCount).toBeLessThan(defaultCount);
+
+    act(() => containerObserver()([{ contentRect: { height: 0 } }]));
+    act(() => containerObserver()([]));
+
+    expect(renderedDataRowCount()).toBe(resizedCount);
+});
+
+it("renders without ResizeObserver", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+
+    renderBigTable();
+
+    expect(renderedDataRowCount()).toBeGreaterThan(0);
+});
+
+it("windows the rows to the scroll position", () => {
+    renderBigTable();
+
+    expect(tableBodyRowTexts()[0]).toContain("user0");
+
+    const container = document.querySelector('[data-slot="table-container"]')!;
+
+    fireEvent.scroll(container, { target: { scrollTop: 4000 } });
+
+    expect(tableBodyRowTexts().find((text) => text.startsWith("user"))).toContain("user95");
+    expect(document.querySelector('tr[aria-hidden="true"]')).not.toBeNull();
+});
+
+it("changes the page size from the pagination menu", async () => {
+    render(<DataTable {...baseProps()} initialPageSize={25} rows={manyRowsOf(60)} />);
+
+    expect(rangeText()).toBe("1-25 of 60");
+
+    fireEvent.click(document.getElementById("pagination-page-size")!);
+    fireEvent.click(await screen.findByText("50 / page"));
+
+    expect(rangeText()).toBe("1-50 of 60");
+});
+
+it("filters and sorts number and date columns by their raw values", async () => {
+    const kinds: ColumnDef<Row>[] = [
+        { field: "username", header: "Username", value: (row) => row.username },
+        {
+            field: "age",
+            header: "Age",
+            kind: "number",
+            raw: (row) => (row.username === "bob" ? 30 : null),
+            value: (row) => (row.username === "bob" ? "30" : "-"),
+        },
+        { field: "joined", header: "Joined", kind: "date", value: () => "-" },
+    ];
+
+    render(<DataTable {...baseProps()} columns={kinds} />);
+
+    fireEvent.click(screen.getByText("Age"));
+
+    expect(tableBodyRowTexts()[0]).toContain("bob");
+    expect(tableBodyRowTexts()).toHaveLength(2);
 });

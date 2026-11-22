@@ -770,3 +770,36 @@ it("prompts for an admin request that needs the elevation and stops after unmoun
     await expect(withAdminElevation(vi.fn().mockRejectedValue(err))).rejects.toBe(err);
     expect(getAdminSessionElevation).toHaveBeenCalledTimes(2);
 });
+
+it("prompts again for a later admin request after a cancelled elevation", async () => {
+    statuses(status(), status(), status({ elevated: true, expires: 60 }));
+    renderProvider();
+
+    const err = forbidden({ admin_elevation: true });
+    const first = vi.fn().mockRejectedValue(err);
+    let cancelled: Promise<unknown> = Promise.resolve();
+
+    await act(async () => {
+        cancelled = withAdminElevation(first);
+    });
+
+    await waitFor(() => expect(screen.getByTestId("stub-code")).toBeInTheDocument());
+    click("code-cancel");
+
+    await expect(cancelled).rejects.toBe(err);
+    await waitFor(() => expect(screen.queryByTestId("stub-code")).not.toBeInTheDocument());
+
+    const second = vi.fn().mockRejectedValueOnce(err).mockResolvedValueOnce("result");
+    let later: Promise<unknown> = Promise.resolve();
+
+    await act(async () => {
+        later = withAdminElevation(second);
+    });
+
+    await waitFor(() => expect(screen.getByTestId("stub-code")).toBeInTheDocument());
+    click("code-ok");
+
+    await expect(later).resolves.toBe("result");
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(getAdminSessionElevation).toHaveBeenCalledTimes(3);
+});

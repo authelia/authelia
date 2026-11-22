@@ -236,3 +236,12 @@ it("closes when Escape is pressed", () => {
 
     expect(onCancel).toHaveBeenCalledOnce();
 });
+
+it("does not delete anything when there is no username to confirm", () => {
+    render(<VerifyDeleteUserDialog open={true} username="" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.click(confirmButton());
+
+    expect(deleteUser).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+});

@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { AxiosError, AxiosResponse } from "axios";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-import { getErrorCode, isErrorCode, translateErrorCode } from "@services/ErrorCode";
+import { ErrorCodeTranslationKeys, getErrorCode, isErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { ServiceError } from "@services/ServiceError";
 
 const translate = vi.fn((key: string) => `t:${key}`);
@@ -101,4 +103,14 @@ describe("codes added for user and group management", () => {
             expect(translateErrorCode(translate, tc.code, "fallback")).not.toBe("fallback");
         });
     }
+});
+
+it("covers exactly the error codes the backend can return", () => {
+    const source = readFileSync(resolve(process.cwd(), "../internal/middlewares/error_messages.go"), "utf8");
+
+    const declared = source.split("// ErrorMessages is every ErrorMessage returned by the API.")[0];
+    const backend = [...declared.matchAll(/ErrorMessage\{Code: "([a-z_]+)"/g)].map((match) => match[1]).sort();
+
+    expect(backend.length).toBeGreaterThan(50);
+    expect(Object.keys(ErrorCodeTranslationKeys).sort()).toEqual(backend);
 });

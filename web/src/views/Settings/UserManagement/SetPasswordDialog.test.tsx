@@ -209,3 +209,50 @@ describe("password change failures", () => {
         });
     }
 });
+
+it("does not submit when there is no username even with matching passwords", () => {
+    render(<SetUserPasswordDialog open={true} username="" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+    fireEvent.click(submit());
+
+    expect(postChangePasswordForUser).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+});
+
+it("ignores Escape while the request is in flight", async () => {
+    let resolve: () => void = () => {};
+    vi.mocked(postChangePasswordForUser).mockReturnValue(
+        new Promise<undefined>((r) => {
+            resolve = () => r(undefined);
+        }),
+    );
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await act(async () => {
+        resolve();
+    });
+});
+
+it("closes and clears the fields when Escape is pressed while idle", () => {
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(postChangePasswordForUser).not.toHaveBeenCalled();
+});

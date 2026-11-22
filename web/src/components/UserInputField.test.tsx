@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { useEffect } from "react";
+
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 
@@ -25,6 +27,8 @@ interface HarnessProps {
     defaultValues?: Record<string, any>;
     usernameRule?: NameRuleBody;
     groupRule?: NameRuleBody;
+    idPrefix?: null | string;
+    serverError?: string;
 }
 
 const usernameRule: NameRuleBody = {
@@ -46,13 +50,22 @@ const Harness = (props: HarnessProps) => {
         formState: { errors },
         handleSubmit,
         register,
+        setError,
         setValue,
     } = useForm<any>({ defaultValues: props.defaultValues ?? {} });
+
+    const { name, serverError } = props;
+
+    useEffect(() => {
+        if (serverError) {
+            setError(name, { message: serverError, type: "server" });
+        }
+    }, [name, serverError, setError]);
 
     return (
         <form onSubmit={handleSubmit(props.onSubmit ?? (() => {}))}>
             <UserFormField
-                idPrefix="t"
+                idPrefix={props.idPrefix === null ? undefined : (props.idPrefix ?? "t")}
                 field={{
                     description: props.description ?? "",
                     disabled: props.disabled,
@@ -693,4 +706,186 @@ describe("required single-valued fields", () => {
             expect(onSubmit).not.toHaveBeenCalled();
         });
     }
+});
+
+describe("field branches by type", () => {
+    it("renders without ids when no id prefix is given", () => {
+        const { container } = render(
+            <Harness idPrefix={null} name="secret" meta={{ type: "password" }} onGeneratePassword={() => {}} />,
+        );
+
+        expect(container.querySelector("[id]")).toBeNull();
+    });
+
+    it("renders a multi-valued email through the metadata type", () => {
+        render(<Harness name="alt_mail" meta={{ multiple: true, type: "email" }} label="Alt" />);
+
+        expect(screen.getByText("{{item}} (comma-separated):Alt")).toBeInTheDocument();
+        expect(screen.getByRole("combobox")).toBeInTheDocument();
+    });
+
+    it("validates a scalar stored value of a multi-valued email", async () => {
+        const onSubmit = vi.fn();
+
+        render(
+            <Harness
+                defaultValues={{ alt_mail: "not-an-email" }}
+                name="alt_mail"
+                meta={{ multiple: true, type: "email" }}
+                onSubmit={onSubmit}
+            />,
+        );
+
+        expect(screen.queryByText("not-an-email")).not.toBeInTheDocument();
+
+        await submitForm();
+
+        expect(screen.getByText("One or more invalid email addresses")).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("renders a password through the metadata type and toggles its visibility", () => {
+        render(<Harness name="secret" meta={{ type: "password" }} />);
+
+        expect(byId("t-secret")).toHaveAttribute("type", "password");
+
+        fireEvent.click(screen.getByRole("button", { name: "Show Password" }));
+
+        expect(byId("t-secret")).toHaveAttribute("type", "text");
+
+        fireEvent.click(screen.getByRole("button", { name: "Hide Password" }));
+
+        expect(byId("t-secret")).toHaveAttribute("type", "password");
+    });
+
+    it("shows the error of a password field instead of its description", () => {
+        render(
+            <Harness
+                description="Pick a strong one"
+                name="secret"
+                meta={{ type: "password" }}
+                serverError="Too weak"
+            />,
+        );
+
+        expect(screen.getByText("Too weak")).toBeInTheDocument();
+        expect(screen.queryByText("Pick a strong one")).not.toBeInTheDocument();
+    });
+
+    it("shows the description of a password field without an error", () => {
+        render(<Harness description="Pick a strong one" name="secret" meta={{ type: "password" }} />);
+
+        expect(screen.getByText("Pick a strong one")).toBeInTheDocument();
+    });
+
+    it("requires a multi-valued text field", async () => {
+        const onSubmit = vi.fn();
+
+        render(
+            <Harness label="Tags" name="tags" meta={{ multiple: true, type: "text" }} onSubmit={onSubmit} required />,
+        );
+
+        await submitForm();
+
+        expect(screen.getByText("Tags is required")).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("renders the multi-valued text error instead of the description and ignores a scalar stored value", () => {
+        render(
+            <Harness
+                defaultValues={{ tags: "scalar" }}
+                description="Some tags"
+                name="tags"
+                meta={{ multiple: true, type: "text" }}
+                serverError="Server says no"
+            />,
+        );
+
+        expect(screen.getByText("Server says no")).toBeInTheDocument();
+        expect(screen.queryByText("Some tags")).not.toBeInTheDocument();
+        expect(screen.queryByText("scalar")).not.toBeInTheDocument();
+    });
+
+    it("renders the groups field without options and with a scalar stored value", () => {
+        render(
+            <Harness
+                defaultValues={{ groups: "scalar" }}
+                description="Pick groups"
+                name="groups"
+                meta={{ multiple: true, type: "groups" }}
+            />,
+        );
+
+        expect(screen.getByRole("combobox")).toBeInTheDocument();
+        expect(screen.getByText("Pick groups")).toBeInTheDocument();
+        expect(screen.queryByText("scalar")).not.toBeInTheDocument();
+    });
+
+    it("requires the groups field and shows its error", async () => {
+        const onSubmit = vi.fn();
+
+        render(
+            <Harness
+                label="Groups"
+                name="groups"
+                meta={{ multiple: true, type: "groups" }}
+                onSubmit={onSubmit}
+                required
+            />,
+        );
+
+        await submitForm();
+
+        expect(screen.getByText("{{item}} is required:Groups")).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("requires a multi-valued email and renders a scalar stored value as empty", async () => {
+        const onSubmit = vi.fn();
+
+        render(
+            <Harness
+                label="Mails"
+                name="alt_mail"
+                meta={{ multiple: true, type: "email" }}
+                onSubmit={onSubmit}
+                required
+            />,
+        );
+
+        await submitForm();
+
+        expect(screen.getByText("{{item}} is required:Mails")).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("renders a checkbox description and its error", () => {
+        const { unmount } = render(
+            <Harness description="Allow it" label="Allowed" name="allowed" meta={{ type: "checkbox" }} />,
+        );
+
+        expect(screen.getByText("Allow it")).toBeInTheDocument();
+
+        unmount();
+
+        render(
+            <Harness
+                description="Allow it"
+                label="Allowed"
+                name="allowed"
+                meta={{ type: "checkbox" }}
+                serverError="Nope"
+            />,
+        );
+
+        expect(screen.getByText("Nope")).toBeInTheDocument();
+        expect(screen.queryByText("Allow it")).not.toBeInTheDocument();
+    });
+
+    it("renders a checkbox without a description or an error", () => {
+        const { container } = render(<Harness label="Allowed" name="allowed" meta={{ type: "checkbox" }} />);
+
+        expect(container.querySelector('[data-slot="field-description"]')).toBeNull();
+    });
 });

@@ -33,6 +33,7 @@ vi.mock("@contexts/NotificationsContext", () => ({
 const mocks = vi.hoisted(() => ({
     groups: undefined as string[] | undefined,
     groupsError: undefined as Error | undefined,
+    groupsLoading: false,
     metadata: undefined as any,
     metadataError: undefined as Error | undefined,
     refetchGroups: vi.fn(),
@@ -45,7 +46,7 @@ vi.mock("@hooks/UserManagement", () => ({
 }));
 
 vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [mocks.groups, mocks.refetchGroups, false, mocks.groupsError],
+    useAllGroupsGET: () => [mocks.groups, mocks.refetchGroups, mocks.groupsLoading, mocks.groupsError],
 }));
 
 vi.mock("@services/UserManagement", () => ({
@@ -146,6 +147,7 @@ beforeEach(() => {
     onSuccess.mockReset();
     mocks.groups = ["admins", "dev"];
     mocks.groupsError = undefined;
+    mocks.groupsLoading = false;
     mocks.metadata = metadata;
     mocks.metadataError = undefined;
     mocks.translations = {};
@@ -208,6 +210,7 @@ it("ignores a second submit while pending", async () => {
     });
 
     pressEscape();
+    fireEvent.keyDown(byId("edit-user-dialog"), { key: "Escape" });
 
     expect(patchChangeUser).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
@@ -807,4 +810,69 @@ it("does not accept a second submit while the elevation prompt is open", async (
     expect(PatchWithOptionalResponse).toHaveBeenCalledTimes(2);
     expect(onSuccess).toHaveBeenCalledOnce();
     expect(patchChangeUser).toHaveBeenCalledOnce();
+});
+
+it("does not request groups when the groups field type is text", () => {
+    mocks.metadata = {
+        ...metadata,
+        supported_attributes: { ...metadata.supported_attributes, groups: { multiple: true, type: "text" } },
+    };
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalled();
+    expect(mocks.refetchGroups).not.toHaveBeenCalled();
+});
+
+it("shows a required standard optional field among the default fields", () => {
+    mocks.metadata = { ...metadata, required_attributes: ["username", "display_name"] };
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(byId("edit-user-display_name")).toBeInTheDocument();
+    expect(screen.queryByText("Show Additional Fields")).toBeInTheDocument();
+});
+
+it("shows a spinner and no form while the groups are loading", () => {
+    mocks.groupsLoading = true;
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(document.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
+    expect(submit()).toBeNull();
+});
+
+it("reports that nothing changed when the form is submitted without edits", async () => {
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    await act(async () => {
+        fireEvent.submit(form());
+    });
+
+    expect(patchChangeUser).not.toHaveBeenCalled();
+    expect(mockCreateSuccess).toHaveBeenCalledWith("No changes to save");
+    expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("orders several required standard fields by their standard position", () => {
+    mocks.metadata = {
+        ...metadata,
+        required_attributes: ["username", "locality", "display_name"],
+        supported_attributes: { ...metadata.supported_attributes, phone_number: { type: "text" } },
+    };
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    const displayName = byId("edit-user-display_name");
+    const locality = byId("edit-user-address-locality");
+
+    expect(displayName.compareDocumentPosition(locality) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("closes when Escape is pressed and nothing changed", () => {
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    pressEscape();
+
+    expect(onClose).toHaveBeenCalledOnce();
 });

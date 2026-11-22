@@ -854,3 +854,80 @@ it("does not refetch when deleting a user fails", async () => {
     expect(mockCreateError).toHaveBeenCalledWith("Error deleting user.");
     expect(mocks.fetchUsers).toHaveBeenCalledOnce();
 });
+
+it("sorts by each date column using the raw timestamps", async () => {
+    mocks.users = [
+        { has_duo: false, has_totp: false, has_webauthn: false, username: "carol" },
+        {
+            ...users[0],
+            last_logged_in: "2024-03-01T00:00:00Z",
+            last_password_change: "2023-12-02T00:00:00Z",
+            user_created_at: "2023-01-01T00:00:00Z",
+        },
+        {
+            ...users[1],
+            last_logged_in: "2024-01-01T00:00:00Z",
+            last_password_change: "2023-12-01T00:00:00Z",
+            user_created_at: "2023-02-01T00:00:00Z",
+        },
+    ];
+
+    await renderView();
+
+    const usernames = () =>
+        within(document.getElementById("user-management-table")!)
+            .getAllByRole("row")
+            .filter((row) => row.querySelector("td"))
+            .map((row) => row.textContent!.replace(/^(alice|carol|john).*$/, "$1"));
+
+    fireEvent.click(screen.getByText("Last Log In"));
+
+    expect(usernames()).toEqual(["john", "alice", "carol"]);
+
+    fireEvent.click(screen.getByText("Last Log In"));
+
+    expect(usernames()).toEqual(["carol", "alice", "john"]);
+
+    fireEvent.click(screen.getByText("Last Password Change"));
+
+    expect(usernames()).toEqual(["john", "alice", "carol"]);
+
+    fireEvent.click(screen.getByText("User Created At"));
+
+    expect(usernames()).toEqual(["alice", "john", "carol"]);
+});
+
+it("shows the hidden authentication method columns once they are enabled", async () => {
+    mocks.users = [...users, { has_duo: true, has_totp: false, has_webauthn: true, username: "erin" }];
+
+    await renderView();
+
+    fireEvent.click(within(screen.getByText("Username").closest("th")!).getByLabelText("Column options"));
+    fireEvent.click(await screen.findByText("Manage Columns"));
+
+    for (const label of ["WebAuthn?", "Totp?", "Duo?"]) {
+        fireEvent.click(await screen.findByRole("checkbox", { name: label }));
+    }
+
+    const john = rowOf("john");
+
+    expect(within(john).getAllByText("Yes")).toHaveLength(1);
+    expect(within(john).getAllByText("No")).toHaveLength(2);
+    expect(within(rowOf("alice")).getAllByText("No")).toHaveLength(3);
+    expect(within(rowOf("erin")).getAllByText("Yes")).toHaveLength(2);
+});
+
+it("does not open the row menu when the row's menu button cannot be found", async () => {
+    await renderView();
+
+    const button = byId("user-row-john-more");
+    const original = document.getElementById.bind(document);
+
+    vi.spyOn(document, "getElementById").mockImplementation((id) =>
+        id === "user-row-john-more" ? null : original(id),
+    );
+
+    fireEvent.click(button);
+
+    expect(screen.queryByText("Edit User")).not.toBeInTheDocument();
+});

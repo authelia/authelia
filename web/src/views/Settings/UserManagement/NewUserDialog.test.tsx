@@ -145,7 +145,7 @@ it("fetches the attribute metadata and the groups when opened", () => {
     expect(mocks.refetchGroups).toHaveBeenCalled();
 });
 
-it("does not fetch groups when the groups attribute is a plain text attribute", () => {
+it("does not request groups when the groups field type is text", () => {
     mocks.metadata = {
         ...ldapMetadata,
         supported_attributes: { ...ldapMetadata.supported_attributes, groups: { multiple: true, type: "text" } },
@@ -694,4 +694,51 @@ it("does not accept a second submit while the elevation prompt is open", async (
     expect(PostWithWarning).toHaveBeenCalledTimes(2);
     expect(onSuccess).toHaveBeenCalledOnce();
     expect(postNewUser).toHaveBeenCalledOnce();
+});
+
+it("shows a required standard optional field among the default fields", () => {
+    mocks.metadata = { ...ldapMetadata, required_attributes: ["username", "password", "phone_number"] };
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(byId("new-user-phone_number")).toBeInTheDocument();
+    expect(byId("new-user-display_name")).toBeNull();
+});
+
+it("shows a spinner and no form while the groups are loading", () => {
+    mocks.groupsLoading = true;
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(document.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
+    expect(byId("new-user-submit")).toBeNull();
+});
+
+it("hides the additional fields toggle when every field is shown by default", () => {
+    mocks.metadata = {
+        ...ldapMetadata,
+        required_attributes: ["username", "password"],
+        supported_attributes: {
+            password: { type: "password" },
+            username: { type: "text" },
+        },
+    };
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(screen.queryByText("Show Additional Fields")).not.toBeInTheDocument();
+});
+
+it("orders several required standard fields by their standard position", () => {
+    mocks.metadata = {
+        ...ldapMetadata,
+        required_attributes: ["username", "password", "phone_number", "display_name"],
+    };
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    const displayName = byId("new-user-display_name");
+    const phoneNumber = byId("new-user-phone_number");
+
+    expect(displayName.compareDocumentPosition(phoneNumber) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
