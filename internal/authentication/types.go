@@ -687,45 +687,29 @@ func (b *UserDetailsExtendedBuilder) WithZoneInfo(zoneInfo string) *UserDetailsE
 }
 
 // WithProfile sets the profile URL.
-func (b *UserDetailsExtendedBuilder) WithProfile(profileURL string) *UserDetailsExtendedBuilder {
-	if profileURL != "" {
-		if uri, err := url.Parse(profileURL); err == nil {
-			b.data.Profile = uri
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithProfile(profile *url.URL) *UserDetailsExtendedBuilder {
+	b.data.Profile = profile
 
 	return b
 }
 
 // WithPicture sets the picture URL.
-func (b *UserDetailsExtendedBuilder) WithPicture(pictureURL string) *UserDetailsExtendedBuilder {
-	if pictureURL != "" {
-		if uri, err := url.Parse(pictureURL); err == nil {
-			b.data.Picture = uri
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithPicture(picture *url.URL) *UserDetailsExtendedBuilder {
+	b.data.Picture = picture
 
 	return b
 }
 
 // WithWebsite sets the website URL.
-func (b *UserDetailsExtendedBuilder) WithWebsite(websiteURL string) *UserDetailsExtendedBuilder {
-	if websiteURL != "" {
-		if uri, err := url.Parse(websiteURL); err == nil {
-			b.data.Website = uri
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithWebsite(website *url.URL) *UserDetailsExtendedBuilder {
+	b.data.Website = website
 
 	return b
 }
 
 // WithLocale sets the BCP47 locale.
-func (b *UserDetailsExtendedBuilder) WithLocale(locale string) *UserDetailsExtendedBuilder {
-	if locale != "" {
-		if tag, err := language.Parse(locale); err == nil {
-			b.data.Locale = &tag
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithLocale(locale *language.Tag) *UserDetailsExtendedBuilder {
+	b.data.Locale = locale
 
 	return b
 }

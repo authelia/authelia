@@ -126,21 +126,11 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		userDataBuilder = userDataBuilder.WithZoneInfo(newUserRequest.ZoneInfo)
 	}
 
-	if newUserRequest.Profile != nil {
-		userDataBuilder = userDataBuilder.WithProfile(newUserRequest.Profile.String())
-	}
-
-	if newUserRequest.Picture != nil {
-		userDataBuilder = userDataBuilder.WithPicture(newUserRequest.Picture.String())
-	}
-
-	if newUserRequest.Website != nil {
-		userDataBuilder = userDataBuilder.WithWebsite(newUserRequest.Website.String())
-	}
-
-	if newUserRequest.Locale != nil {
-		userDataBuilder = userDataBuilder.WithLocale(newUserRequest.Locale.String())
-	}
+	userDataBuilder = userDataBuilder.
+		WithProfile(newUserRequest.Profile).
+		WithPicture(newUserRequest.Picture).
+		WithWebsite(newUserRequest.Website).
+		WithLocale(newUserRequest.Locale)
 
 	if newUserRequest.Address != nil {
 		userDataBuilder = userDataBuilder.WithAddress(

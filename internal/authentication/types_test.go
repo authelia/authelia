@@ -561,6 +561,55 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 	}
 }
 
+func TestNewUser(t *testing.T) {
+	tag := language.MustParse("en-AU")
+
+	testCases := []struct {
+		Name     string
+		Profile  *url.URL
+		Picture  *url.URL
+		Website  *url.URL
+		Locale   *language.Tag
+		Expected *UserDetailsExtended
+	}{
+		{
+			Name:    "ShouldSetParsedValues",
+			Profile: &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"},
+			Picture: &url.URL{Scheme: "https", Host: "example.com", Path: "/picture.png"},
+			Website: &url.URL{Scheme: "https", Host: "example.com"},
+			Locale:  &tag,
+			Expected: &UserDetailsExtended{
+				UserDetails: &UserDetails{Username: "john", Emails: []string{}, Groups: []string{}},
+				Password:    "password",
+				Profile:     &url.URL{Scheme: "https", Host: "example.com", Path: "/profile"},
+				Picture:     &url.URL{Scheme: "https", Host: "example.com", Path: "/picture.png"},
+				Website:     &url.URL{Scheme: "https", Host: "example.com"},
+				Locale:      &tag,
+			},
+		},
+		{
+			Name: "ShouldLeaveNilValuesUnset",
+			Expected: &UserDetailsExtended{
+				UserDetails: &UserDetails{Username: "john", Emails: []string{}, Groups: []string{}},
+				Password:    "password",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			actual := NewUser("john", "password").
+				WithProfile(tc.Profile).
+				WithPicture(tc.Picture).
+				WithWebsite(tc.Website).
+				WithLocale(tc.Locale).
+				Build()
+
+			assert.Equal(t, tc.Expected, actual)
+		})
+	}
+}
+
 const userDetailsExtendedJSONFixture = `{
 	"username": "john",
 	"display_name": "John Smith",
