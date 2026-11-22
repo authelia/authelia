@@ -6,6 +6,7 @@ package suites
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,15 +14,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The user management UI actions locate elements exclusively by the stable ids and row classes documented in
-// the user management frontend (user-management-add, user-row-<username>-edit, new-user-<field>, etc.). Those
-// hooks are part of the UI contract and must survive component library changes so this scenario keeps passing.
-
 const (
-	userManagementTableID  = "user-management-table"
-	groupManagementTableID = "group-management-table"
-	rowWaitTimeout         = 10 * time.Second
+	userManagementTableID      = "user-management-table"
+	groupManagementTableID     = "group-management-table"
+	rowWaitTimeout             = 10 * time.Second
+	adminElevationEmailSubject = "[Authelia] Confirm your identity for administration"
+	adminElevationEmailTimeout = 15 * time.Second
+	adminElevationCodeID       = "admin-elevation-one-time-code"
+	userManagementAdmin        = "john"
+	userManagementAdminEmail   = "john.doe@authelia.com"
 )
+
+const rowAbsent = `(selector) => document.querySelector(selector) === null`
+
+var userManagementTOTPSteps = struct {
+	sync.Mutex
+
+	used map[string]map[int64]struct{}
+}{used: map[string]map[int64]struct{}{}}
 
 func (rs *RodSession) doOpenSettingsMenuClickUsers(t *testing.T, page *rod.Page) {
 	rs.doOpenSettingsMenu(t, page)
@@ -39,8 +49,6 @@ func (rs *RodSession) doOpenSettingsMenuClickGroups(t *testing.T, page *rod.Page
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
 }
 
-// verifySettingsMenuItemsVisible opens the settings drawer and asserts the presence or absence of the given
-// nav item keynames (e.g. "users", "groups").
 func (rs *RodSession) verifySettingsMenuItemsVisible(t *testing.T, page *rod.Page, present []string, absent []string) {
 	rs.doOpenSettingsMenu(t, page)
 
@@ -55,15 +63,12 @@ func (rs *RodSession) verifySettingsMenuItemsVisible(t *testing.T, page *rod.Pag
 	}
 }
 
-// doFillTextInputByID replaces the content of a text input located by id.
 func (rs *RodSession) doFillTextInputByID(t *testing.T, page *rod.Page, id, value string) {
 	element := rs.WaitElementLocatedByID(t, page, id)
 
 	require.NoError(t, element.MustSelectAllText().Input(value))
 }
 
-// doFillTextInputByIDIfPresent fills the input only when it exists, which lets the flows cope with
-// backends that mark different attributes as required.
 func (rs *RodSession) doFillTextInputByIDIfPresent(t *testing.T, page *rod.Page, id, value string) {
 	if !rs.CheckElementExistsLocatedByID(t, page, id) {
 		return
@@ -72,7 +77,6 @@ func (rs *RodSession) doFillTextInputByIDIfPresent(t *testing.T, page *rod.Page,
 	rs.doFillTextInputByID(t, page, id, value)
 }
 
-// doClickIfPresent clicks the element when it exists.
 func (rs *RodSession) doClickIfPresent(t *testing.T, page *rod.Page, id string) {
 	if !rs.CheckElementExistsLocatedByID(t, page, id) {
 		return
@@ -82,8 +86,6 @@ func (rs *RodSession) doClickIfPresent(t *testing.T, page *rod.Page, id string) 
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
 }
 
-// doScrollTableRight scrolls a horizontally virtualised table to its right edge so the trailing actions column is
-// rendered. It is a no-op for tables without an inner scroll container.
 func (rs *RodSession) doScrollTableRight(t *testing.T, page *rod.Page, tableID string) {
 	_, err := page.Eval(`(id) => {
 		const root = document.getElementById(id);
@@ -96,23 +98,119 @@ func (rs *RodSession) doScrollTableRight(t *testing.T, page *rod.Page, tableID s
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
 }
 
+func (rs *RodSession) doUserManagementElevate(t *testing.T, page *rod.Page) {
+	seen, err := doGetEmailMessageIDsForRecipient(adminElevationEmailSubject, userManagementAdminEmail)
+	require.NoError(t, err)
+
+	rs.ClickElementLocatedByID(t, page, "admin-elevation-start")
+
+	element, err := page.Timeout(elementLocateBudget).Race().
+		Element("#dialog-reauthenticate").
+		Element("#dialog-verify-second-factor").
+		Element("#" + adminElevationCodeID).
+		Do()
+	require.NoError(t, err)
+
+	id, err := element.Attribute("id")
+	require.NoError(t, err)
+	require.NotNil(t, id)
+
+	if *id != adminElevationCodeID {
+		rs.doUserManagementElevateSecondFactor(t, page, *id)
+	}
+
+	code, err := doAwaitNewOneTimeCodeForRecipient(adminElevationEmailSubject, userManagementAdminEmail, seen, adminElevationEmailTimeout)
+	require.NoError(t, err)
+
+	rs.TypeElementLocatedByID(t, page, adminElevationCodeID, code)
+	rs.ClickElementLocatedByID(t, page, "admin-elevation-verify")
+
+	rs.WaitElementLocatedByID(t, page, "admin-elevation-end")
+}
+
+func (rs *RodSession) doUserManagementElevateSecondFactor(t *testing.T, page *rod.Page, dialogID string) {
+	button, err := page.Timeout(elementLocateBudget).ElementR(fmt.Sprintf("#%s button", dialogID), "^One-Time Password$")
+	require.NoError(t, err)
+	require.NoError(t, button.Click("left", 1))
+
+	rs.doUserManagementEnterAdminTOTP(t, page)
+
+	rs.WaitElementLocatedByID(t, page, adminElevationCodeID)
+}
+
+func (rs *RodSession) doUserManagementEnterAdminTOTP(t *testing.T, page *rod.Page) {
+	credential := rs.GetOneTimePassword(userManagementAdmin)
+
+	require.True(t, credential.Valid())
+
+	period, err := time.ParseDuration(fmt.Sprintf("%ds", credential.ValidationOptions.Period))
+	require.NoError(t, err)
+
+	seconds := int64(period / time.Second)
+
+	for {
+		step := time.Now().Unix() / seconds
+
+		if claimUserManagementTOTPStep(credential.Secret, step) {
+			passcode, err := credential.Generate(time.Unix(step*seconds, 0))
+			require.NoError(t, err)
+
+			rs.doEnterOTP(t, page, passcode)
+
+			return
+		}
+
+		select {
+		case <-page.GetContext().Done():
+			require.FailNow(t, "No unused One-Time Password step became available", page.GetContext().Err().Error())
+		case <-time.After(time.Until(time.Unix((step+1)*seconds, 0))):
+		}
+	}
+}
+
+func (rs *RodSession) doUserManagementMarkAdminTOTPUsed(t *testing.T) {
+	credential := rs.GetOneTimePassword(userManagementAdmin)
+
+	require.True(t, credential.Valid())
+
+	period, err := time.ParseDuration(fmt.Sprintf("%ds", credential.ValidationOptions.Period))
+	require.NoError(t, err)
+
+	seconds := int64(period / time.Second)
+	step := time.Now().Unix() / seconds
+
+	claimUserManagementTOTPStep(credential.Secret, step-1)
+	claimUserManagementTOTPStep(credential.Secret, step)
+}
+
+func claimUserManagementTOTPStep(secret string, step int64) bool {
+	userManagementTOTPSteps.Lock()
+
+	defer userManagementTOTPSteps.Unlock()
+
+	steps, ok := userManagementTOTPSteps.used[secret]
+	if !ok {
+		steps = map[int64]struct{}{}
+		userManagementTOTPSteps.used[secret] = steps
+	}
+
+	if _, used := steps[step]; used {
+		return false
+	}
+
+	steps[step] = struct{}{}
+
+	return true
+}
+
 func rowSelector(tableID, rowClass string) string {
 	return fmt.Sprintf("#%s .%s", tableID, rowClass)
 }
 
-// waitRowAbsent polls until no element matches the row selector or the timeout elapses.
 func (rs *RodSession) waitRowAbsent(t *testing.T, page *rod.Page, selector string) {
-	deadline := time.Now().Add(rowWaitTimeout)
+	err := page.Timeout(rowWaitTimeout).Wait(rod.Eval(rowAbsent, selector))
 
-	for time.Now().Before(deadline) {
-		if !rs.CheckElementExistsLocatedBySelector(t, page, selector) {
-			return
-		}
-
-		time.Sleep(200 * time.Millisecond)
-	}
-
-	require.Failf(t, "row still present", "element matching %q is still present after %s", selector, rowWaitTimeout)
+	require.NoError(t, err, "element matching %q is still present after %s", selector, rowWaitTimeout)
 }
 
 func (rs *RodSession) verifyUserRowExists(t *testing.T, page *rod.Page, username string) {
@@ -131,8 +229,6 @@ func (rs *RodSession) verifyGroupRowAbsent(t *testing.T, page *rod.Page, name st
 	rs.waitRowAbsent(t, page, rowSelector(groupManagementTableID, "group-row-"+name))
 }
 
-// doUserManagementAddUser creates a user through the new user dialog. Fields which a backend does not expose or
-// require are skipped.
 func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, username, password, email, displayName, familyName string) {
 	require.NoError(t, rs.WaitElementLocatedByID(t, page, "user-management-add").Click("left", 1))
 
@@ -153,7 +249,6 @@ func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, user
 	rs.verifyNotificationDisplayed(t, page, "User created successfully")
 }
 
-// doUserManagementEditDisplayName edits the display name of a user through the edit user dialog.
 func (rs *RodSession) doUserManagementEditDisplayName(t *testing.T, page *rod.Page, username, displayName string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
@@ -173,7 +268,6 @@ func (rs *RodSession) doUserManagementEditDisplayName(t *testing.T, page *rod.Pa
 	rs.verifyNotificationDisplayed(t, page, "User modified successfully")
 }
 
-// doUserManagementSetPassword sets a user's password through the row menu and set password dialog.
 func (rs *RodSession) doUserManagementSetPassword(t *testing.T, page *rod.Page, username, password string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
@@ -190,8 +284,6 @@ func (rs *RodSession) doUserManagementSetPassword(t *testing.T, page *rod.Page, 
 	rs.verifyNotificationDisplayed(t, page, "Password updated successfully")
 }
 
-// doUserManagementSendPasswordResetEmail triggers a password reset email for a user through the row menu and
-// verify action confirmation dialog.
 func (rs *RodSession) doUserManagementSendPasswordResetEmail(t *testing.T, page *rod.Page, username string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
@@ -205,7 +297,6 @@ func (rs *RodSession) doUserManagementSendPasswordResetEmail(t *testing.T, page 
 	rs.verifyNotificationDisplayed(t, page, "Password reset email sent successfully")
 }
 
-// doUserManagementDeleteUser deletes a user through the type-to-confirm dialog.
 func (rs *RodSession) doUserManagementDeleteUser(t *testing.T, page *rod.Page, username string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
@@ -224,7 +315,6 @@ func (rs *RodSession) doUserManagementDeleteUser(t *testing.T, page *rod.Page, u
 	rs.verifyNotificationDisplayed(t, page, "User deleted successfully")
 }
 
-// doGroupManagementAddGroup creates a group through the new group dialog.
 func (rs *RodSession) doGroupManagementAddGroup(t *testing.T, page *rod.Page, name string) {
 	require.NoError(t, rs.WaitElementLocatedByID(t, page, "group-management-add").Click("left", 1))
 
@@ -237,7 +327,6 @@ func (rs *RodSession) doGroupManagementAddGroup(t *testing.T, page *rod.Page, na
 	rs.verifyNotificationDisplayed(t, page, "Group created successfully")
 }
 
-// doGroupManagementDeleteGroup deletes a group through the type-to-confirm dialog.
 func (rs *RodSession) doGroupManagementDeleteGroup(t *testing.T, page *rod.Page, name string) {
 	rs.doScrollTableRight(t, page, groupManagementTableID)
 
