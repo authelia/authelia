@@ -174,11 +174,7 @@ function DataTable<T extends RowData>({
     );
 
     useLayoutEffect(() => {
-        const el = containerRef.current;
-
-        if (!el) {
-            return;
-        }
+        const el = containerRef.current!;
 
         if (el.clientHeight > 0) {
             setContainerHeight(el.clientHeight);
@@ -349,11 +345,7 @@ function DataTable<T extends RowData>({
         resetFilters();
     };
 
-    const handleExport = async () => {
-        if (!csvFileName) {
-            return;
-        }
-
+    const handleExport = async (fileName: string) => {
         setExporting(true);
 
         try {
@@ -367,7 +359,7 @@ function DataTable<T extends RowData>({
                 .map((column) => columns.find((candidate) => candidate.field === column.id)!)
                 .map((column) => ({ header: column.header, value: column.text ?? column.value }));
 
-            downloadCsv(csvFileName, toCsv(exportColumns, exportRows));
+            downloadCsv(fileName, toCsv(exportColumns, exportRows));
         } catch {
             createErrorNotification(translate("Failed to export the data"));
         } finally {
@@ -391,7 +383,7 @@ function DataTable<T extends RowData>({
                             aria-label={translate("Export CSV")}
                             disabled={exporting}
                             id={`${id}-export`}
-                            onClick={handleExport}
+                            onClick={() => handleExport(csvFileName)}
                             size="icon"
                             variant="outline"
                         >
@@ -418,7 +410,6 @@ function DataTable<T extends RowData>({
                             <TableRow>
                                 {table.getHeaderGroups()[0]?.headers.map((header, index, headers) => {
                                     const isActions = header.column.id === ACTIONS_COLUMN_ID;
-                                    const columnDef = columns.find((candidate) => candidate.field === header.column.id);
                                     const isLast = index === headers.length - 1;
 
                                     return (
@@ -432,8 +423,8 @@ function DataTable<T extends RowData>({
                                                 <ColumnHeaderCell
                                                     columnOrder={persisted.columnOrder}
                                                     header={header}
-                                                    kind={columnDef?.kind ?? "string"}
-                                                    label={columnDef?.header ?? header.column.id}
+                                                    kind={header.column.columnDef.meta!.kind}
+                                                    label={header.column.columnDef.header as string}
                                                     onOpenManageColumns={() => setManageColumnsOpen(true)}
                                                     table={table}
                                                 />

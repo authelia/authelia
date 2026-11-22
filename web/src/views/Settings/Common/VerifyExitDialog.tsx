@@ -24,12 +24,7 @@ const VerifyExitDialog = (props: Props) => {
     const { t: translate } = useTranslation("settings");
 
     return (
-        <Dialog
-            open={props.open}
-            onOpenChange={(open) => {
-                if (!open) props.onCancel();
-            }}
-        >
+        <Dialog open={props.open} onOpenChange={() => props.onCancel()}>
             <DialogContent id="verify-exit-dialog" className="sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>{translate("Unsaved Changes")}</DialogTitle>

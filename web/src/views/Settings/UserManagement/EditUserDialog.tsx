@@ -154,8 +154,6 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { basic, extra, optional, required } = categorizeFields();
 
     const buildFieldConfig = (fieldName: string) => {
-        if (!metadata) return null;
-
         const isAddressField = addressFields.includes(fieldName);
         // Extra attribute names from the backend already carry the "extra." prefix (e.g. "extra.test_flag"),
         // so they need no further prefixing here - only bare address subfields do.
@@ -165,20 +163,20 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
             disabled: nonMaskableFields.includes(fieldName),
             label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
-            meta: metadata.supported_attributes[fieldName],
+            meta: metadata!.supported_attributes[fieldName],
             name: fieldPath as Path<UserDetailsExtended>,
-            required: metadata.required_attributes.includes(fieldName),
+            required: metadata!.required_attributes.includes(fieldName),
         };
     };
 
-    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)].filter(Boolean);
-    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)].filter(Boolean);
+    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)];
+    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)];
 
     const renderField = (field: ReturnType<typeof buildFieldConfig>) => (
         <UserFormField
-            key={field!.name}
+            key={field.name}
             idPrefix="edit-user"
-            field={field!}
+            field={field}
             register={register}
             control={control}
             errors={errors}
@@ -196,12 +194,12 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
 
             (Object.keys(dirtyFields) as Array<keyof UserDetailsExtended>).forEach((key) => {
                 if (key === "extra" && dirtyFields.extra) {
-                    Object.keys(dirtyFields.extra || {}).forEach((extraKey) => {
+                    Object.keys(dirtyFields.extra).forEach((extraKey) => {
                         updateMask.push(`extra.${extraKey}`);
                     });
                     changedData.extra = data.extra;
                 } else if (key === "address" && dirtyFields.address) {
-                    Object.keys(dirtyFields.address || {}).forEach((addressKey) => {
+                    Object.keys(dirtyFields.address).forEach((addressKey) => {
                         updateMask.push(addressKey);
                     });
                     changedData.address = data.address;
@@ -250,12 +248,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
 
     return (
         <>
-            <Dialog
-                open={open}
-                onOpenChange={(next) => {
-                    if (!next) handleSafeClose();
-                }}
-            >
+            <Dialog open={open} onOpenChange={() => handleSafeClose()}>
                 <DialogContent id="edit-user-dialog" className="sm:max-w-lg" showCloseButton={false}>
                     <DialogHeader>
                         <DialogTitle>

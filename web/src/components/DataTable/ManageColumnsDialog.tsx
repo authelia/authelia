@@ -24,10 +24,6 @@ function move(order: string[], index: number, direction: -1 | 1): string[] {
     const next = [...order];
     const swapWith = index + direction;
 
-    if (swapWith < 0 || swapWith >= next.length) {
-        return next;
-    }
-
     [next[index], next[swapWith]] = [next[swapWith], next[index]];
 
     return next;

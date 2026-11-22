@@ -157,33 +157,27 @@ const UserManagementView = () => {
         setMoreMenuAnchor({ element, username });
     }, []);
 
-    const handleMenuResetEmail = useCallback(() => {
-        const username = moreMenuAnchor?.username ?? "";
+    const menuUsername = moreMenuAnchor?.username ?? "";
 
+    const handleMenuResetEmail = useCallback(() => {
         handleCloseMoreMenu();
-        handleOpenPasswordResetDialog(username);
-    }, [handleCloseMoreMenu, handleOpenPasswordResetDialog, moreMenuAnchor]);
+        handleOpenPasswordResetDialog(menuUsername);
+    }, [handleCloseMoreMenu, handleOpenPasswordResetDialog, menuUsername]);
 
     const handleMenuChangePassword = useCallback(() => {
-        const username = moreMenuAnchor?.username ?? "";
-
         handleCloseMoreMenu();
-        handleOpenPasswordChangeDialog(username);
-    }, [handleCloseMoreMenu, handleOpenPasswordChangeDialog, moreMenuAnchor]);
+        handleOpenPasswordChangeDialog(menuUsername);
+    }, [handleCloseMoreMenu, handleOpenPasswordChangeDialog, menuUsername]);
 
     const handleMenuEdit = useCallback(() => {
-        const username = moreMenuAnchor?.username ?? "";
-
         handleCloseMoreMenu();
-        handleOpenEditUserDialog(username);
-    }, [handleCloseMoreMenu, handleOpenEditUserDialog, moreMenuAnchor]);
+        handleOpenEditUserDialog(menuUsername);
+    }, [handleCloseMoreMenu, handleOpenEditUserDialog, menuUsername]);
 
     const handleMenuDelete = useCallback(() => {
-        const username = moreMenuAnchor?.username ?? "";
-
         handleCloseMoreMenu();
-        handleOpenVerifyDeleteUserDialog(username);
-    }, [handleCloseMoreMenu, handleOpenVerifyDeleteUserDialog, moreMenuAnchor]);
+        handleOpenVerifyDeleteUserDialog(menuUsername);
+    }, [handleCloseMoreMenu, handleOpenVerifyDeleteUserDialog, menuUsername]);
 
     const refreshedUser = users?.find((candidate) => candidate.username === selectedUser?.username);
 
@@ -327,12 +321,7 @@ const UserManagementView = () => {
                 title={translate("Reset Password")}
             />
 
-            <DropdownMenu
-                onOpenChange={(open) => {
-                    if (!open) handleCloseMoreMenu();
-                }}
-                open={Boolean(moreMenuAnchor)}
-            >
+            <DropdownMenu onOpenChange={() => handleCloseMoreMenu()} open={Boolean(moreMenuAnchor)}>
                 <DropdownMenuContent align="end" anchor={moreMenuAnchor?.element} id="user-row-menu">
                     {isOwnRow ? null : (
                         <>

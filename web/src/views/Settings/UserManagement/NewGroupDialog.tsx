@@ -62,12 +62,7 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     };
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                if (!next) handleClose();
-            }}
-        >
+        <Dialog open={open} onOpenChange={() => handleClose()}>
             <DialogContent id="new-group-dialog" className="sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>{translate("New {{item}}", { item: translate("Group") })}</DialogTitle>

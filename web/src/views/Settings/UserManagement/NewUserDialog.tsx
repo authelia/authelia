@@ -134,14 +134,12 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
     };
 
     const buildFieldConfig = (fieldName: string) => {
-        if (!metadata) return null;
-
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
             label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
-            meta: metadata.supported_attributes[fieldName],
+            meta: metadata!.supported_attributes[fieldName],
             name: (addressFields.includes(fieldName) ? `address.${fieldName}` : fieldName) as Path<CreateUserRequest>,
-            required: metadata.required_attributes.includes(fieldName),
+            required: metadata!.required_attributes.includes(fieldName),
         };
     };
 
@@ -190,19 +188,14 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
         setValue("password", newPassword, { shouldDirty: true });
     };
 
-    const { basic = [], extra = [], optional = [], required = [] } = categorizeFields();
+    const { basic, extra, optional, required } = categorizeFields();
 
-    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)].filter(Boolean);
-    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)].filter(Boolean);
+    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)];
+    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)];
 
     return (
         <>
-            <Dialog
-                open={open}
-                onOpenChange={(next) => {
-                    if (!next) handleSafeClose();
-                }}
-            >
+            <Dialog open={open} onOpenChange={() => handleSafeClose()}>
                 <DialogContent id="new-user-dialog" className="sm:max-w-lg" showCloseButton={false}>
                     <DialogHeader>
                         <DialogTitle>{translate("New {{item}}", { item: translate("User") })}</DialogTitle>
@@ -237,9 +230,9 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                         <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
                             {shownByDefaultFields.map((field) => (
                                 <UserFormField
-                                    key={field!.name}
+                                    key={field.name}
                                     idPrefix="new-user"
-                                    field={field!}
+                                    field={field}
                                     register={register}
                                     control={control}
                                     errors={errors}
@@ -247,7 +240,7 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                                     options={groups}
                                     usernameRule={metadata.username_rule}
                                     groupRule={metadata.group_rule}
-                                    onGeneratePassword={field!.name === "password" ? generatePassword : undefined}
+                                    onGeneratePassword={field.name === "password" ? generatePassword : undefined}
                                 />
                             ))}
 
@@ -269,16 +262,15 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                             {showAdditional &&
                                 additionalFields.map((field) => (
                                     <UserFormField
-                                        key={field!.name}
+                                        key={field.name}
                                         idPrefix="new-user"
-                                        field={field!}
+                                        field={field}
                                         register={register}
                                         control={control}
                                         errors={errors}
                                         setValue={setValue}
                                         usernameRule={metadata.username_rule}
                                         groupRule={metadata.group_rule}
-                                        onGeneratePassword={field!.name === "password" ? generatePassword : undefined}
                                     />
                                 ))}
 
