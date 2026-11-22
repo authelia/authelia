@@ -194,6 +194,14 @@ const (
 	errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid             = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: '%s' is not a valid attribute name"
 	errFmtLDAPAuthBackendUserManagementRDNTemplateInvalid              = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: %w"
 	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldNotRequired     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a required attribute: add it to the option 'required_attributes'"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateActionUnsupported    = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the '%s' action which is not supported: only fields, functions and the 'if' action are supported"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateNoFields             = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name"
+	errFmtLDAPAuthBackendUserManagementRDNAttributeRequired            = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' must be configured when the option 'created_users_rdn_format' is configured"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeProtected         = "authentication_backend: ldap: attributes: extra: attribute '%s' can't be used when user management is enabled: the attribute controls the password or the state of the account"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeName              = "authentication_backend: ldap: attributes: extra: %s: attribute name '%s' can't be used when user management is enabled: the name is a user management attribute"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeMapped            = "authentication_backend: ldap: attributes: extra: attribute '%s' can't be used when user management is enabled: the attribute is already mapped by the option '%s'"
+	errFmtFileAuthBackendUserManagementRequiredAttributeNotSupported   = "authentication_backend: file: user_management: option 'required_attributes' contains the attribute '%s' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'"
 	errFmtAuthBackendUserManagementUserObjectClassesRequiredForCustom  = "authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers"
 	errFmtAuthBackendUserManagementGroupObjectClassesRequiredForCustom = "authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers"
 )
@@ -731,6 +739,8 @@ var (
 		schema.LDAPGroupSearchModeFilter,
 		schema.LDAPGroupSearchModeMemberOf,
 	}
+
+	ldapUserManagementProtectedAttributes = []string{"userPassword", "unicodePwd", "userAccountControl"}
 )
 
 var (

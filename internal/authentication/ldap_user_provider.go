@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"text/template"
 
 	ber "github.com/go-asn1-ber/asn1-ber"
 	"github.com/go-ldap/ldap/v3"
@@ -174,108 +173,28 @@ func (p *LDAPUserProvider) BuildGroupDN(groupName string) string {
 	return fmt.Sprintf("%s,%s", rdn, baseDN)
 }
 
-// BuildRDNFromTemplate executes the configured RDN template using the user's data.
-//
-//nolint:gocyclo
+// BuildRDNFromTemplate executes the configured RDN template using the user's data. The template data has one entry
+// for each attribute of UserAttributes which can be used in a template and has a value, and the template fails when it
+// references any other name.
 func (p *LDAPUserProvider) BuildRDNFromTemplate(userData *UserDetailsExtended) (string, error) {
 	if p.config.UserManagement.CreatedUsersRDNFormat == "" {
 		return "", fmt.Errorf("no RDN format template configured")
 	}
 
-	tmpl, err := template.New("rdn").Delims("[[", "]]").Parse(p.config.UserManagement.CreatedUsersRDNFormat)
+	tmpl, err := NewRDNTemplate(p.config.UserManagement.CreatedUsersRDNFormat)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse RDN template: %w", err)
 	}
 
-	data := make(map[string]interface{})
+	data := make(map[string]any)
 
-	if userData.GetUsername() != "" {
-		data["username"] = userData.GetUsername()
-	}
-
-	if userData.GetDisplayName() != "" {
-		data["display_name"] = userData.GetDisplayName()
-	}
-
-	if userData.GetGivenName() != "" {
-		data["given_name"] = userData.GetGivenName()
-	}
-
-	if userData.GetFamilyName() != "" {
-		data["family_name"] = userData.GetFamilyName()
-	}
-
-	if userData.MiddleName != "" {
-		data["middle_name"] = userData.MiddleName
-	}
-
-	if userData.Nickname != "" {
-		data["nickname"] = userData.Nickname
-	}
-
-	if userData.CommonName != "" {
-		data["common_name"] = userData.CommonName
-	}
-
-	if userData.GetProfile() != "" {
-		data["profile"] = userData.GetProfile()
-	}
-
-	if userData.GetPicture() != "" {
-		data["picture"] = userData.GetPicture()
-	}
-
-	if userData.GetWebsite() != "" {
-		data["website"] = userData.GetWebsite()
-	}
-
-	if userData.Gender != "" {
-		data["gender"] = userData.Gender
-	}
-
-	if userData.Birthdate != "" {
-		data["birthdate"] = userData.Birthdate
-	}
-
-	if userData.GetLocale() != "" {
-		data["locale"] = userData.GetLocale()
-	}
-
-	if userData.ZoneInfo != "" {
-		data["zoneinfo"] = userData.ZoneInfo
-	}
-
-	if userData.PhoneNumber != "" {
-		data["phone_number"] = userData.PhoneNumber
-	}
-
-	if userData.PhoneExtension != "" {
-		data["phone_extension"] = userData.PhoneExtension
-	}
-
-	if len(userData.GetEmails()) > 0 {
-		data["emails"] = userData.GetEmails()[0]
-	}
-
-	if userData.Address != nil {
-		if userData.Address.StreetAddress != "" {
-			data["street_address"] = userData.Address.StreetAddress
+	for _, attribute := range UserAttributes {
+		if attribute.Value == nil {
+			continue
 		}
 
-		if userData.Address.Locality != "" {
-			data["locality"] = userData.Address.Locality
-		}
-
-		if userData.Address.Region != "" {
-			data["region"] = userData.Address.Region
-		}
-
-		if userData.Address.PostalCode != "" {
-			data["postal_code"] = userData.Address.PostalCode
-		}
-
-		if userData.Address.Country != "" {
-			data["country"] = userData.Address.Country
+		if value := attribute.Value(userData); value != "" {
+			data[attribute.Name] = value
 		}
 	}
 

@@ -901,6 +901,65 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 	}
 }
 
+func TestValidateUpdateMask(t *testing.T) {
+	testCases := []struct {
+		Name      string
+		Mask      []string
+		Supported map[string]authentication.UserManagementAttributeMetadata
+		Err       string
+	}{
+		{
+			Name:      "ShouldAcceptSupportedField",
+			Mask:      []string{"mail"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"mail": {Type: authentication.Email}},
+		},
+		{
+			Name: "ShouldAcceptAddressSubfield",
+			Mask: []string{"address.street_address", "address.locality", "address.region", "address.postal_code", "address.country"},
+		},
+		{
+			Name: "ShouldRejectUnknownAddressSubfield",
+			Mask: []string{"address.unknown"},
+			Err:  "field 'address.unknown' is not a valid address field. Valid address fields: street_address, locality, region, postal_code, country",
+		},
+		{
+			Name: "ShouldRejectNonAddressAttributeAsAddressSubfield",
+			Mask: []string{"address.mail"},
+			Err:  "field 'address.mail' is not a valid address field. Valid address fields: street_address, locality, region, postal_code, country",
+		},
+		{
+			Name:      "ShouldRejectUsername",
+			Mask:      []string{"username"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"username": {Type: authentication.Text}},
+			Err:       "field 'username' is not a modifiable field",
+		},
+		{
+			Name:      "ShouldRejectPassword",
+			Mask:      []string{"password"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"password": {Type: authentication.Password}},
+			Err:       "field 'password' is not a modifiable field",
+		},
+		{
+			Name:      "ShouldRejectUnsupportedField",
+			Mask:      []string{"nickname"},
+			Supported: map[string]authentication.UserManagementAttributeMetadata{"mail": {Type: authentication.Email}},
+			Err:       "field 'nickname' is not a valid or modifiable field. Supported fields: mail",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			err := validateUpdateMask(tc.Mask, tc.Supported)
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
 type failingSessionProvider struct {
 	session.Provider
 

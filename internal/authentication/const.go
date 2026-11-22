@@ -283,32 +283,8 @@ const (
 	PrefixAttributeAddress = "address."
 )
 
-// AttributeMetadataMap maps user management attribute names to their metadata.
-var AttributeMetadataMap = map[string]UserManagementAttributeMetadata{
-	AttributeUsername:             {Type: Text, Multiple: false, Label: "Username"},
-	AttributeGroups:               {Type: Groups, Multiple: true, Label: "Groups"},
-	AttributePassword:             {Type: Password, Multiple: false, Label: "Password"},
-	AttributeDisplayName:          {Type: Text, Multiple: false, Label: "Display Name"},
-	AttributeFamilyName:           {Type: Text, Multiple: false, Label: "Last Name"},
-	AttributeGivenName:            {Type: Text, Multiple: false, Label: "First Name"},
-	AttributeMiddleName:           {Type: Text, Multiple: false, Label: "Middle Name"},
-	AttributeNickname:             {Type: Text, Multiple: false, Label: "Nickname"},
-	AttributeGender:               {Type: Text, Multiple: false, Label: "Gender"},
-	AttributeBirthdate:            {Type: Date, Multiple: false, Label: "Birthdate"},
-	AttributeWebsite:              {Type: Url, Multiple: false, Label: "Website"},
-	AttributeProfile:              {Type: Url, Multiple: false, Label: "Profile"},
-	AttributePicture:              {Type: Url, Multiple: false, Label: "Picture"},
-	AttributeZoneInfo:             {Type: Text, Multiple: false, Label: "Timezone"},
-	AttributeLocale:               {Type: Text, Multiple: false, Label: "Locale"},
-	AttributePhoneNumber:          {Type: Telephone, Multiple: false, Label: "Phone"},
-	AttributePhoneExtension:       {Type: Text, Multiple: false, Label: "Phone Ext."},
-	AttributeAddressStreetAddress: {Type: Text, Multiple: false, Label: "Street"},
-	AttributeAddressLocality:      {Type: Text, Multiple: false, Label: "City"},
-	AttributeAddressRegion:        {Type: Text, Multiple: false, Label: "State"},
-	AttributeAddressPostalCode:    {Type: Text, Multiple: false, Label: "Zip"},
-	AttributeAddressCountry:       {Type: Text, Multiple: false, Label: "Country"},
-	AttributeMail:                 {Type: Email, Multiple: false, Label: "Email"},
-}
+// AttributeMetadataMap maps user management attribute names to their metadata. It is derived from UserAttributes.
+var AttributeMetadataMap = newAttributeMetadataMap()
 
 // Active Directory reports why a simple bind was refused in the diagnostic message of an Invalid Credentials
 // result, as a hexadecimal code following the literal "data ". These are the two which mean the password itself was

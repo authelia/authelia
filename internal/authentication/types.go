@@ -795,8 +795,8 @@ const (
 	// Telephone represents a phone number attribute type.
 	Telephone AttributeType = "tel"
 
-	// Url represents a URL attribute type.
-	Url AttributeType = "url"
+	// URL represents a URL attribute type.
+	URL AttributeType = "url"
 
 	// Date represents a date attribute type.
 	Date AttributeType = "date"

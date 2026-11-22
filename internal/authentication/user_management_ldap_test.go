@@ -6457,9 +6457,9 @@ func TestLDAPUserManagementGetSupportedAttributes(t *testing.T) {
 				"nickname":              {Type: Text, Label: "Nickname"},
 				"gender":                {Type: Text, Label: "Gender"},
 				"birthdate":             {Type: Date, Label: "Birthdate"},
-				"website":               {Type: Url, Label: "Website"},
-				"profile":               {Type: Url, Label: "Profile"},
-				"picture":               {Type: Url, Label: "Picture"},
+				"website":               {Type: URL, Label: "Website"},
+				"profile":               {Type: URL, Label: "Profile"},
+				"picture":               {Type: URL, Label: "Picture"},
 				"zoneinfo":              {Type: Text, Label: "Timezone"},
 				"locale":                {Type: Text, Label: "Locale"},
 				"phone_number":          {Type: Telephone, Label: "Phone"},
@@ -6489,9 +6489,9 @@ func TestLDAPUserManagementGetSupportedAttributes(t *testing.T) {
 				"nickname":              {Type: Text, Label: "Nickname"},
 				"gender":                {Type: Text, Label: "Gender"},
 				"birthdate":             {Type: Date, Label: "Birthdate"},
-				"website":               {Type: Url, Label: "Website"},
-				"profile":               {Type: Url, Label: "Profile"},
-				"picture":               {Type: Url, Label: "Picture"},
+				"website":               {Type: URL, Label: "Website"},
+				"profile":               {Type: URL, Label: "Profile"},
+				"picture":               {Type: URL, Label: "Picture"},
 				"zoneinfo":              {Type: Text, Label: "Timezone"},
 				"locale":                {Type: Text, Label: "Locale"},
 				"phone_number":          {Type: Telephone, Label: "Phone"},
@@ -9764,6 +9764,128 @@ func TestBuildUserDN(t *testing.T) {
 
 			assert.NoError(t, err)
 			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+func TestBuildRDNFromTemplate(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Format   string
+		Have     func(user *UserDetailsExtended)
+		Expected string
+		Err      string
+	}{
+		{Name: "ShouldRenderUsername", Format: "[[ .username ]]", Expected: "cn=john"},
+		{Name: "ShouldRenderDisplayName", Format: "[[ .display_name ]]", Expected: "cn=John Doe"},
+		{Name: "ShouldRenderGivenName", Format: "[[ .given_name ]]", Expected: "cn=John"},
+		{Name: "ShouldRenderFamilyName", Format: "[[ .family_name ]]", Expected: "cn=Doe"},
+		{Name: "ShouldRenderMiddleName", Format: "[[ .middle_name ]]", Expected: "cn=Q"},
+		{Name: "ShouldRenderNickname", Format: "[[ .nickname ]]", Expected: "cn=Johnny"},
+		{Name: "ShouldRenderCommonName", Format: "[[ .common_name ]]", Expected: "cn=John Q Doe"},
+		{Name: "ShouldRenderGender", Format: "[[ .gender ]]", Expected: "cn=male"},
+		{Name: "ShouldRenderBirthdate", Format: "[[ .birthdate ]]", Expected: "cn=1990-01-01"},
+		{Name: "ShouldRenderWebsite", Format: "[[ .website ]]", Expected: "cn=https://example.com/website"},
+		{Name: "ShouldRenderProfile", Format: "[[ .profile ]]", Expected: "cn=https://example.com/profile"},
+		{Name: "ShouldRenderPicture", Format: "[[ .picture ]]", Expected: "cn=https://example.com/picture"},
+		{Name: "ShouldRenderZoneInfo", Format: "[[ .zoneinfo ]]", Expected: "cn=Europe/Paris"},
+		{Name: "ShouldRenderLocale", Format: "[[ .locale ]]", Expected: "cn=fr-FR"},
+		{Name: "ShouldRenderPhoneNumber", Format: "[[ .phone_number ]]", Expected: "cn=\\+1-555-0100"},
+		{Name: "ShouldRenderPhoneExtension", Format: "[[ .phone_extension ]]", Expected: "cn=123"},
+		{Name: "ShouldRenderFirstMail", Format: "[[ .mail ]]", Expected: "cn=john@example.com"},
+		{Name: "ShouldRenderStreetAddress", Format: "[[ .street_address ]]", Expected: "cn=1 Main St"},
+		{Name: "ShouldRenderLocality", Format: "[[ .locality ]]", Expected: "cn=Springfield"},
+		{Name: "ShouldRenderRegion", Format: "[[ .region ]]", Expected: "cn=IL"},
+		{Name: "ShouldRenderPostalCode", Format: "[[ .postal_code ]]", Expected: "cn=62701"},
+		{Name: "ShouldRenderCountry", Format: "[[ .country ]]", Expected: "cn=US"},
+		{Name: "ShouldRenderSeveralFields", Format: "[[ .given_name ]].[[ .family_name ]]", Expected: "cn=John.Doe"},
+		{Name: "ShouldRenderPresentFieldInCondition", Format: "[[ if .nickname ]][[ .nickname ]][[ else ]][[ .username ]][[ end ]]", Expected: "cn=Johnny"},
+		{Name: "ShouldRenderBuiltinFunction", Format: "[[ printf \"%s-%s\" .username .country ]]", Expected: "cn=john-US"},
+		{
+			Name:   "ShouldEscapeSpecialCharacters",
+			Format: "[[ .given_name ]]",
+			Have: func(user *UserDetailsExtended) {
+				user.GivenName = `a,b+c"d\e<f>g;h=i`
+			},
+			Expected: `cn=a\,b\+c\"d\\e\<f\>g\;h=i`,
+		},
+		{
+			Name:   "ShouldEscapeLeadingHash",
+			Format: "[[ .given_name ]]",
+			Have: func(user *UserDetailsExtended) {
+				user.GivenName = "#john"
+			},
+			Expected: "cn=\\#john",
+		},
+		{
+			Name:   "ShouldTrimLeadingAndTrailingSpaces",
+			Format: " [[ .given_name ]] ",
+			Have: func(user *UserDetailsExtended) {
+				user.GivenName = "  john  "
+			},
+			Expected: "cn=john",
+		},
+		{
+			Name:   "ShouldEscapeInnerSpaceAfterHash",
+			Format: "[[ .given_name ]]",
+			Have: func(user *UserDetailsExtended) {
+				user.GivenName = "# john"
+			},
+			Expected: "cn=\\# john",
+		},
+		{
+			Name:   "ShouldErrorOnEmptyField",
+			Format: "[[ .nickname ]]",
+			Have: func(user *UserDetailsExtended) {
+				user.Nickname = ""
+			},
+			Err: "failed to execute RDN template: template: rdn:1:3: executing \"rdn\" at <.nickname>: map has no entry for key \"nickname\"",
+		},
+		{
+			Name:   "ShouldErrorOnEmptyFieldInCondition",
+			Format: "[[ if .nickname ]][[ .nickname ]][[ end ]]",
+			Have: func(user *UserDetailsExtended) {
+				user.Nickname = ""
+			},
+			Err: "failed to execute RDN template: template: rdn:1:6: executing \"rdn\" at <.nickname>: map has no entry for key \"nickname\"",
+		},
+		{Name: "ShouldErrorOnFullName", Format: "[[ .full_name ]]", Err: "failed to execute RDN template: template: rdn:1:3: executing \"rdn\" at <.full_name>: map has no entry for key \"full_name\""},
+		{Name: "ShouldErrorOnEmails", Format: "[[ .emails ]]", Err: "failed to execute RDN template: template: rdn:1:3: executing \"rdn\" at <.emails>: map has no entry for key \"emails\""},
+		{Name: "ShouldErrorOnPassword", Format: "[[ .password ]]", Err: "failed to execute RDN template: template: rdn:1:3: executing \"rdn\" at <.password>: map has no entry for key \"password\""},
+		{Name: "ShouldErrorOnGroups", Format: "[[ .groups ]]", Err: "failed to execute RDN template: template: rdn:1:3: executing \"rdn\" at <.groups>: map has no entry for key \"groups\""},
+		{Name: "ShouldErrorOnExtra", Format: "[[ .employee_number ]]", Err: "failed to execute RDN template: template: rdn:1:3: executing \"rdn\" at <.employee_number>: map has no entry for key \"employee_number\""},
+		{Name: "ShouldErrorOnEmptyResult", Format: "   ", Err: "RDN template produced empty result"},
+		{Name: "ShouldErrorOnUndefinedFunction", Format: "[[ .username | lower ]]", Err: "failed to parse RDN template: template: rdn:1: function \"lower\" not defined"},
+		{Name: "ShouldErrorWithoutFormat", Format: "", Err: "no RDN format template configured"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := newUMTestConfig(schema.LDAPImplementationRFC2307bis)
+			config.UserManagement.CreatedUsersRDNFormat = tc.Format
+			config.UserManagement.CreatedUsersRDNAttribute = "cn"
+
+			provider := &LDAPUserProvider{config: config}
+
+			user := newUserAttributeTestUser(t)
+			user.Extra = map[string]any{"employee_number": 42}
+
+			if tc.Have != nil {
+				tc.Have(user)
+			}
+
+			actual, err := provider.BuildRDNFromTemplate(user)
+
+			if tc.Err != "" {
+				assert.EqualError(t, err, tc.Err)
+				assert.Equal(t, "", actual)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.Expected, actual)
+			assert.NotContains(t, actual, "no value")
 		})
 	}
 }

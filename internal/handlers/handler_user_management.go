@@ -805,16 +805,17 @@ func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
 
 func validateUpdateMask(updateMask []string, supportedFields map[string]authentication.UserManagementAttributeMetadata) error {
 	for _, field := range updateMask {
-		if strings.HasPrefix(field, "address.") {
-			subField := strings.TrimPrefix(field, "address.")
-
-			validAddressFields := []string{"street_address", "locality", "region", "postal_code", "country"}
-			if !slices.Contains(validAddressFields, subField) {
+		if subField, ok := strings.CutPrefix(field, authentication.PrefixAttributeAddress); ok {
+			if attribute, ok := authentication.LookupUserAttribute(subField); !ok || !attribute.Address {
 				return fmt.Errorf("field 'address.%s' is not a valid address field. Valid address fields: %s",
-					subField, strings.Join(validAddressFields, ", "))
+					subField, strings.Join(getUserAttributeAddressFields(), ", "))
 			}
 
 			continue
+		}
+
+		if attribute, ok := authentication.LookupUserAttribute(field); ok && !attribute.Maskable {
+			return fmt.Errorf("field '%s' is not a modifiable field", field)
 		}
 
 		if _, exists := supportedFields[field]; !exists {
@@ -829,6 +830,16 @@ func validateUpdateMask(updateMask []string, supportedFields map[string]authenti
 	}
 
 	return nil
+}
+
+func getUserAttributeAddressFields() (fields []string) {
+	for _, attribute := range authentication.UserAttributes {
+		if attribute.Address {
+			fields = append(fields, attribute.Name)
+		}
+	}
+
+	return fields
 }
 
 // filterAddressFields returns only the address-related fields from the update mask.

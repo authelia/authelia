@@ -242,8 +242,8 @@ func GenerateUserChangeLogWithMask(oldUser, newUser *authentication.UserDetailsE
 		}
 	}
 
-	if inMask("full_name") && oldUser.CommonName != newUser.CommonName {
-		changes["full_name"] = map[string]interface{}{
+	if inMask(authentication.AttributeCommonName) && oldUser.CommonName != newUser.CommonName {
+		changes[authentication.AttributeCommonName] = map[string]interface{}{
 			"from": oldUser.CommonName,
 			"to":   newUser.CommonName,
 		}
@@ -319,8 +319,8 @@ func GenerateUserChangeLogWithMask(oldUser, newUser *authentication.UserDetailsE
 		}
 	}
 
-	if inMask("emails") && !reflect.DeepEqual(oldUser.GetEmails(), newUser.GetEmails()) {
-		changes["emails"] = map[string]interface{}{
+	if inMask(authentication.AttributeMail) && !reflect.DeepEqual(oldUser.GetEmails(), newUser.GetEmails()) {
+		changes[authentication.AttributeMail] = map[string]interface{}{
 			"from": oldUser.GetEmails(),
 			"to":   newUser.GetEmails(),
 		}

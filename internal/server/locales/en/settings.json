@@ -262,7 +262,7 @@
 				"label": "Middle Name",
 				"description": "User's middle name"
 			},
-			"full_name": {
+			"common_name": {
 				"label": "Full Name",
 				"description": "User's complete name"
 			},

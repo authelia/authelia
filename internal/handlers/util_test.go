@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
 func TestRedactEmail(t *testing.T) {
@@ -92,6 +94,44 @@ func TestPasswordResetFailureReason(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.expected, passwordResetFailureReason(tc.have))
+		})
+	}
+}
+
+func TestGenerateUserChangeLogWithMask(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Mask     []string
+		Old      *authentication.UserDetailsExtended
+		New      *authentication.UserDetailsExtended
+		Expected map[string]any
+	}{
+		{
+			Name:     "ShouldLogCommonName",
+			Mask:     []string{"common_name"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, CommonName: "John Doe"},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, CommonName: "Johnny Doe"},
+			Expected: map[string]any{"common_name": map[string]any{"from": "John Doe", "to": "Johnny Doe"}},
+		},
+		{
+			Name:     "ShouldLogMail",
+			Mask:     []string{"mail"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"john@example.com"}}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"jd@example.com"}}},
+			Expected: map[string]any{"mail": map[string]any{"from": []string{"john@example.com"}, "to": []string{"jd@example.com"}}},
+		},
+		{
+			Name:     "ShouldNotLogFullNameOrEmails",
+			Mask:     []string{"full_name", "emails"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"john@example.com"}}, CommonName: "John Doe"},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"jd@example.com"}}, CommonName: "Johnny Doe"},
+			Expected: map[string]any{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, GenerateUserChangeLogWithMask(tc.Old, tc.New, tc.Mask))
 		})
 	}
 }
