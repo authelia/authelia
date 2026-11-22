@@ -695,6 +695,9 @@ const (
 )
 
 const (
+	errAdministrationUserManagementWithoutAdministration = "administration: option 'enable_user_management' is enabled but option 'enabled' is not enabled so user management is not available"
+	errFmtAdministrationAdminGroupInvalid                = "administration: option 'admin_group' has the value '%s' which is not a valid group name so no user can be a member of it and administration will be unavailable: a group name may only contain letters, numbers, periods, underscores, hyphens, and inner spaces"
+
 	errFmtAdministrationElevatedSessionCharacters                   = "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
 	errFmtAdministrationElevatedSessionReauthenticationLifespan     = "administration: elevated_session: option 'reauthentication_lifespan' must be greater than or equal to option 'elevation_lifespan' but it's configured as '%s' while 'elevation_lifespan' is '%s'"
 	errFmtAdministrationElevatedSessionRequireReauthenticationOff   = "administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of %s"

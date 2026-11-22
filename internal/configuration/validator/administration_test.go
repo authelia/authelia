@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
@@ -18,8 +19,11 @@ func TestValidateAdministration(t *testing.T) {
 		Name     string
 		have     schema.AdministrationElevatedSession
 		enabled  bool
+		userMgmt bool
+		group    string
 		expected schema.AdministrationElevatedSession
 		errors   []string
+		warnings []string
 	}{
 		{
 			Name: "ShouldSetDefaultElevatedSessionLifespans",
@@ -442,24 +446,75 @@ func TestValidateAdministration(t *testing.T) {
 				RequireReauthentication:  schema.ElevatedSessionReauthenticationPassword,
 			},
 		},
+		{
+			Name:     "ShouldWarnWhenUserManagementEnabledWithoutAdministration",
+			have:     schema.AdministrationElevatedSession{Characters: 8},
+			userMgmt: true,
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+			},
+			warnings: []string{
+				"administration: option 'enable_user_management' is enabled but option 'enabled' is not enabled so user management is not available",
+			},
+		},
+		{
+			Name:     "ShouldAcceptAdminGroupWithInnerSpace",
+			have:     schema.AdministrationElevatedSession{Characters: 8},
+			enabled:  true,
+			userMgmt: true,
+			group:    "my admins",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+			},
+		},
+		{
+			Name:    "ShouldWarnOnAdminGroupWithLeadingSpace",
+			have:    schema.AdministrationElevatedSession{Characters: 8},
+			enabled: true,
+			group:   " admins",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+			},
+			warnings: []string{
+				"administration: option 'admin_group' has the value ' admins' which is not a valid group name so no user can be a member of it and administration will be unavailable: a group name may only contain letters, numbers, periods, underscores, hyphens, and inner spaces",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
 			validator := schema.NewStructValidator()
+			group := tc.group
+
+			if group == "" {
+				group = schema.DefaultAdministrationConfiguration.AdminGroup
+			}
+
 			config := &schema.Configuration{
 				Administration: schema.Administration{
-					Enabled:         tc.enabled,
-					ElevatedSession: tc.have,
+					Enabled:              tc.enabled,
+					EnableUserManagement: tc.userMgmt,
+					AdminGroup:           tc.group,
+					ElevatedSession:      tc.have,
 				},
 			}
 
 			ValidateAdministration(config, validator)
 
 			assert.Equal(t, schema.Administration{
-				Enabled:         tc.enabled,
-				AdminGroup:      schema.DefaultAdministrationConfiguration.AdminGroup,
-				ElevatedSession: tc.expected,
+				Enabled:              tc.enabled,
+				EnableUserManagement: tc.userMgmt,
+				AdminGroup:           group,
+				ElevatedSession:      tc.expected,
 			}, config.Administration)
 
 			errs := validator.Errors()
@@ -472,7 +527,13 @@ func TestValidateAdministration(t *testing.T) {
 				}
 			}
 
-			assert.Len(t, validator.Warnings(), 0)
+			warns := validator.Warnings()
+
+			require.Len(t, warns, len(tc.warnings))
+
+			for i, expected := range tc.warnings {
+				assert.EqualError(t, warns[i], expected)
+			}
 		})
 	}
 }

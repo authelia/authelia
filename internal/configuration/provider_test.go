@@ -1231,6 +1231,50 @@ func TestShouldValidateAndRaiseErrorsOnBadConfiguration(t *testing.T) {
 	assert.Equal(t, "debug", c.Log.Level)
 }
 
+func TestLoadUserManagementKeys(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		path     string
+		expected []string
+		errors   []string
+	}{
+		{
+			Name:     "ShouldAcceptFileUserManagementRequiredAttributes",
+			path:     "./test_resources/config.user_management.file_required_attributes.yml",
+			expected: []string{"email"},
+		},
+		{
+			Name:   "ShouldRejectDefaultUserGroupsAsUnknownKey",
+			path:   "./test_resources/config.user_management.default_user_groups.yml",
+			errors: []string{"configuration key not expected: authentication_backend.file.user_management.default_user_groups"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			val := schema.NewStructValidator()
+
+			keys, c, err := Load(val, NewDefaultSources([]string{tc.path}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+
+			require.NoError(t, err)
+
+			validator.ValidateKeys(keys, GetMultiKeyMappedDeprecationKeys(), DefaultEnvPrefix, val)
+
+			require.Len(t, val.Errors(), len(tc.errors))
+
+			for i, expected := range tc.errors {
+				assert.EqualError(t, val.Errors()[i], expected)
+			}
+
+			assert.Len(t, val.Warnings(), 0)
+
+			if tc.expected != nil {
+				assert.Equal(t, tc.expected, c.AuthenticationBackend.File.UserManagement.RequiredAttributes)
+			}
+		})
+	}
+}
+
 func TestShouldValidateDeprecatedEnvNames(t *testing.T) {
 	testSetEnv(t, "AUTHENTICATION_BACKEND_LDAP_URL", "ldap://from-env")
 

@@ -18,6 +18,14 @@ func ValidateAdministration(config *schema.Configuration, validator *schema.Stru
 		config.Administration.AdminGroup = schema.DefaultAdministrationConfiguration.AdminGroup
 	}
 
+	if config.Administration.EnableUserManagement && !config.Administration.Enabled {
+		validator.PushWarning(errors.New(errAdministrationUserManagementWithoutAdministration))
+	}
+
+	if !utils.ValidateGroup(config.Administration.AdminGroup) {
+		validator.PushWarning(fmt.Errorf(errFmtAdministrationAdminGroupInvalid, config.Administration.AdminGroup))
+	}
+
 	validateAdministrationElevatedSession(&config.Administration.ElevatedSession, validator)
 }
 
