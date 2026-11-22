@@ -624,7 +624,13 @@ func usersPromptTypedValue(scanner *bufio.Scanner, out io.Writer, user *authenti
 		return nil
 	}
 
-	converted, err := utils.ConvertAttributeValue(strings.TrimSpace(scanner.Text()), valueType, false)
+	text := strings.TrimSpace(scanner.Text())
+
+	if valueType == utils.AttributeValueTypeBoolean && text == "" {
+		return nil
+	}
+
+	converted, err := utils.ConvertAttributeValue(text, valueType, false)
 	if err != nil {
 		return fmt.Errorf("invalid value for attribute '%s': %w", attr, err)
 	}

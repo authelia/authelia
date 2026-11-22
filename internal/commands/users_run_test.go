@@ -590,15 +590,68 @@ func TestUsersAddPromptAttribute(t *testing.T) {
 		assert.Equal(t, []string{"admins", "dev"}, user.Groups)
 	})
 
-	t.Run("ShouldPromptCheckbox", func(t *testing.T) {
-		user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
+	testCases := []struct {
+		Name   string
+		Input  string
+		Meta   authentication.UserManagementAttributeMetadata
+		Attr   string
+		Expect map[string]any
+		Err    string
+	}{
+		{
+			Name:   "ShouldPromptCheckboxTrue",
+			Input:  "yes\n",
+			Attr:   "extra.test_flag",
+			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			Expect: map[string]any{"test_flag": true},
+		},
+		{
+			Name:   "ShouldPromptCheckboxFalse",
+			Input:  "no\n",
+			Attr:   "extra.test_flag",
+			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			Expect: map[string]any{"test_flag": false},
+		},
+		{
+			Name:   "ShouldNotSetCheckboxWhenAnswerEmpty",
+			Input:  "\n",
+			Attr:   "extra.test_flag",
+			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			Expect: nil,
+		},
+		{
+			Name:   "ShouldNotSetCheckboxWhenAnswerBlank",
+			Input:  "   \n",
+			Attr:   "extra.test_flag",
+			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			Expect: nil,
+		},
+		{
+			Name:  "ShouldErrorOnInvalidCheckbox",
+			Input: "maybe\n",
+			Attr:  "extra.test_flag",
+			Meta:  authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			Err:   "invalid value for attribute 'extra.test_flag': invalid boolean value: maybe",
+		},
+	}
 
-		var out bytes.Buffer
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
-		err := usersAddPromptAttribute(strings.NewReader("yes\n"), &out, user, "extra.test_flag", authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox})
-		require.NoError(t, err)
-		assert.Equal(t, true, user.Extra["test_flag"])
-	})
+			var out bytes.Buffer
+
+			err := usersAddPromptAttribute(strings.NewReader(tc.Input), &out, user, tc.Attr, tc.Meta)
+
+			if tc.Err != "" {
+				assert.EqualError(t, err, tc.Err)
+			} else {
+				assert.NoError(t, err)
+			}
+
+			assert.Equal(t, tc.Expect, user.Extra)
+		})
+	}
 
 	t.Run("ShouldPromptNumber", func(t *testing.T) {
 		user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
