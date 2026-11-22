@@ -846,21 +846,8 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		IdentityRetrieverFunc:   nil,
 	}
 
-	success, err := middlewares.MintTokenAndSendPasswordResetEmail(ctx, ivArgs, userIdentity)
-	if err != nil {
+	if err = middlewares.MintTokenAndSendPasswordResetEmail(ctx, ivArgs, userIdentity); err != nil {
 		ctx.Logger.WithError(err).WithFields(map[string]any{
-			"username":       userInfo.Username,
-			"admin_username": userSession.Username,
-		}).Errorf("unable to send reset password email")
-
-		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-		ctx.SetJSONError(messageUnableToSendPasswordResetEmail)
-
-		return
-	}
-
-	if !success {
-		ctx.Logger.WithFields(map[string]any{
 			"username":       userInfo.Username,
 			"admin_username": userSession.Username,
 		}).Errorf("unable to send reset password email")
