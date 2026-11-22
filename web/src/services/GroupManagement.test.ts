@@ -37,3 +37,20 @@ it("deletes a group", async () => {
 
     expect(DeleteWithOptionalResponse).toHaveBeenCalledWith("/api/admin/groups/dev");
 });
+
+const pathCases = [
+    { encoded: "a%23b", name: "a#b" },
+    { encoded: "a%3Fb", name: "a?b" },
+    { encoded: "a%2Fb", name: "a/b" },
+    { encoded: "a%25b", name: "a%b" },
+    { encoded: "a%20b", name: "a b" },
+    { encoded: "..", name: ".." },
+];
+
+describe.each(pathCases)("with the name $name", ({ encoded, name }) => {
+    it("deletes the group at the encoded path", async () => {
+        await deleteGroup(name);
+
+        expect(DeleteWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/groups/${encoded}`);
+    });
+});

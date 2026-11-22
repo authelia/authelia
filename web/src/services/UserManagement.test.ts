@@ -73,7 +73,7 @@ it("gets a single user", async () => {
 it("patches a user with the update mask as a query parameter", async () => {
     await patchChangeUser("john", { display_name: "John", mail: ["john@example.com"] }, ["display_name", "mail"]);
 
-    expect(PatchWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/john?update_mask=display_name,mail", {
+    expect(PatchWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/john?update_mask=display_name%2Cmail", {
         display_name: "John",
         mail: ["john@example.com"],
     });
@@ -121,4 +121,60 @@ it("sends a password reset email", async () => {
     await postSendResetPasswordEmailForUser("jane");
 
     expect(PostWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/jane/password/reset");
+});
+
+const pathCases = [
+    { encoded: "a%23b", name: "a#b" },
+    { encoded: "a%3Fb", name: "a?b" },
+    { encoded: "a%2Fb", name: "a/b" },
+    { encoded: "a%25b", name: "a%b" },
+    { encoded: "a%20b", name: "a b" },
+    { encoded: "..", name: ".." },
+];
+
+describe.each(pathCases)("with the name $name", ({ encoded, name }) => {
+    it("gets the user at the encoded path", async () => {
+        vi.mocked(Get).mockResolvedValue({ username: name });
+
+        await getUser(name);
+
+        expect(Get).toHaveBeenCalledWith(`/api/admin/users/${encoded}`);
+    });
+
+    it("patches the user at the encoded path", async () => {
+        await patchChangeUser(name, { display_name: "X" }, ["display_name", "mail"]);
+
+        expect(PatchWithOptionalResponse).toHaveBeenCalledWith(
+            `/api/admin/users/${encoded}?update_mask=display_name%2Cmail`,
+            { display_name: "X" },
+        );
+    });
+
+    it("deletes the user at the encoded path", async () => {
+        await deleteUser(name);
+
+        expect(DeleteWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/users/${encoded}`);
+    });
+
+    it("changes the password at the encoded path", async () => {
+        await postChangePasswordForUser(name, "secret");
+
+        expect(PostWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/users/${encoded}/password/change`, {
+            password: "secret",
+        });
+    });
+
+    it("sends the reset email at the encoded path", async () => {
+        await postSendResetPasswordEmailForUser(name);
+
+        expect(PostWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/users/${encoded}/password/reset`);
+    });
+});
+
+it("encodes characters in the update mask", async () => {
+    await patchChangeUser("john", { display_name: "X" }, ["a&b", "c#d"]);
+
+    expect(PatchWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/john?update_mask=a%26b%2Cc%23d", {
+        display_name: "X",
+    });
 });

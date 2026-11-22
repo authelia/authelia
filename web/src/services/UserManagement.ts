@@ -44,7 +44,7 @@ export async function getAllUserInfo(): Promise<UserDetailsExtended[]> {
 }
 
 export async function getUser(username: string): Promise<UserDetailsExtended> {
-    return await Get<UserDetailsExtended>(`${AdminUserRestPath}/${username}`);
+    return await Get<UserDetailsExtended>(`${AdminUserRestPath}/${encodeURIComponent(username)}`);
 }
 
 export async function patchChangeUser(username: string, userData: Partial<UserDetailsExtended>, updateMask: string[]) {
@@ -53,9 +53,9 @@ export async function patchChangeUser(username: string, userData: Partial<UserDe
         delete data.password;
     }
 
-    const updateMaskParam = updateMask.join(",");
+    const query = new URLSearchParams({ update_mask: updateMask.join(",") });
 
-    return PatchWithOptionalResponse(`${AdminUserRestPath}/${username}?update_mask=${updateMaskParam}`, data);
+    return PatchWithOptionalResponse(`${AdminUserRestPath}/${encodeURIComponent(username)}?${query.toString()}`, data);
 }
 
 // postNewUser uses the rest api to create a new user.
@@ -65,13 +65,18 @@ export async function postNewUser(userData: UserDetailsExtended) {
 
 // deleteUser uses the rest api to delete an existing user.
 export async function deleteUser(username: string) {
-    return DeleteWithOptionalResponse(`${AdminUserRestPath}/${username}`);
+    return DeleteWithOptionalResponse(`${AdminUserRestPath}/${encodeURIComponent(username)}`);
 }
 
 export async function postChangePasswordForUser(username: string, password: string) {
-    return PostWithOptionalResponse(`${AdminUserRestPath}/${username}${AdminChangePasswordRestSubPath}`, { password });
+    return PostWithOptionalResponse(
+        `${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`,
+        { password },
+    );
 }
 
 export async function postSendResetPasswordEmailForUser(username: string) {
-    return PostWithOptionalResponse(`${AdminUserRestPath}/${username}${AdminSendResetPasswordEmailRestSubPath}`);
+    return PostWithOptionalResponse(
+        `${AdminUserRestPath}/${encodeURIComponent(username)}${AdminSendResetPasswordEmailRestSubPath}`,
+    );
 }

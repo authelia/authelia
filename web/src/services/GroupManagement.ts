@@ -18,5 +18,5 @@ export async function postNewGroup(groupData: NewGroupRequest) {
 }
 
 export async function deleteGroup(groupName: string) {
-    return DeleteWithOptionalResponse(`${AdminGroupRestPath}/${groupName}`);
+    return DeleteWithOptionalResponse(`${AdminGroupRestPath}/${encodeURIComponent(groupName)}`);
 }
