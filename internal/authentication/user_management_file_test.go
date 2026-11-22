@@ -461,7 +461,16 @@ func TestFileUserManagementAddUser(t *testing.T) {
 			modify: func(t *testing.T, user *UserDetailsExtended) {
 				user.Password = ""
 			},
-			err:     "user details are invalid for user 'new': missing required attributes: password",
+			err:    "password is required to create user 'new'",
+			expect: assertTestFileUserManagementUserAbsent("new"),
+		},
+		{
+			Name: "ShouldRejectMissingRequiredAttribute",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.DisplayName = ""
+			},
+			err:     "user details are invalid for user 'new': missing required attributes: display_name",
 			invalid: true,
 			expect:  assertTestFileUserManagementUserAbsent("new"),
 		},

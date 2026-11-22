@@ -389,6 +389,10 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 		return fmt.Errorf("userData and userData.UserDetails cannot be nil")
 	}
 
+	if userData.Password == "" {
+		return fmt.Errorf("password is required to create user '%s'", userData.Username)
+	}
+
 	if err = f.ValidateUserData(userData); err != nil {
 		return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, userData.Username, err)
 	}
