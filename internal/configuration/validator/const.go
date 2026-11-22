@@ -191,6 +191,7 @@ const (
 		"must be provided when using the %s placeholder but it's absent"
 
 	errFmtLDAPAuthBackendUserManagementRequiredAttributeNotSupported   = "authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute '%s' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured"
+	errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid             = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: '%s' is not a valid attribute name"
 	errFmtLDAPAuthBackendUserManagementRDNTemplateInvalid              = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: %w"
 	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration"
 	errFmtAuthBackendUserManagementUserObjectClassesRequiredForCustom  = "authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers"
@@ -883,6 +884,7 @@ var (
 	reAuthzEndpointName       = regexp.MustCompile(`^[a-zA-Z](([a-zA-Z0-9/._-]*)([a-zA-Z]))?$`)
 	reAuthzEndpointHeaderName = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
 	reOpenIDConnectKID        = regexp.MustCompile(`^([a-zA-Z0-9](([a-zA-Z0-9._~-]*)([a-zA-Z0-9]))?)?$`)
+	reLDAPAttributeName       = regexp.MustCompile(`^(?:[a-zA-Z][a-zA-Z0-9-]*|[0-9]+(?:\.[0-9]+)*)$`)
 	reRFC3986Unreserved       = regexp.MustCompile(`^[a-zA-Z0-9._~-]+$`)
 
 	reExternalIdentityProviderID       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)

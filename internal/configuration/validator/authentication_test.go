@@ -1735,6 +1735,90 @@ func mustParseAddress(uri string) *schema.AddressLDAP {
 	return &schema.AddressLDAP{Address: *addr}
 }
 
+func TestLDAPUserManagementRDNAttributeValidation(t *testing.T) {
+	testCases := []struct {
+		name           string
+		implementation string
+		format         string
+		attribute      string
+		expected       string
+		errs           []string
+	}{
+		{
+			name:           "ShouldDefaultRDNAttributeActiveDirectory",
+			implementation: schema.LDAPImplementationActiveDirectory,
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldDefaultRDNAttributeRFC2307bis",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			expected:       "uid",
+		},
+		{
+			name:           "ShouldKeepConfiguredRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "cn",
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldKeepConfiguredRDNAttributeWithFormat",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			format:         "[[ .username ]]",
+			attribute:      "cn",
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldErrorWhenFormatSetWithoutRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			format:         "[[ .username ]]",
+			expected:       "",
+			errs:           []string{"authentication_backend: ldap: user_management: rdn_attribute must be set when using created_users_rdn_format"},
+		},
+		{
+			name:           "ShouldErrorOnInvalidRDNAttributeName",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "c n=x",
+			expected:       "c n=x",
+			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: 'c n=x' is not a valid attribute name"},
+		},
+		{
+			name:           "ShouldAllowNumericOIDRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "2.5.4.3",
+			expected:       "2.5.4.3",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: tc.implementation,
+						Attributes:     schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							CreatedUsersRDNFormat:    tc.format,
+							CreatedUsersRDNAttribute: tc.attribute,
+						},
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateLDAPAuthenticationBackendUserManagementRDNAttribute(config, validator)
+
+			assert.Equal(t, tc.expected, config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute)
+
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, err := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
+}
+
 func TestLDAPUserManagementRDNTemplateValidation(t *testing.T) {
 	testCases := []struct {
 		name                        string

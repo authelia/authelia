@@ -13,7 +13,10 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-const rfc2307bisGroupObjectClassFilter = "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
+const (
+	rfc2307bisGroupObjectClassFilter = "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
+	rfc2307bisUserObjectClassFilter  = "(|(objectClass=person)(objectClass=posixAccount))"
+)
 
 // RFC2307bisUserManagement is the UserManagementProvider implementation for the RFC2307bis, FreeIPA, LLDAP, and GLAuth LDAP implementations.
 type RFC2307bisUserManagement struct {
@@ -26,10 +29,11 @@ func newRFC2307bisUserManagement(provider *LDAPUserProvider) *RFC2307bisUserMana
 			provider:                               provider,
 			implementation:                         schema.LDAPImplementationRFC2307bis,
 			groupObjectClassFilter:                 rfc2307bisGroupObjectClassFilter,
-			numericAttributeValues:                 false,
-			deleteUserFollowsReferrals:             true,
+			userObjectClassFilter:                  rfc2307bisUserObjectClassFilter,
 			removeUserFromGroupErrorIncludesUserDN: true,
 			removeUserFromGroupLogsSuccess:         true,
+			removeMembershipsOnDelete:              true,
+			deriveDisplayName:                      true,
 		},
 	}
 
@@ -54,8 +58,10 @@ func (r *RFC2307bisUserManagement) AddUser(userData *UserDetailsExtended) (err e
 		return fmt.Errorf("password is required to create user '%s'", userData.Username)
 	}
 
+	userData = r.deriveUserNames(userData)
+
 	var client LDAPExtendedClient
-	if client, err = r.provider.factory.GetClient(); err != nil {
+	if client, err = r.provider.factory.GetClient(WithPermitUnauthenticatedBind(r.provider.config.PermitUnauthenticatedBind)); err != nil {
 		return fmt.Errorf("unable to create user '%s': %w", userData.Username, err)
 	}
 
@@ -81,7 +87,6 @@ func (r *RFC2307bisUserManagement) AddUser(userData *UserDetailsExtended) (err e
 
 	r.addAttributeIfPresent(addRequest, ldapAttrCommonName, userData.CommonName)
 	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.FamilyName, userData.FamilyName)
-	r.addAttributeIfPresent(addRequest, ldapAttributeUserPassword, userData.Password)
 
 	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Nickname, userData.Nickname)
 	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.MiddleName, userData.MiddleName)
@@ -112,49 +117,51 @@ func (r *RFC2307bisUserManagement) AddUser(userData *UserDetailsExtended) (err e
 		addRequest.Attribute(r.provider.config.Attributes.GivenName, []string{userData.GivenName})
 	}
 
-	if userData.Extra != nil {
-		for jsonKey, value := range userData.Extra {
-			if value == nil {
-				continue
-			}
-
-			ldapAttr := r.getLDAPAttributeForExtraField(jsonKey)
-			if ldapAttr == "" {
-				r.provider.log.Warnf("No LDAP attribute mapping found for extra field '%s', skipping", jsonKey)
-				continue
-			}
-
-			r.addAttributeIfPresent(addRequest, ldapAttr, r.normalizeExtraAttributes(value))
-		}
-	}
-
-	// Attempt to build displayName from other attributes.
-	if userData.GetDisplayName() == "" {
-		//nolint:gocritic
-		if userData.GetGivenName() != "" && userData.GetFamilyName() != "" {
-			userData.DisplayName = fmt.Sprintf("%s %s", userData.GetGivenName(), userData.GetFamilyName())
-		} else if userData.GetGivenName() != "" {
-			userData.DisplayName = userData.GetGivenName()
-		} else if userData.GetFamilyName() != "" {
-			userData.DisplayName = userData.GetFamilyName()
-		}
+	if err = r.addExtraAttributes(addRequest, userData.Username, userData.Extra); err != nil {
+		return err
 	}
 
 	if userData.GetDisplayName() != "" {
 		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.DisplayName, userData.GetDisplayName())
 	}
 
-	if err = client.Add(addRequest); err != nil {
+	if err = r.checkUserUnique(client, "", userData.Username, userData.Emails[0]); err != nil {
 		return fmt.Errorf("failed to add user '%s': %w", userData.Username, err)
 	}
 
+	if err = r.provider.add(client, addRequest); err != nil {
+		return fmt.Errorf("failed to add user '%s': %w", userData.Username, err)
+	}
+
+	if err = r.provider.setPassword(client, &ldapUserProfile{DN: userDN}, userData.Username, "", userData.Password); err != nil {
+		if errDel := r.provider.del(client, ldap.NewDelRequest(userDN, nil)); errDel != nil {
+			return errors.Join(fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err), fmt.Errorf("failed to remove user '%s' after password failure: %w", userData.Username, errDel))
+		}
+
+		return fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err)
+	}
+
 	if len(userData.Groups) > 0 {
-		if err = r.UpdateUserGroups(userData.Username, userData.Groups); err != nil {
-			return fmt.Errorf("failed to assign groups for user '%s': %w", userData.Username, err)
+		if err = r.updateUserGroups(client, &ldapUserProfile{DN: userDN, Username: userData.Username}, userData.Username, userData.Groups); err != nil {
+			return r.rollbackAddUser(client, userDN, userData.Username, fmt.Errorf("failed to assign groups for user '%s': %w", userData.Username, err))
 		}
 	}
 
 	return nil
+}
+
+func (r *RFC2307bisUserManagement) rollbackAddUser(client LDAPExtendedClient, userDN, username string, cause error) error {
+	errs := []error{cause}
+
+	if err := r.removeAllMemberships(client, userDN); err != nil {
+		errs = append(errs, fmt.Errorf("failed to remove group memberships of user '%s' after group assignment failure: %w", username, err))
+	}
+
+	if err := r.provider.del(client, ldap.NewDelRequest(userDN, nil)); err != nil {
+		errs = append(errs, fmt.Errorf("failed to remove user '%s' after group assignment failure: %w", username, err))
+	}
+
+	return errors.Join(errs...)
 }
 
 // AddGroup creates a new group in LDAP.
@@ -163,7 +170,7 @@ func (r *RFC2307bisUserManagement) AddGroup(groupName string) error {
 		client LDAPExtendedClient
 		err    error
 	)
-	if client, err = r.provider.factory.GetClient(); err != nil {
+	if client, err = r.provider.factory.GetClient(WithPermitUnauthenticatedBind(r.provider.config.PermitUnauthenticatedBind)); err != nil {
 		return fmt.Errorf("unable to get LDAP client for group creation: %w", err)
 	}
 
@@ -201,11 +208,11 @@ func (r *RFC2307bisUserManagement) createGroupInternal(client LDAPExtendedClient
 	addRequest.Attribute("objectClass", r.GetDefaultGroupObjectClasses())
 	addRequest.Attribute(r.provider.config.Attributes.GroupName, []string{groupName})
 
-	// groupOfNames requires at least one member, so we add a placeholder.
-	placeholderDN := fmt.Sprintf("cn=placeholder,%s", r.provider.config.BaseDN)
-	addRequest.Attribute(r.provider.config.Attributes.GroupMember, []string{placeholderDN})
+	for _, attribute := range r.requiredGroupMemberAttributes() {
+		addRequest.Attribute(attribute, []string{groupDN})
+	}
 
-	if err := client.Add(addRequest); err != nil {
+	if err := r.provider.add(client, addRequest); err != nil {
 		if getLDAPResultCode(err) == ldap.LDAPResultEntryAlreadyExists {
 			return fmt.Errorf("error creating group '%s': %w", groupName, ErrGroupExists)
 		}
@@ -216,89 +223,12 @@ func (r *RFC2307bisUserManagement) createGroupInternal(client LDAPExtendedClient
 	return nil
 }
 
-func (r *RFC2307bisUserManagement) getGroupObject(client LDAPExtendedClient, groupDN string) (*ldap.Entry, error) {
-	searchRequest := ldap.NewSearchRequest(
-		groupDN,
-		ldap.ScopeBaseObject, ldap.NeverDerefAliases,
-		1, 0, false,
-		rfc2307bisGroupObjectClassFilter,
-		[]string{"cn", "member", "uniqueMember", "gidNumber"},
-		nil,
-	)
-
-	searchResult, err := r.provider.search(client, searchRequest)
-	if err != nil {
-		if ldapErr, ok := errors.AsType[*ldap.Error](err); ok && ldapErr.ResultCode == ldap.LDAPResultNoSuchObject {
-			return nil, nil
-		}
-
-		return nil, fmt.Errorf("error occurred searching for group '%s': %w", groupDN, err)
-	}
-
-	if len(searchResult.Entries) == 0 {
-		return nil, nil
-	}
-
-	//TODO: make sure the first element is the proper group; **somehow**.
-	return searchResult.Entries[0], nil
-}
-
 // isUserMemberOfGroup checks if a user is already a member of a group.
 func (r *RFC2307bisUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
-	group, err := r.getGroupObject(client, groupDN)
+	isMember, err := r.searchGroupMembership(client, userDN, groupDN)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("error occurred searching for group '%s': %w", groupDN, err)
 	}
 
-	if group == nil {
-		return false, nil
-	}
-
-	members := group.GetAttributeValues(r.provider.config.Attributes.GroupMember)
-	for _, member := range members {
-		if member == userDN {
-			return true, nil
-		}
-	}
-
-	return false, nil
-}
-
-func (r *RFC2307bisUserManagement) normalizeExtraAttributes(value any) interface{} {
-	switch v := value.(type) {
-	case bool:
-		if v {
-			return BooleanValueTrue
-		}
-
-		return BooleanValueFalse
-	case []interface{}:
-		result := make([]string, 0, len(v))
-		for _, item := range v {
-			result = append(result, r.normalizeExtraAttributeValue(item))
-		}
-
-		return result
-	case []string:
-		return v
-	default:
-		return fmt.Sprintf("%v", value)
-	}
-}
-
-func (r *RFC2307bisUserManagement) normalizeExtraAttributeValue(value any) string {
-	var ldapValue string
-
-	switch v := value.(type) {
-	case bool:
-		if v {
-			ldapValue = BooleanValueTrue
-		} else {
-			ldapValue = BooleanValueFalse
-		}
-	default:
-		ldapValue = fmt.Sprintf("%v", value)
-	}
-
-	return ldapValue
+	return isMember, nil
 }

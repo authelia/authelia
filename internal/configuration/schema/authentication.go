@@ -366,7 +366,6 @@ var DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory =
 		MinimumVersion: TLSVersion{tls.VersionTLS12},
 	},
 	UserManagement: AuthenticationBackendLDAPUserManagement{
-		CreatedUsersRDNAttribute: ldapAttrCommonName,
 		UserObjectClasses: []string{
 			"top",
 			"person",
@@ -399,7 +398,6 @@ var DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis = Auth
 		MinimumVersion: TLSVersion{tls.VersionTLS12},
 	},
 	UserManagement: AuthenticationBackendLDAPUserManagement{
-		CreatedUsersRDNAttribute: ldapAttrCommonName,
 		UserObjectClasses: []string{
 			"top",
 			"person",

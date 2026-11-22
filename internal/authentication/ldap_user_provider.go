@@ -5,14 +5,17 @@
 package authentication
 
 import (
+	"bytes"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"text/template"
 
+	ber "github.com/go-asn1-ber/asn1-ber"
 	"github.com/go-ldap/ldap/v3"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/text/language"
@@ -52,6 +55,9 @@ type LDAPUserProvider struct {
 	groupsFilterReplacementDN           bool
 	groupsFilterReplacementsMemberOfDN  bool
 	groupsFilterReplacementsMemberOfRDN bool
+
+	groupsBatchOnce sync.Once
+	groupsBatch     *ldapGroupsBatchPlan
 }
 
 // NewLDAPUserProvider creates a new instance of LDAPUserProvider with the StandardLDAPClientFactory.
@@ -145,7 +151,12 @@ func (p *LDAPUserProvider) BuildUserDN(userData *UserDetailsExtended) (string, e
 			return "", fmt.Errorf("failed to build RDN from template for user '%s': %w", userData.GetUsername(), err)
 		}
 	} else {
-		rdn = fmt.Sprintf("%s=%s", p.config.Attributes.Username, ldap.EscapeDN(userData.GetUsername()))
+		attribute := p.config.UserManagement.CreatedUsersRDNAttribute
+		if attribute == "" {
+			attribute = p.config.Attributes.Username
+		}
+
+		rdn = fmt.Sprintf("%s=%s", attribute, ldap.EscapeDN(userData.GetUsername()))
 	}
 
 	return fmt.Sprintf("%s,%s", rdn, baseDN), nil
@@ -411,7 +422,13 @@ func (p *LDAPUserProvider) GetDetails(username string) (details *UserDetails, er
 
 // GetUser returns the extended user details for a given username.
 func (p *LDAPUserProvider) GetUser(username string) (details *UserDetailsExtended, err error) {
-	return p.GetDetailsExtended(username)
+	if details, err = p.GetDetailsExtended(username); err != nil {
+		return nil, err
+	}
+
+	ldapDeleteEmptyStringExtra(details.Extra)
+
+	return details, nil
 }
 
 // GetDetailsCached is used to get a user's information from the cache if available. The LDAP provider has no cache so
@@ -512,7 +529,7 @@ func (p *LDAPUserProvider) GetDetailsExtended(username string) (details *UserDet
 // ListUsers returns the extended user details for all users.
 func (p *LDAPUserProvider) ListUsers() (users []UserDetailsExtended, err error) {
 	var client LDAPExtendedClient
-	if client, err = p.factory.GetClient(); err != nil {
+	if client, err = p.factory.GetClient(WithPermitUnauthenticatedBind(p.config.PermitUnauthenticatedBind)); err != nil {
 		return nil, fmt.Errorf("failed to connect to LDAP server: %w", err)
 	}
 
@@ -541,86 +558,404 @@ func (p *LDAPUserProvider) ListUsers() (users []UserDetailsExtended, err error) 
 
 	var result *ldap.SearchResult
 
-	if result, err = p.search(client, request); err != nil {
+	if result, err = p.searchWithPaging(client, request); err != nil {
 		return nil, fmt.Errorf("failed to search for users: %w", err)
 	}
 
-	users = make([]UserDetailsExtended, 0, len(result.Entries))
+	profiles := make([]*ldapUserProfileExtended, len(result.Entries))
 
-	for _, entry := range result.Entries {
-		profile, err := p.getUserProfileResultToProfileExtended(entry.GetAttributeValue(p.config.Attributes.Username), entry)
-		if err != nil {
-			p.log.WithError(err).Warnf("Failed to process user entry: %s", entry.DN)
-			continue
+	for i, entry := range result.Entries {
+		if profiles[i], err = p.getUserProfileResultToProfileExtended(entry.GetAttributeValue(p.config.Attributes.Username), entry); err != nil {
+			return nil, fmt.Errorf("failed to process user entry '%s': %w", entry.DN, err)
 		}
 
-		groups, err := p.getUserGroups(client, profile.Username, profile.ldapUserProfile)
-		if err != nil {
-			p.log.WithError(err).Warnf("Failed to get groups for user: %s", profile.Username)
-		}
+		ldapDeleteEmptyStringExtra(profiles[i].Extra)
+	}
 
-		// Build UserDetailsExtended similar to GetDetailsExtended method.
-		userDetails := &UserDetailsExtended{
-			GivenName:      profile.GivenName,
-			FamilyName:     profile.FamilyName,
-			MiddleName:     profile.MiddleName,
-			Nickname:       profile.Nickname,
-			Gender:         profile.Gender,
-			Birthdate:      profile.Birthdate,
-			ZoneInfo:       profile.ZoneInfo,
-			PhoneNumber:    profile.PhoneNumber,
-			PhoneExtension: profile.PhoneExtension,
-			Address:        profile.Address,
-			UserDetails: &UserDetails{
-				Username:    profile.Username,
-				DisplayName: profile.DisplayName,
-				Emails:      profile.Emails,
-				Groups:      groups,
-			},
-			Extra: profile.Extra,
-		}
+	var groups [][]string
 
-		var (
-			uri    *url.URL
-			locale language.Tag
-		)
+	if groups, err = p.listUsersGroups(client, profiles); err != nil {
+		return nil, fmt.Errorf("failed to get groups for users: %w", err)
+	}
 
-		if profile.Profile != "" {
-			if uri, err = parseAttributeURI(profile.Username, "profile", p.config.Attributes.Profile, profile.Profile); err != nil {
-				p.log.WithError(err).Warnf("Failed to parse profile URL for user: %s", profile.Username)
-			} else {
-				userDetails.Profile = uri
-			}
-		}
+	users = make([]UserDetailsExtended, 0, len(profiles))
 
-		if profile.Picture != "" {
-			if uri, err = parseAttributeURI(profile.Username, "picture", p.config.Attributes.Picture, profile.Picture); err != nil {
-				p.log.WithError(err).Warnf("Failed to parse picture URL for user: %s", profile.Username)
-			} else {
-				userDetails.Picture = uri
-			}
-		}
-
-		if profile.Website != "" {
-			if uri, err = parseAttributeURI(profile.Username, "website", p.config.Attributes.Website, profile.Website); err != nil {
-				p.log.WithError(err).Warnf("Failed to parse website URL for user: %s", profile.Username)
-			} else {
-				userDetails.Website = uri
-			}
-		}
-
-		if profile.Locale != "" {
-			if locale, err = language.Parse(profile.Locale); err != nil {
-				p.log.WithError(err).Warnf("Failed to parse locale for user '%s': %s", profile.Username, profile.Locale)
-			} else {
-				userDetails.Locale = &locale
-			}
-		}
-
-		users = append(users, *userDetails)
+	for i, profile := range profiles {
+		users = append(users, *p.listUsersDetails(profile, groups[i]))
 	}
 
 	return users, nil
+}
+
+// listUsersDetails builds the UserDetailsExtended for a profile in the same way as the GetDetailsExtended method, except
+// that values which cannot be parsed are skipped with a warning.
+func (p *LDAPUserProvider) listUsersDetails(profile *ldapUserProfileExtended, groups []string) (userDetails *UserDetailsExtended) {
+	userDetails = &UserDetailsExtended{
+		GivenName:      profile.GivenName,
+		FamilyName:     profile.FamilyName,
+		MiddleName:     profile.MiddleName,
+		Nickname:       profile.Nickname,
+		Gender:         profile.Gender,
+		Birthdate:      profile.Birthdate,
+		ZoneInfo:       profile.ZoneInfo,
+		PhoneNumber:    profile.PhoneNumber,
+		PhoneExtension: profile.PhoneExtension,
+		Address:        profile.Address,
+		UserDetails: &UserDetails{
+			Username:    profile.Username,
+			DisplayName: profile.DisplayName,
+			Emails:      profile.Emails,
+			Groups:      groups,
+		},
+		Extra: profile.Extra,
+	}
+
+	var (
+		uri    *url.URL
+		locale language.Tag
+		err    error
+	)
+
+	if profile.Profile != "" {
+		if uri, err = parseAttributeURI(profile.Username, "profile", p.config.Attributes.Profile, profile.Profile); err != nil {
+			p.log.WithError(err).Warnf("Failed to parse profile URL for user: %s", profile.Username)
+		} else {
+			userDetails.Profile = uri
+		}
+	}
+
+	if profile.Picture != "" {
+		if uri, err = parseAttributeURI(profile.Username, "picture", p.config.Attributes.Picture, profile.Picture); err != nil {
+			p.log.WithError(err).Warnf("Failed to parse picture URL for user: %s", profile.Username)
+		} else {
+			userDetails.Picture = uri
+		}
+	}
+
+	if profile.Website != "" {
+		if uri, err = parseAttributeURI(profile.Username, "website", p.config.Attributes.Website, profile.Website); err != nil {
+			p.log.WithError(err).Warnf("Failed to parse website URL for user: %s", profile.Username)
+		} else {
+			userDetails.Website = uri
+		}
+	}
+
+	if profile.Locale != "" {
+		if locale, err = language.Parse(profile.Locale); err != nil {
+			p.log.WithError(err).Warnf("Failed to parse locale for user '%s': %s", profile.Username, profile.Locale)
+		} else {
+			userDetails.Locale = &locale
+		}
+	}
+
+	return userDetails
+}
+
+// listUsersGroups returns the groups of all of the given profiles, aligned with the profiles slice. When the groups
+// filter can be batched it performs a single group search and maps each group back to the profiles it belongs to,
+// otherwise it performs the group search of each profile.
+func (p *LDAPUserProvider) listUsersGroups(client LDAPExtendedClient, profiles []*ldapUserProfileExtended) (groups [][]string, err error) {
+	groups = make([][]string, len(profiles))
+
+	if len(profiles) == 0 {
+		return groups, nil
+	}
+
+	plan := p.groupsBatchPlan()
+
+	if !plan.batchable {
+		return p.listUsersGroupsPerUser(client, profiles)
+	}
+
+	request := ldap.NewSearchRequest(
+		p.groupsBaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
+		0, 0, false, p.resolveAllGroupsFilter(), plan.attributes, nil,
+	)
+
+	p.log.
+		WithField("base_dn", request.BaseDN).
+		WithField("filter", request.Filter).
+		WithField("attributes", request.Attributes).
+		WithField("scope", request.Scope).
+		WithField("deref", request.DerefAliases).
+		WithField("mode", p.config.GroupSearchMode).
+		Trace("Performing group search for all users")
+
+	var result *ldap.SearchResult
+
+	if result, err = p.searchWithPaging(client, request); err != nil {
+		return nil, err
+	}
+
+	if plan.ranged(result) {
+		p.log.Debug("Performing the group search of each user as the server returned a ranged member attribute")
+
+		return p.listUsersGroupsPerUser(client, profiles)
+	}
+
+	matcher := newLDAPGroupMembershipMatcher(plan, profiles)
+
+	for _, entry := range result.Entries {
+		if plan.memberof && len(entry.Attributes) == 0 {
+			continue
+		}
+
+		var group string
+
+		if group = p.getUserGroupFromEntry(entry); len(group) == 0 {
+			continue
+		}
+
+		for i, member := range matcher.members(entry) {
+			if member {
+				groups[i] = append(groups[i], group)
+			}
+		}
+	}
+
+	return groups, nil
+}
+
+func (p *LDAPUserProvider) listUsersGroupsPerUser(client LDAPExtendedClient, profiles []*ldapUserProfileExtended) (groups [][]string, err error) {
+	groups = make([][]string, len(profiles))
+
+	for i, profile := range profiles {
+		if groups[i], err = p.getUserGroups(client, profile.Username, profile.ldapUserProfile); err != nil {
+			return nil, err
+		}
+	}
+
+	return groups, nil
+}
+
+func (p *LDAPUserProvider) groupsBatchPlan() *ldapGroupsBatchPlan {
+	p.groupsBatchOnce.Do(func() {
+		p.groupsBatch = p.newGroupsBatchPlan()
+	})
+
+	return p.groupsBatch
+}
+
+// newGroupsBatchPlan decides whether the groups filter can be resolved for every user by a single search. It can when
+// every user placeholder is the whole value of an equality match which is not negated, and no AND combines two terms
+// which contain user placeholders. The {memberof:rdn} placeholder in filter mode and an unknown mode cannot be batched.
+func (p *LDAPUserProvider) newGroupsBatchPlan() (plan *ldapGroupsBatchPlan) {
+	plan = &ldapGroupsBatchPlan{attributes: append([]string{}, p.groupsAttributes...)}
+
+	switch p.config.GroupSearchMode {
+	case "memberof":
+		if p.groupsFilterReplacementInput || p.groupsFilterReplacementUsername || p.groupsFilterReplacementDN {
+			return plan
+		}
+
+		plan.batchable, plan.memberof, plan.memberOf = true, true, true
+
+		return plan
+	case "", "filter":
+		if p.groupsFilterReplacementsMemberOfRDN {
+			return plan
+		}
+	default:
+		return plan
+	}
+
+	filter := strings.ReplaceAll(p.config.GroupsFilter, ldapPlaceholderInput, ldapGroupsBatchSentinelUsername)
+	filter = strings.ReplaceAll(filter, ldapPlaceholderUsername, ldapGroupsBatchSentinelUsername)
+	filter = strings.ReplaceAll(filter, ldapPlaceholderDistinguishedName, ldapGroupsBatchSentinelDN)
+	filter = strings.ReplaceAll(filter, ldapPlaceholderMemberOfDistinguishedName, strings.Repeat(fmt.Sprintf("(%s=%s)", p.config.Attributes.DistinguishedName, ldapGroupsBatchSentinelMemberOf), 2))
+
+	packet, err := ldap.CompileFilter(filter)
+	if err != nil {
+		return plan
+	}
+
+	if !plan.shape(packet) {
+		return &ldapGroupsBatchPlan{attributes: plan.attributes}
+	}
+
+	plan.batchable = true
+	plan.all = !plan.memberOf && len(plan.attributesDN) == 0 && len(plan.attributesUsername) == 0
+
+	for _, attribute := range append(append([]string{}, plan.attributesDN...), plan.attributesUsername...) {
+		if !utils.IsStringInSliceFold(attribute, plan.attributes) {
+			plan.attributes = append(plan.attributes, attribute)
+		}
+	}
+
+	return plan
+}
+
+type ldapGroupsBatchPlan struct {
+	batchable, memberof, memberOf, all bool
+
+	attributes, attributesDN, attributesUsername []string
+}
+
+// shape records the attributes compared to user placeholders and returns true only for the filter shapes which can be
+// batched: a filter without user placeholders, a placeholder equality, an OR of placeholder equalities, or an AND of
+// exactly one of the latter two with any number of terms without user placeholders. The {memberof:dn} placeholder is
+// substituted as two terms, as it expands to one term per memberOf value, so it is only accepted directly inside an OR.
+func (plan *ldapGroupsBatchPlan) shape(packet *ber.Packet) bool {
+	if !ldapGroupsBatchContainsSentinel(packet) {
+		return true
+	}
+
+	switch packet.Tag {
+	case ldap.FilterAnd:
+		n := 0
+
+		for _, child := range packet.Children {
+			if !ldapGroupsBatchContainsSentinel(child) {
+				continue
+			}
+
+			n++
+
+			if n > 1 || (!plan.equality(child) && !plan.or(child)) {
+				return false
+			}
+		}
+
+		return true
+	case ldap.FilterOr:
+		return plan.or(packet)
+	default:
+		return plan.equality(packet)
+	}
+}
+
+// or returns true if the packet is an OR whose children are all placeholder equalities.
+func (plan *ldapGroupsBatchPlan) or(packet *ber.Packet) bool {
+	if packet.Tag != ldap.FilterOr {
+		return false
+	}
+
+	for _, child := range packet.Children {
+		if !plan.equality(child) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// equality returns true if the packet is an equality match whose whole value is a user placeholder.
+func (plan *ldapGroupsBatchPlan) equality(packet *ber.Packet) bool {
+	if packet.Tag != ldap.FilterEqualityMatch {
+		return false
+	}
+
+	attribute := packet.Children[0].Data.String()
+
+	switch packet.Children[1].Data.String() {
+	case ldapGroupsBatchSentinelDN:
+		plan.attributesDN = ldapAppendFold(plan.attributesDN, attribute)
+	case ldapGroupsBatchSentinelUsername:
+		plan.attributesUsername = ldapAppendFold(plan.attributesUsername, attribute)
+	case ldapGroupsBatchSentinelMemberOf:
+		plan.memberOf = true
+	default:
+		return false
+	}
+
+	return true
+}
+
+// ranged returns true if any entry carries a ranged member attribute, such as member;range=0-1499, which means the
+// directory did not return every member of the group.
+func (plan *ldapGroupsBatchPlan) ranged(result *ldap.SearchResult) bool {
+	for _, entry := range result.Entries {
+		for _, attr := range entry.Attributes {
+			for _, attribute := range append(append([]string{}, plan.attributesDN...), plan.attributesUsername...) {
+				if strings.HasPrefix(strings.ToLower(attr.Name), strings.ToLower(attribute)+";range=") {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
+func ldapAppendFold(values []string, value string) []string {
+	if utils.IsStringInSliceFold(value, values) {
+		return values
+	}
+
+	return append(values, value)
+}
+
+func ldapGroupsBatchContainsSentinel(packet *ber.Packet) bool {
+	data := packet.Bytes()
+
+	return bytes.Contains(data, []byte(ldapGroupsBatchSentinelDN)) || bytes.Contains(data, []byte(ldapGroupsBatchSentinelUsername)) || bytes.Contains(data, []byte(ldapGroupsBatchSentinelMemberOf))
+}
+
+type ldapGroupMembershipMatcher struct {
+	plan *ldapGroupsBatchPlan
+	size int
+
+	byDN, byUsername, byMemberOf map[string][]int
+}
+
+func newLDAPGroupMembershipMatcher(plan *ldapGroupsBatchPlan, profiles []*ldapUserProfileExtended) (matcher *ldapGroupMembershipMatcher) {
+	matcher = &ldapGroupMembershipMatcher{
+		plan:       plan,
+		size:       len(profiles),
+		byDN:       map[string][]int{},
+		byUsername: map[string][]int{},
+		byMemberOf: map[string][]int{},
+	}
+
+	for i, profile := range profiles {
+		ldapIndexAppend(matcher.byDN, profile.DN, i)
+		ldapIndexAppend(matcher.byUsername, profile.Username, i)
+
+		for _, dn := range profile.MemberOf {
+			ldapIndexAppend(matcher.byMemberOf, dn, i)
+		}
+	}
+
+	return matcher
+}
+
+// members returns which profiles, by index, are members of the group entry.
+func (m *ldapGroupMembershipMatcher) members(entry *ldap.Entry) (members []bool) {
+	members = make([]bool, m.size)
+
+	if m.plan.all {
+		for i := range members {
+			members[i] = true
+		}
+	}
+
+	if m.plan.memberOf {
+		ldapMarkMembers(members, m.byMemberOf, entry.DN)
+	}
+
+	for _, attribute := range m.plan.attributesDN {
+		ldapMarkMembers(members, m.byDN, entry.GetEqualFoldAttributeValues(attribute)...)
+	}
+
+	for _, attribute := range m.plan.attributesUsername {
+		ldapMarkMembers(members, m.byUsername, entry.GetEqualFoldAttributeValues(attribute)...)
+	}
+
+	return members
+}
+
+func ldapIndexAppend(index map[string][]int, value string, i int) {
+	key := strings.ToLower(value)
+
+	index[key] = append(index[key], i)
+}
+
+func ldapMarkMembers(members []bool, index map[string][]int, values ...string) {
+	for _, value := range values {
+		for _, i := range index[strings.ToLower(value)] {
+			members[i] = true
+		}
+	}
 }
 
 // GetDetailsExtendedCached is used to get a user's extended information from the cache if available. The LDAP provider
@@ -924,12 +1259,90 @@ func (p *LDAPUserProvider) searchReferrals(request *ldap.SearchRequest, result *
 	return nil
 }
 
+func (p *LDAPUserProvider) searchWithPaging(client LDAPExtendedClient, request *ldap.SearchRequest) (result *ldap.SearchResult, err error) {
+	start := p.clock.Now()
+
+	if result, err = client.SearchWithPaging(ldapCopySearchRequest(request), ldapSearchPagingSize); err != nil {
+		var e *ldap.Error
+
+		if !errors.As(err, &e) || e.ResultCode != ldap.LDAPResultReferral || !p.config.PermitReferrals {
+			return nil, err
+		}
+	}
+
+	p.log.
+		WithField("base_dn", request.BaseDN).
+		WithField("filter", request.Filter).
+		WithField("paging_size", ldapSearchPagingSize).
+		WithField("rtt", p.clock.Now().Sub(start)).
+		Trace("Performed paged LDAP search")
+
+	if !p.config.PermitReferrals || result == nil || len(result.Referrals) == 0 {
+		return result, nil
+	}
+
+	for _, referral := range result.Referrals {
+		if err = p.searchReferralWithPaging(referral, request, result); err != nil {
+			return nil, err
+		}
+	}
+
+	return result, nil
+}
+
+func (p *LDAPUserProvider) searchReferralWithPaging(referral string, request *ldap.SearchRequest, searchResult *ldap.SearchResult) (err error) {
+	var (
+		client LDAPExtendedClient
+		result *ldap.SearchResult
+	)
+
+	if client, err = p.factory.GetClient(WithAddress(referral), WithPermitUnauthenticatedBind(p.config.PermitUnauthenticatedBind)); err != nil {
+		return fmt.Errorf("error occurred connecting to referred LDAP server '%s': %w", referral, err)
+	}
+
+	defer func() {
+		if err := p.factory.ReleaseClient(client); err != nil {
+			p.log.WithError(err).Warn("Error occurred releasing the LDAP client")
+		}
+	}()
+
+	start := p.clock.Now()
+
+	if result, err = client.SearchWithPaging(ldapCopySearchRequest(request), ldapSearchPagingSize); err != nil {
+		return fmt.Errorf("error occurred performing search on referred LDAP server '%s': %w", referral, err)
+	}
+
+	p.log.
+		WithField("referral", referral).
+		WithField("base_dn", request.BaseDN).
+		WithField("filter", request.Filter).
+		WithField("paging_size", ldapSearchPagingSize).
+		WithField("rtt", p.clock.Now().Sub(start)).
+		Trace("Performed paged LDAP search on referred server")
+
+	for _, entry := range result.Entries {
+		if !ldapEntriesContainsEntry(entry, searchResult.Entries) {
+			searchResult.Entries = append(searchResult.Entries, entry)
+		}
+	}
+
+	return nil
+}
+
+// ldapCopySearchRequest returns a copy of a search request with its own controls slice, as paging adds a control with
+// the paging cookie to the request it is given.
+func ldapCopySearchRequest(request *ldap.SearchRequest) *ldap.SearchRequest {
+	c := *request
+
+	c.Controls = append([]ldap.Control(nil), request.Controls...)
+
+	return &c
+}
+
 func (p *LDAPUserProvider) getUserProfile(client LDAPExtendedClient, username string) (profile *ldapUserProfile, err error) {
 	request := ldap.NewSearchRequest(
 		p.usersBaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
-		1, 0, false, p.resolveUsersFilter(username, func(options *resolveUsersFilterOpts) {
-			options.escape = true
-		}), p.usersAttributes, nil,
+		1, 0, false, p.resolveUsersFilter(username), p.usersAttributes, nil,
 	)
 
 	p.log.
@@ -1001,9 +1414,7 @@ func (p *LDAPUserProvider) getUserProfileResultToProfile(username string, entry 
 func (p *LDAPUserProvider) getUserProfileExtended(client LDAPExtendedClient, username string) (profile *ldapUserProfileExtended, err error) {
 	request := ldap.NewSearchRequest(
 		p.usersBaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
-		1, 0, false, p.resolveUsersFilter(username, func(options *resolveUsersFilterOpts) {
-			options.escape = true
-		}), p.usersAttributesExtended, nil,
+		1, 0, false, p.resolveUsersFilter(username), p.usersAttributesExtended, nil,
 	)
 
 	p.log.
@@ -1200,43 +1611,48 @@ attributes:
 	return ""
 }
 
-// resolveAllUsersFilter returns the LDAP filter for listing all users based on the implementation.
-//
-//nolint:goconst
-func (p *LDAPUserProvider) resolveAllUsersFilter() string {
-	switch p.config.Implementation {
-	case schema.LDAPImplementationActiveDirectory:
-		return "(&(objectClass=user)(!(objectClass=computer)))"
-	case schema.LDAPImplementationFreeIPA, schema.LDAPImplementationRFC2307bis:
-		return "(objectClass=inetOrgPerson)"
-	case schema.LDAPImplementationGLAuth, schema.LDAPImplementationLLDAP:
-		return "(objectClass=inetOrgPerson)"
-	default:
-		return "(objectClass=inetOrgPerson)"
-	}
-}
+// resolveAllUsersFilter returns the configured users filter with the input placeholder replaced by a wildcard so it
+// matches every user the filter permits.
+func (p *LDAPUserProvider) resolveAllUsersFilter() (filter string) {
+	filter = strings.ReplaceAll(p.config.UsersFilter, ldapPlaceholderInput, "*")
 
-type resolveUsersFilterOpts struct {
-	escape bool
-}
-
-func (p *LDAPUserProvider) resolveUsersFilter(input string, opts ...func(options *resolveUsersFilterOpts)) (filter string) {
-	options := &resolveUsersFilterOpts{}
-
-	for _, opt := range opts {
-		opt(options)
+	if p.usersFilterReplacementDateTimeGeneralized {
+		filter = strings.ReplaceAll(filter, ldapPlaceholderDateTimeGeneralized, p.clock.Now().UTC().Format(ldapGeneralizedTimeDateTimeFormat))
 	}
 
+	if p.usersFilterReplacementDateTimeUnixEpoch {
+		filter = strings.ReplaceAll(filter, ldapPlaceholderDateTimeUnixEpoch, strconv.Itoa(int(p.clock.Now().Unix())))
+	}
+
+	if p.usersFilterReplacementDateTimeMicrosoftNTTimeEpoch {
+		filter = strings.ReplaceAll(filter, ldapPlaceholderDateTimeMicrosoftNTTimeEpoch, strconv.FormatUint(utils.UnixNanoTimeToMicrosoftNTEpoch(p.clock.Now().UnixNano()), 10))
+	}
+
+	p.log.Tracef("Computed all users filter is %s", filter)
+
+	return filter
+}
+
+// resolveAllGroupsFilter returns the configured groups filter with every user placeholder replaced by a wildcard so it
+// matches the groups of every user.
+func (p *LDAPUserProvider) resolveAllGroupsFilter() (filter string) {
+	filter = strings.ReplaceAll(p.config.GroupsFilter, ldapPlaceholderInput, "*")
+	filter = strings.ReplaceAll(filter, ldapPlaceholderUsername, "*")
+	filter = strings.ReplaceAll(filter, ldapPlaceholderDistinguishedName, "*")
+	filter = strings.ReplaceAll(filter, ldapPlaceholderMemberOfDistinguishedName, fmt.Sprintf("(%s=*)", p.config.Attributes.DistinguishedName))
+	filter = strings.ReplaceAll(filter, ldapPlaceholderMemberOfRelativeDistinguishedName, ldapBaseObjectFilter)
+
+	p.log.Tracef("Computed all groups filter is %s", filter)
+
+	return filter
+}
+
+func (p *LDAPUserProvider) resolveUsersFilter(input string) (filter string) {
 	filter = p.config.UsersFilter
 
 	if p.usersFilterReplacementInput {
-		if options.escape {
-			// The {input} placeholder is replaced by the username input.
-			filter = strings.ReplaceAll(filter, ldapPlaceholderInput, ldap.EscapeFilter(input))
-		} else {
-			//TODO: should this be here?.
-			filter = strings.ReplaceAll(filter, ldapPlaceholderInput, input)
-		}
+		// The {input} placeholder is replaced by the username input.
+		filter = strings.ReplaceAll(filter, ldapPlaceholderInput, ldap.EscapeFilter(input))
 	}
 
 	if p.usersFilterReplacementDateTimeGeneralized {
@@ -1350,6 +1766,120 @@ func (p *LDAPUserProvider) modify(client LDAPExtendedClient, modifyRequest *ldap
 
 	if errRef = clientRef.Modify(modifyRequest); errRef != nil {
 		return fmt.Errorf("error occurred performing modify on referred LDAP server '%s': %+v. Original Error: %w", result.Referral, errRef, err)
+	}
+
+	return nil
+}
+
+func (p *LDAPUserProvider) add(client LDAPExtendedClient, addRequest *ldap.AddRequest) (err error) {
+	start := p.clock.Now()
+
+	if err = client.Add(addRequest); err != nil {
+		var e *ldap.Error
+
+		if !errors.As(err, &e) {
+			return err
+		}
+
+		switch e.ResultCode {
+		case ldap.LDAPResultReferral:
+			if !p.config.PermitReferrals {
+				return err
+			}
+		default:
+			return err
+		}
+	}
+
+	p.log.
+		WithField("dn", addRequest.DN).
+		WithField("rtt", p.clock.Now().Sub(start)).
+		Trace("Performed LDAP add")
+
+	if err == nil {
+		return nil
+	}
+
+	referral, ok := ldapGetReferral(err)
+	if !ok {
+		return err
+	}
+
+	p.log.Debugf("Attempting Add on referred URL %s", referral)
+
+	var (
+		clientRef LDAPExtendedClient
+		errRef    error
+	)
+	if clientRef, errRef = p.factory.GetClient(WithAddress(referral), WithPermitUnauthenticatedBind(p.config.PermitUnauthenticatedBind)); errRef != nil {
+		return fmt.Errorf("error occurred connecting to referred LDAP server '%s': %+v. Original Error: %w", referral, errRef, err)
+	}
+
+	defer func() {
+		if err := p.factory.ReleaseClient(clientRef); err != nil {
+			p.log.WithError(err).Warn("Error occurred releasing the LDAP client")
+		}
+	}()
+
+	if errRef = clientRef.Add(addRequest); errRef != nil {
+		return fmt.Errorf("error occurred performing add on referred LDAP server '%s': %+v. Original Error: %w", referral, errRef, err)
+	}
+
+	return nil
+}
+
+func (p *LDAPUserProvider) del(client LDAPExtendedClient, delRequest *ldap.DelRequest) (err error) {
+	start := p.clock.Now()
+
+	if err = client.Del(delRequest); err != nil {
+		var e *ldap.Error
+
+		if !errors.As(err, &e) {
+			return err
+		}
+
+		switch e.ResultCode {
+		case ldap.LDAPResultReferral:
+			if !p.config.PermitReferrals {
+				return err
+			}
+		default:
+			return err
+		}
+	}
+
+	p.log.
+		WithField("dn", delRequest.DN).
+		WithField("rtt", p.clock.Now().Sub(start)).
+		Trace("Performed LDAP delete")
+
+	if err == nil {
+		return nil
+	}
+
+	referral, ok := ldapGetReferral(err)
+	if !ok {
+		return err
+	}
+
+	p.log.Debugf("Attempting Delete on referred URL %s", referral)
+
+	var (
+		clientRef LDAPExtendedClient
+		errRef    error
+	)
+	if clientRef, errRef = p.factory.GetClient(WithAddress(referral), WithPermitUnauthenticatedBind(p.config.PermitUnauthenticatedBind)); errRef != nil {
+		return fmt.Errorf("error occurred connecting to referred LDAP server '%s': %+v. Original Error: %w", referral, errRef, err)
+	}
+
+	defer func() {
+		if err := p.factory.ReleaseClient(clientRef); err != nil {
+			p.log.WithError(err).Warn("Error occurred releasing the LDAP client")
+		}
+	}()
+
+	if errRef = clientRef.Del(delRequest); errRef != nil {
+		return fmt.Errorf("error occurred performing delete on referred LDAP server '%s': %+v. Original Error: %w", referral, errRef, err)
 	}
 
 	return nil

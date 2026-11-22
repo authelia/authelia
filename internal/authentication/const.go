@@ -87,10 +87,28 @@ const (
 
 	ldapAttrCommonName  = "cn"
 	ldapAttrObjectClass = "objectClass"
+
+	ldapAttributeMember         = "member"
+	ldapAttributeUniqueMember   = "uniqueMember"
+	ldapAttributeSAMAccountName = "sAMAccountName"
+
+	ldapObjectClassGroupOfNames       = "groupOfNames"
+	ldapObjectClassGroupOfUniqueNames = "groupOfUniqueNames"
 )
 
 const (
 	ldapBaseObjectFilter = "(objectClass=*)"
+)
+
+// ldapSearchPagingSize is the page size used for searches which list every entry. Active Directory answers at most
+// 1000 entries per search by default so this must remain below that.
+const ldapSearchPagingSize uint32 = 500
+
+// The sentinels substituted for the user placeholders of the groups filter when deciding whether it can be batched.
+const (
+	ldapGroupsBatchSentinelDN       = "authelia-batch-sentinel-dn"
+	ldapGroupsBatchSentinelUsername = "authelia-batch-sentinel-username"
+	ldapGroupsBatchSentinelMemberOf = "authelia-batch-sentinel-memberof"
 )
 
 const (

@@ -7,15 +7,20 @@ package authentication
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"reflect"
+	"sort"
 	"testing"
+	"time"
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/text/language"
 
+	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
@@ -27,6 +32,7 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 		Have           *UserDetailsExtended
 		Expect         func(m *umMocks)
 		Assert         func(t *testing.T, have *UserDetailsExtended)
+		AssertErr      func(t *testing.T, err error)
 		Err            string
 	}{
 		{
@@ -155,70 +161,147 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Err: "unable to parse DN for user 'john': incomplete type, value pair",
 		},
 		{
-			Name:           "ShouldSendCleartextUserPasswordInAddRequestUntilB30RFC2307bis",
+			Name:           "ShouldNotSendPasswordInAddRequestRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUser(),
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis)),
 		},
 		{
-			Name:           "ShouldSendUnicodePwdAndEnabledAccountWithUsernameRDNUntilB37AndB48ActiveDirectory",
-			Implementation: schema.LDAPImplementationActiveDirectory,
-			Have:           umNewUser(),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+			Name:           "ShouldSetPasswordAfterAddRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					umDel(m.client, ldap.NewDelRequest(umRFCNewUserDN, nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': group 'admins' does not exist: group not found",
 		},
 		{
-			Name:           "ShouldDeriveNamesOnCallerInputUntilB52RFC2307bis",
+			Name:           "ShouldSetPasswordWithModifyWhenPasswordModifyUnsupportedRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "uid=john,ou=users,dc=example,dc=com", Changes: []ldap.Change{umReplace("userPassword", "password")}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldDeleteEntryWhenPasswordFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("too weak"))),
+					umDel(m.client, ldap.NewDelRequest("uid=john,ou=users,dc=example,dc=com", nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": too weak",
+		},
+		{
+			Name:           "ShouldReturnBothErrorsWhenRollbackFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", errors.New("too weak")),
+					umDel(m.client, ldap.NewDelRequest("uid=john,ou=users,dc=example,dc=com", nil), errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to set password for user 'john': too weak\nfailed to remove user 'john' after password failure: connection reset",
+		},
+		{
+			Name:           "ShouldAddDisabledWithoutPasswordActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: umExpectAddUser(&ldap.AddRequest{DN: "cn=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
+				{Type: "objectClass", Vals: []string{"top", "person", "organizationalPerson", "user"}},
+				{Type: "cn", Vals: []string{"john"}},
+				{Type: "sAMAccountName", Vals: []string{"john"}},
+				{Type: "sn", Vals: []string{"Doe"}},
+				{Type: "userAccountControl", Vals: []string{"514"}},
+				{Type: "mail", Vals: []string{"john@example.com"}},
+			}}),
+		},
+		{
+			Name:           "ShouldNotMutateInputRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
 			Expect: umExpectAddUser(&ldap.AddRequest{DN: "uid=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
 				{Type: "objectClass", Vals: []string{"top", "inetOrgPerson"}},
 				{Type: "cn", Vals: []string{"John Doe"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "userPassword", Vals: []string{"password"}},
 				{Type: "mail", Vals: []string{"john@example.com"}},
 				{Type: "givenName", Vals: []string{"John"}},
 				{Type: "displayName", Vals: []string{"John Doe"}},
 			}}),
 			Assert: func(t *testing.T, have *UserDetailsExtended) {
-				assert.Equal(t, "John Doe", have.CommonName)
-				assert.Equal(t, "John Doe", have.DisplayName)
-			},
-		},
-		{
-			Name:           "ShouldDeriveCommonNameOnCallerInputUntilB52ActiveDirectory",
-			Implementation: schema.LDAPImplementationActiveDirectory,
-			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
-			Expect: umExpectAddUser(&ldap.AddRequest{DN: "sAMAccountName=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
-				{Type: "objectClass", Vals: []string{"top", "person", "organizationalPerson", "user"}},
-				{Type: "cn", Vals: []string{"John Doe"}},
-				{Type: "sAMAccountName", Vals: []string{"john"}},
-				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "unicodePwd", Vals: []string{umUnicodeValue}},
-				{Type: "userAccountControl", Vals: []string{"512"}},
-				{Type: "givenName", Vals: []string{"John"}},
-				{Type: "mail", Vals: []string{"john@example.com"}},
-			}}),
-			Assert: func(t *testing.T, have *UserDetailsExtended) {
-				assert.Equal(t, "John Doe", have.CommonName)
+				assert.Equal(t, "", have.CommonName)
 				assert.Equal(t, "", have.DisplayName)
 			},
 		},
 		{
-			Name:           "ShouldKeepCommonNameAndDeriveDisplayNameUntilB52RFC2307bis",
+			Name:           "ShouldNotMutateInputActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
+			Expect: umExpectAddUser(&ldap.AddRequest{DN: "cn=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
+				{Type: "objectClass", Vals: []string{"top", "person", "organizationalPerson", "user"}},
+				{Type: "cn", Vals: []string{"john"}},
+				{Type: "sAMAccountName", Vals: []string{"john"}},
+				{Type: "sn", Vals: []string{"Doe"}},
+				{Type: "userAccountControl", Vals: []string{"514"}},
+				{Type: "givenName", Vals: []string{"John"}},
+				{Type: "mail", Vals: []string{"john@example.com"}},
+			}}),
+			Assert: func(t *testing.T, have *UserDetailsExtended) {
+				assert.Equal(t, "", have.CommonName)
+				assert.Equal(t, "", have.DisplayName)
+			},
+		},
+		{
+			Name:           "ShouldKeepCommonNameAndDeriveDisplayNameWithoutMutatingInputRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", CommonName: "JD", Password: "password"},
 			Expect: umExpectAddUser(&ldap.AddRequest{DN: "uid=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
 				{Type: "objectClass", Vals: []string{"top", "inetOrgPerson"}},
 				{Type: "cn", Vals: []string{"JD"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "userPassword", Vals: []string{"password"}},
 				{Type: "mail", Vals: []string{"john@example.com"}},
 				{Type: "givenName", Vals: []string{"John"}},
 				{Type: "displayName", Vals: []string{"John Doe"}},
 			}}),
 			Assert: func(t *testing.T, have *UserDetailsExtended) {
 				assert.Equal(t, "JD", have.CommonName)
-				assert.Equal(t, "John Doe", have.DisplayName)
+				assert.Equal(t, "", have.DisplayName)
 			},
 		},
 		{
@@ -229,7 +312,6 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				{Type: "objectClass", Vals: []string{"top", "inetOrgPerson"}},
 				{Type: "cn", Vals: []string{"John Doe"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "userPassword", Vals: []string{"password"}},
 				{Type: "nickname", Vals: []string{"JD"}},
 				{Type: "middleName", Vals: []string{"Q"}},
 				{Type: "gender", Vals: []string{"male"}},
@@ -256,13 +338,12 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Name:           "ShouldAddAllAttributesInFixedOrderActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewFullUser(),
-			Expect: umExpectAddUser(&ldap.AddRequest{DN: "sAMAccountName=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
+			Expect: umExpectAddUser(&ldap.AddRequest{DN: "cn=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
 				{Type: "objectClass", Vals: []string{"top", "person", "organizationalPerson", "user"}},
-				{Type: "cn", Vals: []string{"John Doe"}},
+				{Type: "cn", Vals: []string{"john"}},
 				{Type: "sAMAccountName", Vals: []string{"john"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "unicodePwd", Vals: []string{umUnicodeValue}},
-				{Type: "userAccountControl", Vals: []string{"512"}},
+				{Type: "userAccountControl", Vals: []string{"514"}},
 				{Type: "givenName", Vals: []string{"John"}},
 				{Type: "displayName", Vals: []string{"Johnny D"}},
 				{Type: "mail", Vals: []string{"john@example.com"}},
@@ -297,7 +378,6 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				{Type: "objectClass", Vals: []string{"top", "inetOrgPerson"}},
 				{Type: "cn", Vals: []string{"John Doe"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "userPassword", Vals: []string{"password"}},
 				{Type: "middleName", Vals: []string{"Q"}},
 				{Type: "gender", Vals: []string{"male"}},
 				{Type: "birthDate", Vals: []string{"1970-01-01"}},
@@ -326,13 +406,12 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				config.Attributes.Locality = ""
 			},
 			Have: umNewFullUser(),
-			Expect: umExpectAddUser(&ldap.AddRequest{DN: "sAMAccountName=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
+			Expect: umExpectAddUser(&ldap.AddRequest{DN: "cn=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
 				{Type: "objectClass", Vals: []string{"top", "person", "organizationalPerson", "user"}},
-				{Type: "cn", Vals: []string{"John Doe"}},
+				{Type: "cn", Vals: []string{"john"}},
 				{Type: "sAMAccountName", Vals: []string{"john"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "unicodePwd", Vals: []string{umUnicodeValue}},
-				{Type: "userAccountControl", Vals: []string{"512"}},
+				{Type: "userAccountControl", Vals: []string{"514"}},
 				{Type: "givenName", Vals: []string{"John"}},
 				{Type: "displayName", Vals: []string{"Johnny D"}},
 				{Type: "mail", Vals: []string{"john@example.com"}},
@@ -367,14 +446,13 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				{Type: "uid", Vals: []string{"john"}},
 				{Type: "cn", Vals: []string{"Johnny"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "userPassword", Vals: []string{"password"}},
 				{Type: "mail", Vals: []string{"john@example.com"}},
 				{Type: "givenName", Vals: []string{"John"}},
 				{Type: "displayName", Vals: []string{"John Doe"}},
 			}}),
 		},
 		{
-			Name:           "ShouldBuildDNFromRDNTemplateAndOverrideCommonNameActiveDirectory",
+			Name:           "ShouldBuildDNFromRDNTemplateAndOverrideCommonNameWithoutMutatingInputActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.UserManagement.CreatedUsersDN = "ou=people"
@@ -387,13 +465,12 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				{Type: "cn", Vals: []string{"John Doe"}},
 				{Type: "sAMAccountName", Vals: []string{"john"}},
 				{Type: "sn", Vals: []string{"Doe"}},
-				{Type: "unicodePwd", Vals: []string{umUnicodeValue}},
-				{Type: "userAccountControl", Vals: []string{"512"}},
+				{Type: "userAccountControl", Vals: []string{"514"}},
 				{Type: "givenName", Vals: []string{"John"}},
 				{Type: "mail", Vals: []string{"john@example.com"}},
 			}}),
 			Assert: func(t *testing.T, have *UserDetailsExtended) {
-				assert.Equal(t, "John Doe", have.CommonName)
+				assert.Equal(t, "Johnny", have.CommonName)
 			},
 		},
 		{
@@ -413,8 +490,28 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				config.UserManagement.CreatedUsersRDNFormat = "[[.username]]"
 				config.UserManagement.CreatedUsersRDNAttribute = "sAMAccountName"
 			},
-			Have:   umNewUser(),
-			Expect: umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				request := umAddUserRequest(m.implementation)
+				request.DN = "sAMAccountName=john,ou=users,dc=example,dc=com"
+				request.Attributes[1].Vals = []string{"Doe"}
+
+				umExpectAddUser(request)(m)
+			},
+		},
+		{
+			Name:           "ShouldUseConfiguredRDNAttributeWithoutFormatRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.CreatedUsersRDNAttribute = "cn"
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				request := umAddUserRequest(m.implementation)
+				request.DN = "cn=john,ou=users,dc=example,dc=com"
+
+				umExpectAddUser(request)(m)
+			},
 		},
 		{
 			Name:           "ShouldEscapeUsernameInDefaultRDNRFC2307bis",
@@ -424,7 +521,7 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 				request := umAddUserRequest(m.implementation)
 				request.DN = "uid=j\\,doe,ou=users,dc=example,dc=com"
 
-				umExpectAddUser(request)(m)
+				umExpectAddUserFor(request, "j,doe")(m)
 			},
 		},
 		{
@@ -433,10 +530,11 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "j,doe", Emails: []string{"john@example.com"}}, FamilyName: "Doe", Password: "password"},
 			Expect: func(m *umMocks) {
 				request := umAddUserRequest(m.implementation)
-				request.DN = "sAMAccountName=j\\,doe,ou=users,dc=example,dc=com"
+				request.DN = "cn=j\\,doe,ou=users,dc=example,dc=com"
+				request.Attributes[1].Vals = []string{"j,doe"}
 				request.Attributes[2].Vals = []string{"j,doe"}
 
-				umExpectAddUser(request)(m)
+				umExpectAddUserFor(request, "j,doe")(m)
 			},
 		},
 		{
@@ -451,7 +549,10 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, request, nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, []ldap.Control{&controlMsftServerPolicyHints{umOIDPolicyHints}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -468,7 +569,10 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, request, nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, []ldap.Control{&controlMsftServerPolicyHints{umOIDPolicyHintsV1}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -478,20 +582,181 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUser(),
 			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldReturnErrorWhenAddFailsUntilB55RFC2307bis",
+			Name:           "ShouldRejectDuplicateUsernameInOtherOURFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), umEntries("uid=john,ou=contractors,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': user already exists: the entry 'uid=john,ou=contractors,dc=example,dc=com' has the same username or email",
+		},
+		{
+			Name:           "ShouldRejectDuplicateMailRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), umEntries("uid=jane,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': user already exists: the entry 'uid=jane,ou=users,dc=example,dc=com' has the same username or email",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenUniquenessSearchFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': failed to check whether the username or email is in use: LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldFailClosedWhenUniquenessSearchReferralHasNoResultRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), nil, ldap.NewError(ldap.LDAPResultReferral, errors.New("referral"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': failed to check whether the username or email is in use: the search returned no result",
+		},
+		{
+			Name:           "ShouldRejectDuplicateUsernameInOtherOUActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), umEntries("uid=john,ou=contractors,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': user already exists: the entry 'uid=john,ou=contractors,dc=example,dc=com' has the same username or email",
+		},
+		{
+			Name:           "ShouldRejectDuplicateMailActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), umEntries("uid=jane,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': user already exists: the entry 'uid=jane,ou=users,dc=example,dc=com' has the same username or email",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenUniquenessSearchFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': failed to check whether the username or email is in use: LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldFailClosedWhenUniquenessSearchReferralHasNoResultActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, m.AddUserUniquenessTerms("john", "john@example.com"), nil, ldap.NewError(ldap.LDAPResultReferral, errors.New("referral"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': failed to check whether the username or email is in use: the search returned no result",
+		},
+		{
+			Name:           "ShouldRejectUsernameHeldAsMailRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, "(uid=john)(mail=john@example.com)(mail=john)(uid=john@example.com)", umEntries("uid=jane,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': user already exists: the entry 'uid=jane,ou=users,dc=example,dc=com' has the same username or email",
+		},
+		{
+			Name:           "ShouldRejectUsernameHeldAsMailActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UniquenessSearch(m.client, "(sAMAccountName=john)(mail=john@example.com)(mail=john)(sAMAccountName=john@example.com)", umEntries("uid=jane,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': user already exists: the entry 'uid=jane,ou=users,dc=example,dc=com' has the same username or email",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenAddFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUser(),
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultEntryAlreadyExists, errors.New("exists"))),
 					m.ReleaseClient(m.client),
 				)
@@ -499,7 +764,7 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Err: "failed to add user 'john': LDAP Result Code 68 \"Entry Already Exists\": exists",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenAddFailsUntilB55ActiveDirectory",
+			Name:           "ShouldReturnErrorWhenAddFailsActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUser(),
 			Expect: func(m *umMocks) {
@@ -507,6 +772,7 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultEntryAlreadyExists, errors.New("exists"))),
 					m.ReleaseClient(m.client),
 				)
@@ -514,7 +780,29 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Err: "unable to add user 'john': LDAP Result Code 68 \"Entry Already Exists\": exists",
 		},
 		{
-			Name:           "ShouldNotFollowReferralOnAddUntilB55RFC2307bis",
+			Name:           "ShouldFollowReferralOnAddRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, umAddUserRequest(m.implementation), nil),
+					m.ReleaseClient(m.referral),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralClientFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -523,6 +811,81 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClientError(errors.New("dial failed"), WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': error occurred connecting to referred LDAP server 'ldap://192.168.0.1': dial failed. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralAddFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.referral),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': error occurred performing add on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 53 \"Unwilling To Perform\": no. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldIgnoreReferralReleaseErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, umAddUserRequest(m.implementation), nil),
+					m.ReleaseClientError(m.referral),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotFollowReferralWithoutReferralPacketRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultReferral, errors.New("referral"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldNotFollowReferralWhenReferralsNotPermittedRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
 					m.ReleaseClient(m.client),
 				)
@@ -530,7 +893,21 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Err: "failed to add user 'john': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldNotFollowReferralOnAddUntilB55ActiveDirectory",
+			Name:           "ShouldReturnNonLDAPAddErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'john': connection reset",
+		},
+		{
+			Name:           "ShouldFollowReferralOnAddActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -541,6 +918,111 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, umAddUserRequest(m.implementation), nil),
+					m.ReleaseClient(m.referral),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralClientFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClientError(errors.New("dial failed"), WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': error occurred connecting to referred LDAP server 'ldap://192.168.0.1': dial failed. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralAddFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.referral),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': error occurred performing add on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 53 \"Unwilling To Perform\": no. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldIgnoreReferralReleaseErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, umAddUserRequest(m.implementation), nil),
+					m.ReleaseClientError(m.referral),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotFollowReferralWithoutReferralPacketActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Have: umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultReferral, errors.New("referral"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldNotFollowReferralWhenReferralsNotPermittedActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
 					m.ReleaseClient(m.client),
 				)
@@ -548,26 +1030,92 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Err: "unable to add user 'john': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldAssignGroupsWithSecondClientUntilB33RFC2307bis",
-			Implementation: schema.LDAPImplementationRFC2307bis,
-			Have:           umNewUserWithGroups("admins"),
+			Name:           "ShouldReturnNonLDAPAddErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
 			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': connection reset",
+		},
+		{
+			Name:           "ShouldAssignGroupsInMemberOfModeWithoutCurrentGroupsSearchRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=groupOfNames))"
+			},
+			Have: umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.groups, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umUserDN}}}}}, nil),
-					m.ReleaseClient(m.groups),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldAssignGroupsWithSecondClientUntilB33ActiveDirectory",
+			Name:           "ShouldAssignGroupsInMemberOfModeWithoutCurrentGroupsSearchActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=group))"
+			},
+			Have: umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAssignGroupsWithCallerClientRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAssignGroupsWithCallerClientActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithGroups("admins"),
 			Expect: func(m *umMocks) {
@@ -575,38 +1123,184 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.groups, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umUserDN}}}}}, nil),
-					m.ReleaseClient(m.groups),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldNotRollBackWhenGroupAssignmentFailsUntilB33RFC2307bis",
+			Name:           "ShouldUseSingleClientRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("devs", "admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client).Times(1),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
+					m.ReleaseClient(m.client).Times(1),
+				)
+			},
+		},
+		{
+			Name:           "ShouldUseSingleClientActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("devs", "admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client).Times(1),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
+					m.ReleaseClient(m.client).Times(1),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRollBackWhenGroupAssignmentFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("admins", "devs"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames("admins"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umRFCNewUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.DeleteAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
+					umDel(m.client, ldap.NewDelRequest(umRFCNewUserDN, nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': failed to add user 'uid=john,ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 50 \"Insufficient Access Rights\": denied",
+		},
+		{
+			Name:           "ShouldRollBackWhenGroupDoesNotExistRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithGroups("admins"),
 			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries(), nil),
-					m.ReleaseClient(m.groups),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					umDel(m.client, ldap.NewDelRequest(umRFCNewUserDN, nil), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 			Err: "failed to assign groups for user 'john': group 'admins' does not exist: group not found",
 		},
 		{
-			Name:           "ShouldNotRollBackWhenGroupAssignmentFailsUntilB48ActiveDirectory",
+			Name:           "ShouldReturnBothErrorsWhenRollbackDeleteFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					umDel(m.client, ldap.NewDelRequest(umRFCNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': group 'admins' does not exist: group not found\nfailed to remove user 'john' after group assignment failure: LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
+			Name:           "ShouldDeleteAfterRollbackMembershipRemovalFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, nil, errors.New("timeout")),
+					umDel(m.client, ldap.NewDelRequest(umRFCNewUserDN, nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': group 'admins' does not exist: group not found\nfailed to remove group memberships of user 'john' after group assignment failure: unable to retrieve current groups: failed to search for user's current groups: timeout",
+		},
+		{
+			Name:           "ShouldReturnAllErrorsWhenRollbackMembershipRemovalAndDeleteFailRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, umRFCNewUserDN, nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
+					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, nil, errors.New("timeout")),
+					umDel(m.client, ldap.NewDelRequest(umRFCNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': group 'admins' does not exist: group not found\nfailed to remove group memberships of user 'john' after group assignment failure: unable to retrieve current groups: failed to search for user's current groups: timeout\nfailed to remove user 'john' after group assignment failure: LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
+			Name:           "ShouldDeleteEntryWhenGroupDoesNotExistActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithGroups("admins"),
 			Expect: func(m *umMocks) {
@@ -614,33 +1308,19 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries(), nil),
-					m.ReleaseClient(m.groups),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 			Err: "failed to assign groups for user 'john': group 'admins' does not exist: group not found",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenSecondClientUnavailableUntilB33RFC2307bis",
-			Implementation: schema.LDAPImplementationRFC2307bis,
-			Have:           umNewUserWithGroups("admins"),
-			Expect: func(m *umMocks) {
-				gomock.InOrder(
-					m.GetClient(m.client),
-					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					m.GetClientError(errors.New("pool exhausted")),
-					m.ReleaseClient(m.client),
-				)
-			},
-			Err: "failed to assign groups for user 'john': unable to get LDAP client for group update: pool exhausted",
-		},
-		{
-			Name:           "ShouldReturnErrorWhenSecondClientUnavailableUntilB48ActiveDirectory",
+			Name:           "ShouldDeleteEntryWhenCurrentGroupsSearchFailsActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithGroups("admins"),
 			Expect: func(m *umMocks) {
@@ -648,12 +1328,219 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					m.GetClientError(errors.New("pool exhausted")),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, nil, errors.New("timeout")),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to assign groups for user 'john': unable to get LDAP client for group update: pool exhausted",
+			Err: "failed to assign groups for user 'john': unable to retrieve current groups for user 'john': failed to search for user's current groups: timeout",
+		},
+		{
+			Name:           "ShouldSetPasswordThenGroupsThenEnableActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldEnableAfterPasswordWhenNoGroupsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnAddErrorWithoutRollbackActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("unwilling"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to add user 'john': LDAP Result Code 53 \"Unwilling To Perform\": unwilling",
+		},
+		{
+			Name:           "ShouldDeleteEntryWhenPasswordFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, errors.New("too weak")),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to set password for user 'john': too weak",
+		},
+		{
+			Name:           "ShouldDeleteEntryWhenGroupAssignmentFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("admins", "devs"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': failed to add user 'cn=john,ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 50 \"Insufficient Access Rights\": denied",
+		},
+		{
+			Name:           "ShouldDeleteEntryWhenEnableFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("admins"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					umEnableAccount(m.client, umADNewUserDN, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("unwilling"))),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to enable user 'john': LDAP Result Code 53 \"Unwilling To Perform\": unwilling",
+		},
+		{
+			Name:           "ShouldReturnBothErrorsWhenRollbackFailsAfterPasswordActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, errors.New("too weak")),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to set password for user 'john': too weak\nfailed to remove user 'john' after password failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
+			Name:           "ShouldReturnBothErrorsWhenRollbackFailsAfterGroupsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithGroups("admins", "devs"),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					m.CurrentGroupsSearchForDN(m.client, umADNewUserDN, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umADNewUserDN}}}}}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to assign groups for user 'john': failed to add user 'cn=john,ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 50 \"Insufficient Access Rights\": denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
+			Name:           "ShouldReturnBothErrorsWhenRollbackFailsAfterEnableActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					umEnableAccount(m.client, umADNewUserDN, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("unwilling"))),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to enable user 'john': LDAP Result Code 53 \"Unwilling To Perform\": unwilling\nfailed to remove user 'john' after enable failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
+			Name:           "ShouldReturnPolicyErrorWhenPasswordRejectedActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("0000052D: password does not meet the policy"))),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			AssertErr: func(t *testing.T, err error) {
+				assert.True(t, ldap.IsErrorWithCode(err, ldap.LDAPResultConstraintViolation))
+				assert.Equal(t, int(ldap.LDAPResultConstraintViolation), getLDAPResultCode(err))
+			},
+			Err: "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": 0000052D: password does not meet the policy\nfailed to remove user 'john' after password failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: LDAP Result Code 53 \"Unwilling To Perform\": no",
 		},
 		{
 			Name:           "ShouldEncodeIntegerExtraRFC2307bis",
@@ -680,28 +1567,30 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"9000000000"}})),
 		},
 		{
-			Name:           "ShouldEncodeLargeFloatExtraWithExponentUntilB34RFC2307bis",
+			Name:           "ShouldEncodeLargeFloatExtraAsIntegerRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", float64(1000000)),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "employeeNumber", Vals: []string{"1e+06"}})),
+			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "employeeNumber", Vals: []string{"1000000"}})),
 		},
 		{
-			Name:           "ShouldEncodeLargeFloatExtraWithExponentUntilB34ActiveDirectory",
+			Name:           "ShouldEncodeLargeFloatExtraAsIntegerActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", float64(1000000)),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"1e+06"}})),
+			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"1000000"}})),
 		},
 		{
-			Name:           "ShouldEncodeFractionalFloatExtraRFC2307bis",
+			Name:           "ShouldRejectFractionalFloatExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", 1.5),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "employeeNumber", Vals: []string{"1.5"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '1.5' is not an integer",
 		},
 		{
-			Name:           "ShouldEncodeFractionalFloatExtraActiveDirectory",
+			Name:           "ShouldRejectFractionalFloatExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", 1.5),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"1.5"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '1.5' is not an integer",
 		},
 		{
 			Name:           "ShouldEncodeBooleanExtraRFC2307bis",
@@ -740,40 +1629,44 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "memberRoles", Vals: []string{"a", "b"}})),
 		},
 		{
-			Name:           "ShouldEncodeMixedSliceExtraWithUppercaseBooleansUntilB34RFC2307bis",
+			Name:           "ShouldRejectMixedSliceExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", []any{"a", 2, true}),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "memberRoles", Vals: []string{"a", "2", "TRUE"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': invalid item at index 1: value '2' of type 'int' is not a string",
 		},
 		{
-			Name:           "ShouldEncodeMixedSliceExtraWithLowercaseBooleansUntilB34ActiveDirectory",
+			Name:           "ShouldRejectMixedSliceExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", []any{"a", 2, true}),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "memberRoles", Vals: []string{"a", "2", "true"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': invalid item at index 1: value '2' of type 'int' is not a string",
 		},
 		{
-			Name:           "ShouldEncodeMapExtraWithFormatUntilB34RFC2307bis",
+			Name:           "ShouldRejectMapExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", map[string]any{"k": "v"}),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "memberRoles", Vals: []string{"map[k:v]"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
 		},
 		{
-			Name:           "ShouldDropMapExtraSilentlyUntilB34ActiveDirectory",
+			Name:           "ShouldRejectMapExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", map[string]any{"k": "v"}),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
 		},
 		{
-			Name:           "ShouldEncodeUnsignedExtraWithFormatUntilB34RFC2307bis",
+			Name:           "ShouldEncodeUnsignedExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", uint(7)),
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "employeeNumber", Vals: []string{"7"}})),
 		},
 		{
-			Name:           "ShouldDropUnsignedExtraSilentlyUntilB34ActiveDirectory",
+			Name:           "ShouldEncodeUnsignedExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", uint(7)),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"7"}})),
 		},
 		{
 			Name:           "ShouldSkipEmptyStringExtraRFC2307bis",
@@ -800,39 +1693,45 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
 		},
 		{
-			Name:           "ShouldSkipUnknownExtraUntilB34RFC2307bis",
+			Name:           "ShouldRejectUnknownExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("unknown", "value"),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis)),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': extra attribute 'unknown' is not configured",
 		},
 		{
-			Name:           "ShouldSkipUnknownExtraUntilB34ActiveDirectory",
+			Name:           "ShouldRejectUnknownExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("unknown", "value"),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': extra attribute 'unknown' is not configured",
 		},
 		{
 			Name:           "ShouldNotMapNamedExtraByLDAPAttributeRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employeeNumber", 42),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis)),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': extra attribute 'employeeNumber' is not configured",
 		},
 		{
 			Name:           "ShouldNotMapNamedExtraByLDAPAttributeActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employeeNumber", 42),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': extra attribute 'employeeNumber' is not configured",
 		},
 		{
 			Name:           "ShouldIgnoreReleaseErrorRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUser(),
 			Expect: func(m *umMocks) {
-				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", nil),
 					m.ReleaseClientError(m.client),
 				)
 			},
@@ -852,7 +1751,10 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 				gomock.InOrder(
 					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
 					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, nil),
+					umEnableAccount(m.client, umADNewUserDN, nil),
 					m.ReleaseClientError(m.client),
 				)
 			},
@@ -864,16 +1766,30 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
 		},
 		{
-			Name:           "ShouldEncodeFalseInSliceExtraUppercaseUntilB34RFC2307bis",
+			Name:           "ShouldSkipEmptySliceForSingleValuedExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
-			Have:           umNewUserWithExtra("roles", []any{false}),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "memberRoles", Vals: []string{"FALSE"}})),
+			Have:           umNewUserWithExtra("employee_number", []any{}),
+			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis)),
 		},
 		{
-			Name:           "ShouldEncodeFalseInSliceExtraLowercaseUntilB34ActiveDirectory",
+			Name:           "ShouldSkipEmptySliceForSingleValuedExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithExtra("employee_number", []any{}),
+			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory)),
+		},
+		{
+			Name:           "ShouldRejectBooleanInStringSliceExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithExtra("roles", []any{false}),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': invalid item at index 0: value 'false' of type 'bool' is not a string",
+		},
+		{
+			Name:           "ShouldRejectBooleanInStringSliceExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", []any{false}),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "memberRoles", Vals: []string{"false"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': invalid item at index 0: value 'false' of type 'bool' is not a string",
 		},
 		{
 			Name:           "ShouldEncodeInt32ExtraRFC2307bis",
@@ -882,10 +1798,11 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "employeeNumber", Vals: []string{"42"}})),
 		},
 		{
-			Name:           "ShouldEncodeFloat32ExtraRFC2307bis",
+			Name:           "ShouldRejectFractionalFloat32ExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", float32(2.5)),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis, ldap.Attribute{Type: "employeeNumber", Vals: []string{"2.5"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '2.5' is not an integer",
 		},
 		{
 			Name:           "ShouldEncodeInt32ExtraActiveDirectory",
@@ -894,10 +1811,11 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"42"}})),
 		},
 		{
-			Name:           "ShouldEncodeFloat32ExtraActiveDirectory",
+			Name:           "ShouldRejectFractionalFloat32ExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", float32(2.5)),
-			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationActiveDirectory, ldap.Attribute{Type: "employeeNumber", Vals: []string{"2.5"}})),
+			Expect:         umExpectAddUserRejected,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '2.5' is not an integer",
 		},
 	}
 
@@ -929,6 +1847,10 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 
 			if tc.Assert != nil {
 				tc.Assert(t, tc.Have)
+			}
+
+			if tc.AssertErr != nil {
+				tc.AssertErr(t, err)
 			}
 		})
 	}
@@ -1297,6 +2219,126 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("mail", "john@example.com")}, nil),
 		},
 		{
+			Name:           "ShouldRejectMailInUseRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewFullUser(),
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, m.MailUniquenessTerms("john@example.com"), umEntries("uid=jane,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to update user 'john': user already exists: the entry 'uid=jane,ou=users,dc=example,dc=com' has the same email",
+		},
+		{
+			Name:           "ShouldAllowMailAlreadyHeldByUserRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewFullUser(),
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, m.MailUniquenessTerms("john@example.com"), umEntries("CN=John Doe (IT),OU=users,DC=example,DC=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("mail", "john@example.com")}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRejectMailInUseActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewFullUser(),
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, m.MailUniquenessTerms("john@example.com"), umEntries("uid=jane,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to update user 'john': user already exists: the entry 'uid=jane,ou=users,dc=example,dc=com' has the same email",
+		},
+		{
+			Name:           "ShouldAllowMailAlreadyHeldByUserActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewFullUser(),
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, m.MailUniquenessTerms("john@example.com"), umEntries("CN=John Doe (IT),OU=users,DC=example,DC=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("mail", "john@example.com")}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldEscapeMailInUniquenessSearchRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"j*hn@example.com"}}},
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, m.MailUniquenessTerms("j\\2ahn@example.com"), &ldap.SearchResult{}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("mail", "j*hn@example.com")}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldEscapeMailInUniquenessSearchActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"j*hn@example.com"}}},
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, m.MailUniquenessTerms("j\\2ahn@example.com"), &ldap.SearchResult{}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("mail", "j*hn@example.com")}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRejectMailHeldAsUsernameRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewFullUser(),
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, "(mail=john@example.com)(uid=john@example.com)", umEntries("uid=john@example.com,ou=users,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to update user 'john': user already exists: the entry 'uid=john@example.com,ou=users,dc=example,dc=com' has the same email",
+		},
+		{
+			Name:           "ShouldRejectMailHeldAsUsernameActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewFullUser(),
+			Mask:           []string{AttributeMail},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.UniquenessSearch(m.client, "(mail=john@example.com)(sAMAccountName=john@example.com)", umEntries("CN=jane,OU=users,DC=example,DC=com"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to update user 'john': user already exists: the entry 'CN=jane,OU=users,DC=example,DC=com' has the same email",
+		},
+		{
 			Name:           "ShouldReplaceOnlyFirstMailRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"jd@example.com", "john@example.com"}}},
@@ -1325,45 +2367,45 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectNoModify,
 		},
 		{
-			Name:           "ShouldDeleteWithEmptyValuesWhenClearingUntilB32RFC2307bis",
+			Name:           "ShouldReplaceWithEmptyValuesWhenClearingRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}},
 			Mask:           []string{AttributeGivenName, AttributeFamilyName, AttributeMiddleName, AttributeNickname, AttributeGender, AttributeBirthdate, AttributeZoneInfo, AttributePhoneNumber, AttributePhoneExtension, AttributeLocale, AttributeProfile, AttributePicture, AttributeWebsite},
 			Expect: umExpectModify([]ldap.Change{
-				umDeleteEmpty("givenName"),
-				umDeleteEmpty("sn"),
-				umDeleteEmpty("middleName"),
-				umDeleteEmpty("nickname"),
-				umDeleteEmpty("gender"),
-				umDeleteEmpty("birthDate"),
-				umDeleteEmpty("zoneinfo"),
-				umDeleteEmpty("telephoneNumber"),
-				umDeleteEmpty("phoneExtension"),
-				umDeleteEmpty("preferredLanguage"),
-				umDeleteEmpty("profile"),
-				umDeleteEmpty("picture"),
-				umDeleteEmpty("website"),
+				umReplaceEmpty("givenName"),
+				umReplaceEmpty("sn"),
+				umReplaceEmpty("middleName"),
+				umReplaceEmpty("nickname"),
+				umReplaceEmpty("gender"),
+				umReplaceEmpty("birthDate"),
+				umReplaceEmpty("zoneinfo"),
+				umReplaceEmpty("telephoneNumber"),
+				umReplaceEmpty("phoneExtension"),
+				umReplaceEmpty("preferredLanguage"),
+				umReplaceEmpty("profile"),
+				umReplaceEmpty("picture"),
+				umReplaceEmpty("website"),
 			}, nil),
 		},
 		{
-			Name:           "ShouldDeleteWithEmptyValuesWhenClearingUntilB32ActiveDirectory",
+			Name:           "ShouldReplaceWithEmptyValuesWhenClearingActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}},
 			Mask:           []string{AttributeGivenName, AttributeFamilyName, AttributeMiddleName, AttributeNickname, AttributeGender, AttributeBirthdate, AttributeZoneInfo, AttributePhoneNumber, AttributePhoneExtension, AttributeLocale, AttributeProfile, AttributePicture, AttributeWebsite},
 			Expect: umExpectModify([]ldap.Change{
-				umDeleteEmpty("givenName"),
-				umDeleteEmpty("sn"),
-				umDeleteEmpty("middleName"),
-				umDeleteEmpty("nickname"),
-				umDeleteEmpty("gender"),
-				umDeleteEmpty("birthDate"),
-				umDeleteEmpty("zoneinfo"),
-				umDeleteEmpty("telephoneNumber"),
-				umDeleteEmpty("phoneExtension"),
-				umDeleteEmpty("preferredLanguage"),
-				umDeleteEmpty("profile"),
-				umDeleteEmpty("picture"),
-				umDeleteEmpty("website"),
+				umReplaceEmpty("givenName"),
+				umReplaceEmpty("sn"),
+				umReplaceEmpty("middleName"),
+				umReplaceEmpty("nickname"),
+				umReplaceEmpty("gender"),
+				umReplaceEmpty("birthDate"),
+				umReplaceEmpty("zoneinfo"),
+				umReplaceEmpty("telephoneNumber"),
+				umReplaceEmpty("phoneExtension"),
+				umReplaceEmpty("preferredLanguage"),
+				umReplaceEmpty("profile"),
+				umReplaceEmpty("picture"),
+				umReplaceEmpty("website"),
 			}, nil),
 		},
 		{
@@ -1393,29 +2435,29 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			}, nil),
 		},
 		{
-			Name:           "ShouldDeleteEmptyAddressFieldsUntilB32RFC2307bis",
+			Name:           "ShouldReplaceEmptyAddressFieldsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, Address: &UserDetailsAddress{Locality: "Springfield"}},
 			Mask:           []string{AttributeAddress},
 			Expect: umExpectModify([]ldap.Change{
-				umDeleteEmpty("street"),
+				umReplaceEmpty("street"),
 				umReplace("l", "Springfield"),
-				umDeleteEmpty("st"),
-				umDeleteEmpty("postalCode"),
-				umDeleteEmpty("c"),
+				umReplaceEmpty("st"),
+				umReplaceEmpty("postalCode"),
+				umReplaceEmpty("c"),
 			}, nil),
 		},
 		{
-			Name:           "ShouldDeleteEmptyAddressFieldsUntilB32ActiveDirectory",
+			Name:           "ShouldReplaceEmptyAddressFieldsActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, Address: &UserDetailsAddress{Locality: "Springfield"}},
 			Mask:           []string{AttributeAddress},
 			Expect: umExpectModify([]ldap.Change{
-				umDeleteEmpty("street"),
+				umReplaceEmpty("street"),
 				umReplace("l", "Springfield"),
-				umDeleteEmpty("st"),
-				umDeleteEmpty("postalCode"),
-				umDeleteEmpty("c"),
+				umReplaceEmpty("st"),
+				umReplaceEmpty("postalCode"),
+				umReplaceEmpty("c"),
 			}, nil),
 		},
 		{
@@ -1589,18 +2631,18 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "42")}, nil),
 		},
 		{
-			Name:           "ShouldReplaceLargeFloatExtraWithExponentUntilB34RFC2307bis",
+			Name:           "ShouldReplaceLargeFloatExtraAsIntegerRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", float64(1000000)),
 			Mask:           []string{PrefixAttributeExtra + "employee_number"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "1e+06")}, nil),
+			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "1000000")}, nil),
 		},
 		{
-			Name:           "ShouldReplaceLargeFloatExtraWithExponentUntilB34ActiveDirectory",
+			Name:           "ShouldReplaceLargeFloatExtraAsIntegerActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", float64(1000000)),
 			Mask:           []string{PrefixAttributeExtra + "employee_number"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "1e+06")}, nil),
+			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "1000000")}, nil),
 		},
 		{
 			Name:           "ShouldReplaceBooleanExtraRFC2307bis",
@@ -1617,18 +2659,20 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("isActive", "TRUE")}, nil),
 		},
 		{
-			Name:           "ShouldReplaceStringExtraRFC2307bis",
+			Name:           "ShouldRejectSingleStringForMultiValuedExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", "admin"),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("memberRoles", "admin")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
 		},
 		{
-			Name:           "ShouldReplaceStringExtraActiveDirectory",
+			Name:           "ShouldRejectSingleStringForMultiValuedExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", "admin"),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("memberRoles", "admin")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
 		},
 		{
 			Name:           "ShouldReplaceStringSliceExtraRFC2307bis",
@@ -1645,32 +2689,46 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("memberRoles", "a", "b")}, nil),
 		},
 		{
-			Name:           "ShouldDeleteEmptyStringExtraUntilB32RFC2307bis",
+			Name:           "ShouldReplaceEmptyStringExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", ""),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umDeleteEmpty("memberRoles")}, nil),
+			Expect:         umExpectModify([]ldap.Change{umReplaceEmpty("memberRoles")}, nil),
 		},
 		{
-			Name:           "ShouldDeleteEmptyStringExtraUntilB32ActiveDirectory",
+			Name:           "ShouldReplaceEmptyStringExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", ""),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umDeleteEmpty("memberRoles")}, nil),
+			Expect:         umExpectModify([]ldap.Change{umReplaceEmpty("memberRoles")}, nil),
 		},
 		{
-			Name:           "ShouldDeleteEmptyStringSliceExtraUntilB32RFC2307bis",
+			Name:           "ShouldReplaceEmptyStringSliceExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", []string{}),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umDeleteEmpty("memberRoles")}, nil),
+			Expect:         umExpectModify([]ldap.Change{umReplaceEmpty("memberRoles")}, nil),
 		},
 		{
-			Name:           "ShouldDeleteEmptyStringSliceExtraUntilB32ActiveDirectory",
+			Name:           "ShouldReplaceEmptyStringSliceExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", []string{}),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umDeleteEmpty("memberRoles")}, nil),
+			Expect:         umExpectModify([]ldap.Change{umReplaceEmpty("memberRoles")}, nil),
+		},
+		{
+			Name:           "ShouldClearEmptySliceForSingleValuedExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithExtra("employee_number", []string{}),
+			Mask:           []string{PrefixAttributeExtra + "employee_number"},
+			Expect:         umExpectModify([]ldap.Change{umReplaceEmpty("employeeNumber")}, nil),
+		},
+		{
+			Name:           "ShouldClearEmptySliceForSingleValuedExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithExtra("employee_number", []string{}),
+			Mask:           []string{PrefixAttributeExtra + "employee_number"},
+			Expect:         umExpectModify([]ldap.Change{umReplaceEmpty("employeeNumber")}, nil),
 		},
 		{
 			Name:           "ShouldSkipNilExtraRFC2307bis",
@@ -1715,18 +2773,20 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectNoModify,
 		},
 		{
-			Name:           "ShouldSkipUnknownExtraUntilB34RFC2307bis",
+			Name:           "ShouldRejectUnknownExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("unknown", "value"),
 			Mask:           []string{PrefixAttributeExtra + "unknown"},
 			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': extra attribute 'unknown' is not configured",
 		},
 		{
-			Name:           "ShouldSkipUnknownExtraUntilB34ActiveDirectory",
+			Name:           "ShouldRejectUnknownExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("unknown", "value"),
 			Mask:           []string{PrefixAttributeExtra + "unknown"},
 			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': extra attribute 'unknown' is not configured",
 		},
 		{
 			Name:           "ShouldNotMapNamedExtraByLDAPAttributeRFC2307bis",
@@ -1734,6 +2794,7 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Have:           umNewUserWithExtra("employeeNumber", 42),
 			Mask:           []string{PrefixAttributeExtra + "employeeNumber"},
 			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': extra attribute 'employeeNumber' is not configured",
 		},
 		{
 			Name:           "ShouldNotMapNamedExtraByLDAPAttributeActiveDirectory",
@@ -1741,6 +2802,7 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Have:           umNewUserWithExtra("employeeNumber", 42),
 			Mask:           []string{PrefixAttributeExtra + "employeeNumber"},
 			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': extra attribute 'employeeNumber' is not configured",
 		},
 		{
 			Name:           "ShouldSkipGroupsWhenNilRFC2307bis",
@@ -1757,7 +2819,98 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectNoModify,
 		},
 		{
-			Name:           "ShouldUpdateGroupsWithSecondClientBeforeAttributeModifyUntilB33RFC2307bis",
+			Name:           "ShouldModifyAttributesBeforeGroupsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
+			Mask:           []string{AttributeGroups, AttributeGivenName},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client).Times(1),
+					m.UserSearch(m.client),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("givenName", "John")}}, nil),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.client).Times(1),
+				)
+			},
+		},
+		{
+			Name:           "ShouldApplyGroupChangesInSortedOrderWithoutAttributeModifyRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"devs", "admins"}}},
+			Mask:           []string{AttributeGroups},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client).Times(1),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("ops", "dba"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "dba", umEntries("cn=dba,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=dba,ou=groups,dc=example,dc=com", umMembers("cn=dba,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=dba,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.GroupDNSearch(m.client, "ops", umEntries("cn=ops,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=ops,ou=groups,dc=example,dc=com", umMembers("cn=ops,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=ops,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldModifyAttributesBeforeGroupsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
+			Mask:           []string{AttributeGroups, AttributeGivenName},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client).Times(1),
+					m.UserSearch(m.client),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("givenName", "John")}}, nil),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.client).Times(1),
+				)
+			},
+		},
+		{
+			Name:           "ShouldApplyGroupChangesInSortedOrderWithoutAttributeModifyActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"devs", "admins"}}},
+			Mask:           []string{AttributeGroups},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client).Times(1),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("ops", "dba"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "dba", umEntries("cn=dba,ou=groups,dc=example,dc=com"), nil),
+					m.MembershipSearch(m.client, "cn=dba,ou=groups,dc=example,dc=com", m.MembershipResult("cn=dba,ou=groups,dc=example,dc=com", umUserDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=dba,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.GroupDNSearch(m.client, "ops", umEntries("cn=ops,ou=groups,dc=example,dc=com"), nil),
+					m.MembershipSearch(m.client, "cn=ops,ou=groups,dc=example,dc=com", m.MembershipResult("cn=ops,ou=groups,dc=example,dc=com", umUserDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=ops,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnGroupErrorWithUsernameAfterModifyRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
 			Mask:           []string{AttributeGivenName, AttributeGroups},
@@ -1765,60 +2918,24 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.groups, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umUserDN}}}}}, nil),
-					m.ReleaseClient(m.groups),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("givenName", "John")}}, nil),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
+			Err: "unable to update groups for user 'john': group 'admins' does not exist: group not found",
 		},
 		{
-			Name:           "ShouldUpdateGroupsWithSecondClientBeforeAttributeModifyUntilB33ActiveDirectory",
-			Implementation: schema.LDAPImplementationActiveDirectory,
-			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
-			Mask:           []string{AttributeGivenName, AttributeGroups},
-			Expect: func(m *umMocks) {
-				gomock.InOrder(
-					m.GetClient(m.client),
-					m.UserSearch(m.client),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.groups, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umUserDN}}}}}, nil),
-					m.ReleaseClient(m.groups),
-					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("givenName", "John")}}, nil),
-					m.ReleaseClient(m.client),
-				)
-			},
-		},
-		{
-			Name:           "ShouldReturnGroupErrorWithoutModifyUntilB33RFC2307bis",
+			Name:           "ShouldNotUpdateGroupsWhenAttributeModifyFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
-			Mask:           []string{AttributeGivenName, AttributeGroups},
-			Expect: func(m *umMocks) {
-				gomock.InOrder(
-					m.GetClient(m.client),
-					m.UserSearch(m.client),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries(), nil),
-					m.ReleaseClient(m.groups),
-					m.ReleaseClient(m.client),
-				)
-			},
-			Err: "group 'admins' does not exist: group not found",
+			Mask:           []string{AttributeGroups, AttributeGivenName},
+			Expect:         umExpectModify([]ldap.Change{umReplace("givenName", "John")}, errors.New("connection reset")),
+			Err:            "unable to update user 'john': connection reset",
 		},
 		{
-			Name:           "ShouldReturnGroupErrorWithoutModifyUntilB33ActiveDirectory",
+			Name:           "ShouldReturnGroupErrorWithUsernameAfterModifyActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
 			Mask:           []string{AttributeGivenName, AttributeGroups},
@@ -1826,29 +2943,37 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
-					m.GetClient(m.groups),
-					m.UserSearch(m.groups),
-					m.CurrentGroupsSearch(m.groups, umGroupNames(), nil),
-					m.GroupDNSearch(m.groups, "admins", umEntries(), nil),
-					m.ReleaseClient(m.groups),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: []ldap.Change{umReplace("givenName", "John")}}, nil),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries(), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "group 'admins' does not exist: group not found",
+			Err: "unable to update groups for user 'john': group 'admins' does not exist: group not found",
 		},
 		{
-			Name:           "ShouldReturnNilOnNoSuchAttributeUntilB32RFC2307bis",
+			Name:           "ShouldNotUpdateGroupsWhenAttributeModifyFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Groups: []string{"admins"}}, GivenName: "John"},
+			Mask:           []string{AttributeGroups, AttributeGivenName},
+			Expect:         umExpectModify([]ldap.Change{umReplace("givenName", "John")}, errors.New("connection reset")),
+			Err:            "unable to update user 'john': connection reset",
+		},
+		{
+			Name:           "ShouldReturnNoSuchAttributeErrorRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewFullUser(),
 			Mask:           []string{AttributeGivenName},
 			Expect:         umExpectModify([]ldap.Change{umReplace("givenName", "John")}, ldap.NewError(ldap.LDAPResultNoSuchAttribute, errors.New("no such attribute"))),
+			Err:            "unable to update user 'john': LDAP Result Code 16 \"No Such Attribute\": no such attribute",
 		},
 		{
-			Name:           "ShouldReturnNilOnNoSuchAttributeUntilB32ActiveDirectory",
+			Name:           "ShouldReturnNoSuchAttributeErrorActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewFullUser(),
 			Mask:           []string{AttributeGivenName},
 			Expect:         umExpectModify([]ldap.Change{umReplace("givenName", "John")}, ldap.NewError(ldap.LDAPResultNoSuchAttribute, errors.New("no such attribute"))),
+			Err:            "unable to update user 'john': LDAP Result Code 16 \"No Such Attribute\": no such attribute",
 		},
 		{
 			Name:           "ShouldReturnUserNotFoundOnNoSuchObjectRFC2307bis",
@@ -1867,7 +2992,7 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Err:            "unable to update user 'john': user not found",
 		},
 		{
-			Name:           "ShouldFormatInvalidAttributeSyntaxWithoutWrappingUntilB32RFC2307bis",
+			Name:           "ShouldWrapInvalidAttributeSyntaxRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewFullUser(),
 			Mask:           []string{AttributeGivenName},
@@ -1875,7 +3000,7 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Err:            "invalid attribute syntax: LDAP Result Code 21 \"Invalid Attribute Syntax\": bad syntax",
 		},
 		{
-			Name:           "ShouldFormatInvalidAttributeSyntaxWithoutWrappingUntilB32ActiveDirectory",
+			Name:           "ShouldWrapInvalidAttributeSyntaxActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewFullUser(),
 			Mask:           []string{AttributeGivenName},
@@ -1959,46 +3084,50 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldReplaceMixedSliceExtraWithUppercaseBooleansUntilB34RFC2307bis",
+			Name:           "ShouldRejectMixedSliceExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", []any{"a", 2, true}),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("memberRoles", "a", "2", "TRUE")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': invalid item at index 1: value '2' of type 'int' is not a string",
 		},
 		{
-			Name:           "ShouldReplaceMixedSliceExtraWithLowercaseBooleansUntilB34ActiveDirectory",
+			Name:           "ShouldRejectMixedSliceExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", []any{"a", 2, true}),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("memberRoles", "a", "2", "true")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': invalid item at index 1: value '2' of type 'int' is not a string",
 		},
 		{
-			Name:           "ShouldReplaceMapExtraWithFormatUntilB34RFC2307bis",
+			Name:           "ShouldRejectMapExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("roles", map[string]any{"k": "v"}),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("memberRoles", "map[k:v]")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
 		},
 		{
-			Name:           "ShouldDropMapExtraSilentlyUntilB34ActiveDirectory",
+			Name:           "ShouldRejectMapExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("roles", map[string]any{"k": "v"}),
 			Mask:           []string{PrefixAttributeExtra + "roles"},
 			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
 		},
 		{
-			Name:           "ShouldReplaceUnsignedExtraWithFormatUntilB34RFC2307bis",
+			Name:           "ShouldReplaceUnsignedExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", uint(7)),
 			Mask:           []string{PrefixAttributeExtra + "employee_number"},
 			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "7")}, nil),
 		},
 		{
-			Name:           "ShouldDropUnsignedExtraSilentlyUntilB34ActiveDirectory",
+			Name:           "ShouldReplaceUnsignedExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", uint(7)),
 			Mask:           []string{PrefixAttributeExtra + "employee_number"},
-			Expect:         umExpectNoModify,
+			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "7")}, nil),
 		},
 		{
 			Name:           "ShouldIgnoreReleaseErrorRFC2307bis",
@@ -2036,11 +3165,27 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "42")}, nil),
 		},
 		{
-			Name:           "ShouldReplaceFloat32ExtraRFC2307bis",
+			Name:           "ShouldRejectFractionalFloat32ExtraRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUserWithExtra("employee_number", float32(2.5)),
 			Mask:           []string{PrefixAttributeExtra + "employee_number"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "2.5")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '2.5' is not an integer",
+		},
+		{
+			Name:           "ShouldReplaceInt64ExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithExtra("employee_number", int64(9000000000)),
+			Mask:           []string{PrefixAttributeExtra + "employee_number"},
+			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "9000000000")}, nil),
+		},
+		{
+			Name:           "ShouldRejectFractionalFloatExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUserWithExtra("employee_number", 1.5),
+			Mask:           []string{PrefixAttributeExtra + "employee_number"},
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '1.5' is not an integer",
 		},
 		{
 			Name:           "ShouldReplaceInt32ExtraActiveDirectory",
@@ -2050,11 +3195,27 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "42")}, nil),
 		},
 		{
-			Name:           "ShouldReplaceFloat32ExtraActiveDirectory",
+			Name:           "ShouldRejectFractionalFloat32ExtraActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUserWithExtra("employee_number", float32(2.5)),
 			Mask:           []string{PrefixAttributeExtra + "employee_number"},
-			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "2.5")}, nil),
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '2.5' is not an integer",
+		},
+		{
+			Name:           "ShouldReplaceInt64ExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithExtra("employee_number", int64(9000000000)),
+			Mask:           []string{PrefixAttributeExtra + "employee_number"},
+			Expect:         umExpectModify([]ldap.Change{umReplace("employeeNumber", "9000000000")}, nil),
+		},
+		{
+			Name:           "ShouldRejectFractionalFloatExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUserWithExtra("employee_number", 1.5),
+			Mask:           []string{PrefixAttributeExtra + "employee_number"},
+			Expect:         umExpectNoModify,
+			Err:            "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '1.5' is not an integer",
 		},
 	}
 
@@ -2160,12 +3321,13 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 			Err: "unable to retrieve user profile for deletion of user 'john': cannot find user DN of user 'john'. Cause: LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenDeleteFailsUntilB55RFC2307bis",
+			Name:           "ShouldReturnErrorWhenDeleteFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
 					m.ReleaseClient(m.client),
 				)
@@ -2173,7 +3335,7 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 			Err: "unable to delete user 'john': LDAP Result Code 53 \"Unwilling To Perform\": no",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenDeleteFailsUntilB55ActiveDirectory",
+			Name:           "ShouldReturnErrorWhenDeleteFailsActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
@@ -2192,6 +3354,7 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
 					m.ReleaseClient(m.client),
 				)
@@ -2212,19 +3375,103 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 			Err: "unable to delete user 'john': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldDeleteWithoutRemovingMembershipsUntilB31AndB55RFC2307bis",
+			Name:           "ShouldDeleteWhenUserHasNoGroupsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldDeleteDirectlyUntilB55ActiveDirectory",
+			Name:           "ShouldRemoveMembershipsBeforeDeleteRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("admins", "devs"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSwapInOwnDNWhenDeletedUserWasLastMemberRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap("cn=admins,ou=groups,dc=example,dc=com", "cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSearchMembershipsAcrossGroupsBaseIgnoringGroupsFilterRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member={dn})(objectClass=groupOfNames))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("legacy"), nil),
+					m.GroupDNSearch(m.client, "legacy", umEntries("cn=legacy,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=legacy,ou=groups,dc=example,dc=com", umMembers("cn=legacy,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=legacy,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAbortWhenMembershipRemovalFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("admins", "devs"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to remove group memberships before deletion of user 'john': failed to remove user 'cn=John Doe (IT),ou=users,dc=example,dc=com' from group 'admins': LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
+			Name:           "ShouldAbortWhenCurrentGroupsSearchFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to remove group memberships before deletion of user 'john': unable to retrieve current groups: failed to search for user's current groups: LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldDeleteThroughWrapperActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
@@ -2236,7 +3483,7 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldFollowReferralWithAddressOnlyUntilB55RFC2307bis",
+			Name:           "ShouldFollowReferralOnDeleteRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -2245,8 +3492,9 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
-					m.GetClient(m.referral, WithAddress(umReferralAddress)),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
 					umDel(m.referral, &ldap.DelRequest{DN: umUserDN}, nil),
 					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
@@ -2254,7 +3502,7 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldNotFollowReferralUntilB55ActiveDirectory",
+			Name:           "ShouldFollowReferralOnDeleteActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -2264,13 +3512,15 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umDel(m.referral, &ldap.DelRequest{DN: umUserDN}, nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "unable to delete user 'john': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenReferralClientFailsUntilB55RFC2307bis",
+			Name:           "ShouldReturnErrorWhenReferralClientFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -2279,15 +3529,16 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
-					m.GetClientError(errors.New("dial failed"), WithAddress(umReferralAddress)),
+					m.GetClientError(errors.New("dial failed"), WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "error occurred connecting to referred LDAP server 'ldap://192.168.0.1': dial failed",
+			Err: "unable to delete user 'john': error occurred connecting to referred LDAP server 'ldap://192.168.0.1': dial failed. Original Error: LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenReferralDeleteFailsUntilB55RFC2307bis",
+			Name:           "ShouldReturnErrorWhenReferralDeleteFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -2296,14 +3547,15 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
-					m.GetClient(m.referral, WithAddress(umReferralAddress)),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
 					umDel(m.referral, &ldap.DelRequest{DN: umUserDN}, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
 					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "error occurred performing delete on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 53 \"Unwilling To Perform\": no",
+			Err: "unable to delete user 'john': error occurred performing delete on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 53 \"Unwilling To Perform\": no. Original Error: LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
 			Name:           "ShouldNotFollowReferralWithoutReferralPacketRFC2307bis",
@@ -2315,6 +3567,7 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, ldap.NewError(ldap.LDAPResultReferral, errors.New("referral"))),
 					m.ReleaseClient(m.client),
 				)
@@ -2328,6 +3581,7 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, nil),
 					m.ReleaseClientError(m.client),
 				)
@@ -2355,13 +3609,111 @@ func TestLDAPUserManagementDeleteUser(t *testing.T) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
-					m.GetClient(m.referral, WithAddress(umReferralAddress)),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
 					umDel(m.referral, &ldap.DelRequest{DN: umUserDN}, nil),
 					m.ReleaseClientError(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralClientFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClientError(errors.New("dial failed"), WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to delete user 'john': error occurred connecting to referred LDAP server 'ldap://192.168.0.1': dial failed. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralDeleteFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umDel(m.referral, &ldap.DelRequest{DN: umUserDN}, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.referral),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to delete user 'john': error occurred performing delete on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 53 \"Unwilling To Perform\": no. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldIgnoreReferralReleaseErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umDel(m.referral, &ldap.DelRequest{DN: umUserDN}, nil),
+					m.ReleaseClientError(m.referral),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotFollowReferralWithoutReferralPacketActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, ldap.NewError(ldap.LDAPResultReferral, errors.New("referral"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to delete user 'john': LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldReturnNonLDAPDeleteErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to delete user 'john': connection reset",
+		},
+		{
+			Name:           "ShouldReturnNonLDAPDeleteErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umDel(m.client, &ldap.DelRequest{DN: umUserDN}, errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "unable to delete user 'john': connection reset",
 		},
 	}
 
@@ -2402,8 +3754,42 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 		Username       string
 		Have           []string
 		Expect         func(m *umMocks)
+		Prepare        func(t *testing.T, management umGroupsUpdater)
 		Err            string
 	}{
+		{
+			Name:           "ShouldSwapPlaceholderOutAndBackIn",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Username:       "john",
+			Have:           []string{},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
+					umAdd(m.client, m.AddGroupRequest("cn=devs,ou=groups,dc=example,dc=com", "devs"), nil),
+					m.ReleaseClient(m.client),
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", "cn=devs,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, umMemberSwap("cn=devs,ou=groups,dc=example,dc=com", umUserDN, "cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.client),
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("devs"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap("cn=devs,ou=groups,dc=example,dc=com", "cn=devs,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Prepare: func(t *testing.T, management umGroupsUpdater) {
+				require.NoError(t, management.AddGroup("devs"))
+				require.NoError(t, management.UpdateUserGroups("john", []string{"devs"}))
+			},
+		},
 		{
 			Name:           "ShouldReturnErrorWhenUsernameEmptyRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
@@ -2465,7 +3851,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			Err: "unable to retrieve user profile for group update of user 'john': user not found",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenCurrentGroupsSearchFailsUntilB55RFC2307bis",
+			Name:           "ShouldReturnErrorWhenCurrentGroupsSearchFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Username:       "john",
 			Have:           []string{"admins"},
@@ -2480,7 +3866,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			Err: "unable to retrieve current groups for user 'john': failed to search for user's current groups: LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenCurrentGroupsSearchFailsUntilB55ActiveDirectory",
+			Name:           "ShouldReturnErrorWhenCurrentGroupsSearchFailsActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Username:       "john",
 			Have:           []string{"admins"},
@@ -2495,29 +3881,147 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			Err: "unable to retrieve current groups for user 'john': failed to search for user's current groups: LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
-			Name:           "ShouldSearchCurrentGroupsByMemberOnlyUntilB39AndB55RFC2307bis",
+			Name:           "ShouldSearchCurrentGroupsWithGroupsFilterRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
-			Username:       "john",
-			Have:           []string{"admins"},
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member={dn})(objectClass=groupOfNames))"
+			},
+			Username: "john",
+			Have:     []string{"admins"},
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
-					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(&(member=" + umUserDNFilter + ")(objectClass=groupOfNames))",
+						Attributes:   []string{"cn"},
+					}, umGroupNames("admins"), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldSearchCurrentGroupsByMemberOnlyUntilB39AndB55ActiveDirectory",
-			Implementation: schema.LDAPImplementationActiveDirectory,
-			Username:       "john",
-			Have:           []string{"admins"},
+			Name:           "ShouldNotRemoveGroupsOutsideGroupsFilterRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member={dn})(objectClass=groupOfNames))"
+			},
+			Username: "john",
+			Have:     []string{},
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
-					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(&(member=" + umUserDNFilter + ")(objectClass=groupOfNames))",
+						Attributes:   []string{"cn"},
+					}, umGroupNames(), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldOnlyConsiderMemberOfGroupsInMemberOfModeRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=groupOfNames))"
+			},
+			Username: "john",
+			Have:     []string{"admins"},
+			Expect: func(m *umMocks) {
+				user := umUserResult(m.implementation)
+				user.Entries[0].Attributes = append(user.Entries[0].Attributes, &ldap.EntryAttribute{Name: "memberOf", Values: []string{"CN=admins,OU=groups,DC=example,DC=com"}})
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					umSearch(m.client, umUserSearch(m.implementation), user, nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(&(|(CN=admins))(objectClass=groupOfNames))",
+						Attributes:   []string{"cn"},
+					}, umGroupNames("admins", "devs"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSearchCurrentGroupsWithGroupsFilterActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member={dn})(objectClass=group))"
+			},
+			Username: "john",
+			Have:     []string{"admins"},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(&(member=" + umUserDNFilter + ")(objectClass=group))",
+						Attributes:   []string{"cn"},
+					}, umGroupNames("admins"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotRemoveGroupsOutsideGroupsFilterActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member={dn})(objectClass=group))"
+			},
+			Username: "john",
+			Have:     []string{},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(&(member=" + umUserDNFilter + ")(objectClass=group))",
+						Attributes:   []string{"cn"},
+					}, umGroupNames(), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldOnlyConsiderMemberOfGroupsInMemberOfModeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=group))"
+			},
+			Username: "john",
+			Have:     []string{"admins"},
+			Expect: func(m *umMocks) {
+				user := umUserResult(m.implementation)
+				user.Entries[0].Attributes = append(user.Entries[0].Attributes, &ldap.EntryAttribute{Name: "memberOf", Values: []string{"CN=admins,OU=groups,DC=example,DC=com"}})
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					umSearch(m.client, umUserSearch(m.implementation), user, nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(&(|(CN=admins))(objectClass=group))",
+						Attributes:   []string{"cn"},
+					}, umGroupNames("admins", "devs"), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2579,7 +4083,48 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldAddUserToGroupDirectlyUntilB55RFC2307bis",
+			Name:           "ShouldNotSearchCurrentGroupsWithoutMemberOfInMemberOfModeRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=groupOfNames))"
+			},
+			Username: "john",
+			Have:     []string{"devs"},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotSearchCurrentGroupsWithoutMemberOfInMemberOfModeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=group))"
+			},
+			Username: "john",
+			Have:     []string{"devs"},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddUserToGroupThroughWrapperRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Username:       "john",
 			Have:           []string{"devs"},
@@ -2590,13 +4135,14 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldAddUserToGroupDirectlyUntilB55ActiveDirectory",
+			Name:           "ShouldAddUserToGroupThroughWrapperActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Username:       "john",
 			Have:           []string{"devs"},
@@ -2607,7 +4153,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2624,7 +4170,8 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "dev\\28s\\29\\2a", umEntries("cn=dev(s)*,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "dev\\28s\\29\\2a", umEntries("cn=dev(s)*,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=dev(s)*,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.MemberRead(m.client, "cn=dev(s)*,ou=groups,dc=example,dc=com", umMembers("cn=dev(s)*,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=dev(s)*,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2641,7 +4188,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "dev\\28s\\29\\2a", umEntries("cn=dev(s)*,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "dev\\28s\\29\\2a", umEntries("cn=dev(s)*,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=dev(s)*,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=dev(s)*,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2679,7 +4226,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			Err: "group 'devs' does not exist: group not found",
 		},
 		{
-			Name:           "ShouldDropGroupExistenceErrorUntilB32RFC2307bis",
+			Name:           "ShouldWrapGroupExistenceErrorRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Username:       "john",
 			Have:           []string{"devs"},
@@ -2692,10 +4239,10 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to check group existence for group 'devs'",
+			Err: "failed to check group existence for group 'devs': error searching for group 'devs': LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
-			Name:           "ShouldDropGroupExistenceErrorUntilB32ActiveDirectory",
+			Name:           "ShouldWrapGroupExistenceErrorActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Username:       "john",
 			Have:           []string{"devs"},
@@ -2708,7 +4255,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to check group existence for group 'devs'",
+			Err: "failed to check group existence for group 'devs': error searching for group 'devs': LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
 			Name:           "ShouldReturnErrorWhenGroupDisappearsBeforeAddRFC2307bis",
@@ -2745,7 +4292,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			Err: "failed to find group 'devs': group 'devs' not found: group not found",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenAddModifyFailsRFC2307bis",
+			Name:           "ShouldTreatExistingMembershipAsAddedRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Username:       "john",
 			Have:           []string{"devs"},
@@ -2756,14 +4303,14 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 20 \"Attribute Or Value Exists\": exists",
 		},
 		{
-			Name:           "ShouldReturnErrorWhenAddModifyFailsActiveDirectory",
+			Name:           "ShouldTreatExistingMembershipAsAddedActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Username:       "john",
 			Have:           []string{"devs"},
@@ -2774,14 +4321,13 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultEntryAlreadyExists, errors.New("exists"))),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 20 \"Attribute Or Value Exists\": exists",
 		},
 		{
-			Name:           "ShouldRemoveUserFromGroupDirectlyUntilB55RFC2307bis",
+			Name:           "ShouldRemoveUserFromGroupThroughWrapperRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Username:       "john",
 			Have:           []string{},
@@ -2791,14 +4337,14 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldRemoveUserFromGroupDirectlyUntilB55ActiveDirectory",
+			Name:           "ShouldRemoveUserFromGroupThroughWrapperActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Username:       "john",
 			Have:           []string{},
@@ -2809,7 +4355,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2824,8 +4370,8 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2841,7 +4387,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2858,10 +4404,11 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2879,9 +4426,9 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2959,7 +4506,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.NonMembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -2991,7 +4538,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", nil, ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("no such object"))),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", nil, ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("no such object"))),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3023,14 +4570,14 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
 					m.ReleaseClient(m.client),
 				)
 			},
 			Err: "failed to check group membership for group 'cn=admins,ou=groups,dc=example,dc=com' on user 'cn=John Doe (IT),ou=users,dc=example,dc=com': error occurred searching for group 'cn=admins,ou=groups,dc=example,dc=com': LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
-			Name:           "ShouldWrapMembershipSearchErrorUntilB55ActiveDirectory",
+			Name:           "ShouldWrapMembershipSearchErrorActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Username:       "john",
 			Have:           []string{},
@@ -3057,8 +4604,8 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3076,7 +4623,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3094,10 +4641,11 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3116,16 +4664,16 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
 					m.ReleaseClient(m.client),
 				)
 			},
 			Err: "failed to remove user from group 'admins': LDAP Result Code 50 \"Insufficient Access Rights\": denied\nfailed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 50 \"Insufficient Access Rights\": denied",
 		},
 		{
-			Name:           "ShouldSkipRemovalWhenMemberDNDiffersInCaseUntilB39RFC2307bis",
+			Name:           "ShouldRemoveMembershipWithDifferentDNCaseRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Username:       "john",
 			Have:           []string{},
@@ -3135,57 +4683,52 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", "CN=John Doe (IT),OU=users,DC=example,DC=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", "CN=John Doe (IT),OU=users,DC=example,DC=com", umOtherMemberDN), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldSkipRemovalWhenGroupObjectEmptyRFC2307bis",
-			Implementation: schema.LDAPImplementationRFC2307bis,
-			Username:       "john",
-			Have:           []string{},
-			Expect: func(m *umMocks) {
-				gomock.InOrder(
-					m.GetClient(m.client),
-					m.UserSearch(m.client),
-					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
-					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", &ldap.SearchResult{}, nil),
-					m.ReleaseClient(m.client),
-				)
-			},
-		},
-		{
-			Name:           "ShouldRequestFixedMemberAttributesAndSkipRemovalUntilB39RFC2307bis",
-			Implementation: schema.LDAPImplementationRFC2307bis,
-			Setup: func(config *schema.AuthenticationBackendLDAP) {
-				config.Attributes.GroupMember = "memberUid"
-			},
-			Username: "john",
-			Have:     []string{},
-			Expect: func(m *umMocks) {
-				gomock.InOrder(
-					m.GetClient(m.client),
-					m.UserSearch(m.client),
-					umSearch(m.client, &ldap.SearchRequest{
-						BaseDN:       umGroupsBaseDN,
-						Scope:        ldap.ScopeWholeSubtree,
-						DerefAliases: ldap.NeverDerefAliases,
-						Filter:       "(memberUid=" + umUserDNFilter + ")",
-						Attributes:   []string{"cn"},
-					}, umGroupNames("admins"), nil),
-					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
-					m.ReleaseClient(m.client),
-				)
-			},
-		},
-		{
-			Name:           "ShouldSearchMembershipWithConfiguredMemberAttributeActiveDirectory",
+			Name:           "ShouldRemoveMembershipWithDifferentDNCaseActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
+			Username:       "john",
+			Have:           []string{},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", umEntries("CN=admins,OU=groups,DC=example,DC=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenGroupObjectEmptyRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Username:       "john",
+			Have:           []string{},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to check group membership for group 'cn=admins,ou=groups,dc=example,dc=com' on user 'cn=John Doe (IT),ou=users,dc=example,dc=com': error occurred searching for group 'cn=admins,ou=groups,dc=example,dc=com': the group entry was not returned",
+		},
+		{
+			Name:           "ShouldSearchMembershipWithConfiguredMemberAttributeRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.Attributes.GroupMember = "uniqueMember"
+				config.GroupsFilter = "(uniqueMember={dn})"
 			},
 			Username: "john",
 			Have:     []string{},
@@ -3208,7 +4751,40 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 						Filter:       "(uniqueMember=" + umUserDNFilter + ")",
 						Attributes:   []string{"dn"},
 					}, umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.DeleteAttribute, Modification: ldap.PartialAttribute{Type: "uniqueMember", Vals: []string{umUserDN}}}}}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.DeleteAttribute, Modification: ldap.PartialAttribute{Type: "uniqueMember", Vals: []string{umUserDN}}}}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSearchMembershipWithConfiguredMemberAttributeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.GroupMember = "uniqueMember"
+				config.GroupsFilter = "(uniqueMember={dn})"
+			},
+			Username: "john",
+			Have:     []string{},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       umGroupsBaseDN,
+						Scope:        ldap.ScopeWholeSubtree,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(uniqueMember=" + umUserDNFilter + ")",
+						Attributes:   []string{"cn"},
+					}, umGroupNames("admins"), nil),
+					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       "cn=admins,ou=groups,dc=example,dc=com",
+						Scope:        ldap.ScopeBaseObject,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(uniqueMember=" + umUserDNFilter + ")",
+						Attributes:   []string{"dn"},
+					}, umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.DeleteAttribute, Modification: ldap.PartialAttribute{Type: "uniqueMember", Vals: []string{umUserDN}}}}}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3242,7 +4818,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldIgnoreCurrentGroupsSearchReferralsUntilB55RFC2307bis",
+			Name:           "ShouldFollowReferralOnSearchRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3257,12 +4833,15 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, result, nil),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.CurrentGroupsSearch(m.referral, umGroupNames("admins"), nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldNotFollowReferralOnMembershipModifyUntilB55RFC2307bis",
+			Name:           "ShouldFollowReferralOnModifyRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3276,14 +4855,42 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					m.client.EXPECT().ModifyWithResult(umEqual(&ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)})).Return(&ldap.ModifyResult{Referral: umReferralAddress}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umModify(m.referral, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldIgnoreCurrentGroupsSearchReferralsUntilB55ActiveDirectory",
+			Name:           "ShouldReturnErrorWhenReferralModifyFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Username: "john",
+			Have:     []string{"devs"},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.UserSearch(m.client),
+					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
+					m.client.EXPECT().ModifyWithResult(umEqual(&ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)})).Return(&ldap.ModifyResult{Referral: umReferralAddress}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umModify(m.referral, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.referral),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': error occurred performing modify on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 53 \"Unwilling To Perform\": no. Original Error: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldFollowReferralOnSearchActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3298,12 +4905,15 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.GetClient(m.client),
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, result, nil),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.CurrentGroupsSearch(m.referral, umGroupNames("admins"), nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldNotFollowReferralOnMembershipModifyUntilB55ActiveDirectory",
+			Name:           "ShouldFollowReferralOnModifyActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3317,14 +4927,16 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames(), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.client.EXPECT().ModifyWithResult(umEqual(&ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)})).Return(&ldap.ModifyResult{Referral: umReferralAddress}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umModify(m.referral, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldIgnoreMembershipSearchReferralsUntilB55ActiveDirectory",
+			Name:           "ShouldFollowMembershipSearchReferralsThroughWrapperActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3338,6 +4950,10 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", &ldap.SearchResult{Referrals: []string{umReferralAddress}}, nil),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.MembershipSearch(m.referral, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.ReleaseClient(m.referral),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3356,11 +4972,11 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", umWithReferrals(&ldap.SearchResult{}), nil),
+					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umWithReferrals(&ldap.SearchResult{}), nil),
 					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
-					m.MembershipSearch(m.referral, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MemberRead(m.referral, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umUserDN, umOtherMemberDN), nil),
 					m.ReleaseClient(m.referral),
-					umModify(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
+					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -3385,12 +5001,14 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 				tc.Expect(mocks)
 			}
 
-			management, ok := provider.Management.(interface {
-				UpdateUserGroups(username string, groups []string) error
-			})
+			management, ok := provider.Management.(umGroupsUpdater)
 
 			if !assert.True(t, ok) {
 				return
+			}
+
+			if tc.Prepare != nil {
+				tc.Prepare(t, management)
 			}
 
 			err := management.UpdateUserGroups(tc.Username, tc.Have)
@@ -3430,7 +5048,7 @@ func TestLDAPUserManagementListGroups(t *testing.T) {
 			Err: "unable to get LDAP client for listing groups: pool exhausted",
 		},
 		{
-			Name:           "ShouldListGroupsSingleLevelUntilB35RFC2307bis",
+			Name:           "ShouldSearchWholeSubtreeRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Expect: func(m *umMocks) {
 				result := umGroupNames("admins", "devs")
@@ -3445,7 +5063,7 @@ func TestLDAPUserManagementListGroups(t *testing.T) {
 			Expected: []string{"admins", "devs"},
 		},
 		{
-			Name:           "ShouldListGroupsSingleLevelUntilB35ActiveDirectory",
+			Name:           "ShouldSearchWholeSubtreeActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Expect: func(m *umMocks) {
 				result := umGroupNames("admins", "devs")
@@ -3752,7 +5370,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			Err: "error creating group 'devs': group already exists",
 		},
 		{
-			Name:           "ShouldMapEntryAlreadyExistsUntilB55RFC2307bis",
+			Name:           "ShouldMapEntryAlreadyExistsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           "devs",
 			Expect: func(m *umMocks) {
@@ -3766,7 +5384,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			Err: "error creating group 'devs': group already exists",
 		},
 		{
-			Name:           "ShouldMapEntryAlreadyExistsUntilB55ActiveDirectory",
+			Name:           "ShouldMapEntryAlreadyExistsActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           "devs",
 			Expect: func(m *umMocks) {
@@ -3780,7 +5398,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			Err: "error creating group 'devs': group already exists",
 		},
 		{
-			Name:           "ShouldWrapAddErrorUntilB55RFC2307bis",
+			Name:           "ShouldWrapAddErrorRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           "devs",
 			Expect: func(m *umMocks) {
@@ -3794,7 +5412,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			Err: "failed to create group 'devs': LDAP Result Code 50 \"Insufficient Access Rights\": denied",
 		},
 		{
-			Name:           "ShouldWrapAddErrorUntilB55ActiveDirectory",
+			Name:           "ShouldWrapAddErrorActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           "devs",
 			Expect: func(m *umMocks) {
@@ -3866,7 +5484,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldAddPlaceholderMemberUntilB35AndB55RFC2307bis",
+			Name:           "ShouldAddOwnDNAsMemberForGroupOfNames",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           "devs",
 			Expect: func(m *umMocks) {
@@ -3876,14 +5494,97 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
 						{Type: "objectClass", Vals: []string{"groupOfNames"}},
 						{Type: "cn", Vals: []string{"devs"}},
-						{Type: "member", Vals: []string{"cn=placeholder,dc=example,dc=com"}},
+						{Type: "member", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
 					}}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldAddPlaceholderToConfiguredMemberAttributeUntilB35RFC2307bis",
+			Name:           "ShouldAddOwnDNAsUniqueMemberForGroupOfUniqueNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"top", "groupOfUniqueNames"}
+				config.Attributes.GroupMember = "uniqueMember"
+			},
+			Have: "devs",
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
+					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
+						{Type: "objectClass", Vals: []string{"top", "groupOfUniqueNames"}},
+						{Type: "cn", Vals: []string{"devs"}},
+						{Type: "uniqueMember", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
+					}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddOwnDNForCustomClassWithMemberAttribute",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"top", "customGroup"}
+			},
+			Have: "devs",
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
+					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
+						{Type: "objectClass", Vals: []string{"top", "customGroup"}},
+						{Type: "cn", Vals: []string{"devs"}},
+						{Type: "member", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
+					}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddOwnDNToBothAttributesWhenBothClassesConfigured",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"groupOfNames", "groupOfUniqueNames"}
+			},
+			Have: "devs",
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
+					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
+						{Type: "objectClass", Vals: []string{"groupOfNames", "groupOfUniqueNames"}},
+						{Type: "cn", Vals: []string{"devs"}},
+						{Type: "member", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
+						{Type: "uniqueMember", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
+					}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddOwnDNToMemberWhenMemberAttributeIsMemberUid",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"groupOfNames", "posixGroup"}
+				config.Attributes.GroupMember = "memberUid"
+			},
+			Have: "devs",
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
+					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
+						{Type: "objectClass", Vals: []string{"groupOfNames", "posixGroup"}},
+						{Type: "cn", Vals: []string{"devs"}},
+						{Type: "member", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
+					}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotAddPlaceholderForPosixGroup",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.UserManagement.GroupObjectClasses = []string{"posixGroup"}
@@ -3897,14 +5598,33 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
 						{Type: "objectClass", Vals: []string{"posixGroup"}},
 						{Type: "cn", Vals: []string{"devs"}},
-						{Type: "memberUid", Vals: []string{"cn=placeholder,dc=example,dc=com"}},
 					}}, nil),
 					m.ReleaseClient(m.client),
 				)
 			},
 		},
 		{
-			Name:           "ShouldWriteUsernameAttributeWithoutMemberUntilB55ActiveDirectory",
+			Name:           "ShouldNotAddPlaceholderActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"top", "group", "groupOfNames"}
+			},
+			Have: "devs",
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
+					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
+						{Type: "objectClass", Vals: []string{"top", "group", "groupOfNames"}},
+						{Type: "cn", Vals: []string{"devs"}},
+						{Type: "sAMAccountName", Vals: []string{"devs"}},
+					}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldWriteUsernameAttributeWithoutMemberActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           "devs",
 			Expect: func(m *umMocks) {
@@ -3921,7 +5641,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldWriteConfiguredUsernameAttributeForGroupUntilB35ActiveDirectory",
+			Name:           "ShouldWriteSAMAccountNameForGroupActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.Attributes.Username = "userPrincipalName"
@@ -3934,7 +5654,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
 						{Type: "objectClass", Vals: []string{"top", "group"}},
 						{Type: "cn", Vals: []string{"devs"}},
-						{Type: "userPrincipalName", Vals: []string{"devs"}},
+						{Type: "sAMAccountName", Vals: []string{"devs"}},
 					}}, nil),
 					m.ReleaseClient(m.client),
 				)
@@ -3967,7 +5687,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldNotFollowReferralOnAddUntilB55RFC2307bis",
+			Name:           "ShouldFollowReferralOnAddRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3978,13 +5698,15 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					m.GetClient(m.client),
 					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
 					umAdd(m.client, m.AddGroupRequest("cn=devs,ou=groups,dc=example,dc=com", "devs"), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, m.AddGroupRequest("cn=devs,ou=groups,dc=example,dc=com", "devs"), nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to create group 'devs': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldNotFollowReferralOnAddUntilB55ActiveDirectory",
+			Name:           "ShouldFollowReferralOnAddActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -3995,10 +5717,12 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					m.GetClient(m.client),
 					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
 					umAdd(m.client, m.AddGroupRequest("cn=devs,ou=groups,dc=example,dc=com", "devs"), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umAdd(m.referral, m.AddGroupRequest("cn=devs,ou=groups,dc=example,dc=com", "devs"), nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to create group 'devs': LDAP Result Code 10 \"Referral\": referral",
 		},
 	}
 
@@ -4104,7 +5828,7 @@ func TestLDAPUserManagementDeleteGroup(t *testing.T) {
 			Err: "failed to check if group 'devs' exists: error searching for group 'devs': LDAP Result Code 1 \"Operations Error\": boom",
 		},
 		{
-			Name:           "ShouldDeleteFoundDNDirectlyUntilB55RFC2307bis",
+			Name:           "ShouldDeleteFoundDNThroughWrapperRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
@@ -4116,7 +5840,7 @@ func TestLDAPUserManagementDeleteGroup(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldDeleteFoundDNDirectlyUntilB55ActiveDirectory",
+			Name:           "ShouldDeleteFoundDNThroughWrapperActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Expect: func(m *umMocks) {
 				gomock.InOrder(
@@ -4154,7 +5878,7 @@ func TestLDAPUserManagementDeleteGroup(t *testing.T) {
 			Err: "failed to delete group 'devs': LDAP Result Code 66 \"Not Allowed On Non Leaf\": non leaf",
 		},
 		{
-			Name:           "ShouldNotFollowReferralUntilB55RFC2307bis",
+			Name:           "ShouldFollowReferralOnDeleteRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -4164,13 +5888,15 @@ func TestLDAPUserManagementDeleteGroup(t *testing.T) {
 					m.GetClient(m.client),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					umDel(m.client, &ldap.DelRequest{DN: "cn=devs,ou=groups,dc=example,dc=com"}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umDel(m.referral, &ldap.DelRequest{DN: "cn=devs,ou=groups,dc=example,dc=com"}, nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to delete group 'devs': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
-			Name:           "ShouldNotFollowReferralUntilB55ActiveDirectory",
+			Name:           "ShouldFollowReferralOnDeleteActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
 				config.PermitReferrals = true
@@ -4180,10 +5906,12 @@ func TestLDAPUserManagementDeleteGroup(t *testing.T) {
 					m.GetClient(m.client),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					umDel(m.client, &ldap.DelRequest{DN: "cn=devs,ou=groups,dc=example,dc=com"}, &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					umDel(m.referral, &ldap.DelRequest{DN: "cn=devs,ou=groups,dc=example,dc=com"}, nil),
+					m.ReleaseClient(m.referral),
 					m.ReleaseClient(m.client),
 				)
 			},
-			Err: "failed to delete group 'devs': LDAP Result Code 10 \"Referral\": referral",
 		},
 		{
 			Name:           "ShouldIgnoreReleaseErrorRFC2307bis",
@@ -4320,28 +6048,28 @@ func TestLDAPUserManagementValidateUserData(t *testing.T) {
 			Err:            "missing required attributes: password, mail",
 		},
 		{
-			Name:           "ShouldDeriveCommonNameFromFamilyNameOnInputUntilB52RFC2307bis",
+			Name:           "ShouldNotMutateInputRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUser(),
-			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, FamilyName: "Doe", CommonName: "Doe", Password: "password"},
+			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, FamilyName: "Doe", Password: "password"},
 		},
 		{
-			Name:           "ShouldDeriveCommonNameFromFamilyNameOnInputUntilB52ActiveDirectory",
+			Name:           "ShouldNotMutateInputActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           umNewUser(),
-			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, FamilyName: "Doe", CommonName: "Doe", Password: "password"},
+			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, FamilyName: "Doe", Password: "password"},
 		},
 		{
-			Name:           "ShouldDeriveCommonNameFromGivenAndFamilyNameOnInputUntilB52RFC2307bis",
+			Name:           "ShouldNotMutateInputWithGivenNameRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
-			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", CommonName: "John Doe", Password: "password"},
+			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
 		},
 		{
-			Name:           "ShouldDeriveCommonNameFromGivenAndFamilyNameOnInputUntilB52ActiveDirectory",
+			Name:           "ShouldNotMutateInputWithGivenNameActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
-			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", CommonName: "John Doe", Password: "password"},
+			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", Password: "password"},
 		},
 		{
 			Name:           "ShouldKeepCommonNameRFC2307bis",
@@ -4356,17 +6084,17 @@ func TestLDAPUserManagementValidateUserData(t *testing.T) {
 			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com"}}, GivenName: "John", FamilyName: "Doe", CommonName: "JD", Password: "password"},
 		},
 		{
-			Name:           "ShouldDeriveCommonNameBeforeRejectingEmailRFC2307bis",
+			Name:           "ShouldNotMutateInputWhenRejectingEmailRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"not-an-email"}}, FamilyName: "Doe", Password: "password"},
-			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"not-an-email"}}, FamilyName: "Doe", CommonName: "Doe", Password: "password"},
+			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"not-an-email"}}, FamilyName: "Doe", Password: "password"},
 			Err:            "invalid email address: not-an-email",
 		},
 		{
-			Name:           "ShouldDeriveCommonNameBeforeRejectingEmailActiveDirectory",
+			Name:           "ShouldNotMutateInputWhenRejectingEmailActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"not-an-email"}}, FamilyName: "Doe", Password: "password"},
-			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"not-an-email"}}, FamilyName: "Doe", CommonName: "Doe", Password: "password"},
+			Expected:       &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"not-an-email"}}, FamilyName: "Doe", Password: "password"},
 			Err:            "invalid email address: not-an-email",
 		},
 		{
@@ -4504,6 +6232,98 @@ func TestLDAPUserManagementValidateUserData(t *testing.T) {
 			if tc.Expected != nil {
 				assert.Equal(t, tc.Expected, tc.Have)
 			}
+		})
+	}
+}
+
+func TestLDAPUserManagementDeriveUserNames(t *testing.T) {
+	testCases := []struct {
+		Name                string
+		Implementation      string
+		Have                *UserDetailsExtended
+		ExpectedCommonName  string
+		ExpectedDisplayName string
+	}{
+		{
+			Name:                "ShouldDeriveFromGivenAndFamilyNameRFC2307bis",
+			Implementation:      schema.LDAPImplementationRFC2307bis,
+			Have:                &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "John", FamilyName: "Doe"},
+			ExpectedCommonName:  "John Doe",
+			ExpectedDisplayName: "John Doe",
+		},
+		{
+			Name:               "ShouldDeriveOnlyCommonNameFromGivenAndFamilyNameActiveDirectory",
+			Implementation:     schema.LDAPImplementationActiveDirectory,
+			Have:               &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "John", FamilyName: "Doe"},
+			ExpectedCommonName: "John Doe",
+		},
+		{
+			Name:                "ShouldDeriveFromFamilyNameRFC2307bis",
+			Implementation:      schema.LDAPImplementationRFC2307bis,
+			Have:                &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, FamilyName: "Doe"},
+			ExpectedCommonName:  "Doe",
+			ExpectedDisplayName: "Doe",
+		},
+		{
+			Name:               "ShouldDeriveOnlyCommonNameFromFamilyNameActiveDirectory",
+			Implementation:     schema.LDAPImplementationActiveDirectory,
+			Have:               &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, FamilyName: "Doe"},
+			ExpectedCommonName: "Doe",
+		},
+		{
+			Name:                "ShouldDeriveFromGivenNameRFC2307bis",
+			Implementation:      schema.LDAPImplementationRFC2307bis,
+			Have:                &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "John"},
+			ExpectedCommonName:  "John ",
+			ExpectedDisplayName: "John",
+		},
+		{
+			Name:           "ShouldDeriveNothingWithoutNamesRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}},
+		},
+		{
+			Name:                "ShouldKeepGivenNamesRFC2307bis",
+			Implementation:      schema.LDAPImplementationRFC2307bis,
+			Have:                &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", DisplayName: "Johnny D"}, GivenName: "John", FamilyName: "Doe", CommonName: "JD"},
+			ExpectedCommonName:  "JD",
+			ExpectedDisplayName: "Johnny D",
+		},
+		{
+			Name:                "ShouldKeepGivenNamesActiveDirectory",
+			Implementation:      schema.LDAPImplementationActiveDirectory,
+			Have:                &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", DisplayName: "Johnny D"}, GivenName: "John", FamilyName: "Doe", CommonName: "JD"},
+			ExpectedCommonName:  "JD",
+			ExpectedDisplayName: "Johnny D",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			provider := NewLDAPUserProviderWithFactory(newUMTestConfig(tc.Implementation), false, newUMMocks(ctrl, tc.Implementation).factory)
+
+			management, ok := provider.Management.(interface {
+				deriveUserNames(userData *UserDetailsExtended) *UserDetailsExtended
+			})
+			require.True(t, ok)
+
+			original := *tc.Have
+			originalDetails := *tc.Have.UserDetails
+
+			derived := management.deriveUserNames(tc.Have)
+
+			assert.Equal(t, tc.ExpectedCommonName, derived.CommonName)
+			assert.Equal(t, tc.ExpectedDisplayName, derived.DisplayName)
+			assert.Equal(t, tc.Have.Username, derived.Username)
+			assert.Equal(t, tc.Have.GivenName, derived.GivenName)
+			assert.Equal(t, tc.Have.FamilyName, derived.FamilyName)
+
+			assert.NotSame(t, tc.Have, derived)
+			assert.NotSame(t, tc.Have.UserDetails, derived.UserDetails)
+			assert.Equal(t, original.CommonName, tc.Have.CommonName)
+			assert.Equal(t, originalDetails, *tc.Have.UserDetails)
 		})
 	}
 }
@@ -4821,6 +6641,2231 @@ func TestLDAPUserManagementGetRequiredAttributes(t *testing.T) {
 	}
 }
 
+func TestLDAPUserProviderListUsers(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Setup          func(config *schema.AuthenticationBackendLDAP)
+		Expect         func(m *umMocks)
+		Expected       []UserDetailsExtended
+		Err            string
+	}{
+		{
+			Name:           "ShouldReturnErrorWhenClientFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				m.GetClientError(errors.New("pool exhausted"))
+			},
+			Err: "failed to connect to LDAP server: pool exhausted",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenSearchFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.client.EXPECT().SearchWithPaging(gomock.Any(), uint32(500)).Return(nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to search for users: LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldApplyUsersFilterRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UsersFilter = "(&(|({username_attribute}={input})({mail_attribute}={input}))(objectClass=person)(krbPasswordExpiration>={date-time:generalized})(shadowExpire>={date-time:unix})(accountExpires>={date-time:microsoft-nt}))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(|(uid=*)(mail=*))(objectClass=person)(krbPasswordExpiration>=20221205142839.0Z)(shadowExpire>=1670250519)(accountExpires>=133147241190000000))", &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: []UserDetailsExtended{},
+		},
+		{
+			Name:           "ShouldApplyUsersFilterActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UsersFilter = "(&(|({username_attribute}={input})({mail_attribute}={input}))(sAMAccountType=805306368)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(!(pwdLastSet=0))(|(!(accountExpires=*))(accountExpires=0)(accountExpires>={date-time:microsoft-nt})))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(|(sAMAccountName=*)(mail=*))(sAMAccountType=805306368)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(!(pwdLastSet=0))(|(!(accountExpires=*))(accountExpires=0)(accountExpires>=133147241190000000)))", &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: []UserDetailsExtended{},
+		},
+		{
+			Name:           "ShouldPageRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, nil),
+		},
+		{
+			Name:           "ShouldPageActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, nil),
+		},
+		{
+			Name:           "ShouldIgnoreReleaseErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", &ldap.SearchResult{}, nil),
+					m.ReleaseClientError(m.client),
+				)
+			},
+			Expected: []UserDetailsExtended{},
+		},
+		{
+			Name:           "ShouldMapGroupsFromSingleSearchRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member": {"CN=JOHN DOE (IT),OU=USERS,DC=EXAMPLE,DC=COM", umListUserJaneDN}},
+						"dev":    {"member": {umUserDN}},
+						"":       {"member": {umUserDN, umListUserJaneDN}},
+						"empty":  nil,
+					}, "admins", "dev", "", "empty"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins", "dev"}, []string{"admins"}),
+		},
+		{
+			Name:           "ShouldNotListOwnDNAsMemberRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member": {"cn=admins," + umGroupsBaseDN, umUserDN}},
+						"dev":    {"member": {"CN=DEV,OU=GROUPS,DC=EXAMPLE,DC=COM"}},
+					}, "admins", "dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, nil),
+		},
+		{
+			Name:           "ShouldMapGroupsFromSingleSearchActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member": {umListUserJaneDN}},
+						"dev":    {"member": {umUserDN, umListUserJaneDN}},
+					}, "admins", "dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"dev"}, []string{"admins", "dev"}),
+		},
+		{
+			Name:           "ShouldMapGroupsByUsernameRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(memberUid={username})(objectClass=posixGroup))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(&(memberUid=*)(objectClass=posixGroup))", []string{"cn", "memberUid"}, umListGroupsResult(map[string]map[string][]string{
+						"ops": {"memberUid": {"JOHN"}},
+						"qa":  {"memberUid": {"jane", "nobody"}},
+					}, "ops", "qa"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"ops"}, []string{"qa"}),
+		},
+		{
+			Name:           "ShouldMapGroupsByInputAndDistinguishedNameOnceRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(|(member={dn})(uniqueMember={dn})(memberUid={input})(member={dn}))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(|(member=*)(uniqueMember=*)(memberUid=*)(member=*))", []string{"cn", "member", "uniqueMember", "memberUid"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member": {umUserDN}, "uniqueMember": {umUserDN}, "memberUid": {"john"}},
+						"dev":    {"uniqueMember": {umListUserJaneDN}},
+						"ops":    {"memberUid": {"jane"}},
+					}, "admins", "dev", "ops"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, []string{"dev", "ops"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForExtensibleMatchActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member:1.2.840.113556.1.4.1941:={dn})(objectClass=group))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(member:1.2.840.113556.1.4.1941:="+umUserDNFilter+")(objectClass=group))", umGroupNames("admins", "dev"), nil),
+					umPerUserGroupsSearch(m.client, "(&(member:1.2.840.113556.1.4.1941:="+umListUserJaneDN+")(objectClass=group))", umGroupNames("dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins", "dev"}, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForNegatedPlaceholderRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(objectClass=groupOfNames)(!(member={dn})))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(objectClass=groupOfNames)(!(member="+umUserDNFilter+")))", umGroupNames("ops"), nil),
+					umPerUserGroupsSearch(m.client, "(&(objectClass=groupOfNames)(!(member="+umListUserJaneDN+")))", umGroupNames("ops", "qa"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"ops"}, []string{"ops", "qa"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForConjunctionOfPlaceholdersRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member={dn})(memberUid={username}))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(member="+umUserDNFilter+")(memberUid=john))", umGroupNames("admins"), nil),
+					umPerUserGroupsSearch(m.client, "(&(member="+umListUserJaneDN+")(memberUid=jane))", &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, nil),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForPlaceholderInsideValueRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(|(member={dn})(description=owner {username}))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(|(member="+umUserDNFilter+")(description=owner john))", umGroupNames("admins"), nil),
+					umPerUserGroupsSearch(m.client, "(|(member="+umListUserJaneDN+")(description=owner jane))", umGroupNames("dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForMemberOfRelativeDistinguishedNameActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(|{memberof:rdn})(objectClass=group))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(|())(objectClass=group))", &ldap.SearchResult{}, nil),
+					umPerUserGroupsSearch(m.client, "(&(|(CN=DEV))(objectClass=group))", umGroupNames("dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForMemberOfModeWithDistinguishedNamePlaceholderActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = "memberof"
+				config.GroupsFilter = "(&(|{memberof:rdn})(member={dn}))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(|())(member="+umUserDNFilter+"))", &ldap.SearchResult{}, nil),
+					umPerUserGroupsSearch(m.client, "(&(|(CN=DEV))(member="+umListUserJaneDN+"))", umGroupNames("dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForInvalidGroupsFilterRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(member={dn}"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(member="+umUserDNFilter, umGroupNames("admins"), nil),
+					umPerUserGroupsSearch(m.client, "(member="+umListUserJaneDN, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, nil),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForDisjunctionWithPlaceholderFreeTermRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(|(member={dn})(cn=everyone))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(|(member="+umUserDNFilter+")(cn=everyone))", umGroupNames("admins", "everyone"), nil),
+					umPerUserGroupsSearch(m.client, "(|(member="+umListUserJaneDN+")(cn=everyone))", umGroupNames("everyone"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins", "everyone"}, []string{"everyone"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForDisjunctionWithNegationRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(|(member={dn})(!(cn=x)))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(|(member="+umUserDNFilter+")(!(cn=x)))", umGroupNames("admins", "dev"), nil),
+					umPerUserGroupsSearch(m.client, "(|(member="+umListUserJaneDN+")(!(cn=x)))", umGroupNames("dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins", "dev"}, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForDisjunctionOfConjunctionsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(|(&(member={dn})(objectClass=groupOfNames))(&(memberUid={username})(objectClass=posixGroup)))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(|(&(member="+umUserDNFilter+")(objectClass=groupOfNames))(&(memberUid=john)(objectClass=posixGroup)))", umGroupNames("admins"), nil),
+					umPerUserGroupsSearch(m.client, "(|(&(member="+umListUserJaneDN+")(objectClass=groupOfNames))(&(memberUid=jane)(objectClass=posixGroup)))", umGroupNames("ops"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, []string{"ops"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForMemberOfDistinguishedNameInConjunctionActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.DistinguishedName = "distinguishedName"
+				config.GroupsFilter = "(&{memberof:dn}(objectClass=group))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(distinguishedName=)(objectClass=group))", &ldap.SearchResult{}, nil),
+					umPerUserGroupsSearch(m.client, "(&(distinguishedName=CN=DEV,OU=GROUPS,DC=EXAMPLE,DC=COM)(objectClass=group))", umGroupNames("dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldSearchGroupsPerUserForRangedMemberAttributeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member;range=0-1499": {umUserDN}},
+					}, "admins"), nil),
+					umPerUserGroupsSearch(m.client, "(member="+umUserDNFilter+")", umGroupNames("admins"), nil),
+					umPerUserGroupsSearch(m.client, "(member="+umListUserJaneDN+")", umGroupNames("admins"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, []string{"admins"}),
+		},
+		{
+			Name:           "ShouldReturnPerUserGroupSearchErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(&(member:1.2.840.113556.1.4.1941:={dn})(objectClass=group))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umPerUserGroupsSearch(m.client, "(&(member:1.2.840.113556.1.4.1941:="+umUserDNFilter+")(objectClass=group))", nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to get groups for users: unable to retrieve groups of user 'john'. Cause: LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldMapGroupsByAttributeCaseInsensitivelyRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(Member={dn})"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(Member=*)", []string{"cn", "Member"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member": {umUserDN}},
+					}, "admins"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins"}, nil),
+		},
+		{
+			Name:           "ShouldMapGroupsByMemberOfDistinguishedNameActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.DistinguishedName = "distinguishedName"
+				config.GroupsFilter = "(&(|{memberof:dn})(objectClass=group))"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(&(|(distinguishedName=*))(objectClass=group))", []string{"cn"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": nil,
+						"dev":    nil,
+					}, "admins", "dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldMapGroupsMemberOfModeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = "memberof"
+				config.GroupsFilter = "(&{memberof:rdn}(objectClass=group))"
+			},
+			Expect: func(m *umMocks) {
+				result := umListGroupsResult(map[string]map[string][]string{
+					"dev": nil,
+					"ops": nil,
+				}, "dev", "ops")
+
+				result.Entries = append([]*ldap.Entry{ldap.NewEntry("cn=dev,"+umGroupsBaseDN, nil)}, result.Entries...)
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(&(objectClass=*)(objectClass=group))", []string{"cn"}, result, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, []string{"dev"}),
+		},
+		{
+			Name:           "ShouldMapAllGroupsWithoutUserPlaceholderRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupsFilter = "(objectClass=groupOfNames)"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(objectClass=groupOfNames)", []string{"cn"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": nil,
+						"dev":    nil,
+					}, "admins", "dev"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected([]string{"admins", "dev"}, []string{"admins", "dev"}),
+		},
+		{
+			Name:           "ShouldMapEveryAttributeRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", &ldap.SearchResult{Entries: []*ldap.Entry{umEveryAttributeEntry(m.implementation)}}, nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, umListGroupsResult(map[string]map[string][]string{
+						"admins": {"member": {umUserDN}},
+					}, "admins"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: []UserDetailsExtended{*umEveryAttributeDetails([]string{"admins"})},
+		},
+		{
+			Name:           "ShouldMapEveryAttributeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", &ldap.SearchResult{Entries: []*ldap.Entry{umEveryAttributeEntry(m.implementation)}}, nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: []UserDetailsExtended{*umEveryAttributeDetails(nil)},
+		},
+		{
+			Name:           "ShouldSkipInvalidURLsAndLocaleRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(umUserDN, map[string][]string{
+						"uid":               {"john"},
+						"profile":           {"ftp://example.com/john"},
+						"picture":           {"not a url"},
+						"website":           {"ldap://example.com"},
+						"preferredLanguage": {"!!"},
+					})}}, nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: []UserDetailsExtended{{UserDetails: &UserDetails{Username: "john", Emails: []string{}}, Extra: map[string]any{"roles": []any{}}}},
+		},
+		{
+			Name:           "ShouldReturnEntryErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(umUserDN, map[string][]string{"mail": {"john@example.com"}})}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to process user entry 'cn=John Doe (IT),ou=users,dc=example,dc=com': user '' must have value for attribute 'uid'",
+		},
+		{
+			Name:           "ShouldReturnEntryErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(umUserDN, map[string][]string{"sAMAccountName": {"john"}, "employeeNumber": {"seven"}})}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to process user entry 'cn=John Doe (IT),ou=users,dc=example,dc=com': cannot parse 'employeeNumber' with value 'seven' as integer: strconv.ParseFloat: parsing \"seven\": invalid syntax",
+		},
+		{
+			Name:           "ShouldReturnGroupLookupErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to get groups for users: LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldReturnGroupLookupErrorActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(sAMAccountName=*)(objectCategory=person)(objectClass=user))", m.ListUsersResult(), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, nil, errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to get groups for users: connection reset",
+		},
+		{
+			Name:           "ShouldReturnUnknownGroupSearchModeErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.GroupSearchMode = "bogus"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", m.ListUsersResult(), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to get groups for users: could not perform group search with mode 'bogus' as it's unknown",
+		},
+		{
+			Name:           "ShouldFollowReferralsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				result := m.ListUsersResult()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", umWithReferrals(&ldap.SearchResult{Entries: result.Entries[:1]}), nil),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ListUsersSearch(m.referral, "(&(uid=*)(objectClass=inetOrgPerson))", result, nil),
+					m.ReleaseClient(m.referral),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, nil),
+		},
+		{
+			Name:           "ShouldFollowReferralOnReferralErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				result := m.ListUsersResult()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", umWithReferrals(&ldap.SearchResult{Entries: result.Entries[:1]}), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ListUsersSearch(m.referral, "(&(uid=*)(objectClass=inetOrgPerson))", &ldap.SearchResult{Entries: result.Entries[1:]}, nil),
+					m.ReleaseClientError(m.referral),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, nil),
+		},
+		{
+			Name:           "ShouldNotSendPagingControlToReferralRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				result := m.ListUsersResult()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", nil, nil).DoAndReturn(func(request *ldap.SearchRequest, pagingSize uint32) (*ldap.SearchResult, error) {
+						control := ldap.NewControlPaging(pagingSize)
+						control.SetCookie([]byte("cookie"))
+
+						request.Controls = append(request.Controls, control)
+
+						return umWithReferrals(&ldap.SearchResult{Entries: result.Entries}), nil
+					}),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ListUsersSearch(m.referral, "(&(uid=*)(objectClass=inetOrgPerson))", &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.referral),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, nil),
+		},
+		{
+			Name:           "ShouldNotFollowReferralsWhenNotPermittedRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", umWithReferrals(m.ListUsersResult()), nil),
+					umListGroupsSearch(m.client, "(member=*)", []string{"cn", "member"}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umListUsersExpected(nil, nil),
+		},
+		{
+			Name:           "ShouldReturnReferralErrorWhenReferralsNotPermittedRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", umWithReferrals(&ldap.SearchResult{}), &ldap.Error{ResultCode: ldap.LDAPResultReferral, Err: errors.New("referral"), Packet: &testBERPacketReferral}),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to search for users: LDAP Result Code 10 \"Referral\": referral",
+		},
+		{
+			Name:           "ShouldReturnNonLDAPSearchErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", nil, errors.New("connection reset")),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to search for users: connection reset",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralClientFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", umWithReferrals(&ldap.SearchResult{}), nil),
+					m.GetClientError(errors.New("dial failed"), WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to search for users: error occurred connecting to referred LDAP server 'ldap://192.168.0.1': dial failed",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenReferralSearchFailsRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.PermitReferrals = true
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.ListUsersSearch(m.client, "(&(uid=*)(objectClass=inetOrgPerson))", umWithReferrals(&ldap.SearchResult{}), nil),
+					m.GetClient(m.referral, WithAddress(umReferralAddress), WithPermitUnauthenticatedBind(true)),
+					m.ListUsersSearch(m.referral, "(&(uid=*)(objectClass=inetOrgPerson))", nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+					m.ReleaseClient(m.referral),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Err: "failed to search for users: error occurred performing search on referred LDAP server 'ldap://192.168.0.1': LDAP Result Code 1 \"Operations Error\": boom",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mocks := newUMMocks(ctrl, tc.Implementation)
+
+			config := newUMTestConfig(tc.Implementation)
+
+			if tc.Setup != nil {
+				tc.Setup(config)
+			}
+
+			provider := NewLDAPUserProviderWithFactory(config, false, mocks.factory)
+
+			provider.clock = clock.NewFixed(time.Unix(1670250519, 0))
+
+			if tc.Expect != nil {
+				tc.Expect(mocks)
+			}
+
+			users, err := provider.ListUsers()
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, tc.Expected, users)
+			} else {
+				assert.Nil(t, users)
+				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
+func TestLDAPUserProviderGroupsBatchPlan(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Mode     string
+		Filter   string
+		Expected *ldapGroupsBatchPlan
+	}{
+		{
+			Name:     "ShouldBatchDefaultRFC2307bisFilter",
+			Filter:   "(&(|(member={dn})(uniqueMember={dn}))(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=groupOfMembers))(!(pwdReset=TRUE)))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, attributes: []string{"cn", "member", "uniqueMember"}, attributesDN: []string{"member", "uniqueMember"}},
+		},
+		{
+			Name:     "ShouldBatchDefaultActiveDirectoryFilter",
+			Mode:     "filter",
+			Filter:   "(&(member={dn})(|(sAMAccountType=268435456)(sAMAccountType=536870912)))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, attributes: []string{"cn", "member"}, attributesDN: []string{"member"}},
+		},
+		{
+			Name:     "ShouldBatchUsernameAndInputPlaceholders",
+			Filter:   "(|(memberUid={username})(MemberUid={input}))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, attributes: []string{"cn", "memberUid"}, attributesUsername: []string{"memberUid"}},
+		},
+		{
+			Name:     "ShouldBatchDeduplicatingAttributesCaseInsensitively",
+			Filter:   "(|(member={dn})(Member={dn})(CN={username}))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, attributes: []string{"cn", "member"}, attributesDN: []string{"member"}, attributesUsername: []string{"CN"}},
+		},
+		{
+			Name:     "ShouldBatchMemberOfDistinguishedName",
+			Filter:   "(&(|{memberof:dn})(objectClass=group))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, memberOf: true, attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldBatchAllWithoutUserPlaceholder",
+			Filter:   "(objectClass=groupOfNames)",
+			Expected: &ldapGroupsBatchPlan{batchable: true, all: true, attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldBatchMemberOfMode",
+			Mode:     "memberof",
+			Filter:   "(&{memberof:rdn}(objectClass=group))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, memberof: true, memberOf: true, attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchMemberOfModeWithUsernamePlaceholder",
+			Mode:     "memberof",
+			Filter:   "(&(|{memberof:rdn})(memberUid={username}))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchMemberOfModeWithInputPlaceholder",
+			Mode:     "memberof",
+			Filter:   "(&(|{memberof:rdn})(memberUid={input}))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchMemberOfModeWithDistinguishedNamePlaceholder",
+			Mode:     "memberof",
+			Filter:   "(&(|{memberof:rdn})(member={dn}))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchMemberOfRelativeDistinguishedNameFilterMode",
+			Filter:   "(&(|{memberof:rdn})(objectClass=group))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchUnknownMode",
+			Mode:     "bogus",
+			Filter:   "(member={dn})",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchInvalidFilter",
+			Filter:   "(member={dn}",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchNegatedPlaceholder",
+			Filter:   "(&(objectClass=groupOfNames)(!(member={dn})))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchConjunctionOfPlaceholders",
+			Filter:   "(&(member={dn})(memberUid={username}))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchPlaceholderInsideValue",
+			Filter:   "(description=owner {username})",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchSubstringPlaceholder",
+			Filter:   "(member={dn}*)",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldBatchConjunctionWithPlaceholderEquality",
+			Filter:   "(&(uniqueMember={dn})(objectClass=posixGroup))",
+			Expected: &ldapGroupsBatchPlan{batchable: true, attributes: []string{"cn", "uniqueMember"}, attributesDN: []string{"uniqueMember"}},
+		},
+		{
+			Name:     "ShouldNotBatchDisjunctionWithPlaceholderFreeTerm",
+			Filter:   "(|(member={dn})(cn=everyone))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchDisjunctionWithNegation",
+			Filter:   "(|(member={dn})(!(cn=x)))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchDisjunctionOfConjunctions",
+			Filter:   "(|(&(member={dn})(objectClass=groupOfNames))(&(memberUid={username})(objectClass=posixGroup)))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchMemberOfDistinguishedNameInConjunction",
+			Filter:   "(&{memberof:dn}(objectClass=group))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchConjunctionWithDisjunctionOfConjunctions",
+			Filter:   "(&(|(member={dn})(&(uniqueMember={dn})(cn=x)))(objectClass=group))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+		{
+			Name:     "ShouldNotBatchExtensibleMatch",
+			Filter:   "(&(member:1.2.840.113556.1.4.1941:={dn})(objectClass=group))",
+			Expected: &ldapGroupsBatchPlan{attributes: []string{"cn"}},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			config := newUMTestConfig(schema.LDAPImplementationRFC2307bis)
+
+			config.GroupSearchMode = tc.Mode
+			config.GroupsFilter = tc.Filter
+			config.Attributes.DistinguishedName = "distinguishedName"
+
+			provider := NewLDAPUserProviderWithFactory(config, false, NewMockLDAPClientFactory(ctrl))
+
+			plan := provider.groupsBatchPlan()
+
+			assert.Equal(t, tc.Expected, plan)
+			assert.Same(t, plan, provider.groupsBatchPlan())
+		})
+	}
+}
+
+func TestLDAPUserProviderGetUser(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Expect         func(m *umMocks)
+		Expected       *UserDetailsExtended
+		Err            string
+	}{
+		{
+			Name:           "ShouldDeleteEmptyStringExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.client.EXPECT().Search(gomock.Any()).Return(umEmptyExtraUserResult(m.implementation), nil),
+					m.client.EXPECT().Search(gomock.Any()).Return(&ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", DisplayName: "John Doe", Emails: []string{"john@example.com"}}, Extra: map[string]any{"employee_number": float64(7), "roles": []any{}}},
+		},
+		{
+			Name:           "ShouldDeleteEmptyStringExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.client.EXPECT().Search(gomock.Any()).Return(umEmptyExtraUserResult(m.implementation), nil),
+					m.client.EXPECT().Search(gomock.Any()).Return(&ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", DisplayName: "John Doe", Emails: []string{"john@example.com"}}, Extra: map[string]any{"employee_number": float64(7), "roles": []any{}}},
+		},
+		{
+			Name:           "ShouldMapEveryAttributeRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.client.EXPECT().Search(umEqualUnorderedTail(m.GetUserRequest("(&(uid=john)(objectClass=inetOrgPerson))"), 4)).Return(&ldap.SearchResult{Entries: []*ldap.Entry{umEveryAttributeEntry(m.implementation)}}, nil),
+					umSearch(m.client, &ldap.SearchRequest{BaseDN: umGroupsBaseDN, Scope: ldap.ScopeWholeSubtree, DerefAliases: ldap.NeverDerefAliases, Filter: "(member=" + umUserDNFilter + ")", Attributes: []string{"cn"}}, umGroupNames("admins"), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umEveryAttributeDetails([]string{"admins"}),
+		},
+		{
+			Name:           "ShouldMapEveryAttributeActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.client.EXPECT().Search(umEqualUnorderedTail(m.GetUserRequest("(&(sAMAccountName=john)(objectCategory=person)(objectClass=user))"), 4)).Return(&ldap.SearchResult{Entries: []*ldap.Entry{umEveryAttributeEntry(m.implementation)}}, nil),
+					umSearch(m.client, &ldap.SearchRequest{BaseDN: umGroupsBaseDN, Scope: ldap.ScopeWholeSubtree, DerefAliases: ldap.NeverDerefAliases, Filter: "(member=" + umUserDNFilter + ")", Attributes: []string{"cn"}}, &ldap.SearchResult{}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			Expected: umEveryAttributeDetails(nil),
+		},
+		{
+			Name:           "ShouldReturnErrorWhenClientFails",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				m.GetClientError(errors.New("pool exhausted"))
+			},
+			Err: "pool exhausted",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mocks := newUMMocks(ctrl, tc.Implementation)
+
+			provider := NewLDAPUserProviderWithFactory(umEmptyExtraConfig(tc.Implementation), false, mocks.factory)
+
+			if tc.Expect != nil {
+				tc.Expect(mocks)
+			}
+
+			details, err := provider.GetUser("john")
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, tc.Expected, details)
+			} else {
+				assert.Nil(t, details)
+				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
+func TestLDAPUserProviderGetDetailsExtendedEmptyStringExtra(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+	}{
+		{
+			Name:           "ShouldKeepEmptyStringExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+		},
+		{
+			Name:           "ShouldKeepEmptyStringExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mocks := newUMMocks(ctrl, tc.Implementation)
+
+			provider := NewLDAPUserProviderWithFactory(umEmptyExtraConfig(tc.Implementation), false, mocks.factory)
+
+			gomock.InOrder(
+				mocks.GetClient(mocks.client),
+				mocks.client.EXPECT().Search(gomock.Any()).Return(umEmptyExtraUserResult(tc.Implementation), nil),
+				mocks.client.EXPECT().Search(gomock.Any()).Return(&ldap.SearchResult{}, nil),
+				mocks.ReleaseClient(mocks.client),
+			)
+
+			details, err := provider.GetDetailsExtended("john")
+
+			assert.NoError(t, err)
+			assert.Equal(t, map[string]any{"employee_number": float64(7), "roles": []any{}, "title": ""}, details.Extra)
+		})
+	}
+}
+
+func TestLDAPUserProviderListUsersEmptyStringExtra(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+	}{
+		{
+			Name:           "ShouldDeleteEmptyStringExtraRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+		},
+		{
+			Name:           "ShouldDeleteEmptyStringExtraActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mocks := newUMMocks(ctrl, tc.Implementation)
+
+			provider := NewLDAPUserProviderWithFactory(umEmptyExtraConfig(tc.Implementation), false, mocks.factory)
+
+			gomock.InOrder(
+				mocks.GetClient(mocks.client),
+				mocks.client.EXPECT().SearchWithPaging(gomock.Any(), uint32(500)).Return(umEmptyExtraUserResult(tc.Implementation), nil),
+				mocks.client.EXPECT().SearchWithPaging(gomock.Any(), uint32(500)).Return(&ldap.SearchResult{}, nil),
+				mocks.ReleaseClient(mocks.client),
+			)
+
+			users, err := provider.ListUsers()
+
+			assert.NoError(t, err)
+			assert.Len(t, users, 1)
+			assert.Equal(t, map[string]any{"employee_number": float64(7), "roles": []any{}}, users[0].Extra)
+		})
+	}
+}
+
+func TestResolveUsersFilter(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Input    string
+		Expected string
+	}{
+		{
+			Name:     "ShouldNotChangePlainInput",
+			Input:    "john",
+			Expected: "(&(uid=john)(objectClass=inetOrgPerson))",
+		},
+		{
+			Name:     "ShouldEscapeAsterisk",
+			Input:    "*",
+			Expected: "(&(uid=\\2a)(objectClass=inetOrgPerson))",
+		},
+		{
+			Name:     "ShouldEscapeParentheses",
+			Input:    "j(o)hn",
+			Expected: "(&(uid=j\\28o\\29hn)(objectClass=inetOrgPerson))",
+		},
+		{
+			Name:     "ShouldEscapeBackslash",
+			Input:    "jo\\hn",
+			Expected: "(&(uid=jo\\5chn)(objectClass=inetOrgPerson))",
+		},
+		{
+			Name:     "ShouldEscapeNUL",
+			Input:    "jo\x00hn",
+			Expected: "(&(uid=jo\\00hn)(objectClass=inetOrgPerson))",
+		},
+		{
+			Name:     "ShouldEscapeInjection",
+			Input:    "*)(uid=*",
+			Expected: "(&(uid=\\2a\\29\\28uid=\\2a)(objectClass=inetOrgPerson))",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			provider := NewLDAPUserProviderWithFactory(newUMTestConfig(schema.LDAPImplementationRFC2307bis), false, NewMockLDAPClientFactory(ctrl))
+
+			assert.Equal(t, tc.Expected, provider.resolveUsersFilter(tc.Input))
+		})
+	}
+}
+
+func TestGetExtraValueFromEntry(t *testing.T) {
+	testCases := []struct {
+		Name       string
+		Entry      *ldap.Entry
+		Properties schema.AuthenticationBackendLDAPAttributesAttribute
+		Expected   any
+	}{
+		{
+			Name:       "ShouldReturnEmptyString",
+			Entry:      ldap.NewEntry(umUserDN, map[string][]string{"title": {""}}),
+			Properties: schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeString}},
+			Expected:   "",
+		},
+		{
+			Name:       "ShouldReturnEmptyStringWhenAbsent",
+			Entry:      ldap.NewEntry(umUserDN, nil),
+			Properties: schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeString}},
+			Expected:   "",
+		},
+		{
+			Name:       "ShouldReturnString",
+			Entry:      ldap.NewEntry(umUserDN, map[string][]string{"title": {"Engineer"}}),
+			Properties: schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeString}},
+			Expected:   "Engineer",
+		},
+		{
+			Name:       "ShouldReturnNilForEmptyInteger",
+			Entry:      ldap.NewEntry(umUserDN, map[string][]string{"title": {""}}),
+			Properties: schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeInteger}},
+			Expected:   nil,
+		},
+		{
+			Name:       "ShouldReturnNilForEmptyBoolean",
+			Entry:      ldap.NewEntry(umUserDN, map[string][]string{"title": {""}}),
+			Properties: schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeBoolean}},
+			Expected:   nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			value, err := getExtraValueFromEntry(tc.Entry, "title", tc.Properties)
+
+			assert.NoError(t, err)
+			assert.Equal(t, tc.Expected, value)
+		})
+	}
+}
+
+func TestLDAPDeleteEmptyStringExtra(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Have     map[string]any
+		Expected map[string]any
+	}{
+		{
+			Name:     "ShouldDeleteOnlyEmptyStrings",
+			Have:     map[string]any{"title": "", "name": "John", "number": float64(0), "active": false, "roles": []any{}, "unset": nil},
+			Expected: map[string]any{"name": "John", "number": float64(0), "active": false, "roles": []any{}, "unset": nil},
+		},
+		{
+			Name:     "ShouldHandleNil",
+			Have:     nil,
+			Expected: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ldapDeleteEmptyStringExtra(tc.Have)
+
+			assert.Equal(t, tc.Expected, tc.Have)
+		})
+	}
+}
+
+func TestEncodeExtraAttribute(t *testing.T) {
+	testCases := []struct {
+		Name      string
+		Setup     func(config *schema.AuthenticationBackendLDAP)
+		Attribute string
+		Value     any
+		Expected  string
+		Values    []string
+		Err       string
+	}{
+		{
+			Name:      "ShouldEncodeInteger",
+			Attribute: "employee_number",
+			Value:     42,
+			Expected:  "employeeNumber",
+			Values:    []string{"42"},
+		},
+		{
+			Name:      "ShouldEncodeLargeInteger",
+			Attribute: "employee_number",
+			Value:     int64(math.MaxInt64),
+			Expected:  "employeeNumber",
+			Values:    []string{"9223372036854775807"},
+		},
+		{
+			Name:      "ShouldEncodeNegativeInteger",
+			Attribute: "employee_number",
+			Value:     int8(-5),
+			Expected:  "employeeNumber",
+			Values:    []string{"-5"},
+		},
+		{
+			Name:      "ShouldEncodeLargeUnsignedInteger",
+			Attribute: "employee_number",
+			Value:     uint64(math.MaxUint64),
+			Expected:  "employeeNumber",
+			Values:    []string{"18446744073709551615"},
+		},
+		{
+			Name:      "ShouldEncodeLargeWholeFloatWithoutExponent",
+			Attribute: "employee_number",
+			Value:     float64(1000000),
+			Expected:  "employeeNumber",
+			Values:    []string{"1000000"},
+		},
+		{
+			Name:      "ShouldEncodeWholeFloat32",
+			Attribute: "employee_number",
+			Value:     float32(3),
+			Expected:  "employeeNumber",
+			Values:    []string{"3"},
+		},
+		{
+			Name:      "ShouldEncodeIntegerString",
+			Attribute: "employee_number",
+			Value:     "+42",
+			Expected:  "employeeNumber",
+			Values:    []string{"42"},
+		},
+		{
+			Name:      "ShouldRejectFloatWithFraction",
+			Attribute: "employee_number",
+			Value:     1.5,
+			Err:       "invalid value for extra attribute 'employee_number': value '1.5' is not an integer",
+		},
+		{
+			Name:      "ShouldRejectFloatOutOfRange",
+			Attribute: "employee_number",
+			Value:     1e19,
+			Err:       "invalid value for extra attribute 'employee_number': value '1e+19' is not an integer",
+		},
+		{
+			Name:      "ShouldRejectNaN",
+			Attribute: "employee_number",
+			Value:     math.NaN(),
+			Err:       "invalid value for extra attribute 'employee_number': value 'NaN' is not an integer",
+		},
+		{
+			Name:      "ShouldRejectInvalidIntegerString",
+			Attribute: "employee_number",
+			Value:     "abc",
+			Err:       "invalid value for extra attribute 'employee_number': value 'abc' is not an integer",
+		},
+		{
+			Name:      "ShouldRejectBooleanForInteger",
+			Attribute: "employee_number",
+			Value:     true,
+			Err:       "invalid value for extra attribute 'employee_number': value 'true' of type 'bool' is not an integer",
+		},
+		{
+			Name:      "ShouldEncodeBooleanTrue",
+			Attribute: "isActive",
+			Value:     true,
+			Expected:  "isActive",
+			Values:    []string{"TRUE"},
+		},
+		{
+			Name:      "ShouldEncodeBooleanFalse",
+			Attribute: "isActive",
+			Value:     false,
+			Expected:  "isActive",
+			Values:    []string{"FALSE"},
+		},
+		{
+			Name:      "ShouldEncodeBooleanStringTrue",
+			Attribute: "isActive",
+			Value:     "yes",
+			Expected:  "isActive",
+			Values:    []string{"TRUE"},
+		},
+		{
+			Name:      "ShouldEncodeBooleanStringFalse",
+			Attribute: "isActive",
+			Value:     "false",
+			Expected:  "isActive",
+			Values:    []string{"FALSE"},
+		},
+		{
+			Name:      "ShouldRejectInvalidBooleanString",
+			Attribute: "isActive",
+			Value:     "maybe",
+			Err:       "invalid value for extra attribute 'isActive': invalid boolean value: maybe",
+		},
+		{
+			Name:      "ShouldRejectIntegerForBoolean",
+			Attribute: "isActive",
+			Value:     1,
+			Err:       "invalid value for extra attribute 'isActive': value '1' of type 'int' is not a boolean",
+		},
+		{
+			Name:      "ShouldEncodeStringSlice",
+			Attribute: "roles",
+			Value:     []string{"a", "b"},
+			Expected:  "memberRoles",
+			Values:    []string{"a", "b"},
+		},
+		{
+			Name:      "ShouldEncodeAnySlice",
+			Attribute: "roles",
+			Value:     []any{"a", "b"},
+			Expected:  "memberRoles",
+			Values:    []string{"a", "b"},
+		},
+		{
+			Name:      "ShouldEncodeArray",
+			Attribute: "roles",
+			Value:     [2]string{"a", "b"},
+			Expected:  "memberRoles",
+			Values:    []string{"a", "b"},
+		},
+		{
+			Name:      "ShouldEncodeEmptySlice",
+			Attribute: "roles",
+			Value:     []any{},
+			Expected:  "memberRoles",
+			Values:    []string{},
+		},
+		{
+			Name:      "ShouldEncodeEmptyStringAsNoValues",
+			Attribute: "employee_number",
+			Value:     "",
+			Expected:  "employeeNumber",
+			Values:    []string{},
+		},
+		{
+			Name:      "ShouldRejectNonStringItemForString",
+			Attribute: "roles",
+			Value:     []any{"a", 2},
+			Err:       "invalid value for extra attribute 'roles': invalid item at index 1: value '2' of type 'int' is not a string",
+		},
+		{
+			Name:      "ShouldRejectSliceForSingleValued",
+			Attribute: "employee_number",
+			Value:     []any{1, 2},
+			Err:       "invalid value for extra attribute 'employee_number': the attribute is single-valued but a list was given",
+		},
+		{
+			Name:      "ShouldRejectSingleItemSliceForSingleValued",
+			Attribute: "employee_number",
+			Value:     []any{1},
+			Err:       "invalid value for extra attribute 'employee_number': the attribute is single-valued but a list was given",
+		},
+		{
+			Name:      "ShouldEncodeEmptyAnySliceForSingleValuedAsNoValues",
+			Attribute: "employee_number",
+			Value:     []any{},
+			Expected:  "employeeNumber",
+			Values:    []string{},
+		},
+		{
+			Name:      "ShouldEncodeEmptyStringSliceForSingleValuedAsNoValues",
+			Attribute: "isActive",
+			Value:     []string{},
+			Expected:  "isActive",
+			Values:    []string{},
+		},
+		{
+			Name:      "ShouldRejectScalarForMultiValued",
+			Attribute: "roles",
+			Value:     "a",
+			Err:       "invalid value for extra attribute 'roles': the attribute is multi-valued but a single value was given",
+		},
+		{
+			Name: "ShouldEncodeMultiValuedIntegers",
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.Extra["badgeNumbers"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "badges", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeInteger, MultiValued: true}}
+			},
+			Attribute: "badges",
+			Value:     []any{float64(1000000), 2},
+			Expected:  "badgeNumbers",
+			Values:    []string{"1000000", "2"},
+		},
+		{
+			Name: "ShouldEncodeMultiValuedBooleans",
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.Extra["flags"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeBoolean, MultiValued: true}}
+			},
+			Attribute: "flags",
+			Value:     []any{true, false},
+			Expected:  "flags",
+			Values:    []string{"TRUE", "FALSE"},
+		},
+		{
+			Name: "ShouldRejectInvalidItemForMultiValuedInteger",
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.Extra["badgeNumbers"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "badges", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeInteger, MultiValued: true}}
+			},
+			Attribute: "badges",
+			Value:     []any{1, 2.5},
+			Err:       "invalid value for extra attribute 'badges': invalid item at index 1: value '2.5' is not an integer",
+		},
+		{
+			Name: "ShouldEncodeDefaultValueTypeAsString",
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.Extra["department"] = schema.AuthenticationBackendLDAPAttributesAttribute{}
+			},
+			Attribute: "department",
+			Value:     "engineering",
+			Expected:  "department",
+			Values:    []string{"engineering"},
+		},
+		{
+			Name: "ShouldRejectUnknownValueType",
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.Extra["hired"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "date"}}
+			},
+			Attribute: "hired",
+			Value:     "2026-01-01",
+			Err:       "invalid value for extra attribute 'hired': value type 'date' is not supported",
+		},
+		{
+			Name:      "ShouldRejectUnknownAttribute",
+			Attribute: "unknown",
+			Value:     "value",
+			Err:       "extra attribute 'unknown' is not configured",
+		},
+		{
+			Name:      "ShouldRejectLDAPAttributeNameOfNamedExtra",
+			Attribute: "employeeNumber",
+			Value:     42,
+			Err:       "extra attribute 'employeeNumber' is not configured",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := newUMTestConfig(schema.LDAPImplementationRFC2307bis)
+
+			if tc.Setup != nil {
+				tc.Setup(config)
+			}
+
+			management := newRFC2307bisUserManagement(&LDAPUserProvider{config: config})
+
+			attribute, values, err := management.encodeExtraAttribute(tc.Attribute, tc.Value)
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, tc.Expected, attribute)
+				assert.Equal(t, tc.Values, values)
+			} else {
+				assert.EqualError(t, err, tc.Err)
+				assert.Equal(t, "", attribute)
+				assert.Nil(t, values)
+			}
+		})
+	}
+}
+
+func TestAddExtraAttributes(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Have     map[string]any
+		Expected []ldap.Attribute
+		Err      string
+	}{
+		{
+			Name:     "ShouldAddNothingForNoExtras",
+			Have:     nil,
+			Expected: nil,
+		},
+		{
+			Name: "ShouldAddExtrasSortedByName",
+			Have: map[string]any{"roles": []any{"a"}, "employee_number": 42, "isActive": true},
+			Expected: []ldap.Attribute{
+				{Type: "employeeNumber", Vals: []string{"42"}},
+				{Type: "isActive", Vals: []string{"TRUE"}},
+				{Type: "memberRoles", Vals: []string{"a"}},
+			},
+		},
+		{
+			Name:     "ShouldSkipNilAndEmptyExtras",
+			Have:     map[string]any{"roles": []string{}, "employee_number": "", "isActive": nil},
+			Expected: nil,
+		},
+		{
+			Name: "ShouldWrapErrorInUserInvalid",
+			Have: map[string]any{"employee_number": 1.5},
+			Err:  "user details are invalid for user 'john': invalid value for extra attribute 'employee_number': value '1.5' is not an integer",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			management := newActiveDirectoryUserManagement(&LDAPUserProvider{config: newUMTestConfig(schema.LDAPImplementationActiveDirectory)})
+
+			request := ldap.NewAddRequest("cn=john,ou=users,dc=example,dc=com", nil)
+
+			err := management.addExtraAttributes(request, "john", tc.Have)
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Err)
+				assert.ErrorIs(t, err, ErrUserInvalid)
+			}
+
+			assert.Equal(t, tc.Expected, request.Attributes)
+		})
+	}
+}
+
+func TestRequiredGroupMemberAttributes(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Classes        []string
+		Attribute      string
+		Expected       []string
+	}{
+		{
+			Name:           "ShouldRequireMemberForGroupOfNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"top", "groupOfNames"},
+			Attribute:      "member",
+			Expected:       []string{"member"},
+		},
+		{
+			Name:           "ShouldRequireUniqueMemberForGroupOfUniqueNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"groupOfUniqueNames"},
+			Attribute:      "uniqueMember",
+			Expected:       []string{"uniqueMember"},
+		},
+		{
+			Name:           "ShouldCompareClassesCaseInsensitively",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"GROUPOFNAMES"},
+			Attribute:      "member",
+			Expected:       []string{"member"},
+		},
+		{
+			Name:           "ShouldRequireBothAttributesForBothClasses",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"groupOfNames", "groupOfUniqueNames"},
+			Attribute:      "member",
+			Expected:       []string{"member", "uniqueMember"},
+		},
+		{
+			Name:           "ShouldReturnAttributeOnceForRepeatedClass",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"groupOfNames", "GroupOfNames"},
+			Attribute:      "member",
+			Expected:       []string{"member"},
+		},
+		{
+			Name:           "ShouldRequireMemberForGroupOfNamesWithMemberUid",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"groupOfNames", "posixGroup"},
+			Attribute:      "memberUid",
+			Expected:       []string{"member"},
+		},
+		{
+			Name:           "ShouldRequireNothingForPosixGroupWithMemberUid",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"posixGroup"},
+			Attribute:      "memberUid",
+		},
+		{
+			Name:           "ShouldRequireMemberForCustomClassWithMember",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"top", "customGroup"},
+			Attribute:      "member",
+			Expected:       []string{"member"},
+		},
+		{
+			Name:           "ShouldRequireUniqueMemberForCustomClassWithUniqueMember",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"customGroup"},
+			Attribute:      "uniquemember",
+			Expected:       []string{"uniquemember"},
+		},
+		{
+			Name:           "ShouldRequireNothingForCustomClassWithMemberUid",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Classes:        []string{"customGroup"},
+			Attribute:      "memberUid",
+		},
+		{
+			Name:           "ShouldRequireNothingForActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Classes:        []string{"top", "group"},
+			Attribute:      "member",
+		},
+		{
+			Name:           "ShouldRequireConfiguredMemberWithoutClasses",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Attribute:      "member",
+			Expected:       []string{"member"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, requiredGroupMemberAttributes(tc.Implementation, tc.Classes, tc.Attribute))
+		})
+	}
+}
+
+func TestLDAPUserManagementAddUserToGroup(t *testing.T) {
+	const groupDN = "cn=devs,ou=groups,dc=example,dc=com"
+
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Setup          func(config *schema.AuthenticationBackendLDAP)
+		UserDN         string
+		Expect         func(m *umMocks)
+		Err            string
+	}{
+		{
+			Name:           "ShouldSwapOutOwnDNWhenAddingFirstMemberOfGroupOfNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSwapOutOwnDNWhenAddingFirstMemberOfGroupOfUniqueNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"groupOfUniqueNames"}
+				config.Attributes.GroupMember = "uniqueMember"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberReadFor(m.client, groupDN, "uniqueMember", umMembersFor(groupDN, "uniqueMember", groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwapFor(groupDN, "uniqueMember", umUserDN, groupDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSwapOutOwnDNInDifferentCase",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, "CN=Devs,OU=Groups,DC=Example,DC=Com"), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, "CN=Devs,OU=Groups,DC=Example,DC=Com"), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddOnlyWhenOwnDNAbsent",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.AddAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldCompareUnparsableMemberValuesAsText",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, "not a dn"), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.AddAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSwapOutOwnDNEvenWhenRealMembersArePresent",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umOtherMemberDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotModifyWhenUserIsAlreadyMember",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, "CN=JOHN DOE (IT),OU=USERS,DC=EXAMPLE,DC=COM"), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddWithoutReadForPosixGroup",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"posixGroup"}
+				config.Attributes.GroupMember = "memberUid"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("memberUid", ldap.AddAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldAddWithoutReadActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.AddAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotTouchOwnDNInMemberWhenMemberAttributeIsMemberUid",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"groupOfNames", "posixGroup"}
+				config.Attributes.GroupMember = "memberUid"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("memberUid", ldap.AddAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRetryAsPlainAddWhenOwnDNWasRemovedConcurrently",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), ldap.NewError(ldap.LDAPResultNoSuchAttribute, errors.New("no such value"))),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.AddAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnWhenUserWasAddedConcurrently",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenRetryFailsOnAdd",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), ldap.NewError(ldap.LDAPResultNoSuchAttribute, errors.New("no such value"))),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), ldap.NewError(ldap.LDAPResultNoSuchAttribute, errors.New("no such value"))),
+				)
+			},
+			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 16 \"No Such Attribute\": no such value",
+		},
+		{
+			Name:           "ShouldNotRetryOtherSwapErrorsOnAdd",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, umUserDN, groupDN), ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
+				)
+			},
+			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': LDAP Result Code 50 \"Insufficient Access Rights\": denied",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenMemberReadFailsOnAdd",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+				)
+			},
+			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': error occurred searching for group 'cn=devs,ou=groups,dc=example,dc=com': LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenGroupObjectMissingOnAdd",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, nil, ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("no such object"))),
+				)
+			},
+			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': error occurred searching for group 'cn=devs,ou=groups,dc=example,dc=com': LDAP Result Code 32 \"No Such Object\": no such object",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenMemberReadReturnsNoResultOnAdd",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, nil, nil),
+				)
+			},
+			Err: "failed to add user 'cn=John Doe (IT),ou=users,dc=example,dc=com' to group 'devs': error occurred searching for group 'cn=devs,ou=groups,dc=example,dc=com': the group entry was not returned",
+		},
+		{
+			Name:           "ShouldRejectOwnDNAsUser",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			UserDN:         "CN=devs,ou=groups,dc=example,dc=com",
+			Expect: func(m *umMocks) {
+				m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil)
+			},
+			Err: "failed to add user 'CN=devs,ou=groups,dc=example,dc=com' to group 'devs': user details are invalid: the distinguished name is the group's own distinguished name",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mocks := newUMMocks(ctrl, tc.Implementation)
+
+			config := newUMTestConfig(tc.Implementation)
+
+			if tc.Setup != nil {
+				tc.Setup(config)
+			}
+
+			provider := NewLDAPUserProviderWithFactory(config, false, mocks.factory)
+
+			if tc.Expect != nil {
+				tc.Expect(mocks)
+			}
+
+			management, ok := provider.Management.(umGroupMemberChanger)
+
+			if !assert.True(t, ok) {
+				return
+			}
+
+			userDN := tc.UserDN
+
+			if userDN == "" {
+				userDN = umUserDN
+			}
+
+			err := management.addUserToGroup(mocks.client, "devs", userDN)
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
+func TestLDAPUserManagementRemoveUserFromGroup(t *testing.T) {
+	const groupDN = "cn=devs,ou=groups,dc=example,dc=com"
+
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Setup          func(config *schema.AuthenticationBackendLDAP)
+		UserDN         string
+		Expect         func(m *umMocks)
+		Err            string
+	}{
+		{
+			Name:           "ShouldSwapInOwnDNWhenRemovingLastMemberOfGroupOfNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, groupDN, umUserDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSwapInOwnDNWhenRemovingLastMemberOfGroupOfUniqueNames",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"groupOfUniqueNames"}
+				config.Attributes.GroupMember = "uniqueMember"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberReadFor(m.client, groupDN, "uniqueMember", umMembersFor(groupDN, "uniqueMember", umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwapFor(groupDN, "uniqueMember", groupDN, umUserDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldDeleteOnlyWhenOwnDNAlreadyPresent",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.DeleteAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldDeleteOnlyWhenOtherRealMembersRemain",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN, umOtherMemberDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.DeleteAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldTreatOwnDNInDifferentCaseAsPlaceholder",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, "CN=DEVS,OU=GROUPS,DC=EXAMPLE,DC=COM", umUserDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.DeleteAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldNotModifyWhenUserIsNotMember",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRemoveLastMemberWithoutPlaceholderForPosixGroup",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"posixGroup"}
+				config.Attributes.GroupMember = "memberUid"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       groupDN,
+						Scope:        ldap.ScopeBaseObject,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(memberUid=" + umUserDNFilter + ")",
+						Attributes:   []string{"dn"},
+					}, umEntries(groupDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("memberUid", ldap.DeleteAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRemoveLastMemberWithoutPlaceholderActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MembershipSearch(m.client, groupDN, m.MembershipResult(groupDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.DeleteAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldSwapInOwnDNWhenRemovingLastMemberOfGroupCreatedOutsideAuthelia",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=legacy,ou=groups,dc=example,dc=com"), nil),
+					m.MemberRead(m.client, "cn=devs,ou=legacy,ou=groups,dc=example,dc=com", umMembers("cn=devs,ou=legacy,ou=groups,dc=example,dc=com", umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap("cn=devs,ou=legacy,ou=groups,dc=example,dc=com", "cn=devs,ou=legacy,ou=groups,dc=example,dc=com", umUserDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRetryOnceWhenOwnDNWasAddedConcurrently",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, groupDN, umUserDN), ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("member", ldap.DeleteAttribute), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnWhenUserWasRemovedConcurrently",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, groupDN, umUserDN), ldap.NewError(ldap.LDAPResultNoSuchAttribute, errors.New("no such value"))),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, groupDN), nil),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenRetryFails",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, groupDN, umUserDN), ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, groupDN, umUserDN), ldap.NewError(ldap.LDAPResultAttributeOrValueExists, errors.New("exists"))),
+				)
+			},
+			Err: "failed to remove user 'cn=John Doe (IT),ou=users,dc=example,dc=com' from group 'devs': LDAP Result Code 20 \"Attribute Or Value Exists\": exists",
+		},
+		{
+			Name:           "ShouldNotRetryOtherSwapErrors",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, umMembers(groupDN, umUserDN), nil),
+					umModifyWithResult(m.client, umMemberSwap(groupDN, groupDN, umUserDN), ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
+				)
+			},
+			Err: "failed to remove user 'cn=John Doe (IT),ou=users,dc=example,dc=com' from group 'devs': LDAP Result Code 65 \"Object Class Violation\": must have member",
+		},
+		{
+			Name:           "ShouldReturnErrorWhenMemberReadFails",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, nil, ldap.NewError(ldap.LDAPResultOperationsError, errors.New("boom"))),
+				)
+			},
+			Err: "failed to check group membership for group 'cn=devs,ou=groups,dc=example,dc=com' on user 'cn=John Doe (IT),ou=users,dc=example,dc=com': error occurred searching for group 'cn=devs,ou=groups,dc=example,dc=com': LDAP Result Code 1 \"Operations Error\": boom",
+		},
+		{
+			Name:           "ShouldSkipRemovalWhenGroupObjectMissing",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, nil, ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("no such object"))),
+				)
+			},
+		},
+		{
+			Name:           "ShouldReturnErrorWhenMemberReadReturnsNoEntry",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					m.MemberRead(m.client, groupDN, &ldap.SearchResult{}, nil),
+				)
+			},
+			Err: "failed to check group membership for group 'cn=devs,ou=groups,dc=example,dc=com' on user 'cn=John Doe (IT),ou=users,dc=example,dc=com': error occurred searching for group 'cn=devs,ou=groups,dc=example,dc=com': the group entry was not returned",
+		},
+		{
+			Name:           "ShouldReturnServerErrorWhenRemovalIsRefused",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"posixGroup"}
+				config.Attributes.GroupMember = "memberUid"
+			},
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil),
+					umSearch(m.client, &ldap.SearchRequest{
+						BaseDN:       groupDN,
+						Scope:        ldap.ScopeBaseObject,
+						DerefAliases: ldap.NeverDerefAliases,
+						Filter:       "(memberUid=" + umUserDNFilter + ")",
+						Attributes:   []string{"dn"},
+					}, umEntries(groupDN), nil),
+					umModifyWithResult(m.client, umMemberChangeFor("memberUid", ldap.DeleteAttribute), ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
+				)
+			},
+			Err: "failed to remove user 'cn=John Doe (IT),ou=users,dc=example,dc=com' from group 'devs': LDAP Result Code 65 \"Object Class Violation\": must have member",
+		},
+		{
+			Name:           "ShouldRejectOwnDNAsUser",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			UserDN:         groupDN,
+			Expect: func(m *umMocks) {
+				m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil)
+			},
+			Err: "failed to remove user 'cn=devs,ou=groups,dc=example,dc=com' from group 'devs': user details are invalid: the distinguished name is the group's own distinguished name",
+		},
+		{
+			Name:           "ShouldRejectOwnDNAsUserActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			UserDN:         groupDN,
+			Expect: func(m *umMocks) {
+				m.GroupDNSearch(m.client, "devs", umEntries(groupDN), nil)
+			},
+			Err: "failed to remove user from group 'devs': user details are invalid: the distinguished name is the group's own distinguished name",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mocks := newUMMocks(ctrl, tc.Implementation)
+
+			config := newUMTestConfig(tc.Implementation)
+
+			if tc.Setup != nil {
+				tc.Setup(config)
+			}
+
+			provider := NewLDAPUserProviderWithFactory(config, false, mocks.factory)
+
+			if tc.Expect != nil {
+				tc.Expect(mocks)
+			}
+
+			management, ok := provider.Management.(umGroupMemberChanger)
+
+			if !assert.True(t, ok) {
+				return
+			}
+
+			userDN := tc.UserDN
+
+			if userDN == "" {
+				userDN = umUserDN
+			}
+
+			err := management.removeUserFromGroup(mocks.client, userDN, "devs")
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
 func umNewFullUser() *UserDetailsExtended {
 	locale := language.MustParse("en-GB")
 
@@ -4861,8 +8906,11 @@ func umNewUserWithGroups(groups ...string) *UserDetailsExtended {
 const (
 	umUserDN           = "cn=John Doe (IT),ou=users,dc=example,dc=com"
 	umUserDNFilter     = "cn=John Doe \\28IT\\29,ou=users,dc=example,dc=com"
+	umRFCNewUserDN     = "uid=john,ou=users,dc=example,dc=com"
+	umADNewUserDN      = "cn=john,ou=users,dc=example,dc=com"
 	umGroupsBaseDN     = "ou=groups,dc=example,dc=com"
 	umUsersBaseDN      = "ou=users,dc=example,dc=com"
+	umOtherMemberDN    = "uid=jane,ou=users,dc=example,dc=com"
 	umReferralAddress  = "ldap://192.168.0.1"
 	umUnicodeValue     = "\"\x00p\x00a\x00s\x00s\x00w\x00o\x00r\x00d\x00\"\x00"
 	umRFCGroupFilter   = "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
@@ -4890,11 +8938,11 @@ func newUMMocks(ctrl *gomock.Controller, implementation string) *umMocks {
 }
 
 func (m *umMocks) GetClient(client *MockLDAPClient, opts ...LDAPClientFactoryOption) *gomock.Call {
-	return m.factory.EXPECT().GetClient(umClientOptions(opts...)).Return(client, nil)
+	return m.factory.EXPECT().GetClient(umClientOptions(umDefaultClientOptions(opts)...)).Return(client, nil)
 }
 
 func (m *umMocks) GetClientError(err error, opts ...LDAPClientFactoryOption) *gomock.Call {
-	return m.factory.EXPECT().GetClient(umClientOptions(opts...)).Return(nil, err)
+	return m.factory.EXPECT().GetClient(umClientOptions(umDefaultClientOptions(opts)...)).Return(nil, err)
 }
 
 func (m *umMocks) ReleaseClient(client *MockLDAPClient) *gomock.Call {
@@ -4914,53 +8962,132 @@ func (m *umMocks) GroupDNSearch(client *MockLDAPClient, filterName string, resul
 }
 
 func (m *umMocks) CurrentGroupsSearch(client *MockLDAPClient, result *ldap.SearchResult, err error) *gomock.Call {
+	return m.CurrentGroupsSearchForDN(client, umUserDNFilter, result, err)
+}
+
+func (m *umMocks) CurrentGroupsSearchForDN(client *MockLDAPClient, filterDN string, result *ldap.SearchResult, err error) *gomock.Call {
 	return umSearch(client, &ldap.SearchRequest{
 		BaseDN:       umGroupsBaseDN,
 		Scope:        ldap.ScopeWholeSubtree,
 		DerefAliases: ldap.NeverDerefAliases,
-		Filter:       "(member=" + umUserDNFilter + ")",
+		Filter:       "(member=" + filterDN + ")",
 		Attributes:   []string{"cn"},
 	}, result, err)
 }
 
 func (m *umMocks) MembershipSearch(client *MockLDAPClient, groupDN string, result *ldap.SearchResult, err error) *gomock.Call {
-	switch m.implementation {
-	case schema.LDAPImplementationActiveDirectory:
-		return umSearch(client, &ldap.SearchRequest{
-			BaseDN:       groupDN,
-			Scope:        ldap.ScopeBaseObject,
-			DerefAliases: ldap.NeverDerefAliases,
-			Filter:       "(member=" + umUserDNFilter + ")",
-			Attributes:   []string{"dn"},
-		}, result, err)
-	default:
-		return umSearch(client, &ldap.SearchRequest{
-			BaseDN:       groupDN,
-			Scope:        ldap.ScopeBaseObject,
-			DerefAliases: ldap.NeverDerefAliases,
-			SizeLimit:    1,
-			Filter:       umRFCGroupFilter,
-			Attributes:   []string{"cn", "member", "uniqueMember", "gidNumber"},
-		}, result, err)
+	return m.MembershipSearchForDN(client, groupDN, umUserDNFilter, result, err)
+}
+
+func (m *umMocks) MembershipSearchForDN(client *MockLDAPClient, groupDN, filterDN string, result *ldap.SearchResult, err error) *gomock.Call {
+	return umSearch(client, &ldap.SearchRequest{
+		BaseDN:       groupDN,
+		Scope:        ldap.ScopeBaseObject,
+		DerefAliases: ldap.NeverDerefAliases,
+		Filter:       "(member=" + filterDN + ")",
+		Attributes:   []string{"dn"},
+	}, result, err)
+}
+
+func (m *umMocks) UniquenessSearch(client *MockLDAPClient, terms string, result *ldap.SearchResult, err error) *gomock.Call {
+	return umSearch(client, m.UniquenessRequest(terms), result, err)
+}
+
+func (m *umMocks) UniquenessRequest(terms string) *ldap.SearchRequest {
+	filter := "(|(objectClass=person)(objectClass=posixAccount))"
+
+	if m.implementation == schema.LDAPImplementationActiveDirectory {
+		filter = "(&(objectCategory=person)(objectClass=user))"
+	}
+
+	return &ldap.SearchRequest{
+		BaseDN:       umUsersBaseDN,
+		Scope:        ldap.ScopeWholeSubtree,
+		DerefAliases: ldap.NeverDerefAliases,
+		Filter:       "(&" + filter + "(|" + terms + "))",
+		Attributes:   []string{"dn"},
 	}
 }
 
-func (m *umMocks) MembershipResult(groupDN string, members ...string) *ldap.SearchResult {
-	switch m.implementation {
-	case schema.LDAPImplementationActiveDirectory:
-		return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(groupDN, nil)}}
-	default:
-		return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(groupDN, map[string][]string{"member": members})}}
-	}
+func (m *umMocks) AddUserUniquenessSearch(client *MockLDAPClient) *gomock.Call {
+	return m.AddUserUniquenessSearchFor(client, "john")
 }
 
-func (m *umMocks) NonMembershipResult(groupDN string) *ldap.SearchResult {
-	switch m.implementation {
-	case schema.LDAPImplementationActiveDirectory:
-		return &ldap.SearchResult{}
-	default:
-		return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(groupDN, map[string][]string{"member": {"cn=Jane Doe,ou=users,dc=example,dc=com"}})}}
+func (m *umMocks) AddUserUniquenessSearchFor(client *MockLDAPClient, username string) *gomock.Call {
+	return m.UniquenessSearch(client, m.AddUserUniquenessTerms(username, "john@example.com"), &ldap.SearchResult{}, nil)
+}
+
+func (m *umMocks) AddUserUniquenessTerms(username, mail string) string {
+	attribute := m.UsernameAttribute()
+
+	return "(" + attribute + "=" + username + ")(mail=" + mail + ")(mail=" + username + ")(" + attribute + "=" + mail + ")"
+}
+
+func (m *umMocks) MailUniquenessTerms(mail string) string {
+	return "(mail=" + mail + ")(" + m.UsernameAttribute() + "=" + mail + ")"
+}
+
+func (m *umMocks) UsernameAttribute() string {
+	if m.implementation == schema.LDAPImplementationActiveDirectory {
+		return "sAMAccountName"
 	}
+
+	return "uid"
+}
+
+func (m *umMocks) MemberRead(client *MockLDAPClient, groupDN string, result *ldap.SearchResult, err error) *gomock.Call {
+	return m.MemberReadFor(client, groupDN, "member", result, err)
+}
+
+func (m *umMocks) MemberReadFor(client *MockLDAPClient, groupDN, attribute string, result *ldap.SearchResult, err error) *gomock.Call {
+	return umSearch(client, &ldap.SearchRequest{
+		BaseDN:       groupDN,
+		Scope:        ldap.ScopeBaseObject,
+		DerefAliases: ldap.NeverDerefAliases,
+		Filter:       "(objectClass=*)",
+		Attributes:   []string{attribute},
+	}, result, err)
+}
+
+func umMembers(groupDN string, members ...string) *ldap.SearchResult {
+	return umMembersFor(groupDN, "member", members...)
+}
+
+func umMembersFor(groupDN, attribute string, members ...string) *ldap.SearchResult {
+	return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(groupDN, map[string][]string{attribute: members})}}
+}
+
+func umMemberSwap(groupDN, add, del string) *ldap.ModifyRequest {
+	return umMemberSwapFor(groupDN, "member", add, del)
+}
+
+func umMemberSwapFor(groupDN, attribute, add, del string) *ldap.ModifyRequest {
+	return &ldap.ModifyRequest{DN: groupDN, Changes: []ldap.Change{
+		{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: attribute, Vals: []string{add}}},
+		{Operation: ldap.DeleteAttribute, Modification: ldap.PartialAttribute{Type: attribute, Vals: []string{del}}},
+	}}
+}
+
+func umMemberChangeFor(attribute string, operation uint) *ldap.ModifyRequest {
+	return &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: operation, Modification: ldap.PartialAttribute{Type: attribute, Vals: []string{umUserDN}}}}}
+}
+
+type umGroupsUpdater interface {
+	AddGroup(groupName string) error
+	UpdateUserGroups(username string, groups []string) error
+}
+
+type umGroupMemberChanger interface {
+	addUserToGroup(client LDAPExtendedClient, groupName, userDN string) error
+	removeUserFromGroup(client LDAPExtendedClient, userDN, groupName string) error
+}
+
+func (m *umMocks) MembershipResult(groupDN string, _ ...string) *ldap.SearchResult {
+	return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(groupDN, nil)}}
+}
+
+func (m *umMocks) NonMembershipResult(_ string) *ldap.SearchResult {
+	return &ldap.SearchResult{}
 }
 
 func (m *umMocks) ListGroupsSearch(result *ldap.SearchResult, err error) *gomock.Call {
@@ -4976,7 +9103,7 @@ func (m *umMocks) ListGroupsRequest() *ldap.SearchRequest {
 
 	return &ldap.SearchRequest{
 		BaseDN:       umGroupsBaseDN,
-		Scope:        ldap.ScopeSingleLevel,
+		Scope:        ldap.ScopeWholeSubtree,
 		DerefAliases: ldap.NeverDerefAliases,
 		Filter:       filter,
 		Attributes:   []string{"cn"},
@@ -5001,7 +9128,7 @@ func (m *umMocks) AddGroupRequest(dn, name string) *ldap.AddRequest {
 		return &ldap.AddRequest{DN: dn, Attributes: []ldap.Attribute{
 			{Type: "objectClass", Vals: []string{"groupOfNames"}},
 			{Type: "cn", Vals: []string{name}},
-			{Type: "member", Vals: []string{"cn=placeholder,dc=example,dc=com"}},
+			{Type: "member", Vals: []string{dn}},
 		}}
 	}
 }
@@ -5012,13 +9139,27 @@ func umMemberChange(operation uint) []ldap.Change {
 
 func umExpectModify(changes []ldap.Change, err error) func(m *umMocks) {
 	return func(m *umMocks) {
-		gomock.InOrder(
-			m.GetClient(m.client),
-			m.UserSearch(m.client),
-			umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: changes}, err),
-			m.ReleaseClient(m.client),
-		)
+		calls := []any{m.GetClient(m.client), m.UserSearch(m.client)}
+
+		for _, change := range changes {
+			if change.Modification.Type == "mail" && len(change.Modification.Vals) != 0 {
+				calls = append(calls, m.UniquenessSearch(m.client, m.MailUniquenessTerms(change.Modification.Vals[0]), &ldap.SearchResult{}, nil))
+
+				break
+			}
+		}
+
+		calls = append(calls, umModifyWithResult(m.client, &ldap.ModifyRequest{DN: umUserDN, Changes: changes}, err), m.ReleaseClient(m.client))
+
+		gomock.InOrder(calls...)
 	}
+}
+
+func umExpectAddUserRejected(m *umMocks) {
+	gomock.InOrder(
+		m.GetClient(m.client),
+		m.ReleaseClient(m.client),
+	)
 }
 
 func umExpectNoModify(m *umMocks) {
@@ -5033,8 +9174,8 @@ func umReplace(attr string, vals ...string) ldap.Change {
 	return ldap.Change{Operation: ldap.ReplaceAttribute, Modification: ldap.PartialAttribute{Type: attr, Vals: vals}}
 }
 
-func umDeleteEmpty(attr string) ldap.Change {
-	return ldap.Change{Operation: ldap.DeleteAttribute, Modification: ldap.PartialAttribute{Type: attr, Vals: []string{}}}
+func umReplaceEmpty(attr string) ldap.Change {
+	return ldap.Change{Operation: ldap.ReplaceAttribute, Modification: ldap.PartialAttribute{Type: attr, Vals: []string{}}}
 }
 
 func umSearch(client *MockLDAPClient, request *ldap.SearchRequest, result *ldap.SearchResult, err error) *gomock.Call {
@@ -5090,6 +9231,24 @@ func umUserResult(implementation string) *ldap.SearchResult {
 	return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(umUserDN, map[string][]string{attribute: {"john"}})}}
 }
 
+func umEmptyExtraConfig(implementation string) *schema.AuthenticationBackendLDAP {
+	config := newUMTestConfig(implementation)
+
+	config.Attributes.Extra["title"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeString}}
+
+	return config
+}
+
+func umEmptyExtraUserResult(implementation string) *ldap.SearchResult {
+	attribute := "uid"
+
+	if implementation == schema.LDAPImplementationActiveDirectory {
+		attribute = "sAMAccountName"
+	}
+
+	return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(umUserDN, map[string][]string{attribute: {"john"}, "mail": {"john@example.com"}, "displayName": {"John Doe"}, "employeeNumber": {"7"}, "title": {""}})}}
+}
+
 func umGroupDNSearch(implementation, filterName string) *ldap.SearchRequest {
 	filter := umRFCGroupFilter
 
@@ -5130,13 +9289,12 @@ func umGroupNames(names ...string) *ldap.SearchResult {
 func umAddUserRequest(implementation string, extra ...ldap.Attribute) *ldap.AddRequest {
 	switch implementation {
 	case schema.LDAPImplementationActiveDirectory:
-		return &ldap.AddRequest{DN: "sAMAccountName=john,ou=users,dc=example,dc=com", Attributes: append([]ldap.Attribute{
+		return &ldap.AddRequest{DN: "cn=john,ou=users,dc=example,dc=com", Attributes: append([]ldap.Attribute{
 			{Type: "objectClass", Vals: []string{"top", "person", "organizationalPerson", "user"}},
-			{Type: "cn", Vals: []string{"Doe"}},
+			{Type: "cn", Vals: []string{"john"}},
 			{Type: "sAMAccountName", Vals: []string{"john"}},
 			{Type: "sn", Vals: []string{"Doe"}},
-			{Type: "unicodePwd", Vals: []string{umUnicodeValue}},
-			{Type: "userAccountControl", Vals: []string{"512"}},
+			{Type: "userAccountControl", Vals: []string{"514"}},
 			{Type: "mail", Vals: []string{"john@example.com"}},
 		}, extra...)}
 	default:
@@ -5144,7 +9302,6 @@ func umAddUserRequest(implementation string, extra ...ldap.Attribute) *ldap.AddR
 			{Type: "objectClass", Vals: []string{"top", "inetOrgPerson"}},
 			{Type: "cn", Vals: []string{"Doe"}},
 			{Type: "sn", Vals: []string{"Doe"}},
-			{Type: "userPassword", Vals: []string{"password"}},
 			{Type: "mail", Vals: []string{"john@example.com"}},
 		}
 
@@ -5155,17 +9312,48 @@ func umAddUserRequest(implementation string, extra ...ldap.Attribute) *ldap.AddR
 }
 
 func umExpectAddUser(request *ldap.AddRequest) func(m *umMocks) {
+	return umExpectAddUserFor(request, "john")
+}
+
+func umExpectAddUserFor(request *ldap.AddRequest, username string) func(m *umMocks) {
 	return func(m *umMocks) {
 		if m.implementation == schema.LDAPImplementationActiveDirectory {
 			m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+			gomock.InOrder(
+				m.GetClient(m.client),
+				m.AddUserUniquenessSearchFor(m.client, username),
+				umAdd(m.client, request, nil),
+				umSetUnicodePwd(m.client, request.DN, nil, nil),
+				umEnableAccount(m.client, request.DN, nil),
+				m.ReleaseClient(m.client),
+			)
+
+			return
 		}
+
+		m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
 
 		gomock.InOrder(
 			m.GetClient(m.client),
+			m.AddUserUniquenessSearchFor(m.client, username),
 			umAdd(m.client, request, nil),
+			umPasswordModify(m.client, request.DN, nil),
 			m.ReleaseClient(m.client),
 		)
 	}
+}
+
+func umSetUnicodePwd(client *MockLDAPClient, dn string, controls []ldap.Control, err error) *gomock.Call {
+	return umModifyWithResult(client, &ldap.ModifyRequest{DN: dn, Changes: []ldap.Change{umReplace("unicodePwd", umUnicodeValue)}, Controls: controls}, err)
+}
+
+func umEnableAccount(client *MockLDAPClient, dn string, err error) *gomock.Call {
+	return umModifyWithResult(client, &ldap.ModifyRequest{DN: dn, Changes: []ldap.Change{umReplace("userAccountControl", "512")}}, err)
+}
+
+func umPasswordModify(client *MockLDAPClient, dn string, err error) *gomock.Call {
+	return client.EXPECT().PasswordModify(umEqual(ldap.NewPasswordModifyRequest(dn, "", "password"))).Return(&ldap.PasswordModifyResult{}, err)
 }
 
 func umNewUser() *UserDetailsExtended {
@@ -5244,6 +9432,7 @@ func newUMTestConfig(implementation string) *schema.AuthenticationBackendLDAP {
 	if implementation == schema.LDAPImplementationActiveDirectory {
 		config.UsersFilter = "(&({username_attribute}={input})(objectCategory=person)(objectClass=user))"
 		config.Attributes.Username = "sAMAccountName"
+		config.UserManagement.CreatedUsersRDNAttribute = "cn"
 		config.UserManagement.UserObjectClasses = []string{"top", "person", "organizationalPerson", "user"}
 		config.UserManagement.GroupObjectClasses = []string{"top", "group"}
 	}
@@ -5284,6 +9473,14 @@ func umFormat(value any) string {
 type umClientOptionsMatcher struct {
 	count    int
 	expected LDAPClientFactoryOptions
+}
+
+func umDefaultClientOptions(opts []LDAPClientFactoryOption) []LDAPClientFactoryOption {
+	if len(opts) == 0 {
+		return []LDAPClientFactoryOption{WithPermitUnauthenticatedBind(true)}
+	}
+
+	return opts
 }
 
 func umClientOptions(opts ...LDAPClientFactoryOption) gomock.Matcher {
@@ -5336,4 +9533,237 @@ func (m *umSameMatcher) Matches(x any) bool {
 
 func (m *umSameMatcher) String() string {
 	return fmt.Sprintf("is the client %p", m.expected)
+}
+
+const umListUserJaneDN = "cn=Jane Doe,ou=users,dc=example,dc=com"
+
+func (m *umMocks) ListUsersSearch(client *MockLDAPClient, filter string, result *ldap.SearchResult, err error) *gomock.Call {
+	return client.EXPECT().SearchWithPaging(umEqualUnorderedTail(m.ListUsersRequest(filter), 3), uint32(500)).Return(result, err)
+}
+
+func (m *umMocks) ListUsersRequest(filter string, extra ...string) *ldap.SearchRequest {
+	username := "uid"
+
+	if m.implementation == schema.LDAPImplementationActiveDirectory {
+		username = "sAMAccountName"
+	}
+
+	return &ldap.SearchRequest{
+		BaseDN:       umUsersBaseDN,
+		Scope:        ldap.ScopeWholeSubtree,
+		DerefAliases: ldap.NeverDerefAliases,
+		Filter:       filter,
+		Attributes: append([]string{
+			username, "mail", "displayName", "memberOf", "givenName", "middleName", "sn", "nickname", "gender", "birthDate", "website", "profile", "picture",
+			"zoneinfo", "preferredLanguage", "telephoneNumber", "phoneExtension", "street", "l", "st", "postalCode", "c",
+		}, append(extra, "employeeNumber", "isActive", "memberRoles")...),
+	}
+}
+
+func (m *umMocks) GetUserRequest(filter string) *ldap.SearchRequest {
+	request := m.ListUsersRequest(filter, "title")
+
+	request.SizeLimit = 1
+
+	return request
+}
+
+func (m *umMocks) ListUsersResult() *ldap.SearchResult {
+	username := "uid"
+
+	if m.implementation == schema.LDAPImplementationActiveDirectory {
+		username = "sAMAccountName"
+	}
+
+	return &ldap.SearchResult{Entries: []*ldap.Entry{
+		ldap.NewEntry(umUserDN, map[string][]string{username: {"john"}, "mail": {"john@example.com"}, "displayName": {"John Doe"}}),
+		ldap.NewEntry(umListUserJaneDN, map[string][]string{username: {"jane"}, "mail": {"jane@example.com"}, "displayName": {"Jane Doe"}, "memberOf": {"CN=DEV,OU=GROUPS,DC=EXAMPLE,DC=COM"}}),
+	}}
+}
+
+func umListUsersExpected(john, jane []string) []UserDetailsExtended {
+	return []UserDetailsExtended{
+		{UserDetails: &UserDetails{Username: "john", DisplayName: "John Doe", Emails: []string{"john@example.com"}, Groups: john}, Extra: map[string]any{"roles": []any{}}},
+		{UserDetails: &UserDetails{Username: "jane", DisplayName: "Jane Doe", Emails: []string{"jane@example.com"}, Groups: jane}, Extra: map[string]any{"roles": []any{}}},
+	}
+}
+
+func umListGroupsSearch(client *MockLDAPClient, filter string, attributes []string, result *ldap.SearchResult, err error) *gomock.Call {
+	return client.EXPECT().SearchWithPaging(umEqual(&ldap.SearchRequest{
+		BaseDN:       umGroupsBaseDN,
+		Scope:        ldap.ScopeWholeSubtree,
+		DerefAliases: ldap.NeverDerefAliases,
+		Filter:       filter,
+		Attributes:   attributes,
+	}), uint32(500)).Return(result, err)
+}
+
+func umListGroupsResult(groups map[string]map[string][]string, order ...string) *ldap.SearchResult {
+	result := &ldap.SearchResult{}
+
+	for _, name := range order {
+		attributes := map[string][]string{"cn": {name}}
+
+		for attribute, values := range groups[name] {
+			attributes[attribute] = values
+		}
+
+		dn := "cn=" + name + "," + umGroupsBaseDN
+
+		if name == "" {
+			dn = "cn=unnamed," + umGroupsBaseDN
+		}
+
+		result.Entries = append(result.Entries, ldap.NewEntry(dn, attributes))
+	}
+
+	return result
+}
+
+func umEveryAttributeEntry(implementation string) *ldap.Entry {
+	username := "uid"
+
+	if implementation == schema.LDAPImplementationActiveDirectory {
+		username = "sAMAccountName"
+	}
+
+	return ldap.NewEntry(umUserDN, map[string][]string{
+		username:            {"john"},
+		"mail":              {"john@example.com", "john.doe@example.com"},
+		"displayName":       {"John Doe"},
+		"memberOf":          {"CN=Admins," + umGroupsBaseDN},
+		"givenName":         {"John"},
+		"middleName":        {"Jacob"},
+		"sn":                {"Doe"},
+		"nickname":          {"Johnny"},
+		"gender":            {"male"},
+		"birthDate":         {"1970-01-01"},
+		"website":           {"https://www.example.com"},
+		"profile":           {"https://profile.example.com/john"},
+		"picture":           {"https://picture.example.com/john.png"},
+		"zoneinfo":          {"Australia/Melbourne"},
+		"preferredLanguage": {"en-AU"},
+		"telephoneNumber":   {"+61 400 000 000"},
+		"phoneExtension":    {"123"},
+		"street":            {"1 Example Street"},
+		"l":                 {"Melbourne"},
+		"st":                {"Victoria"},
+		"postalCode":        {"3000"},
+		"c":                 {"AU"},
+		"employeeNumber":    {"7"},
+		"isActive":          {"TRUE"},
+		"memberRoles":       {"reader", "writer"},
+	})
+}
+
+func umEveryAttributeDetails(groups []string) *UserDetailsExtended {
+	locale := language.MustParse("en-AU")
+
+	return &UserDetailsExtended{
+		GivenName:      "John",
+		FamilyName:     "Doe",
+		MiddleName:     "Jacob",
+		Nickname:       "Johnny",
+		Profile:        umURL("https://profile.example.com/john"),
+		Picture:        umURL("https://picture.example.com/john.png"),
+		Website:        umURL("https://www.example.com"),
+		Gender:         "male",
+		Birthdate:      "1970-01-01",
+		ZoneInfo:       "Australia/Melbourne",
+		Locale:         &locale,
+		PhoneNumber:    "+61 400 000 000",
+		PhoneExtension: "123",
+		Address: &UserDetailsAddress{
+			StreetAddress: "1 Example Street",
+			Locality:      "Melbourne",
+			Region:        "Victoria",
+			PostalCode:    "3000",
+			Country:       "AU",
+		},
+		UserDetails: &UserDetails{
+			Username:    "john",
+			DisplayName: "John Doe",
+			Emails:      []string{"john@example.com", "john.doe@example.com"},
+			Groups:      groups,
+		},
+		Extra: map[string]any{"employee_number": float64(7), "isActive": true, "roles": []any{"reader", "writer"}},
+	}
+}
+
+type umEqualUnorderedTailMatcher struct {
+	expected *ldap.SearchRequest
+	tail     int
+}
+
+func umEqualUnorderedTail(expected *ldap.SearchRequest, tail int) gomock.Matcher {
+	return &umEqualUnorderedTailMatcher{expected: expected, tail: tail}
+}
+
+func (m *umEqualUnorderedTailMatcher) Matches(x any) bool {
+	request, ok := x.(*ldap.SearchRequest)
+	if !ok {
+		return false
+	}
+
+	return reflect.DeepEqual(umSortAttributesTail(m.expected, m.tail), umSortAttributesTail(request, m.tail))
+}
+
+func (m *umEqualUnorderedTailMatcher) String() string {
+	return umFormat(m.expected)
+}
+
+func (m *umEqualUnorderedTailMatcher) Got(got any) string {
+	return umFormat(got)
+}
+
+func umSortAttributesTail(request *ldap.SearchRequest, tail int) *ldap.SearchRequest {
+	c := *request
+
+	c.Attributes = append([]string(nil), request.Attributes...)
+
+	if len(c.Attributes) >= tail {
+		sort.Strings(c.Attributes[len(c.Attributes)-tail:])
+	}
+
+	return &c
+}
+
+func umPerUserGroupsSearch(client *MockLDAPClient, filter string, result *ldap.SearchResult, err error) *gomock.Call {
+	return umSearch(client, &ldap.SearchRequest{
+		BaseDN:       umGroupsBaseDN,
+		Scope:        ldap.ScopeWholeSubtree,
+		DerefAliases: ldap.NeverDerefAliases,
+		Filter:       filter,
+		Attributes:   []string{"cn"},
+	}, result, err)
+}
+
+func TestBuildUserDN(t *testing.T) {
+	testCases := []struct {
+		name      string
+		format    string
+		attribute string
+		username  string
+		expected  string
+	}{
+		{name: "ShouldUseUsernameAttributeWhenUnsetRFC2307bis", username: "john", expected: "uid=john,ou=users,dc=example,dc=com"},
+		{name: "ShouldUseConfiguredAttributeWhenFormatUnsetActiveDirectory", attribute: "cn", username: "john", expected: "cn=john,ou=users,dc=example,dc=com"},
+		{name: "ShouldEscapeUsernameWithConfiguredAttribute", attribute: "cn", username: "j,doe", expected: "cn=j\\,doe,ou=users,dc=example,dc=com"},
+		{name: "ShouldUseFormatWhenSet", format: "[[.username]]", attribute: "cn", username: "john", expected: "cn=john,ou=users,dc=example,dc=com"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := newUMTestConfig(schema.LDAPImplementationRFC2307bis)
+			config.UserManagement.CreatedUsersRDNFormat = tc.format
+			config.UserManagement.CreatedUsersRDNAttribute = tc.attribute
+
+			provider := &LDAPUserProvider{config: config, usersBaseDN: "ou=users,dc=example,dc=com"}
+
+			actual, err := provider.BuildUserDN(&UserDetailsExtended{UserDetails: &UserDetails{Username: tc.username}})
+
+			assert.NoError(t, err)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
 }

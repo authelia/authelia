@@ -14,7 +14,15 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-const activeDirectoryGroupObjectClassFilter = "(objectClass=group)"
+const (
+	activeDirectoryGroupObjectClassFilter = "(objectClass=group)"
+	activeDirectoryUserObjectClassFilter  = "(&(objectCategory=person)(objectClass=user))"
+
+	ldapAttributeUserAccountControl = "userAccountControl"
+
+	activeDirectoryUserAccountControlNormalAccount         = "512"
+	activeDirectoryUserAccountControlNormalAccountDisabled = "514"
+)
 
 // ActiveDirectoryUserManagement is the UserManagementProvider implementation for the Active Directory LDAP implementation.
 type ActiveDirectoryUserManagement struct {
@@ -27,10 +35,11 @@ func newActiveDirectoryUserManagement(provider *LDAPUserProvider) *ActiveDirecto
 			provider:                               provider,
 			implementation:                         schema.LDAPImplementationActiveDirectory,
 			groupObjectClassFilter:                 activeDirectoryGroupObjectClassFilter,
-			numericAttributeValues:                 true,
-			deleteUserFollowsReferrals:             false,
+			userObjectClassFilter:                  activeDirectoryUserObjectClassFilter,
 			removeUserFromGroupErrorIncludesUserDN: false,
 			removeUserFromGroupLogsSuccess:         false,
+			removeMembershipsOnDelete:              false,
+			deriveDisplayName:                      false,
 		},
 	}
 
@@ -55,8 +64,10 @@ func (a *ActiveDirectoryUserManagement) AddUser(userData *UserDetailsExtended) (
 		return fmt.Errorf("password is required to create user '%s'", userData.Username)
 	}
 
+	userData = a.deriveUserNames(userData)
+
 	var client LDAPExtendedClient
-	if client, err = a.provider.factory.GetClient(); err != nil {
+	if client, err = a.provider.factory.GetClient(WithPermitUnauthenticatedBind(a.provider.config.PermitUnauthenticatedBind)); err != nil {
 		return fmt.Errorf("unable to create user '%s': %w", userData.Username, err)
 	}
 
@@ -92,16 +103,7 @@ func (a *ActiveDirectoryUserManagement) AddUser(userData *UserDetailsExtended) (
 	a.addAttributeIfPresent(addRequest, a.provider.config.Attributes.Username, userData.Username)
 	a.addAttributeIfPresent(addRequest, a.provider.config.Attributes.FamilyName, userData.FamilyName)
 
-	var pwdEncoded string
-	if pwdEncoded, err = encodingUTF16LittleEndian.NewEncoder().String(fmt.Sprintf("\"%s\"", userData.Password)); err != nil {
-		return fmt.Errorf("error occurred encoding password for user '%s': %w", userData.Username, err)
-	}
-
-	addRequest.Attribute(ldapAttributeUnicodePwd, []string{pwdEncoded})
-
-	// Set userAccountControl to 512 (normal enabled account).
-	// 512 = ADS_UF_NORMAL_ACCOUNT.
-	addRequest.Attribute("userAccountControl", []string{"512"})
+	addRequest.Attribute(ldapAttributeUserAccountControl, []string{activeDirectoryUserAccountControlNormalAccountDisabled})
 
 	if userData.GivenName != "" {
 		addRequest.Attribute(a.provider.config.Attributes.GivenName, []string{userData.GivenName})
@@ -136,20 +138,8 @@ func (a *ActiveDirectoryUserManagement) AddUser(userData *UserDetailsExtended) (
 		a.addAttributeIfPresent(addRequest, a.provider.config.Attributes.Country, userData.Address.Country)
 	}
 
-	if userData.Extra != nil {
-		for jsonKey, value := range userData.Extra {
-			if value == nil {
-				continue
-			}
-
-			ldapAttr := a.getLDAPAttributeForExtraField(jsonKey)
-			if ldapAttr == "" {
-				a.provider.log.Warnf("No LDAP attribute mapping found for extra field '%s', skipping", jsonKey)
-				continue
-			}
-
-			a.addAttributeIfPresent(addRequest, ldapAttr, a.normalizeExtraAttributes(value))
-		}
+	if err = a.addExtraAttributes(addRequest, userData.Username, userData.Extra); err != nil {
+		return err
 	}
 
 	var controls []ldap.Control
@@ -165,17 +155,41 @@ func (a *ActiveDirectoryUserManagement) AddUser(userData *UserDetailsExtended) (
 		addRequest.Controls = controls
 	}
 
-	if err = client.Add(addRequest); err != nil {
+	if err = a.checkUserUnique(client, "", userData.Username, userData.Emails[0]); err != nil {
 		return fmt.Errorf("unable to add user '%s': %w", userData.Username, err)
 	}
 
+	if err = a.provider.add(client, addRequest); err != nil {
+		return fmt.Errorf("unable to add user '%s': %w", userData.Username, err)
+	}
+
+	if err = a.provider.setPassword(client, &ldapUserProfile{DN: userDN}, userData.Username, "", userData.Password); err != nil {
+		return a.rollbackAddUser(client, userDN, userData.Username, "password", fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err))
+	}
+
 	if len(userData.Groups) > 0 {
-		if err = a.UpdateUserGroups(userData.Username, userData.Groups); err != nil {
-			return fmt.Errorf("failed to assign groups for user '%s': %w", userData.Username, err)
+		if err = a.updateUserGroups(client, &ldapUserProfile{DN: userDN, Username: userData.Username}, userData.Username, userData.Groups); err != nil {
+			return a.rollbackAddUser(client, userDN, userData.Username, "group assignment", fmt.Errorf("failed to assign groups for user '%s': %w", userData.Username, err))
 		}
 	}
 
+	enableRequest := ldap.NewModifyRequest(userDN, nil)
+
+	enableRequest.Replace(ldapAttributeUserAccountControl, []string{activeDirectoryUserAccountControlNormalAccount})
+
+	if err = a.provider.modify(client, enableRequest); err != nil {
+		return a.rollbackAddUser(client, userDN, userData.Username, "enable", fmt.Errorf("failed to enable user '%s': %w", userData.Username, err))
+	}
+
 	return nil
+}
+
+func (a *ActiveDirectoryUserManagement) rollbackAddUser(client LDAPExtendedClient, userDN, username, stage string, cause error) error {
+	if err := a.provider.del(client, ldap.NewDelRequest(userDN, nil)); err != nil {
+		return errors.Join(cause, fmt.Errorf("failed to remove user '%s' after %s failure, the disabled entry '%s' was left behind: %w", username, stage, userDN, err))
+	}
+
+	return cause
 }
 
 // AddGroup creates a new group in Active Directory.
@@ -184,7 +198,7 @@ func (a *ActiveDirectoryUserManagement) AddGroup(groupName string) error {
 		client LDAPExtendedClient
 		err    error
 	)
-	if client, err = a.provider.factory.GetClient(); err != nil {
+	if client, err = a.provider.factory.GetClient(WithPermitUnauthenticatedBind(a.provider.config.PermitUnauthenticatedBind)); err != nil {
 		return fmt.Errorf("unable to get LDAP client for group creation: %w", err)
 	}
 
@@ -210,9 +224,9 @@ func (a *ActiveDirectoryUserManagement) AddGroup(groupName string) error {
 	addRequest.Attribute(ldapAttrObjectClass, a.GetDefaultGroupObjectClasses())
 	addRequest.Attribute(a.provider.config.Attributes.GroupName, []string{groupName})
 
-	addRequest.Attribute(a.provider.config.Attributes.Username, []string{groupName})
+	addRequest.Attribute(ldapAttributeSAMAccountName, []string{groupName})
 
-	if err := client.Add(addRequest); err != nil {
+	if err := a.provider.add(client, addRequest); err != nil {
 		if getLDAPResultCode(err) == ldap.LDAPResultEntryAlreadyExists {
 			return fmt.Errorf("error creating group '%s': %w", groupName, ErrGroupExists)
 		}
@@ -225,55 +239,7 @@ func (a *ActiveDirectoryUserManagement) AddGroup(groupName string) error {
 	return nil
 }
 
-// normalizeExtraAttributes normalizes extra attribute values for LDAP storage.
-func (a *ActiveDirectoryUserManagement) normalizeExtraAttributes(value interface{}) interface{} {
-	switch v := value.(type) {
-	case []interface{}:
-		strSlice := make([]string, 0, len(v))
-		for _, item := range v {
-			if str, ok := item.(string); ok {
-				strSlice = append(strSlice, str)
-			} else {
-				strSlice = append(strSlice, fmt.Sprintf("%v", item))
-			}
-		}
-
-		return strSlice
-	case bool:
-		if v {
-			return BooleanValueTrue
-		}
-
-		return BooleanValueFalse
-	case int, int32, int64, float32, float64:
-		// Return numeric types as-is for proper LDAP integer/numeric attribute handling.
-		return value
-	default:
-		return value
-	}
-}
-
 // isUserMemberOfGroup checks if a user is a member of a group.
 func (a *ActiveDirectoryUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
-	searchRequest := ldap.NewSearchRequest(
-		groupDN,
-		ldap.ScopeBaseObject,
-		ldap.NeverDerefAliases,
-		0, 0, false,
-		fmt.Sprintf("(%s=%s)", a.provider.config.Attributes.GroupMember, ldap.EscapeFilter(userDN)),
-		[]string{"dn"},
-		nil,
-	)
-
-	searchResult, err := client.Search(searchRequest)
-	if err != nil {
-		var ldapErr *ldap.Error
-		if errors.As(err, &ldapErr) && ldapErr.ResultCode == ldap.LDAPResultNoSuchObject {
-			return false, nil
-		}
-
-		return false, err
-	}
-
-	return len(searchResult.Entries) > 0, nil
+	return a.searchGroupMembership(client, userDN, groupDN)
 }

@@ -962,15 +962,24 @@ func validateLDAPAuthenticationBackendUserManagementRDNTemplate(config *schema.C
 }
 
 func validateLDAPAuthenticationBackendUserManagementRDNAttribute(config *schema.Configuration, validator *schema.StructValidator) {
-	if config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNFormat == "" {
-		config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute = ""
+	um := &config.AuthenticationBackend.LDAP.UserManagement
 
-		return
+	if um.CreatedUsersRDNAttribute == "" {
+		if um.CreatedUsersRDNFormat != "" {
+			validator.Push(fmt.Errorf("authentication_backend: ldap: user_management: rdn_attribute must be set when using created_users_rdn_format"))
+
+			return
+		}
+
+		if config.AuthenticationBackend.LDAP.Implementation == schema.LDAPImplementationActiveDirectory {
+			um.CreatedUsersRDNAttribute = "cn"
+		} else {
+			um.CreatedUsersRDNAttribute = config.AuthenticationBackend.LDAP.Attributes.Username
+		}
 	}
 
-	if config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute == "" {
-		validator.Push(fmt.Errorf("authentication_backend: ldap: user_management: rdn_attribute must be set when using created_users_rdn_format"))
-		return
+	if um.CreatedUsersRDNAttribute != "" && !reLDAPAttributeName.MatchString(um.CreatedUsersRDNAttribute) {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid, um.CreatedUsersRDNAttribute))
 	}
 }
 
