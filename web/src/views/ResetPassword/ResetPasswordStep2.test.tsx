@@ -158,6 +158,22 @@ describe("rendering", () => {
     });
 });
 
+describe("self-service reset disabled", () => {
+    afterEach(() => {
+        document.body.dataset.resetpassword = "true";
+    });
+
+    it("completes the reset when self-service reset is disabled", async () => {
+        document.body.dataset.resetpassword = "false";
+
+        await renderReady();
+
+        expect(completeProcessMock).toHaveBeenCalledWith("test-token");
+        expect(getPassword1()).not.toBeDisabled();
+        expect(getPassword2()).not.toBeDisabled();
+    });
+});
+
 describe("process initiation", () => {
     it("starts the process once a token becomes available", async () => {
         queryParam.token = undefined;

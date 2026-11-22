@@ -6,7 +6,7 @@ import { Suspense, lazy } from "react";
 
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { useTranslation } from "react-i18next";
-import { Route, BrowserRouter as Router, Routes } from "react-router";
+import { Navigate, Route, BrowserRouter as Router, Routes } from "react-router";
 
 import { TooltipProvider } from "@components/UI/Tooltip";
 import {
@@ -50,6 +50,8 @@ const SignOut = lazy(() => import("@views/LoginPortal/SignOut/SignOut"));
 function App() {
     const { i18n } = useTranslation();
 
+    const resetPasswordSelfService = getResetPassword() && getResetPasswordCustomURL() === "";
+
     return (
         <CSPProvider nonce={getCSPNonce()}>
             <LanguageContextProvider i18n={i18n}>
@@ -77,7 +79,16 @@ function App() {
                                                 }
                                             />
                                             <Route path={LogoutRoute} element={<SignOut />} />
-                                            <Route path={ResetPasswordStep1Route} element={<ResetPasswordStep1 />} />
+                                            <Route
+                                                path={ResetPasswordStep1Route}
+                                                element={
+                                                    resetPasswordSelfService ? (
+                                                        <ResetPasswordStep1 />
+                                                    ) : (
+                                                        <Navigate to={IndexRoute} replace />
+                                                    )
+                                                }
+                                            />
                                             <Route path={ResetPasswordStep2Route} element={<ResetPasswordStep2 />} />
                                             <Route path={RevokeOneTimeCodeRoute} element={<RevokeOneTimeCodeView />} />
                                             <Route
