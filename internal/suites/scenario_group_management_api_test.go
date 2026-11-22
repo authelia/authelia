@@ -5,32 +5,19 @@
 package suites
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"testing"
-
-	"github.com/stretchr/testify/suite"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
 type GroupManagementAPIScenario struct {
-	suite.Suite
-
-	client  *http.Client
-	cookies []*http.Cookie
+	AdminAPIScenario
 }
 
 func NewGroupManagementAPIScenario() *GroupManagementAPIScenario {
 	return &GroupManagementAPIScenario{}
-}
-
-func (s *GroupManagementAPIScenario) SetupSuite() {
-	s.client = NewHTTPClient()
-	s.logout()
 }
 
 func (s *GroupManagementAPIScenario) SetupTest() {
@@ -43,10 +30,6 @@ func (s *GroupManagementAPIScenario) TearDownTest() {
 	s.cleanupTestFixtures()
 }
 
-func (s *GroupManagementAPIScenario) logout() {
-	s.cookies = make([]*http.Cookie, 0)
-}
-
 func TestGroupManagementScenario(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")
@@ -56,7 +39,7 @@ func TestGroupManagementScenario(t *testing.T) {
 }
 
 func (s *GroupManagementAPIScenario) cleanupTestFixtures() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername2), nil)
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
@@ -64,92 +47,8 @@ func (s *GroupManagementAPIScenario) cleanupTestFixtures() {
 	s.logout()
 }
 
-//nolint:unparam
-func (s *GroupManagementAPIScenario) login(username, password string) {
-	loginURL := fmt.Sprintf("%s/api/firstfactor", AutheliaBaseURL)
-
-	loginData := map[string]interface{}{
-		"username":       username,
-		"password":       password,
-		"KeepMeLoggedIn": false,
-	}
-
-	body, err := json.Marshal(loginData)
-	s.Require().NoError(err)
-
-	req, err := http.NewRequest("POST", loginURL, bytes.NewBuffer(body))
-	s.Require().NoError(err)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	defer res.Body.Close()
-
-	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed")
-
-	s.storeCookies(res.Cookies())
-
-	s.Require().NotEmpty(s.cookies, "No cookies received")
-}
-
-// storeCookies updates the stored cookies, replacing existing ones with the same name.
-func (s *GroupManagementAPIScenario) storeCookies(newCookies []*http.Cookie) {
-	for _, newCookie := range newCookies {
-		found := false
-
-		for i, existingCookie := range s.cookies {
-			if existingCookie.Name == newCookie.Name {
-				s.cookies[i] = newCookie
-				found = true
-
-				break
-			}
-		}
-
-		if !found {
-			s.cookies = append(s.cookies, newCookie)
-		}
-	}
-}
-
-func (s *GroupManagementAPIScenario) apiRequest(method, path string, body interface{}) (*http.Response, []byte) {
-	url := fmt.Sprintf("%s%s", AutheliaBaseURL, path)
-
-	var reqBody io.Reader
-
-	if body != nil {
-		jsonBody, err := json.Marshal(body)
-		s.Require().NoError(err)
-
-		reqBody = bytes.NewBuffer(jsonBody)
-	}
-
-	req, err := http.NewRequest(method, url, reqBody)
-	s.Require().NoError(err)
-
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	for _, cookie := range s.cookies {
-		req.AddCookie(cookie)
-	}
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	s.storeCookies(res.Cookies())
-
-	responseBody, err := io.ReadAll(res.Body)
-	s.Require().NoError(err)
-	res.Body.Close()
-
-	return res, responseBody
-}
-
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldCreateGroup() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
 
@@ -185,7 +84,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldCreateGroup() {
 }
 
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldFailWithMissingRequiredFields() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	groupPostBody := map[string]interface{}{
 		"name": "",
@@ -197,7 +96,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldFailWithMissingRequ
 }
 
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldFailWithDuplicateGroupName() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
 
@@ -216,7 +115,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldFailWithDuplicateGr
 }
 
 func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldReturnAllGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	res, body := s.apiRequest("GET", "/api/admin/groups", nil)
 
@@ -234,7 +133,7 @@ func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldReturnAllGroups() {
 }
 
 func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldReturnEmptyListWhenNoGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	res, body := s.apiRequest("GET", "/api/admin/groups", nil)
 
@@ -251,7 +150,7 @@ func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldReturnEmptyListWhen
 }
 
 func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroup() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
 
@@ -282,7 +181,7 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroup() 
 }
 
 func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldSucceedForNonexistentGroup() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", nonExistentGroupName), nil)
 
@@ -340,7 +239,7 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldReturnForbidde
 }
 
 func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroupFromAssignedUsers() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	groupName := testGroupName
 
@@ -402,7 +301,7 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroupFro
 }
 
 func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldShowGroupMemberCount() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername2), nil)
@@ -482,7 +381,7 @@ func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldShowGroupMemberCoun
 }
 
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldHandleSpecialCharactersInGroupName() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	//TODO: add more test cases.
 	testCases := []struct {
@@ -540,7 +439,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldHandleSpecialCharac
 }
 
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldEscapeLDAPSpecialCharacters() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	//TODO: add more test cases.
 	testCases := []struct {
@@ -579,7 +478,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldEscapeLDAPSpecialCh
 }
 
 func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldCleanupGroupMetadata() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
 

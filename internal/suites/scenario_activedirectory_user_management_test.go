@@ -5,14 +5,14 @@
 package suites
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
 type UserManagementActiveDirectoryScenario struct {
@@ -39,92 +39,8 @@ func TestUserManagementActiveDirectoryScenario(t *testing.T) {
 	suite.Run(t, NewUserManagementActiveDirectoryScenario())
 }
 
-//nolint:unparam
-func (s *UserManagementActiveDirectoryScenario) login(username, password string) {
-	loginURL := fmt.Sprintf("%s/api/firstfactor", AutheliaBaseURL)
-
-	loginData := map[string]interface{}{
-		"username":       username,
-		"password":       password,
-		"KeepMeLoggedIn": false,
-	}
-
-	body, err := json.Marshal(loginData)
-	s.Require().NoError(err)
-
-	req, err := http.NewRequest("POST", loginURL, bytes.NewBuffer(body))
-	s.Require().NoError(err)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	defer res.Body.Close()
-
-	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed")
-
-	s.storeCookies(res.Cookies())
-
-	s.Require().NotEmpty(s.cookies, "No cookies received")
-}
-
-// storeCookies updates the stored cookies, replacing existing ones with the same name.
-func (s *UserManagementActiveDirectoryScenario) storeCookies(newCookies []*http.Cookie) {
-	for _, newCookie := range newCookies {
-		found := false
-
-		for i, existingCookie := range s.cookies {
-			if existingCookie.Name == newCookie.Name {
-				s.cookies[i] = newCookie
-				found = true
-
-				break
-			}
-		}
-
-		if !found {
-			s.cookies = append(s.cookies, newCookie)
-		}
-	}
-}
-
-func (s *UserManagementActiveDirectoryScenario) apiRequest(method, path string, body interface{}) (*http.Response, []byte) {
-	url := fmt.Sprintf("%s%s", AutheliaBaseURL, path)
-
-	var reqBody io.Reader
-
-	if body != nil {
-		jsonBody, err := json.Marshal(body)
-		s.Require().NoError(err)
-
-		reqBody = bytes.NewBuffer(jsonBody)
-	}
-
-	req, err := http.NewRequest(method, url, reqBody)
-	s.Require().NoError(err)
-
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	for _, cookie := range s.cookies {
-		req.AddCookie(cookie)
-	}
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	s.storeCookies(res.Cookies())
-
-	responseBody, err := io.ReadAll(res.Body)
-	s.Require().NoError(err)
-	res.Body.Close()
-
-	return res, responseBody
-}
-
 func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateNewUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	_, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -145,7 +61,7 @@ func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_ChangeUserPATCH_ActiveDirectory_ShouldUpdateUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -163,7 +79,7 @@ func (s *UserManagementActiveDirectoryScenario) Test_ChangeUserPATCH_ActiveDirec
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_DeleteUserDELETE_ActiveDirectory_ShouldDeleteUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := testUserUsername
 
@@ -192,7 +108,7 @@ func (s *UserManagementActiveDirectoryScenario) Test_DeleteUserDELETE_ActiveDire
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldFailWithMissingUsername() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    "",
@@ -208,7 +124,7 @@ func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldFailWithMissingSurname() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -224,7 +140,7 @@ func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateUserWithDisplayNameAsCN() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	_, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -246,7 +162,7 @@ func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateUserWithADExtraAttributes() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	_, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -258,15 +174,31 @@ func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory
 		"groups":      []string{"dev"},
 		"password":    "password",
 		"extra": map[string]interface{}{
-			"employee_id":   "EMP001",
-			"employee_type": "Full-Time",
-			"department":    "Engineering",
+			"employee_number": 1001,
+			"employee_type":   "Full-Time",
+			"test_flag":       true,
+			"tags":            []string{"engineering", "onsite"},
 		},
 	}
 
 	res, body := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Assert().Equal(http.StatusCreated, res.StatusCode,
+	s.Require().Equal(http.StatusCreated, res.StatusCode,
 		fmt.Sprintf("Failed to create user with AD extra attributes: %s", string(body)))
+
+	res, body = s.apiRequest("GET", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode)
+
+	var response struct {
+		Status string                             `json:"status"`
+		Data   authentication.UserDetailsExtended `json:"data"`
+	}
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Require().NotNil(response.Data.Extra)
+	s.Assert().Equal(float64(1001), response.Data.Extra["employee_number"])
+	s.Assert().Equal("Full-Time", response.Data.Extra["employee_type"])
+	s.Assert().Equal(true, response.Data.Extra["test_flag"])
+	s.Assert().ElementsMatch([]any{"engineering", "onsite"}, response.Data.Extra["tags"])
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 }
