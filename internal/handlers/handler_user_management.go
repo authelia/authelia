@@ -16,7 +16,9 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -540,22 +542,22 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.Providers.StorageProvider.DeleteTOTPConfiguration(ctx, username); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred deleting TOTP data for user '%s'", username)
-	}
+	userSession, _ := ctx.GetSession()
 
-	if err = ctx.Providers.StorageProvider.DeleteWebAuthnCredentialByUsername(ctx, username, ""); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred deleting WebAuthn data for user '%s'", username)
-	}
+	fields := map[string]any{"username": username, "admin_username": userSession.Username}
 
-	if err = ctx.Providers.StorageProvider.DeletePreferredDuoDevice(ctx, username); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred deleting Duo data for user '%s'", username)
-	}
+	ctx.Logger.WithFields(fields).Info("User was deleted by admin")
 
-	// TODO: add new storage methods for revoking oauth2 sessions and deleting opaque identifiers by username.
+	if err = errors.Join(
+		storage.DeleteUserData(ctx, ctx.Providers.StorageProvider, username, model.NewNullIP(ctx.RemoteIP())),
+		ctx.Providers.Session.DestroyByUsername(ctx, username),
+	); err != nil {
+		ctx.Logger.WithError(err).WithFields(fields).Error("User was deleted but some of their data could not be removed")
 
-	if err = ctx.Providers.StorageProvider.DeleteUserByUsername(ctx, username); err != nil {
-		ctx.Logger.WithError(err).Errorf(messageUnableToDeleteUserMetadata+" for user '%s'", username)
+		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONError(messageIncompleteUserDeletion)
+
+		return
 	}
 
 	ctx.Response.SetStatusCode(fasthttp.StatusOK)

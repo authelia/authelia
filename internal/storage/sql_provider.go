@@ -206,6 +206,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2ConsentPreConfigurationsByUsername: fmt.Sprintf(queryFmtRevokeOAuth2ConsentPreConfigurationsByUsername, tableOAuth2ConsentPreConfiguration, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2ConsentSession:                      fmt.Sprintf(queryFmtInsertOAuth2ConsentSession, tableOAuth2ConsentSession),
+		sqlExpireOAuth2ConsentSessionsByUsername:           fmt.Sprintf(queryFmtExpireOAuth2ConsentSessionsByUsername, tableOAuth2ConsentSession, tableUserOpaqueIdentifier),
 		sqlUpdateOAuth2ConsentSessionResponseByID:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByID, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionResponseByChallengeID: fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByChallengeID, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionGranted:               fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionGranted, tableOAuth2ConsentSession),
@@ -451,6 +452,7 @@ type SQLProvider struct {
 
 	// Table: oauth2_consent_session.
 	sqlInsertOAuth2ConsentSession                      string
+	sqlExpireOAuth2ConsentSessionsByUsername           string
 	sqlUpdateOAuth2ConsentSessionResponseByID          string
 	sqlUpdateOAuth2ConsentSessionResponseByChallengeID string
 	sqlUpdateOAuth2ConsentSessionGranted               string
@@ -766,35 +768,47 @@ func (p *SQLProvider) DeleteWebAuthnUsersByUsername(ctx context.Context, usernam
 	return nil
 }
 
-// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session of every opaque identifier of a
-// specific user. The opaque identifiers themselves are retained.
+// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session, revokes every OAuth 2.0 consent
+// pre-configuration, and expires every OAuth 2.0 consent session of every opaque identifier of a specific user in a
+// single transaction. The opaque identifiers themselves are retained.
 func (p *SQLProvider) RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error) {
+	var tx SQLXTx
+
+	if tx, err = p.db.BeginTxx(ctx, nil); err != nil {
+		return fmt.Errorf("error beginning transaction to revoke oauth2 sessions for user '%s': %w", username, err)
+	}
+
+	now := time.Now()
+
 	queries := []struct {
-		sessionType OAuth2SessionType
-		query       string
+		name  string
+		query string
+		args  []any
 	}{
-		{OAuth2SessionTypeAccessToken, p.sqlRevokeOAuth2AccessTokenSessionsByUsername},
-		{OAuth2SessionTypeAuthorizeCode, p.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername},
-		{OAuth2SessionTypeDeviceAuthorizeCode, p.sqlRevokeOAuth2DeviceCodeSessionsByUsername},
-		{OAuth2SessionTypeOpenIDConnect, p.sqlRevokeOAuth2OpenIDConnectSessionsByUsername},
-		{OAuth2SessionTypePKCEChallenge, p.sqlRevokeOAuth2PKCERequestSessionsByUsername},
-		{OAuth2SessionTypeRefreshToken, p.sqlRevokeOAuth2RefreshTokenSessionsByUsername},
+		{"access token sessions", p.sqlRevokeOAuth2AccessTokenSessionsByUsername, []any{username}},
+		{"authorize code sessions", p.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername, []any{username}},
+		{"device code sessions", p.sqlRevokeOAuth2DeviceCodeSessionsByUsername, []any{username}},
+		{"openid connect sessions", p.sqlRevokeOAuth2OpenIDConnectSessionsByUsername, []any{username}},
+		{"pkce request sessions", p.sqlRevokeOAuth2PKCERequestSessionsByUsername, []any{username}},
+		{"refresh token sessions", p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, []any{username}},
+		{"consent pre-configurations", p.sqlRevokeOAuth2ConsentPreConfigurationsByUsername, []any{username}},
+		{"consent sessions", p.sqlExpireOAuth2ConsentSessionsByUsername, []any{now, now, username}},
 	}
 
 	for _, q := range queries {
-		if _, err = p.conn(ctx).ExecContext(ctx, q.query, username); err != nil {
-			return fmt.Errorf("error revoking oauth2 %s sessions for user '%s': %w", q.sessionType, username, err)
+		if _, err = tx.ExecContext(ctx, q.query, q.args...); err != nil {
+			err = fmt.Errorf("error revoking oauth2 %s for user '%s': %w", q.name, username, err)
+
+			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				return fmt.Errorf("%w: error rolling back transaction: %w", err, rollbackErr)
+			}
+
+			return err
 		}
 	}
 
-	return nil
-}
-
-// RevokeOAuth2ConsentPreConfigurationsByUsername revokes every OAuth 2.0 consent pre-configuration of every opaque
-// identifier of a specific user. The opaque identifiers themselves are retained.
-func (p *SQLProvider) RevokeOAuth2ConsentPreConfigurationsByUsername(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlRevokeOAuth2ConsentPreConfigurationsByUsername, username); err != nil {
-		return fmt.Errorf("error revoking oauth2 consent pre-configurations for user '%s': %w", username, err)
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("error committing transaction to revoke oauth2 sessions for user '%s': %w", username, err)
 	}
 
 	return nil

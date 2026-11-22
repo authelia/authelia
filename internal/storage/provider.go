@@ -301,10 +301,6 @@ type Provider interface {
 	// LoadOAuth2ConsentPreConfigurations returns an OAuth2.0 consents pre-configurations from the storage provider given the consent signature.
 	LoadOAuth2ConsentPreConfigurations(ctx context.Context, clientID string, subject uuid.UUID, now time.Time) (rows *ConsentPreConfigRows, err error)
 
-	// RevokeOAuth2ConsentPreConfigurationsByUsername revokes every OAuth 2.0 consent pre-configuration of every opaque
-	// identifier of a specific user. The opaque identifiers themselves are retained.
-	RevokeOAuth2ConsentPreConfigurationsByUsername(ctx context.Context, username string) (err error)
-
 	/*
 		Implementation for OAuth2.0 Consent Sessions.
 	*/
@@ -364,8 +360,9 @@ type Provider interface {
 	// RevokeOAuth2SessionByRequestID marks an OAuth2.0 session as revoked in the storage provider.
 	RevokeOAuth2SessionByRequestID(ctx context.Context, sessionType OAuth2SessionType, requestID string) (err error)
 
-	// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session of every opaque identifier of a
-	// specific user. The opaque identifiers themselves are retained.
+	// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session, revokes every OAuth 2.0 consent
+	// pre-configuration, and expires every OAuth 2.0 consent session of every opaque identifier of a specific user in a
+	// single transaction. The opaque identifiers themselves are retained.
 	RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error)
 
 	// DeactivateOAuth2Session marks an OAuth2.0 session as inactive in the storage provider.

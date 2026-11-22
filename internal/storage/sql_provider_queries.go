@@ -718,6 +718,11 @@ const (
 		FROM %s
 		WHERE challenge_id = ?;`
 
+	queryFmtExpireOAuth2ConsentSessionsByUsername = `
+		UPDATE %s
+		SET expires_at = ?
+		WHERE expires_at > ? AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
+
 	queryFmtInsertOAuth2ConsentSession = `
 		INSERT INTO %s (challenge_id, client_id, subject, binding, authorized, granted, requested_at, expires_at, responded_at,
 		form_data, requested_scopes, granted_scopes, requested_audience, granted_audience, requested_resource, granted_resource, granted_claims, preconfiguration)

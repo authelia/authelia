@@ -45,10 +45,6 @@ func DeleteUserData(ctx context.Context, provider Provider, username string, ip 
 		errs = append(errs, fmt.Errorf("error revoking the OAuth 2.0 sessions: %w", err))
 	}
 
-	if err = provider.RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, username); err != nil {
-		errs = append(errs, fmt.Errorf("error revoking the OAuth 2.0 consent pre-configurations: %w", err))
-	}
-
 	if err = provider.DeleteUserPreferencesByUsername(ctx, username); err != nil {
 		errs = append(errs, fmt.Errorf("error deleting the preferences: %w", err))
 	}

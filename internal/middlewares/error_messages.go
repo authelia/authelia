@@ -41,6 +41,7 @@ var (
 	ErrorMessageUserCreateIncomplete            = ErrorMessage{Code: "user_create_incomplete", Message: "The user has been created but metadata creation failed."}
 	ErrorMessageUserModifyFailed                = ErrorMessage{Code: "user_modify_failed", Message: "Unable to modify specified user."}
 	ErrorMessageUserDeleteFailed                = ErrorMessage{Code: "user_delete_failed", Message: "Unable to delete specified user."}
+	ErrorMessageUserDeleteIncomplete            = ErrorMessage{Code: "user_delete_incomplete", Message: "The user has been deleted but some of their data could not be removed."}
 	ErrorMessageUserUpdateMaskInvalid           = ErrorMessage{Code: "user_update_mask_invalid", Message: "The update mask is missing or contains an unsupported field."}
 	ErrorMessageUserPasswordModifyUnsupported   = ErrorMessage{Code: "user_password_modify_unsupported", Message: "Password modification is not supported. Use the password change endpoint."}
 	ErrorMessageUserPasswordResetEmailFailed    = ErrorMessage{Code: "user_password_reset_email_failed", Message: "Unable to send password reset email."}
@@ -86,6 +87,7 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserCreateIncomplete,
 	ErrorMessageUserModifyFailed,
 	ErrorMessageUserDeleteFailed,
+	ErrorMessageUserDeleteIncomplete,
 	ErrorMessageUserUpdateMaskInvalid,
 	ErrorMessageUserPasswordModifyUnsupported,
 	ErrorMessageUserPasswordResetEmailFailed,

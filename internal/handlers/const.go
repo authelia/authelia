@@ -118,6 +118,7 @@ var (
 	messageIncompleteUserCreation                = middlewares.ErrorMessageUserCreateIncomplete
 	messageUnableToUpdateUser                    = middlewares.ErrorMessageUserModifyFailed
 	messageUnableToDeleteUser                    = middlewares.ErrorMessageUserDeleteFailed
+	messageIncompleteUserDeletion                = middlewares.ErrorMessageUserDeleteIncomplete
 	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
 	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported
 	messageUnableToSendPasswordResetEmail        = middlewares.ErrorMessageUserPasswordResetEmailFailed
@@ -128,9 +129,8 @@ var (
 )
 
 const (
-	messageUnableToModifyUser         = "Unable to modify specified user"
-	messageUnableToDeleteUserMetadata = "Unable to delete specified user metadata"
-	messageInvalidEmail               = "invalid email address"
+	messageUnableToModifyUser = "Unable to modify specified user"
+	messageInvalidEmail       = "invalid email address"
 )
 
 const (

@@ -39,7 +39,6 @@ func TestDeleteUserData(t *testing.T) {
 					provider.EXPECT().DeleteExternalIdentityLink(ctx, "john", 4).Return(nil),
 					provider.EXPECT().DeleteExternalIdentityLink(ctx, "john", 7).Return(nil),
 					provider.EXPECT().RevokeOAuth2SessionsByUsername(ctx, "john").Return(nil),
-					provider.EXPECT().RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, "john").Return(nil),
 					provider.EXPECT().DeleteUserPreferencesByUsername(ctx, "john").Return(nil),
 					provider.EXPECT().DeleteUserByUsername(ctx, "john").Return(nil),
 				)
@@ -57,7 +56,6 @@ func TestDeleteUserData(t *testing.T) {
 					provider.EXPECT().RevokeRecoveryCodesByUsername(ctx, "john", ip).Return(nil),
 					provider.EXPECT().LoadExternalIdentityLinksByUsername(ctx, "john").Return(nil, storage.ErrNoExternalIdentityLink),
 					provider.EXPECT().RevokeOAuth2SessionsByUsername(ctx, "john").Return(nil),
-					provider.EXPECT().RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, "john").Return(nil),
 					provider.EXPECT().DeleteUserPreferencesByUsername(ctx, "john").Return(nil),
 					provider.EXPECT().DeleteUserByUsername(ctx, "john").Return(nil),
 				)
@@ -77,7 +75,6 @@ func TestDeleteUserData(t *testing.T) {
 					provider.EXPECT().DeleteExternalIdentityLink(ctx, "john", 4).Return(errors.New("link four")),
 					provider.EXPECT().DeleteExternalIdentityLink(ctx, "john", 7).Return(errors.New("link seven")),
 					provider.EXPECT().RevokeOAuth2SessionsByUsername(ctx, "john").Return(errors.New("sessions")),
-					provider.EXPECT().RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, "john").Return(errors.New("consents")),
 					provider.EXPECT().DeleteUserPreferencesByUsername(ctx, "john").Return(errors.New("preferences")),
 					provider.EXPECT().DeleteUserByUsername(ctx, "john").Return(errors.New("metadata")),
 				)
@@ -90,7 +87,6 @@ func TestDeleteUserData(t *testing.T) {
 				"error deleting the external identity link with id '4': link four\n" +
 				"error deleting the external identity link with id '7': link seven\n" +
 				"error revoking the OAuth 2.0 sessions: sessions\n" +
-				"error revoking the OAuth 2.0 consent pre-configurations: consents\n" +
 				"error deleting the preferences: preferences\n" +
 				"error deleting the metadata: metadata",
 		},
@@ -105,7 +101,6 @@ func TestDeleteUserData(t *testing.T) {
 					provider.EXPECT().RevokeRecoveryCodesByUsername(ctx, "john", ip).Return(nil),
 					provider.EXPECT().LoadExternalIdentityLinksByUsername(ctx, "john").Return(nil, errors.New("links")),
 					provider.EXPECT().RevokeOAuth2SessionsByUsername(ctx, "john").Return(nil),
-					provider.EXPECT().RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, "john").Return(nil),
 					provider.EXPECT().DeleteUserPreferencesByUsername(ctx, "john").Return(nil),
 					provider.EXPECT().DeleteUserByUsername(ctx, "john").Return(nil),
 				)

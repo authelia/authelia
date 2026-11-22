@@ -1298,20 +1298,6 @@ func (mr *MockStorageMockRecorder) RevokeIdentityVerification(ctx, jti, ip any) 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeIdentityVerification", reflect.TypeOf((*MockStorage)(nil).RevokeIdentityVerification), ctx, jti, ip)
 }
 
-// RevokeOAuth2ConsentPreConfigurationsByUsername mocks base method.
-func (m *MockStorage) RevokeOAuth2ConsentPreConfigurationsByUsername(ctx context.Context, username string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RevokeOAuth2ConsentPreConfigurationsByUsername", ctx, username)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// RevokeOAuth2ConsentPreConfigurationsByUsername indicates an expected call of RevokeOAuth2ConsentPreConfigurationsByUsername.
-func (mr *MockStorageMockRecorder) RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, username any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2ConsentPreConfigurationsByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2ConsentPreConfigurationsByUsername), ctx, username)
-}
-
 // RevokeOAuth2PushedAuthorizationSession mocks base method.
 func (m *MockStorage) RevokeOAuth2PushedAuthorizationSession(ctx context.Context, signature string) error {
 	m.ctrl.T.Helper()
