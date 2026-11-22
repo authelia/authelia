@@ -79,6 +79,11 @@ type Provider interface {
 	// GetStrategy returns the Strategy for the given cookie domain, returning an error when no session cookie is
 	// configured for it.
 	GetStrategy(domain string) (strategy Strategy, err error)
+
+	// DestroyByUsername removes every persisted session of the given username on every configured session cookie
+	// domain, except the sessions with one of the excluded public identifiers, attempting every domain and returning
+	// the failures joined.
+	DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error)
 }
 
 // The Strategy is the main interface consumers of this API should be using. This allows inspecting the session config,
@@ -147,6 +152,11 @@ type Strategy interface {
 	// Authz returns the restricted view of this Strategy which the authorization endpoints use. The view resolves the
 	// session from the authz cookie alone and can only update the activity of the session or destroy it.
 	Authz() (strategy AuthzStrategy)
+
+	// DestroyByUsername removes every persisted session of the given username for the cookie domain of this Strategy,
+	// except the sessions with one of the excluded public identifiers, attempting every session and returning the
+	// failures joined. It doesn't affect the cookies of any request.
+	DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error)
 }
 
 // The AuthzStrategy is the restricted view of a Strategy for the authorization endpoints. It resolves the session from

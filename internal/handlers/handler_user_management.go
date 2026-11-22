@@ -575,18 +575,44 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.Providers.UserProvider.DeleteUser(username); err != nil {
-		switch {
-		case errors.Is(err, authentication.ErrUserNotFound):
-			ctx.Logger.Debugf("User '%s' not found for deletion", username)
-		default:
-			ctx.Logger.WithError(err).Errorf("Unable to delete specified user '%s'", username)
+	var userDetails *authentication.UserDetailsExtended
 
-			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-			ctx.SetJSONError(messageUnableToDeleteUser)
+	if userDetails, err = ctx.Providers.UserProvider.GetUser(username); err != nil {
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found for deletion", username)
+
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
 
 			return
 		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve specified user '%s' for deletion", username)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageUnableToDeleteUser)
+
+		return
+	}
+
+	username = userDetails.Username
+
+	if err = ctx.Providers.UserProvider.DeleteUser(username); err != nil {
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found for deletion", username)
+
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
+
+			return
+		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to delete specified user '%s'", username)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageUnableToDeleteUser)
+
+		return
 	}
 
 	if err = ctx.Providers.StorageProvider.DeleteTOTPConfiguration(ctx, username); err != nil {

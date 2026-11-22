@@ -5,10 +5,12 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -423,6 +425,128 @@ func (p *DefaultStrategy) destroyByID(ctx Context, id string, userSession *UserS
 	_ = p.deleteAuthzIndex(ctx, aid)
 
 	return nil
+}
+
+// DestroyByUsername removes every backend record of the given username for this strategy, except the sessions with
+// one of the excluded public identifiers. The sessions are listed again after each pass so a session moved to a new
+// identifier while the previous pass was deleting is also removed, up to a fixed number of passes. The excluded
+// sessions are resolved after every listing, and every session is checked against them before it's deleted, so an
+// excluded session which moved to a new identifier is never removed. A backend which doesn't move a session and index
+// its new identifier atomically may still leave a session which is moved while the final pass is listing.
+func (p *DefaultStrategy) DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error) {
+	var (
+		ids  []string
+		skip map[string]struct{}
+		errs []error
+	)
+
+	seen := map[string]struct{}{}
+
+	for range destroyByUsernamePasses {
+		if ids, err = p.repository.GetIDsByUsername(ctx, p.issuer, username); err != nil {
+			return errors.Join(append(errs, fmt.Errorf("error occurred retrieving the sessions from backend: %w", err))...)
+		}
+
+		if skip, err = p.getExcludedIDs(ctx, exclude); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
+
+		pending := 0
+
+		for _, id := range ids {
+			if _, ok := skip[id]; ok {
+				continue
+			}
+
+			if _, ok := seen[id]; ok {
+				continue
+			}
+
+			seen[id] = struct{}{}
+			pending++
+
+			errs = append(errs, p.destroyByUsernameID(ctx, id, username, exclude)...)
+		}
+
+		if pending == 0 {
+			return errors.Join(errs...)
+		}
+	}
+
+	return errors.Join(append(errs, errors.New("error occurred deleting sessions from backend: sessions of the user were still being created"))...)
+}
+
+func (p *DefaultStrategy) destroyByUsernameID(ctx context.Context, id, username string, exclude []string) (errs []error) {
+	var (
+		excluded bool
+		err      error
+	)
+
+	if excluded, err = p.isExcludedSession(ctx, id, exclude); err != nil {
+		return []error{err}
+	}
+
+	if excluded {
+		return nil
+	}
+
+	if err = p.repository.Delete(ctx, p.issuer, id, "", username); err != nil {
+		return []error{fmt.Errorf("error occurred deleting session from backend: %w", err)}
+	}
+
+	_, aid := p.getAuthzValue(id)
+
+	if err = p.repository.Delete(ctx, p.authzIssuer, aid, getAuthzIndexPublicID(aid), ""); err != nil {
+		return []error{fmt.Errorf("error occurred deleting session authz index from backend: %w", err)}
+	}
+
+	return nil
+}
+
+func (p *DefaultStrategy) isExcludedSession(ctx context.Context, id string, exclude []string) (excluded bool, err error) {
+	if len(exclude) == 0 {
+		return false, nil
+	}
+
+	var record Record
+
+	if record, err = p.repository.Get(ctx, p.issuer, id); err != nil {
+		return false, fmt.Errorf("error occurred retrieving the session from backend: %w", err)
+	}
+
+	if record == nil {
+		return false, nil
+	}
+
+	session := &UserSession{}
+
+	if err = p.codec.Open(p.config.Domain, record, session); err != nil || session.PublicID == "" {
+		return false, nil
+	}
+
+	return slices.Contains(exclude, session.PublicID), nil
+}
+
+func (p *DefaultStrategy) getExcludedIDs(ctx context.Context, pids []string) (ids map[string]struct{}, err error) {
+	ids = make(map[string]struct{}, len(pids))
+
+	var record Record
+
+	for _, pid := range pids {
+		if pid == "" {
+			continue
+		}
+
+		if record, err = p.repository.GetByPublicID(ctx, p.issuer, pid); err != nil {
+			return nil, fmt.Errorf("error occurred retrieving the excluded session from backend: %w", err)
+		}
+
+		if record != nil {
+			ids[record.GetSessionSignature()] = struct{}{}
+		}
+	}
+
+	return ids, nil
 }
 
 func (p *DefaultStrategy) discard(ctx Context, session *UserSession) (err error) {

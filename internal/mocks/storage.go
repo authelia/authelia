@@ -408,6 +408,20 @@ func (mr *MockStorageMockRecorder) DeleteUserByUsername(ctx, username any) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUserByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteUserByUsername), ctx, username)
 }
 
+// DeleteUserPreferencesByUsername mocks base method.
+func (m *MockStorage) DeleteUserPreferencesByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteUserPreferencesByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteUserPreferencesByUsername indicates an expected call of DeleteUserPreferencesByUsername.
+func (mr *MockStorageMockRecorder) DeleteUserPreferencesByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUserPreferencesByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteUserPreferencesByUsername), ctx, username)
+}
+
 // DeleteWebAuthnCredential mocks base method.
 func (m *MockStorage) DeleteWebAuthnCredential(ctx context.Context, kid string) error {
 	m.ctrl.T.Helper()
@@ -434,6 +448,20 @@ func (m *MockStorage) DeleteWebAuthnCredentialByUsername(ctx context.Context, us
 func (mr *MockStorageMockRecorder) DeleteWebAuthnCredentialByUsername(ctx, username, description any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebAuthnCredentialByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteWebAuthnCredentialByUsername), ctx, username, description)
+}
+
+// DeleteWebAuthnUsersByUsername mocks base method.
+func (m *MockStorage) DeleteWebAuthnUsersByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteWebAuthnUsersByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteWebAuthnUsersByUsername indicates an expected call of DeleteWebAuthnUsersByUsername.
+func (mr *MockStorageMockRecorder) DeleteWebAuthnUsersByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebAuthnUsersByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteWebAuthnUsersByUsername), ctx, username)
 }
 
 // DenyOAuth2DeviceCodeSession mocks base method.
@@ -1270,6 +1298,20 @@ func (mr *MockStorageMockRecorder) RevokeIdentityVerification(ctx, jti, ip any) 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeIdentityVerification", reflect.TypeOf((*MockStorage)(nil).RevokeIdentityVerification), ctx, jti, ip)
 }
 
+// RevokeOAuth2ConsentPreConfigurationsByUsername mocks base method.
+func (m *MockStorage) RevokeOAuth2ConsentPreConfigurationsByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeOAuth2ConsentPreConfigurationsByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeOAuth2ConsentPreConfigurationsByUsername indicates an expected call of RevokeOAuth2ConsentPreConfigurationsByUsername.
+func (mr *MockStorageMockRecorder) RevokeOAuth2ConsentPreConfigurationsByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2ConsentPreConfigurationsByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2ConsentPreConfigurationsByUsername), ctx, username)
+}
+
 // RevokeOAuth2PushedAuthorizationSession mocks base method.
 func (m *MockStorage) RevokeOAuth2PushedAuthorizationSession(ctx context.Context, signature string) error {
 	m.ctrl.T.Helper()
@@ -1310,6 +1352,20 @@ func (m *MockStorage) RevokeOAuth2SessionByRequestID(ctx context.Context, sessio
 func (mr *MockStorageMockRecorder) RevokeOAuth2SessionByRequestID(ctx, sessionType, requestID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2SessionByRequestID", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2SessionByRequestID), ctx, sessionType, requestID)
+}
+
+// RevokeOAuth2SessionsByUsername mocks base method.
+func (m *MockStorage) RevokeOAuth2SessionsByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeOAuth2SessionsByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeOAuth2SessionsByUsername indicates an expected call of RevokeOAuth2SessionsByUsername.
+func (mr *MockStorageMockRecorder) RevokeOAuth2SessionsByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2SessionsByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2SessionsByUsername), ctx, username)
 }
 
 // RevokeOneTimeCode mocks base method.

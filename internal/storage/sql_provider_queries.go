@@ -56,6 +56,11 @@ const (
 		REPLACE INTO %s (username, second_factor_method)
 		VALUES (?, ?);`
 
+	queryFmtDeleteUserPreferencesByUsername = `
+		DELETE
+		FROM %s
+		WHERE username = ?;`
+
 	queryFmtUpsertPreferred2FAMethodPostgreSQL = `
 		INSERT INTO %s (username, second_factor_method)
 		VALUES ($1, $2)
@@ -336,6 +341,11 @@ const (
 		SELECT id, rpid, username, userid
 		FROM %s
 		WHERE rpid = ? AND userid = ?;`
+
+	queryFmtDeleteWebAuthnUsersByUsername = `
+		DELETE
+		FROM %s
+		WHERE username = ?;`
 )
 
 const (
@@ -688,6 +698,11 @@ const (
 		WHERE client_id = ? AND subject = ? AND
 			  revoked = FALSE AND (expires_at IS NULL OR expires_at >= ?);`
 
+	queryFmtRevokeOAuth2ConsentPreConfigurationsByUsername = `
+		UPDATE %s
+		SET revoked = TRUE
+		WHERE revoked = FALSE AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
+
 	queryFmtInsertOAuth2ConsentPreConfiguration = `
 		INSERT INTO %s (client_id, subject, created_at, expires_at, revoked, scopes, audience, resource, requested_claims, signature_claims, granted_claims)
 		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
@@ -834,6 +849,11 @@ const (
 		UPDATE %s
 		SET revoked = TRUE
 		WHERE request_id = ? AND revoked = FALSE;`
+
+	queryFmtRevokeOAuth2SessionsByUsername = `
+		UPDATE %s
+		SET active = FALSE, revoked = TRUE
+		WHERE (active = TRUE OR revoked = FALSE) AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
 
 	queryFmtDeactivateOAuth2Session = `
 		UPDATE %s

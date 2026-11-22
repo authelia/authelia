@@ -150,9 +150,10 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertTOTPHistory: fmt.Sprintf(queryFmtInsertTOTPHistory, tableTOTPHistory),
 		sqlSelectTOTPHistory: fmt.Sprintf(queryFmtSelectTOTPHistory, tableTOTPHistory),
 
-		sqlInsertWebAuthnUser:         fmt.Sprintf(queryFmtInsertWebAuthnUser, tableWebAuthnUsers),
-		sqlSelectWebAuthnUser:         fmt.Sprintf(queryFmtSelectWebAuthnUser, tableWebAuthnUsers),
-		sqlSelectWebAuthnUserByUserID: fmt.Sprintf(queryFmtSelectWebAuthnUserByUserID, tableWebAuthnUsers),
+		sqlInsertWebAuthnUser:            fmt.Sprintf(queryFmtInsertWebAuthnUser, tableWebAuthnUsers),
+		sqlSelectWebAuthnUser:            fmt.Sprintf(queryFmtSelectWebAuthnUser, tableWebAuthnUsers),
+		sqlSelectWebAuthnUserByUserID:    fmt.Sprintf(queryFmtSelectWebAuthnUserByUserID, tableWebAuthnUsers),
+		sqlDeleteWebAuthnUsersByUsername: fmt.Sprintf(queryFmtDeleteWebAuthnUsersByUsername, tableWebAuthnUsers),
 
 		sqlInsertWebAuthnCredential:                           fmt.Sprintf(queryFmtInsertWebAuthnCredential, tableWebAuthnCredentials),
 		sqlSelectWebAuthnCredentials:                          fmt.Sprintf(queryFmtSelectWebAuthnCredentials, tableWebAuthnCredentials),
@@ -169,9 +170,10 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlDeleteDuoDevice: fmt.Sprintf(queryFmtDeleteDuoDevice, tableDuoDevices),
 		sqlSelectDuoDevice: fmt.Sprintf(queryFmtSelectDuoDevice, tableDuoDevices),
 
-		sqlUpsertPreferred2FAMethod: fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
-		sqlSelectPreferred2FAMethod: fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
-		sqlSelectUserInfo:           fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
+		sqlUpsertPreferred2FAMethod:        fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
+		sqlSelectPreferred2FAMethod:        fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
+		sqlDeleteUserPreferencesByUsername: fmt.Sprintf(queryFmtDeleteUserPreferencesByUsername, tableUserPreferences),
+		sqlSelectUserInfo:                  fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
 
 		sqlInsertUserOpaqueIdentifier:            fmt.Sprintf(queryFmtInsertUserOpaqueIdentifier, tableUserOpaqueIdentifier),
 		sqlSelectUserOpaqueIdentifier:            fmt.Sprintf(queryFmtSelectUserOpaqueIdentifier, tableUserOpaqueIdentifier),
@@ -199,8 +201,9 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectOAuth2PARContext: fmt.Sprintf(queryFmtSelectOAuth2PARContext, tableOAuth2PARContext),
 		sqlRevokeOAuth2PARContext: fmt.Sprintf(queryFmtRevokeOAuth2Session, tableOAuth2PARContext),
 
-		sqlInsertOAuth2ConsentPreConfiguration:  fmt.Sprintf(queryFmtInsertOAuth2ConsentPreConfiguration, tableOAuth2ConsentPreConfiguration),
-		sqlSelectOAuth2ConsentPreConfigurations: fmt.Sprintf(queryFmtSelectOAuth2ConsentPreConfigurations, tableOAuth2ConsentPreConfiguration),
+		sqlInsertOAuth2ConsentPreConfiguration:            fmt.Sprintf(queryFmtInsertOAuth2ConsentPreConfiguration, tableOAuth2ConsentPreConfiguration),
+		sqlSelectOAuth2ConsentPreConfigurations:           fmt.Sprintf(queryFmtSelectOAuth2ConsentPreConfigurations, tableOAuth2ConsentPreConfiguration),
+		sqlRevokeOAuth2ConsentPreConfigurationsByUsername: fmt.Sprintf(queryFmtRevokeOAuth2ConsentPreConfigurationsByUsername, tableOAuth2ConsentPreConfiguration, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2ConsentSession:                      fmt.Sprintf(queryFmtInsertOAuth2ConsentSession, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionResponseByID:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByID, tableOAuth2ConsentSession),
@@ -219,6 +222,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2AccessTokenSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2AccessTokenSession),
 		sqlDeactivateOAuth2AccessTokenSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2AccessTokenSession),
 		sqlDeactivateOAuth2AccessTokenSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2AccessTokenSession),
+		sqlRevokeOAuth2AccessTokenSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2AccessTokenSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2AuthorizeCodeSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2AuthorizeCodeSession),
 		sqlSelectOAuth2AuthorizeCodeSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2AuthorizeCodeSession),
@@ -226,6 +230,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2AuthorizeCodeSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2AuthorizeCodeSession),
 		sqlDeactivateOAuth2AuthorizeCodeSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2AuthorizeCodeSession),
 		sqlDeactivateOAuth2AuthorizeCodeSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2AuthorizeCodeSession),
+		sqlRevokeOAuth2AuthorizeCodeSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2AuthorizeCodeSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtInsertOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
 		sqlSelectOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
@@ -235,6 +240,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlDeactivateOAuth2DeviceCodeSession:          fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2DeviceCodeSession),
 		sqlSelectOAuth2DeviceCodeSessionByUserCode:    fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByUserCode, tableOAuth2DeviceCodeSession),
 		sqlSelectOAuth2DeviceCodeSessionByChallengeID: fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByChallengeID, tableOAuth2DeviceCodeSession),
+		sqlRevokeOAuth2DeviceCodeSessionsByUsername:   fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2DeviceCodeSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2OpenIDConnectSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2OpenIDConnectSession),
 		sqlSelectOAuth2OpenIDConnectSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2OpenIDConnectSession),
@@ -242,6 +248,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2OpenIDConnectSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2OpenIDConnectSession),
 		sqlDeactivateOAuth2OpenIDConnectSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2OpenIDConnectSession),
 		sqlDeactivateOAuth2OpenIDConnectSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2OpenIDConnectSession),
+		sqlRevokeOAuth2OpenIDConnectSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2OpenIDConnectSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2PKCERequestSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2PKCERequestSession),
 		sqlSelectOAuth2PKCERequestSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2PKCERequestSession),
@@ -249,6 +256,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2PKCERequestSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2PKCERequestSession),
 		sqlDeactivateOAuth2PKCERequestSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2PKCERequestSession),
 		sqlDeactivateOAuth2PKCERequestSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2PKCERequestSession),
+		sqlRevokeOAuth2PKCERequestSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2PKCERequestSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtInsertOAuth2RefreshTokenSession, tableOAuth2RefreshTokenSession),
 		sqlSelectOAuth2RefreshTokenSessionAccessSignature: fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionAccessSignature, tableOAuth2RefreshTokenSession),
@@ -257,6 +265,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2RefreshTokenSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2RefreshTokenSession),
 		sqlDeactivateOAuth2RefreshTokenSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2RefreshTokenSession),
 		sqlDeactivateOAuth2RefreshTokenSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2RefreshTokenSession),
+		sqlRevokeOAuth2RefreshTokenSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2RefreshTokenSession, tableUserOpaqueIdentifier),
 
 		sqlInsertMigration:       fmt.Sprintf(queryFmtInsertMigration, tableMigrations),
 		sqlSelectMigrations:      fmt.Sprintf(queryFmtSelectMigrations, tableMigrations),
@@ -381,9 +390,10 @@ type SQLProvider struct {
 	sqlSelectTOTPHistory string
 
 	// Table: webauthn_users.
-	sqlInsertWebAuthnUser         string
-	sqlSelectWebAuthnUser         string
-	sqlSelectWebAuthnUserByUserID string
+	sqlInsertWebAuthnUser            string
+	sqlSelectWebAuthnUser            string
+	sqlSelectWebAuthnUserByUserID    string
+	sqlDeleteWebAuthnUsersByUsername string
 
 	// Table: webauthn_credentials.
 	sqlInsertWebAuthnCredential                  string
@@ -405,9 +415,10 @@ type SQLProvider struct {
 	sqlSelectDuoDevice string
 
 	// Table: user_preferences.
-	sqlUpsertPreferred2FAMethod string
-	sqlSelectPreferred2FAMethod string
-	sqlSelectUserInfo           string
+	sqlUpsertPreferred2FAMethod        string
+	sqlSelectPreferred2FAMethod        string
+	sqlSelectUserInfo                  string
+	sqlDeleteUserPreferencesByUsername string
 
 	// Table: user_opaque_identifier.
 	sqlInsertUserOpaqueIdentifier            string
@@ -434,8 +445,9 @@ type SQLProvider struct {
 	sqlSelectEncryptionValue string
 
 	// Table: oauth2_consent_preconfiguration.
-	sqlInsertOAuth2ConsentPreConfiguration  string
-	sqlSelectOAuth2ConsentPreConfigurations string
+	sqlInsertOAuth2ConsentPreConfiguration            string
+	sqlSelectOAuth2ConsentPreConfigurations           string
+	sqlRevokeOAuth2ConsentPreConfigurationsByUsername string
 
 	// Table: oauth2_consent_session.
 	sqlInsertOAuth2ConsentSession                      string
@@ -456,6 +468,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2AuthorizeCodeSessionByRequestID     string
 	sqlDeactivateOAuth2AuthorizeCodeSession            string
 	sqlDeactivateOAuth2AuthorizeCodeSessionByRequestID string
+	sqlRevokeOAuth2AuthorizeCodeSessionsByUsername     string
 
 	// Table: oauth2_device_code_session.
 	sqlInsertOAuth2DeviceCodeSession              string
@@ -466,6 +479,7 @@ type SQLProvider struct {
 	sqlDeactivateOAuth2DeviceCodeSession          string
 	sqlSelectOAuth2DeviceCodeSessionByUserCode    string
 	sqlSelectOAuth2DeviceCodeSessionByChallengeID string
+	sqlRevokeOAuth2DeviceCodeSessionsByUsername   string
 
 	// Table: oauth2_access_token_session.
 	sqlInsertOAuth2AccessTokenSession                string
@@ -474,6 +488,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2AccessTokenSessionByRequestID     string
 	sqlDeactivateOAuth2AccessTokenSession            string
 	sqlDeactivateOAuth2AccessTokenSessionByRequestID string
+	sqlRevokeOAuth2AccessTokenSessionsByUsername     string
 
 	// Table: oauth2_openid_connect_session.
 	sqlInsertOAuth2OpenIDConnectSession                string
@@ -482,6 +497,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2OpenIDConnectSessionByRequestID     string
 	sqlDeactivateOAuth2OpenIDConnectSession            string
 	sqlDeactivateOAuth2OpenIDConnectSessionByRequestID string
+	sqlRevokeOAuth2OpenIDConnectSessionsByUsername     string
 
 	// Table: oauth2_par_context.
 	sqlInsertOAuth2PARContext string
@@ -496,6 +512,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2PKCERequestSessionByRequestID     string
 	sqlDeactivateOAuth2PKCERequestSession            string
 	sqlDeactivateOAuth2PKCERequestSessionByRequestID string
+	sqlRevokeOAuth2PKCERequestSessionsByUsername     string
 
 	// Table: oauth2_refresh_token_session.
 	sqlInsertOAuth2RefreshTokenSession                string
@@ -505,6 +522,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2RefreshTokenSessionByRequestID     string
 	sqlDeactivateOAuth2RefreshTokenSession            string
 	sqlDeactivateOAuth2RefreshTokenSessionByRequestID string
+	sqlRevokeOAuth2RefreshTokenSessionsByUsername     string
 
 	sqlInsertOAuth2BlacklistedJTI string
 	sqlInsertOAuth2RequestReplay  string
@@ -724,6 +742,59 @@ func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, userna
 func (p *SQLProvider) DeleteUserByUsername(ctx context.Context, username string) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteUserMetadataByUsername, username); err != nil {
 		return fmt.Errorf("error deleting user Metadata for user '%s: %w", username, err)
+	}
+
+	return nil
+}
+
+// DeleteUserPreferencesByUsername deletes the preferences of a specific user from the storage provider.
+func (p *SQLProvider) DeleteUserPreferencesByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteUserPreferencesByUsername, username); err != nil {
+		return fmt.Errorf("error deleting preferences for user '%s': %w", username, err)
+	}
+
+	return nil
+}
+
+// DeleteWebAuthnUsersByUsername deletes the WebAuthn user handles of a specific user for every relying party from the
+// storage provider.
+func (p *SQLProvider) DeleteWebAuthnUsersByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteWebAuthnUsersByUsername, username); err != nil {
+		return fmt.Errorf("error deleting WebAuthn user handles for user '%s': %w", username, err)
+	}
+
+	return nil
+}
+
+// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session of every opaque identifier of a
+// specific user. The opaque identifiers themselves are retained.
+func (p *SQLProvider) RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error) {
+	queries := []struct {
+		sessionType OAuth2SessionType
+		query       string
+	}{
+		{OAuth2SessionTypeAccessToken, p.sqlRevokeOAuth2AccessTokenSessionsByUsername},
+		{OAuth2SessionTypeAuthorizeCode, p.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername},
+		{OAuth2SessionTypeDeviceAuthorizeCode, p.sqlRevokeOAuth2DeviceCodeSessionsByUsername},
+		{OAuth2SessionTypeOpenIDConnect, p.sqlRevokeOAuth2OpenIDConnectSessionsByUsername},
+		{OAuth2SessionTypePKCEChallenge, p.sqlRevokeOAuth2PKCERequestSessionsByUsername},
+		{OAuth2SessionTypeRefreshToken, p.sqlRevokeOAuth2RefreshTokenSessionsByUsername},
+	}
+
+	for _, q := range queries {
+		if _, err = p.conn(ctx).ExecContext(ctx, q.query, username); err != nil {
+			return fmt.Errorf("error revoking oauth2 %s sessions for user '%s': %w", q.sessionType, username, err)
+		}
+	}
+
+	return nil
+}
+
+// RevokeOAuth2ConsentPreConfigurationsByUsername revokes every OAuth 2.0 consent pre-configuration of every opaque
+// identifier of a specific user. The opaque identifiers themselves are retained.
+func (p *SQLProvider) RevokeOAuth2ConsentPreConfigurationsByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlRevokeOAuth2ConsentPreConfigurationsByUsername, username); err != nil {
+		return fmt.Errorf("error revoking oauth2 consent pre-configurations for user '%s': %w", username, err)
 	}
 
 	return nil

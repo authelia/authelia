@@ -42,6 +42,9 @@ type Provider interface {
 	// DeleteUserByUsername deletes a specific user from the storage provider.
 	DeleteUserByUsername(ctx context.Context, username string) (err error)
 
+	// DeleteUserPreferencesByUsername deletes the preferences of a specific user from the storage provider.
+	DeleteUserPreferencesByUsername(ctx context.Context, username string) (err error)
+
 	// UpdatePasswordChangedDateByUsername save the current time as the last time a user changed their password.
 	UpdatePasswordChangedDateByUsername(ctx context.Context, username string) (err error)
 
@@ -143,6 +146,10 @@ type Provider interface {
 
 	// LoadWebAuthnUserByUserID loads a registered WebAuthn user from the storage provider.
 	LoadWebAuthnUserByUserID(ctx context.Context, rpid, userID string) (user *model.WebAuthnUser, err error)
+
+	// DeleteWebAuthnUsersByUsername deletes the WebAuthn user handles of a specific user for every relying party from
+	// the storage provider.
+	DeleteWebAuthnUsersByUsername(ctx context.Context, username string) (err error)
 
 	/*
 		Implementation for User WebAuthn Device Registrations.
@@ -294,6 +301,10 @@ type Provider interface {
 	// LoadOAuth2ConsentPreConfigurations returns an OAuth2.0 consents pre-configurations from the storage provider given the consent signature.
 	LoadOAuth2ConsentPreConfigurations(ctx context.Context, clientID string, subject uuid.UUID, now time.Time) (rows *ConsentPreConfigRows, err error)
 
+	// RevokeOAuth2ConsentPreConfigurationsByUsername revokes every OAuth 2.0 consent pre-configuration of every opaque
+	// identifier of a specific user. The opaque identifiers themselves are retained.
+	RevokeOAuth2ConsentPreConfigurationsByUsername(ctx context.Context, username string) (err error)
+
 	/*
 		Implementation for OAuth2.0 Consent Sessions.
 	*/
@@ -352,6 +363,10 @@ type Provider interface {
 
 	// RevokeOAuth2SessionByRequestID marks an OAuth2.0 session as revoked in the storage provider.
 	RevokeOAuth2SessionByRequestID(ctx context.Context, sessionType OAuth2SessionType, requestID string) (err error)
+
+	// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session of every opaque identifier of a
+	// specific user. The opaque identifiers themselves are retained.
+	RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error)
 
 	// DeactivateOAuth2Session marks an OAuth2.0 session as inactive in the storage provider.
 	DeactivateOAuth2Session(ctx context.Context, sessionType OAuth2SessionType, signature string) (err error)
