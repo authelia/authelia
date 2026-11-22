@@ -605,6 +605,146 @@ func TestResetPasswordPOST(t *testing.T) {
 			},
 		},
 		{
+			"ShouldUpdatePasswordChangedDateWithoutEmail",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.Clock = &mock.Clock
+
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, mock.Clock.Now()).
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldRecordPasswordChangedDateUnderCanonicalUsername",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				mock.Ctx.Providers.Clock = &mock.Clock
+
+				username := "Alice"
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.PasswordResetUsername = &username
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword("Alice", "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails("Alice").
+						Return(&authentication.UserDetails{Username: "alice", DisplayName: testDisplayName}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, "alice", mock.Clock.Now()).
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails("Alice").
+						Return(&authentication.UserDetails{Username: "alice", DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldNotWritePasswordChangedDateWhenCanonicalUsernameLookupFails",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(nil, fmt.Errorf("lookup failed")),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to resolve the canonical username of user 'john' to update their password changed date", "lookup failed")
+			},
+		},
+		{
+			"ShouldLogWhenPasswordChangedDateWriteFails",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
+						Return(fmt.Errorf("metadata failed")),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to update user password changed date for user 'john'", "metadata failed")
+			},
+		},
+		{
 			"ShouldHandleNotificationError",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
@@ -620,10 +760,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
-					mock.StorageMock.
-						EXPECT().
-						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
-						Return(nil),
+
 					mock.NotifierMock.
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
@@ -652,10 +789,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
-					mock.StorageMock.
-						EXPECT().
-						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
-						Return(nil),
+
 					mock.NotifierMock.
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), templates.EmailEventValues{
@@ -707,10 +841,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
-					mock.StorageMock.
-						EXPECT().
-						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
-						Return(nil),
+
 					mock.NotifierMock.
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
@@ -1273,24 +1404,36 @@ func setTestPasswordResetGrant(t *testing.T, mock *mocks.MockAutheliaCtx, action
 }
 
 func setTestPasswordResetSuccessExpectations(mock *mocks.MockAutheliaCtx) {
-	gomock.InOrder(
+	calls := []any{
 		mock.UserProviderMock.
 			EXPECT().
 			UpdatePassword(testUsername, "password123").
 			Return(nil),
+	}
+
+	if mock.Ctx.Configuration.Administration.Enabled {
+		calls = append(calls, mock.UserProviderMock.
+			EXPECT().
+			GetDetails(testUsername).
+			Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+			mock.StorageMock.
+				EXPECT().
+				UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
+				Return(nil))
+	}
+
+	calls = append(calls,
 		mock.UserProviderMock.
 			EXPECT().
 			GetDetails(testUsername).
 			Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
-		mock.StorageMock.
-			EXPECT().
-			UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
-			Return(nil),
 		mock.NotifierMock.
 			EXPECT().
 			Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
 			Return(nil),
 	)
+
+	gomock.InOrder(calls...)
 }
 
 func setTestRevokeExpectations(t *testing.T, mock *mocks.MockAutheliaCtx, jti uuid.UUID, action string) {

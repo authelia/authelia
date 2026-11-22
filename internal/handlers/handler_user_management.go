@@ -251,16 +251,26 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	ctx.Logger.WithFields(newAdminAuditFields(ctx, adminSession.Username, "username", newUserRequest.Username)).
 		Info("User was created by admin")
 
-	if _, err = ctx.Providers.StorageProvider.LoadUserMetadataByUsername(ctx, newUserRequest.Username); err != nil {
-		if err = ctx.Providers.StorageProvider.CreateNewUserMetadata(ctx, newUserRequest.Username); err != nil {
-			ctx.Logger.WithError(err).Errorf("User '%s' was created but their metadata could not be created", newUserRequest.Username)
+	var created *authentication.UserDetailsExtended
+
+	if created, err = ctx.Providers.UserProvider.GetUser(newUserRequest.Username); err != nil {
+		ctx.Logger.WithError(err).Errorf("User '%s' was created but their canonical username could not be retrieved to create their metadata", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompleteUserCreation)
+
+		return
+	}
+
+	if _, err = ctx.Providers.StorageProvider.LoadUserMetadataByUsername(ctx, created.Username); err != nil {
+		if err = ctx.Providers.StorageProvider.CreateNewUserMetadata(ctx, created.Username); err != nil {
+			ctx.Logger.WithError(err).Errorf("User '%s' was created but their metadata could not be created", created.Username)
 			ctx.Response.SetStatusCode(fasthttp.StatusMultiStatus)
 			ctx.SetJSONWarning(messageIncompleteUserCreation)
 
 			return
 		}
 	} else {
-		ctx.Logger.Debugf("User metadata for '%s' already exists, skipping creation", newUserRequest.Username)
+		ctx.Logger.Debugf("User metadata for '%s' already exists, skipping creation", created.Username)
 	}
 
 	//TODO: Add user email to notify new user of their new account. Configurable.
@@ -588,6 +598,8 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
 		Info("User's password was changed by admin")
+
+	recordUserPasswordChanged(ctx, username)
 
 	if err = ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
 		ctx.Logger.WithError(err).

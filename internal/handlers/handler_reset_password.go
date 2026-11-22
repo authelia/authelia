@@ -217,6 +217,7 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	ctx.GetLogger().Debugf("Password of user %s has been reset", username)
 
+	recordResetPasswordChanged(ctx, username)
 	handleClearPasswordChangeRequired(ctx, username)
 
 	userSession.PasswordResetUsername = nil
@@ -261,10 +262,6 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to inform that the password has changed.",
 		username, addresses[0].String())
-
-	if err = ctx.Providers.StorageProvider.UpdatePasswordChangedDateByUsername(ctx, userInfo.Username, ctx.GetClock().Now()); err != nil {
-		ctx.Logger.Error(err)
-	}
 
 	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
 		ctx.GetLogger().Error(err)
@@ -391,4 +388,19 @@ func passwordResetActionRefusal(config *schema.Configuration, action string) (re
 	}
 
 	return ""
+}
+
+func recordResetPasswordChanged(ctx *middlewares.AutheliaCtx, username string) {
+	if !ctx.Configuration.Administration.Enabled {
+		return
+	}
+
+	details, err := ctx.Providers.UserProvider.GetDetails(username)
+	if err != nil || details == nil {
+		ctx.GetLogger().WithError(err).Errorf("failed to resolve the canonical username of user '%s' to update their password changed date", username)
+
+		return
+	}
+
+	recordUserPasswordChanged(ctx, details.Username)
 }

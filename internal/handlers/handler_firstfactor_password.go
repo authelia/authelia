@@ -172,10 +172,7 @@ func FirstFactorPasswordPOST(delayer middlewares.Delayer) middlewares.RequestHan
 
 		successful = true
 
-		err = ctx.Providers.StorageProvider.UpdateUserSignInDateByUsername(ctx, userSession.Username, ctx.GetClock().Now())
-		if err != nil {
-			ctx.Logger.WithError(err).Errorf("failed to update user sign in date for user '%s'", userSession.Username)
-		}
+		recordUserSignIn(ctx, userSession.Username)
 
 		if len(bodyJSON.Flow) > 0 {
 			handleFlowResponse(ctx, &userSession, details, bodyJSON.FlowID, bodyJSON.Flow, bodyJSON.SubFlow, bodyJSON.UserCode)
@@ -310,10 +307,7 @@ func FirstFactorReauthenticatePOST(delayer middlewares.Delayer) middlewares.Requ
 			return
 		}
 
-		err = ctx.Providers.StorageProvider.UpdateUserSignInDateByUsername(ctx, userSession.Username, ctx.GetClock().Now())
-		if err != nil {
-			ctx.Logger.WithError(err).Errorf("failed to update user sign in date for user '%s'", userSession.Username)
-		}
+		recordUserSignIn(ctx, userSession.Username)
 
 		successful = true
 

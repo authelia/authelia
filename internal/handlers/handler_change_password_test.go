@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"testing"
@@ -57,6 +58,55 @@ func TestChangePasswordPOST(t *testing.T) {
 				assert.Equal(t, testUsername, us.Username)
 				assert.Nil(t, us.Elevations.Admin)
 				assert.Equal(t, &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(10 * time.Minute)}, us.Elevations.User)
+			},
+		},
+		{
+			Name: "ShouldUpdatePasswordChangedDate",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().
+						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+						Return(nil),
+					mock.StorageMock.EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, mock.Clock.Now()).
+						Return(nil),
+					mock.UserProviderMock.EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.EXPECT().
+						Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			Expected:       "",
+			ExpectedStatus: fasthttp.StatusOK,
+		},
+		{
+			Name: "ShouldLogWhenPasswordChangedDateWriteFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().
+						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+						Return(nil),
+					mock.StorageMock.EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, mock.Clock.Now()).
+						Return(errors.New("metadata failed")),
+					mock.UserProviderMock.EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.EXPECT().
+						Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			Expected:       "",
+			ExpectedStatus: fasthttp.StatusOK,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "failed to update user password changed date for user 'john'", map[string]any{"error": "metadata failed"})
 			},
 		},
 		{

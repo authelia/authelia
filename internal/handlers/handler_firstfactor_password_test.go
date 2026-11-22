@@ -7,6 +7,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"testing"
@@ -318,10 +319,6 @@ func (s *FirstFactorSuite) TestShouldNotFailIfAuthenticationMarkFail() {
 			EXPECT().
 			AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 			Return(fmt.Errorf("failed")),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
 	)
 
 	s.mock.Ctx.Request.SetBodyString(`{
@@ -333,6 +330,32 @@ func (s *FirstFactorSuite) TestShouldNotFailIfAuthenticationMarkFail() {
 
 	s.mock.AssertLastLogMessage(s.T(), "Failed to record 1FA authentication attempt", "failed")
 	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorSuite) TestShouldNotWriteMetadataWhenAdministrationDisabled() {
+	s.expectFirstFactorMetadataSuccess(nil, false)
+
+	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorSuite) TestShouldWriteSignInDateWhenAdministrationEnabled() {
+	s.expectFirstFactorMetadataSuccess(nil, true)
+
+	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorSuite) TestShouldLogWhenMetadataWriteFails() {
+	s.expectFirstFactorMetadataSuccess(errors.New("metadata failed"), true)
+
+	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), nil)
+
+	s.mock.AssertLogEntryAdvanced(s.T(), 0, logrus.ErrorLevel, "failed to update user sign in date for user 'test'", map[string]any{"error": "metadata failed"})
 }
 
 func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeChecked() {
@@ -363,11 +386,6 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeChecked() {
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
-
 	s.mock.Ctx.Request.SetBodyString(`{
 		"username": "test",
 		"password": "hello",
@@ -384,6 +402,61 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeChecked() {
 	assert.Equal(s.T(), testValue, userSession.Username)
 	assert.Equal(s.T(), true, userSession.KeepMeLoggedIn)
 	assert.Equal(s.T(), authentication.OneFactor, userSession.AuthenticationLevel(s.mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA))
+}
+
+func (s *FirstFactorSuite) TestShouldNotCarryAdminElevationIntoNewSession() {
+	previous, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	previous.Username = testValue
+	previous.SetOneFactorPassword(s.mock.Ctx.GetClock().Now(), false)
+	previous.SetTwoFactorTOTP(s.mock.Ctx.GetClock().Now())
+	previous.Elevations.User = &session.Elevation{ID: 1, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
+	previous.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+	s.Require().NoError(s.mock.Ctx.SaveSession(&previous))
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
+		Return(true, nil)
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		GetDetails(gomock.Eq(testValue)).
+		Return(&authentication.UserDetails{
+			Username: testValue,
+			Emails:   []string{"test@example.com"},
+			Groups:   []string{"dev", "admins"},
+		}, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		LoadBannedIP(gomock.Eq(s.mock.Ctx), gomock.Eq(model.NewIP(s.mock.Ctx.RemoteIP()))).Return(nil, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	s.mock.Ctx.Request.SetBodyString(`{"username":"test","password":"hello","keepMeLoggedIn":false}`)
+
+	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
+
+	s.Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	s.Equal(`{"status":"OK"}`, string(s.mock.Ctx.Response.Body()))
+
+	userSession, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	s.Equal(testValue, userSession.Username)
+	s.Equal(authentication.OneFactor, userSession.AuthenticationLevel(s.mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA))
+	s.Nil(userSession.Elevations.Admin)
+	s.Nil(userSession.Elevations.User)
 }
 
 func (s *FirstFactorSuite) TestShouldHoldUserWhenTheBackendRequiresAPasswordChange() {
@@ -538,11 +611,6 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeUnchecked() {
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
-
 	s.mock.Ctx.Request.SetBodyString(`{
 		"username": "test",
 		"password": "hello",
@@ -588,11 +656,6 @@ func (s *FirstFactorSuite) TestShouldSaveUsernameFromAuthenticationBackendInSess
 	s.mock.StorageMock.
 		EXPECT().
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
-		Return(nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("Test"), gomock.Any()).
 		Return(nil)
 
 	s.mock.Ctx.Request.SetBodyString(`{
@@ -798,11 +861,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldRedirectToDefaultURLWhenNoTarget
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
-
 	s.mock.Ctx.Request.SetBodyString(`{
 		"username": "test",
 		"password": "hello",
@@ -822,11 +880,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldRedirectToDefaultURLWhenURLIsUns
 	s.mock.StorageMock.
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
 
 	s.mock.Ctx.Request.SetBodyString(`{
 		"username": "test",
@@ -849,11 +902,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReply200WhenNoTargetURLProvidedA
 	s.mock.StorageMock.
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
 
 	s.mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&schema.Configuration{
 		AccessControl: schema.AccessControl{
@@ -895,11 +943,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReply200WhenUnsafeTargetURLProvi
 				},
 			},
 		}})
-
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
 
 	s.mock.Ctx.Request.SetBodyString(`{
 		"username": "test",
@@ -944,11 +987,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyWhenBadTargetURL() {
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
 	)
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
@@ -987,11 +1025,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyTwoFactorOK() {
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
 	)
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
@@ -1030,11 +1063,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyTwoTwoFactorUnsafe() {
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
 	)
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
@@ -1073,11 +1101,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyTwoTwoFactorSafe() {
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
 	)
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
@@ -1117,10 +1140,6 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectCantParseUUID(
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
 	)
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
@@ -1160,10 +1179,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectCantGetConsent
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(nil, fmt.Errorf("failed to obtain")),
@@ -1206,10 +1222,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectConsentSession
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, RespondedAt: sql.NullTime{Valid: true, Time: time.Now().Add(-time.Minute)}}, nil),
@@ -1255,10 +1268,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectCantGetClient(
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ClientID: "abc"}, nil),
@@ -1320,10 +1330,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectFormRequiresLo
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ClientID: "abc", Form: form.Encode()}, nil),
@@ -1380,10 +1387,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectFormRequiresLo
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ClientID: "abc", Form: "1238y12978y189gb128g1287g12807g128702g38172%1"}, nil),
@@ -1442,10 +1446,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectNeeds2FA() {
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ClientID: "abc", Form: ""}, nil),
@@ -1504,10 +1505,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectNeeds1FA() {
 		s.mock.StorageMock.
 			EXPECT().
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil),
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-			Return(nil),
+
 		s.mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(s.mock.Ctx), gomock.Eq(uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")))).
 			Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ChallengeID: uuid.Must(uuid.Parse("d1ba0ad8-9107-4067-8d31-407ca59eb69c")), ClientID: "abc", Form: "grant_type=authorization_code"}, nil),
@@ -1768,11 +1766,6 @@ func (s *FirstFactorReauthenticateSuite) TestShouldNotFailIfAuthenticationMarkFa
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
-		Return(nil)
-
 	s.mock.Ctx.Request.SetBodyString(`{
 		"password": "hello"
 	}`)
@@ -1781,6 +1774,32 @@ func (s *FirstFactorReauthenticateSuite) TestShouldNotFailIfAuthenticationMarkFa
 	s.mock.AssertLastLogMessage(s.T(), "Failed to record 1FA authentication attempt", "failed")
 
 	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorReauthenticateSuite) TestShouldNotWriteMetadataWhenAdministrationDisabled() {
+	s.expectReauthenticateMetadataSuccess(nil, false)
+
+	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorReauthenticateSuite) TestShouldWriteSignInDateWhenAdministrationEnabled() {
+	s.expectReauthenticateMetadataSuccess(nil, true)
+
+	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), nil)
+}
+
+func (s *FirstFactorReauthenticateSuite) TestShouldLogWhenMetadataWriteFails() {
+	s.expectReauthenticateMetadataSuccess(errors.New("metadata failed"), true)
+
+	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), nil)
+
+	s.mock.AssertLogEntryAdvanced(s.T(), 0, logrus.ErrorLevel, "failed to update user sign in date for user 'test'", map[string]any{"error": "metadata failed"})
 }
 
 func (s *FirstFactorReauthenticateSuite) TestShouldSaveUsernameFromAuthenticationBackendInSession() {
@@ -1805,11 +1824,6 @@ func (s *FirstFactorReauthenticateSuite) TestShouldSaveUsernameFromAuthenticatio
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq("test"), gomock.Any()).
-		Return(nil)
-
 	s.mock.Ctx.Request.SetBodyString(`{
 		"password": "hello"
 	}`)
@@ -1824,6 +1838,48 @@ func (s *FirstFactorReauthenticateSuite) TestShouldSaveUsernameFromAuthenticatio
 	assert.Equal(s.T(), "test", userSession.Username)
 	assert.Equal(s.T(), false, userSession.KeepMeLoggedIn)
 	assert.Equal(s.T(), authentication.OneFactor, userSession.AuthenticationLevel(s.mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA))
+}
+
+func (s *FirstFactorReauthenticateSuite) TestShouldKeepAdminElevationWhenRegeneratingSession() {
+	previous, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	previous.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(30 * time.Minute).Truncate(time.Second)}
+
+	s.Require().NoError(s.mock.Ctx.SaveSession(&previous))
+
+	before := string(s.mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session")))
+
+	s.Require().NotEmpty(before)
+
+	s.ExpectNoBans()
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
+		Return(true, nil)
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		GetDetails(gomock.Eq(testValue)).
+		Return(&authentication.UserDetails{Username: testValue}, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	s.mock.Ctx.Request.SetBodyString(`{"password":"hello"}`)
+
+	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
+
+	s.Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	s.NotEqual(before, string(s.mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session"))))
+
+	userSession, err := s.mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	s.Equal(previous.Elevations.Admin, userSession.Elevations.Admin)
 }
 
 func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBanCheckFails() {
@@ -1899,11 +1955,6 @@ func (s *FirstFactorReauthenticateRedirectionSuite) SetupTest() {
 		EXPECT().
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
-		Return(nil)
 }
 
 func (s *FirstFactorReauthenticateRedirectionSuite) TearDownTest() {
@@ -1969,17 +2020,8 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldReply200WhenUnsafe
 	s.mock.Assert200OK(s.T(), nil)
 }
 
-func (s *FirstFactorSuite) TestShouldNotCarryAdminElevationIntoNewSession() {
-	previous, err := s.mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	previous.Username = testValue
-	previous.SetOneFactorPassword(s.mock.Ctx.GetClock().Now(), false)
-	previous.SetTwoFactorTOTP(s.mock.Ctx.GetClock().Now())
-	previous.Elevations.User = &session.Elevation{ID: 1, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
-	previous.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
-
-	s.Require().NoError(s.mock.Ctx.SaveSession(&previous))
+func (s *FirstFactorSuite) expectFirstFactorMetadataSuccess(metadataErr error, enabled bool) {
+	s.mock.Ctx.Configuration.Administration.Enabled = enabled
 
 	s.mock.UserProviderMock.
 		EXPECT().
@@ -1989,11 +2031,7 @@ func (s *FirstFactorSuite) TestShouldNotCarryAdminElevationIntoNewSession() {
 	s.mock.UserProviderMock.
 		EXPECT().
 		GetDetails(gomock.Eq(testValue)).
-		Return(&authentication.UserDetails{
-			Username: testValue,
-			Emails:   []string{"test@example.com"},
-			Groups:   []string{"dev", "admins"},
-		}, nil)
+		Return(&authentication.UserDetails{Username: testValue, Emails: []string{"test@example.com"}}, nil)
 
 	s.mock.StorageMock.
 		EXPECT().
@@ -2008,38 +2046,18 @@ func (s *FirstFactorSuite) TestShouldNotCarryAdminElevationIntoNewSession() {
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
-		Return(nil)
+	if enabled {
+		s.mock.StorageMock.
+			EXPECT().
+			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
+			Return(metadataErr)
+	}
 
 	s.mock.Ctx.Request.SetBodyString(`{"username":"test","password":"hello","keepMeLoggedIn":false}`)
-
-	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
-
-	s.Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
-	s.Equal(`{"status":"OK"}`, string(s.mock.Ctx.Response.Body()))
-
-	userSession, err := s.mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	s.Equal(testValue, userSession.Username)
-	s.Equal(authentication.OneFactor, userSession.AuthenticationLevel(s.mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA))
-	s.Nil(userSession.Elevations.Admin)
-	s.Nil(userSession.Elevations.User)
 }
 
-func (s *FirstFactorReauthenticateSuite) TestShouldKeepAdminElevationWhenRegeneratingSession() {
-	previous, err := s.mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	previous.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: s.mock.Ctx.RemoteIP(), Expires: s.mock.Ctx.GetClock().Now().Add(30 * time.Minute).Truncate(time.Second)}
-
-	s.Require().NoError(s.mock.Ctx.SaveSession(&previous))
-
-	before := string(s.mock.Ctx.Response.Header.PeekCookie("authelia_session"))
-
-	s.Require().NotEmpty(before)
+func (s *FirstFactorReauthenticateSuite) expectReauthenticateMetadataSuccess(metadataErr error, enabled bool) {
+	s.mock.Ctx.Configuration.Administration.Enabled = enabled
 
 	s.ExpectNoBans()
 
@@ -2051,27 +2069,19 @@ func (s *FirstFactorReauthenticateSuite) TestShouldKeepAdminElevationWhenRegener
 	s.mock.UserProviderMock.
 		EXPECT().
 		GetDetails(gomock.Eq(testValue)).
-		Return(&authentication.UserDetails{Username: testValue}, nil)
+		Return(&authentication.UserDetails{Username: testValue, Emails: []string{"test@example.com"}}, nil)
 
 	s.mock.StorageMock.
 		EXPECT().
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.StorageMock.
-		EXPECT().
-		UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
-		Return(nil)
+	if enabled {
+		s.mock.StorageMock.
+			EXPECT().
+			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
+			Return(metadataErr)
+	}
 
 	s.mock.Ctx.Request.SetBodyString(`{"password":"hello"}`)
-
-	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
-
-	s.Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
-	s.NotEqual(before, string(s.mock.Ctx.Response.Header.PeekCookie("authelia_session")))
-
-	userSession, err := s.mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	s.Equal(previous.Elevations.Admin, userSession.Elevations.Admin)
 }

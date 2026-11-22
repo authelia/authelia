@@ -452,6 +452,8 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 		return
 	}
 
+	recordUserSignIn(ctx, userSession.Username)
+
 	if err = ctx.Providers.StorageProvider.UpdateExternalIdentityLinkSignIn(ctx, id, ctx.GetClock().Now()); err != nil {
 		log.WithError(err).Warnf("%s: the sign in could not be recorded against the link", logFmtErrExternalIdentityCallback)
 	}

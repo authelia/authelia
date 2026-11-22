@@ -230,3 +230,23 @@ func userFieldChanged(oldUser, newUser *authentication.UserDetailsExtended, name
 func newAdminAuditFields(ctx *middlewares.AutheliaCtx, admin, key, value string) map[string]any {
 	return map[string]any{"admin": admin, key: value, "remote_ip": ctx.RemoteIP().String()}
 }
+
+func recordUserSignIn(ctx *middlewares.AutheliaCtx, username string) {
+	if !ctx.Configuration.Administration.Enabled {
+		return
+	}
+
+	if err := ctx.Providers.StorageProvider.UpdateUserSignInDateByUsername(ctx, username, ctx.GetClock().Now()); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("failed to update user sign in date for user '%s'", username)
+	}
+}
+
+func recordUserPasswordChanged(ctx *middlewares.AutheliaCtx, username string) {
+	if !ctx.Configuration.Administration.Enabled {
+		return
+	}
+
+	if err := ctx.Providers.StorageProvider.UpdatePasswordChangedDateByUsername(ctx, username, ctx.GetClock().Now()); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("failed to update user password changed date for user '%s'", username)
+	}
+}

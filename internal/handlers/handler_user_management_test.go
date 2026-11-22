@@ -831,6 +831,7 @@ func TestNewUserPOST(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
 				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
 				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(errors.New("metadata"))
 			},
@@ -849,6 +850,7 @@ func TestNewUserPOST(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
 				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
 				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(nil)
 			},
@@ -860,10 +862,42 @@ func TestNewUserPOST(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldCreateMetadataUnderCanonicalUsername",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"John","password":"apple123"}`)
+
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().GetUser("John").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
+				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name: "ShouldReturnMultiStatusWhenCanonicalUsernameLookupFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(nil, errors.New("lookup"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_create_incomplete","message":"The user has been created but metadata creation failed."}`, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User 'john' was created but their canonical username could not be retrieved to create their metadata", map[string]any{
+					"error": "lookup",
+				})
+			},
+		},
+		{
 			Name: "ShouldReplyOKWhenMetadataAlreadyExists",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
 				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -1850,6 +1884,38 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldUpdatePasswordChangedDate",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().UpdatePasswordChangedDateByUsername(mock.Ctx, "john", gomock.Any()).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldLogWhenPasswordChangedDateWriteFails",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().UpdatePasswordChangedDateByUsername(mock.Ctx, "john", gomock.Any()).Return(errors.New("metadata failed"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "failed to update user password changed date for user 'john'", map[string]any{"error": "metadata failed"})
 			},
 		},
 		{
