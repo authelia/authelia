@@ -132,6 +132,10 @@ var (
 	// ErrUserExists is returned when attempting to create a user that already exists in the authentication backend.
 	ErrUserExists = errors.New("user already exists")
 
+	// ErrUserInvalid is returned when the details supplied to create or update a user are invalid or would produce a
+	// user database that cannot be loaded.
+	ErrUserInvalid = errors.New("user details are invalid")
+
 	// ErrGroupNotFound indicates the group wasn't found in the authentication backend.
 	ErrGroupNotFound = errors.New("group not found")
 

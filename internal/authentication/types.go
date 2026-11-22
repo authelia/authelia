@@ -255,7 +255,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if profile != "" {
-		parsedURL, err := url.Parse(profile)
+		parsedURL, err := parseAttributeURI(d.GetUsername(), "", AttributeProfile, profile)
 		if err != nil {
 			return fmt.Errorf("invalid profile URL: %w", err)
 		}
@@ -264,7 +264,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if picture != "" {
-		parsedURL, err := url.Parse(picture)
+		parsedURL, err := parseAttributeURI(d.GetUsername(), "", AttributePicture, picture)
 		if err != nil {
 			return fmt.Errorf("invalid picture URL: %w", err)
 		}
@@ -273,7 +273,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if website != "" {
-		parsedURL, err := url.Parse(website)
+		parsedURL, err := parseAttributeURI(d.GetUsername(), "", AttributeWebsite, website)
 		if err != nil {
 			return fmt.Errorf("invalid website URL: %w", err)
 		}

@@ -7,6 +7,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -383,6 +384,52 @@ func TestUserManagementAttributesGet(t *testing.T) {
 	}
 }
 
+func TestNewUserPOST(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldReturnBadRequestWhenUserInvalid",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					AddUser(gomock.Any()).
+					Return(fmt.Errorf("%w for user 'john': failed to convert extra attribute 'count': invalid integer value: 1.5", authentication.ErrUserInvalid))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred creating user 'john'", map[string]any{
+					"error": "user details are invalid for user 'john': failed to convert extra attribute 'count': invalid integer value: 1.5",
+				})
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+			mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","mail":"john@example.com","extra":{"count":1.5}}`)
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			NewUserPOST(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
 func TestChangeUserPATCH(t *testing.T) {
 	testCases := []struct {
 		Name   string
@@ -393,6 +440,32 @@ func TestChangeUserPATCH(t *testing.T) {
 			Name: "ShouldRejectMissingUpdateMask",
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserUpdateMaskInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWhenUserInvalid",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+				mock.Ctx.Request.SetBodyString(`{"given_name":"Johnny"}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				mock.UserProviderMock.EXPECT().
+					GetSupportedAttributes().
+					Return(map[string]authentication.UserManagementAttributeMetadata{"given_name": {Type: authentication.Text}}).
+					AnyTimes()
+				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"given_name"}).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", gomock.Any(), []string{"given_name"}).
+					Return(fmt.Errorf("%w for user 'john': error loading authentication database: email 'x@example.com' is also a username which isn't allowed when email search is enabled", authentication.ErrUserInvalid))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred updating user 'john'", map[string]any{
+					"error": "user details are invalid for user 'john': error loading authentication database: email 'x@example.com' is also a username which isn't allowed when email search is enabled",
+				})
 			},
 		},
 	}

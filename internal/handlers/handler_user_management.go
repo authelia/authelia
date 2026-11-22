@@ -193,6 +193,13 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 			return
 		}
 
+		if errors.Is(err, authentication.ErrUserInvalid) {
+			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageUserInvalid)
+
+			return
+		}
+
 		ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
 		ctx.SetJSONError(messageOperationFailed)
 
@@ -462,6 +469,13 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 		if errors.Is(err, authentication.ErrGroupNotFound) {
 			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 			ctx.SetJSONError(messageGroupNotFound)
+
+			return
+		}
+
+		if errors.Is(err, authentication.ErrUserInvalid) {
+			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+			ctx.SetJSONError(messageUserInvalid)
 
 			return
 		}

@@ -36,6 +36,7 @@ var (
 	ErrorMessageUserNotFound                    = ErrorMessage{Code: "user_not_found", Message: "User not found."}
 	ErrorMessageUserAlreadyExists               = ErrorMessage{Code: "user_already_exists", Message: "User already exists."}
 	ErrorMessageUserUsernameRequired            = ErrorMessage{Code: "user_username_required", Message: "Username is required."}
+	ErrorMessageUserInvalid                     = ErrorMessage{Code: "user_invalid", Message: "The user details are invalid."}
 	ErrorMessageUserFamilyNameRequired          = ErrorMessage{Code: "user_family_name_required", Message: "Last name is required."}
 	ErrorMessageUserEmailInvalid                = ErrorMessage{Code: "user_email_invalid", Message: "Invalid email address."}
 	ErrorMessageUserCreateIncomplete            = ErrorMessage{Code: "user_create_incomplete", Message: "The user has been created but metadata creation failed."}
@@ -83,6 +84,7 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserNotFound,
 	ErrorMessageUserAlreadyExists,
 	ErrorMessageUserUsernameRequired,
+	ErrorMessageUserInvalid,
 	ErrorMessageUserFamilyNameRequired,
 	ErrorMessageUserEmailInvalid,
 	ErrorMessageUserCreateIncomplete,

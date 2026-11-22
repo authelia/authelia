@@ -1984,7 +1984,15 @@ func newTestFileUserProviderWithHashHook(t *testing.T, path string, hook func(t 
 	config := DefaultFileAuthenticationBackendConfiguration
 	config.Path = path
 
-	provider := NewFileUserProvider(&config)
+	return newTestFileUserProviderWithConfigAndHashHook(t, &config, hook)
+}
+
+func newTestFileUserProviderWithConfigAndHashHook(t *testing.T, config *schema.AuthenticationBackendFile, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
+	t.Helper()
+
+	path := config.Path
+
+	provider := NewFileUserProvider(config)
 
 	require.NoError(t, provider.StartupCheck())
 

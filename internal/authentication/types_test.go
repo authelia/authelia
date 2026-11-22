@@ -504,6 +504,21 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 			err:  "invalid website: json: cannot unmarshal number into Go value of type string",
 		},
 		{
+			Name: "ShouldErrorOnNonHTTPProfileURL",
+			data: `{"username": "john", "profile": "ftp://example.com/profile"}`,
+			err:  "invalid profile URL: error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'ftp://example.com/profile': invalid URL scheme 'ftp' for the attribute",
+		},
+		{
+			Name: "ShouldErrorOnRelativePictureURL",
+			data: `{"picture": "picture.png"}`,
+			err:  "invalid picture URL: error occurred parsing user details for '': failed to parse the 'picture' attribute with value 'picture.png': parse \"picture.png\": invalid URI for request",
+		},
+		{
+			Name: "ShouldErrorOnNonHTTPWebsiteURL",
+			data: `{"username": "john", "website": "mailto:john@example.com"}`,
+			err:  "invalid website URL: error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'mailto:john@example.com': invalid URL scheme 'mailto' for the attribute",
+		},
+		{
 			Name: "ShouldErrorOnInvalidLocaleType",
 			data: `{"locale": 123}`,
 			err:  "invalid locale: json: cannot unmarshal number into Go value of type string",

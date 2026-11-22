@@ -7,6 +7,7 @@ package authentication
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/go-crypt/crypt/algorithm"
@@ -115,6 +116,29 @@ func (f *FileUserManagement) ValidateUserData(userData *UserDetailsExtended) err
 			if !utils.ValidateEmailString(email) {
 				return fmt.Errorf("invalid email address: %s", email)
 			}
+		}
+	}
+
+	return validateUserDataURIs(userData)
+}
+
+func validateUserDataURIs(userData *UserDetailsExtended) (err error) {
+	attributes := []struct {
+		name  string
+		value *url.URL
+	}{
+		{AttributeProfile, userData.Profile},
+		{AttributePicture, userData.Picture},
+		{AttributeWebsite, userData.Website},
+	}
+
+	for _, attribute := range attributes {
+		if attribute.value == nil {
+			continue
+		}
+
+		if _, err = parseAttributeURI(userData.GetUsername(), "", attribute.name, attribute.value.String()); err != nil {
+			return err
 		}
 	}
 
@@ -294,7 +318,7 @@ func (f *FileUserManagement) UpdateUserWithMask(username string, userData *UserD
 
 				convertedValue, err := f.convertExtraAttributeValue(extraField, value)
 				if err != nil {
-					return fmt.Errorf("failed to convert extra attribute '%s' for user '%s': %w", extraField, username, err)
+					return fmt.Errorf("%w for user '%s': failed to convert extra attribute '%s': %w", ErrUserInvalid, username, extraField, err)
 				}
 
 				updatedDetails.Extra[extraField] = convertedValue
@@ -341,9 +365,15 @@ func (f *FileUserManagement) UpdateUserWithMask(username string, userData *UserD
 		}
 	}
 
+	if err = f.validateCandidateLocked(existingDetails.Username, &updatedDetails); err != nil {
+		return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, username, err)
+	}
+
 	f.provider.database.SetUserDetails(existingDetails.Username, &updatedDetails)
 
-	if err := f.provider.saveLocked(); err != nil {
+	if err = f.provider.saveLocked(); err != nil {
+		f.provider.database.SetUserDetails(existingDetails.Username, &existingDetails)
+
 		return fmt.Errorf("unable to save user '%s': %w", username, err)
 	}
 
@@ -359,7 +389,13 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 	}
 
 	if err = f.ValidateUserData(userData); err != nil {
-		return fmt.Errorf("validation failed for user '%s': %w", userData.Username, err)
+		return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, userData.Username, err)
+	}
+
+	username := userData.Username
+
+	if f.provider.config.Search.CaseInsensitive {
+		username = strings.ToLower(username)
 	}
 
 	var digest algorithm.Digest
@@ -390,7 +426,7 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 	}
 
 	details := FileUserDatabaseUserDetails{
-		Username:       userData.Username,
+		Username:       username,
 		DisplayName:    displayName,
 		Password:       schema.NewPasswordDigest(digest),
 		Email:          email,
@@ -434,7 +470,7 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 
 				convertedValue, err := f.convertExtraAttributeValue(key, value)
 				if err != nil {
-					return fmt.Errorf("failed to convert extra attribute '%s' for user '%s': %w", key, userData.Username, err)
+					return fmt.Errorf("%w for user '%s': failed to convert extra attribute '%s': %w", ErrUserInvalid, userData.Username, key, err)
 				}
 
 				details.Extra[key] = convertedValue
@@ -449,16 +485,22 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 		return err
 	}
 
-	switch _, err = f.provider.database.GetUserDetails(userData.Username); {
+	switch _, err = f.provider.database.GetUserDetails(username); {
 	case err == nil:
 		return ErrUserExists
 	case !errors.Is(err, ErrUserNotFound):
 		return err
 	}
 
-	f.provider.database.SetUserDetails(details.Username, &details)
+	if err = f.validateCandidateLocked(username, &details); err != nil {
+		return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, userData.Username, err)
+	}
+
+	f.provider.database.SetUserDetails(username, &details)
 
 	if err = f.provider.saveLocked(); err != nil {
+		f.provider.database.DeleteUserDetails(username)
+
 		return fmt.Errorf("failed to save user '%s': %w", userData.Username, err)
 	}
 
@@ -523,11 +565,31 @@ func (f *FileUserManagement) DeleteGroup(groupName string) error {
 	return fmt.Errorf("standalone group deletion is not supported for file-based authentication - groups are managed as user attributes")
 }
 
+// validateCandidateLocked checks the database with the user set to details can be read back by the functions that
+// load the database from disk. The provider mutex must be held.
+func (f *FileUserManagement) validateCandidateLocked(username string, details *FileUserDatabaseUserDetails) (err error) {
+	config := f.provider.config
+	extra := getExtra(config)
+
+	candidate := NewFileUserDatabase(config.Path, config.Search.Email, config.Search.CaseInsensitive, extra)
+
+	candidate.Users = f.provider.database.GetAllUsers()
+	candidate.Users[username] = *details
+
+	scratch := NewFileUserDatabase(config.Path, config.Search.Email, config.Search.CaseInsensitive, extra)
+
+	if err = candidate.ToDatabaseModel().ReadToFileUserDatabase(scratch, extra); err != nil {
+		return err
+	}
+
+	return scratch.LoadAliases()
+}
+
 // convertExtraAttributeValue converts an extra attribute value to the proper type based on configuration.
 func (f *FileUserManagement) convertExtraAttributeValue(attrName string, value any) (any, error) {
 	attrConfig, exists := f.provider.config.ExtraAttributes[attrName]
 	if !exists {
-		return value, nil
+		return nil, fmt.Errorf("the attribute is not configured")
 	}
 
 	return utils.ConvertAttributeValue(value, attrConfig.ValueType, attrConfig.MultiValued)
