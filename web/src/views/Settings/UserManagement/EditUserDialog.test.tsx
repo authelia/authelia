@@ -20,10 +20,12 @@ vi.mock("react-i18next", () => ({
 
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
+const mockCreateInfo = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
+        createInfoNotification: mockCreateInfo,
         createSuccessNotification: mockCreateSuccess,
     }),
 }));
@@ -130,12 +132,16 @@ const onSuccess = vi.fn();
 const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
 const submit = () => byId("edit-user-submit") as unknown as HTMLButtonElement;
 const cancel = () => byId("edit-user-cancel") as unknown as HTMLButtonElement;
+const form = () => submit().closest("form") as HTMLFormElement;
+const pressEscape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
 beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(patchChangeUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
+    mockCreateInfo.mockReset();
     onClose.mockReset();
     onSuccess.mockReset();
     mocks.groups = ["admins", "dev"];
@@ -148,6 +154,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    setAdminElevationHandler(undefined);
     vi.restoreAllMocks();
 });
 
@@ -156,6 +163,148 @@ it("fetches the attribute metadata and the groups when opened", () => {
 
     expect(mocks.refetchMetadata).toHaveBeenCalled();
     expect(mocks.refetchGroups).toHaveBeenCalled();
+});
+
+it("requests metadata once", () => {
+    mocks.metadata = undefined;
+
+    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalledOnce();
+    expect(mocks.refetchGroups).not.toHaveBeenCalled();
+
+    mocks.metadata = metadata;
+    rerender(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalledOnce();
+    expect(mocks.refetchGroups).toHaveBeenCalledOnce();
+
+    rerender(<EditUserDialog open={false} user={user} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalledTimes(2);
+    expect(mocks.refetchGroups).toHaveBeenCalledTimes(2);
+});
+
+it("ignores a second submit while pending", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(patchChangeUser).mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)) as any);
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(submit()).toBeDisabled();
+    expect(cancel()).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.submit(form());
+    });
+
+    pressEscape();
+
+    expect(patchChangeUser).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText("Unsaved Changes")).not.toBeInTheDocument();
+
+    await act(async () => {
+        finish();
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(patchChangeUser).toHaveBeenCalledOnce();
+});
+
+it("shows saved values when reopened", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+
+    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    rerender(<EditUserDialog open={false} user={user} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    expect(byId("edit-user-display_name").value).toBe("Johnny");
+    expect(submit()).toBeDisabled();
+
+    const saved = { ...user, display_name: "Johnny" };
+
+    rerender(<EditUserDialog open={false} user={saved} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<EditUserDialog open={true} user={saved} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    expect(byId("edit-user-display_name").value).toBe("Johnny");
+    expect(submit()).toBeDisabled();
+
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "John" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(patchChangeUser).toHaveBeenLastCalledWith("john", { display_name: "John" }, ["display_name"]);
+});
+
+it("shows refetched values while nothing was changed", () => {
+    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    rerender(
+        <EditUserDialog open={true} user={{ ...user, display_name: "Jack" }} onClose={onClose} onSuccess={onSuccess} />,
+    );
+
+    expect(byId("edit-user-display_name").value).toBe("Jack");
+    expect(submit()).toBeDisabled();
+});
+
+it("keeps entered values when the user is refetched while editing", () => {
+    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    rerender(
+        <EditUserDialog open={true} user={{ ...user, display_name: "Jack" }} onClose={onClose} onSuccess={onSuccess} />,
+    );
+
+    expect(byId("edit-user-display_name").value).toBe("Johnny");
+    expect(submit()).toBeEnabled();
+});
+
+it("restores the loaded values after exiting without saving", () => {
+    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+    fireEvent.click(cancel());
+    fireEvent.click(byId("verify-exit-confirm"));
+
+    rerender(<EditUserDialog open={false} user={user} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    expect(byId("edit-user-display_name").value).toBe("John");
+    expect(submit()).toBeDisabled();
 });
 
 it("renders the title with the username and a disabled username field", () => {
@@ -195,13 +344,6 @@ it("shows the description of a read-only field", () => {
     render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(screen.getByText("Cannot be changed")).toBeInTheDocument();
-});
-
-it("shows read-only fields empty without a user", () => {
-    render(<EditUserDialog open={true} user={null} onClose={onClose} onSuccess={onSuccess} />);
-
-    expect(byId("edit-user-username")).toBeDisabled();
-    expect(byId("edit-user-username").value).toBe("");
 });
 
 it("pre-fills the editable fields from the user", () => {
@@ -284,6 +426,27 @@ it("sends bare address names in the update mask", async () => {
     expect(username).toBe("john");
     expect(mask).toEqual(["locality"]);
     expect(body).toEqual({ address: { locality: "Lyon" } });
+});
+
+it("sends an address field of a user without an address", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+
+    render(
+        <EditUserDialog open={true} user={{ ...user, address: undefined }} onClose={onClose} onSuccess={onSuccess} />,
+    );
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    expect(byId("edit-user-address-locality").value).toBe("");
+
+    fireEvent.change(byId("edit-user-address-locality"), { target: { value: "Lyon" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("john", { address: { locality: "Lyon" } }, ["locality"]);
 });
 
 it("prefixes extra fields in the update mask and nests them under extra", async () => {
@@ -372,6 +535,8 @@ it("notifies an error and keeps the dialog open when the patch fails", async () 
     expect(onClose).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("edit-user-display_name").value).toBe("Johnny");
+    expect(submit()).toBeEnabled();
+    expect(cancel()).toBeEnabled();
 });
 
 const failureCodeCases = [
@@ -404,6 +569,12 @@ const failureCodeCases = [
         expected: "The user details are invalid",
         name: "shows the translated message for user_invalid",
         status: 400,
+    },
+    {
+        code: "user_not_found",
+        expected: "User not found",
+        name: "shows the translated message when the user was removed",
+        status: 404,
     },
 ];
 
@@ -576,14 +747,64 @@ describe("admin elevation during submit", () => {
                 ]);
                 expect(mockCreateSuccess).toHaveBeenCalledWith("User modified successfully.");
             } else {
-                await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error modifying user"));
+                await waitFor(() =>
+                    expect(mockCreateInfo).toHaveBeenCalledWith(
+                        "The administrator session was not verified so no changes were made",
+                    ),
+                );
+                expect(mockCreateError).not.toHaveBeenCalled();
                 expect(calls).toHaveLength(1);
                 expect(onClose).not.toHaveBeenCalled();
                 expect(onSuccess).not.toHaveBeenCalled();
                 expect(byId("edit-user-display_name").value).toBe("Johnny");
             }
-
-            setAdminElevationHandler(undefined);
         });
     }
+});
+
+it("does not accept a second submit while the elevation prompt is open", async () => {
+    const actual = await vi.importActual<typeof import("@services/UserManagement")>("@services/UserManagement");
+    vi.mocked(patchChangeUser).mockImplementation(actual.patchChangeUser);
+    vi.mocked(PatchWithOptionalResponse)
+        .mockReset()
+        .mockRejectedValueOnce(
+            new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                data: { data: { admin_elevation: true }, status: "KO" },
+                status: 403,
+            } as AxiosResponse),
+        )
+        .mockResolvedValueOnce(undefined);
+
+    let finish: (_ok: boolean) => void = () => undefined;
+    const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    setAdminElevationHandler(handler);
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(handler).toHaveBeenCalledOnce());
+    expect(submit()).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.submit(form());
+        fireEvent.click(submit());
+    });
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(PatchWithOptionalResponse).toHaveBeenCalledOnce();
+
+    await act(async () => {
+        finish(true);
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(PatchWithOptionalResponse).toHaveBeenCalledTimes(2);
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(patchChangeUser).toHaveBeenCalledOnce();
 });

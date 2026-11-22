@@ -18,7 +18,7 @@ import {
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
-import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
+import { useAdminAction } from "@hooks/AdminAction";
 import { deleteGroup } from "@services/GroupManagement";
 
 interface Props {
@@ -31,7 +31,8 @@ interface Props {
 const VerifyDeleteGroupDialog = (props: Props) => {
     const { onSuccess } = props;
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createSuccessNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
 
     const [groupNameInput, setGroupNameInput] = useState<string>("");
 
@@ -51,32 +52,19 @@ const VerifyDeleteGroupDialog = (props: Props) => {
             return;
         }
 
-        try {
+        await run(async () => {
             await deleteGroup(props.groupName);
             createSuccessNotification(translate("Group deleted successfully."));
             onSuccess();
             handleClose();
-        } catch (err) {
-            console.error(err);
-            createErrorNotification(
-                translateErrorCode(translate, getErrorCode(err), translate("Error deleting group.")),
-            );
-        }
-    }, [
-        canDelete,
-        createErrorNotification,
-        createSuccessNotification,
-        handleClose,
-        onSuccess,
-        props.groupName,
-        translate,
-    ]);
+        }, translate("Error deleting group."));
+    }, [canDelete, createSuccessNotification, handleClose, onSuccess, props.groupName, run, translate]);
 
     return (
         <Dialog
             open={props.open}
             onOpenChange={(open) => {
-                if (!open) handleClose();
+                if (!open && !pending) handleClose();
             }}
         >
             <DialogContent id="verify-delete-group-dialog" className="sm:max-w-md" showCloseButton={false}>
@@ -99,13 +87,13 @@ const VerifyDeleteGroupDialog = (props: Props) => {
                     />
                 </div>
                 <DialogFooter>
-                    <Button id="verify-delete-group-cancel" variant="ghost" onClick={handleClose}>
+                    <Button id="verify-delete-group-cancel" variant="ghost" disabled={pending} onClick={handleClose}>
                         {translate("Cancel")}
                     </Button>
                     <Button
                         id="verify-delete-group-confirm"
                         color="destructive"
-                        disabled={!canDelete}
+                        disabled={!canDelete || pending}
                         onClick={handleDeleteGroup}
                     >
                         {translate("Delete Group")}

@@ -18,7 +18,8 @@ import {
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
-import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
+import { useAdminAction } from "@hooks/AdminAction";
+import { translateErrorCode } from "@services/ErrorCode";
 import { deleteUser } from "@services/UserManagement";
 
 interface Props {
@@ -31,7 +32,8 @@ interface Props {
 const VerifyDeleteUserDialog = (props: Props) => {
     const { onSuccess } = props;
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
+    const { createSuccessNotification, createWarnNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
 
     const [usernameInput, setUsernameInput] = useState<string>("");
 
@@ -51,7 +53,7 @@ const VerifyDeleteUserDialog = (props: Props) => {
             return;
         }
 
-        try {
+        await run(async () => {
             const { warning } = await deleteUser(props.username);
 
             if (warning) {
@@ -62,20 +64,15 @@ const VerifyDeleteUserDialog = (props: Props) => {
 
             onSuccess();
             handleClose();
-        } catch (err) {
-            console.error(err);
-            createErrorNotification(
-                translateErrorCode(translate, getErrorCode(err), translate("Error deleting user.")),
-            );
-        }
+        }, translate("Error deleting user."));
     }, [
         canDelete,
-        createErrorNotification,
         createSuccessNotification,
         createWarnNotification,
         handleClose,
         onSuccess,
         props.username,
+        run,
         translate,
     ]);
 
@@ -83,7 +80,7 @@ const VerifyDeleteUserDialog = (props: Props) => {
         <Dialog
             open={props.open}
             onOpenChange={(open) => {
-                if (!open) handleClose();
+                if (!open && !pending) handleClose();
             }}
         >
             <DialogContent id="verify-delete-user-dialog" className="sm:max-w-md" showCloseButton={false}>
@@ -106,13 +103,13 @@ const VerifyDeleteUserDialog = (props: Props) => {
                     />
                 </div>
                 <DialogFooter>
-                    <Button id="verify-delete-user-cancel" variant="ghost" onClick={handleClose}>
+                    <Button id="verify-delete-user-cancel" variant="ghost" disabled={pending} onClick={handleClose}>
                         {translate("Cancel")}
                     </Button>
                     <Button
                         id="verify-delete-user-confirm"
                         color="destructive"
-                        disabled={!canDelete}
+                        disabled={!canDelete || pending}
                         onClick={handleDeleteUser}
                     >
                         {translate("Delete User")}

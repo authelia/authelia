@@ -8,6 +8,7 @@ import axios, { AxiosError, AxiosResponse } from "axios";
 import AdminElevationContextProvider, { AdminElevationContextValue } from "@contexts/AdminElevationContext";
 import { useAdminElevation } from "@hooks/AdminSessionElevation";
 import {
+    AdminElevationFailedError,
     AdminSessionElevation,
     deleteAdminSessionElevation,
     generateAdminSessionElevation,
@@ -701,6 +702,45 @@ it("notifies when ending the session fails", async () => {
 
     expect(mocks.createErrorNotification).toHaveBeenCalledWith("Failed to end the administrator session");
     expect(screen.getByTestId("elevated")).toHaveTextContent("true");
+});
+
+it("rejects an admin request with the original error when the prompt is cancelled", async () => {
+    statuses(status());
+    renderProvider();
+
+    const err = forbidden({ admin_elevation: true });
+    const request = vi.fn().mockRejectedValue(err);
+    let promise: Promise<unknown> = Promise.resolve();
+
+    await act(async () => {
+        promise = withAdminElevation(request);
+    });
+
+    await waitFor(() => expect(screen.getByTestId("stub-code")).toBeInTheDocument());
+    click("code-cancel");
+
+    await expect(promise).rejects.toBe(err);
+    expect(request).toHaveBeenCalledOnce();
+    expect(mocks.createErrorNotification).not.toHaveBeenCalled();
+});
+
+it("rejects an admin request as already notified when the status fails", async () => {
+    vi.mocked(getAdminSessionElevation).mockRejectedValue(new Error("status failed"));
+    renderProvider();
+
+    const request = vi.fn().mockRejectedValue(forbidden({ admin_elevation: true }));
+    let promise: Promise<unknown> = Promise.resolve();
+
+    await act(async () => {
+        promise = withAdminElevation(request).catch((err: unknown) => err);
+    });
+
+    await expect(promise).resolves.toBeInstanceOf(AdminElevationFailedError);
+    expect(request).toHaveBeenCalledOnce();
+    expect(mocks.createErrorNotification).toHaveBeenCalledOnce();
+    expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+        "Failed to get the administrator session elevation status",
+    );
 });
 
 it("prompts for an admin request that needs the elevation and stops after unmounting", async () => {

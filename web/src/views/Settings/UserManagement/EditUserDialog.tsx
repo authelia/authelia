@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Spinner } from "@components/UI/Spinner";
 import UserFormField from "@components/UserInputField";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { UserDetailsExtended, addressFields, nonMaskableFields } from "@models/UserManagement";
@@ -21,7 +22,7 @@ import { patchChangeUser } from "@services/UserManagement";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
 
 interface Props {
-    user: null | UserDetailsExtended;
+    user: UserDetailsExtended;
     open: boolean;
     onClose: () => void;
     onSuccess: () => void;
@@ -65,25 +66,26 @@ const excludedFields = [
 
 const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createSuccessNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
     const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
     const [showAdditional, setShowAdditional] = useState(false);
     const [verifyExitDialogOpen, setVerifyExitDialogOpen] = useState(false);
     const [wasOpen, setWasOpen] = useState(open);
+    const [loadedUser, setLoadedUser] = useState(user);
 
     // Check if groups field uses "groups" type (LDAP) or "text" type (file provider)
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
     useEffect(() => {
-        if (open) {
-            refetch();
-            if (shouldFetchGroups) {
-                groupsRefetch();
-            }
-        }
-    }, [open, refetch, groupsRefetch, shouldFetchGroups]);
+        if (open) refetch();
+    }, [open, refetch]);
+
+    useEffect(() => {
+        if (open && shouldFetchGroups) groupsRefetch();
+    }, [open, shouldFetchGroups, groupsRefetch]);
 
     const {
         control,
@@ -93,22 +95,23 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         reset,
         setValue,
     } = useForm<UserDetailsExtended>({
-        defaultValues: user || {},
+        defaultValues: user,
     });
 
     useEffect(() => {
-        if (user) {
-            reset({ ...user, address: user.address || {} });
-        }
-    }, [user, reset]);
+        reset({ ...loadedUser, address: loadedUser.address || {} });
+    }, [loadedUser, reset]);
 
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (!open && user) {
-            reset(user);
+        if (!open) {
             setShowAdditional(false);
             setVerifyExitDialogOpen(false);
         }
+    }
+
+    if (open && user !== loadedUser && !isDirty) {
+        setLoadedUser(user);
     }
 
     const categorizeFields = () => {
@@ -186,10 +189,8 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         />
     );
 
-    const onSubmit = async (data: UserDetailsExtended) => {
-        if (!user) return;
-
-        try {
+    const onSubmit = (data: UserDetailsExtended) =>
+        run(async () => {
             const updateMask: string[] = [];
             const changedData: Partial<UserDetailsExtended> = {};
 
@@ -221,12 +222,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             reset(data);
             onSuccess();
             onClose();
-        } catch (err) {
-            createErrorNotification(
-                translateErrorCode(translate, getErrorCode(err), translate("Error modifying user")),
-            );
-        }
-    };
+        }, translate("Error modifying user"));
 
     const handleClose = () => {
         setVerifyExitDialogOpen(false);
@@ -234,6 +230,8 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     };
 
     const handleSafeClose = () => {
+        if (pending) return;
+
         if (isDirty) {
             setVerifyExitDialogOpen(true);
         } else {
@@ -242,9 +240,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     };
 
     const handleConfirmExit = () => {
-        if (user) {
-            reset(user);
-        }
+        reset();
         handleClose();
     };
 
@@ -263,7 +259,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                 <DialogContent id="edit-user-dialog" className="sm:max-w-lg" showCloseButton={false}>
                     <DialogHeader>
                         <DialogTitle>
-                            {translate("Edit {{item}}:", { item: translate("User") })} {user?.username}
+                            {translate("Edit {{item}}:", { item: translate("User") })} {user.username}
                         </DialogTitle>
                     </DialogHeader>
 
@@ -314,10 +310,21 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                             {showAdditional && additionalFields.map(renderField)}
 
                             <DialogFooter>
-                                <Button id="edit-user-cancel" type="button" variant="ghost" onClick={handleSafeClose}>
+                                <Button
+                                    id="edit-user-cancel"
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={pending}
+                                    onClick={handleSafeClose}
+                                >
                                     {translate("Cancel")}
                                 </Button>
-                                <Button id="edit-user-submit" type="submit" color="primary" disabled={!isDirty}>
+                                <Button
+                                    id="edit-user-submit"
+                                    type="submit"
+                                    color="primary"
+                                    disabled={!isDirty || pending}
+                                >
                                     {translate("Save")}
                                 </Button>
                             </DialogFooter>

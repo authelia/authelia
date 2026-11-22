@@ -20,6 +20,7 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { UserInfo } from "@models/UserInfo";
 import {
+    AdminElevationFailedError,
     AdminSessionElevation,
     deleteAdminSessionElevation,
     getAdminSessionElevation,
@@ -54,6 +55,13 @@ const secondFactorElevation: UserSessionElevation = {
 };
 
 type Stage = "code" | "reauthentication" | "registration" | "second_factor";
+
+type Outcome = "cancelled" | "elevated" | "failed";
+
+interface Flow {
+    elevated: Promise<boolean>;
+    outcome: Promise<Outcome>;
+}
 
 interface Pending {
     stage: Stage;
@@ -92,7 +100,7 @@ export default function AdminElevationContextProvider(props: Props) {
     const [lapses, setLapses] = useState(0);
     const [info, setInfo] = useState<UserInfo>();
     const [pending, setPending] = useState<Pending>();
-    const flowRef = useRef<Promise<boolean>>(undefined);
+    const flowRef = useRef<Flow>(undefined);
 
     const load = useCallback(async () => {
         const next = await getAdminSessionElevation();
@@ -114,7 +122,7 @@ export default function AdminElevationContextProvider(props: Props) {
         current.resolve(result);
     };
 
-    const run = useCallback(async () => {
+    const run = useCallback(async (): Promise<Outcome> => {
         try {
             const [user, initial] = await Promise.all([getUserInfo(), load()]);
 
@@ -130,28 +138,42 @@ export default function AdminElevationContextProvider(props: Props) {
                     setElevated(false);
                     setExpiresAt(0);
 
-                    return false;
+                    return "cancelled";
                 }
 
                 current = await load();
             }
 
-            return true;
+            return "elevated";
         } catch (err) {
             console.error(err);
             createErrorNotification(translate("Failed to get the administrator session elevation status"));
 
-            return false;
+            return "failed";
         }
     }, [createErrorNotification, load, prompt, translate]);
 
-    const ensureElevated = useCallback(() => {
-        flowRef.current ??= run().finally(() => {
-            flowRef.current = undefined;
-        });
+    const elevate = useCallback(() => {
+        if (!flowRef.current) {
+            const outcome = run().finally(() => {
+                flowRef.current = undefined;
+            });
+
+            flowRef.current = { elevated: outcome.then((result) => result === "elevated"), outcome };
+        }
 
         return flowRef.current;
     }, [run]);
+
+    const ensureElevated = useCallback(() => elevate().elevated, [elevate]);
+
+    const handleElevation = useCallback(async () => {
+        const outcome = await elevate().outcome;
+
+        if (outcome === "failed") throw new AdminElevationFailedError();
+
+        return outcome === "elevated";
+    }, [elevate]);
 
     const endSession = useCallback(async () => {
         try {
@@ -175,10 +197,10 @@ export default function AdminElevationContextProvider(props: Props) {
     }, [load]);
 
     useEffect(() => {
-        setAdminElevationHandler(ensureElevated);
+        setAdminElevationHandler(handleElevation);
 
         return () => setAdminElevationHandler(undefined);
-    }, [ensureElevated]);
+    }, [handleElevation]);
 
     useEffect(() => {
         if (!status || !isElevated(status)) return;

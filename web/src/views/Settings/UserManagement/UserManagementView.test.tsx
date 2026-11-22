@@ -22,10 +22,12 @@ vi.mock("react-i18next", () => ({
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
 const mockCreateWarn = vi.fn();
+const mockCreateInfo = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
+        createInfoNotification: mockCreateInfo,
         createSuccessNotification: mockCreateSuccess,
         createWarnNotification: mockCreateWarn,
     }),
@@ -66,7 +68,12 @@ vi.mock("@services/UserManagement", () => ({
 
 vi.mock("@views/Settings/UserManagement/EditUserDialog", () => ({
     default: (props: any) => (
-        <div data-testid="edit-user-dialog" data-open={String(props.open)} data-username={props.user?.username ?? ""}>
+        <div
+            data-testid="edit-user-dialog"
+            data-open={String(props.open)}
+            data-username={props.user?.username ?? ""}
+            data-display-name={props.user?.display_name ?? ""}
+        >
             <button data-testid="edit-user-close" onClick={() => props.onClose()} />
             <button
                 data-testid="edit-user-success"
@@ -157,6 +164,7 @@ vi.mock("@views/Settings/Common/VerifyActionDialog", () => ({
             data-title={props.title}
             data-message={props.message}
             data-confirm={props.confirmText}
+            data-pending={String(Boolean(props.pending))}
         >
             <button data-testid="verify-action-confirm" onClick={() => props.onConfirm()} />
             <button data-testid="verify-action-cancel" onClick={() => props.onCancel()} />
@@ -206,6 +214,7 @@ beforeEach(() => {
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     mockCreateWarn.mockReset();
+    mockCreateInfo.mockReset();
     mocks.error = undefined;
     mocks.fetchState.mockReset();
     mocks.fetchUsers.mockReset();
@@ -300,6 +309,74 @@ it("opens the edit dialog for the row's user from the edit action", async () => 
     expect(dialog("edit-user-dialog")).toHaveAttribute("data-open", "false");
 });
 
+it("passes the refetched user to the edit dialog", async () => {
+    let view: ReturnType<typeof render> | undefined;
+
+    await act(async () => {
+        view = render(<UserManagementView />);
+    });
+
+    fireEvent.click(byId("user-row-john-edit"));
+
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-display-name", "John Doe");
+
+    fireEvent.click(screen.getByTestId("edit-user-success"));
+
+    mocks.users = [{ ...users[0], display_name: "Johnny" }, users[1]];
+
+    await act(async () => {
+        view!.rerender(<UserManagementView />);
+    });
+
+    fireEvent.click(byId("user-row-john-edit"));
+
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-open", "true");
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-username", "john");
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-display-name", "Johnny");
+});
+
+it("does not open the edit dialog for a user removed while the menu is open", async () => {
+    let view: ReturnType<typeof render> | undefined;
+
+    await act(async () => {
+        view = render(<UserManagementView />);
+    });
+
+    fireEvent.click(byId("user-row-alice-more"));
+
+    mocks.users = [users[0]];
+
+    await act(async () => {
+        view!.rerender(<UserManagementView />);
+    });
+
+    fireEvent.click(screen.getByText("Edit User"));
+
+    expect(mockCreateInfo).toHaveBeenCalledWith("The user no longer exists");
+    expect(screen.queryByTestId("edit-user-dialog")).not.toBeInTheDocument();
+});
+
+it("keeps the last known user while the edit dialog is open after the user is removed", async () => {
+    let view: ReturnType<typeof render> | undefined;
+
+    await act(async () => {
+        view = render(<UserManagementView />);
+    });
+
+    fireEvent.click(byId("user-row-john-edit"));
+
+    mocks.users = [users[1]];
+
+    await act(async () => {
+        view!.rerender(<UserManagementView />);
+    });
+
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-open", "true");
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-username", "john");
+    expect(dialog("edit-user-dialog")).toHaveAttribute("data-display-name", "John Doe");
+    expect(mockCreateInfo).not.toHaveBeenCalled();
+});
+
 it("opens the edit dialog when a row is double clicked", async () => {
     await renderView();
 
@@ -369,6 +446,40 @@ it("keeps the confirmation open and notifies when the reset email fails", async 
 
     expect(mockCreateError).toHaveBeenCalledWith("Error sending password reset email");
     expect(dialog("verify-action-dialog")).toHaveAttribute("data-open", "true");
+});
+
+it("ignores a second reset email confirmation while pending", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(postSendResetPasswordEmailForUser).mockImplementation(
+        () => new Promise<any>((resolve) => (finish = () => resolve(undefined))),
+    );
+
+    await renderView();
+
+    fireEvent.click(byId("user-row-john-more"));
+    fireEvent.click(screen.getByText("Send Password Reset Email"));
+
+    expect(dialog("verify-action-dialog")).toHaveAttribute("data-pending", "false");
+
+    await act(async () => {
+        fireEvent.click(screen.getByTestId("verify-action-confirm"));
+    });
+
+    expect(dialog("verify-action-dialog")).toHaveAttribute("data-pending", "true");
+
+    await act(async () => {
+        fireEvent.click(screen.getByTestId("verify-action-confirm"));
+    });
+
+    expect(postSendResetPasswordEmailForUser).toHaveBeenCalledOnce();
+
+    await act(async () => {
+        finish();
+    });
+
+    expect(dialog("verify-action-dialog")).toHaveAttribute("data-pending", "false");
+    expect(dialog("verify-action-dialog")).toHaveAttribute("data-open", "false");
+    expect(mockCreateSuccess).toHaveBeenCalledOnce();
 });
 
 it("cancels the password reset confirmation", async () => {

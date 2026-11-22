@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Spinner } from "@components/UI/Spinner";
 import UserFormField from "@components/UserInputField";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { CreateUserRequest, addressFields } from "@models/UserManagement";
@@ -62,33 +63,31 @@ const excludedFields = [
     "has_duo",
 ];
 
-const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
+const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
+    const { createSuccessNotification, createWarnNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
     const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
     const [showAdditional, setShowAdditional] = useState(false);
     const [verifyExitDialogOpen, setVerifyExitDialogOpen] = useState(false);
-    const [wasOpen, setWasOpen] = useState(open);
 
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
     useEffect(() => {
-        if (open) {
-            refetch();
-            if (shouldFetchGroups) {
-                groupsRefetch();
-            }
-        }
-    }, [open, refetch, groupsRefetch, shouldFetchGroups]);
+        if (open) refetch();
+    }, [open, refetch]);
+
+    useEffect(() => {
+        if (open && shouldFetchGroups) groupsRefetch();
+    }, [open, shouldFetchGroups, groupsRefetch]);
 
     const {
         control,
         formState: { errors, isDirty },
         handleSubmit,
         register,
-        reset,
         setValue,
     } = useForm<CreateUserRequest>({
         defaultValues: {
@@ -96,15 +95,6 @@ const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
             username: "",
         },
     });
-
-    if (open !== wasOpen) {
-        setWasOpen(open);
-        if (!open) {
-            reset();
-            setShowAdditional(false);
-            setVerifyExitDialogOpen(false);
-        }
-    }
 
     const categorizeFields = () => {
         if (!metadata) return { basic: [], extra: [], optional: [], required: [] };
@@ -155,8 +145,8 @@ const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
         };
     };
 
-    const onSubmit = async (data: CreateUserRequest) => {
-        try {
+    const onSubmit = (data: CreateUserRequest) =>
+        run(async () => {
             // Extra attribute names from the backend already carry the "extra." prefix (e.g.
             // "extra.test_flag"), so react-hook-form nests their values under `data.extra` on its
             // own - no manual lifting of top-level fields into an `extra` object is needed here.
@@ -168,21 +158,18 @@ const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
                 createSuccessNotification(translate("User created successfully."));
             }
 
-            reset();
             onSuccess();
             onClose();
-        } catch (err) {
-            createErrorNotification(translateErrorCode(translate, getErrorCode(err), translate("Error creating user")));
-        }
-    };
+        }, translate("Error creating user"));
 
     const handleClose = () => {
         setVerifyExitDialogOpen(false);
-        reset();
         onClose();
     };
 
     const handleSafeClose = () => {
+        if (pending) return;
+
         if (isDirty) {
             setVerifyExitDialogOpen(true);
         } else {
@@ -296,10 +283,21 @@ const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
                                 ))}
 
                             <DialogFooter>
-                                <Button id="new-user-cancel" type="button" variant="ghost" onClick={handleSafeClose}>
+                                <Button
+                                    id="new-user-cancel"
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={pending}
+                                    onClick={handleSafeClose}
+                                >
                                     {translate("Cancel")}
                                 </Button>
-                                <Button id="new-user-submit" type="submit" color="primary" disabled={!isDirty}>
+                                <Button
+                                    id="new-user-submit"
+                                    type="submit"
+                                    color="primary"
+                                    disabled={!isDirty || pending}
+                                >
                                     {translate("Save")}
                                 </Button>
                             </DialogFooter>
@@ -310,6 +308,18 @@ const NewUserDialog = ({ onClose, onSuccess, open }: Props) => {
             <VerifyExitDialog open={verifyExitDialogOpen} onConfirm={handleConfirmExit} onCancel={handleCancelExit} />
         </>
     );
+};
+
+const NewUserDialog = (props: Props) => {
+    const [wasOpen, setWasOpen] = useState(props.open);
+    const [session, setSession] = useState(0);
+
+    if (props.open !== wasOpen) {
+        setWasOpen(props.open);
+        if (props.open) setSession(session + 1);
+    }
+
+    return <NewUserDialogSession key={session} {...props} />;
 };
 
 export default NewUserDialog;

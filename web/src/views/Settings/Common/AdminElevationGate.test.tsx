@@ -21,6 +21,7 @@ import UserManagementView from "@views/Settings/UserManagement/UserManagementVie
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
+    createInfoNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
 }));
 
@@ -31,6 +32,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mocks.createErrorNotification,
+        createInfoNotification: mocks.createInfoNotification,
         createSuccessNotification: mocks.createSuccessNotification,
     }),
 }));
@@ -410,7 +412,12 @@ describe("user management under a lapsed elevation", () => {
 
         fireEvent.click(byId("admin-elevation-cancel"));
 
-        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("Error creating user"));
+        await waitFor(() =>
+            expect(mocks.createInfoNotification).toHaveBeenCalledWith(
+                "The administrator session was not verified so no changes were made",
+            ),
+        );
+        expect(mocks.createErrorNotification).not.toHaveBeenCalled();
         expect(PostWithWarning).toHaveBeenCalledTimes(1);
         expect(byId("admin-elevation-lapsed")).toBeInTheDocument();
         expectValuesKept();

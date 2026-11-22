@@ -16,10 +16,10 @@ import {
     DropdownMenuSeparator,
 } from "@components/UI/DropdownMenu";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
 import { useAutheliaState } from "@hooks/State";
 import { useAllUserInfoGET } from "@hooks/UserManagement";
 import { UserDetailsExtended } from "@models/UserManagement";
-import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { Method2FA, to2FAString, toSecondFactorMethodOptional } from "@services/UserInfo";
 import { postSendResetPasswordEmailForUser } from "@services/UserManagement";
 import VerifyActionDialog from "@views/Settings/Common/VerifyActionDialog";
@@ -35,10 +35,11 @@ interface MoreMenuAnchor {
 
 const UserManagementView = () => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createErrorNotification, createInfoNotification, createSuccessNotification } = useNotifications();
 
     const [users, fetchUsers, loading, fetchUsersError] = useAllUserInfoGET();
     const [state, fetchState] = useAutheliaState();
+    const { pending: sendingResetEmail, run } = useAdminAction();
 
     const [selectedUser, setSelectedUser] = useState<null | UserDetailsExtended>(null);
     const [userToDelete, setUserToDelete] = useState("");
@@ -72,13 +73,15 @@ const UserManagementView = () => {
             const user = users?.find((candidate) => candidate.username === username);
 
             if (!user) {
+                createInfoNotification(translate("The user no longer exists"));
+
                 return;
             }
 
             setSelectedUser(user);
             setIsEditUserDialogOpen(true);
         },
-        [users],
+        [createInfoNotification, translate, users],
     );
 
     const handleCloseEditUserDialog = useCallback(() => {
@@ -120,24 +123,15 @@ const UserManagementView = () => {
         setIsPasswordChangeDialogOpen(false);
     }, []);
 
-    const handleSendPasswordResetEmail = useCallback(async () => {
-        try {
-            await postSendResetPasswordEmailForUser(userForPasswordReset);
-            createSuccessNotification(translate("Password reset email sent successfully"));
-            handleClosePasswordResetDialog();
-        } catch (err) {
-            console.error(err);
-            createErrorNotification(
-                translateErrorCode(translate, getErrorCode(err), translate("Error sending password reset email")),
-            );
-        }
-    }, [
-        createErrorNotification,
-        createSuccessNotification,
-        handleClosePasswordResetDialog,
-        translate,
-        userForPasswordReset,
-    ]);
+    const handleSendPasswordResetEmail = useCallback(
+        () =>
+            run(async () => {
+                await postSendResetPasswordEmailForUser(userForPasswordReset);
+                createSuccessNotification(translate("Password reset email sent successfully"));
+                handleClosePasswordResetDialog();
+            }, translate("Error sending password reset email")),
+        [createSuccessNotification, handleClosePasswordResetDialog, run, translate, userForPasswordReset],
+    );
 
     const handleCloseMoreMenu = useCallback(() => {
         setMoreMenuAnchor(null);
@@ -180,6 +174,12 @@ const UserManagementView = () => {
         handleCloseMoreMenu();
         handleOpenVerifyDeleteUserDialog(username);
     }, [handleCloseMoreMenu, handleOpenVerifyDeleteUserDialog, moreMenuAnchor]);
+
+    const refreshedUser = users?.find((candidate) => candidate.username === selectedUser?.username);
+
+    if (refreshedUser && refreshedUser !== selectedUser) {
+        setSelectedUser(refreshedUser);
+    }
 
     const isOwnRow = state !== undefined && moreMenuAnchor?.username.toLowerCase() === state.username.toLowerCase();
 
@@ -281,13 +281,15 @@ const UserManagementView = () => {
         <div className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden px-4 pt-4 pb-6 sm:h-[calc(100dvh-6.5rem)] sm:px-0 sm:pt-0">
             <h4 className="mb-4 shrink-0 text-2xl font-semibold">{translate("User Management")}</h4>
 
-            <EditUserDialog
-                key={selectedUser?.username || "new"}
-                onClose={handleCloseEditUserDialog}
-                onSuccess={fetchUsers}
-                open={isEditUserDialogOpen}
-                user={selectedUser}
-            />
+            {selectedUser ? (
+                <EditUserDialog
+                    key={selectedUser.username}
+                    onClose={handleCloseEditUserDialog}
+                    onSuccess={fetchUsers}
+                    open={isEditUserDialogOpen}
+                    user={selectedUser}
+                />
+            ) : null}
             <NewUserDialog onClose={handleCloseNewUserDialog} onSuccess={fetchUsers} open={isNewUserDialogOpen} />
             <VerifyDeleteUserDialog
                 onCancel={handleCloseVerifyDeleteUserDialog}
@@ -313,6 +315,7 @@ const UserManagementView = () => {
                 onCancel={handleClosePasswordResetDialog}
                 onConfirm={handleSendPasswordResetEmail}
                 open={isPasswordResetDialogOpen}
+                pending={sendingResetEmail}
                 title={translate("Reset Password")}
             />
 

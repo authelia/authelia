@@ -56,6 +56,7 @@ const cancel = () => document.getElementById("new-group-cancel") as HTMLButtonEl
 
 beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(postNewGroup).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
@@ -132,6 +133,60 @@ it("closes without creating when cancel is clicked", () => {
     expect(postNewGroup).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
     expect(onSuccess).not.toHaveBeenCalled();
+});
+
+it("requests metadata once", () => {
+    vi.mocked(useUserManagementAttributeMetadataGET).mockReturnValue([undefined, refetch, false, undefined]);
+
+    const { rerender } = render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(refetch).toHaveBeenCalledOnce();
+
+    mockMetadata(groupRule);
+    rerender(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(refetch).toHaveBeenCalledOnce();
+});
+
+it("ignores a second submit while pending", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(postNewGroup).mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)) as any);
+
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(name(), { target: { value: "dev" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(postNewGroup).toHaveBeenCalledOnce();
+    expect(submit()).toBeDisabled();
+    expect(cancel()).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.submit(submit().closest("form") as HTMLFormElement);
+    });
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(postNewGroup).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+        finish();
+    });
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+it("closes when Escape is pressed", () => {
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledOnce();
 });
 
 it("fetches the group rule when opened and not when closed", () => {

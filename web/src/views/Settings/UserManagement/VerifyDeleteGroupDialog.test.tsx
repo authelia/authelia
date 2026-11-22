@@ -34,6 +34,7 @@ const confirmButton = () => document.getElementById("verify-delete-group-confirm
 
 beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(deleteGroup).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
@@ -154,4 +155,45 @@ describe("group deletion failures", () => {
             expect(onSuccess).not.toHaveBeenCalled();
         });
     }
+});
+
+it("ignores a second submit while pending", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(deleteGroup).mockImplementation(() => new Promise<any>((resolve) => (finish = () => resolve(undefined))));
+
+    render(<VerifyDeleteGroupDialog open={true} groupName="dev" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(input(), { target: { value: "dev" } });
+
+    await act(async () => {
+        fireEvent.click(confirmButton());
+    });
+
+    expect(deleteGroup).toHaveBeenCalledOnce();
+    expect(confirmButton()).toBeDisabled();
+    expect(document.getElementById("verify-delete-group-cancel")).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.click(confirmButton());
+    });
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(deleteGroup).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await act(async () => {
+        finish();
+    });
+
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it("closes when Escape is pressed", () => {
+    render(<VerifyDeleteGroupDialog open={true} groupName="dev" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(onCancel).toHaveBeenCalledOnce();
 });

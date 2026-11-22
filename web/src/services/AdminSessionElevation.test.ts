@@ -9,6 +9,7 @@ import {
     generateAdminSessionElevation,
     getAdminElevationForbidden,
     getAdminSessionElevation,
+    isAdminElevationRequired,
     setAdminElevationHandler,
     verifyAdminSessionElevation,
     withAdminElevation,
@@ -186,6 +187,34 @@ describe("getAdminElevationForbidden", () => {
     for (const tc of testCases) {
         it(tc.name, () => {
             expect(getAdminElevationForbidden(tc.err)).toEqual(tc.expected);
+        });
+    }
+});
+
+describe("isAdminElevationRequired", () => {
+    const testCases = [
+        { err: new Error("x"), expected: false, name: "is false for an error that is not from axios" },
+        { err: forbidden({ data: {}, status: "KO" }), expected: false, name: "is false for a 403 without a flag" },
+        {
+            err: forbidden({ data: { second_factor: true }, status: "KO" }),
+            expected: false,
+            name: "is false for a 403 asking only for a second factor",
+        },
+        {
+            err: forbidden({ data: { admin_elevation: true }, status: "KO" }),
+            expected: true,
+            name: "is true for a 403 asking for the elevation",
+        },
+        {
+            err: forbidden({ data: { reauthentication: true }, status: "KO" }),
+            expected: true,
+            name: "is true for a 403 asking for reauthentication",
+        },
+    ];
+
+    for (const tc of testCases) {
+        it(tc.name, () => {
+            expect(isAdminElevationRequired(tc.err)).toBe(tc.expected);
         });
     }
 });

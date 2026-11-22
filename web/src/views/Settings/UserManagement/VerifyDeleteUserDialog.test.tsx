@@ -36,6 +36,7 @@ const confirmButton = () => document.getElementById("verify-delete-user-confirm"
 
 beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(deleteUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
@@ -193,4 +194,45 @@ describe("user deletion failures", () => {
             expect(onSuccess).not.toHaveBeenCalled();
         });
     }
+});
+
+it("ignores a second submit while pending", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(deleteUser).mockImplementation(() => new Promise<any>((resolve) => (finish = () => resolve({}))));
+
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(input(), { target: { value: "john" } });
+
+    await act(async () => {
+        fireEvent.click(confirmButton());
+    });
+
+    expect(deleteUser).toHaveBeenCalledOnce();
+    expect(confirmButton()).toBeDisabled();
+    expect(document.getElementById("verify-delete-user-cancel")).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.click(confirmButton());
+    });
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(deleteUser).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await act(async () => {
+        finish();
+    });
+
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it("closes when Escape is pressed", () => {
+    render(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(onCancel).toHaveBeenCalledOnce();
 });

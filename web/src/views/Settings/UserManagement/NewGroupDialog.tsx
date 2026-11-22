@@ -12,9 +12,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Field, FieldError, FieldLabel } from "@components/UI/Field";
 import { Input } from "@components/UI/Input";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { compileNameRule } from "@models/UserManagement";
-import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { NewGroupRequest, postNewGroup } from "@services/GroupManagement";
 
 interface Props {
@@ -25,7 +25,8 @@ interface Props {
 
 const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createSuccessNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
     const [metadata, refetch] = useUserManagementAttributeMetadataGET();
     const isValid = useMemo(() => compileNameRule(metadata?.group_rule), [metadata]);
 
@@ -41,29 +42,23 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     });
 
     useEffect(() => {
-        if (open) {
-            refetch();
-        } else {
-            reset();
-        }
-    }, [open, refetch, reset]);
+        if (open) refetch();
+    }, [open, refetch]);
 
-    const onSubmit = async (data: NewGroupRequest) => {
-        try {
+    useEffect(() => {
+        if (!open) reset();
+    }, [open, reset]);
+
+    const onSubmit = (data: NewGroupRequest) =>
+        run(async () => {
             await postNewGroup(data);
             createSuccessNotification(translate("Group created successfully."));
-            reset();
             onSuccess();
             onClose();
-        } catch (err) {
-            createErrorNotification(
-                translateErrorCode(translate, getErrorCode(err), translate("Error creating group")),
-            );
-        }
-    };
+        }, translate("Error creating group"));
 
     const handleClose = () => {
-        onClose();
+        if (!pending) onClose();
     };
 
     return (
@@ -100,10 +95,16 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
                     </Field>
 
                     <DialogFooter>
-                        <Button id="new-group-cancel" type="button" variant="ghost" onClick={handleClose}>
+                        <Button
+                            id="new-group-cancel"
+                            type="button"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={handleClose}
+                        >
                             {translate("Cancel")}
                         </Button>
-                        <Button id="new-group-submit" type="submit" color="primary" disabled={!isDirty}>
+                        <Button id="new-group-submit" type="submit" color="primary" disabled={!isDirty || pending}>
                             {translate("Save")}
                         </Button>
                     </DialogFooter>

@@ -20,10 +20,12 @@ vi.mock("react-i18next", () => ({
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
 const mockCreateWarn = vi.fn();
+const mockCreateInfo = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
+        createInfoNotification: mockCreateInfo,
         createSuccessNotification: mockCreateSuccess,
         createWarnNotification: mockCreateWarn,
     }),
@@ -108,13 +110,17 @@ const onSuccess = vi.fn();
 
 const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
 const submit = () => byId("new-user-submit") as unknown as HTMLButtonElement;
+const form = () => submit().closest("form") as HTMLFormElement;
+const pressEscape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
 beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(postNewUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     mockCreateWarn.mockReset();
+    mockCreateInfo.mockReset();
     onClose.mockReset();
     onSuccess.mockReset();
     mocks.groups = ["admins", "dev"];
@@ -128,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    setAdminElevationHandler(undefined);
     vi.restoreAllMocks();
 });
 
@@ -148,6 +155,76 @@ it("does not fetch groups when the groups attribute is a plain text attribute", 
 
     expect(mocks.refetchMetadata).toHaveBeenCalled();
     expect(mocks.refetchGroups).not.toHaveBeenCalled();
+});
+
+it("requests metadata once", () => {
+    mocks.metadata = undefined;
+
+    const { rerender } = render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalledOnce();
+    expect(mocks.refetchGroups).not.toHaveBeenCalled();
+
+    mocks.metadata = ldapMetadata;
+    rerender(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalledOnce();
+    expect(mocks.refetchGroups).toHaveBeenCalledOnce();
+
+    rerender(<NewUserDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(mocks.refetchMetadata).toHaveBeenCalledTimes(2);
+    expect(mocks.refetchGroups).toHaveBeenCalledTimes(2);
+});
+
+it("clears entered values when closed and reopened", () => {
+    const { rerender } = render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+
+    rerender(<NewUserDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(byId("new-user-username").value).toBe("");
+    expect(screen.getByText("Show Additional Fields")).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+});
+
+it("ignores a second submit while pending", async () => {
+    let finish: (_value: { warning?: string }) => void = () => undefined;
+    vi.mocked(postNewUser).mockImplementation(() => new Promise((resolve) => (finish = resolve)) as any);
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
+    expect(submit()).toBeDisabled();
+    expect(byId("new-user-cancel")).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.submit(form());
+    });
+
+    pressEscape();
+
+    expect(postNewUser).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText("Unsaved Changes")).not.toBeInTheDocument();
+
+    await act(async () => {
+        finish({});
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(postNewUser).toHaveBeenCalledOnce();
 });
 
 it("does not fetch anything while closed", () => {
@@ -332,6 +409,8 @@ it("notifies an error and keeps the dialog open when creation fails", async () =
     expect(onClose).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("new-user-username").value).toBe("jane");
+    expect(submit()).toBeEnabled();
+    expect(byId("new-user-cancel")).toBeEnabled();
 });
 
 it("closes when cancel is clicked", () => {
@@ -554,15 +633,65 @@ describe("admin elevation during submit", () => {
                 expect(calls[1][1]).toMatchObject({ password: "secret", username: "jane" });
                 expect(mockCreateSuccess).toHaveBeenCalledWith("User created successfully.");
             } else {
-                await waitFor(() => expect(mockCreateError).toHaveBeenCalledWith("Error creating user"));
+                await waitFor(() =>
+                    expect(mockCreateInfo).toHaveBeenCalledWith(
+                        "The administrator session was not verified so no changes were made",
+                    ),
+                );
+                expect(mockCreateError).not.toHaveBeenCalled();
                 expect(calls).toHaveLength(1);
                 expect(onClose).not.toHaveBeenCalled();
                 expect(onSuccess).not.toHaveBeenCalled();
                 expect(byId("new-user-username").value).toBe("jane");
                 expect(byId("new-user-password").value).toBe("secret");
             }
-
-            setAdminElevationHandler(undefined);
         });
     }
+});
+
+it("does not accept a second submit while the elevation prompt is open", async () => {
+    const actual = await vi.importActual<typeof import("@services/UserManagement")>("@services/UserManagement");
+    vi.mocked(postNewUser).mockImplementation(actual.postNewUser);
+    vi.mocked(PostWithWarning)
+        .mockReset()
+        .mockRejectedValueOnce(
+            new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+                data: { data: { admin_elevation: true }, status: "KO" },
+                status: 403,
+            } as AxiosResponse),
+        )
+        .mockResolvedValueOnce({});
+
+    let finish: (_ok: boolean) => void = () => undefined;
+    const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    setAdminElevationHandler(handler);
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(handler).toHaveBeenCalledOnce());
+    expect(submit()).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.submit(form());
+        fireEvent.click(submit());
+    });
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(PostWithWarning).toHaveBeenCalledOnce();
+
+    await act(async () => {
+        finish(true);
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(PostWithWarning).toHaveBeenCalledTimes(2);
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(postNewUser).toHaveBeenCalledOnce();
 });

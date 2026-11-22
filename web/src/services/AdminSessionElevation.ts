@@ -38,6 +38,17 @@ export type AdminSessionElevationVerifyResult = "invalid" | "ok" | "reauthentica
 
 type AdminElevationHandler = () => Promise<boolean>;
 
+/**
+ * AdminElevationFailedError is thrown by the elevation handler when the administrator session elevation could not be
+ * obtained because of an error that has already been notified.
+ */
+export class AdminElevationFailedError extends Error {
+    constructor() {
+        super("The administrator session elevation could not be obtained");
+        this.name = "AdminElevationFailedError";
+    }
+}
+
 let elevationHandler: AdminElevationHandler | undefined;
 
 export async function getAdminSessionElevation() {
@@ -76,6 +87,12 @@ export function getAdminElevationForbidden(err: unknown): AdminElevationForbidde
     return err.response.data?.data;
 }
 
+export function isAdminElevationRequired(err: unknown) {
+    const forbidden = getAdminElevationForbidden(err);
+
+    return Boolean(forbidden?.admin_elevation || forbidden?.reauthentication);
+}
+
 export function setAdminElevationHandler(handler: AdminElevationHandler | undefined) {
     elevationHandler = handler;
 }
@@ -84,9 +101,7 @@ export async function withAdminElevation<T>(request: () => Promise<T>): Promise<
     try {
         return await request();
     } catch (err) {
-        const forbidden = getAdminElevationForbidden(err);
-
-        if (!elevationHandler || !(forbidden?.admin_elevation || forbidden?.reauthentication)) throw err;
+        if (!elevationHandler || !isAdminElevationRequired(err)) throw err;
 
         if (!(await elevationHandler())) throw err;
 
