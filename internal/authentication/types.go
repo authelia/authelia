@@ -219,10 +219,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	// Marshal back to JSON without special fields.
-	remaining, err := json.Marshal(raw)
-	if err != nil {
-		return err
-	}
+	remaining, _ := json.Marshal(raw)
 
 	type Alias UserDetailsExtended
 

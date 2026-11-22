@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/go-crypt/crypt/algorithm"
 
@@ -34,20 +33,9 @@ func (f *FileUserManagement) GetRequiredAttributes() []string {
 
 // GetSupportedAttributes returns the attributes supported for user creation and update.
 func (f *FileUserManagement) GetSupportedAttributes() map[string]UserManagementAttributeMetadata {
-	blocklist := map[string]bool{
-		"group_member":       true,
-		"group_name":         true,
-		"member_of":          true,
-		"distinguished_name": true,
-	}
-
 	metadata := make(map[string]UserManagementAttributeMetadata)
 
 	for fieldName, meta := range AttributeMetadataMap {
-		if blocklist[fieldName] {
-			continue
-		}
-
 		if fieldName == AttributeGroups {
 			metadata[fieldName] = UserManagementAttributeMetadata{
 				Type:     Text,
@@ -193,6 +181,10 @@ func (f *FileUserManagement) ValidatePartialUpdate(userData *UserDetailsExtended
 	}
 
 	if maskSet[AttributeMail] && userData.UserDetails != nil && len(userData.GetEmails()) > 0 {
+		if len(userData.GetEmails()) > 1 {
+			return fmt.Errorf("multiple emails not supported, only one email address is allowed")
+		}
+
 		for _, email := range userData.GetEmails() {
 			if !utils.ValidateEmailString(email) {
 				return fmt.Errorf("invalid email address: %s", email)
@@ -213,6 +205,10 @@ func (f *FileUserManagement) UpdateUserWithMask(username string, userData *UserD
 
 	f.provider.mutex.Lock()
 	defer f.provider.mutex.Unlock()
+
+	if err := f.provider.reloadChangedLocked(); err != nil {
+		return err
+	}
 
 	existingDetails, err := f.provider.database.GetUserDetails(username)
 	if err != nil {
@@ -345,11 +341,9 @@ func (f *FileUserManagement) UpdateUserWithMask(username string, userData *UserD
 		}
 	}
 
-	f.provider.database.SetUserDetails(username, &updatedDetails)
+	f.provider.database.SetUserDetails(existingDetails.Username, &updatedDetails)
 
-	f.provider.setTimeoutReload(time.Now())
-
-	if err := f.provider.database.Save(); err != nil {
+	if err := f.provider.saveLocked(); err != nil {
 		return fmt.Errorf("unable to save user '%s': %w", username, err)
 	}
 
@@ -364,17 +358,8 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 		return fmt.Errorf("userData and userData.UserDetails cannot be nil")
 	}
 
-	_, err = f.provider.GetDetails(userData.Username)
-	if !errors.Is(err, ErrUserNotFound) {
-		return ErrUserExists
-	}
-
 	if err = f.ValidateUserData(userData); err != nil {
 		return fmt.Errorf("validation failed for user '%s': %w", userData.Username, err)
-	}
-
-	if userData.Password == "" {
-		return fmt.Errorf("password is required to create user '%s'", userData.Username)
 	}
 
 	var digest algorithm.Digest
@@ -460,11 +445,20 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 	f.provider.mutex.Lock()
 	defer f.provider.mutex.Unlock()
 
+	if err = f.provider.reloadChangedLocked(); err != nil {
+		return err
+	}
+
+	switch _, err = f.provider.database.GetUserDetails(userData.Username); {
+	case err == nil:
+		return ErrUserExists
+	case !errors.Is(err, ErrUserNotFound):
+		return err
+	}
+
 	f.provider.database.SetUserDetails(details.Username, &details)
 
-	f.provider.setTimeoutReload(time.Now())
-
-	if err = f.provider.database.Save(); err != nil {
+	if err = f.provider.saveLocked(); err != nil {
 		return fmt.Errorf("failed to save user '%s': %w", userData.Username, err)
 	}
 
@@ -473,19 +467,22 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 
 // DeleteUser deletes a user.
 func (f *FileUserManagement) DeleteUser(username string) (err error) {
-	_, err = f.provider.database.GetUserDetails(username)
-	if err != nil {
-		return fmt.Errorf("unable to retrieve user for deletion of user '%s': %w", username, err)
-	}
-
 	f.provider.mutex.Lock()
 	defer f.provider.mutex.Unlock()
 
-	f.provider.database.DeleteUserDetails(username)
+	if err = f.provider.reloadChangedLocked(); err != nil {
+		return err
+	}
 
-	f.provider.setTimeoutReload(time.Now())
+	var details FileUserDatabaseUserDetails
 
-	if err = f.provider.database.Save(); err != nil {
+	if details, err = f.provider.database.GetUserDetails(username); err != nil {
+		return fmt.Errorf("unable to retrieve user for deletion of user '%s': %w", username, err)
+	}
+
+	f.provider.database.DeleteUserDetails(details.Username)
+
+	if err = f.provider.saveLocked(); err != nil {
 		return fmt.Errorf("unable to delete user '%s': %w", username, err)
 	}
 

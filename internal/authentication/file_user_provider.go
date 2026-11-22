@@ -36,9 +36,9 @@ type FileUserProvider struct {
 	hash          algorithm.Hash
 	database      FileUserProviderDatabase
 	mutex         sync.Mutex
-	write         sync.Mutex
 	timeoutReload time.Time
 	digest        *[sha256.Size]byte
+	savedDigest   *[sha256.Size]byte
 
 	log *logrus.Entry
 
@@ -120,6 +120,8 @@ func (p *FileUserProvider) Reload() (reloaded bool, err error) {
 
 	switch err = p.database.Load(); {
 	case err == nil:
+		p.savedDigest = nil
+
 		if errDigest == nil {
 			p.digest = &digest
 		}
@@ -229,9 +231,18 @@ func (p *FileUserProvider) GetDetailsExtendedCached(username string) (details *U
 
 // UpdatePassword updates the password of the given user.
 func (p *FileUserProvider) UpdatePassword(username string, newPassword string) (err error) {
-	p.write.Lock()
+	var digest algorithm.Digest
 
-	defer p.write.Unlock()
+	if digest, err = p.hash.Hash(newPassword); err != nil {
+		return err
+	}
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	if err = p.reloadChangedLocked(); err != nil {
+		return err
+	}
 
 	var details FileUserDatabaseUserDetails
 
@@ -243,34 +254,15 @@ func (p *FileUserProvider) UpdatePassword(username string, newPassword string) (
 		return ErrUserNotFound
 	}
 
-	var digest algorithm.Digest
-
-	if digest, err = p.hash.Hash(newPassword); err != nil {
-		return err
-	}
-
 	details.Password = schema.NewPasswordDigest(digest)
-
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
 
 	p.database.SetUserDetails(details.Username, &details)
 
-	p.setTimeoutReload(time.Now())
-
-	if err = p.database.Save(); err != nil {
-		return err
-	}
-
-	return nil
+	return p.saveLocked()
 }
 
 // ChangePassword validates the old password then changes the password of the given user.
 func (p *FileUserProvider) ChangePassword(username string, oldPassword string, newPassword string) (err error) {
-	p.write.Lock()
-
-	defer p.write.Unlock()
-
 	var details FileUserDatabaseUserDetails
 
 	if details, err = p.database.GetUserDetails(username); err != nil {
@@ -289,7 +281,7 @@ func (p *FileUserProvider) ChangePassword(username string, oldPassword string, n
 		return ErrPasswordWeak
 	}
 
-	oldPasswordCorrect, err := p.CheckUserPassword(username, oldPassword)
+	oldPasswordCorrect, err := details.Password.MatchAdvanced(oldPassword)
 	if err != nil {
 		return ErrAuthenticationFailed
 	}
@@ -304,16 +296,32 @@ func (p *FileUserProvider) ChangePassword(username string, oldPassword string, n
 		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
 	}
 
-	details.Password = schema.NewPasswordDigest(digest)
-
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 
-	p.database.SetUserDetails(details.Username, &details)
+	if err = p.reloadChangedLocked(); err != nil {
+		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
+	}
 
-	p.setTimeoutReload(time.Now())
+	var current FileUserDatabaseUserDetails
 
-	if err = p.database.Save(); err != nil {
+	if current, err = p.database.GetUserDetails(username); err != nil {
+		return fmt.Errorf("%w : %v", ErrUserNotFound, err)
+	}
+
+	if current.Disabled {
+		return ErrUserNotFound
+	}
+
+	if current.Password.Encode() != details.Password.Encode() {
+		return ErrIncorrectPassword
+	}
+
+	current.Password = schema.NewPasswordDigest(digest)
+
+	p.database.SetUserDetails(current.Username, &current)
+
+	if err = p.saveLocked(); err != nil {
 		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
 	}
 
@@ -373,9 +381,12 @@ func (p *FileUserProvider) DeleteUser(username string) (err error) {
 
 // ClearExtraAttribute implements the UserProvider interface.
 func (p *FileUserProvider) ClearExtraAttribute(username string, attribute string) (err error) {
-	p.write.Lock()
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
 
-	defer p.write.Unlock()
+	if err = p.reloadChangedLocked(); err != nil {
+		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
+	}
 
 	var details FileUserDatabaseUserDetails
 
@@ -399,13 +410,7 @@ func (p *FileUserProvider) ClearExtraAttribute(username string, attribute string
 
 	p.database.SetUserDetails(details.Username, &details)
 
-	p.mutex.Lock()
-
-	p.setTimeoutReload(time.Now())
-
-	p.mutex.Unlock()
-
-	if err = p.database.Save(); err != nil {
+	if err = p.saveLocked(); err != nil {
 		p.database.SetUserDetails(original.Username, &original)
 
 		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
@@ -467,6 +472,42 @@ func fileDigest(path string) (digest [sha256.Size]byte, err error) {
 	}
 
 	return sha256.Sum256(content), nil
+}
+
+func (p *FileUserProvider) reloadChangedLocked() (err error) {
+	digest, errDigest := fileDigest(p.config.Path)
+
+	known := p.digest
+
+	if p.savedDigest != nil {
+		known = p.savedDigest
+	}
+
+	if errDigest != nil || (known != nil && *known == digest) {
+		return nil
+	}
+
+	if err = p.database.Load(); err != nil {
+		return fmt.Errorf("failed to reload the changed authentication database: %w", err)
+	}
+
+	p.digest, p.savedDigest = &digest, nil
+
+	return nil
+}
+
+func (p *FileUserProvider) saveLocked() (err error) {
+	p.setTimeoutReload(time.Now())
+
+	if err = p.database.Save(); err != nil {
+		return err
+	}
+
+	if digest, errDigest := fileDigest(p.config.Path); errDigest == nil {
+		p.savedDigest = &digest
+	}
+
+	return nil
 }
 
 func (p *FileUserProvider) setTimeoutReload(now time.Time) {

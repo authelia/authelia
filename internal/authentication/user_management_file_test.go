@@ -5,6 +5,7 @@
 package authentication
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -422,3 +423,391 @@ func TestFileUserManagementUpdateUserWithMaskAddressSubFields(t *testing.T) {
 		assert.Nil(t, details.Address)
 	})
 }
+
+func TestFileUserManagementAddUser(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		user   string
+		search bool
+		setup  func(t *testing.T, provider *FileUserProvider, path string)
+		hook   func(t *testing.T, provider *FileUserProvider, path string)
+		err    string
+		expect func(t *testing.T, provider *FileUserProvider, path string)
+	}{
+		{
+			Name: "ShouldAddUser",
+			user: "new",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, newTestFileUserProviderFromPath(t, path), "new", "apple123")
+			},
+		},
+		{
+			Name: "ShouldRejectExistingUser",
+			user: "john",
+			err:  "user already exists",
+		},
+		{
+			Name: "ShouldRejectExistingDisabledUser",
+			user: "dis",
+			err:  "user already exists",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				details, err := newTestFileUserProviderFromPath(t, path).database.GetUserDetails("dis")
+				require.NoError(t, err)
+
+				assert.True(t, details.Disabled)
+				assert.Equal(t, "disabled@authelia.com", details.Email)
+			},
+		},
+		{
+			Name: "ShouldReturnProviderError",
+			user: "new",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &lookupErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "lookup failed",
+		},
+		{
+			Name: "ShouldSerializeConcurrentCalls",
+			user: "new",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.AddUser(newTestFileUserManagementUser("new", "Concurrent")))
+			},
+			err: "user already exists",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				details, err := newTestFileUserProviderFromPath(t, path).GetDetails("new")
+				require.NoError(t, err)
+
+				assert.Equal(t, "Concurrent", details.DisplayName)
+			},
+		},
+		{
+			Name: "ShouldReloadWhenFileChangedOnDisk",
+			user: "new",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetails("harry")
+				require.NoError(t, err)
+				assert.Equal(t, "Harry External", details.DisplayName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "new", "apple123")
+			},
+		},
+		{
+			Name: "ShouldReturnReloadError",
+			user: "new",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				provider := newTestFileUserProviderWithHashHook(t, path, tc.hook)
+
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
+				}
+
+				err := provider.AddUser(newTestFileUserManagementUser(tc.user, "New"))
+
+				if tc.err == "" {
+					require.NoError(t, err)
+				} else {
+					require.EqualError(t, err, tc.err)
+				}
+
+				if tc.expect != nil {
+					tc.expect(t, provider, path)
+				}
+			})
+		})
+	}
+}
+
+func TestFileUserManagementDeleteUser(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		user   string
+		search bool
+		setup  func(t *testing.T, provider *FileUserProvider, path string)
+		hook   func(t *testing.T, provider *FileUserProvider, path string)
+		err    string
+		expect func(t *testing.T, provider *FileUserProvider, path string)
+	}{
+		{
+			Name: "ShouldSerializeWithConcurrentAdd",
+			user: "bob",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.AddUser(newTestFileUserManagementUser("new", "New")))
+			},
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.DeleteUser("bob"))
+			},
+			err: "unable to retrieve user for deletion of user 'bob': user not found",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				assertTestFileUserProviderPassword(t, reloaded, "new", "apple123")
+
+				_, err := reloaded.GetDetails("bob")
+				assert.EqualError(t, err, "user not found")
+			},
+		},
+		{
+			Name: "ShouldReturnErrorForUnknownUser",
+			user: "nobody",
+			err:  "unable to retrieve user for deletion of user 'nobody': user not found",
+		},
+		{
+			Name: "ShouldDeleteUserAddedOnDisk",
+			user: "external",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternalUser, 0600))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				_, err := reloaded.GetDetails("external")
+				assert.EqualError(t, err, "user not found")
+
+				_, err = reloaded.GetDetails("john")
+				assert.NoError(t, err)
+			},
+		},
+		{
+			Name:   "ShouldDeleteByEmail",
+			user:   "bob.dylan@authelia.com",
+			search: true,
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"dis", "enumeration", "harry", "james", "john"}, 5)
+			},
+		},
+		{
+			Name:   "ShouldDeleteByDifferentCase",
+			user:   "BOB",
+			search: true,
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"dis", "enumeration", "harry", "james", "john"}, 5)
+			},
+		},
+		{
+			Name:   "ShouldKeepAliasesOfOtherUsers",
+			user:   "Bob",
+			search: true,
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"dis", "enumeration", "harry", "james", "john"}, 5)
+
+				details, err := provider.GetDetails("JOHN")
+				require.NoError(t, err)
+				assert.Equal(t, "john", details.Username)
+
+				details, err = provider.GetDetails("harry.potter@authelia.com")
+				require.NoError(t, err)
+				assert.Equal(t, "harry", details.Username)
+			},
+		},
+		{
+			Name:   "ShouldReturnNotFound",
+			user:   "nobody@authelia.com",
+			search: true,
+			err:    "unable to retrieve user for deletion of user 'nobody@authelia.com': user not found",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"bob", "dis", "enumeration", "harry", "james", "john"}, 6)
+			},
+		},
+		{
+			Name: "ShouldReturnReloadError",
+			user: "bob",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				var provider *FileUserProvider
+
+				if tc.search {
+					provider = newTestFileUserManagementSearchProvider(t, path)
+				} else {
+					provider = newTestFileUserProviderWithHashHook(t, path, tc.hook)
+				}
+
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
+				}
+
+				err := provider.DeleteUser(tc.user)
+
+				if tc.err == "" {
+					require.NoError(t, err)
+				} else {
+					require.EqualError(t, err, tc.err)
+				}
+
+				if tc.expect != nil {
+					tc.expect(t, provider, path)
+				}
+			})
+		})
+	}
+}
+
+func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		user   string
+		search bool
+		setup  func(t *testing.T, provider *FileUserProvider, path string)
+		err    string
+		expect func(t *testing.T, provider *FileUserProvider, path string)
+	}{
+		{
+			Name:   "ShouldUpdateCanonicalEntryWhenAddressedByEmail",
+			user:   "john.doe@authelia.com",
+			search: true,
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"bob", "dis", "enumeration", "harry", "james", "john"}, 6)
+
+				details, err := provider.GetDetailsExtended("john")
+				require.NoError(t, err)
+				assert.Equal(t, "Johnny", details.GivenName)
+				assert.Equal(t, "john", details.Username)
+			},
+		},
+		{
+			Name:   "ShouldUpdateCanonicalEntryWhenAddressedByDifferentCase",
+			user:   "JOHN",
+			search: true,
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"bob", "dis", "enumeration", "harry", "james", "john"}, 6)
+
+				details, err := provider.GetDetailsExtended("john")
+				require.NoError(t, err)
+				assert.Equal(t, "Johnny", details.GivenName)
+				assert.Equal(t, "john", details.Username)
+			},
+		},
+		{
+			Name: "ShouldReloadWhenFileChangedOnDisk",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				harry, err := reloaded.GetDetails("harry")
+				require.NoError(t, err)
+				assert.Equal(t, "Harry External", harry.DisplayName)
+
+				john, err := reloaded.GetDetailsExtended("john")
+				require.NoError(t, err)
+				assert.Equal(t, "Johnny", john.GivenName)
+			},
+		},
+		{
+			Name: "ShouldReturnReloadError",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				var provider *FileUserProvider
+
+				if tc.search {
+					provider = newTestFileUserManagementSearchProvider(t, path)
+				} else {
+					provider = newTestFileUserProviderFromPath(t, path)
+				}
+
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
+				}
+
+				user := tc.user
+
+				if user == "" {
+					user = "john"
+				}
+
+				err := provider.UpdateUserWithMask(user, &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "Johnny"}, []string{AttributeGivenName})
+
+				if tc.err == "" {
+					require.NoError(t, err)
+				} else {
+					require.EqualError(t, err, tc.err)
+				}
+
+				if tc.expect != nil {
+					tc.expect(t, provider, path)
+				}
+			})
+		})
+	}
+}
+
+func newTestFileUserManagementSearchProvider(t *testing.T, path string) *FileUserProvider {
+	t.Helper()
+
+	config := DefaultFileAuthenticationBackendConfiguration
+	config.Path = path
+	config.Search = schema.AuthenticationBackendFileSearch{Email: true, CaseInsensitive: true}
+
+	provider := NewFileUserProvider(&config)
+
+	require.NoError(t, provider.StartupCheck())
+
+	return provider
+}
+
+func assertTestFileUserManagementRemaining(t *testing.T, provider *FileUserProvider, usernames []string, count int) {
+	t.Helper()
+
+	users := provider.database.GetAllUsers()
+
+	assert.Len(t, users, count)
+
+	for _, username := range usernames {
+		assert.Contains(t, users, username)
+	}
+}
+
+func newTestFileUserManagementUser(username, displayName string) *UserDetailsExtended {
+	return &UserDetailsExtended{
+		UserDetails: &UserDetails{
+			Username:    username,
+			DisplayName: displayName,
+			Emails:      []string{username + "@example.com"},
+		},
+		Password: "apple123",
+	}
+}
+
+type lookupErrorDatabase struct {
+	FileUserProviderDatabase
+}
+
+func (d *lookupErrorDatabase) GetUserDetails(username string) (details FileUserDatabaseUserDetails, err error) {
+	return details, errors.New("lookup failed")
+}
+
+var UserDatabaseContentExternalUser = append(append([]byte{}, UserDatabaseContent...), []byte(`
+  external:
+    displayname: "External"
+    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
+`)...)
