@@ -487,6 +487,30 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			},
 		},
 		{
+			Name:     "ShouldDecodeEncodedUsernameInPath",
+			Username: "john%40example.com",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john@example.com").Return(user("john", "john@example.com"), nil)
+
+				expectSend(t, mock, "john@example.com", "john", "login.example.com:8080")
+			},
+			Assert: assertOK,
+		},
+		{
+			Name:     "ShouldRejectInvalidPathEncodingInUsername",
+			Username: "jo%zzhn",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to read the username from the path as it is not correctly encoded", map[string]any{
+					"error": `invalid URL escape "%zz"`,
+				})
+			},
+		},
+		{
 			Name:     "ShouldAllowResettingAnotherAdministrator",
 			Username: "root",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -672,6 +696,28 @@ func TestUserManagementAttributesGet(t *testing.T) {
 				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
+		{
+			Name: "ShouldReturnFileBackendAttributes",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.UserProvider = newTestFileUserProvider(t)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date"},"country":{"type":"text"},"display_name":{"type":"text"},"family_name":{"type":"text"},"gender":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"text","multiple":true},"locale":{"type":"text"},"locality":{"type":"text"},"mail":{"type":"email"},"middle_name":{"type":"text"},"nickname":{"type":"text"},"password":{"type":"password"},"phone_extension":{"type":"text"},"phone_number":{"type":"tel"},"picture":{"type":"url"},"postal_code":{"type":"text"},"profile":{"type":"url"},"region":{"type":"text"},"street_address":{"type":"text"},"username":{"type":"text"},"website":{"type":"url"},"zoneinfo":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnLDAPBackendAttributes",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				config := schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis
+
+				mock.Ctx.Providers.UserProvider = authentication.NewLDAPUserProviderWithFactory(&config, false, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text"},"family_name":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"groups","multiple":true},"mail":{"type":"email"},"password":{"type":"password"},"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -783,6 +829,75 @@ func TestNewUserPOST(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+			},
+		},
+		{
+			Name: "ShouldBuildUserFromEveryProvidedAttribute",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","display_name":"John Doe","mail":"john@example.com","common_name":"John Q Doe","given_name":"John","family_name":"Doe","middle_name":"Quincy","nickname":"Johnny","gender":"male","birthdate":"1990-01-02","phone_number":"+1 555 0100","phone_extension":"42","zoneinfo":"Australia/Melbourne","address":{"street_address":"1 Main St","locality":"Melbourne","region":"VIC","postal_code":"3000","country":"AU"},"extra":{"count":1}}`)
+
+				expected := &authentication.UserDetailsExtended{
+					GivenName:      "John",
+					FamilyName:     "Doe",
+					MiddleName:     "Quincy",
+					CommonName:     "John Q Doe",
+					Nickname:       "Johnny",
+					Gender:         "male",
+					Birthdate:      "1990-01-02",
+					ZoneInfo:       "Australia/Melbourne",
+					PhoneNumber:    "+1 555 0100",
+					PhoneExtension: "42",
+					Address: &authentication.UserDetailsAddress{
+						StreetAddress: "1 Main St",
+						Locality:      "Melbourne",
+						Region:        "VIC",
+						PostalCode:    "3000",
+						Country:       "AU",
+					},
+					Extra: map[string]any{"count": float64(1)},
+					UserDetails: &authentication.UserDetails{
+						Username:    "john",
+						DisplayName: "John Doe",
+						Emails:      []string{"john@example.com"},
+						Groups:      []string{},
+					},
+					Password: "apple123",
+				}
+
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Eq(expected)).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Eq(expected)).Return(nil)
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestWhenProviderValidationFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(errors.New("family_name is required"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Validation failed for new user 'john'", map[string]any{
+					"error": "family_name is required",
+				})
+			},
+		},
+		{
+			Name: "ShouldRejectInvalidEmail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","mail":"not-an-email"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserEmailInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "unable to add user 'john': invalid email address", nil)
 			},
 		},
 		{
@@ -1970,6 +2085,34 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldDecodeEncodedUsernameInPath",
+			Username: "john%40example.com",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john@example.com").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name:     "ShouldRejectInvalidPathEncodingInUsername",
+			Username: "jo%zzhn",
+			Body:     password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to read the username from the path as it is not correctly encoded", map[string]any{
+					"error": `invalid URL escape "%zz"`,
+				})
 			},
 		},
 		{

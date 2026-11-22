@@ -754,8 +754,6 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 // UserManagementAttributesGet returns the field metadata for user management operations.
 func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
-	var err error
-
 	response := UserManagementAttributesResponse{
 		RequiredFields:  ctx.Providers.UserProvider.GetRequiredAttributes(),
 		SupportedFields: ctx.Providers.UserProvider.GetSupportedAttributes(),
@@ -772,13 +770,7 @@ func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
 		},
 	}
 
-	if err = ctx.SetJSONBody(response); err != nil {
-		ctx.Logger.WithError(err).Error("Unable to set user management fields response")
-		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
+	_ = ctx.SetJSONBody(response)
 
 	ctx.SetStatusCode(fasthttp.StatusOK)
 }

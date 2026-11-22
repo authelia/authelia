@@ -211,10 +211,7 @@ func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 		Administration:       newUserInfoAdministration(ctx, details.Groups),
 	}
 
-	err = ctx.SetJSONBody(body)
-	if err != nil {
-		ctx.Logger.Errorf("Unable to set user info response in body: %+v", err)
-	}
+	setUserInfoJSONBody(ctx, body)
 }
 
 // GetUserGET gets the info related to a specific user.
@@ -261,10 +258,7 @@ func GetUserGET(ctx *middlewares.AutheliaCtx) {
 
 	userDetails = authentication.MergeUserDetailsWithInfo(userDetails, userInfo)
 
-	err = ctx.SetJSONBody(userDetails)
-	if err != nil {
-		ctx.Logger.Errorf("Unable to set user info response in body: %+v", err)
-	}
+	setUserInfoJSONBody(ctx, userDetails)
 }
 
 // AllUsersInfoGET gets the info related to all users.
@@ -292,10 +286,7 @@ func AllUsersInfoGET(ctx *middlewares.AutheliaCtx) {
 
 	usersDetails = authentication.MergeUserDetailsWithInfoMany(usersDetails, userInfo)
 
-	err = ctx.SetJSONBody(usersDetails)
-	if err != nil {
-		ctx.Logger.Errorf("Unable to set user info response in body: %+v", err)
-	}
+	setUserInfoJSONBody(ctx, usersDetails)
 }
 
 // MethodPreferencePOST update the user preferences regarding 2FA method.
@@ -358,4 +349,10 @@ func getPathUsername(ctx *middlewares.AutheliaCtx) (username string, ok bool) {
 	}
 
 	return username, true
+}
+
+func setUserInfoJSONBody(ctx *middlewares.AutheliaCtx, value any) {
+	if err := ctx.SetJSONBody(value); err != nil {
+		ctx.Logger.Errorf("Unable to set user info response in body: %+v", err)
+	}
 }

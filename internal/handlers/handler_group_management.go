@@ -32,9 +32,7 @@ func GetGroupsGET(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.SetJSONBody(groups); err != nil {
-		ctx.Logger.WithError(err).Error("Error occurred encoding groups")
-	}
+	_ = ctx.SetJSONBody(groups)
 }
 
 // NewGroupPOST creates a new group.

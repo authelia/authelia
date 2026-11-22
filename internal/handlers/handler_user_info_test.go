@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -582,6 +583,99 @@ func TestUserInfoShouldHandleGetSessionError(t *testing.T) {
 	}
 }
 
+func TestAllUsersInfoGET(t *testing.T) {
+	loginAt := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldMergeMetadataIntoUsers",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{
+					*authentication.NewUser("john", "").WithDisplayName("John").Build(),
+					*authentication.NewUser("jane", "").Build(),
+				}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return([]model.UserInfo{
+					{Username: "john", Method: "totp", LastLoggedIn: &loginAt, HasTOTP: true},
+					{Username: "ghost", Method: "webauthn", HasWebAuthn: true},
+				}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.JSONEq(t, `{"status":"OK","data":[{"username":"john","display_name":"John","mail":[],"groups":[],"last_logged_in":"2026-01-02T10:00:00Z","method":"totp","has_totp":true},{"username":"jane","display_name":"","mail":[],"groups":[]}]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnEmptyListWithoutUsers",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return(nil, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":[]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenProviderFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return(nil, errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred retrieving users", map[string]any{"error": "backend down"})
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenStorageFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").Build()}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, errors.New("storage down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "unable to load user attributes", map[string]any{"error": "storage down"})
+			},
+		},
+		{
+			Name: "ShouldLogErrorWhenResponseCannotBeEncoded",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").WithExtra("score", math.NaN()).Build()}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, "", string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: NaN", nil)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			AllUsersInfoGET(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
 type FetchSuite struct {
 	suite.Suite
 	mock *mocks.MockAutheliaCtx
@@ -872,6 +966,20 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+			},
+		},
+		{
+			Name:     "ShouldLogErrorWhenResponseCannotBeEncoded",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtended("john").Return(authentication.NewUser("john", "").WithExtra("score", math.Inf(1)).Build(), nil)
+				mock.StorageMock.EXPECT().LoadUserInfoAndMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{Username: "john"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, "", string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: +Inf", nil)
 			},
 		},
 	}

@@ -5,6 +5,8 @@
 package handlers
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/fasthttp/router"
@@ -18,6 +20,54 @@ import (
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
+
+func TestGetGroupsGET(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldReturnGroups",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins", "my group"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":["admins","my group"]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenProviderFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred retrieving groups", map[string]any{"error": "backend down"})
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			GetGroupsGET(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
 
 func TestNewGroupPOST(t *testing.T) {
 	testCases := []struct {
@@ -74,6 +124,60 @@ func TestNewGroupPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
 				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "Group was created by admin", map[string]any{"admin": "admin", "group": "my  group", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name: "ShouldReturnBadRequestForMalformedBody",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString("not json")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to parse request body", map[string]any{
+					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+				})
+			},
+		},
+		{
+			Name: "ShouldRequireGroupName",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"name":""}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNameRequired, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Group name is required", nil)
+			},
+		},
+		{
+			Name: "ShouldReturnConflictWhenGroupExists",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"name":"developers"}`)
+
+				mock.UserProviderMock.EXPECT().AddGroup("developers").Return(fmt.Errorf("%w: 'developers'", authentication.ErrGroupExists))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupAlreadyExists, fasthttp.StatusConflict)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred creating group 'developers'", map[string]any{
+					"error": "group already exists: 'developers'",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenProviderFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"name":"developers"}`)
+
+				mock.UserProviderMock.EXPECT().AddGroup("developers").Return(errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageGroupCreateFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred creating group 'developers'", map[string]any{
+					"error": "backend down",
+				})
 			},
 		},
 	}
@@ -234,6 +338,19 @@ func TestDeleteGroupDELETE(t *testing.T) {
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Group 'developers' not found for deletion", map[string]any{
 					"error": "group not found",
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenProviderFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().DeleteGroup("developers").Return(errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred deleting group 'developers'", map[string]any{
+					"error": "backend down",
 				})
 			},
 		},
