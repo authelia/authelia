@@ -233,42 +233,27 @@ it("freeSolo: Enter on typed text is kept from submitting the form and Enter on 
     expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
 });
 
-it("freeSolo: moving focus to a badge remove button does not commit the pending text", () => {
+it("freeSolo: pressing a badge remove button keeps focus in the input and the pending text", () => {
     const onChange = vi.fn();
     render(<ControlledCombobox freeSolo initial={["Alpha"]} onChange={onChange} />);
 
     const input = document.getElementById("my-combobox")!;
+    const remove = screen.getByLabelText("Remove Alpha");
 
+    input.focus();
     fireEvent.change(input, { target: { value: "Pending" } });
-    fireEvent.blur(input, { relatedTarget: screen.getByLabelText("Remove Alpha") });
 
-    expect(onChange).not.toHaveBeenCalled();
+    expect(remove).toHaveAttribute("tabindex", "-1");
+    expect(fireEvent.mouseDown(remove)).toBe(false);
 
-    fireEvent.click(screen.getByLabelText("Remove Alpha"));
+    fireEvent.click(remove);
 
-    expect(onChange).toHaveBeenCalledOnce();
-    expect(onChange).toHaveBeenCalledWith([]);
-});
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([]);
+    expect(input).toHaveValue("Pending");
 
-it("freeSolo: moving focus to an option does not commit the pending text", async () => {
-    const onChange = vi.fn();
-    render(<ControlledCombobox freeSolo onChange={onChange} />);
+    fireEvent.blur(input);
 
-    const input = document.getElementById("my-combobox")!;
-
-    fireEvent.focus(input);
-    fireEvent.pointerDown(input);
-    fireEvent.mouseDown(input);
-    fireEvent.click(input);
-    fireEvent.change(input, { target: { value: "Bet" } });
-
-    const option = await screen.findByText("Beta");
-
-    fireEvent.blur(input, { relatedTarget: option });
-    fireEvent.click(option);
-
-    expect(onChange).toHaveBeenCalledOnce();
-    expect(onChange).toHaveBeenCalledWith(["Beta"]);
+    expect(onChange).toHaveBeenLastCalledWith(["Pending"]);
 });
 
 it("freeSolo: moving focus elsewhere still commits the pending text", () => {

@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type FocusEvent, type KeyboardEvent, useState } from "react";
+import { type ClipboardEvent, type KeyboardEvent, useState } from "react";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { cn } from "cn";
@@ -66,16 +66,7 @@ function Combobox({
         }
     }
 
-    function handleBlur(event: FocusEvent<HTMLInputElement>) {
-        const next = event.relatedTarget;
-
-        if (
-            next instanceof Element &&
-            next.closest('[data-slot="combobox-popup"], [data-slot="combobox-badge-remove"]')
-        ) {
-            return;
-        }
-
+    function handleBlur() {
         if (freeSolo && inputValue.trim().length > 0) {
             addValues([inputValue]);
         }
@@ -117,6 +108,8 @@ function Combobox({
                             data-slot="combobox-badge-remove"
                             disabled={disabled}
                             onClick={() => removeValue(item)}
+                            onMouseDown={(event) => event.preventDefault()}
+                            tabIndex={-1}
                             type="button"
                         >
                             <XIcon className="size-3" />

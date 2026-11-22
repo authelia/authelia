@@ -106,7 +106,10 @@ describe("codes added for user and group management", () => {
 });
 
 it("covers exactly the error codes the backend can return", () => {
-    const source = readFileSync(resolve(process.cwd(), "../internal/middlewares/error_messages.go"), "utf8");
+    const source = readFileSync(
+        resolve(import.meta.dirname, "../../../internal/middlewares/error_messages.go"),
+        "utf8",
+    );
 
     const declared = source.split("// ErrorMessages is every ErrorMessage returned by the API.")[0];
     const backend = [...declared.matchAll(/ErrorMessage\{Code: "([a-z_]+)"/g)].map((match) => match[1]).sort();
