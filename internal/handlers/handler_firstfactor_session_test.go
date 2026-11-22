@@ -43,7 +43,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 
 				mock.StorageMock.
 					EXPECT().
-					UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testValue)).
+					UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testValue), gomock.Any()).
 					Return(nil)
 			},
 			fasthttp.StatusOK,
@@ -181,7 +181,7 @@ func TestFirstFactorReauthenticatePOSTShouldHandleFlow(t *testing.T) {
 
 	mock.StorageMock.
 		EXPECT().
-		UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+		UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 		Return(nil)
 
 	mock.Ctx.Request.SetBodyString(`{"password":"hello","flow":"not-a-flow"}`)

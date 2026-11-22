@@ -2123,17 +2123,17 @@ func (mr *MockStorageMockRecorder) UpdateOAuth2RefreshTokenSessionRequest(ctx, a
 }
 
 // UpdatePasswordChangedDateByUsername mocks base method.
-func (m *MockStorage) UpdatePasswordChangedDateByUsername(ctx context.Context, username string) error {
+func (m *MockStorage) UpdatePasswordChangedDateByUsername(ctx context.Context, username string, changedAt time.Time) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdatePasswordChangedDateByUsername", ctx, username)
+	ret := m.ctrl.Call(m, "UpdatePasswordChangedDateByUsername", ctx, username, changedAt)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdatePasswordChangedDateByUsername indicates an expected call of UpdatePasswordChangedDateByUsername.
-func (mr *MockStorageMockRecorder) UpdatePasswordChangedDateByUsername(ctx, username any) *gomock.Call {
+func (mr *MockStorageMockRecorder) UpdatePasswordChangedDateByUsername(ctx, username, changedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePasswordChangedDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdatePasswordChangedDateByUsername), ctx, username)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePasswordChangedDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdatePasswordChangedDateByUsername), ctx, username, changedAt)
 }
 
 // UpdateTOTPConfigurationSignIn mocks base method.
@@ -2151,17 +2151,17 @@ func (mr *MockStorageMockRecorder) UpdateTOTPConfigurationSignIn(ctx, id, lastUs
 }
 
 // UpdateUserSignInDateByUsername mocks base method.
-func (m *MockStorage) UpdateUserSignInDateByUsername(ctx context.Context, username string) error {
+func (m *MockStorage) UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateUserSignInDateByUsername", ctx, username)
+	ret := m.ctrl.Call(m, "UpdateUserSignInDateByUsername", ctx, username, signedInAt)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdateUserSignInDateByUsername indicates an expected call of UpdateUserSignInDateByUsername.
-func (mr *MockStorageMockRecorder) UpdateUserSignInDateByUsername(ctx, username any) *gomock.Call {
+func (mr *MockStorageMockRecorder) UpdateUserSignInDateByUsername(ctx, username, signedInAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUserSignInDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdateUserSignInDateByUsername), ctx, username)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUserSignInDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdateUserSignInDateByUsername), ctx, username, signedInAt)
 }
 
 // UpdateWebAuthnCredentialDescription mocks base method.

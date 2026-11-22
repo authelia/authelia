@@ -966,7 +966,7 @@ func TestWebAuthnRelyingPartyFirstFactorPasskeyPOST(t *testing.T) {
 			AppendAuthenticationLog(mock.Ctx, gomock.Any()).
 			Return(nil),
 		mock.StorageMock.EXPECT().
-			UpdateUserSignInDateByUsername(mock.Ctx, testUsername).
+			UpdateUserSignInDateByUsername(mock.Ctx, testUsername, gomock.Any()).
 			Return(nil),
 	)
 

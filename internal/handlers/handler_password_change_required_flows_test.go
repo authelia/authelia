@@ -320,7 +320,7 @@ func TestFirstFactorPasskeyPOSTShouldHoldAUserWhoMustChangeTheirPassword(t *test
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
 			if !tc.flagged {
-				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).Return(nil)
+				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).Return(nil)
 			}
 
 			FirstFactorPasskeyPOST(mock.Ctx)
@@ -426,7 +426,7 @@ func TestFirstFactorPasswordPOSTShouldLookUpTheUserOnce(t *testing.T) {
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
 			if !tc.flagged {
-				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testValue)).Return(nil)
+				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testValue), gomock.Any()).Return(nil)
 			}
 
 			mock.Ctx.Request.SetBodyString(`{"username": "test", "password": "hello"}`)

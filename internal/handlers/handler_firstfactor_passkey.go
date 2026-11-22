@@ -381,7 +381,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 		userSession.RefreshTTL = ctx.GetClock().Now().Add(ctx.Configuration.AuthenticationBackend.RefreshInterval.Value())
 	}
 
-	err = ctx.Providers.StorageProvider.UpdateUserSignInDateByUsername(ctx, userSession.Username)
+	err = ctx.Providers.StorageProvider.UpdateUserSignInDateByUsername(ctx, userSession.Username, ctx.GetClock().Now())
 	if err != nil {
 		ctx.Logger.WithError(err).Errorf("failed to update user sign in date for user '%s'", userSession.Username)
 	}

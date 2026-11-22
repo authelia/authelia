@@ -93,14 +93,12 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectCachedData: fmt.Sprintf(queryFmtSelectCachedData, tableCachedData),
 		sqlDeleteCachedData: fmt.Sprintf(queryFmtDeleteCachedData, tableCachedData),
 
-		sqlInsertNewUserMetadata:                       fmt.Sprintf(queryFmtInsertNewUserMetadata, tableUserMetadata),
-		sqlInsertExistingUserAtLoginMetadata:           fmt.Sprintf(queryFmtInsertNewUserAtLoginMetadata, tableUserMetadata),
-		sqlInsertExistingUserAtPasswordChangeMetadata:  fmt.Sprintf(queryFmtInsertExistingUserAtPasswordChangeMetadata, tableUserMetadata),
+		sqlUpsertNewUserMetadata:                       fmt.Sprintf(queryFmtUpsertNewUserMetadata, tableUserMetadata),
 		sqlSelectUserMetadataByUsername:                fmt.Sprintf(queryFmtSelectUserByUsername, tableUserMetadata),
-		sqlSelectAllUserInfoAndMetadata:                fmt.Sprintf(queryFmtSelectAllUserInfoAndMetadata, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserMetadata, tableUserPreferences),
-		sqlUpdateUserRecordSignInByUsername:            fmt.Sprintf(queryFmtUpdateUserRecordSignInByUsername, tableUserMetadata),
+		sqlSelectAllUserInfoAndMetadata:                fmt.Sprintf(queryFmtSelectAllUserInfoAndMetadata, tableUserMetadata, tableUserPreferences, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices),
+		sqlUpsertUserMetadataSignInByUsername:          fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsername, tableUserMetadata),
 		sqlDeleteUserMetadataByUsername:                fmt.Sprintf(queryFmtDeleteUserMetadataByUsername, tableUserMetadata),
-		sqlUpdateUserRecordPasswordChangedAtByUsername: fmt.Sprintf(queryFmtUpdateUserRecordPasswordChangedAtByUsername, tableUserMetadata),
+		sqlUpsertUserMetadataPasswordChangedByUsername: fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsername, tableUserMetadata),
 
 		sqlUpsertSession:                     fmt.Sprintf(queryFmtUpsertSession, tableSession),
 		sqlSelectSession:                     fmt.Sprintf(queryFmtSelectSession, tableSession),
@@ -327,14 +325,12 @@ type SQLProvider struct {
 	sqlDeleteCachedData string
 
 	// Table: user_metadata.
-	sqlInsertNewUserMetadata                       string
-	sqlInsertExistingUserAtLoginMetadata           string
-	sqlInsertExistingUserAtPasswordChangeMetadata  string
+	sqlUpsertNewUserMetadata                       string
 	sqlSelectUserMetadataByUsername                string
 	sqlSelectAllUserInfoAndMetadata                string
 	sqlDeleteUserMetadataByUsername                string
-	sqlUpdateUserRecordPasswordChangedAtByUsername string
-	sqlUpdateUserRecordSignInByUsername            string
+	sqlUpsertUserMetadataPasswordChangedByUsername string
+	sqlUpsertUserMetadataSignInByUsername          string
 
 	// Table: session.
 	sqlUpsertSession                     string
@@ -659,27 +655,10 @@ func (p *SQLProvider) Close() (err error) {
 	return p.db.Close()
 }
 
-// CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date.
+// CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date,
+// replacing any existing record for the user so the last sign in and last password change dates are cleared.
 func (p *SQLProvider) CreateNewUserMetadata(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertNewUserMetadata, username, time.Now()); err != nil {
-		return fmt.Errorf("error creating new user Metadata for user '%s': %w", username, err)
-	}
-
-	return nil
-}
-
-// CreateExistingUserMetadataAtLogin adds a new user's attribute record to the storage provider, and sets their last login time.
-func (p *SQLProvider) CreateExistingUserMetadataAtLogin(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertExistingUserAtLoginMetadata, username, time.Now()); err != nil {
-		return fmt.Errorf("error creating new user Metadata for user '%s': %w", username, err)
-	}
-
-	return nil
-}
-
-// CreateExistingUserMetadataAtPasswordChange adds an existing user's metadata record to the storage provider, and sets their last password change time.
-func (p *SQLProvider) CreateExistingUserMetadataAtPasswordChange(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertExistingUserAtPasswordChangeMetadata, username, time.Now()); err != nil {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertNewUserMetadata, username, time.Now()); err != nil {
 		return fmt.Errorf("error creating new user Metadata for user '%s': %w", username, err)
 	}
 
@@ -719,22 +698,11 @@ func (p *SQLProvider) LoadUserMetadataByUsername(ctx context.Context, username s
 	}
 }
 
-// UpdateUserSignInDateByUsername save the current time as the last time a user logged in successfully.
-func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, username string) (err error) {
-	result, err := p.conn(ctx).ExecContext(ctx, p.sqlUpdateUserRecordSignInByUsername, time.Now(), username)
-	if err != nil {
-		return fmt.Errorf("error updating latest sign in time for user '%s: %w", username, err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected for user '%s': %w", username, err)
-	}
-
-	if rowsAffected == 0 {
-		if err := p.CreateExistingUserMetadataAtLogin(ctx, username); err != nil {
-			return err
-		}
+// UpdateUserSignInDateByUsername saves the provided time as the last time a user logged in successfully, creating
+// the user metadata record if it does not exist.
+func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertUserMetadataSignInByUsername, username, signedInAt); err != nil {
+		return fmt.Errorf("error updating latest sign in time for user '%s': %w", username, err)
 	}
 
 	return nil
@@ -743,7 +711,7 @@ func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, userna
 // DeleteUserByUsername deletes a specific user from the storage provider.
 func (p *SQLProvider) DeleteUserByUsername(ctx context.Context, username string) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteUserMetadataByUsername, username); err != nil {
-		return fmt.Errorf("error deleting user Metadata for user '%s: %w", username, err)
+		return fmt.Errorf("error deleting user Metadata for user '%s': %w", username, err)
 	}
 
 	return nil
@@ -814,24 +782,11 @@ func (p *SQLProvider) RevokeOAuth2SessionsByUsername(ctx context.Context, userna
 	return nil
 }
 
-// UpdatePasswordChangedDateByUsername save the current time as the last time a user changed their password.
-func (p *SQLProvider) UpdatePasswordChangedDateByUsername(ctx context.Context, username string) (err error) {
-	result, err := p.conn(ctx).ExecContext(ctx, p.sqlUpdateUserRecordPasswordChangedAtByUsername, time.Now(), username)
-	if err != nil {
-		return fmt.Errorf("error updating 'latest password change date' for user '%s: %w", username, err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected for user '%s': %w", username, err)
-	}
-
-	if rowsAffected == 0 {
-		p.log.Infof(("CreateExistingUserMetadataAtPasswordChange"))
-
-		if err := p.CreateExistingUserMetadataAtPasswordChange(ctx, username); err != nil {
-			return err
-		}
+// UpdatePasswordChangedDateByUsername saves the provided time as the last time a user changed their password,
+// creating the user metadata record if it does not exist.
+func (p *SQLProvider) UpdatePasswordChangedDateByUsername(ctx context.Context, username string, changedAt time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertUserMetadataPasswordChangedByUsername, username, changedAt); err != nil {
+		return fmt.Errorf("error updating latest password change time for user '%s': %w", username, err)
 	}
 
 	return nil

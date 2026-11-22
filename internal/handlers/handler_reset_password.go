@@ -262,7 +262,7 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to inform that the password has changed.",
 		username, addresses[0].String())
 
-	if err = ctx.Providers.StorageProvider.UpdatePasswordChangedDateByUsername(ctx, userInfo.Username); err != nil {
+	if err = ctx.Providers.StorageProvider.UpdatePasswordChangedDateByUsername(ctx, userInfo.Username, ctx.GetClock().Now()); err != nil {
 		ctx.Logger.Error(err)
 	}
 

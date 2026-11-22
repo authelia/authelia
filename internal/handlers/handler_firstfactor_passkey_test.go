@@ -446,7 +446,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -555,7 +555,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -664,7 +664,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -779,7 +779,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -894,7 +894,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -991,7 +991,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -1186,7 +1186,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -1294,7 +1294,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -1402,7 +1402,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -1806,7 +1806,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(nil),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},
@@ -1913,7 +1913,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 						})).
 						Return(fmt.Errorf("error marking auth")),
 					mock.StorageMock.EXPECT().
-						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).
+						UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername), gomock.Any()).
 						Return(nil),
 				)
 			},

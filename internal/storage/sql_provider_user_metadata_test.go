@@ -7,8 +7,10 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,8 +147,493 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 		Name   string
 		Setup  func(t *testing.T, ctx context.Context, provider *SQLiteProvider)
 		Invoke func(ctx context.Context, provider *SQLiteProvider) error
+		Err    string
 		Assert func(t *testing.T, ctx context.Context, provider *SQLiteProvider)
 	}{
+		{
+			Name: "ShouldCreateOnFirstSignIn",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst)
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastLoggedIn)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastLoggedIn))
+				assert.Nil(t, info.LastPasswordChange)
+				assert.Nil(t, info.UserCreatedAt)
+			},
+		},
+		{
+			Name: "ShouldUpdateOnSecondSignIn",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.CreateNewUserMetadata(ctx, "john"))
+				require.NoError(t, provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "fred", testUserMetadataFirst))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataSecond)
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastLoggedIn)
+				assert.True(t, testUserMetadataSecond.Equal(*info.LastLoggedIn))
+				require.NotNil(t, info.LastPasswordChange)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastPasswordChange))
+				assert.NotNil(t, info.UserCreatedAt)
+
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "fred"))
+
+				info, err = provider.LoadUserMetadataByUsername(ctx, "fred")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastLoggedIn)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastLoggedIn))
+			},
+		},
+		{
+			Name: "ShouldUpsertSignInDateConcurrently",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return invokeTestUserMetadataConcurrently(func(at time.Time) error {
+					return provider.UpdateUserSignInDateByUsername(ctx, "john", at)
+				})
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastLoggedIn)
+				assert.False(t, info.LastLoggedIn.Before(testUserMetadataFirst))
+				assert.Nil(t, info.LastPasswordChange)
+			},
+		},
+		{
+			Name: "ShouldReturnErrorOnSignInDateFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataFailingInsert(t, ctx, provider)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst)
+			},
+			Err: "error updating latest sign in time for user 'john': boom",
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 0, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+			},
+		},
+		{
+			Name: "ShouldCreateOnFirstPasswordChange",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst)
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastPasswordChange)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastPasswordChange))
+				assert.Nil(t, info.LastLoggedIn)
+				assert.Nil(t, info.UserCreatedAt)
+			},
+		},
+		{
+			Name: "ShouldUpdateOnSecondPasswordChange",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.CreateNewUserMetadata(ctx, "john"))
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdatePasswordChangedDateByUsername(ctx, "fred", testUserMetadataFirst))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataSecond)
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastPasswordChange)
+				assert.True(t, testUserMetadataSecond.Equal(*info.LastPasswordChange))
+				require.NotNil(t, info.LastLoggedIn)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastLoggedIn))
+				assert.NotNil(t, info.UserCreatedAt)
+
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "fred"))
+
+				info, err = provider.LoadUserMetadataByUsername(ctx, "fred")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastPasswordChange)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastPasswordChange))
+			},
+		},
+		{
+			Name: "ShouldUpsertPasswordChangedDateConcurrently",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return invokeTestUserMetadataConcurrently(func(at time.Time) error {
+					return provider.UpdatePasswordChangedDateByUsername(ctx, "john", at)
+				})
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastPasswordChange)
+				assert.False(t, info.LastPasswordChange.Before(testUserMetadataFirst))
+				assert.Nil(t, info.LastLoggedIn)
+			},
+		},
+		{
+			Name: "ShouldReturnErrorOnPasswordChangedDateFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataFailingInsert(t, ctx, provider)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst)
+			},
+			Err: "error updating latest password change time for user 'john': boom",
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 0, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+			},
+		},
+		{
+			Name: "ShouldReturnInfoForUserWithoutMetadataRow",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.SavePreferred2FAMethod(ctx, "john", "totp"))
+				newTestUserMetadataTOTP(t, ctx, provider, "john")
+				newTestUserMetadataWebAuthn(t, ctx, provider, "john")
+				newTestUserMetadataDuo(t, ctx, provider, "john")
+			},
+			Invoke: invokeTestUserMetadataLoadAll,
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataLoadAll(t, ctx, provider, []model.UserInfo{
+					{Username: "john", Method: "totp", HasTOTP: true, HasWebAuthn: true, HasDuo: true},
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnInfoForUserWithOnlySecondFactors",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataTOTP(t, ctx, provider, "alice")
+				newTestUserMetadataWebAuthn(t, ctx, provider, "bob")
+				newTestUserMetadataDuo(t, ctx, provider, "fred")
+			},
+			Invoke: invokeTestUserMetadataLoadAll,
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataLoadAll(t, ctx, provider, []model.UserInfo{
+					{Username: "alice", HasTOTP: true},
+					{Username: "bob", HasWebAuthn: true},
+					{Username: "fred", HasDuo: true},
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnInfoForUserWithOnlyMetadataRow",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataSecond))
+				require.NoError(t, provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst))
+			},
+			Invoke: invokeTestUserMetadataLoadAll,
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataLoadAll(t, ctx, provider, []model.UserInfo{
+					{Username: "john", LastLoggedIn: &testUserMetadataSecond, LastPasswordChange: &testUserMetadataFirst},
+				})
+			},
+		},
+		{
+			Name: "ShouldReturnInfoForUserWithBoth",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataSecond))
+				require.NoError(t, provider.SavePreferred2FAMethod(ctx, "john", "webauthn"))
+				newTestUserMetadataWebAuthn(t, ctx, provider, "john")
+				require.NoError(t, provider.UpdatePasswordChangedDateByUsername(ctx, "fred", testUserMetadataFirst))
+				require.NoError(t, provider.SavePreferred2FAMethod(ctx, "alice", "mobile_push"))
+				newTestUserMetadataDuo(t, ctx, provider, "alice")
+			},
+			Invoke: invokeTestUserMetadataLoadAll,
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataLoadAll(t, ctx, provider, []model.UserInfo{
+					{Username: "alice", Method: "mobile_push", HasDuo: true},
+					{Username: "fred", LastPasswordChange: &testUserMetadataFirst},
+					{Username: "john", Method: "webauthn", LastLoggedIn: &testUserMetadataSecond, HasWebAuthn: true},
+				})
+			},
+		},
+		{
+			Name:   "ShouldReturnNoInfoWithoutUsers",
+			Invoke: invokeTestUserMetadataLoadAll,
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataLoadAll(t, ctx, provider, nil)
+			},
+		},
+		{
+			Name: "ShouldReturnErrorOnCreateUserMetadataFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				_, err := provider.db.ExecContext(ctx, "DROP TABLE "+tableUserMetadata)
+
+				require.NoError(t, err)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.CreateNewUserMetadata(ctx, "john")
+			},
+			Err: "error creating new user Metadata for user 'john': no such table: user_metadata",
+		},
+		{
+			Name: "ShouldReturnNoRowsOnLoadUserMetadataMissing",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserMetadataByUsername(ctx, "ghost")
+
+				return err
+			},
+			Err: "sql: no rows in result set",
+		},
+		{
+			Name: "ShouldReturnErrorOnLoadUserMetadataFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				_, err := provider.db.ExecContext(ctx, "DROP TABLE "+tableUserMetadata)
+
+				require.NoError(t, err)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserMetadataByUsername(ctx, "john")
+
+				return err
+			},
+			Err: "error retrieving user Metadata for user 'john': no such table: user_metadata",
+		},
+		{
+			Name: "ShouldReturnErrorOnLoadAllInfoAndMetadataQueryFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				_, err := provider.db.ExecContext(ctx, "DROP TABLE "+tableUserPreferences)
+
+				require.NoError(t, err)
+			},
+			Invoke: invokeTestUserMetadataLoadAll,
+			Err:    "error selecting user info and Metadata for all users: no such table: user_preferences",
+		},
+		{
+			Name: "ShouldReturnErrorOnLoadAllInfoAndMetadataScanFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				_, err := provider.db.ExecContext(ctx, fmt.Sprintf("INSERT INTO %s (username, last_logged_in) VALUES ('john', x'00')", tableUserMetadata))
+
+				require.NoError(t, err)
+			},
+			Invoke: invokeTestUserMetadataLoadAll,
+			Err:    "error scanning all user info and metadata : sql: Scan error on column index 2, name \"last_logged_in\": unsupported Scan, storing driver.Value type []uint8 into type *time.Time",
+		},
+		{
+			Name: "ShouldReturnErrorOnLoadAllInfoAndMetadataIterationFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.CreateNewUserMetadata(ctx, "john"))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				failing := &testUserMetadataFailingRowsConnection{SQLXConnection: provider.db}
+
+				_, err := provider.LoadAllUserInfoAndMetadata(context.WithValue(ctx, ctxKeyConnection, SQLXConnection(failing)))
+
+				return err
+			},
+			Err: "error iterating user info and metadata: iteration failed",
+		},
+		{
+			Name: "ShouldDeleteUser",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "fred", testUserMetadataFirst))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.DeleteUserByUsername(ctx, "john")
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 0, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "fred"))
+			},
+		},
+		{
+			Name: "ShouldDeleteUserWhenMissing",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.DeleteUserByUsername(ctx, "ghost")
+			},
+		},
+		{
+			Name: "ShouldReplaceExistingRecordOnCreateTwice",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.CreateNewUserMetadata(ctx, "john"))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.CreateNewUserMetadata(ctx, "john")
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				assert.NotNil(t, info.UserCreatedAt)
+				assert.Nil(t, info.LastLoggedIn)
+				assert.Nil(t, info.LastPasswordChange)
+			},
+		},
+		{
+			Name: "ShouldResetExistingRecordOnCreate",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "fred", testUserMetadataFirst))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.CreateNewUserMetadata(ctx, "john")
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				assert.NotNil(t, info.UserCreatedAt)
+				assert.Nil(t, info.LastLoggedIn)
+				assert.Nil(t, info.LastPasswordChange)
+
+				info, err = provider.LoadUserMetadataByUsername(ctx, "fred")
+				require.NoError(t, err)
+				require.NotNil(t, info.LastLoggedIn)
+				assert.True(t, testUserMetadataFirst.Equal(*info.LastLoggedIn))
+				assert.Nil(t, info.UserCreatedAt)
+			},
+		},
+		{
+			Name: "ShouldSetCreatedAtWhenSignInRecordExists",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.CreateNewUserMetadata(ctx, "john")
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				require.NoError(t, err)
+				assert.NotNil(t, info.UserCreatedAt)
+				assert.Nil(t, info.LastLoggedIn)
+				assert.Nil(t, info.LastPasswordChange)
+			},
+		},
+		{
+			Name: "ShouldTreatUsernamesDifferingByCaseAsDistinctRows",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.CreateNewUserMetadata(ctx, "john"))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.CreateNewUserMetadata(ctx, "John")
+			},
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "John"))
+			},
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseCreateNewUserMetadata",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.CreateNewUserMetadata(ctx, "john")
+			},
+			Err: "error creating new user Metadata for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseLoadUserMetadataByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadUserMetadataByUsername(ctx, "john")
+
+				return err
+			},
+			Err: "error retrieving user Metadata for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseUpdateUserSignInDateByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst)
+			},
+			Err: "error updating latest sign in time for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseUpdatePasswordChangedDateByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.UpdatePasswordChangedDateByUsername(ctx, "john", testUserMetadataFirst)
+			},
+			Err: "error updating latest password change time for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseLoadAllUserInfoAndMetadata",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				_, err := provider.LoadAllUserInfoAndMetadata(ctx)
+
+				return err
+			},
+			Err: "error selecting user info and Metadata for all users: sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseDeleteUserByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.DeleteUserByUsername(ctx, "john")
+			},
+			Err: "error deleting user Metadata for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseDeleteUserPreferencesByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.DeleteUserPreferencesByUsername(ctx, "john")
+			},
+			Err: "error deleting preferences for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnClosedDatabaseDeleteWebAuthnUsersByUsername",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.db.Close())
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.DeleteWebAuthnUsersByUsername(ctx, "john")
+			},
+			Err: "error deleting WebAuthn user handles for user 'john': sql: database is closed",
+		},
+		{
+			Name: "ShouldReturnErrorOnDeleteUserFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+				newTestUserMetadataFailingDelete(t, ctx, provider)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
+				return provider.DeleteUserByUsername(ctx, "john")
+			},
+			Err: "error deleting user Metadata for user 'john': boom",
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assert.Equal(t, 1, countTestUserMetadataUserRows(t, ctx, provider, "john"))
+			},
+		},
 		{
 			Name: "ShouldDeleteUserPreferences",
 			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
@@ -225,7 +712,13 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 				tc.Setup(t, ctx, provider)
 			}
 
-			require.NoError(t, tc.Invoke(ctx, provider))
+			err := tc.Invoke(ctx, provider)
+
+			if tc.Err == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.Err)
+			}
 
 			if tc.Assert != nil {
 				tc.Assert(t, ctx, provider)
@@ -239,6 +732,8 @@ var (
 	testUserMetadataSubjectFred = uuid.MustParse("0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f")
 
 	testUserMetadataExpired = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	testUserMetadataFirst   = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	testUserMetadataSecond  = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
 
 	testUserMetadataOAuth2SessionTables = []string{
 		tableOAuth2AccessTokenSession,
@@ -320,6 +815,182 @@ func countTestUserMetadataRows(t *testing.T, ctx context.Context, provider *SQLi
 	require.NoError(t, provider.db.GetContext(ctx, &count, fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE subject = ? AND (%s);", table, condition), subject.String()))
 
 	return count
+}
+
+func countTestUserMetadataUserRows(t *testing.T, ctx context.Context, provider *SQLiteProvider, username string) (count int) {
+	t.Helper()
+
+	require.NoError(t, provider.db.GetContext(ctx, &count, fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE username = ?;", tableUserMetadata), username))
+
+	return count
+}
+
+func invokeTestUserMetadataConcurrently(invoke func(at time.Time) error) error {
+	const n = 16
+
+	var (
+		wg   sync.WaitGroup
+		errs = make([]error, n)
+	)
+
+	start := make(chan struct{})
+
+	for i := range n {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			<-start
+
+			errs[i] = invoke(testUserMetadataFirst.Add(time.Duration(i) * time.Second))
+		}()
+	}
+
+	close(start)
+
+	wg.Wait()
+
+	return errors.Join(errs...)
+}
+
+func invokeTestUserMetadataLoadAll(ctx context.Context, provider *SQLiteProvider) error {
+	_, err := provider.LoadAllUserInfoAndMetadata(ctx)
+
+	return err
+}
+
+func assertTestUserMetadataLoadAll(t *testing.T, ctx context.Context, provider *SQLiteProvider, expected []model.UserInfo) {
+	t.Helper()
+
+	actual, err := provider.LoadAllUserInfoAndMetadata(ctx)
+
+	require.NoError(t, err)
+	assert.Equal(t, expected, actual)
+}
+
+func newTestUserMetadataTOTP(t *testing.T, ctx context.Context, provider *SQLiteProvider, username string) {
+	t.Helper()
+
+	require.NoError(t, provider.SaveTOTPConfiguration(ctx, model.TOTPConfiguration{
+		CreatedAt: testUserMetadataFirst,
+		Username:  username,
+		Issuer:    "Authelia",
+		Algorithm: "SHA1",
+		Digits:    6,
+		Period:    30,
+		Secret:    []byte("JBSWY3DPEHPK3PXP"),
+	}))
+}
+
+func newTestUserMetadataWebAuthn(t *testing.T, ctx context.Context, provider *SQLiteProvider, username string) {
+	t.Helper()
+
+	require.NoError(t, provider.SaveWebAuthnCredential(ctx, model.WebAuthnCredential{
+		CreatedAt:   testUserMetadataFirst,
+		RPID:        "example.com",
+		Username:    username,
+		Description: "key",
+		KID:         model.NewBase64([]byte(username)),
+		Attachment:  "cross-platform",
+		PublicKey:   []byte("fake-public-key"),
+	}))
+}
+
+func newTestUserMetadataDuo(t *testing.T, ctx context.Context, provider *SQLiteProvider, username string) {
+	t.Helper()
+
+	require.NoError(t, provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: username, Device: "ABC123", Method: "push"}))
+}
+
+func newTestUserMetadataFailingDelete(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+	t.Helper()
+
+	_, err := provider.db.ExecContext(ctx, fmt.Sprintf("CREATE TRIGGER test_fail_delete BEFORE DELETE ON %s BEGIN SELECT RAISE(ABORT, 'boom'); END;", tableUserMetadata))
+
+	require.NoError(t, err)
+}
+
+func newTestUserMetadataFailingInsert(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+	t.Helper()
+
+	_, err := provider.db.ExecContext(ctx, fmt.Sprintf("CREATE TRIGGER test_fail_insert BEFORE INSERT ON %s BEGIN SELECT RAISE(ABORT, 'boom'); END;", tableUserMetadata))
+
+	require.NoError(t, err)
+}
+
+type testUserMetadataFailingRowsConnection struct {
+	SQLXConnection
+}
+
+func (c *testUserMetadataFailingRowsConnection) QueryContext(ctx context.Context, query string, args ...any) (rows *sql.Rows, err error) {
+	return sql.OpenDB(testUserMetadataFailingRowsConnector{}).QueryContext(ctx, query, args...)
+}
+
+type testUserMetadataFailingRowsConnector struct{}
+
+func (testUserMetadataFailingRowsConnector) Connect(context.Context) (driver.Conn, error) {
+	return testUserMetadataFailingRowsConn{}, nil
+}
+
+func (testUserMetadataFailingRowsConnector) Driver() driver.Driver {
+	return nil
+}
+
+type testUserMetadataFailingRowsConn struct{}
+
+func (testUserMetadataFailingRowsConn) Prepare(string) (driver.Stmt, error) {
+	return testUserMetadataFailingRowsStmt{}, nil
+}
+
+func (testUserMetadataFailingRowsConn) Close() error {
+	return nil
+}
+
+func (testUserMetadataFailingRowsConn) Begin() (driver.Tx, error) {
+	return nil, errors.New("not supported")
+}
+
+type testUserMetadataFailingRowsStmt struct{}
+
+func (testUserMetadataFailingRowsStmt) Close() error {
+	return nil
+}
+
+func (testUserMetadataFailingRowsStmt) NumInput() int {
+	return -1
+}
+
+func (testUserMetadataFailingRowsStmt) Exec([]driver.Value) (driver.Result, error) {
+	return nil, errors.New("not supported")
+}
+
+func (testUserMetadataFailingRowsStmt) Query([]driver.Value) (driver.Rows, error) {
+	return &testUserMetadataFailingRows{}, nil
+}
+
+type testUserMetadataFailingRows struct {
+	read bool
+}
+
+func (r *testUserMetadataFailingRows) Columns() []string {
+	return []string{"username", "second_factor_method", "last_logged_in", "last_password_change", "user_created_at", "has_totp", "has_webauthn", "has_duo"}
+}
+
+func (r *testUserMetadataFailingRows) Close() error {
+	return nil
+}
+
+func (r *testUserMetadataFailingRows) Next(dest []driver.Value) error {
+	if r.read {
+		return errors.New("iteration failed")
+	}
+
+	r.read = true
+
+	copy(dest, []driver.Value{"john", "", nil, nil, nil, false, false, false})
+
+	return nil
 }
 
 type testUserMetadataSQLXDB struct {

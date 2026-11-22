@@ -616,17 +616,22 @@ const (
 
 //nolint:gosec // The following queries are not hard coded credentials.
 const (
-	queryFmtInsertNewUserMetadata = `
+	queryFmtUpsertNewUserMetadata = `
 	INSERT INTO %s (username, user_created_at)
-	VALUES (?, ?);`
+	VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE user_created_at = VALUES(user_created_at), last_logged_in = NULL, last_password_change = NULL;`
 
-	queryFmtInsertNewUserAtLoginMetadata = `
-	INSERT INTO %s (username, last_logged_in)
-	VALUES (?, ?);`
+	queryFmtUpsertNewUserMetadataSQLite = `
+	INSERT INTO %s (username, user_created_at)
+	VALUES (?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET user_created_at = excluded.user_created_at, last_logged_in = NULL, last_password_change = NULL;`
 
-	queryFmtInsertExistingUserAtPasswordChangeMetadata = `
-	INSERT INTO %s (username, last_password_change)
-	VALUES (?, ?);`
+	queryFmtUpsertNewUserMetadataPostgreSQL = `
+	INSERT INTO %s (username, user_created_at)
+	VALUES ($1, $2)
+		ON CONFLICT (username)
+		DO UPDATE SET user_created_at = $2, last_logged_in = NULL, last_password_change = NULL;`
 
 	queryFmtSelectUserByUsername = `
 	SELECT username, last_logged_in, last_password_change, user_created_at
@@ -635,30 +640,66 @@ const (
 
 	queryFmtSelectAllUserInfoAndMetadata = `
 	SELECT
-		COALESCE(preferences.username, metadata.username) as username,
-		COALESCE(preferences.second_factor_method, '') as second_factor_method,
+		usernames.username AS username,
+		COALESCE(preferences.second_factor_method, '') AS second_factor_method,
 		metadata.last_logged_in AS last_logged_in,
 		metadata.last_password_change AS last_password_change,
 		metadata.user_created_at AS user_created_at,
-		EXISTS (SELECT id FROM %s WHERE username = COALESCE(preferences.username, metadata.username)) AS has_totp,
-		EXISTS (SELECT id FROM %s WHERE username = COALESCE(preferences.username, metadata.username)) AS has_webauthn,
-		EXISTS (SELECT id FROM %s WHERE username = COALESCE(preferences.username, metadata.username)) AS has_duo
-	FROM %s metadata
-	LEFT JOIN %s preferences ON metadata.username = preferences.username;`
+		EXISTS (SELECT id FROM %[3]s WHERE username = usernames.username) AS has_totp,
+		EXISTS (SELECT id FROM %[4]s WHERE username = usernames.username) AS has_webauthn,
+		EXISTS (SELECT id FROM %[5]s WHERE username = usernames.username) AS has_duo
+	FROM (
+		SELECT username FROM %[1]s
+		UNION
+		SELECT username FROM %[2]s
+		UNION
+		SELECT username FROM %[3]s
+		UNION
+		SELECT username FROM %[4]s
+		UNION
+		SELECT username FROM %[5]s
+	) usernames
+	LEFT JOIN %[1]s metadata ON metadata.username = usernames.username
+	LEFT JOIN %[2]s preferences ON preferences.username = usernames.username
+	ORDER BY usernames.username;`
 
-	queryFmtUpdateUserRecordSignInByUsername = `
-	UPDATE %s
-	SET last_logged_in = ?
-	WHERE username = ?;`
+	queryFmtUpsertUserMetadataSignInByUsername = `
+	INSERT INTO %s (username, last_logged_in)
+	VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE last_logged_in = VALUES(last_logged_in);`
+
+	queryFmtUpsertUserMetadataSignInByUsernameSQLite = `
+	INSERT INTO %s (username, last_logged_in)
+	VALUES (?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET last_logged_in = excluded.last_logged_in;`
+
+	queryFmtUpsertUserMetadataSignInByUsernamePostgreSQL = `
+	INSERT INTO %s (username, last_logged_in)
+	VALUES ($1, $2)
+		ON CONFLICT (username)
+		DO UPDATE SET last_logged_in = $2;`
 
 	queryFmtDeleteUserMetadataByUsername = `
 	DELETE FROM %s
 	WHERE username = ?;`
 
-	queryFmtUpdateUserRecordPasswordChangedAtByUsername = `
-	UPDATE %s
-	SET last_password_change = ?
-	WHERE username = ?`
+	queryFmtUpsertUserMetadataPasswordChangedByUsername = `
+	INSERT INTO %s (username, last_password_change)
+	VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE last_password_change = VALUES(last_password_change);`
+
+	queryFmtUpsertUserMetadataPasswordChangedByUsernameSQLite = `
+	INSERT INTO %s (username, last_password_change)
+	VALUES (?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET last_password_change = excluded.last_password_change;`
+
+	queryFmtUpsertUserMetadataPasswordChangedByUsernamePostgreSQL = `
+	INSERT INTO %s (username, last_password_change)
+	VALUES ($1, $2)
+		ON CONFLICT (username)
+		DO UPDATE SET last_password_change = $2;`
 )
 
 const (

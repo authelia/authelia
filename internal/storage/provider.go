@@ -30,14 +30,16 @@ type Provider interface {
 		Implementation for Basic User Metadata
 	*/
 
-	// CreateNewUserMetadata add a new user's attribute record to the storage provider along with the user's creation date.
+	// CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date,
+	// replacing any existing record for the user so the last sign in and last password change dates are cleared.
 	CreateNewUserMetadata(ctx context.Context, username string) (err error)
 
 	// LoadUserMetadataByUsername load the user metadata for a specific user.
 	LoadUserMetadataByUsername(ctx context.Context, username string) (userMetadata model.UserInfo, err error)
 
-	// UpdateUserSignInDateByUsername save the current time as the last time a user logged in successfully.
-	UpdateUserSignInDateByUsername(ctx context.Context, username string) (err error)
+	// UpdateUserSignInDateByUsername saves the provided time as the last time a user logged in successfully, creating
+	// the user metadata record if it does not exist.
+	UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) (err error)
 
 	// DeleteUserByUsername deletes a specific user from the storage provider.
 	DeleteUserByUsername(ctx context.Context, username string) (err error)
@@ -45,8 +47,9 @@ type Provider interface {
 	// DeleteUserPreferencesByUsername deletes the preferences of a specific user from the storage provider.
 	DeleteUserPreferencesByUsername(ctx context.Context, username string) (err error)
 
-	// UpdatePasswordChangedDateByUsername save the current time as the last time a user changed their password.
-	UpdatePasswordChangedDateByUsername(ctx context.Context, username string) (err error)
+	// UpdatePasswordChangedDateByUsername saves the provided time as the last time a user changed their password,
+	// creating the user metadata record if it does not exist.
+	UpdatePasswordChangedDateByUsername(ctx context.Context, username string, changedAt time.Time) (err error)
 
 	/*
 		Implementation for Basic User Information.

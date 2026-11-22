@@ -622,7 +622,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
 					mock.StorageMock.
 						EXPECT().
-						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername).
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
 						Return(nil),
 					mock.NotifierMock.
 						EXPECT().
@@ -654,7 +654,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
 					mock.StorageMock.
 						EXPECT().
-						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername).
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
 						Return(nil),
 					mock.NotifierMock.
 						EXPECT().
@@ -709,7 +709,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
 					mock.StorageMock.
 						EXPECT().
-						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername).
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
 						Return(nil),
 					mock.NotifierMock.
 						EXPECT().
@@ -1284,7 +1284,7 @@ func setTestPasswordResetSuccessExpectations(mock *mocks.MockAutheliaCtx) {
 			Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
 		mock.StorageMock.
 			EXPECT().
-			UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername).
+			UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
 			Return(nil),
 		mock.NotifierMock.
 			EXPECT().
