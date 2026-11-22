@@ -63,6 +63,7 @@ func TestConfigValidateAdministrationRunE(t *testing.T) {
 	t.Run("ShouldDefaultAdminGroupAndPass", func(t *testing.T) {
 		ctx := NewCmdCtx()
 		ctx.cconfig = NewCmdCtxConfig()
+		ctx.config.Administration.ElevatedSession.Characters = 8
 
 		err := ctx.ConfigValidateAdministrationRunE(nil, nil)
 		require.NoError(t, err)
