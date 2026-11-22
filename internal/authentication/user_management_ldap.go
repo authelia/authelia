@@ -487,10 +487,6 @@ func (b *ldapUserManagement) addAttributeIfPresent(req *ldap.AddRequest, ldapAtt
 		return
 	}
 
-	if value == nil {
-		return
-	}
-
 	switch v := value.(type) {
 	case string:
 		if v == "" {
