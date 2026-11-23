@@ -100,8 +100,8 @@ authelia access-control check-policy --config config.yml --url https://example.c
 
 This subcommand interacts with the configured authentication backend (file or ldap) to list, view, add and delete
 users and groups. It requires a configuration file to be explicitly provided with --config or X_AUTHELIA_CONFIG, and
-user management must be enabled in the administration configuration. The storage flags are also accepted and override
-the storage configuration.
+it works whether or not user management is enabled in the administration configuration. The storage flags are also
+accepted and override the storage configuration.
 
 When the file authentication backend is used, changes made with these commands are only visible to a running Authelia
 instance when authentication_backend.file.watch is true, otherwise the instance must be restarted.
