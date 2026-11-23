@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,86 +53,209 @@ func newTestUsersCmdCtx(t *testing.T) (ctx *CmdCtx, ctrl *gomock.Controller, use
 }
 
 func TestConfigValidateAdministrationRunE(t *testing.T) {
-	t.Run("ShouldReturnExistingValidatorErrors", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-		ctx.cconfig.validator.Push(errors.New("existing error"))
+	testCases := []struct {
+		Name   string
+		setup  func(ctx *CmdCtx)
+		err    string
+		expect func(t *testing.T, ctx *CmdCtx)
+	}{
+		{
+			Name: "ShouldReturnExistingValidatorErrors",
+			setup: func(ctx *CmdCtx) {
+				ctx.cconfig.validator.Push(errors.New("existing error"))
+			},
+			err: "existing error",
+		},
+		{
+			Name: "ShouldAggregateMultipleValidationErrors",
+			setup: func(ctx *CmdCtx) {
+				ctx.cconfig.validator.Push(errors.New("first"))
+				ctx.cconfig.validator.Push(errors.New("second"))
+			},
+			err: "first, second",
+		},
+		{
+			Name: "ShouldDefaultAdminGroupAndPass",
+			setup: func(ctx *CmdCtx) {
+				ctx.config.Administration.ElevatedSession.Characters = 8
+			},
+			expect: func(t *testing.T, ctx *CmdCtx) {
+				assert.Equal(t, schema.DefaultAdministrationConfiguration.AdminGroup, ctx.config.Administration.AdminGroup)
+			},
+		},
+		{
+			Name: "ShouldNotRequireSecondFactorConfiguration",
+			setup: func(ctx *CmdCtx) {
+				ctx.config.Administration.Enabled = true
+				ctx.config.Administration.EnableUserManagement = true
+				ctx.config.Administration.ElevatedSession.Characters = 8
+				ctx.config.Administration.ElevatedSession.RequireSecondFactor = true
+				ctx.config.TOTP.Disable = true
+				ctx.config.WebAuthn.Disable = true
+				ctx.config.DuoAPI.Disable = true
+			},
+		},
+		{
+			Name: "ShouldErrorOnDisabledElevatedSessionReauthentication",
+			setup: func(ctx *CmdCtx) {
+				ctx.config.Administration.ElevatedSession.Characters = 8
+				ctx.config.Administration.ElevatedSession.RequireReauthentication = schema.ElevatedSessionReauthenticationDisabled
+			},
+			err: "administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of 'password', 'second_factor', or 'any'",
+		},
+		{
+			Name: "ShouldErrorOnUnknownElevatedSessionReauthentication",
+			setup: func(ctx *CmdCtx) {
+				ctx.config.Administration.ElevatedSession.Characters = 8
+				ctx.config.Administration.ElevatedSession.RequireReauthentication = "sometimes"
+			},
+			err: "administration: elevated_session: option 'require_reauthentication' must be one of 'password', 'second_factor', or 'any' but it's configured as 'sometimes'",
+		},
+		{
+			Name: "ShouldAcceptUnsetElevatedSessionReauthentication",
+			setup: func(ctx *CmdCtx) {
+				ctx.config.Administration.ElevatedSession.Characters = 8
+			},
+			expect: func(t *testing.T, ctx *CmdCtx) {
+				assert.Equal(t, "", ctx.config.Administration.ElevatedSession.RequireReauthentication)
+			},
+		},
+		{
+			Name: "ShouldErrorOnOutOfRangeElevatedSessionCharacters",
+			err:  "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 0",
+		},
+	}
 
-		err := ctx.ConfigValidateAdministrationRunE(nil, nil)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "existing error")
-	})
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx := NewCmdCtx()
+			ctx.cconfig = NewCmdCtxConfig()
 
-	t.Run("ShouldDefaultAdminGroupAndPass", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-		ctx.config.Administration.ElevatedSession.Characters = 8
+			if tc.setup != nil {
+				tc.setup(ctx)
+			}
 
-		err := ctx.ConfigValidateAdministrationRunE(nil, nil)
-		require.NoError(t, err)
-		assert.Equal(t, schema.DefaultAdministrationConfiguration.AdminGroup, ctx.config.Administration.AdminGroup)
-	})
+			err := ctx.ConfigValidateAdministrationRunE(nil, nil)
 
-	t.Run("ShouldAggregateMultipleValidationErrors", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-		ctx.cconfig.validator.Push(errors.New("first"))
-		ctx.cconfig.validator.Push(errors.New("second"))
+			if tc.err == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.err)
+			}
 
-		err := ctx.ConfigValidateAdministrationRunE(nil, nil)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "first")
-		assert.Contains(t, err.Error(), "second")
-	})
+			if tc.expect != nil {
+				tc.expect(t, ctx)
+			}
+		})
+	}
 }
 
 func TestConfigValidateUserBackendRunE(t *testing.T) {
-	t.Run("ShouldReturnExistingValidatorErrors", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-		ctx.cconfig.validator.Push(errors.New("existing error"))
-
-		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "existing error")
-	})
-
-	t.Run("ShouldErrorWhenNoBackendConfigured", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-
-		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
-		require.Error(t, err)
-	})
-
-	t.Run("ShouldValidateUserManagementWhenAdministrationDisabled", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-		ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
-			Path: "/tmp/users.yml",
-			UserManagement: schema.AuthenticationBackendFileUserManagement{
-				RequiredAttributes: []string{"mail", "common_name"},
+	testCases := []struct {
+		Name   string
+		setup  func(t *testing.T, ctx *CmdCtx)
+		err    string
+		expect func(t *testing.T, ctx *CmdCtx)
+	}{
+		{
+			Name: "ShouldReturnExistingValidatorErrors",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.cconfig.validator.Push(errors.New("existing error"))
 			},
-		}
-
-		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
-		require.EqualError(t, err, "authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'")
-	})
-
-	t.Run("ShouldNotDuplicateUserManagementErrorsWhenAdministrationEnabled", func(t *testing.T) {
-		ctx := NewCmdCtx()
-		ctx.cconfig = NewCmdCtxConfig()
-		ctx.config.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
-		ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
-			Path: "/tmp/users.yml",
-			UserManagement: schema.AuthenticationBackendFileUserManagement{
-				RequiredAttributes: []string{"mail", "common_name"},
+			err: "existing error",
+		},
+		{
+			Name: "ShouldErrorWhenNoBackendConfigured",
+			err:  "authentication_backend: you must ensure either the 'file' or 'ldap' authentication backend is configured",
+		},
+		{
+			Name: "ShouldValidateUserManagementWhenAdministrationDisabled",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path: "/tmp/users.yml",
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"mail", "common_name"},
+					},
+				}
 			},
-		}
+			err: "authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+		},
+		{
+			Name: "ShouldNotDuplicateUserManagementErrorsWhenAdministrationEnabled",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.config.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path: "/tmp/users.yml",
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"mail", "common_name"},
+					},
+				}
+			},
+			err: "authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+		},
+		{
+			Name: "ShouldDefaultObjectClasses",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				address, err := schema.NewAddress("ldap://127.0.0.1:389")
+				require.NoError(t, err)
 
-		err := ctx.ConfigValidateUserBackendRunE(nil, nil)
-		require.EqualError(t, err, "authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'")
-	})
+				ctx.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{
+					Implementation: schema.LDAPImplementationRFC2307bis,
+					Address:        &schema.AddressLDAP{Address: *address},
+					BaseDN:         "dc=example,dc=com",
+					User:           "cn=admin,dc=example,dc=com",
+					Password:       "password",
+				}
+			},
+			expect: func(t *testing.T, ctx *CmdCtx) {
+				assert.Equal(t, schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.UserObjectClasses, ctx.config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses)
+				assert.Equal(t, schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.GroupObjectClasses, ctx.config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses)
+			},
+		},
+		{
+			Name: "ShouldApplyDefaultPasswordPolicy",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Path: "/tmp/users.yml"}
+				ctx.config.PasswordPolicy.Standard.Enabled = true
+			},
+			expect: func(t *testing.T, ctx *CmdCtx) {
+				assert.Equal(t, schema.DefaultPasswordPolicyConfiguration.Standard.MinLength, ctx.config.PasswordPolicy.Standard.MinLength)
+				assert.Equal(t, schema.DefaultPasswordPolicyConfiguration.Standard.MaxLength, ctx.config.PasswordPolicy.Standard.MaxLength)
+			},
+		},
+		{
+			Name: "ShouldErrorOnInvalidPasswordPolicy",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Path: "/tmp/users.yml"}
+				ctx.config.PasswordPolicy.ZXCVBN.Enabled = true
+				ctx.config.PasswordPolicy.ZXCVBN.MinScore = 5
+			},
+			err: "password_policy: zxcvbn: option 'min_score' is invalid: must be between 1 and 4 but it's configured as 5",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx := NewCmdCtx()
+			ctx.cconfig = NewCmdCtxConfig()
+
+			if tc.setup != nil {
+				tc.setup(t, ctx)
+			}
+
+			err := ctx.ConfigValidateUserBackendRunE(nil, nil)
+
+			if tc.err == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.err)
+			}
+
+			if tc.expect != nil {
+				tc.expect(t, ctx)
+			}
+		})
+	}
 }
 
 func TestLoadProvidersUserBackendRunE(t *testing.T) {
@@ -178,6 +303,109 @@ func TestUsersSchemaPrintRunE(t *testing.T) {
 	assert.Less(t, strings.Index(out, authentication.AttributeUsername), strings.Index(out, authentication.AttributeMail))
 }
 
+func TestUsersRunE(t *testing.T) {
+	testCases := []struct {
+		Name  string
+		runE  func(ctx *CmdCtx) CobraRunECmd
+		flags func(cmd *cobra.Command)
+		next  func(up *mocks.MockUserProvider) *gomock.Call
+		err   string
+	}{
+		{
+			Name: "Get",
+			runE: func(ctx *CmdCtx) CobraRunECmd { return ctx.UsersGetRunE() },
+			flags: func(cmd *cobra.Command) {
+				cmd.Flags().StringP(cmdFlagNameFormat, "f", cmdFlagValueFormatTable, "")
+				cmd.Flags().StringSlice(cmdFlagNameFields, nil, "")
+			},
+			next: func(up *mocks.MockUserProvider) *gomock.Call {
+				first := up.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername})
+				up.EXPECT().GetUser("john").Return(nil, errors.New("not found")).After(first)
+
+				return first
+			},
+			err: "error occurred retrieving user 'john': not found",
+		},
+		{
+			Name: "List",
+			runE: func(ctx *CmdCtx) CobraRunECmd { return ctx.UsersListRunE() },
+			flags: func(cmd *cobra.Command) {
+				cmd.Flags().StringP(cmdFlagNameFormat, "f", cmdFlagValueFormatTable, "")
+				cmd.Flags().StringSlice(cmdFlagNameFields, nil, "")
+			},
+			next: func(up *mocks.MockUserProvider) *gomock.Call {
+				first := up.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername})
+				up.EXPECT().ListUsers().Return(nil, errors.New("not found")).After(first)
+
+				return first
+			},
+			err: "error occurred retrieving user list: not found",
+		},
+		{
+			Name: "Add",
+			runE: func(ctx *CmdCtx) CobraRunECmd { return ctx.UsersAddRunE() },
+			next: func(up *mocks.MockUserProvider) *gomock.Call {
+				first := up.EXPECT().GetRequiredAttributes().Return(nil)
+				up.EXPECT().GetSupportedAttributes().Return(nil).After(first)
+				up.EXPECT().ValidateUserData(gomock.Any()).Return(errors.New("invalid")).After(first)
+
+				return first
+			},
+			err: "validation failed for user '': invalid",
+		},
+		{
+			Name: "Delete",
+			runE: func(ctx *CmdCtx) CobraRunECmd { return ctx.UsersDeleteRunE() },
+			next: func(up *mocks.MockUserProvider) *gomock.Call {
+				return up.EXPECT().GetUser("john").Return(nil, errors.New("not found"))
+			},
+			err: "not found",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			t.Run("ShouldCheckSchema", func(t *testing.T) {
+				ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
+				defer ctrl.Finish()
+
+				gomock.InOrder(
+					storageProvider.EXPECT().SchemaVersion(gomock.Any()).Return(1, nil),
+					storageProvider.EXPECT().SchemaLatestVersion().Return(1, nil),
+					storageProvider.EXPECT().SchemaEncryptionCheckKey(gomock.Any(), false).Return(storage.EncryptionValidationResult{}, nil),
+					tc.next(userProvider),
+				)
+				storageProvider.EXPECT().Close().Return(nil)
+
+				cmd, _, _ := newTestCmd(t)
+
+				if tc.flags != nil {
+					tc.flags(cmd)
+				}
+
+				assert.EqualError(t, tc.runE(ctx)(cmd, []string{"john"}), tc.err)
+			})
+
+			t.Run("ShouldReturnSchemaError", func(t *testing.T) {
+				ctx, ctrl, _, storageProvider := newTestUsersCmdCtx(t)
+				defer ctrl.Finish()
+
+				storageProvider.EXPECT().SchemaVersion(gomock.Any()).Return(0, nil)
+				storageProvider.EXPECT().SchemaLatestVersion().Return(1, nil)
+				storageProvider.EXPECT().Close().Return(nil)
+
+				cmd, _, _ := newTestCmd(t)
+
+				if tc.flags != nil {
+					tc.flags(cmd)
+				}
+
+				assert.EqualError(t, tc.runE(ctx)(cmd, []string{"john"}), "command requires the use of a up to date schema version: storage schema outdated: version 0 is outdated please migrate to version 1 in order to use this command or use an older binary")
+			})
+		})
+	}
+}
+
 func TestUsersGetRunE(t *testing.T) {
 	t.Run("ShouldReturnUserWithDefaultFields", func(t *testing.T) {
 		ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
@@ -190,6 +418,7 @@ func TestUsersGetRunE(t *testing.T) {
 
 		userProvider.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername, authentication.AttributePassword, authentication.AttributeDisplayName})
 		userProvider.EXPECT().GetUser("john").Return(user, nil)
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, stdout, _ := newTestCmd(t)
@@ -210,6 +439,7 @@ func TestUsersGetRunE(t *testing.T) {
 		defer ctrl.Finish()
 
 		userProvider.EXPECT().GetSupportedAttributes().Return(newTestSupportedAttributes())
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -225,6 +455,7 @@ func TestUsersGetRunE(t *testing.T) {
 		ctx, ctrl, _, storageProvider := newTestUsersCmdCtx(t)
 		defer ctrl.Finish()
 
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -243,6 +474,7 @@ func TestUsersGetRunE(t *testing.T) {
 
 		userProvider.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername})
 		userProvider.EXPECT().GetUser("ghost").Return(nil, errors.New("not found"))
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -259,6 +491,7 @@ func TestUsersGetRunE(t *testing.T) {
 
 		userProvider.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername})
 		userProvider.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(errors.New("close failed"))
 
 		cmd, _, _ := newTestCmd(t)
@@ -283,6 +516,7 @@ func TestUsersListRunE(t *testing.T) {
 
 		userProvider.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername, authentication.AttributePassword, authentication.AttributeDisplayName})
 		userProvider.EXPECT().ListUsers().Return(users, nil)
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, stdout, _ := newTestCmd(t)
@@ -304,6 +538,7 @@ func TestUsersListRunE(t *testing.T) {
 
 		userProvider.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername})
 		userProvider.EXPECT().ListUsers().Return(nil, errors.New("boom"))
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -414,6 +649,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 		userProvider.EXPECT().AddUser(gomock.Any()).Return(nil)
 		storageProvider.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, errors.New("not found"))
 		storageProvider.EXPECT().CreateNewUserMetadata(gomock.Any(), "john").Return(nil)
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, stdout, _ := newTestCmd(t)
@@ -439,6 +675,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 		userProvider.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 		userProvider.EXPECT().AddUser(gomock.Any()).Return(nil)
 		storageProvider.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, nil)
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -454,6 +691,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 		ctx, ctrl, _, storageProvider := newTestUsersCmdCtx(t)
 		defer ctrl.Finish()
 
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -470,6 +708,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 		ctx, ctrl, _, storageProvider := newTestUsersCmdCtx(t)
 		defer ctrl.Finish()
 
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -500,6 +739,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 				require.NoError(t, err)
 
 				userProvider.EXPECT().ValidateUserData(gomock.Any()).Return(tc.returned)
+				expectCheckSchemaSuccess(storageProvider)
 				storageProvider.EXPECT().Close().Return(nil)
 
 				cmd, _, _ := newTestCmd(t)
@@ -524,6 +764,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 		require.NoError(t, err)
 
 		userProvider.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -545,6 +786,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 
 		userProvider.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 		userProvider.EXPECT().AddUser(gomock.Any()).Return(errors.New("backend unavailable"))
+		expectCheckSchemaSuccess(storageProvider)
 		storageProvider.EXPECT().Close().Return(nil)
 
 		cmd, _, _ := newTestCmd(t)
@@ -583,6 +825,7 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 				require.NoError(t, err)
 
 				userProvider.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				expectCheckSchemaSuccess(storageProvider)
 				storageProvider.EXPECT().Close().Return(nil)
 
 				cmd, _, _ := newTestCmd(t)
@@ -954,6 +1197,7 @@ func TestUsersDeleteRunE(t *testing.T) {
 		sp.EXPECT().DeleteWebAuthnUsersByUsername(gomock.Any(), username).Return(nil)
 		sp.EXPECT().DeletePreferredDuoDevice(gomock.Any(), username).Return(nil)
 		sp.EXPECT().RevokeRecoveryCodesByUsername(gomock.Any(), username, model.NullIP{}).Return(nil)
+		sp.EXPECT().DeleteIdentityVerificationsByUsername(gomock.Any(), username).Return(nil)
 		sp.EXPECT().LoadExternalIdentityLinksByUsername(gomock.Any(), username).Return(nil, storage.ErrNoExternalIdentityLink)
 		sp.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), username).Return(fail("oauth2"))
 		sp.EXPECT().DeleteUserPreferencesByUsername(gomock.Any(), username).Return(nil)
@@ -1035,6 +1279,7 @@ func TestUsersDeleteRunE(t *testing.T) {
 			ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
 			defer ctrl.Finish()
 
+			expectCheckSchemaSuccess(storageProvider)
 			storageProvider.EXPECT().Close().Return(nil)
 
 			if tc.setup != nil {
@@ -1099,6 +1344,26 @@ func TestUsersGroupsListRunE(t *testing.T) {
 
 		err := ctx.UsersGroupsListRunE()(cmd, nil)
 		require.EqualError(t, err, "error occurred retrieving groups: boom")
+	})
+
+	t.Run("ShouldNotRequireStorage", func(t *testing.T) {
+		t.Setenv(cmdFlagEnvNameConfig, "")
+
+		dir := t.TempDir()
+		database := filepath.Join(dir, "users.yml")
+		config := filepath.Join(dir, "configuration.yml")
+
+		require.NoError(t, os.WriteFile(database, testUserDatabaseContent, 0600))
+		require.NoError(t, os.WriteFile(config, []byte("authentication_backend:\n  file:\n    path: '"+database+"'\n"), 0600))
+
+		cmd := NewRootCmd()
+		stdout := &bytes.Buffer{}
+		cmd.SetOut(stdout)
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs([]string{"users", "groups", "list", "--config", config, "--format", "json"})
+
+		require.NoError(t, cmd.Execute())
+		assert.JSONEq(t, `["admins","dev"]`, stdout.String())
 	})
 }
 

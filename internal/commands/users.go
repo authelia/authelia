@@ -18,11 +18,9 @@ func newUsersCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 			ctx.ConfigRequireExplicitRunE,
 			ctx.ConfigStorageCommandLineConfigRunE,
 			ctx.HelperConfigLoadRunE,
-			ctx.ConfigValidateStorageRunE,
 			ctx.ConfigValidateAdministrationRunE,
 			ctx.ConfigValidateUserBackendRunE,
-			ctx.LoadProvidersStorageRunE,
-			ctx.LoadProvidersUserBackendRunE,
+			ctx.LoadTrustedCertificatesStrictRunE,
 		),
 		Args: cobra.NoArgs,
 
@@ -48,6 +46,7 @@ func newUsersGetCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Get details for a user",
 		Example:           "authelia users get <username>",
 		Args:              cobra.ExactArgs(1),
+		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersGetRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -65,6 +64,7 @@ func newUsersListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Get details for all users",
 		Example:           "authelia users list --help",
 		Args:              cobra.NoArgs,
+		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersListRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -82,6 +82,7 @@ func newUsersAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Add a user",
 		Example:           "authelia users add\nauthelia users add --file user.json\nauthelia users add --file - < user.json",
 		Args:              cobra.NoArgs,
+		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersAddRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -98,6 +99,7 @@ func newUsersDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Delete a user",
 		Example:           "authelia users delete <username>",
 		Args:              cobra.ExactArgs(1),
+		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersDeleteRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -132,6 +134,7 @@ func newUsersGroupsListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "List all user groups",
 		Example:           "authelia users groups list --format json",
 		Args:              cobra.NoArgs,
+		PreRunE:           ctx.LoadProvidersUserBackendRunE,
 		RunE:              ctx.UsersGroupsListRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -148,6 +151,7 @@ func newUsersGroupsAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Add a group",
 		Example:           "authelia users groups add <group>",
 		Args:              cobra.ExactArgs(1),
+		PreRunE:           ctx.LoadProvidersUserBackendRunE,
 		RunE:              ctx.UsersGroupsAddRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -162,6 +166,7 @@ func newUsersGroupsDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Delete a group",
 		Example:           "authelia users groups delete <group>",
 		Args:              cobra.ExactArgs(1),
+		PreRunE:           ctx.LoadProvidersUserBackendRunE,
 		RunE:              ctx.UsersGroupsDeleteRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -176,9 +181,18 @@ func newUsersSchemaCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "View user schema",
 		Example:           "authelia users schema",
 		Args:              cobra.NoArgs,
+		PreRunE:           ctx.LoadProvidersUserBackendRunE,
 		RunE:              ctx.UsersSchemaPrintRunE(),
 		DisableAutoGenTag: true,
 	}
 
 	return cmd
+}
+
+func (ctx *CmdCtx) usersStoragePreRunE() CobraRunECmd {
+	return ctx.ChainRunE(
+		ctx.ConfigValidateStorageRunE,
+		ctx.LoadProvidersStorageOnlyRunE,
+		ctx.LoadProvidersUserBackendRunE,
+	)
 }

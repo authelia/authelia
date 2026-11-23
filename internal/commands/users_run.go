@@ -76,6 +76,8 @@ func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (
 
 	validator.ValidateAuthenticationBackend(ctx.config, ctx.cconfig.validator)
 
+	validator.ValidatePasswordPolicy(&ctx.config.PasswordPolicy, ctx.cconfig.validator)
+
 	if !ctx.config.Administration.IsUserManagementEnabled() {
 		validator.ValidateAuthenticationBackendUserManagement(ctx.config, ctx.cconfig.validator)
 	}
@@ -182,6 +184,10 @@ func (ctx *CmdCtx) UsersGetRunE() func(cmd *cobra.Command, args []string) (err e
 			}
 		}()
 
+		if err = ctx.CheckSchema(); err != nil {
+			return storageWrapCheckSchemaErr(err)
+		}
+
 		var format string
 
 		if format, err = cmd.Flags().GetString(cmdFlagNameFormat); err != nil {
@@ -265,6 +271,10 @@ func (ctx *CmdCtx) UsersListRunE() func(cmd *cobra.Command, args []string) (err 
 				panic(err)
 			}
 		}()
+
+		if err = ctx.CheckSchema(); err != nil {
+			return storageWrapCheckSchemaErr(err)
+		}
 
 		var format string
 
@@ -406,6 +416,10 @@ func (ctx *CmdCtx) UsersAddRunE() func(cmd *cobra.Command, args []string) (err e
 				panic(err)
 			}
 		}()
+
+		if err = ctx.CheckSchema(); err != nil {
+			return storageWrapCheckSchemaErr(err)
+		}
 
 		var newUser *authentication.UserDetailsExtended
 
@@ -839,6 +853,10 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 				panic(err)
 			}
 		}()
+
+		if err = ctx.CheckSchema(); err != nil {
+			return storageWrapCheckSchemaErr(err)
+		}
 
 		username := args[0]
 

@@ -356,3 +356,59 @@ func TestConfigEnsureExistsRunE(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "dir"), 0000))
 }
+
+func TestConfigRequireExplicitRunE(t *testing.T) {
+	testCases := []struct {
+		Name  string
+		flags bool
+		set   string
+		env   string
+		err   string
+	}{
+		{
+			Name: "ShouldErrorWhenFlagNotDefined",
+			err:  "flag \"config\" does not exist",
+		},
+		{
+			Name:  "ShouldErrorWhenImplicit",
+			flags: true,
+			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
+		},
+		{
+			Name:  "ShouldAllowExplicitFlag",
+			flags: true,
+			set:   "/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldAllowEnvironment",
+			flags: true,
+			env:   "/config/configuration.yml",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			t.Setenv(cmdFlagEnvNameConfig, tc.env)
+
+			cmd := &cobra.Command{}
+
+			if tc.flags {
+				cmd.Flags().StringSliceP(cmdFlagNameConfig, "c", []string{"configuration.yml"}, "")
+			}
+
+			if tc.set != "" {
+				require.NoError(t, cmd.Flags().Set(cmdFlagNameConfig, tc.set))
+			}
+
+			ctx := NewCmdCtx()
+
+			err := ctx.ConfigRequireExplicitRunE(cmd, nil)
+
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.err)
+			}
+		})
+	}
+}
