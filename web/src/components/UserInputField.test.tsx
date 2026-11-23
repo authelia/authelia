@@ -23,6 +23,7 @@ interface HarnessProps {
     disabled?: boolean;
     options?: string[];
     onGeneratePassword?: () => void;
+    generated?: string;
     onSubmit?: (data: any) => void;
     defaultValues?: Record<string, any>;
     usernameRule?: NameRuleBody;
@@ -81,7 +82,9 @@ const Harness = (props: HarnessProps) => {
                 options={props.options}
                 usernameRule={props.usernameRule}
                 groupRule={props.groupRule}
-                onGeneratePassword={props.onGeneratePassword}
+                onGeneratePassword={
+                    props.generated === undefined ? props.onGeneratePassword : () => setValue(name, props.generated)
+                }
             />
             <button type="submit">submit</button>
         </form>
@@ -238,6 +241,54 @@ it("renders a password input and only shows the generate button when a callback 
 
     expect(onGeneratePassword).toHaveBeenCalledOnce();
     expect(byId("t-generate-password")).toBeInTheDocument();
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+it("sets autocomplete to new-password on the password input", () => {
+    render(<Harness name="password" meta={{ type: "password" }} />);
+
+    expect(byId("t-password")).toHaveAttribute("autocomplete", "new-password");
+});
+
+it("reveals and copies a generated password", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    render(<Harness name="password" meta={{ type: "password" }} generated="Gen3rated!Pass" />);
+
+    expect(byId("t-password")).toHaveAttribute("type", "password");
+
+    fireEvent.click(screen.getByText("Generate Password"));
+
+    expect(byId("t-password")).toHaveAttribute("type", "text");
+    expect(byId("t-password").value).toBe("Gen3rated!Pass");
+
+    await act(async () => {
+        fireEvent.click(screen.getByText("Copy"));
+    });
+
+    expect(writeText).toHaveBeenCalledWith("Gen3rated!Pass");
+});
+
+it("hides the password again when it is typed after being generated", () => {
+    render(<Harness name="password" meta={{ type: "password" }} generated="Gen3rated!Pass" />);
+
+    fireEvent.click(screen.getByText("Generate Password"));
+
+    expect(byId("t-password")).toHaveAttribute("type", "text");
+
+    fireEvent.change(byId("t-password"), { target: { value: "Gen3rated!Pass2" } });
+
+    expect(byId("t-password")).toHaveAttribute("type", "password");
+    expect(byId("t-password").value).toBe("Gen3rated!Pass2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Password" }));
+
+    expect(byId("t-password")).toHaveAttribute("type", "text");
 });
 
 it("renders the groups field as a multi-select over the supplied options", () => {

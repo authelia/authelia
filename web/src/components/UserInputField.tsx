@@ -5,9 +5,19 @@
 import { useMemo, useState } from "react";
 
 import { EyeIcon, EyeOffIcon } from "lucide-react";
-import { Control, Controller, FieldErrors, Path, UseFormRegister, UseFormSetValue, get } from "react-hook-form";
+import {
+    Control,
+    Controller,
+    FieldErrors,
+    Path,
+    UseFormRegister,
+    UseFormSetValue,
+    get,
+    useWatch,
+} from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
+import CopyButton from "@components/CopyButton";
 import { Button } from "@components/UI/Button";
 import { Checkbox } from "@components/UI/Checkbox";
 import { Combobox } from "@components/UI/Combobox";
@@ -393,6 +403,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
     const { t: translate } = useTranslation("settings");
     const [visible, setVisible] = useState(false);
     const id = fieldId(idPrefix, field.name);
+    const value = useWatch({ control, name: field.name }) as string | undefined;
 
     return (
         <Field data-invalid={!!error}>
@@ -407,8 +418,13 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                     <InputGroup>
                         <InputGroupInput
                             {...controllerField}
+                            onChange={(event) => {
+                                setVisible(false);
+                                controllerField.onChange(event);
+                            }}
                             id={id}
                             type={visible ? "text" : "password"}
+                            autoComplete="new-password"
                             error={!!error}
                             required={field.required}
                             disabled={field.disabled}
@@ -428,13 +444,21 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
             {onGeneratePassword && (
                 <Button
                     id={idPrefix ? `${idPrefix}-generate-password` : undefined}
-                    onClick={onGeneratePassword}
+                    onClick={() => {
+                        setVisible(true);
+                        onGeneratePassword();
+                    }}
                     variant="ghost"
                     size="sm"
                     type="button"
                 >
                     {translate("Generate Password")}
                 </Button>
+            )}
+            {onGeneratePassword && (
+                <CopyButton variant="ghost" tooltip={translate("Click to Copy")} value={value ?? ""}>
+                    {translate("Copy")}
+                </CopyButton>
             )}
             {error ? (
                 <FieldError>{error?.message?.toString()}</FieldError>

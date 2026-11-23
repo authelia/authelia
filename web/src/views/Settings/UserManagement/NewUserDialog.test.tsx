@@ -280,6 +280,19 @@ it("fills the password field with a generated password", () => {
     expect(submit()).toBeEnabled();
 });
 
+it("hides a generated password again when the dialog is reopened", () => {
+    const { rerender } = render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(byId("new-user-generate-password"));
+
+    expect(byId("new-user-password")).toHaveAttribute("type", "text");
+
+    rerender(<NewUserDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
+    rerender(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(byId("new-user-password")).toHaveAttribute("type", "password");
+});
+
 it("submits the user with extra attributes lifted into the extra object", async () => {
     vi.mocked(postNewUser).mockResolvedValue({});
 

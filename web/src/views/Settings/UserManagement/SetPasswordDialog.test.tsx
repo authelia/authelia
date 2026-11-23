@@ -14,10 +14,12 @@ vi.mock("react-i18next", () => ({
 
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
+const mockCreateInfo = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
+        createInfoNotification: mockCreateInfo,
         createSuccessNotification: mockCreateSuccess,
     }),
 }));
@@ -39,6 +41,7 @@ beforeEach(() => {
     vi.mocked(postChangePasswordForUser).mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
+    mockCreateInfo.mockReset();
     onCancel.mockReset();
     onSuccess.mockReset();
 });
@@ -255,4 +258,64 @@ it("closes and clears the fields when Escape is pressed while idle", () => {
 
     expect(onCancel).toHaveBeenCalledOnce();
     expect(postChangePasswordForUser).not.toHaveBeenCalled();
+});
+
+it("sets autocomplete to new-password on both inputs", () => {
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    expect(password()).toHaveAttribute("autocomplete", "new-password");
+    expect(confirm()).toHaveAttribute("autocomplete", "new-password");
+});
+
+it("submits on Enter", async () => {
+    vi.mocked(postChangePasswordForUser).mockResolvedValue(undefined);
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    expect(submit()).toHaveAttribute("type", "submit");
+
+    await act(async () => {
+        fireEvent.submit(confirm().closest("form")!);
+    });
+
+    expect(postChangePasswordForUser).toHaveBeenCalledWith("john", "secret1");
+    expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+it("does not submit the form when the passwords do not match", async () => {
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret2" } });
+
+    await act(async () => {
+        fireEvent.submit(confirm().closest("form")!);
+    });
+
+    expect(postChangePasswordForUser).not.toHaveBeenCalled();
+});
+
+it("notifies that no changes were made when the administrator elevation is cancelled", async () => {
+    vi.mocked(postChangePasswordForUser).mockRejectedValue(
+        new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+            data: { data: { admin_elevation: true }, status: "KO" },
+            status: 403,
+        } as AxiosResponse),
+    );
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(mockCreateInfo).toHaveBeenCalledWith("The administrator session was not verified so no changes were made");
+    expect(mockCreateError).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
 });
