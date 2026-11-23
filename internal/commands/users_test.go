@@ -59,6 +59,7 @@ func TestNewUsersGetCmd(t *testing.T) {
 	flag := cmd.Flags().Lookup(cmdFlagNameFormat)
 	require.NotNil(t, flag)
 	assert.Equal(t, cmdFlagValueFormatTable, flag.DefValue)
+	assert.Equal(t, "", flag.Shorthand)
 
 	assert.NotNil(t, cmd.Flags().Lookup(cmdFlagNameFields))
 
@@ -78,6 +79,7 @@ func TestNewUsersListCmd(t *testing.T) {
 	flag := cmd.Flags().Lookup(cmdFlagNameFormat)
 	require.NotNil(t, flag)
 	assert.Equal(t, cmdFlagValueFormatTable, flag.DefValue)
+	assert.Equal(t, "", flag.Shorthand)
 
 	require.NoError(t, cmd.Args(cmd, []string{}))
 	require.Error(t, cmd.Args(cmd, []string{"unexpected"}))
@@ -106,6 +108,11 @@ func TestNewUsersDeleteCmd(t *testing.T) {
 	assert.Equal(t, "delete <username>", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
 	assert.NotNil(t, cmd.PreRunE)
+
+	flag := cmd.Flags().Lookup(cmdFlagNameForce)
+	require.NotNil(t, flag)
+	assert.Equal(t, "false", flag.DefValue)
+	assert.Equal(t, "", flag.Shorthand)
 
 	require.NoError(t, cmd.Args(cmd, []string{"john"}))
 	require.Error(t, cmd.Args(cmd, []string{}))
@@ -142,6 +149,7 @@ func TestNewUsersGroupsListCmd(t *testing.T) {
 	flag := cmd.Flags().Lookup(cmdFlagNameFormat)
 	require.NotNil(t, flag)
 	assert.Equal(t, cmdFlagValueFormatTable, flag.DefValue)
+	assert.Equal(t, "", flag.Shorthand)
 }
 
 func TestNewUsersGroupsAddCmd(t *testing.T) {
@@ -163,6 +171,11 @@ func TestNewUsersGroupsDeleteCmd(t *testing.T) {
 	assert.Equal(t, "delete <group>", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
 	assert.NotNil(t, cmd.PreRunE)
+
+	flag := cmd.Flags().Lookup(cmdFlagNameForce)
+	require.NotNil(t, flag)
+	assert.Equal(t, "false", flag.DefValue)
+	assert.Equal(t, "", flag.Shorthand)
 
 	require.NoError(t, cmd.Args(cmd, []string{"admins"}))
 	require.Error(t, cmd.Args(cmd, []string{}))
@@ -238,6 +251,18 @@ func TestUsersCmdExecute(t *testing.T) {
 			config: fileConfig,
 			args:   []string{"users", "groups", "delete", "dev"},
 			err:    "error occurred deleting group 'dev': standalone group deletion is not supported for file-based authentication - groups are managed as user attributes",
+		},
+		{
+			Name:   "ShouldRejectFormatShorthand",
+			config: fileConfig,
+			args:   []string{"users", "groups", "list", "-f", "json"},
+			err:    "unknown shorthand flag: 'f' in -f",
+		},
+		{
+			Name:   "ShouldRejectUnknownGroupsListFormat",
+			config: fileConfig,
+			args:   []string{"users", "groups", "list", "--format", "yaml"},
+			err:    "flag '--format' with value 'yaml' is invalid, must be one of 'table' or 'json'",
 		},
 		{
 			Name:   "ShouldRequireStorageForGet",

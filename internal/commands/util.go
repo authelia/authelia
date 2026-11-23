@@ -129,6 +129,30 @@ func flagParseFileMode(name string, flags *pflag.FlagSet) (mode os.FileMode, err
 	return os.FileMode(octal), nil
 }
 
+// TerminalReader reads sensitive or confirming input from the terminal.
+type TerminalReader interface {
+	ReadPassword(prompt, flag string) (password string, err error)
+	ReadConfirmation(prompt, confirmation string) (confirmed bool, err error)
+}
+
+type terminalReader struct{}
+
+func (terminalReader) ReadPassword(prompt, flag string) (string, error) {
+	return termReadPasswordWithPrompt(prompt, flag)
+}
+
+func (terminalReader) ReadConfirmation(prompt, confirmation string) (bool, error) {
+	return termReadConfirmation(prompt, confirmation)
+}
+
+func (ctx *CmdCtx) terminal() TerminalReader {
+	if ctx.termReader == nil {
+		return terminalReader{}
+	}
+
+	return ctx.termReader
+}
+
 func termReadConfirmation(prompt, confirmation string) (confirmed bool, err error) {
 	terminal, fd, state, err := getTerminal(prompt)
 	if err != nil {

@@ -51,7 +51,7 @@ func newUsersGetCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		DisableAutoGenTag: true,
 	}
 
-	cmd.Flags().StringP(cmdFlagNameFormat, "f", cmdFlagValueFormatTable, "output format, options are 'table' or 'json'")
+	cmd.Flags().String(cmdFlagNameFormat, cmdFlagValueFormatTable, "output format, options are 'table' or 'json'")
 	cmd.Flags().StringSlice(cmdFlagNameFields, nil, "fields to display as columns, defaults to the backend's required attributes (excluding password)")
 
 	return cmd
@@ -69,7 +69,7 @@ func newUsersListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		DisableAutoGenTag: true,
 	}
 
-	cmd.Flags().StringP(cmdFlagNameFormat, "f", cmdFlagValueFormatTable, "output format, options are 'table' or 'json'")
+	cmd.Flags().String(cmdFlagNameFormat, cmdFlagValueFormatTable, "output format, options are 'table' or 'json'")
 	cmd.Flags().StringSlice(cmdFlagNameFields, nil, "fields to display as columns, defaults to the backend's required attributes (excluding password)")
 
 	return cmd
@@ -97,12 +97,14 @@ func newUsersDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Use:               "delete <username>",
 		Short:             "Delete a user",
 		Long:              "Delete a user",
-		Example:           "authelia users delete <username>",
+		Example:           "authelia users delete <username>\nauthelia users delete <username> --force",
 		Args:              cobra.ExactArgs(1),
 		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersDeleteRunE(),
 		DisableAutoGenTag: true,
 	}
+
+	cmd.Flags().Bool(cmdFlagNameForce, false, "delete the user without confirmation")
 
 	return cmd
 }
@@ -134,12 +136,12 @@ func newUsersGroupsListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "List all user groups",
 		Example:           "authelia users groups list --format json",
 		Args:              cobra.NoArgs,
-		PreRunE:           ctx.LoadProvidersUserBackendRunE,
+		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersGroupsListRunE(),
 		DisableAutoGenTag: true,
 	}
 
-	cmd.Flags().StringP(cmdFlagNameFormat, "f", cmdFlagValueFormatTable, "output format, options are 'table' or 'json'")
+	cmd.Flags().String(cmdFlagNameFormat, cmdFlagValueFormatTable, "output format, options are 'table' or 'json'")
 
 	return cmd
 }
@@ -151,7 +153,7 @@ func newUsersGroupsAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "Add a group",
 		Example:           "authelia users groups add <group>",
 		Args:              cobra.ExactArgs(1),
-		PreRunE:           ctx.LoadProvidersUserBackendRunE,
+		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersGroupsAddRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -164,12 +166,14 @@ func newUsersGroupsDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Use:               "delete <group>",
 		Short:             "Delete a group",
 		Long:              "Delete a group",
-		Example:           "authelia users groups delete <group>",
+		Example:           "authelia users groups delete <group>\nauthelia users groups delete <group> --force",
 		Args:              cobra.ExactArgs(1),
-		PreRunE:           ctx.LoadProvidersUserBackendRunE,
+		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersGroupsDeleteRunE(),
 		DisableAutoGenTag: true,
 	}
+
+	cmd.Flags().Bool(cmdFlagNameForce, false, "delete the group without confirmation")
 
 	return cmd
 }
@@ -181,7 +185,7 @@ func newUsersSchemaCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              "View user schema",
 		Example:           "authelia users schema",
 		Args:              cobra.NoArgs,
-		PreRunE:           ctx.LoadProvidersUserBackendRunE,
+		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersSchemaPrintRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -193,6 +197,6 @@ func (ctx *CmdCtx) usersStoragePreRunE() CobraRunECmd {
 	return ctx.ChainRunE(
 		ctx.ConfigValidateStorageRunE,
 		ctx.LoadProvidersStorageOnlyRunE,
-		ctx.LoadProvidersUserBackendRunE,
+		ctx.usersLoadUserBackendPreRunE,
 	)
 }

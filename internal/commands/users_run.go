@@ -6,15 +6,21 @@ package commands
 
 import (
 	"bufio"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/spf13/cobra"
 	"golang.org/x/text/language"
 
@@ -100,6 +106,12 @@ func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (
 
 // LoadProvidersUserBackendRunE loads the authentication backend (user provider) into the CmdCtx.
 func (ctx *CmdCtx) LoadProvidersUserBackendRunE(_ *cobra.Command, _ []string) (err error) {
+	if file := ctx.config.AuthenticationBackend.File; file != nil {
+		if _, err = os.Stat(file.Path); errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("error occurred initializing the authentication backend: user authentication database file doesn't exist at path '%s'", file.Path)
+		}
+	}
+
 	ctx.providers.UserProvider = middlewares.NewAuthenticationProvider(ctx.config, ctx.trusted)
 
 	if ctx.providers.UserProvider == nil {
@@ -113,9 +125,124 @@ func (ctx *CmdCtx) LoadProvidersUserBackendRunE(_ *cobra.Command, _ []string) (e
 	return nil
 }
 
+func (ctx *CmdCtx) usersLoadUserBackendPreRunE(cmd *cobra.Command, args []string) (err error) {
+	if err = ctx.LoadProvidersUserBackendRunE(cmd, args); err != nil {
+		return ctx.usersCloseProviders(err)
+	}
+
+	return nil
+}
+
+func (ctx *CmdCtx) usersCloseProviders(err error) error {
+	errs := []error{err}
+
+	if ctx.providers.UserProvider != nil {
+		if cerr := ctx.providers.UserProvider.Close(); cerr != nil {
+			errs = append(errs, fmt.Errorf("error occurred closing the authentication backend: %w", cerr))
+		}
+	}
+
+	if ctx.providers.StorageProvider != nil {
+		if cerr := ctx.providers.StorageProvider.Close(); cerr != nil {
+			errs = append(errs, fmt.Errorf("error occurred closing the storage provider: %w", cerr))
+		}
+	}
+
+	if len(errs) == 1 {
+		return err
+	}
+
+	return errors.Join(errs...)
+}
+
+func usersFormatFlag(cmd *cobra.Command) (format string, err error) {
+	if format, err = cmd.Flags().GetString(cmdFlagNameFormat); err != nil {
+		return "", err
+	}
+
+	switch format {
+	case cmdFlagValueFormatTable, cmdFlagValueFormatJSON:
+		return format, nil
+	default:
+		return "", fmt.Errorf("flag '--%s' with value '%s' is invalid, must be one of '%s' or '%s'", cmdFlagNameFormat, format, cmdFlagValueFormatTable, cmdFlagValueFormatJSON)
+	}
+}
+
+func (ctx *CmdCtx) usersOutputOptions(cmd *cobra.Command) (format string, fields []string, err error) {
+	if format, err = usersFormatFlag(cmd); err != nil {
+		return "", nil, err
+	}
+
+	if !cmd.Flags().Changed(cmdFlagNameFields) {
+		for _, f := range ctx.providers.UserProvider.GetRequiredAttributes() {
+			if f != authentication.AttributePassword {
+				fields = append(fields, f)
+			}
+		}
+
+		return format, fields, nil
+	}
+
+	if format == cmdFlagValueFormatJSON {
+		return "", nil, fmt.Errorf("flag '--%s' cannot be used with '--%s %s'", cmdFlagNameFields, cmdFlagNameFormat, cmdFlagValueFormatJSON)
+	}
+
+	if fields, err = cmd.Flags().GetStringSlice(cmdFlagNameFields); err != nil {
+		return "", nil, err
+	}
+
+	supported := ctx.providers.UserProvider.GetSupportedAttributes()
+
+	for _, f := range fields {
+		if f == authentication.AttributePassword {
+			return "", nil, fmt.Errorf("field '%s' cannot be displayed", f)
+		}
+
+		if _, ok := supported[f]; !ok {
+			return "", nil, fmt.Errorf("field '%s' is not supported by the configured authentication backend", f)
+		}
+	}
+
+	return format, fields, nil
+}
+
+func (ctx *CmdCtx) usersConfirmDeletion(cmd *cobra.Command, prompt, cancelled string) (err error) {
+	var force bool
+
+	if force, err = cmd.Flags().GetBool(cmdFlagNameForce); err != nil {
+		return err
+	}
+
+	if force {
+		return nil
+	}
+
+	var confirmed bool
+
+	if confirmed, err = ctx.terminal().ReadConfirmation(prompt, usersDeleteConfirmation); err != nil {
+		if errors.Is(err, ErrStdinIsNotTerminal) {
+			return fmt.Errorf("you must either use an interactive terminal or use the --%s flag", cmdFlagNameForce)
+		}
+
+		return err
+	}
+
+	if !confirmed {
+		return errors.New(cancelled)
+	}
+
+	return nil
+}
+
+const usersDeleteConfirmation = "DELETE"
+
 // UsersSchemaPrintRunE prints the attributes supported by the configured authentication backend as a table.
 func (ctx *CmdCtx) UsersSchemaPrintRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
+		defer func() {
+			err = ctx.usersCloseProviders(err)
+		}()
+
 		supported := ctx.providers.UserProvider.GetSupportedAttributes()
 		required := ctx.providers.UserProvider.GetRequiredAttributes()
 
@@ -179,47 +306,20 @@ func (ctx *CmdCtx) UsersSchemaPrintRunE() func(cmd *cobra.Command, args []string
 func (ctx *CmdCtx) UsersGetRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
 		defer func() {
-			if err := ctx.providers.StorageProvider.Close(); err != nil {
-				panic(err)
-			}
+			err = ctx.usersCloseProviders(err)
 		}()
 
 		if err = ctx.CheckSchema(); err != nil {
 			return storageWrapCheckSchemaErr(err)
 		}
 
-		var format string
+		var (
+			format string
+			fields []string
+		)
 
-		if format, err = cmd.Flags().GetString(cmdFlagNameFormat); err != nil {
+		if format, fields, err = ctx.usersOutputOptions(cmd); err != nil {
 			return err
-		}
-
-		if format == cmdFlagValueFormatJSON && cmd.Flags().Changed(cmdFlagNameFields) {
-			return fmt.Errorf("flag '--%s' cannot be used with '--%s %s'", cmdFlagNameFields, cmdFlagNameFormat, cmdFlagValueFormatJSON)
-		}
-
-		var fields []string
-
-		if cmd.Flags().Changed(cmdFlagNameFields) {
-			if fields, err = cmd.Flags().GetStringSlice(cmdFlagNameFields); err != nil {
-				return err
-			}
-
-			supported := ctx.providers.UserProvider.GetSupportedAttributes()
-
-			for _, f := range fields {
-				if _, ok := supported[f]; !ok {
-					return fmt.Errorf("field '%s' is not supported by the configured authentication backend", f)
-				}
-			}
-		} else {
-			required := ctx.providers.UserProvider.GetRequiredAttributes()
-
-			for _, f := range required {
-				if f != authentication.AttributePassword {
-					fields = append(fields, f)
-				}
-			}
 		}
 
 		var user *authentication.UserDetailsExtended
@@ -229,6 +329,15 @@ func (ctx *CmdCtx) UsersGetRunE() func(cmd *cobra.Command, args []string) (err e
 		}
 
 		user.Password = ""
+
+		var info model.UserInfo
+
+		switch info, err = ctx.providers.StorageProvider.LoadUserInfoAndMetadataByUsername(ctx, user.Username); {
+		case err == nil:
+			user = authentication.MergeUserDetailsWithInfo(user, info)
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("error occurred retrieving metadata for user '%s': %w", user.Username, err)
+		}
 
 		return FormatUserOutput(cmd.OutOrStdout(), []authentication.UserDetailsExtended{*user}, fields, format)
 	}
@@ -267,47 +376,20 @@ var userFieldExtractors = map[string]func(*authentication.UserDetailsExtended) s
 func (ctx *CmdCtx) UsersListRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
 		defer func() {
-			if err := ctx.providers.StorageProvider.Close(); err != nil {
-				panic(err)
-			}
+			err = ctx.usersCloseProviders(err)
 		}()
 
 		if err = ctx.CheckSchema(); err != nil {
 			return storageWrapCheckSchemaErr(err)
 		}
 
-		var format string
+		var (
+			format string
+			fields []string
+		)
 
-		if format, err = cmd.Flags().GetString(cmdFlagNameFormat); err != nil {
+		if format, fields, err = ctx.usersOutputOptions(cmd); err != nil {
 			return err
-		}
-
-		if format == cmdFlagValueFormatJSON && cmd.Flags().Changed(cmdFlagNameFields) {
-			return fmt.Errorf("flag '--%s' cannot be used with '--%s %s'", cmdFlagNameFields, cmdFlagNameFormat, cmdFlagValueFormatJSON)
-		}
-
-		var fields []string
-
-		if cmd.Flags().Changed(cmdFlagNameFields) {
-			if fields, err = cmd.Flags().GetStringSlice(cmdFlagNameFields); err != nil {
-				return err
-			}
-
-			supported := ctx.providers.UserProvider.GetSupportedAttributes()
-
-			for _, f := range fields {
-				if _, ok := supported[f]; !ok {
-					return fmt.Errorf("field '%s' is not supported by the configured authentication backend", f)
-				}
-			}
-		} else {
-			required := ctx.providers.UserProvider.GetRequiredAttributes()
-
-			for _, f := range required {
-				if f != authentication.AttributePassword {
-					fields = append(fields, f)
-				}
-			}
 		}
 
 		var users []authentication.UserDetailsExtended
@@ -319,6 +401,14 @@ func (ctx *CmdCtx) UsersListRunE() func(cmd *cobra.Command, args []string) (err 
 		for i := range users {
 			users[i].Password = ""
 		}
+
+		var infos []model.UserInfo
+
+		if infos, err = ctx.providers.StorageProvider.LoadAllUserInfoAndMetadata(ctx); err != nil {
+			return fmt.Errorf("error occurred retrieving user metadata: %w", err)
+		}
+
+		users = authentication.MergeUserDetailsWithInfoMany(users, infos)
 
 		return FormatUserOutput(cmd.OutOrStdout(), users, fields, format)
 	}
@@ -333,13 +423,13 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 		for i := range users {
 			var raw []byte
 
-			if raw, err = json.Marshal(&users[i]); err != nil {
-				return fmt.Errorf("error occurred encoding users as JSON: %w", err)
-			}
-
 			var m map[string]any
 
-			if err = json.Unmarshal(raw, &m); err != nil {
+			if raw, err = json.Marshal(&users[i]); err == nil {
+				err = json.Unmarshal(raw, &m)
+			}
+
+			if err != nil {
 				return fmt.Errorf("error occurred encoding users as JSON: %w", err)
 			}
 
@@ -380,7 +470,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 					extraKey := strings.TrimPrefix(field, authentication.PrefixAttributeExtra)
 					if u.Extra != nil {
 						if v, exists := u.Extra[extraKey]; exists {
-							row[j] = fmt.Sprint(v)
+							row[j] = formatExtraCell(v)
 						}
 					}
 				}
@@ -393,6 +483,24 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 	}
 }
 
+func formatExtraCell(v any) string {
+	if values, ok := v.([]any); ok {
+		parts := make([]string, len(values))
+
+		for i, value := range values {
+			parts[i] = fmt.Sprint(value)
+		}
+
+		return strings.Join(parts, ", ")
+	}
+
+	if values, ok := v.([]string); ok {
+		return strings.Join(values, ", ")
+	}
+
+	return fmt.Sprint(v)
+}
+
 // attributeFieldLabel converts a snake_case attribute name to a Title Case label as a fallback for attributes not found in the standard metadata map.
 func attributeFieldLabel(field string) string {
 	field = strings.TrimPrefix(field, authentication.PrefixAttributeExtra)
@@ -401,20 +509,29 @@ func attributeFieldLabel(field string) string {
 
 	for i, w := range words {
 		if len(w) > 0 {
-			words[i] = strings.ToUpper(w[:1]) + w[1:]
+			r, size := utf8.DecodeRuneInString(w)
+			words[i] = string(unicode.ToTitle(r)) + w[size:]
 		}
 	}
 
 	return strings.Join(words, " ")
 }
 
+const usersFileWatchDisabledWarning = "Warning: authentication_backend.file.watch is disabled, a running Authelia server will not see this change until it is restarted"
+
+func (ctx *CmdCtx) usersWarnFileWatchDisabled(cmd *cobra.Command) {
+	if ctx.config.AuthenticationBackend.File == nil || ctx.config.AuthenticationBackend.File.Watch {
+		return
+	}
+
+	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), usersFileWatchDisabledWarning)
+}
+
 // UsersAddRunE builds a new user from a JSON file or interactive prompts, validates it, and creates it in the authentication backend.
 func (ctx *CmdCtx) UsersAddRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
 		defer func() {
-			if err := ctx.providers.StorageProvider.Close(); err != nil {
-				panic(err)
-			}
+			err = ctx.usersCloseProviders(err)
 		}()
 
 		if err = ctx.CheckSchema(); err != nil {
@@ -433,42 +550,114 @@ func (ctx *CmdCtx) UsersAddRunE() func(cmd *cobra.Command, args []string) (err e
 			}
 		}
 
-		if err = ctx.providers.UserProvider.ValidateUserData(newUser); err != nil {
-			switch {
-			case errors.Is(err, authentication.ErrUsernameIsRequired):
-				return fmt.Errorf("username is required")
-			default:
-				return fmt.Errorf("validation failed for user '%s': %w", newUser.GetUsername(), err)
-			}
+		var userData *authentication.UserDetailsExtended
+
+		if userData, err = authentication.ValidateNewUser(ctx.providers.UserProvider, middlewares.NewPasswordPolicyProvider(ctx.config.PasswordPolicy), newUser); err != nil {
+			return usersAddValidationError(newUser, err)
 		}
 
-		if !utils.ValidateUsername(newUser.GetUsername()) {
-			return fmt.Errorf("username '%s' is invalid: %s", newUser.GetUsername(), middlewares.ErrorMessageUserUsernameInvalid.Message)
+		if err = ctx.providers.UserProvider.AddUser(userData); err != nil {
+			return ctx.usersAddFailedError(userData.Username, err)
 		}
 
-		if valid, group := utils.ValidateGroups(newUser.GetGroups()); !valid {
-			return fmt.Errorf("group name '%s' is invalid: %s", group, middlewares.ErrorMessageGroupNameInvalid.Message)
+		ctx.usersWarnFileWatchDisabled(cmd)
+
+		var username string
+
+		if username, err = ctx.usersAddCanonicalMetadata(userData.Username); err != nil {
+			return fmt.Errorf("user '%s' was created but %w", userData.Username, err)
 		}
 
-		passwordPolicy := middlewares.NewPasswordPolicyProvider(ctx.config.PasswordPolicy)
-
-		if err = passwordPolicy.Check(newUser.Password); err != nil {
-			return fmt.Errorf("password does not meet policy requirements: %w", err)
-		}
-
-		if err = ctx.providers.UserProvider.AddUser(newUser); err != nil {
-			return fmt.Errorf("error occurred creating user '%s': %w", newUser.GetUsername(), err)
-		}
-
-		if _, err = ctx.providers.StorageProvider.LoadUserMetadataByUsername(ctx, newUser.GetUsername()); err != nil {
-			if err = ctx.providers.StorageProvider.CreateNewUserMetadata(ctx, newUser.GetUsername()); err != nil {
-				return fmt.Errorf("error occurred creating metadata for user '%s': %w", newUser.GetUsername(), err)
-			}
-		}
-
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Successfully created user '%s'.\n", newUser.GetUsername())
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Successfully created user '%s'.\n", username)
 
 		return nil
+	}
+}
+
+func usersAddValidationError(user *authentication.UserDetailsExtended, err error) error {
+	var nerr *authentication.NewUserError
+
+	if !errors.As(err, &nerr) {
+		return fmt.Errorf("validation failed for user '%s': %w", user.GetUsername(), err)
+	}
+
+	switch nerr.Reason {
+	case authentication.ErrUsernameIsRequired:
+		return fmt.Errorf("username is required")
+	case authentication.ErrUsernameInvalid:
+		return fmt.Errorf("username '%s' is invalid: %s", user.GetUsername(), middlewares.ErrorMessageUserUsernameInvalid.Message)
+	case authentication.ErrPasswordIsRequired:
+		return fmt.Errorf("password is required")
+	case authentication.ErrDisplayNameInvalid:
+		return fmt.Errorf("display name is invalid: %s", middlewares.ErrorMessageUserDisplayNameInvalid.Message)
+	case authentication.ErrGroupNameInvalid:
+		return fmt.Errorf("group name '%s' is invalid: %s", nerr.Group, middlewares.ErrorMessageGroupNameInvalid.Message)
+	case authentication.ErrEmailInvalid:
+		return fmt.Errorf("email address '%s' is invalid", user.Emails[0])
+	case authentication.ErrGroupNotFound:
+		return fmt.Errorf("group validation failed for user '%s': %w", user.GetUsername(), nerr.Err)
+	case authentication.ErrGroupLookupFailed:
+		return fmt.Errorf("error occurred retrieving groups to validate user '%s': %w", user.GetUsername(), nerr.Err)
+	case authentication.ErrPasswordWeak:
+		return fmt.Errorf("password does not meet policy requirements: %w", nerr.Err)
+	default:
+		return fmt.Errorf("validation failed for user '%s': %w", user.GetUsername(), nerr.Err)
+	}
+}
+
+func (ctx *CmdCtx) usersAddFailedError(username string, cause error) error {
+	err := fmt.Errorf("error occurred creating user '%s': %w", username, cause)
+
+	if errors.Is(cause, authentication.ErrUserExists) || ldap.IsErrorAnyOf(cause, ldap.LDAPResultEntryAlreadyExists) {
+		return err
+	}
+
+	existing, lerr := ctx.providers.UserProvider.GetUser(username)
+
+	switch {
+	case lerr == nil:
+		break
+	case errors.Is(lerr, authentication.ErrUserNotFound):
+		return err
+	default:
+		return errors.Join(err, fmt.Errorf("error occurred checking whether user '%s' exists after the failure: %w", username, lerr))
+	}
+
+	if lerr = ctx.usersAddEnsureMetadata(existing.Username); lerr != nil {
+		return errors.Join(err, fmt.Errorf("user '%s' is present in the authentication backend but %w", existing.Username, lerr))
+	}
+
+	return errors.Join(err, fmt.Errorf("user '%s' is present in the authentication backend; its metadata was ensured", existing.Username))
+}
+
+func (ctx *CmdCtx) usersAddCanonicalMetadata(username string) (canonical string, err error) {
+	var created *authentication.UserDetailsExtended
+
+	if created, err = ctx.providers.UserProvider.GetUser(username); err != nil {
+		return "", fmt.Errorf("its canonical username could not be retrieved to create its metadata: %w", err)
+	}
+
+	if err = ctx.usersAddEnsureMetadata(created.Username); err != nil {
+		return "", err
+	}
+
+	return created.Username, nil
+}
+
+func (ctx *CmdCtx) usersAddEnsureMetadata(username string) (err error) {
+	_, err = ctx.providers.StorageProvider.LoadUserMetadataByUsername(ctx, username)
+
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sql.ErrNoRows):
+		if err = ctx.providers.StorageProvider.CreateNewUserMetadata(ctx, username); err != nil {
+			return fmt.Errorf("its metadata could not be created: %w", err)
+		}
+
+		return nil
+	default:
+		return fmt.Errorf("its metadata could not be loaded: %w", err)
 	}
 }
 
@@ -493,6 +682,10 @@ func usersAddFromJSON(cmd *cobra.Command) (user *authentication.UserDetailsExten
 		}
 	}
 
+	if err = usersCheckJSONKeys(data); err != nil {
+		return nil, fmt.Errorf("error parsing user JSON: %w", err)
+	}
+
 	user = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
 	if err = json.Unmarshal(data, user); err != nil {
@@ -500,6 +693,71 @@ func usersAddFromJSON(cmd *cobra.Command) (user *authentication.UserDetailsExten
 	}
 
 	return user, nil
+}
+
+var (
+	usersJSONKeys = []string{
+		authentication.AttributeUsername, authentication.AttributePassword, authentication.AttributeDisplayName,
+		authentication.AttributeMail, authentication.AttributeGroups, authentication.AttributeGivenName,
+		authentication.AttributeFamilyName, authentication.AttributeMiddleName, authentication.AttributeCommonName,
+		authentication.AttributeNickname, authentication.AttributeProfile, authentication.AttributePicture,
+		authentication.AttributeWebsite, authentication.AttributeGender, authentication.AttributeBirthdate,
+		authentication.AttributeZoneInfo, authentication.AttributeLocale, authentication.AttributePhoneNumber,
+		authentication.AttributePhoneExtension, authentication.AttributeAddress, authentication.AttributeExtra,
+	}
+
+	usersJSONAddressKeys = []string{
+		authentication.AttributeAddressStreetAddress, authentication.AttributeAddressLocality,
+		authentication.AttributeAddressRegion, authentication.AttributeAddressPostalCode,
+		authentication.AttributeAddressCountry,
+	}
+)
+
+func usersCheckJSONKeys(data []byte) (err error) {
+	var raw map[string]json.RawMessage
+
+	if err = json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+
+	if err = usersCheckKeys(raw, usersJSONKeys, ""); err != nil {
+		return err
+	}
+
+	address, ok := raw[authentication.AttributeAddress]
+	if !ok {
+		return nil
+	}
+
+	var rawAddress map[string]json.RawMessage
+
+	if err = json.Unmarshal(address, &rawAddress); err != nil {
+		return fmt.Errorf("invalid %s: %w", authentication.AttributeAddress, err)
+	}
+
+	return usersCheckKeys(rawAddress, usersJSONAddressKeys, authentication.PrefixAttributeAddress)
+}
+
+func usersCheckKeys(raw map[string]json.RawMessage, known []string, prefix string) error {
+	unknown := make([]string, 0, len(raw))
+
+	for key := range raw {
+		if !slices.Contains(known, key) {
+			unknown = append(unknown, prefix+key)
+		}
+	}
+
+	if len(unknown) == 0 {
+		return nil
+	}
+
+	sort.Strings(unknown)
+
+	if len(unknown) == 1 {
+		return fmt.Errorf("unknown field '%s'", unknown[0])
+	}
+
+	return fmt.Errorf("unknown fields '%s'", strings.Join(unknown, "', '"))
 }
 
 // usersAddInteractive builds a new user by prompting for each required attribute and any optional attributes the caller selects.
@@ -510,14 +768,15 @@ func (ctx *CmdCtx) usersAddInteractive(cmd *cobra.Command) (user *authentication
 	user = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
 	out := cmd.OutOrStdout()
+	scanner := bufio.NewScanner(cmd.InOrStdin())
 
 	for _, attr := range required {
 		meta, ok := supported[attr]
 		if !ok {
-			meta = authentication.UserManagementAttributeMetadata{Type: authentication.Text}
+			return nil, fmt.Errorf("required attribute '%s' is not supported by the configured authentication backend", attr)
 		}
 
-		if err = usersAddPromptAttribute(cmd.InOrStdin(), out, user, attr, meta); err != nil {
+		if err = ctx.usersAddPromptAttribute(scanner, out, user, attr, meta); err != nil {
 			return nil, err
 		}
 	}
@@ -542,48 +801,54 @@ func (ctx *CmdCtx) usersAddInteractive(cmd *cobra.Command) (user *authentication
 
 	_, _ = fmt.Fprintf(out, "Add additional attributes? Supported: %s\n(Enter comma-separated list or leave empty to skip): ", strings.Join(optional, ", "))
 
-	scanner := bufio.NewScanner(cmd.InOrStdin())
+	var line string
 
-	if scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	if line, err = usersScanLine(scanner, "additional attributes"); err != nil {
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return user, nil
+		}
 
-		if line != "" {
-			for _, sel := range strings.Split(line, ",") {
-				sel = strings.TrimSpace(sel)
+		return nil, err
+	}
 
-				if sel == "" {
-					continue
-				}
+	for _, sel := range splitTrimmedCSV(line) {
+		meta, ok := supported[sel]
+		if !ok {
+			return nil, fmt.Errorf("attribute '%s' is not supported by the configured authentication backend", sel)
+		}
 
-				meta, ok := supported[sel]
-				if !ok {
-					return nil, fmt.Errorf("attribute '%s' is not supported by the configured authentication backend", sel)
-				}
-
-				if err = usersAddPromptAttribute(cmd.InOrStdin(), out, user, sel, meta); err != nil {
-					return nil, err
-				}
-			}
+		if err = ctx.usersAddPromptAttribute(scanner, out, user, sel, meta); err != nil {
+			return nil, err
 		}
 	}
 
 	return user, nil
 }
 
-// usersAddPromptAttribute prompts for a single attribute's value according to its metadata type and sets it on user.
-func usersAddPromptAttribute(in io.Reader, out io.Writer, user *authentication.UserDetailsExtended, attr string, meta authentication.UserManagementAttributeMetadata) (err error) {
+func usersScanLine(scanner *bufio.Scanner, label string) (line string, err error) {
+	if scanner.Scan() {
+		return strings.TrimSpace(scanner.Text()), nil
+	}
+
+	if err = scanner.Err(); err != nil {
+		return "", fmt.Errorf("error reading %s: %w", label, err)
+	}
+
+	return "", fmt.Errorf("error reading %s: %w", label, io.ErrUnexpectedEOF)
+}
+
+func (ctx *CmdCtx) usersAddPromptAttribute(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr string, meta authentication.UserManagementAttributeMetadata) (err error) {
 	label := strings.ReplaceAll(attr, "_", " ")
-	scanner := bufio.NewScanner(in)
 
 	switch meta.Type {
 	case authentication.Password:
-		return usersPromptPassword(user, attr, label)
+		return ctx.usersPromptPassword(user, attr, label)
 	case authentication.Groups:
 		return usersPromptMultiValue(scanner, out, user, attr, label)
 	case authentication.Checkbox:
-		return usersPromptTypedValue(scanner, out, user, attr, label, utils.AttributeValueTypeBoolean)
+		return usersPromptTypedValue(scanner, out, user, attr, label, utils.AttributeValueTypeBoolean, meta.Multiple)
 	case authentication.Number:
-		return usersPromptTypedValue(scanner, out, user, attr, label, utils.AttributeValueTypeInteger)
+		return usersPromptTypedValue(scanner, out, user, attr, label, utils.AttributeValueTypeInteger, meta.Multiple)
 	case authentication.Text:
 		fallthrough
 	default:
@@ -595,15 +860,14 @@ func usersAddPromptAttribute(in io.Reader, out io.Writer, user *authentication.U
 	}
 }
 
-// usersPromptPassword prompts for a password twice and sets it if the two entries match.
-func usersPromptPassword(user *authentication.UserDetailsExtended, attr, label string) error {
-	password, err := termReadPasswordWithPrompt(fmt.Sprintf("Enter %s: ", label), "")
-	if err != nil {
+func (ctx *CmdCtx) usersPromptPassword(user *authentication.UserDetailsExtended, attr, label string) (err error) {
+	var password, confirm string
+
+	if password, err = ctx.terminal().ReadPassword(fmt.Sprintf("Enter %s: ", label), cmdFlagNameFile); err != nil {
 		return err
 	}
 
-	confirm, err := termReadPasswordWithPrompt(fmt.Sprintf("Confirm %s: ", label), "")
-	if err != nil {
+	if confirm, err = ctx.terminal().ReadPassword(fmt.Sprintf("Confirm %s: ", label), cmdFlagNameFile); err != nil {
 		return err
 	}
 
@@ -614,59 +878,108 @@ func usersPromptPassword(user *authentication.UserDetailsExtended, attr, label s
 	return usersSetField(user, attr, password)
 }
 
-// usersPromptSingleValue prompts for and sets a single scalar string value.
-func usersPromptSingleValue(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr, label string) error {
+func usersPromptSingleValue(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr, label string) (err error) {
 	_, _ = fmt.Fprintf(out, "Enter %s: ", label)
 
-	if !scanner.Scan() {
+	var text string
+
+	if text, err = usersScanLine(scanner, label); err != nil {
+		return err
+	}
+
+	if text == "" {
 		return nil
 	}
 
-	return usersSetField(user, attr, strings.TrimSpace(scanner.Text()))
+	return usersSetField(user, attr, text)
 }
 
-// usersPromptMultiValue prompts for a comma-separated list and sets it as a multi-value attribute.
-func usersPromptMultiValue(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr, label string) error {
+func usersPromptMultiValue(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr, label string) (err error) {
 	_, _ = fmt.Fprintf(out, "Enter %s (comma-separated): ", label)
 
-	if !scanner.Scan() {
+	var text string
+
+	if text, err = usersScanLine(scanner, label); err != nil {
+		return err
+	}
+
+	values := splitTrimmedCSV(text)
+
+	if len(values) == 0 {
 		return nil
 	}
 
-	return usersSetFieldMultiple(user, attr, splitTrimmedCSV(scanner.Text()))
+	return usersSetFieldMultiple(user, attr, values)
 }
 
-// usersPromptTypedValue prompts for and coerces a scalar value for boolean or integer attributes.
-func usersPromptTypedValue(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr, label, valueType string) error {
-	prompt := fmt.Sprintf("Enter %s: ", label)
+func usersPromptTypedValue(scanner *bufio.Scanner, out io.Writer, user *authentication.UserDetailsExtended, attr, label, valueType string, multiple bool) (err error) {
+	prompt := fmt.Sprintf("Enter %s", label)
+
+	if multiple {
+		prompt += " (comma-separated)"
+	}
 
 	if valueType == utils.AttributeValueTypeBoolean {
-		prompt = fmt.Sprintf("Enter %s (yes/no): ", label)
+		prompt += " (yes/no)"
 	}
 
-	_, _ = fmt.Fprint(out, prompt)
+	_, _ = fmt.Fprintf(out, "%s: ", prompt)
 
-	if !scanner.Scan() {
+	var text string
+
+	if text, err = usersScanLine(scanner, label); err != nil {
+		return err
+	}
+
+	if text == "" {
 		return nil
 	}
 
-	text := strings.TrimSpace(scanner.Text())
-
-	if valueType == utils.AttributeValueTypeBoolean && text == "" {
-		return nil
+	if multiple {
+		return usersSetTypedValues(user, attr, splitTrimmedCSV(text), valueType)
 	}
 
-	converted, err := utils.ConvertAttributeValue(text, valueType, false)
-	if err != nil {
+	var converted any
+
+	if converted, err = utils.ConvertAttributeValue(text, valueType, false); err != nil {
 		return fmt.Errorf("invalid value for attribute '%s': %w", attr, err)
 	}
 
-	switch valueType {
-	case utils.AttributeValueTypeInteger:
-		return usersSetFieldNumber(user, attr, converted.(int64))
-	default:
-		return usersSetFieldBool(user, attr, converted.(bool))
+	return usersSetExtra(user, attr, converted)
+}
+
+func usersSetTypedValues(user *authentication.UserDetailsExtended, attr string, values []string, valueType string) (err error) {
+	if len(values) == 0 {
+		return nil
 	}
+
+	var converted any
+
+	items := make([]any, 0, len(values))
+
+	for _, value := range values {
+		if converted, err = utils.ConvertAttributeValue(value, valueType, false); err != nil {
+			return fmt.Errorf("invalid value for attribute '%s': %w", attr, err)
+		}
+
+		items = append(items, converted)
+	}
+
+	return usersSetExtra(user, attr, items)
+}
+
+func usersSetExtra(user *authentication.UserDetailsExtended, attr string, value any) error {
+	if !strings.HasPrefix(attr, authentication.PrefixAttributeExtra) {
+		return fmt.Errorf("attribute '%s' is not supported", attr)
+	}
+
+	if user.Extra == nil {
+		user.Extra = make(map[string]any)
+	}
+
+	user.Extra[strings.TrimPrefix(attr, authentication.PrefixAttributeExtra)] = value
+
+	return nil
 }
 
 // splitTrimmedCSV splits a comma-separated line into trimmed, non-empty values.
@@ -779,15 +1092,7 @@ func usersSetField(user *authentication.UserDetailsExtended, attr, value string)
 
 		user.Address.Country = value
 	default:
-		if strings.HasPrefix(attr, authentication.PrefixAttributeExtra) {
-			extraKey := strings.TrimPrefix(attr, authentication.PrefixAttributeExtra)
-
-			if user.Extra == nil {
-				user.Extra = make(map[string]any)
-			}
-
-			user.Extra[extraKey] = value
-		}
+		return usersSetExtra(user, attr, value)
 	}
 
 	return nil
@@ -801,45 +1106,7 @@ func usersSetFieldMultiple(user *authentication.UserDetailsExtended, attr string
 	case authentication.AttributeMail:
 		user.Emails = values
 	default:
-		if strings.HasPrefix(attr, authentication.PrefixAttributeExtra) {
-			extraKey := strings.TrimPrefix(attr, authentication.PrefixAttributeExtra)
-
-			if user.Extra == nil {
-				user.Extra = make(map[string]any)
-			}
-
-			user.Extra[extraKey] = values
-		}
-	}
-
-	return nil
-}
-
-// usersSetFieldBool assigns a boolean value to the named extra attribute on user.
-func usersSetFieldBool(user *authentication.UserDetailsExtended, attr string, value bool) error {
-	if strings.HasPrefix(attr, authentication.PrefixAttributeExtra) {
-		extraKey := strings.TrimPrefix(attr, authentication.PrefixAttributeExtra)
-
-		if user.Extra == nil {
-			user.Extra = make(map[string]any)
-		}
-
-		user.Extra[extraKey] = value
-	}
-
-	return nil
-}
-
-// usersSetFieldNumber assigns an integer value to the named extra attribute on user.
-func usersSetFieldNumber(user *authentication.UserDetailsExtended, attr string, value int64) error {
-	if strings.HasPrefix(attr, authentication.PrefixAttributeExtra) {
-		extraKey := strings.TrimPrefix(attr, authentication.PrefixAttributeExtra)
-
-		if user.Extra == nil {
-			user.Extra = make(map[string]any)
-		}
-
-		user.Extra[extraKey] = value
+		return usersSetExtra(user, attr, values)
 	}
 
 	return nil
@@ -849,9 +1116,7 @@ func usersSetFieldNumber(user *authentication.UserDetailsExtended, attr string, 
 func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
 		defer func() {
-			if err := ctx.providers.StorageProvider.Close(); err != nil {
-				panic(err)
-			}
+			err = ctx.usersCloseProviders(err)
 		}()
 
 		if err = ctx.CheckSchema(); err != nil {
@@ -870,11 +1135,17 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 
 		username = details.Username
 
+		if err = ctx.usersConfirmDeletion(cmd, fmt.Sprintf("This will delete the user '%s' from the authentication backend and all data stored for them, this is not reversible, type '%s' and press return to continue: ", username, usersDeleteConfirmation), fmt.Sprintf("cancelling deletion of user '%s' as it was not confirmed", username)); err != nil {
+			return err
+		}
+
 		if err = ctx.providers.UserProvider.DeleteUser(username); err != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting user '%s' from the authentication backend: %v\n", username, err)
 
 			return err
 		}
+
+		ctx.usersWarnFileWatchDisabled(cmd)
 
 		if err = storage.DeleteUserData(ctx, ctx.providers.StorageProvider, username, model.NullIP{}); err != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting data for user '%s': %v\n", username, err)
@@ -891,9 +1162,13 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 // UsersGroupsListRunE retrieves and prints all groups known to the authentication backend in the requested format.
 func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
+		defer func() {
+			err = ctx.usersCloseProviders(err)
+		}()
+
 		var format string
 
-		if format, err = cmd.Flags().GetString(cmdFlagNameFormat); err != nil {
+		if format, err = usersFormatFlag(cmd); err != nil {
 			return err
 		}
 
@@ -926,6 +1201,10 @@ func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string)
 // UsersGroupsAddRunE creates a new standalone group in the authentication backend.
 func (ctx *CmdCtx) UsersGroupsAddRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
+		defer func() {
+			err = ctx.usersCloseProviders(err)
+		}()
+
 		group := args[0]
 
 		if !utils.ValidateGroup(group) {
@@ -945,7 +1224,17 @@ func (ctx *CmdCtx) UsersGroupsAddRunE() func(cmd *cobra.Command, args []string) 
 // UsersGroupsDeleteRunE deletes a standalone group from the authentication backend.
 func (ctx *CmdCtx) UsersGroupsDeleteRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
+		defer func() {
+			err = ctx.usersCloseProviders(err)
+		}()
+
 		group := args[0]
+
+		if authentication.SupportsGroupManagement(ctx.providers.UserProvider) {
+			if err = ctx.usersConfirmDeletion(cmd, fmt.Sprintf("This will delete the group '%s' from the authentication backend, this is not reversible, type '%s' and press return to continue: ", group, usersDeleteConfirmation), fmt.Sprintf("cancelling deletion of group '%s' as it was not confirmed", group)); err != nil {
+				return err
+			}
+		}
 
 		if err = ctx.providers.UserProvider.DeleteGroup(group); err != nil {
 			return fmt.Errorf("error occurred deleting group '%s': %w", group, err)

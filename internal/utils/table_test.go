@@ -15,13 +15,14 @@ import (
 
 func TestRenderTable(t *testing.T) {
 	testCases := []struct {
-		name     string
+		Name     string
 		headers  []string
 		rows     [][]string
 		expected string
+		failAt   int
 	}{
 		{
-			name:    "ShouldRenderHeadersOnlyWithNoRows",
+			Name:    "ShouldRenderHeadersOnlyWithNoRows",
 			headers: []string{"Name", "Value"},
 			rows:    nil,
 			expected: "" +
@@ -31,7 +32,7 @@ func TestRenderTable(t *testing.T) {
 				"+------+-------+\n",
 		},
 		{
-			name:    "ShouldRenderSingleColumn",
+			Name:    "ShouldRenderSingleColumn",
 			headers: []string{"Username"},
 			rows:    [][]string{{"johndoe"}, {"harry"}},
 			expected: "" +
@@ -43,7 +44,7 @@ func TestRenderTable(t *testing.T) {
 				"+----------+\n",
 		},
 		{
-			name:    "ShouldExpandColumnWidthToWidestCell",
+			Name:    "ShouldExpandColumnWidthToWidestCell",
 			headers: []string{"A", "B"},
 			rows:    [][]string{{"short", "x"}, {"a-much-longer-value", "y"}},
 			expected: "" +
@@ -55,7 +56,7 @@ func TestRenderTable(t *testing.T) {
 				"+---------------------+---+\n",
 		},
 		{
-			name:    "ShouldRenderNoColumnsWithEmptyHeaders",
+			Name:    "ShouldRenderNoColumnsWithEmptyHeaders",
 			headers: []string{},
 			rows:    nil,
 			expected: "" +
@@ -64,10 +65,83 @@ func TestRenderTable(t *testing.T) {
 				"+\n" +
 				"+\n",
 		},
+		{
+			Name:    "ShouldAlignMultibyte",
+			headers: []string{"Name", "City"},
+			rows:    [][]string{{"Zoë", "München"}, {"日本", "x"}},
+			expected: "" +
+				"+------+---------+\n" +
+				"| Name | City    |\n" +
+				"+------+---------+\n" +
+				"| Zoë  | München |\n" +
+				"| 日本   | x       |\n" +
+				"+------+---------+\n",
+		},
+		{
+			Name:    "ShouldHandleRowLongerThanHeader",
+			headers: []string{"A"},
+			rows:    [][]string{{"1", "two", "3"}},
+			expected: "" +
+				"+---+-----+---+\n" +
+				"| A |     |   |\n" +
+				"+---+-----+---+\n" +
+				"| 1 | two | 3 |\n" +
+				"+---+-----+---+\n",
+		},
+		{
+			Name:    "ShouldHandleRowShorterThanHeader",
+			headers: []string{"A", "B", "C"},
+			rows:    [][]string{{"1"}, {}},
+			expected: "" +
+				"+---+---+---+\n" +
+				"| A | B | C |\n" +
+				"+---+---+---+\n" +
+				"| 1 |   |   |\n" +
+				"|   |   |   |\n" +
+				"+---+---+---+\n",
+		},
+		{
+			Name:    "ShouldEscapeControlCharacters",
+			headers: []string{"H\x1b"},
+			rows:    [][]string{{"a\x1b[31mred\nline\ttab\r"}},
+			expected: "" +
+				"+---------------------+\n" +
+				"| H?                  |\n" +
+				"+---------------------+\n" +
+				"| a?[31mred?line?tab? |\n" +
+				"+---------------------+\n",
+		},
+		{
+			Name:     "ShouldReturnWriterErrorOnHeader",
+			headers:  []string{"A"},
+			rows:     [][]string{{"1"}},
+			failAt:   1,
+			expected: "write error",
+		},
+		{
+			Name:     "ShouldReturnWriterErrorOnRow",
+			headers:  []string{"A"},
+			rows:     [][]string{{"1"}},
+			failAt:   4,
+			expected: "write error",
+		},
+		{
+			Name:     "ShouldReturnWriterErrorOnFooter",
+			headers:  []string{"A"},
+			rows:     [][]string{{"1"}},
+			failAt:   5,
+			expected: "write error",
+		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
+			if tc.failAt > 0 {
+				assert.EqualError(t, RenderTable(&errWriter{failAt: tc.failAt}, tc.headers, tc.rows), tc.expected)
+
+				return
+			}
+
 			var buf bytes.Buffer
 
 			require.NoError(t, RenderTable(&buf, tc.headers, tc.rows))
@@ -76,14 +150,17 @@ func TestRenderTable(t *testing.T) {
 	}
 }
 
-type errWriter struct{}
-
-func (errWriter) Write(_ []byte) (n int, err error) {
-	return 0, errors.New("write error")
+type errWriter struct {
+	failAt int
+	calls  int
 }
 
-func TestRenderTableShouldReturnWriterError(t *testing.T) {
-	err := RenderTable(errWriter{}, []string{"A"}, [][]string{{"1"}})
+func (w *errWriter) Write(p []byte) (n int, err error) {
+	w.calls++
 
-	assert.EqualError(t, err, "write error")
+	if w.calls >= w.failAt {
+		return 0, errors.New("write error")
+	}
+
+	return len(p), nil
 }

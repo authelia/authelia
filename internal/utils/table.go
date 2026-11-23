@@ -8,21 +8,33 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-// RenderTable renders headers and rows as a bordered, fixed-width text table.
+// RenderTable renders headers and rows as a bordered, fixed-width text table. Cell widths are measured in runes, rows
+// longer than the headers extend the table with blank headers, rows shorter than the headers are padded with blank
+// cells, and any non-printable rune in a header or cell is replaced with a question mark.
 func RenderTable(w io.Writer, headers []string, rows [][]string) error {
-	widths := make([]int, len(headers))
+	columns := len(headers)
 
-	for i, h := range headers {
-		widths[i] = len(h)
+	for _, r := range rows {
+		columns = max(columns, len(r))
 	}
 
-	for _, row := range rows {
-		for i, cell := range row {
-			if len(cell) > widths[i] {
-				widths[i] = len(cell)
-			}
+	headers = normalizeTableCells(headers, columns)
+
+	normalized := make([][]string, len(rows))
+
+	for i, r := range rows {
+		normalized[i] = normalizeTableCells(r, columns)
+	}
+
+	widths := make([]int, columns)
+
+	for _, r := range append([][]string{headers}, normalized...) {
+		for i, cell := range r {
+			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
 		}
 	}
 
@@ -47,7 +59,7 @@ func RenderTable(w io.Writer, headers []string, rows [][]string) error {
 		for i, cell := range cells {
 			sb.WriteString(" ")
 			sb.WriteString(cell)
-			sb.WriteString(strings.Repeat(" ", widths[i]-len(cell)+1))
+			sb.WriteString(strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell)+1))
 			sb.WriteString("|")
 		}
 
@@ -62,7 +74,7 @@ func RenderTable(w io.Writer, headers []string, rows [][]string) error {
 		}
 	}
 
-	for _, r := range rows {
+	for _, r := range normalized {
 		if _, err := fmt.Fprintln(w, row(r)); err != nil {
 			return err
 		}
@@ -71,4 +83,20 @@ func RenderTable(w io.Writer, headers []string, rows [][]string) error {
 	_, err := fmt.Fprintln(w, line)
 
 	return err
+}
+
+func normalizeTableCells(cells []string, columns int) []string {
+	out := make([]string, columns)
+
+	for i, cell := range cells {
+		out[i] = strings.Map(func(r rune) rune {
+			if unicode.IsPrint(r) {
+				return r
+			}
+
+			return '?'
+		}, cell)
+	}
+
+	return out
 }

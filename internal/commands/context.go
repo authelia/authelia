@@ -55,6 +55,8 @@ type CmdCtx struct {
 	cpaths  []string
 
 	factoryX509SystemCertPool utils.X509SystemCertPoolFactory
+
+	termReader TerminalReader
 }
 
 // NewCmdCtxConfig returns a new CmdCtxConfig.
