@@ -4,13 +4,14 @@
 
 import { fireEvent, render } from "@testing-library/react";
 
+import { untagged } from "@utils/TaggedTranslation";
 import NewUserDialog from "@views/Settings/UserManagement/NewUserDialog";
 
-vi.mock("react-i18next", () => ({
-    useTranslation: () => ({
-        t: (key: string, opts?: Record<string, unknown>) => `⟦${key}${opts ? `|${JSON.stringify(opts)}` : ""}⟧`,
-    }),
-}));
+vi.mock("react-i18next", async () => {
+    const { tagged } = await import("@utils/TaggedTranslation");
+
+    return { useTranslation: () => ({ t: tagged }) };
+});
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
@@ -41,12 +42,6 @@ vi.mock("@hooks/UserManagement", () => ({
 vi.mock("@hooks/GroupManagement", () => ({
     useAllGroupsGET: () => [[], vi.fn(), false, undefined],
 }));
-
-const untagged = (text: string): string => {
-    const stripped = text.replaceAll(/⟦[^⟦⟧]*⟧/g, "").replaceAll(/«[^»]*»/g, "");
-
-    return stripped === text ? text.trim() : untagged(stripped);
-};
 
 it("tags every user visible string and labels extra attributes readably", () => {
     render(<NewUserDialog onClose={vi.fn()} onSuccess={vi.fn()} open={true} />);

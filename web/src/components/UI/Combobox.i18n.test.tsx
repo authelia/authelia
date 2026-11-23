@@ -6,16 +6,16 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import { Combobox } from "@components/UI/Combobox";
 
-vi.mock("react-i18next", () => ({
-    useTranslation: () => ({
-        t: (key: string, opts?: Record<string, unknown>) => `«${key}${opts ? `|${JSON.stringify(opts)}` : ""}»`,
-    }),
-}));
+vi.mock("react-i18next", async () => {
+    const { tagged } = await import("@utils/TaggedTranslation");
+
+    return { useTranslation: () => ({ t: tagged }) };
+});
 
 it("tags the remove label and the empty text", async () => {
     render(<Combobox id="cb" onChange={vi.fn()} options={[]} value={["Alpha"]} />);
 
-    expect(screen.getByLabelText('«Remove {{item}}|{"item":"Alpha"}»')).toBeInTheDocument();
+    expect(screen.getByLabelText('⟦Remove {{item}}|{"item":"Alpha"}⟧')).toBeInTheDocument();
 
     const input = document.getElementById("cb")!;
 
@@ -24,5 +24,5 @@ it("tags the remove label and the empty text", async () => {
     fireEvent.mouseDown(input);
     fireEvent.click(input);
 
-    expect(await screen.findByText("«No options»")).toBeInTheDocument();
+    expect(await screen.findByText("⟦No options⟧")).toBeInTheDocument();
 });

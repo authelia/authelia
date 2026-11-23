@@ -4,13 +4,14 @@
 
 import { fireEvent, render } from "@testing-library/react";
 
+import { untagged } from "@utils/TaggedTranslation";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
 
-vi.mock("react-i18next", () => ({
-    useTranslation: () => ({
-        t: (key: string, opts?: Record<string, unknown>) => `⟦${key}${opts ? `|${JSON.stringify(opts)}` : ""}⟧`,
-    }),
-}));
+vi.mock("react-i18next", async () => {
+    const { tagged } = await import("@utils/TaggedTranslation");
+
+    return { useTranslation: () => ({ t: tagged }) };
+});
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
@@ -55,12 +56,6 @@ vi.mock("@views/Settings/UserManagement/EditUserDialog", () => ({ default: () =>
 vi.mock("@views/Settings/UserManagement/NewUserDialog", () => ({ default: () => null }));
 vi.mock("@views/Settings/UserManagement/SetPasswordDialog", () => ({ default: () => null }));
 vi.mock("@views/Settings/UserManagement/VerifyDeleteUserDialog", () => ({ default: () => null }));
-
-const untagged = (text: string): string => {
-    const stripped = text.replaceAll(/⟦[^⟦⟧]*⟧/g, "").replaceAll(/«[^»]*»/g, "");
-
-    return stripped === text ? text.trim() : untagged(stripped);
-};
 
 it("tags every user visible string", () => {
     const { container } = render(<UserManagementView />);

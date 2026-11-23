@@ -7,12 +7,13 @@ import { useForm } from "react-hook-form";
 
 import UserFormField from "@components/UserInputField";
 import { AttributeMetadata } from "@services/UserManagement";
+import { untagged } from "@utils/TaggedTranslation";
 
-vi.mock("react-i18next", () => ({
-    useTranslation: () => ({
-        t: (key: string, opts?: Record<string, unknown>) => `⟦${key}${opts ? `|${JSON.stringify(opts)}` : ""}⟧`,
-    }),
-}));
+vi.mock("react-i18next", async () => {
+    const { tagged } = await import("@utils/TaggedTranslation");
+
+    return { useTranslation: () => ({ t: tagged }) };
+});
 
 const Harness = ({ meta, name, value }: { meta: AttributeMetadata; name: string; value?: string }) => {
     const {
@@ -36,12 +37,6 @@ const Harness = ({ meta, name, value }: { meta: AttributeMetadata; name: string;
             <button type="submit">«submit»</button>
         </form>
     );
-};
-
-const untagged = (text: string): string => {
-    const stripped = text.replaceAll(/⟦[^⟦⟧]*⟧/g, "").replaceAll(/«[^»]*»/g, "");
-
-    return stripped === text ? text.trim() : untagged(stripped);
 };
 
 const testCases: { name: string; fieldName: string; meta: AttributeMetadata; value?: string }[] = [
