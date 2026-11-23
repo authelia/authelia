@@ -30,6 +30,7 @@ func newRFC2307bisUserManagement(provider *LDAPUserProvider) *RFC2307bisUserMana
 			implementation:                         schema.LDAPImplementationRFC2307bis,
 			groupObjectClassFilter:                 rfc2307bisGroupObjectClassFilter,
 			userObjectClassFilter:                  rfc2307bisUserObjectClassFilter,
+			addUserErrorPrefix:                     "failed to add",
 			removeUserFromGroupErrorIncludesUserDN: true,
 			removeUserFromGroupLogsSuccess:         true,
 			removeMembershipsOnDelete:              true,
@@ -42,72 +43,20 @@ func newRFC2307bisUserManagement(provider *LDAPUserProvider) *RFC2307bisUserMana
 	return r
 }
 
-// AddUser creates a new user.
-//
-//nolint:gocyclo
-func (r *RFC2307bisUserManagement) AddUser(userData *UserDetailsExtended) (err error) {
-	if userData == nil || userData.UserDetails == nil {
-		return fmt.Errorf("userData and userData.UserDetails cannot be nil")
-	}
-
-	if err = r.ValidateUserData(userData); err != nil {
-		return fmt.Errorf("validation failed for user '%s': %w", userData.Username, err)
-	}
-
-	if userData.Password == "" {
-		return fmt.Errorf("password is required to create user '%s'", userData.Username)
-	}
-
-	userData = r.deriveUserNames(userData)
-
-	var client LDAPExtendedClient
-	if client, err = r.provider.factory.GetClient(WithPermitUnauthenticatedBind(r.provider.config.PermitUnauthenticatedBind)); err != nil {
-		return fmt.Errorf("unable to create user '%s': %w", userData.Username, err)
-	}
-
-	defer func() {
-		if err := r.provider.factory.ReleaseClient(client); err != nil {
-			r.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
-
-	userDN, err := r.provider.BuildUserDN(userData)
-	if err != nil {
-		return fmt.Errorf("unable to build DN for user '%s': %w", userData.Username, err)
-	}
-
+func (r *RFC2307bisUserManagement) newAddUserRequest(_ LDAPExtendedClient, userDN string, userData *UserDetailsExtended) (*ldap.AddRequest, error) {
 	addRequest := ldap.NewAddRequest(userDN, nil)
 
 	addRequest.Attribute(ldapAttrObjectClass, r.GetDefaultUserObjectClasses())
 
 	if r.provider.config.UserManagement.CreatedUsersRDNFormat != "" &&
 		r.provider.config.UserManagement.CreatedUsersRDNAttribute != r.provider.config.Attributes.Username {
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Username, userData.GetUsername())
+		ldapAddAttributeIfPresent(addRequest, r.provider.config.Attributes.Username, userData.GetUsername())
 	}
 
-	r.addAttributeIfPresent(addRequest, ldapAttrCommonName, userData.CommonName)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.FamilyName, userData.FamilyName)
+	ldapAddAttributeIfPresent(addRequest, ldapAttrCommonName, userData.CommonName)
+	ldapAddAttributeIfPresent(addRequest, r.provider.config.Attributes.FamilyName, userData.FamilyName)
 
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Nickname, userData.Nickname)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.MiddleName, userData.MiddleName)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Gender, userData.Gender)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Birthdate, userData.Birthdate)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.ZoneInfo, userData.ZoneInfo)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.PhoneNumber, userData.PhoneNumber)
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.PhoneExtension, userData.PhoneExtension)
-
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Locale, userData.GetLocale())
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Profile, userData.GetProfile())
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Picture, userData.GetPicture())
-	r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Website, userData.GetWebsite())
-
-	if userData.Address != nil {
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.StreetAddress, userData.Address.StreetAddress)
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Locality, userData.Address.Locality)
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Region, userData.Address.Region)
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.PostalCode, userData.Address.PostalCode)
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.Country, userData.Address.Country)
-	}
+	r.addProfileAttributes(addRequest, userData)
 
 	if len(userData.Emails) > 0 {
 		addRequest.Attribute(r.provider.config.Attributes.Mail, []string{userData.Emails[0]})
@@ -117,40 +66,26 @@ func (r *RFC2307bisUserManagement) AddUser(userData *UserDetailsExtended) (err e
 		addRequest.Attribute(r.provider.config.Attributes.GivenName, []string{userData.GivenName})
 	}
 
-	if err = r.addExtraAttributes(addRequest, userData.Username, userData.Extra); err != nil {
-		return err
+	if err := r.addExtraAttributes(addRequest, userData.Username, userData.Extra); err != nil {
+		return nil, err
 	}
 
 	if userData.GetDisplayName() != "" {
-		r.addAttributeIfPresent(addRequest, r.provider.config.Attributes.DisplayName, userData.GetDisplayName())
+		ldapAddAttributeIfPresent(addRequest, r.provider.config.Attributes.DisplayName, userData.GetDisplayName())
 	}
 
-	if err = r.checkUserUnique(client, "", userData.Username, userData.Emails[0]); err != nil {
-		return fmt.Errorf("failed to add user '%s': %w", userData.Username, err)
-	}
-
-	if err = r.provider.add(client, addRequest); err != nil {
-		return fmt.Errorf("failed to add user '%s': %w", userData.Username, err)
-	}
-
-	if err = r.provider.setPassword(client, &ldapUserProfile{DN: userDN}, userData.Username, "", userData.Password); err != nil {
-		if errDel := r.provider.del(client, ldap.NewDelRequest(userDN, nil)); errDel != nil {
-			return errors.Join(fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err), fmt.Errorf("failed to remove user '%s' after password failure: %w", userData.Username, errDel))
-		}
-
-		return fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err)
-	}
-
-	if len(userData.Groups) > 0 {
-		if err = r.updateUserGroups(client, &ldapUserProfile{DN: userDN, Username: userData.Username}, userData.Username, userData.Groups); err != nil {
-			return r.rollbackAddUser(client, userDN, userData.Username, fmt.Errorf("failed to assign groups for user '%s': %w", userData.Username, err))
-		}
-	}
-
-	return nil
+	return addRequest, nil
 }
 
-func (r *RFC2307bisUserManagement) rollbackAddUser(client LDAPExtendedClient, userDN, username string, cause error) error {
+func (r *RFC2307bisUserManagement) rollbackAddUser(client LDAPExtendedClient, userDN, username, stage string, cause error) error {
+	if stage == ldapAddUserStagePassword {
+		if err := r.provider.del(client, ldap.NewDelRequest(userDN, nil)); err != nil {
+			return errors.Join(cause, fmt.Errorf("failed to remove user '%s' after password failure: %w", username, err))
+		}
+
+		return cause
+	}
+
 	errs := []error{cause}
 
 	if err := r.removeAllMemberships(client, userDN); err != nil {
@@ -164,63 +99,14 @@ func (r *RFC2307bisUserManagement) rollbackAddUser(client LDAPExtendedClient, us
 	return errors.Join(errs...)
 }
 
-// AddGroup creates a new group in LDAP.
-func (r *RFC2307bisUserManagement) AddGroup(groupName string) error {
-	var (
-		client LDAPExtendedClient
-		err    error
-	)
-	if client, err = r.provider.factory.GetClient(WithPermitUnauthenticatedBind(r.provider.config.PermitUnauthenticatedBind)); err != nil {
-		return fmt.Errorf("unable to get LDAP client for group creation: %w", err)
-	}
-
-	defer func() {
-		if err := r.provider.factory.ReleaseClient(client); err != nil {
-			r.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
-
-	groupDN := r.provider.BuildGroupDN(groupName)
-
-	// Check if group already exists.
-	exists, err := r.groupExists(client, groupName)
-	if err != nil {
-		return fmt.Errorf("failed to check if group '%s' exists: %w", groupName, err)
-	}
-
-	if exists {
-		return fmt.Errorf("error creating group '%s': %w", groupName, ErrGroupExists)
-	}
-
-	if err := r.createGroupInternal(client, groupName, groupDN); err != nil {
-		return err
-	}
-
-	r.provider.log.Debugf("Successfully created group '%s'", groupName)
-
+func (r *RFC2307bisUserManagement) enableUser(_ LDAPExtendedClient, _, _ string) error {
 	return nil
 }
 
-// createGroupInternal creates a group in LDAP using an existing client connection.
-func (r *RFC2307bisUserManagement) createGroupInternal(client LDAPExtendedClient, groupName, groupDN string) error {
-	addRequest := ldap.NewAddRequest(groupDN, nil)
-
-	addRequest.Attribute("objectClass", r.GetDefaultGroupObjectClasses())
-	addRequest.Attribute(r.provider.config.Attributes.GroupName, []string{groupName})
-
+func (r *RFC2307bisUserManagement) addGroupAttributes(addRequest *ldap.AddRequest, _, groupDN string) {
 	for _, attribute := range r.requiredGroupMemberAttributes() {
 		addRequest.Attribute(attribute, []string{groupDN})
 	}
-
-	if err := r.provider.add(client, addRequest); err != nil {
-		if getLDAPResultCode(err) == ldap.LDAPResultEntryAlreadyExists {
-			return fmt.Errorf("error creating group '%s': %w", groupName, ErrGroupExists)
-		}
-
-		return fmt.Errorf("failed to create group '%s': %w", groupName, err)
-	}
-
-	return nil
 }
 
 // isUserMemberOfGroup checks if a user is already a member of a group.

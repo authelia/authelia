@@ -20,6 +20,11 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+const (
+	ldapAddUserStagePassword = "password"
+	ldapAddUserStageGroups   = "group assignment"
+)
+
 var errGroupOwnDNAsMember = fmt.Errorf("%w: the distinguished name is the group's own distinguished name", ErrUserInvalid)
 
 type ldapUserManagement struct {
@@ -29,6 +34,7 @@ type ldapUserManagement struct {
 	implementation         string
 	groupObjectClassFilter string
 	userObjectClassFilter  string
+	addUserErrorPrefix     string
 
 	removeUserFromGroupErrorIncludesUserDN bool
 	removeUserFromGroupLogsSuccess         bool
@@ -38,6 +44,16 @@ type ldapUserManagement struct {
 
 type ldapUserManagementHooks interface {
 	isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error)
+	newAddUserRequest(client LDAPExtendedClient, userDN string, userData *UserDetailsExtended) (*ldap.AddRequest, error)
+	rollbackAddUser(client LDAPExtendedClient, userDN, username, stage string, cause error) error
+	enableUser(client LDAPExtendedClient, userDN, username string) error
+	addGroupAttributes(addRequest *ldap.AddRequest, groupName, groupDN string)
+}
+
+type ldapAttributeValue struct {
+	field     string
+	attribute string
+	value     string
 }
 
 // GetRequiredAttributes returns the attributes required to create a user.
@@ -182,6 +198,62 @@ func (b *ldapUserManagement) deriveUserNames(userData *UserDetailsExtended) *Use
 	return &derived
 }
 
+// AddUser creates a new user.
+func (b *ldapUserManagement) AddUser(userData *UserDetailsExtended) (err error) {
+	if userData == nil || userData.UserDetails == nil {
+		return fmt.Errorf("userData and userData.UserDetails cannot be nil")
+	}
+
+	if err = b.ValidateUserData(userData); err != nil {
+		return fmt.Errorf("validation failed for user '%s': %w", userData.Username, err)
+	}
+
+	if userData.Password == "" {
+		return fmt.Errorf("password is required to create user '%s'", userData.Username)
+	}
+
+	userData = b.deriveUserNames(userData)
+
+	var client LDAPExtendedClient
+	if client, err = b.getClient(); err != nil {
+		return fmt.Errorf("unable to create user '%s': %w", userData.Username, err)
+	}
+
+	defer b.releaseClient(client)
+
+	var userDN string
+
+	if userDN, err = b.provider.BuildUserDN(userData); err != nil {
+		return fmt.Errorf("unable to build DN for user '%s': %w", userData.Username, err)
+	}
+
+	var addRequest *ldap.AddRequest
+
+	if addRequest, err = b.hooks.newAddUserRequest(client, userDN, userData); err != nil {
+		return err
+	}
+
+	if err = b.checkUserUnique(client, "", userData.Username, userData.Emails[0]); err != nil {
+		return fmt.Errorf("%s user '%s': %w", b.addUserErrorPrefix, userData.Username, err)
+	}
+
+	if err = b.provider.add(client, addRequest); err != nil {
+		return fmt.Errorf("%s user '%s': %w", b.addUserErrorPrefix, userData.Username, err)
+	}
+
+	if err = b.provider.setPassword(client, &ldapUserProfile{DN: userDN}, userData.Username, "", userData.Password); err != nil {
+		return b.hooks.rollbackAddUser(client, userDN, userData.Username, ldapAddUserStagePassword, fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err))
+	}
+
+	if len(userData.Groups) > 0 {
+		if err = b.updateUserGroups(client, &ldapUserProfile{DN: userDN, Username: userData.Username}, userData.Username, userData.Groups); err != nil {
+			return b.hooks.rollbackAddUser(client, userDN, userData.Username, ldapAddUserStageGroups, fmt.Errorf("failed to assign groups for user '%s': %w", userData.Username, err))
+		}
+	}
+
+	return b.hooks.enableUser(client, userDN, userData.Username)
+}
+
 // buildAttributeValueMap creates a map of attribute names to their values from UserDetailsExtended.
 func (b *ldapUserManagement) buildAttributeValueMap(userData *UserDetailsExtended) map[string]interface{} {
 	values := make(map[string]interface{})
@@ -270,15 +342,11 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 		client LDAPExtendedClient
 		err    error
 	)
-	if client, err = b.provider.factory.GetClient(WithPermitUnauthenticatedBind(b.provider.config.PermitUnauthenticatedBind)); err != nil {
+	if client, err = b.getClient(); err != nil {
 		return fmt.Errorf("unable to update user '%s': %w", username, err)
 	}
 
-	defer func() {
-		if err := b.provider.factory.ReleaseClient(client); err != nil {
-			b.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
+	defer b.releaseClient(client)
 
 	profile, err := b.provider.getUserProfile(client, username)
 	if err != nil {
@@ -291,42 +359,27 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 
 	var mail string
 
+	values := append([]ldapAttributeValue{
+		{AttributeGivenName, b.provider.config.Attributes.GivenName, userData.GivenName},
+		{AttributeFamilyName, b.provider.config.Attributes.FamilyName, userData.FamilyName},
+	}, b.profileAttributeValues(userData)...)
+
 	for _, field := range updateMask {
+		if mapped, ok := ldapAttributeValueForField(values, field); ok {
+			ldapReplaceAttributeIfPresent(modifyRequest, mapped.attribute, mapped.value)
+
+			continue
+		}
+
 		switch {
-		case field == AttributeGivenName:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.GivenName, userData.GivenName)
-		case field == AttributeFamilyName:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.FamilyName, userData.FamilyName)
-		case field == AttributeMiddleName:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.MiddleName, userData.MiddleName)
-		case field == AttributeNickname:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Nickname, userData.Nickname)
-		case field == AttributeGender:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Gender, userData.Gender)
-		case field == AttributeBirthdate:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Birthdate, userData.Birthdate)
-		case field == AttributeZoneInfo:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.ZoneInfo, userData.ZoneInfo)
-		case field == AttributePhoneNumber:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.PhoneNumber, userData.PhoneNumber)
-		case field == AttributePhoneExtension:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.PhoneExtension, userData.PhoneExtension)
-		case field == AttributeLocale:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Locale, userData.GetLocale())
-		case field == AttributeProfile:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Profile, userData.GetProfile())
-		case field == AttributePicture:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Picture, userData.GetPicture())
-		case field == AttributeWebsite:
-			b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Website, userData.GetWebsite())
 		case field == AttributeDisplayName:
 			if userData.GetDisplayName() != "" {
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.DisplayName, userData.GetDisplayName())
+				ldapReplaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.DisplayName, userData.GetDisplayName())
 			}
 		case field == AttributeMail:
 			//TODO: handle multiple emails, this will require authelia-internal "primary" email tracking. See https://github.com/authelia/authelia/discussions/6093
 			if len(userData.Emails) > 0 {
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Mail, userData.Emails[0])
+				ldapReplaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Mail, userData.Emails[0])
 
 				mail = userData.Emails[0]
 			}
@@ -342,31 +395,19 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 						return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, username, err)
 					}
 
-					b.replaceAttributeIfPresent(modifyRequest, ldapAttr, values)
+					ldapReplaceAttributeIfPresent(modifyRequest, ldapAttr, values)
 				}
 			}
 		case field == AttributeAddress:
 			if userData.Address != nil {
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.StreetAddress, userData.Address.StreetAddress)
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Locality, userData.Address.Locality)
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Region, userData.Address.Region)
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.PostalCode, userData.Address.PostalCode)
-				b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Country, userData.Address.Country)
+				for _, mapped := range b.addressAttributeValues(userData.Address) {
+					ldapReplaceAttributeIfPresent(modifyRequest, mapped.attribute, mapped.value)
+				}
 			}
 		case strings.HasPrefix(field, PrefixAttributeAddress):
 			if userData.Address != nil {
-				subField := strings.TrimPrefix(field, PrefixAttributeAddress)
-				switch subField {
-				case AttributeAddressStreetAddress:
-					b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.StreetAddress, userData.Address.StreetAddress)
-				case AttributeAddressLocality:
-					b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Locality, userData.Address.Locality)
-				case AttributeAddressRegion:
-					b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Region, userData.Address.Region)
-				case AttributeAddressPostalCode:
-					b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.PostalCode, userData.Address.PostalCode)
-				case AttributeAddressCountry:
-					b.replaceAttributeIfPresent(modifyRequest, b.provider.config.Attributes.Country, userData.Address.Country)
+				if mapped, ok := ldapAttributeValueForField(b.addressAttributeValues(userData.Address), strings.TrimPrefix(field, PrefixAttributeAddress)); ok {
+					ldapReplaceAttributeIfPresent(modifyRequest, mapped.attribute, mapped.value)
 				}
 			}
 		}
@@ -410,15 +451,11 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 // DeleteUser deletes a user.
 func (b *ldapUserManagement) DeleteUser(username string) (err error) {
 	var client LDAPExtendedClient
-	if client, err = b.provider.factory.GetClient(WithPermitUnauthenticatedBind(b.provider.config.PermitUnauthenticatedBind)); err != nil {
+	if client, err = b.getClient(); err != nil {
 		return fmt.Errorf("unable to delete user '%s': %w", username, err)
 	}
 
-	defer func() {
-		if err := b.provider.factory.ReleaseClient(client); err != nil {
-			b.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
+	defer b.releaseClient(client)
 
 	profile, err := b.provider.getUserProfile(client, username)
 	if err != nil {
@@ -461,46 +498,93 @@ func (b *ldapUserManagement) removeAllMemberships(client LDAPExtendedClient, use
 	return nil
 }
 
-func (b *ldapUserManagement) replaceAttributeIfPresent(req *ldap.ModifyRequest, ldapAttr string, value interface{}) {
-	if ldapAttr == "" {
-		return
+func (b *ldapUserManagement) profileAttributeValues(userData *UserDetailsExtended) []ldapAttributeValue {
+	attributes := b.provider.config.Attributes
+
+	return []ldapAttributeValue{
+		{AttributeNickname, attributes.Nickname, userData.Nickname},
+		{AttributeMiddleName, attributes.MiddleName, userData.MiddleName},
+		{AttributeGender, attributes.Gender, userData.Gender},
+		{AttributeBirthdate, attributes.Birthdate, userData.Birthdate},
+		{AttributeZoneInfo, attributes.ZoneInfo, userData.ZoneInfo},
+		{AttributePhoneNumber, attributes.PhoneNumber, userData.PhoneNumber},
+		{AttributePhoneExtension, attributes.PhoneExtension, userData.PhoneExtension},
+		{AttributeLocale, attributes.Locale, userData.GetLocale()},
+		{AttributeProfile, attributes.Profile, userData.GetProfile()},
+		{AttributePicture, attributes.Picture, userData.GetPicture()},
+		{AttributeWebsite, attributes.Website, userData.GetWebsite()},
+	}
+}
+
+func (b *ldapUserManagement) addressAttributeValues(address *UserDetailsAddress) []ldapAttributeValue {
+	attributes := b.provider.config.Attributes
+
+	return []ldapAttributeValue{
+		{AttributeAddressStreetAddress, attributes.StreetAddress, address.StreetAddress},
+		{AttributeAddressLocality, attributes.Locality, address.Locality},
+		{AttributeAddressRegion, attributes.Region, address.Region},
+		{AttributeAddressPostalCode, attributes.PostalCode, address.PostalCode},
+		{AttributeAddressCountry, attributes.Country, address.Country},
+	}
+}
+
+func (b *ldapUserManagement) addProfileAttributes(addRequest *ldap.AddRequest, userData *UserDetailsExtended) {
+	for _, mapped := range b.profileAttributeValues(userData) {
+		ldapAddAttributeIfPresent(addRequest, mapped.attribute, mapped.value)
 	}
 
-	switch v := value.(type) {
-	case string:
-		if v == "" {
-			req.Replace(ldapAttr, []string{})
-		} else {
-			req.Replace(ldapAttr, []string{v})
-		}
-	case []string:
-		if len(v) == 0 {
-			req.Replace(ldapAttr, []string{})
-		} else {
-			req.Replace(ldapAttr, v)
+	if userData.Address != nil {
+		for _, mapped := range b.addressAttributeValues(userData.Address) {
+			ldapAddAttributeIfPresent(addRequest, mapped.attribute, mapped.value)
 		}
 	}
 }
 
-func (b *ldapUserManagement) addAttributeIfPresent(req *ldap.AddRequest, ldapAttr string, value interface{}) {
+func ldapAttributeValueForField(values []ldapAttributeValue, field string) (ldapAttributeValue, bool) {
+	if i := slices.IndexFunc(values, func(value ldapAttributeValue) bool { return value.field == field }); i != -1 {
+		return values[i], true
+	}
+
+	return ldapAttributeValue{}, false
+}
+
+func ldapNormalizeAttributeValue[T string | []string](value T) (values []string, empty bool) {
+	if str, ok := any(value).(string); ok {
+		if str == "" {
+			return []string{}, true
+		}
+
+		return []string{str}, false
+	}
+
+	if values = any(value).([]string); len(values) == 0 {
+		return []string{}, true
+	}
+
+	return values, false
+}
+
+func ldapReplaceAttributeIfPresent[T string | []string](req *ldap.ModifyRequest, ldapAttr string, value T) {
 	if ldapAttr == "" {
 		return
 	}
 
-	switch v := value.(type) {
-	case string:
-		if v == "" {
-			return
-		}
+	values, _ := ldapNormalizeAttributeValue(value)
 
-		req.Attribute(ldapAttr, []string{v})
-	case []string:
-		if len(v) == 0 {
-			return
-		}
+	req.Replace(ldapAttr, values)
+}
 
-		req.Attribute(ldapAttr, v)
+func ldapAddAttributeIfPresent[T string | []string](req *ldap.AddRequest, ldapAttr string, value T) {
+	if ldapAttr == "" {
+		return
 	}
+
+	values, empty := ldapNormalizeAttributeValue(value)
+	if empty {
+		return
+	}
+
+	req.Attribute(ldapAttr, values)
 }
 
 func (b *ldapUserManagement) addExtraAttributes(req *ldap.AddRequest, username string, extra map[string]any) error {
@@ -515,7 +599,7 @@ func (b *ldapUserManagement) addExtraAttributes(req *ldap.AddRequest, username s
 			return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, username, err)
 		}
 
-		b.addAttributeIfPresent(req, ldapAttr, values)
+		ldapAddAttributeIfPresent(req, ldapAttr, values)
 	}
 
 	return nil
@@ -665,15 +749,11 @@ func (b *ldapUserManagement) UpdateUserGroups(username string, groups []string) 
 		client LDAPExtendedClient
 		err    error
 	)
-	if client, err = b.provider.factory.GetClient(WithPermitUnauthenticatedBind(b.provider.config.PermitUnauthenticatedBind)); err != nil {
+	if client, err = b.getClient(); err != nil {
 		return fmt.Errorf("unable to get LDAP client for group update: %w", err)
 	}
 
-	defer func() {
-		if err := b.provider.factory.ReleaseClient(client); err != nil {
-			b.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
+	defer b.releaseClient(client)
 
 	profile, err := b.provider.getUserProfile(client, username)
 	if err != nil {
@@ -761,15 +841,11 @@ func (b *ldapUserManagement) ListGroups() ([]string, error) {
 		client LDAPExtendedClient
 		err    error
 	)
-	if client, err = b.provider.factory.GetClient(WithPermitUnauthenticatedBind(b.provider.config.PermitUnauthenticatedBind)); err != nil {
+	if client, err = b.getClient(); err != nil {
 		return nil, fmt.Errorf("unable to get LDAP client for listing groups: %w", err)
 	}
 
-	defer func() {
-		if err := b.provider.factory.ReleaseClient(client); err != nil {
-			b.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
+	defer b.releaseClient(client)
 
 	searchRequest := ldap.NewSearchRequest(
 		b.provider.groupsBaseDN,
@@ -804,6 +880,49 @@ func (b *ldapUserManagement) ListGroups() ([]string, error) {
 	return groups, nil
 }
 
+// AddGroup creates a new group in LDAP.
+func (b *ldapUserManagement) AddGroup(groupName string) error {
+	var (
+		client LDAPExtendedClient
+		err    error
+	)
+	if client, err = b.getClient(); err != nil {
+		return fmt.Errorf("unable to get LDAP client for group creation: %w", err)
+	}
+
+	defer b.releaseClient(client)
+
+	groupDN := b.provider.BuildGroupDN(groupName)
+
+	exists, err := b.groupExists(client, groupName)
+	if err != nil {
+		return fmt.Errorf("failed to check if group '%s' exists: %w", groupName, err)
+	}
+
+	if exists {
+		return fmt.Errorf("error creating group '%s': %w", groupName, ErrGroupExists)
+	}
+
+	addRequest := ldap.NewAddRequest(groupDN, nil)
+
+	addRequest.Attribute(ldapAttrObjectClass, b.GetDefaultGroupObjectClasses())
+	addRequest.Attribute(b.provider.config.Attributes.GroupName, []string{groupName})
+
+	b.hooks.addGroupAttributes(addRequest, groupName, groupDN)
+
+	if err := b.provider.add(client, addRequest); err != nil {
+		if getLDAPResultCode(err) == ldap.LDAPResultEntryAlreadyExists {
+			return fmt.Errorf("error creating group '%s': %w", groupName, ErrGroupExists)
+		}
+
+		return fmt.Errorf("failed to create group '%s': %w", groupName, err)
+	}
+
+	b.provider.log.Debugf("Successfully created group '%s'", groupName)
+
+	return nil
+}
+
 // DeleteGroup deletes a group in LDAP.
 func (b *ldapUserManagement) DeleteGroup(groupName string) error {
 	var (
@@ -811,15 +930,11 @@ func (b *ldapUserManagement) DeleteGroup(groupName string) error {
 		err    error
 	)
 
-	if client, err = b.provider.factory.GetClient(WithPermitUnauthenticatedBind(b.provider.config.PermitUnauthenticatedBind)); err != nil {
+	if client, err = b.getClient(); err != nil {
 		return fmt.Errorf("unable to get LDAP client for group deletion: %w", err)
 	}
 
-	defer func() {
-		if err := b.provider.factory.ReleaseClient(client); err != nil {
-			b.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
-		}
-	}()
+	defer b.releaseClient(client)
 
 	groupDN, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter)
 	if err != nil {
@@ -1276,6 +1391,16 @@ func (b *ldapUserManagement) getCurrentUserGroups(client LDAPExtendedClient, use
 	}
 
 	return groups, nil
+}
+
+func (b *ldapUserManagement) getClient() (LDAPExtendedClient, error) {
+	return b.provider.factory.GetClient(WithPermitUnauthenticatedBind(b.provider.config.PermitUnauthenticatedBind))
+}
+
+func (b *ldapUserManagement) releaseClient(client LDAPExtendedClient) {
+	if err := b.provider.factory.ReleaseClient(client); err != nil {
+		b.provider.log.WithError(err).Warn("Error occurred releasing the LDAP client")
+	}
 }
 
 func ldapDeleteEmptyStringExtra(extra map[string]any) {
