@@ -14,18 +14,21 @@ func newUsersCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Short:   cmdAutheliaUsersShort,
 		Long:    cmdAutheliaUsersLong,
 		Example: cmdAutheliaUsersExample,
-		PersistentPreRunE: ctx.ChainRunE(
+		PersistentPreRunE: usersSkipParentsPreRunE(ctx.ChainRunE(
 			ctx.ConfigRequireExplicitRunE,
 			ctx.ConfigStorageCommandLineConfigRunE,
 			ctx.HelperConfigLoadRunE,
 			ctx.ConfigValidateAdministrationRunE,
 			ctx.ConfigValidateUserBackendRunE,
 			ctx.LoadTrustedCertificatesStrictRunE,
-		),
+		)),
 		Args: cobra.NoArgs,
+		RunE: usersParentRunE,
 
 		DisableAutoGenTag: true,
 	}
+
+	addStoragePersistentFlags(cmd)
 
 	cmd.AddCommand(
 		newUsersGetCmd(ctx),
@@ -116,6 +119,7 @@ func newUsersGroupsCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:    cmdAutheliaUsersGroupsLong,
 		Example: cmdAutheliaUsersGroupsExample,
 		Args:    cobra.NoArgs,
+		RunE:    usersParentRunE,
 
 		DisableAutoGenTag: true,
 	}
@@ -199,4 +203,18 @@ func (ctx *CmdCtx) usersStoragePreRunE() CobraRunECmd {
 		ctx.LoadProvidersStorageOnlyRunE,
 		ctx.usersLoadUserBackendPreRunE,
 	)
+}
+
+func usersParentRunE(cmd *cobra.Command, _ []string) (err error) {
+	return cmd.Help()
+}
+
+func usersSkipParentsPreRunE(next CobraRunECmd) CobraRunECmd {
+	return func(cmd *cobra.Command, args []string) (err error) {
+		if cmd.HasSubCommands() {
+			return nil
+		}
+
+		return next(cmd, args)
+	}
 }

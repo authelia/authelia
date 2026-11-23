@@ -265,6 +265,36 @@ func TestUsersCmdExecute(t *testing.T) {
 			err:    "flag '--format' with value 'yaml' is invalid, must be one of 'table' or 'json'",
 		},
 		{
+			Name:     "ShouldPrintHelpForUsersWithoutSubcommand",
+			config:   fileConfig,
+			args:     []string{"users"},
+			expected: "Available Commands:",
+		},
+		{
+			Name:     "ShouldPrintHelpForUsersGroupsWithoutSubcommand",
+			config:   fileConfig,
+			args:     []string{"users", "groups"},
+			expected: "Available Commands:",
+		},
+		{
+			Name:   "ShouldRejectUnknownUsersSubcommand",
+			config: fileConfig,
+			args:   []string{"users", "update"},
+			err:    "unknown command \"update\" for \"authelia users\"",
+		},
+		{
+			Name:   "ShouldRejectUnknownUsersGroupsSubcommand",
+			config: fileConfig,
+			args:   []string{"users", "groups", "bogus"},
+			err:    "unknown command \"bogus\" for \"authelia users groups\"",
+		},
+		{
+			Name:   "ShouldApplyStorageFlagsToUsersCommands",
+			config: fileConfig,
+			args:   []string{"users", "get", "john", "--encryption-key", "short", "--sqlite.path", "users.db"},
+			err:    "storage: option 'encryption_key' must be 20 characters or longer",
+		},
+		{
 			Name:   "ShouldRequireStorageForGet",
 			config: fileConfig,
 			args:   []string{"users", "get", "john"},
