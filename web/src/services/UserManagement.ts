@@ -48,20 +48,11 @@ export async function getAllUserInfo(): Promise<UserDetailsExtended[]> {
     return withAdminElevation(() => Get<UserDetailsExtended[]>(AdminUserRestPath));
 }
 
-export async function getUser(username: string): Promise<UserDetailsExtended> {
-    return withAdminElevation(() => Get<UserDetailsExtended>(`${AdminUserRestPath}/${encodeURIComponent(username)}`));
-}
-
 export async function patchChangeUser(username: string, userData: Partial<UserDetailsExtended>, updateMask: string[]) {
-    const data = { ...userData };
-    if (!data.password) {
-        delete data.password;
-    }
-
     const query = new URLSearchParams({ update_mask: updateMask.join(",") });
 
     return withAdminElevation(() =>
-        PatchWithOptionalResponse(`${AdminUserRestPath}/${encodeURIComponent(username)}?${query.toString()}`, data),
+        PatchWithOptionalResponse(`${AdminUserRestPath}/${encodeURIComponent(username)}?${query.toString()}`, userData),
     );
 }
 

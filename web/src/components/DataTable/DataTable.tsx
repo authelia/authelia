@@ -95,6 +95,10 @@ interface DataTableProps<T extends RowData> {
     toolbarEnd?: ReactNode;
 }
 
+function isDefined<V>(value: undefined | V): value is V {
+    return value !== undefined;
+}
+
 function ariaSort(sorted: "asc" | "desc" | false): "ascending" | "descending" | undefined {
     if (sorted === false) {
         return undefined;
@@ -207,6 +211,8 @@ function DataTable<T extends RowData>({
 
     const hasActions = Boolean(rowActions && rowActions.length > 0);
     const actionsLabel = translate("Actions");
+
+    const columnsByField = useMemo(() => new Map(columns.map((column) => [column.field, column])), [columns]);
 
     const tanstackColumns = useMemo(() => {
         const dataColumns = columns.map((column): TanStackColumnDef<typeof dataTableFeatures, T> => {
@@ -363,8 +369,8 @@ function DataTable<T extends RowData>({
 
             const exportColumns = table
                 .getVisibleLeafColumns()
-                .filter((column) => column.id !== ACTIONS_COLUMN_ID)
-                .map((column) => columns.find((candidate) => candidate.field === column.id)!)
+                .map((column) => columnsByField.get(column.id))
+                .filter(isDefined)
                 .map((column) => ({ header: column.header, value: column.text ?? column.value }));
 
             downloadCsv(fileName, toCsv(exportColumns, exportRows));
@@ -419,6 +425,7 @@ function DataTable<T extends RowData>({
                             <TableRow>
                                 {table.getHeaderGroups()[0]?.headers.map((header, index, headers) => {
                                     const isActions = header.column.id === ACTIONS_COLUMN_ID;
+                                    const column = columnsByField.get(header.column.id);
                                     const isLast = index === headers.length - 1;
 
                                     return (
@@ -427,17 +434,17 @@ function DataTable<T extends RowData>({
                                             className={cn("relative", isActions && "text-right", !isLast && "border-r")}
                                             key={header.id}
                                         >
-                                            {isActions ? (
-                                                translate("Actions")
-                                            ) : (
+                                            {column ? (
                                                 <ColumnHeaderCell
                                                     columnOrder={persisted.columnOrder}
                                                     header={header}
-                                                    kind={header.column.columnDef.meta!.kind}
-                                                    label={header.column.columnDef.header as string}
+                                                    kind={column.kind ?? "string"}
+                                                    label={column.header}
                                                     onOpenManageColumns={() => setManageColumnsOpen(true)}
                                                     table={table}
                                                 />
+                                            ) : (
+                                                translate("Actions")
                                             )}
                                         </TableHead>
                                     );

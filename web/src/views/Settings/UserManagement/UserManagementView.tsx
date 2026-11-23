@@ -190,7 +190,7 @@ const UserManagementView = () => {
     const isOwnRow = state !== undefined && moreMenuAnchor?.username.toLowerCase() === state.username.toLowerCase();
 
     const formatDate = useCallback(
-        (value: Date | string) =>
+        (value: string) =>
             translate("{{when, datetime}}", { formatParams: { when: FormatDateHumanReadable }, when: new Date(value) }),
         [translate],
     );

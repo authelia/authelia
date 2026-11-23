@@ -320,6 +320,13 @@ const warningCases = [
         res: { data: { code: "user_create_incomplete", message: "partial", status: "OK" }, status: 207 },
     },
     {
+        call: () => Client.PostWithWarning("/path", { body: 1 }),
+        expected: {},
+        method: "post" as const,
+        name: "returns no warning for a 207 on post with warning without a code",
+        res: { data: { status: "OK" }, status: 207 },
+    },
+    {
         call: () => Client.DeleteWithWarning("/path"),
         expected: {},
         method: "delete" as const,

@@ -78,7 +78,6 @@ const Harness = (props: HarnessProps) => {
                 register={register}
                 control={control}
                 errors={errors}
-                setValue={setValue}
                 options={props.options}
                 usernameRule={props.usernameRule}
                 groupRule={props.groupRule}

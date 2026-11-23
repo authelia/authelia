@@ -6,6 +6,7 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { useAutheliaState } from "@hooks/State";
+import type { UserInfo } from "@models/UserInfo";
 import SettingsRouter from "@views/Settings/SettingsRouter";
 
 const mockNavigate = vi.fn();
@@ -61,8 +62,7 @@ vi.mock("@views/Settings/UserManagement/GroupManagementView", () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-    fetchUserInfo: vi.fn(),
-    userInfo: {
+    baseUserInfo: {
         administration: { group_management: true, user_management: true },
         display_name: "John",
         emails: [],
@@ -70,7 +70,9 @@ const mocks = vi.hoisted(() => ({
         has_totp: false,
         has_webauthn: false,
         method: 1,
-    } as any,
+    } as UserInfo,
+    fetchUserInfo: vi.fn(),
+    userInfo: undefined as undefined | UserInfo,
     userInfoError: undefined as Error | undefined,
 }));
 
@@ -84,15 +86,7 @@ vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
 
 beforeEach(() => {
     mockNavigate.mockReset();
-    mocks.userInfo = {
-        administration: { group_management: true, user_management: true },
-        display_name: "John",
-        emails: [],
-        has_duo: false,
-        has_totp: false,
-        has_webauthn: false,
-        method: 1,
-    };
+    mocks.userInfo = { ...mocks.baseUserInfo };
     mocks.userInfoError = undefined;
     mocks.fetchUserInfo.mockReset();
     document.body.dataset.externalidentitylogin = "false";
@@ -218,7 +212,7 @@ it("redirects a non-admin", async () => {
         false,
         undefined,
     ]);
-    mocks.userInfo = { ...mocks.userInfo, administration: undefined };
+    mocks.userInfo = { ...mocks.baseUserInfo, administration: undefined };
 
     await act(async () => {
         render(
@@ -240,7 +234,7 @@ it("redirects the groups route when group management is disabled", async () => {
         false,
         undefined,
     ]);
-    mocks.userInfo = { ...mocks.userInfo, administration: { group_management: false, user_management: true } };
+    mocks.userInfo = { ...mocks.baseUserInfo, administration: { group_management: false, user_management: true } };
 
     await act(async () => {
         render(
@@ -262,7 +256,7 @@ it("redirects the users route when user management is disabled", async () => {
         false,
         undefined,
     ]);
-    mocks.userInfo = { ...mocks.userInfo, administration: { group_management: true, user_management: false } };
+    mocks.userInfo = { ...mocks.baseUserInfo, administration: { group_management: true, user_management: false } };
 
     await act(async () => {
         render(
@@ -300,7 +294,7 @@ it("redirects when the user info fetch fails", async () => {
 });
 
 it("makes no admin request for a non-admin", async () => {
-    mocks.userInfo = { ...mocks.userInfo, administration: undefined };
+    mocks.userInfo = { ...mocks.baseUserInfo, administration: undefined };
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "warn").mockImplementation(() => {});

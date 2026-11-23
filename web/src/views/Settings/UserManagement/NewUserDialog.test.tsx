@@ -310,7 +310,7 @@ it("submits the user with extra attributes lifted into the extra object", async 
 
     await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
 
-    const body = vi.mocked(postNewUser).mock.calls[0][0] as any;
+    const body = vi.mocked(postNewUser).mock.calls[0][0];
     expect(body).toMatchObject({
         display_name: "Jane",
         extra: { custom_field: "x" },
@@ -340,10 +340,10 @@ it("submits address fields under address", async () => {
 
     await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
 
-    const body = vi.mocked(postNewUser).mock.calls[0][0] as any;
+    const body = vi.mocked(postNewUser).mock.calls[0][0];
 
     expect(body.address).toEqual({ locality: "Paris" });
-    expect(body.locality).toBeUndefined();
+    expect(body).not.toHaveProperty("locality");
 });
 
 it("submits the correct JS type for every additional field type", async () => {
@@ -369,7 +369,7 @@ it("submits the correct JS type for every additional field type", async () => {
 
     await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
 
-    const body = vi.mocked(postNewUser).mock.calls[0][0] as any;
+    const body = vi.mocked(postNewUser).mock.calls[0][0];
 
     expect(body).toMatchObject({
         birthdate: "1990-01-01",
@@ -383,8 +383,8 @@ it("submits the correct JS type for every additional field type", async () => {
         login_count: 42,
         newsletter: true,
     });
-    expect(typeof body.extra.login_count).toBe("number");
-    expect(typeof body.extra.newsletter).toBe("boolean");
+    expect(typeof body.extra?.login_count).toBe("number");
+    expect(typeof body.extra?.newsletter).toBe("boolean");
     expect(body).not.toHaveProperty("hire_date");
     expect(body).not.toHaveProperty("newsletter");
     expect(body).not.toHaveProperty("login_count");

@@ -71,7 +71,7 @@ describe("columnFilterFn", () => {
         });
     }
 
-    it("treats the local end of day as inside the To date in a non UTC zone", () => {
+    it("includes an evening value on the To date in the local zone", () => {
         const eveningLocal = new Date(2026, 0, 12, 20, 0).getTime();
 
         expect(run(makeRow(eveningLocal), { from: null, mode: "dateRange", to })).toBe(true);

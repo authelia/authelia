@@ -13,9 +13,9 @@ export interface UserInfo {
     display_name: string;
     emails: string[];
     disabled?: boolean;
-    last_logged_in?: Date;
-    last_password_change?: Date;
-    user_created_at?: Date;
+    last_logged_in?: string;
+    last_password_change?: string;
+    user_created_at?: string;
     method: SecondFactorMethod;
     has_webauthn: boolean;
     has_totp: boolean;

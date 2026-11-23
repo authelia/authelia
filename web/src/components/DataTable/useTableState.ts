@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { type ColumnFiltersState, type SortingState } from "@tanstack/react-table";
 
-import { PAGE_SIZE_OPTIONS } from "@components/UI/Pagination";
+import { PAGE_SIZE_OPTIONS, PageSize } from "@constants/Pagination";
 import { persistentStorage } from "@hooks/PersistentStorage";
 import { useAutheliaState } from "@hooks/State";
 
@@ -95,6 +95,10 @@ function knownEntries<T>(
     ) as Record<string, T>;
 }
 
+function isPageSize(value: unknown): value is PageSize {
+    return PAGE_SIZE_OPTIONS.some((option) => option === value);
+}
+
 function isFiniteNumber(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value);
 }
@@ -127,9 +131,7 @@ function mergeStored(
             ...knownEntries(stored.columnVisibility, fields, isBoolean),
         },
         globalFilter: defaults.globalFilter,
-        pageSize: PAGE_SIZE_OPTIONS.includes(stored.pageSize as number)
-            ? (stored.pageSize as number)
-            : defaults.pageSize,
+        pageSize: isPageSize(stored.pageSize) ? stored.pageSize : defaults.pageSize,
         sorting:
             Array.isArray(stored.sorting) && stored.sorting.every(isSortingEntry) ? stored.sorting : defaults.sorting,
     };

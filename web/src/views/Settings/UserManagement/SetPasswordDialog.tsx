@@ -76,8 +76,8 @@ const SetPasswordDialog = (props: Props) => {
     return (
         <Dialog
             open={props.open}
-            onOpenChange={(open) => {
-                if (!open && !submitting) handleClose();
+            onOpenChange={() => {
+                if (!submitting) handleClose();
             }}
         >
             <DialogContent id="set-password-dialog" className="sm:max-w-md" showCloseButton={false}>

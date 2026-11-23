@@ -9,9 +9,11 @@ import {
     Control,
     Controller,
     FieldErrors,
+    FieldError as FormFieldError,
     Path,
+    PathValue,
+    RegisterOptions,
     UseFormRegister,
-    UseFormSetValue,
     get,
     useWatch,
 } from "react-hook-form";
@@ -41,7 +43,6 @@ interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended =
     register: UseFormRegister<T>;
     control: Control<T>;
     errors: FieldErrors<T>;
-    setValue: UseFormSetValue<T>;
     options?: string[];
     onGeneratePassword?: () => void;
     idPrefix?: string;
@@ -116,9 +117,9 @@ const UserFormField = <T extends CreateUserRequest | UserDetailsExtended = Creat
 
 const renderByType = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>(
     field: UserFormFieldProps<T>["field"],
-    register: any,
-    control: any,
-    error: any,
+    register: UseFormRegister<T>,
+    control: Control<T>,
+    error: FormFieldError | undefined,
     options?: string[],
     onGeneratePassword?: () => void,
     idPrefix?: string,
@@ -231,22 +232,27 @@ const renderByType = <T extends CreateUserRequest | UserDetailsExtended = Create
     }
 };
 
-const rulesFor = (field: { disabled?: boolean }, rules: Record<string, any>): any =>
-    field.disabled ? { setValueAs: rules.setValueAs } : rules;
+const rulesFor = <T extends CreateUserRequest | UserDetailsExtended>(
+    field: { disabled?: boolean },
+    rules: RegisterOptions<T, Path<T>>,
+): RegisterOptions<T, Path<T>> => (field.disabled ? { setValueAs: rules.setValueAs } : rules);
+
+const initialValue = <T extends CreateUserRequest | UserDetailsExtended>(value: boolean | string[]) =>
+    value as unknown as PathValue<T, Path<T>>;
 
 const multiText = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>(
     field: UserFormFieldProps<T>["field"],
     idPrefix: string | undefined,
-    register: UseFormRegister<any>,
-    control: Control<any>,
-    error: unknown,
+    register: UseFormRegister<T>,
+    control: Control<T>,
+    error: FormFieldError | undefined,
 ) => <MultiValuedTextField field={field} idPrefix={idPrefix} register={register} error={error} control={control} />;
 
 interface FieldComponentProps<T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest> {
     field: UserFormFieldProps<T>["field"];
-    register: any;
-    error: any;
-    control?: any;
+    register: UseFormRegister<T>;
+    error: FormFieldError | undefined;
+    control?: Control<T>;
     onGeneratePassword?: () => void;
     idPrefix?: string;
     rule?: NameRuleBody;
@@ -306,8 +312,8 @@ const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended 
             <Controller
                 name={field.name}
                 control={control}
-                defaultValue={[] as any}
-                rules={rulesFor(field, {
+                defaultValue={initialValue<T>([])}
+                rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                     validate: (value: string[]) => {
                         if (!isValid) return true;
@@ -361,8 +367,8 @@ const MultiValuedTypedField = <T extends CreateUserRequest | UserDetailsExtended
             <Controller
                 name={field.name}
                 control={control}
-                defaultValue={[] as any}
-                rules={rulesFor(field, {
+                defaultValue={initialValue<T>([])}
+                rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                     validate: (value: number[]) =>
                         !isNumber ||
@@ -411,7 +417,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
             <Controller
                 name={field.name}
                 control={control}
-                rules={rulesFor(field, {
+                rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                 })}
                 render={({ field: controllerField }) => (
@@ -485,8 +491,8 @@ const GroupsField = <T extends CreateUserRequest | UserDetailsExtended = CreateU
             <Controller
                 name={field.name}
                 control={control}
-                defaultValue={[] as any}
-                rules={rulesFor(field, {
+                defaultValue={initialValue<T>([])}
+                rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                 })}
                 render={({ field: { onChange, value } }) => (
@@ -524,7 +530,7 @@ const CheckboxField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                 <Controller
                     name={field.name}
                     control={control}
-                    defaultValue={false as any}
+                    defaultValue={initialValue<T>(false)}
                     render={({ field: { onChange, value, ...rest } }) => (
                         <Checkbox
                             id={id}
@@ -795,8 +801,8 @@ const MultiEmailField = <T extends CreateUserRequest | UserDetailsExtended = Cre
             <Controller
                 name={field.name}
                 control={control}
-                defaultValue={[] as any}
-                rules={rulesFor(field, {
+                defaultValue={initialValue<T>([])}
+                rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                     validate: (value: string[]) => {
                         if (!value || value.length === 0) return true;

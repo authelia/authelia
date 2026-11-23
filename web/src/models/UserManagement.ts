@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { REGEX } from "@constants/Regex.js";
-import { AttributeMetadata, NameRuleBody, UserAttributeMetadataBody } from "@services/UserManagement.js";
+import { NameRuleBody } from "@services/UserManagement.js";
 
 export interface UserAddress {
     street_address?: string;
@@ -20,6 +19,7 @@ export const nonMaskableFields = ["username", "password", "common_name"];
 export interface UserDetailsExtended {
     username: string;
     password?: string;
+    common_name?: string;
     groups?: string[];
 
     display_name?: string;
@@ -41,10 +41,6 @@ export interface UserDetailsExtended {
 
     address?: UserAddress;
 
-    member_of?: string[];
-    group_name?: string;
-    group_member?: string[];
-
     extra?: Record<string, any>;
 
     // Read-only fields
@@ -63,66 +59,6 @@ export interface CreateUserRequest extends Omit<
 > {
     username: string;
     password: string;
-}
-
-export function validateAttributeValue(value: any, metadata: AttributeMetadata): null | string {
-    if (!value) return null;
-
-    if (metadata.type === "email") {
-        if (metadata.multiple && Array.isArray(value)) {
-            for (const email of value) {
-                if (typeof email === "string" && !ValidateEmail(email)) {
-                    return `Invalid email format`;
-                }
-            }
-        } else if (typeof value === "string" && !ValidateEmail(value)) {
-            return `Invalid email format`;
-        }
-    }
-
-    if (metadata.type === "url" && typeof value === "string") {
-        try {
-            new URL(value);
-        } catch {
-            return `Invalid URL format`;
-        }
-    }
-
-    if (metadata.type === "tel" && typeof value === "string") {
-        //TODO: validate this regex is correct for international phone numbers, including those with country codes.
-        if (!/^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/im.test(value)) {
-            return `Invalid phone number format`;
-        }
-    }
-
-    if (metadata.type === "date" && typeof value === "string") {
-        if (isNaN(Date.parse(value))) {
-            return `Invalid date format`;
-        }
-    }
-
-    if (metadata.type === "checkbox" && typeof value !== "boolean") {
-        return `Invalid boolean value`;
-    }
-
-    return null;
-}
-
-export function isAttributeRequired(fieldName: string, metadata: UserAttributeMetadataBody): boolean {
-    return metadata.required_attributes.includes(fieldName);
-}
-
-export function getAttributeMetadata(
-    fieldName: string,
-    metadata: UserAttributeMetadataBody,
-): AttributeMetadata | undefined {
-    return metadata.supported_attributes[fieldName];
-}
-
-export function ValidateEmail(email: string) {
-    if (!email.trim()) return false;
-
-    return REGEX.EMAIL.test(email);
 }
 
 export type NameValidator = (value: string) => boolean;

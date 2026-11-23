@@ -81,13 +81,13 @@ export async function DeleteWithOptionalResponse<T = undefined>(
     return toData<T>(res);
 }
 
-export async function PostWithWarning(path: string, body?: any, signal?: AbortSignal): Promise<WarningResult> {
+export async function PostWithWarning(path: string, body?: unknown, signal?: AbortSignal): Promise<WarningResult> {
     const res = await axios.post<ServiceResponse<undefined> | WarningResponse>(path, body, { signal });
 
     return toWarningResult("POST", path, res, [200, 201, 207]);
 }
 
-export async function DeleteWithWarning(path: string, body?: any, signal?: AbortSignal): Promise<WarningResult> {
+export async function DeleteWithWarning(path: string, body?: unknown, signal?: AbortSignal): Promise<WarningResult> {
     const res = await axios.delete<ServiceResponse<undefined> | WarningResponse>(path, { data: body, signal });
 
     return toWarningResult("DELETE", path, res, [200, 207]);
@@ -109,7 +109,7 @@ function toWarningResult(
         );
     }
 
-    return res.status === 207 ? { warning: (res.data as WarningResponse).code } : {};
+    return res.status === 207 && "code" in res.data ? { warning: res.data.code } : {};
 }
 
 export async function Post<T>(path: string, body?: any, signal?: AbortSignal) {

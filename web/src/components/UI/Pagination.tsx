@@ -6,14 +6,13 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@components/UI/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@components/UI/DropdownMenu";
-
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+import { PAGE_SIZE_OPTIONS } from "@constants/Pagination";
 
 interface PaginationProps {
     page: number;
     pageSize: number;
     total: number;
-    pageSizeOptions?: number[];
+    pageSizeOptions?: readonly number[];
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     className?: string;
@@ -91,4 +90,4 @@ function Pagination({
     );
 }
 
-export { PAGE_SIZE_OPTIONS, Pagination };
+export { Pagination };

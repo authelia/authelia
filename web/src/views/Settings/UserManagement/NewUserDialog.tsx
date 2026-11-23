@@ -18,7 +18,7 @@ import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { CreateUserRequest, addressFields, attributeLabel } from "@models/UserManagement";
 import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
-import { postNewUser } from "@services/UserManagement";
+import { UserAttributeMetadataBody, postNewUser } from "@services/UserManagement";
 import { generateRandomPassword } from "@utils/GeneratePassword";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
 
@@ -133,15 +133,15 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
         return { basic, extra, optional, required };
     };
 
-    const buildFieldConfig = (fieldName: string) => {
+    const buildFieldConfig = (attributes: UserAttributeMetadataBody, fieldName: string) => {
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
             label: translate(`user_management.attributes.${fieldName}.label`, {
                 defaultValue: attributeLabel(fieldName),
             }),
-            meta: metadata!.supported_attributes[fieldName],
+            meta: attributes.supported_attributes[fieldName],
             name: (addressFields.includes(fieldName) ? `address.${fieldName}` : fieldName) as Path<CreateUserRequest>,
-            required: metadata!.required_attributes.includes(fieldName),
+            required: attributes.required_attributes.includes(fieldName),
         };
     };
 
@@ -192,8 +192,11 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
 
     const { basic, extra, optional, required } = categorizeFields();
 
-    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)];
-    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)];
+    const buildFieldConfigs = (fieldNames: string[]) =>
+        metadata ? fieldNames.map((fieldName) => buildFieldConfig(metadata, fieldName)) : [];
+
+    const shownByDefaultFields = [...buildFieldConfigs(basic), ...buildFieldConfigs(required)];
+    const additionalFields = [...buildFieldConfigs(optional), ...buildFieldConfigs(extra)];
 
     return (
         <>
@@ -238,7 +241,6 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                                     register={register}
                                     control={control}
                                     errors={errors}
-                                    setValue={setValue}
                                     options={groups}
                                     usernameRule={metadata.username_rule}
                                     groupRule={metadata.group_rule}
@@ -270,7 +272,6 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                                         register={register}
                                         control={control}
                                         errors={errors}
-                                        setValue={setValue}
                                         usernameRule={metadata.username_rule}
                                         groupRule={metadata.group_rule}
                                     />

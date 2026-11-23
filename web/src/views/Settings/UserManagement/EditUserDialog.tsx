@@ -18,7 +18,7 @@ import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { UserDetailsExtended, addressFields, attributeLabel, nonMaskableFields } from "@models/UserManagement";
 import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
-import { patchChangeUser } from "@services/UserManagement";
+import { UserAttributeMetadataBody, patchChangeUser } from "@services/UserManagement";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
 
 interface Props {
@@ -64,6 +64,14 @@ const excludedFields = [
     "has_duo",
 ];
 
+const assignField = <K extends keyof UserDetailsExtended>(
+    target: Partial<UserDetailsExtended>,
+    key: K,
+    value: UserDetailsExtended[K],
+) => {
+    target[key] = value;
+};
+
 const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createSuccessNotification } = useNotifications();
@@ -93,7 +101,6 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         handleSubmit,
         register,
         reset,
-        setValue,
     } = useForm<UserDetailsExtended>({
         defaultValues: user,
     });
@@ -153,7 +160,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
 
     const { basic, extra, optional, required } = categorizeFields();
 
-    const buildFieldConfig = (fieldName: string) => {
+    const buildFieldConfig = (attributes: UserAttributeMetadataBody, fieldName: string) => {
         const isAddressField = addressFields.includes(fieldName);
         // Extra attribute names from the backend already carry the "extra." prefix (e.g. "extra.test_flag"),
         // so they need no further prefixing here - only bare address subfields do.
@@ -165,14 +172,17 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             label: translate(`user_management.attributes.${fieldName}.label`, {
                 defaultValue: attributeLabel(fieldName),
             }),
-            meta: metadata!.supported_attributes[fieldName],
+            meta: attributes.supported_attributes[fieldName],
             name: fieldPath as Path<UserDetailsExtended>,
-            required: metadata!.required_attributes.includes(fieldName),
+            required: attributes.required_attributes.includes(fieldName),
         };
     };
 
-    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)];
-    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)];
+    const buildFieldConfigs = (fieldNames: string[]) =>
+        metadata ? fieldNames.map((fieldName) => buildFieldConfig(metadata, fieldName)) : [];
+
+    const shownByDefaultFields = [...buildFieldConfigs(basic), ...buildFieldConfigs(required)];
+    const additionalFields = [...buildFieldConfigs(optional), ...buildFieldConfigs(extra)];
 
     const renderField = (field: ReturnType<typeof buildFieldConfig>) => (
         <UserFormField
@@ -182,7 +192,6 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             register={register}
             control={control}
             errors={errors}
-            setValue={setValue}
             options={groups}
             usernameRule={metadata?.username_rule}
             groupRule={metadata?.group_rule}
@@ -207,7 +216,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                     changedData.address = data.address;
                 } else {
                     updateMask.push(key as string);
-                    changedData[key] = data[key] as any;
+                    assignField(changedData, key, data[key]);
                 }
             });
 

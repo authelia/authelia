@@ -14,11 +14,11 @@ export interface UserInfoPayload {
     display_name: string;
     emails: string[];
     disabled?: boolean;
-    last_logged_in?: Date;
+    last_logged_in?: string;
     password_change_required?: boolean;
-    last_password_change?: Date;
+    last_password_change?: string;
     logout_required?: boolean;
-    user_created_at?: Date;
+    user_created_at?: string;
     method: Method2FA;
     has_webauthn: boolean;
     has_totp: boolean;

@@ -63,8 +63,8 @@ const VerifyDeleteGroupDialog = (props: Props) => {
     return (
         <Dialog
             open={props.open}
-            onOpenChange={(open) => {
-                if (!open && !pending) handleClose();
+            onOpenChange={() => {
+                if (!pending) handleClose();
             }}
         >
             <DialogContent id="verify-delete-group-dialog" className="sm:max-w-md" showCloseButton={false}>

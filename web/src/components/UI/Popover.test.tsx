@@ -4,15 +4,14 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@components/UI/Popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@components/UI/Popover";
 
-it("opens from the trigger and closes from the close button", async () => {
+it("opens from the trigger and closes on escape", async () => {
     render(
         <Popover>
             <PopoverTrigger>Open</PopoverTrigger>
             <PopoverContent>
                 <span>Body</span>
-                <PopoverClose>Done</PopoverClose>
             </PopoverContent>
         </Popover>,
     );
@@ -22,9 +21,8 @@ it("opens from the trigger and closes from the close button", async () => {
     fireEvent.click(screen.getByText("Open"));
 
     expect(await screen.findByText("Body")).toBeInTheDocument();
-    expect(screen.getByText("Done")).toHaveAttribute("data-slot", "popover-close");
 
-    fireEvent.click(screen.getByText("Done"));
+    fireEvent.keyDown(screen.getByText("Body"), { key: "Escape" });
 
     await waitFor(() => expect(screen.queryByText("Body")).not.toBeInTheDocument());
 });

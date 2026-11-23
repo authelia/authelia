@@ -20,7 +20,6 @@ const Harness = ({ meta, name, value }: { meta: AttributeMetadata; name: string;
         formState: { errors },
         handleSubmit,
         register,
-        setValue,
     } = useForm<any>({ defaultValues: value === undefined ? {} : { [name]: value } });
 
     return (
@@ -33,7 +32,6 @@ const Harness = ({ meta, name, value }: { meta: AttributeMetadata; name: string;
                 onGeneratePassword={() => {}}
                 options={["«option»"]}
                 register={register}
-                setValue={setValue}
             />
             <button type="submit">«submit»</button>
         </form>

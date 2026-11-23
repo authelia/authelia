@@ -15,7 +15,6 @@ import {
 import {
     deleteUser,
     getAllUserInfo,
-    getUser,
     getUserAttributeMetadata,
     patchChangeUser,
     postChangePasswordForUser,
@@ -67,27 +66,12 @@ it("gets all users", async () => {
     expect(Get).toHaveBeenCalledWith("/api/admin/users");
 });
 
-it("gets a single user", async () => {
-    vi.mocked(Get).mockResolvedValue({ username: "john" });
-
-    await expect(getUser("john")).resolves.toEqual({ username: "john" });
-    expect(Get).toHaveBeenCalledWith("/api/admin/users/john");
-});
-
 it("patches a user with the update mask as a query parameter", async () => {
     await patchChangeUser("john", { display_name: "John", mail: ["john@example.com"] }, ["display_name", "mail"]);
 
     expect(PatchWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/john?update_mask=display_name%2Cmail", {
         display_name: "John",
         mail: ["john@example.com"],
-    });
-});
-
-it("drops an empty password from the patch body", async () => {
-    await patchChangeUser("john", { display_name: "John", password: "" }, ["display_name"]);
-
-    expect(PatchWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/john?update_mask=display_name", {
-        display_name: "John",
     });
 });
 
@@ -154,14 +138,6 @@ const pathCases = [
 ];
 
 describe.each(pathCases)("with the name $name", ({ encoded, name }) => {
-    it("gets the user at the encoded path", async () => {
-        vi.mocked(Get).mockResolvedValue({ username: name });
-
-        await getUser(name);
-
-        expect(Get).toHaveBeenCalledWith(`/api/admin/users/${encoded}`);
-    });
-
     it("patches the user at the encoded path", async () => {
         await patchChangeUser(name, { display_name: "X" }, ["display_name", "mail"]);
 
