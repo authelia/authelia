@@ -33,7 +33,6 @@ func newUsersCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		newUsersGetCmd(ctx),
 		newUsersListCmd(ctx),
 		newUsersAddCmd(ctx),
-		newUsersUpdateCmd(ctx),
 		newUsersDeleteCmd(ctx),
 		newUsersGroupsCmd(ctx),
 		newUsersSchemaCmd(ctx),
@@ -88,20 +87,6 @@ func newUsersAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	}
 
 	cmd.Flags().StringP(cmdFlagNameFile, "f", "", "path to a JSON file describing the user, use '-' for stdin")
-
-	return cmd
-}
-
-func newUsersUpdateCmd(ctx *CmdCtx) (cmd *cobra.Command) {
-	cmd = &cobra.Command{
-		Use:               "update",
-		Short:             "Modify a user",
-		Long:              "Modify a user",
-		Example:           "authelia users update --help",
-		Args:              cobra.NoArgs,
-		RunE:              ctx.UsersUpdateRunE(),
-		DisableAutoGenTag: true,
-	}
 
 	return cmd
 }

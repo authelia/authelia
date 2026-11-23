@@ -943,14 +943,6 @@ func TestUsersSetFieldNumber(t *testing.T) {
 	assert.Empty(t, user.Extra)
 }
 
-func TestUsersUpdateRunE(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd, _, _ := newTestCmd(t)
-
-	err := ctx.UsersUpdateRunE()(cmd, nil)
-	require.NoError(t, err)
-}
-
 func TestUsersDeleteRunE(t *testing.T) {
 	expectCleanup := func(sp *mocks.MockStorage, username string, overrides map[string]error) {
 		fail := func(key string) error {

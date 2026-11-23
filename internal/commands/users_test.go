@@ -20,7 +20,7 @@ func TestNewUsersCmdShouldRegisterSubcommands(t *testing.T) {
 	require.Error(t, cmd.Args(cmd, []string{"unexpected"}))
 	assert.NotNil(t, cmd.PersistentPreRunE)
 
-	expected := []string{"get", "list", "add", "update", "delete", "groups", "schema"}
+	expected := []string{"get", "list", "add", "delete", "groups", "schema"}
 
 	names := make([]string, 0, len(cmd.Commands()))
 
@@ -79,15 +79,6 @@ func TestNewUsersAddCmd(t *testing.T) {
 
 	require.NoError(t, cmd.Args(cmd, []string{}))
 	require.Error(t, cmd.Args(cmd, []string{"unexpected"}))
-}
-
-func TestNewUsersUpdateCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersUpdateCmd(ctx)
-
-	assert.Equal(t, "update", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	require.NoError(t, cmd.Args(cmd, []string{}))
 }
 
 func TestNewUsersDeleteCmd(t *testing.T) {

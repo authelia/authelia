@@ -831,13 +831,6 @@ func usersSetFieldNumber(user *authentication.UserDetailsExtended, attr string, 
 	return nil
 }
 
-// UsersUpdateRunE is not yet implemented and currently performs no action.
-func (ctx *CmdCtx) UsersUpdateRunE() func(cmd *cobra.Command, args []string) (err error) {
-	return func(cmd *cobra.Command, args []string) (err error) {
-		return nil
-	}
-}
-
 // UsersDeleteRunE deletes a user from the authentication backend along with the data held for them in storage.
 func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (err error) {
 	return func(cmd *cobra.Command, args []string) (err error) {
