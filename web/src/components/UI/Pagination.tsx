@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { cn } from "cn";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -27,6 +29,7 @@ function Pagination({
     total,
 }: PaginationProps) {
     const { t: translate } = useTranslation("settings");
+    const baseId = useId();
     const lastPage = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, lastPage);
     const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -47,7 +50,7 @@ function Pagination({
                 <DropdownMenu>
                     <DropdownMenuTrigger
                         render={
-                            <Button id="pagination-page-size" size="sm" variant="outline">
+                            <Button id={`${baseId}-page-size`} size="sm" variant="outline">
                                 {translate("{{size}} / page", { size: pageSize })}
                                 <ChevronDownIcon />
                             </Button>
@@ -65,7 +68,7 @@ function Pagination({
                     <Button
                         aria-label={translate("Previous page")}
                         disabled={page <= 1}
-                        id="pagination-prev"
+                        id={`${baseId}-prev`}
                         onClick={() => onPageChange(page - 1)}
                         size="icon"
                         variant="outline"
@@ -75,7 +78,7 @@ function Pagination({
                     <Button
                         aria-label={translate("Next page")}
                         disabled={page >= lastPage}
-                        id="pagination-next"
+                        id={`${baseId}-next`}
                         onClick={() => onPageChange(page + 1)}
                         size="icon"
                         variant="outline"

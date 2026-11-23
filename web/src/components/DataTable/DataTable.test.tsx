@@ -69,7 +69,7 @@ function rangeText(): string {
 
 function goToPage(page: number) {
     for (let current = 1; current < page; current++) {
-        fireEvent.click(document.getElementById("pagination-next")!);
+        fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     }
 }
 
@@ -338,7 +338,7 @@ it("clamps the page index when rows shrink", async () => {
     expect(rangeText()).toBe("11-12 of 12");
     expect(tableBodyRowTexts()).toHaveLength(2);
     expect(tableBodyRowTexts()[0]).toContain("user10");
-    expect(document.getElementById("pagination-next")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
 });
 
 it("clamps the page index to the first page when every row is removed", async () => {
@@ -664,7 +664,7 @@ it("changes the page size from the pagination menu", async () => {
 
     expect(rangeText()).toBe("1-25 of 60");
 
-    fireEvent.click(document.getElementById("pagination-page-size")!);
+    fireEvent.click(screen.getByRole("button", { name: /\d+ \/ page/ }));
     fireEvent.click(await screen.findByText("50 / page"));
 
     expect(rangeText()).toBe("1-50 of 60");
@@ -689,4 +689,31 @@ it("filters and sorts number and date columns by their raw values", async () => 
 
     expect(tableBodyRowTexts()[0]).toContain("bob");
     expect(tableBodyRowTexts()).toHaveLength(2);
+});
+
+it("labels the search input", async () => {
+    render(<DataTable {...baseProps()} />);
+
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveAttribute("id", "user-management-table-search");
+});
+
+it("marks sorted headers with aria-sort and leaves the others unset", () => {
+    render(<DataTable {...baseProps()} initialSort={{ direction: "asc", field: "username" }} />);
+
+    expect(screen.getByRole("columnheader", { name: /^Username/ })).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("columnheader", { name: /^Display Name/ })).not.toHaveAttribute("aria-sort");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Username/ }));
+
+    expect(screen.getByRole("columnheader", { name: /^Username/ })).toHaveAttribute("aria-sort", "descending");
+});
+
+it("announces loading with a busy status", () => {
+    const { rerender } = render(<DataTable {...baseProps()} />);
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    rerender(<DataTable {...baseProps()} loading />);
+
+    expect(screen.getByRole("status", { name: "Loading" })).toHaveAttribute("aria-busy", "true");
 });

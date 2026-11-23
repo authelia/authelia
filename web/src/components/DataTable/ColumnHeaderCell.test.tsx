@@ -4,7 +4,13 @@
 
 import { useState } from "react";
 
-import { type ColumnFiltersState, type ColumnOrderState, type SortingState, useTable } from "@tanstack/react-table";
+import {
+    type ColumnFiltersState,
+    type ColumnOrderState,
+    type ColumnSizingState,
+    type SortingState,
+    useTable,
+} from "@tanstack/react-table";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { ColumnHeaderCell } from "@components/DataTable/ColumnHeaderCell";
@@ -24,6 +30,7 @@ interface HarnessProps {
     filterable?: boolean;
     initialFilters?: ColumnFiltersState;
     initialSorting?: SortingState;
+    maxSize?: number;
     onManage?: () => void;
 }
 
@@ -37,12 +44,14 @@ function Harness({
     filterable = true,
     initialFilters = [],
     initialSorting = [],
+    maxSize = Number.MAX_SAFE_INTEGER,
     onManage = () => undefined,
 }: Readonly<HarnessProps>) {
     const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(["a", "b", "c"]);
     const [sorting, setSorting] = useState<SortingState>(initialSorting);
     const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>({});
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>(initialFilters);
+    const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({});
 
     const table = useTable({
         columnResizeMode: "onChange",
@@ -55,6 +64,7 @@ function Harness({
             filterFn: "columnFilter" as const,
             header: id.toUpperCase(),
             id,
+            maxSize,
             meta: { display: (row: Row) => row[id as keyof Row], kind: "string" as const },
             sortFn: "alphanumeric" as const,
         })),
@@ -65,16 +75,19 @@ function Harness({
             setColumnFilters((previous) => (typeof updater === "function" ? updater(previous) : updater)),
         onColumnOrderChange: (updater) =>
             setColumnOrder((previous) => (typeof updater === "function" ? updater(previous) : updater)),
+        onColumnSizingChange: (updater) =>
+            setColumnSizing((previous) => (typeof updater === "function" ? updater(previous) : updater)),
         onColumnVisibilityChange: (updater) =>
             setColumnVisibility((previous) => (typeof updater === "function" ? updater(previous) : updater)),
         onSortingChange: (updater) =>
             setSorting((previous) => (typeof updater === "function" ? updater(previous) : updater)),
-        state: { columnFilters, columnOrder, columnVisibility, sorting },
+        state: { columnFilters, columnOrder, columnSizing, columnVisibility, sorting },
     });
 
     return (
         <div>
             <div data-testid="order">{columnOrder.join(",")}</div>
+            <div data-testid="sizing">{JSON.stringify(columnSizing)}</div>
             <div data-testid="sorting">{JSON.stringify(sorting)}</div>
             <div data-testid="visible">
                 {table
@@ -135,18 +148,20 @@ it("sorts when the label of a sortable column is clicked", () => {
     expect(screen.getByTestId("sorting")).toHaveTextContent('[{"id":"a","desc":false}]');
 });
 
-it("shows a direction indicator for ascending and descending sorts", () => {
+it("exposes the sort direction as a text alternative", () => {
     render(<Harness />);
 
-    expect(cell("a").querySelector("svg.lucide-arrow-down-narrow-wide")).toBeNull();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "A" }));
 
-    expect(cell("a").querySelector("svg.lucide-arrow-down-narrow-wide")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "A Sorted ascending" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Sorted ascending" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "A" }));
+    fireEvent.click(screen.getByRole("button", { name: "A Sorted ascending" }));
 
-    expect(cell("a").querySelector("svg.lucide-arrow-up-wide-narrow")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "A Sorted descending" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Sorted descending" })).toBeInTheDocument();
 });
 
 it("renders the label as plain text and offers no sort menu when the column cannot be sorted", () => {
@@ -249,6 +264,78 @@ it("renders a resize handle only when the column can be resized", () => {
     rerender(<Harness enableResizing={false} />);
 
     expect(cell("a").querySelector(".cursor-col-resize")).toBeNull();
+});
+
+it("exposes the resize handle as a focusable separator with the current width", () => {
+    render(<Harness />);
+
+    const [handle] = screen.getAllByRole("separator", { name: "Resize column" });
+
+    expect(handle).toHaveAttribute("tabindex", "0");
+    expect(handle).toHaveAttribute("aria-orientation", "vertical");
+    expect(handle).toHaveAttribute("aria-valuenow", "150");
+    expect(handle).toHaveAttribute("aria-valuemin", "20");
+});
+
+it("resizes the column with the arrow keys and respects the minimum width", () => {
+    render(<Harness />);
+
+    const [handle] = screen.getAllByRole("separator", { name: "Resize column" });
+
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+
+    expect(screen.getByTestId("sizing")).toHaveTextContent('{"a":160}');
+
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+
+    expect(screen.getByTestId("sizing")).toHaveTextContent('{"a":140}');
+
+    for (let index = 0; index < 20; index++) {
+        fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    }
+
+    expect(screen.getByTestId("sizing")).toHaveTextContent('{"a":20}');
+    expect(handle).toHaveAttribute("aria-valuenow", "20");
+});
+
+it("exposes the maximum width of the resize handle", () => {
+    render(<Harness maxSize={200} />);
+
+    const [handle] = screen.getAllByRole("separator", { name: "Resize column" });
+
+    expect(handle).toHaveAttribute("aria-valuemax", "200");
+});
+
+it("resizes the column with the arrow keys and respects the maximum width", () => {
+    render(<Harness maxSize={170} />);
+
+    const [handle] = screen.getAllByRole("separator", { name: "Resize column" });
+
+    for (let index = 0; index < 5; index++) {
+        fireEvent.keyDown(handle, { key: "ArrowRight" });
+    }
+
+    expect(screen.getByTestId("sizing")).toHaveTextContent('{"a":170}');
+    expect(handle).toHaveAttribute("aria-valuenow", "170");
+});
+
+it("ignores keys other than the horizontal arrows on the resize handle", () => {
+    render(<Harness />);
+
+    fireEvent.keyDown(screen.getAllByRole("separator", { name: "Resize column" })[0], { key: "Enter" });
+
+    expect(screen.getByTestId("sizing")).toHaveTextContent("{}");
+});
+
+it("separates the menu sections with plain separators", async () => {
+    render(<Harness />);
+
+    openMenu("a");
+    await screen.findByText("Manage Columns");
+
+    expect(document.querySelectorAll('[data-slot="separator"]')).toHaveLength(2);
+    expect(document.querySelector('[data-slot="dropdown-menu-separator"]')).toBeNull();
 });
 
 it("starts the resize on mouse down and touch start", () => {

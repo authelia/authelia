@@ -95,6 +95,14 @@ interface DataTableProps<T extends RowData> {
     toolbarEnd?: ReactNode;
 }
 
+function ariaSort(sorted: "asc" | "desc" | false): "ascending" | "descending" | undefined {
+    if (sorted === false) {
+        return undefined;
+    }
+
+    return sorted === "asc" ? "ascending" : "descending";
+}
+
 function applyUpdater<S>(updater: Updater<S>, previous: S): S {
     return typeof updater === "function" ? (updater as (old: S) => S)(previous) : updater;
 }
@@ -371,6 +379,7 @@ function DataTable<T extends RowData>({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1" data-slot="data-table" id={id}>
             <div className="flex min-w-0 shrink-0 items-center justify-between gap-2">
                 <Input
+                    aria-label={translate("Search")}
                     className="h-10 min-w-0 flex-1 sm:w-[30%] sm:flex-none sm:min-w-[200px]"
                     id={`${id}-search`}
                     onChange={(event) => handleSearchChange(event.target.value)}
@@ -414,6 +423,7 @@ function DataTable<T extends RowData>({
 
                                     return (
                                         <TableHead
+                                            aria-sort={ariaSort(header.column.getIsSorted())}
                                             className={cn("relative", isActions && "text-right", !isLast && "border-r")}
                                             key={header.id}
                                         >
@@ -491,7 +501,12 @@ function DataTable<T extends RowData>({
                     </Table>
                 </div>
                 {loading ? (
-                    <div className="absolute inset-0 flex items-center justify-center bg-background/60">
+                    <div
+                        aria-busy="true"
+                        aria-label={translate("Loading")}
+                        className="absolute inset-0 flex items-center justify-center bg-background/60"
+                        role="status"
+                    >
                         <Spinner size={32} />
                     </div>
                 ) : null}

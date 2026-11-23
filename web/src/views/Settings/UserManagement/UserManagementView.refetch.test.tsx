@@ -73,8 +73,8 @@ it("keeps the page after the users are refetched", async () => {
 
     await waitFor(() => expect(rangeText()).toBe("1-25 of 60"));
 
-    fireEvent.click(document.getElementById("pagination-next")!);
-    fireEvent.click(document.getElementById("pagination-next")!);
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
 
     expect(rangeText()).toBe("51-60 of 60");
 
@@ -99,8 +99,8 @@ it("moves to the last page when the refetch returns fewer users", async () => {
 
     await waitFor(() => expect(rangeText()).toBe("1-25 of 60"));
 
-    fireEvent.click(document.getElementById("pagination-next")!);
-    fireEvent.click(document.getElementById("pagination-next")!);
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
 
     await act(async () => {
         fireEvent.click(screen.getByTestId("new-user-success"));

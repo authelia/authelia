@@ -34,10 +34,9 @@ it("searches beyond the first page of options", () => {
     expect(screen.queryByText("Load More")).not.toBeInTheDocument();
 });
 
-it("loads more options, hides the placeholder value, truncates and toggles selections", () => {
+it("loads more options, truncates and toggles selections", () => {
     const options = [
         ...Array.from({ length: 250 }, (_, index) => `v-${String(index).padStart(3, "0")}`),
-        "-",
         "x".repeat(50),
     ];
     const { column, setFilterValue } = makeColumn(options, { mode: "values", values: ["v-000"] });
@@ -57,6 +56,25 @@ it("loads more options, hides the placeholder value, truncates and toggles selec
     fireEvent.click(screen.getByText("Clear Filter"));
 
     expect(setFilterValue).toHaveBeenCalledWith(undefined);
+});
+
+it("offers the empty value bucket as a selectable No value option", () => {
+    const { column, setFilterValue } = makeColumn(["-", "alice"]);
+
+    render(<ColumnFilterPanel column={column} kind="string" />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "No value" }));
+
+    expect(setFilterValue).toHaveBeenCalledWith({ mode: "values", values: ["-"] });
+    expect(screen.getByRole("checkbox", { name: "alice" })).toBeInTheDocument();
+});
+
+it("labels the search input for assistive technology", () => {
+    const { column } = makeColumn(["alice"]);
+
+    render(<ColumnFilterPanel column={column} kind="string" />);
+
+    expect(screen.getByRole("textbox", { name: "Search values" })).toBeInTheDocument();
 });
 
 it("shows empty states", () => {

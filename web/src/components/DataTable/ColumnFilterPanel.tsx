@@ -107,9 +107,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
 
     const selectedValues = filterValue?.mode === "values" ? filterValue.values : [];
     const facets = column.getFacetedUniqueValues() as Map<string, number>;
-    const allOptions = Array.from(facets.keys())
-        .filter((option) => option !== EMPTY_VALUE_PLACEHOLDER)
-        .sort((a, b) => a.localeCompare(b));
+    const allOptions = Array.from(facets.keys()).sort((a, b) => a.localeCompare(b));
     const matchingOptions = search.trim()
         ? allOptions.filter((option) => option.toLowerCase().includes(search.trim().toLowerCase()))
         : allOptions;
@@ -125,6 +123,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
     return (
         <div className="flex flex-col gap-2">
             <Input
+                aria-label={translate("Search values")}
                 className="h-9"
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={translate("Search values")}
@@ -147,7 +146,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
                                     onCheckedChange={(checked) => toggleValue(option, checked === true)}
                                 />
                                 <label className="flex-1 truncate" htmlFor={checkboxId}>
-                                    {truncate(option)}
+                                    {option === EMPTY_VALUE_PLACEHOLDER ? translate("No value") : truncate(option)}
                                 </label>
                                 <span className="text-xs text-muted-foreground">{facets.get(option)}</span>
                             </div>
