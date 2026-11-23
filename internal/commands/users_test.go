@@ -22,173 +22,197 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewUsersCmdShouldRegisterSubcommands(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersCmd(ctx)
-
-	assert.Equal(t, "users", cmd.Use)
-	require.NoError(t, cmd.Args(cmd, []string{}))
-	require.Error(t, cmd.Args(cmd, []string{"unexpected"}))
-	assert.NotNil(t, cmd.PersistentPreRunE)
-
-	expected := []string{"get", "list", "add", "delete", "groups", "schema"}
-
-	names := make([]string, 0, len(cmd.Commands()))
-
-	for _, sub := range cmd.Commands() {
-		names = append(names, sub.Name())
+func TestNewUsersCmd(t *testing.T) {
+	type argsCase struct {
+		args []string
+		err  string
 	}
 
-	for _, name := range expected {
-		assert.Contains(t, names, name)
-	}
-}
-
-func TestNewUsersGetCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersGetCmd(ctx)
-
-	assert.Equal(t, "get <username>", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
-
-	flag := cmd.Flags().Lookup(cmdFlagNameFormat)
-	require.NotNil(t, flag)
-	assert.Equal(t, cmdFlagValueFormatTable, flag.DefValue)
-	assert.Equal(t, "", flag.Shorthand)
-
-	assert.NotNil(t, cmd.Flags().Lookup(cmdFlagNameFields))
-
-	require.NoError(t, cmd.Args(cmd, []string{"john"}))
-	require.Error(t, cmd.Args(cmd, []string{}))
-	require.Error(t, cmd.Args(cmd, []string{"john", "extra"}))
-}
-
-func TestNewUsersListCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersListCmd(ctx)
-
-	assert.Equal(t, "list", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
-
-	flag := cmd.Flags().Lookup(cmdFlagNameFormat)
-	require.NotNil(t, flag)
-	assert.Equal(t, cmdFlagValueFormatTable, flag.DefValue)
-	assert.Equal(t, "", flag.Shorthand)
-
-	require.NoError(t, cmd.Args(cmd, []string{}))
-	require.Error(t, cmd.Args(cmd, []string{"unexpected"}))
-}
-
-func TestNewUsersAddCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersAddCmd(ctx)
-
-	assert.Equal(t, "add", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
-
-	flag := cmd.Flags().Lookup(cmdFlagNameFile)
-	require.NotNil(t, flag)
-	assert.Equal(t, "", flag.DefValue)
-
-	require.NoError(t, cmd.Args(cmd, []string{}))
-	require.Error(t, cmd.Args(cmd, []string{"unexpected"}))
-}
-
-func TestNewUsersDeleteCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersDeleteCmd(ctx)
-
-	assert.Equal(t, "delete <username>", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
-
-	flag := cmd.Flags().Lookup(cmdFlagNameForce)
-	require.NotNil(t, flag)
-	assert.Equal(t, "false", flag.DefValue)
-	assert.Equal(t, "", flag.Shorthand)
-
-	require.NoError(t, cmd.Args(cmd, []string{"john"}))
-	require.Error(t, cmd.Args(cmd, []string{}))
-}
-
-func TestNewUsersGroupsCmdShouldRegisterSubcommands(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersGroupsCmd(ctx)
-
-	assert.Equal(t, "groups", cmd.Use)
-
-	expected := []string{"list", "add", "delete"}
-	names := make([]string, 0, len(cmd.Commands()))
-
-	for _, sub := range cmd.Commands() {
-		names = append(names, sub.Name())
+	type flagCase struct {
+		name      string
+		def       string
+		shorthand string
 	}
 
-	for _, name := range expected {
-		assert.Contains(t, names, name)
+	testCases := []struct {
+		Name          string
+		new           func(ctx *CmdCtx) *cobra.Command
+		use           string
+		subcommands   []string
+		runE          bool
+		preRunE       bool
+		persistentPre bool
+		flags         []flagCase
+		args          []argsCase
+	}{
+		{
+			Name:          "ShouldCreateUsers",
+			new:           newUsersCmd,
+			use:           "users",
+			subcommands:   []string{"get", "list", "add", "delete", "groups", "schema"},
+			persistentPre: true,
+			runE:          true,
+			args: []argsCase{
+				{args: []string{}},
+				{args: []string{"unexpected"}, err: "unknown command \"unexpected\" for \"users\""},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersGet",
+			new:     newUsersGetCmd,
+			use:     "get <username>",
+			runE:    true,
+			preRunE: true,
+			flags: []flagCase{
+				{name: cmdFlagNameFormat, def: cmdFlagValueFormatTable},
+				{name: cmdFlagNameFields, def: "[]"},
+			},
+			args: []argsCase{
+				{args: []string{"john"}},
+				{args: []string{}, err: "accepts 1 arg(s), received 0"},
+				{args: []string{"john", "extra"}, err: "accepts 1 arg(s), received 2"},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersList",
+			new:     newUsersListCmd,
+			use:     "list",
+			runE:    true,
+			preRunE: true,
+			flags: []flagCase{
+				{name: cmdFlagNameFormat, def: cmdFlagValueFormatTable},
+			},
+			args: []argsCase{
+				{args: []string{}},
+				{args: []string{"unexpected"}, err: "unknown command \"unexpected\" for \"list\""},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersAdd",
+			new:     newUsersAddCmd,
+			use:     "add",
+			runE:    true,
+			preRunE: true,
+			flags: []flagCase{
+				{name: cmdFlagNameFile, shorthand: "f"},
+			},
+			args: []argsCase{
+				{args: []string{}},
+				{args: []string{"unexpected"}, err: "unknown command \"unexpected\" for \"add\""},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersDelete",
+			new:     newUsersDeleteCmd,
+			use:     "delete <username>",
+			runE:    true,
+			preRunE: true,
+			flags: []flagCase{
+				{name: cmdFlagNameForce, def: "false"},
+			},
+			args: []argsCase{
+				{args: []string{"john"}},
+				{args: []string{}, err: "accepts 1 arg(s), received 0"},
+			},
+		},
+		{
+			Name:        "ShouldCreateUsersGroups",
+			new:         newUsersGroupsCmd,
+			use:         "groups",
+			subcommands: []string{"list", "add", "delete"},
+			runE:        true,
+			args: []argsCase{
+				{args: []string{}},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersGroupsList",
+			new:     newUsersGroupsListCmd,
+			use:     "list",
+			runE:    true,
+			preRunE: true,
+			flags: []flagCase{
+				{name: cmdFlagNameFormat, def: cmdFlagValueFormatTable},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersGroupsAdd",
+			new:     newUsersGroupsAddCmd,
+			use:     "add <group>",
+			runE:    true,
+			preRunE: true,
+			args: []argsCase{
+				{args: []string{"admins"}},
+				{args: []string{}, err: "accepts 1 arg(s), received 0"},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersGroupsDelete",
+			new:     newUsersGroupsDeleteCmd,
+			use:     "delete <group>",
+			runE:    true,
+			preRunE: true,
+			flags: []flagCase{
+				{name: cmdFlagNameForce, def: "false"},
+			},
+			args: []argsCase{
+				{args: []string{"admins"}},
+				{args: []string{}, err: "accepts 1 arg(s), received 0"},
+			},
+		},
+		{
+			Name:    "ShouldCreateUsersSchema",
+			new:     newUsersSchemaCmd,
+			use:     "schema",
+			runE:    true,
+			preRunE: true,
+			args: []argsCase{
+				{args: []string{}},
+			},
+		},
 	}
 
-	require.NoError(t, cmd.Args(cmd, []string{}))
-}
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			cmd := tc.new(NewCmdCtx())
 
-func TestNewUsersGroupsListCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersGroupsListCmd(ctx)
+			assert.Equal(t, tc.use, cmd.Use)
+			assert.Equal(t, tc.runE, cmd.RunE != nil)
+			assert.Equal(t, tc.preRunE, cmd.PreRunE != nil)
+			assert.Equal(t, tc.persistentPre, cmd.PersistentPreRunE != nil)
 
-	assert.Equal(t, "list", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
+			names := make([]string, 0, len(cmd.Commands()))
 
-	flag := cmd.Flags().Lookup(cmdFlagNameFormat)
-	require.NotNil(t, flag)
-	assert.Equal(t, cmdFlagValueFormatTable, flag.DefValue)
-	assert.Equal(t, "", flag.Shorthand)
-}
+			for _, sub := range cmd.Commands() {
+				names = append(names, sub.Name())
+			}
 
-func TestNewUsersGroupsAddCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersGroupsAddCmd(ctx)
+			for _, name := range tc.subcommands {
+				assert.Contains(t, names, name)
+			}
 
-	assert.Equal(t, "add <group>", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
+			for _, fc := range tc.flags {
+				flag := cmd.Flags().Lookup(fc.name)
 
-	require.NoError(t, cmd.Args(cmd, []string{"admins"}))
-	require.Error(t, cmd.Args(cmd, []string{}))
-}
+				require.NotNil(t, flag)
+				assert.Equal(t, fc.def, flag.DefValue)
+				assert.Equal(t, fc.shorthand, flag.Shorthand)
+			}
 
-func TestNewUsersGroupsDeleteCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersGroupsDeleteCmd(ctx)
-
-	assert.Equal(t, "delete <group>", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
-
-	flag := cmd.Flags().Lookup(cmdFlagNameForce)
-	require.NotNil(t, flag)
-	assert.Equal(t, "false", flag.DefValue)
-	assert.Equal(t, "", flag.Shorthand)
-
-	require.NoError(t, cmd.Args(cmd, []string{"admins"}))
-	require.Error(t, cmd.Args(cmd, []string{}))
-}
-
-func TestNewUsersSchemaCmd(t *testing.T) {
-	ctx := NewCmdCtx()
-	cmd := newUsersSchemaCmd(ctx)
-
-	assert.Equal(t, "schema", cmd.Use)
-	assert.NotNil(t, cmd.RunE)
-	assert.NotNil(t, cmd.PreRunE)
-	require.NoError(t, cmd.Args(cmd, []string{}))
+			for _, ac := range tc.args {
+				if ac.err == "" {
+					assert.NoError(t, cmd.Args(cmd, ac.args))
+				} else {
+					assert.EqualError(t, cmd.Args(cmd, ac.args), ac.err)
+				}
+			}
+		})
+	}
 }
 
 func TestUsersCmdExecute(t *testing.T) {
@@ -198,6 +222,10 @@ func TestUsersCmdExecute(t *testing.T) {
 		require.NoError(t, os.WriteFile(database, testUserDatabaseContent, 0600))
 
 		return "authentication_backend:\n  file:\n    path: '" + database + "'\n", ""
+	}
+
+	invalidConfig := func(t *testing.T, dir string) (config, subject string) {
+		return "authentication_backend:\n  unknown_option: 'value'\n", ""
 	}
 
 	badCertificatesConfig := func(t *testing.T, dir string) (config, subject string) {
@@ -266,15 +294,27 @@ func TestUsersCmdExecute(t *testing.T) {
 		},
 		{
 			Name:     "ShouldPrintHelpForUsersWithoutSubcommand",
-			config:   fileConfig,
+			config:   invalidConfig,
 			args:     []string{"users"},
 			expected: "Available Commands:",
 		},
 		{
 			Name:     "ShouldPrintHelpForUsersGroupsWithoutSubcommand",
-			config:   fileConfig,
+			config:   invalidConfig,
 			args:     []string{"users", "groups"},
 			expected: "Available Commands:",
+		},
+		{
+			Name:   "ShouldLoadConfigurationForSchema",
+			config: invalidConfig,
+			args:   []string{"users", "schema"},
+			err:    "authentication_backend: you must ensure either the 'file' or 'ldap' authentication backend is configured",
+		},
+		{
+			Name:   "ShouldRejectUnknownUsersFlag",
+			config: fileConfig,
+			args:   []string{"users", "--unknown-flag"},
+			err:    "unknown flag: --unknown-flag",
 		},
 		{
 			Name:   "ShouldRejectUnknownUsersSubcommand",
