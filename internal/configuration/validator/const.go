@@ -692,6 +692,8 @@ const (
 	errFmtIdentityValidationResetPasswordJWTSecret                  = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
 	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
 	errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning = "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
+
+	errFmtIdentityValidationResetPasswordJWTSecretUserManagement = "identity_validation: reset_password: option 'jwt_secret' is required when user management is enabled even if the reset password functionality is disabled: administrators send password reset links to users which are signed with it"
 )
 
 const (

@@ -94,6 +94,11 @@ func TestValidateIdentityValidation(t *testing.T) {
 			Name:           "ShouldRequireResetSecretWhenResetDisabledWithUserManagement",
 			Disable:        true,
 			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+			Expected:       []string{"identity_validation: reset_password: option 'jwt_secret' is required when user management is enabled even if the reset password functionality is disabled: administrators send password reset links to users which are signed with it"},
+		},
+		{
+			Name:           "ShouldRequireResetSecretWhenResetEnabledWithUserManagement",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
 			Expected:       []string{"identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"},
 		},
 		{

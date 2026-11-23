@@ -25,8 +25,13 @@ func ValidateIdentityValidation(config *schema.Configuration, validator *schema.
 		validator.Push(fmt.Errorf(errFmtIdentityValidationResetPasswordJWTAlgorithm, utils.StringJoinOr(validIdentityValidationJWTAlgorithms), config.IdentityValidation.ResetPassword.JWTAlgorithm))
 	}
 
-	if (!config.AuthenticationBackend.PasswordReset.Disable || config.Administration.IsUserManagementEnabled()) && len(config.IdentityValidation.ResetPassword.JWTSecret) == 0 {
-		validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecret))
+	if len(config.IdentityValidation.ResetPassword.JWTSecret) == 0 {
+		switch {
+		case !config.AuthenticationBackend.PasswordReset.Disable:
+			validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecret))
+		case config.Administration.IsUserManagementEnabled():
+			validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecretUserManagement))
+		}
 	}
 
 	if config.IdentityValidation.ElevatedSession.CodeLifespan <= 0 {
