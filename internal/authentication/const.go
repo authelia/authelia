@@ -199,6 +199,27 @@ var (
 
 	// ErrFamilyNameIsRequired is returned when a family name is required but was not provided.
 	ErrFamilyNameIsRequired = errors.New("family name is required")
+
+	// ErrUsernameInvalid is returned when a username does not satisfy the username rule.
+	ErrUsernameInvalid = errors.New("username is invalid")
+
+	// ErrPasswordIsRequired is returned when a password is required but was not provided.
+	ErrPasswordIsRequired = errors.New("password is required")
+
+	// ErrDisplayNameInvalid is returned when a display name contains characters which are not printable.
+	ErrDisplayNameInvalid = errors.New("display name is invalid")
+
+	// ErrGroupNameInvalid is returned when a group name does not satisfy the group rule.
+	ErrGroupNameInvalid = errors.New("group name is invalid")
+
+	// ErrEmailInvalid is returned when an email address is not valid.
+	ErrEmailInvalid = errors.New("email address is invalid")
+
+	// ErrGroupLookupFailed is returned when the groups available in the authentication backend could not be retrieved.
+	ErrGroupLookupFailed = errors.New("group lookup failed")
+
+	// ErrUserDataValidationFailed is returned when the authentication backend rejects the details of a new user.
+	ErrUserDataValidationFailed = errors.New("user data validation failed")
 )
 
 const fileAuthenticationMode = 0600

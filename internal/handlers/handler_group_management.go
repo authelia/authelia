@@ -66,7 +66,7 @@ func NewGroupPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if !utils.ValidateGroup(requestBody.GroupName) {
+	if !utils.ValidateNewGroup(requestBody.GroupName) {
 		ctx.Logger.Debugf("Unable to create group '%s': the group name is invalid", requestBody.GroupName)
 
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)

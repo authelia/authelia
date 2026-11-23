@@ -42,8 +42,6 @@ type UserManagementNameRule struct {
 }
 
 // NewUserPOST creates a new user.
-//
-//nolint:gocyclo
 func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	var (
 		err            error
@@ -60,167 +58,10 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if newUserRequest.UserDetails == nil || newUserRequest.Username == "" {
-		ctx.Logger.Debug("Unable to create user: the request body did not include a username")
+	var userData *authentication.UserDetailsExtended
 
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameRequired)
-
-		return
-	}
-
-	if !utils.ValidateUsername(newUserRequest.Username) {
-		ctx.Logger.Debugf("Unable to create user '%s': the username is invalid", newUserRequest.Username)
-
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageUsernameInvalid)
-
-		return
-	}
-
-	if newUserRequest.Password == "" {
-		ctx.Logger.Debugf("Unable to create user '%s': the request body did not include a password", newUserRequest.Username)
-
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messagePasswordWeak)
-
-		return
-	}
-
-	if newUserRequest.DisplayName != "" && !utils.ValidatePrintableUnicodeString(newUserRequest.DisplayName) {
-		ctx.Logger.Debugf("Unable to create user '%s': the display name is invalid", newUserRequest.Username)
-
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageDisplayNameInvalid)
-
-		return
-	}
-
-	if len(newUserRequest.Groups) > 0 && !authentication.SupportsGroupManagement(ctx.Providers.UserProvider) {
-		if valid, group := utils.ValidateGroups(newUserRequest.Groups); !valid {
-			ctx.Logger.Debugf("Unable to create user '%s': the group name '%s' is invalid", newUserRequest.Username, group)
-
-			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-			ctx.SetJSONError(messageGroupNameInvalid)
-
-			return
-		}
-	}
-
-	userDataBuilder := authentication.NewUser(newUserRequest.Username, newUserRequest.Password)
-
-	if newUserRequest.DisplayName != "" {
-		userDataBuilder = userDataBuilder.WithDisplayName(newUserRequest.DisplayName)
-	}
-
-	if len(newUserRequest.Emails) > 0 {
-		if !utils.ValidateEmailString(newUserRequest.Emails[0]) {
-			ctx.Logger.Debugf("unable to add user '%s': %s", newUserRequest.GetUsername(), messageInvalidEmail)
-			ctx.SetStatusCode(fasthttp.StatusBadRequest)
-			ctx.SetJSONError(messageInvalidEmailAddress)
-
-			return
-		}
-
-		userDataBuilder = userDataBuilder.WithEmail(newUserRequest.Emails[0])
-	}
-
-	if len(newUserRequest.Groups) > 0 {
-		if err := authentication.ValidateGroupsExist(ctx.Providers.UserProvider, newUserRequest.Groups); err != nil {
-			if errors.Is(err, authentication.ErrGroupNotFound) {
-				ctx.Logger.Debugf("Group validation failed: %s", err)
-				ctx.SetStatusCode(fasthttp.StatusBadRequest)
-				ctx.SetJSONError(messageGroupNotFound)
-
-				return
-			}
-
-			ctx.Logger.WithError(err).Error("Error occurred retrieving groups")
-			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
-			ctx.SetJSONError(messageOperationFailed)
-
-			return
-		}
-
-		userDataBuilder = userDataBuilder.WithGroups(newUserRequest.Groups)
-	}
-
-	if newUserRequest.CommonName != "" {
-		userDataBuilder = userDataBuilder.WithCommonName(newUserRequest.CommonName)
-	}
-
-	if newUserRequest.GivenName != "" {
-		userDataBuilder = userDataBuilder.WithGivenName(newUserRequest.GivenName)
-	}
-
-	if newUserRequest.FamilyName != "" {
-		userDataBuilder = userDataBuilder.WithFamilyName(newUserRequest.FamilyName)
-	}
-
-	if newUserRequest.MiddleName != "" {
-		userDataBuilder = userDataBuilder.WithMiddleName(newUserRequest.MiddleName)
-	}
-
-	if newUserRequest.Nickname != "" {
-		userDataBuilder = userDataBuilder.WithNickname(newUserRequest.Nickname)
-	}
-
-	if newUserRequest.Gender != "" {
-		userDataBuilder = userDataBuilder.WithGender(newUserRequest.Gender)
-	}
-
-	if newUserRequest.Birthdate != "" {
-		userDataBuilder = userDataBuilder.WithBirthdate(newUserRequest.Birthdate)
-	}
-
-	if newUserRequest.PhoneNumber != "" {
-		userDataBuilder = userDataBuilder.WithPhoneNumber(newUserRequest.PhoneNumber)
-	}
-
-	if newUserRequest.PhoneExtension != "" {
-		userDataBuilder = userDataBuilder.WithPhoneExtension(newUserRequest.PhoneExtension)
-	}
-
-	if newUserRequest.ZoneInfo != "" {
-		userDataBuilder = userDataBuilder.WithZoneInfo(newUserRequest.ZoneInfo)
-	}
-
-	userDataBuilder = userDataBuilder.
-		WithProfile(newUserRequest.Profile).
-		WithPicture(newUserRequest.Picture).
-		WithWebsite(newUserRequest.Website).
-		WithLocale(newUserRequest.Locale)
-
-	if newUserRequest.Address != nil {
-		userDataBuilder = userDataBuilder.WithAddress(
-			newUserRequest.Address.StreetAddress,
-			newUserRequest.Address.Locality,
-			newUserRequest.Address.Region,
-			newUserRequest.Address.PostalCode,
-			newUserRequest.Address.Country,
-		)
-	}
-
-	if newUserRequest.Extra != nil {
-		for key, value := range newUserRequest.Extra {
-			userDataBuilder.WithExtra(key, value)
-		}
-	}
-
-	userData := userDataBuilder.Build()
-
-	if err = ctx.Providers.UserProvider.ValidateUserData(userData); err != nil {
-		ctx.Logger.WithError(err).Errorf("Validation failed for new user '%s'", newUserRequest.Username)
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messageOperationFailed)
-
-		return
-	}
-
-	if err = ctx.Providers.PasswordPolicy.Check(newUserRequest.Password); err != nil {
-		ctx.Logger.WithError(err).Errorf("Unable to create user '%s' as their password does not meet the password policy", newUserRequest.Username)
-		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
-		ctx.SetJSONError(messagePasswordWeak)
+	if userData, err = authentication.ValidateNewUser(ctx.Providers.UserProvider, ctx.Providers.PasswordPolicy, newUserRequest); err != nil {
+		handleNewUserValidationError(ctx, newUserRequest, err)
 
 		return
 	}
@@ -285,6 +126,64 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	//TODO: Add user email to notify new user of their new account. Configurable.
 	ctx.Response.SetStatusCode(fasthttp.StatusCreated)
 	ctx.ReplyOK()
+}
+
+func handleNewUserValidationError(ctx *middlewares.AutheliaCtx, newUserRequest *authentication.UserDetailsExtended, err error) {
+	var (
+		nerr   *authentication.NewUserError
+		reason error
+	)
+
+	if errors.As(err, &nerr) {
+		reason = nerr.Reason
+	}
+
+	switch reason {
+	case authentication.ErrUsernameIsRequired:
+		ctx.Logger.Debug("Unable to create user: the request body did not include a username")
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageUsernameRequired)
+	case authentication.ErrUsernameInvalid:
+		ctx.Logger.Debugf("Unable to create user '%s': the username is invalid", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageUsernameInvalid)
+	case authentication.ErrPasswordIsRequired:
+		ctx.Logger.Debugf("Unable to create user '%s': the request body did not include a password", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messagePasswordWeak)
+	case authentication.ErrDisplayNameInvalid:
+		ctx.Logger.Debugf("Unable to create user '%s': the display name is invalid", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageDisplayNameInvalid)
+	case authentication.ErrGroupNameInvalid:
+		ctx.Logger.Debugf("Unable to create user '%s': the group name '%s' is invalid", newUserRequest.Username, nerr.Group)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageGroupNameInvalid)
+	case authentication.ErrEmailInvalid:
+		ctx.Logger.Debugf("unable to add user '%s': %s", newUserRequest.GetUsername(), messageInvalidEmail)
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageInvalidEmailAddress)
+	case authentication.ErrGroupNotFound:
+		ctx.Logger.Debugf("Group validation failed: %s", nerr.Err)
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageGroupNotFound)
+	case authentication.ErrUserDataValidationFailed:
+		ctx.Logger.WithError(nerr.Err).Errorf("Validation failed for new user '%s'", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageOperationFailed)
+	case authentication.ErrPasswordWeak:
+		ctx.Logger.WithError(nerr.Err).Errorf("Unable to create user '%s' as their password does not meet the password policy", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messagePasswordWeak)
+	case authentication.ErrGroupLookupFailed:
+		ctx.Logger.WithError(nerr.Err).Error("Error occurred retrieving groups")
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
+	default:
+		ctx.Logger.WithError(err).Errorf("Unable to create user '%s'", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
+	}
 }
 
 // ChangeUserPATCH updates specific fields of a user based on the provided update_mask.

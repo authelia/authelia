@@ -1065,6 +1065,56 @@ func TestNewUserPOST(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldLogWhenGroupDoesNotExist",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["ghost"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageGroupNotFound, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Group validation failed: group not found: 'ghost'", nil)
+			},
+		},
+		{
+			Name: "ShouldLogWhenGroupsCannotBeListed",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["admins"]}`)
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, fmt.Errorf("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusInternalServerError)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred retrieving groups", map[string]any{"error": "backend down"})
+			},
+		},
+		{
+			Name: "ShouldPassBuiltUserDataToAddUser",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","display_name":"John Smith","mail":["john@example.com","alt@example.com"],"groups":["admins"],"given_name":"John","family_name":"Smith","address":{"locality":"Melbourne"},"extra":{"count":1.5}}`)
+
+				expected := &authentication.UserDetailsExtended{
+					UserDetails: &authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}, Groups: []string{"admins"}},
+					Password:    "apple123",
+					GivenName:   "John",
+					FamilyName:  "Smith",
+					Address:     &authentication.UserDetailsAddress{Locality: "Melbourne"},
+					Extra:       map[string]any{"count": 1.5},
+				}
+
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins"}, nil)
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Eq(expected)).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Eq(expected)).Return(authentication.ErrUserInvalid)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserInvalid, fasthttp.StatusBadRequest)
+			},
+		},
+		{
 			Name: "ShouldAcceptExistingGroups",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","groups":["admins"]}`)
@@ -1088,6 +1138,32 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'jo=hn': the username is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectSingleDotUsername",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":".","password":"apple123"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user '.': the username is invalid", nil)
+			},
+		},
+		{
+			Name: "ShouldRejectDoubleDotUsername",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"..","password":"apple123"}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserUsernameInvalid, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user '..': the username is invalid", nil)
 			},
 		},
 		{
@@ -1167,6 +1243,38 @@ func TestNewUserPOST(t *testing.T) {
 			}
 
 			NewUserPOST(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
+func TestHandleNewUserValidationError(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Err    error
+		Assert func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldReturnOperationFailedForUntypedError",
+			Err:  fmt.Errorf("unexpected"),
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusInternalServerError)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{"error": "unexpected"})
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			handleNewUserValidationError(mock.Ctx, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, tc.Err)
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)

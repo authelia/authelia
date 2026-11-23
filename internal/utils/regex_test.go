@@ -227,6 +227,52 @@ func TestValidateUsername(t *testing.T) {
 	}
 }
 
+func TestValidateNewGroup(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Input    string
+		Expected bool
+	}{
+		{Name: "ShouldAcceptSimple", Input: "mygroup", Expected: true},
+		{Name: "ShouldAcceptLeadingDot", Input: ".group", Expected: true},
+		{Name: "ShouldAcceptThreeDots", Input: "...", Expected: true},
+		{Name: "ShouldAcceptDotWithSpace", Input: ". .", Expected: true},
+		{Name: "ShouldRejectSingleDot", Input: ".", Expected: false},
+		{Name: "ShouldRejectDoubleDot", Input: "..", Expected: false},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldRejectLeadingSpace", Input: " group", Expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateNewGroup(tc.Input))
+		})
+	}
+}
+
+func TestValidateNewUsername(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Input    string
+		Expected bool
+	}{
+		{Name: "ShouldAcceptSimple", Input: "john", Expected: true},
+		{Name: "ShouldAcceptLeadingDot", Input: ".john", Expected: true},
+		{Name: "ShouldAcceptThreeDots", Input: "...", Expected: true},
+		{Name: "ShouldAcceptEmail", Input: "john@example.com", Expected: true},
+		{Name: "ShouldRejectSingleDot", Input: ".", Expected: false},
+		{Name: "ShouldRejectDoubleDot", Input: "..", Expected: false},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldRejectSpace", Input: "john doe", Expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateNewUsername(tc.Input))
+		})
+	}
+}
+
 func TestNamePatternsShouldMatchValidators(t *testing.T) {
 	testCases := []struct {
 		Name      string

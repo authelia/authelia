@@ -5,10 +5,12 @@
 package authentication
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // MustGetUserDetailsExtendedSafe returns the extended details for the given username, always returning a usable value
@@ -113,4 +115,179 @@ func ValidateGroupsExist(provider UserProvider, groups []string) (err error) {
 	}
 
 	return nil
+}
+
+// NewUserError is the error returned by ValidateNewUser. Reason is the sentinel describing which rule failed, Group is
+// the offending group name when Reason is ErrGroupNameInvalid, and Err is the underlying error when there is one.
+type NewUserError struct {
+	Reason error
+	Group  string
+	Err    error
+}
+
+// Error implements the error interface.
+func (e *NewUserError) Error() string {
+	switch {
+	case e.Err != nil && errors.Is(e.Err, e.Reason):
+		return e.Err.Error()
+	case e.Err != nil:
+		return fmt.Sprintf("%s: %s", e.Reason, e.Err)
+	case e.Group != "":
+		return fmt.Sprintf("%s: '%s'", e.Reason, e.Group)
+	default:
+		return e.Reason.Error()
+	}
+}
+
+// Unwrap returns the reason and the underlying error so both can be matched with [errors.Is].
+func (e *NewUserError) Unwrap() []error {
+	if e.Err == nil {
+		return []error{e.Reason}
+	}
+
+	return []error{e.Reason, e.Err}
+}
+
+// ValidateNewUser validates the details of a user that is about to be created and builds the details which should be
+// passed to the AddUser method of the provider. The checks are applied in order: the username is present and satisfies
+// the username rule, the password is present, the display name is printable, the group names satisfy the group rule
+// when the provider does not support standalone group management, the first email address is valid, the groups exist,
+// the provider accepts the built details, and the password satisfies the policy. The first failure is returned as a
+// *NewUserError. Both provider and policy must be non-nil.
+func ValidateNewUser(provider UserProvider, policy PasswordPolicyChecker, details *UserDetailsExtended) (userData *UserDetailsExtended, err error) {
+	if err = validateNewUserDetails(provider, details); err != nil {
+		return nil, err
+	}
+
+	userData = buildNewUser(details)
+
+	if err = provider.ValidateUserData(userData); err != nil {
+		return nil, &NewUserError{Reason: ErrUserDataValidationFailed, Err: err}
+	}
+
+	if err = policy.Check(details.Password); err != nil {
+		return nil, &NewUserError{Reason: ErrPasswordWeak, Err: err}
+	}
+
+	return userData, nil
+}
+
+func validateNewUserDetails(provider UserProvider, details *UserDetailsExtended) (err error) {
+	switch {
+	case details == nil || details.UserDetails == nil || details.Username == "":
+		return &NewUserError{Reason: ErrUsernameIsRequired}
+	case !utils.ValidateNewUsername(details.Username):
+		return &NewUserError{Reason: ErrUsernameInvalid}
+	case details.Password == "":
+		return &NewUserError{Reason: ErrPasswordIsRequired}
+	case details.DisplayName != "" && !utils.ValidatePrintableUnicodeString(details.DisplayName):
+		return &NewUserError{Reason: ErrDisplayNameInvalid}
+	}
+
+	if len(details.Groups) > 0 && !SupportsGroupManagement(provider) {
+		if valid, group := utils.ValidateGroups(details.Groups); !valid {
+			return &NewUserError{Reason: ErrGroupNameInvalid, Group: group}
+		}
+	}
+
+	if len(details.Emails) > 0 && !utils.ValidateEmailString(details.Emails[0]) {
+		return &NewUserError{Reason: ErrEmailInvalid}
+	}
+
+	return validateNewUserGroupsExist(provider, details.Groups)
+}
+
+func validateNewUserGroupsExist(provider UserProvider, groups []string) (err error) {
+	if len(groups) == 0 {
+		return nil
+	}
+
+	if err = ValidateGroupsExist(provider, groups); err != nil {
+		if errors.Is(err, ErrGroupNotFound) {
+			return &NewUserError{Reason: ErrGroupNotFound, Err: err}
+		}
+
+		return &NewUserError{Reason: ErrGroupLookupFailed, Err: err}
+	}
+
+	return nil
+}
+
+//nolint:gocyclo
+func buildNewUser(details *UserDetailsExtended) (userData *UserDetailsExtended) {
+	builder := NewUser(details.Username, details.Password)
+
+	if details.DisplayName != "" {
+		builder = builder.WithDisplayName(details.DisplayName)
+	}
+
+	if len(details.Emails) > 0 {
+		builder = builder.WithEmail(details.Emails[0])
+	}
+
+	if len(details.Groups) > 0 {
+		builder = builder.WithGroups(details.Groups)
+	}
+
+	if details.CommonName != "" {
+		builder = builder.WithCommonName(details.CommonName)
+	}
+
+	if details.GivenName != "" {
+		builder = builder.WithGivenName(details.GivenName)
+	}
+
+	if details.FamilyName != "" {
+		builder = builder.WithFamilyName(details.FamilyName)
+	}
+
+	if details.MiddleName != "" {
+		builder = builder.WithMiddleName(details.MiddleName)
+	}
+
+	if details.Nickname != "" {
+		builder = builder.WithNickname(details.Nickname)
+	}
+
+	if details.Gender != "" {
+		builder = builder.WithGender(details.Gender)
+	}
+
+	if details.Birthdate != "" {
+		builder = builder.WithBirthdate(details.Birthdate)
+	}
+
+	if details.PhoneNumber != "" {
+		builder = builder.WithPhoneNumber(details.PhoneNumber)
+	}
+
+	if details.PhoneExtension != "" {
+		builder = builder.WithPhoneExtension(details.PhoneExtension)
+	}
+
+	if details.ZoneInfo != "" {
+		builder = builder.WithZoneInfo(details.ZoneInfo)
+	}
+
+	builder = builder.
+		WithProfile(details.Profile).
+		WithPicture(details.Picture).
+		WithWebsite(details.Website).
+		WithLocale(details.Locale)
+
+	if details.Address != nil {
+		builder = builder.WithAddress(
+			details.Address.StreetAddress,
+			details.Address.Locality,
+			details.Address.Region,
+			details.Address.PostalCode,
+			details.Address.Country,
+		)
+	}
+
+	for key, value := range details.Extra {
+		builder = builder.WithExtra(key, value)
+	}
+
+	return builder.Build()
 }

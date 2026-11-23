@@ -72,6 +72,18 @@ func ValidateGroup(input string) bool {
 	return groupRegexp.MatchString(input)
 }
 
+// ValidateNewGroup returns true if input is a valid name for a group which is being created. It applies the group
+// rule and refuses the names "." and "..".
+func ValidateNewGroup(input string) bool {
+	return !isDotName(input) && ValidateGroup(input)
+}
+
+// ValidateNewUsername returns true if input is a valid username for a user which is being created. It applies the
+// username rule and refuses the names "." and "..".
+func ValidateNewUsername(input string) bool {
+	return !isDotName(input) && ValidateUsername(input)
+}
+
 // ValidateUsername returns true if input is a valid username or email address.
 func ValidateUsername(input string) bool {
 	if strings.Contains(input, `@`) {
@@ -79,4 +91,8 @@ func ValidateUsername(input string) bool {
 	}
 
 	return usernameRegexp.MatchString(input)
+}
+
+func isDotName(input string) bool {
+	return input == "." || input == ".."
 }
