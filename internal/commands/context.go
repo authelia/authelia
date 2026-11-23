@@ -393,7 +393,7 @@ func (ctx *CmdCtx) ConfigValidateSectionPasswordRunE(_ *cobra.Command, _ []strin
 }
 
 // ConfigRequireExplicitRunE returns an error if a configuration file was not explicitly provided via the --config
-// flag or the AUTHELIA_CONFIG environment variable. This prevents commands from silently running against an empty
+// flag or the X_AUTHELIA_CONFIG environment variable. This prevents commands from silently running against an empty
 // or default configuration when a fully specified config is required.
 func (ctx *CmdCtx) ConfigRequireExplicitRunE(cmd *cobra.Command, _ []string) (err error) {
 	var result XEnvCLIResult

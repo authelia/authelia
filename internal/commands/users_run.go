@@ -32,34 +32,29 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+func usersJoinErrors(errs []error) (err error) {
+	for i, e := range errs {
+		if i == 0 {
+			err = e
+			continue
+		}
+
+		err = fmt.Errorf("%w, %v", err, e)
+	}
+
+	return err
+}
+
 // ConfigValidateAdministrationRunE validates the administration config before running user management commands.
 func (ctx *CmdCtx) ConfigValidateAdministrationRunE(_ *cobra.Command, _ []string) (err error) {
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
-		for i, e := range errs {
-			if i == 0 {
-				err = e
-				continue
-			}
-
-			err = fmt.Errorf("%w, %v", err, e)
-		}
-
-		return err
+		return usersJoinErrors(errs)
 	}
 
 	validator.ValidateAdministration(ctx.config, ctx.cconfig.validator)
 
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
-		for i, e := range errs {
-			if i == 0 {
-				err = e
-				continue
-			}
-
-			err = fmt.Errorf("%w, %v", err, e)
-		}
-
-		return err
+		return usersJoinErrors(errs)
 	}
 
 	return nil
@@ -68,16 +63,7 @@ func (ctx *CmdCtx) ConfigValidateAdministrationRunE(_ *cobra.Command, _ []string
 // ConfigValidateUserBackendRunE validates the authentication backend config before running user management commands.
 func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (err error) {
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
-		for i, e := range errs {
-			if i == 0 {
-				err = e
-				continue
-			}
-
-			err = fmt.Errorf("%w, %v", err, e)
-		}
-
-		return err
+		return usersJoinErrors(errs)
 	}
 
 	validator.ValidateAuthenticationBackend(ctx.config, ctx.cconfig.validator)
@@ -89,16 +75,7 @@ func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (
 	}
 
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
-		for i, e := range errs {
-			if i == 0 {
-				err = e
-				continue
-			}
-
-			err = fmt.Errorf("%w, %v", err, e)
-		}
-
-		return err
+		return usersJoinErrors(errs)
 	}
 
 	return nil
@@ -115,7 +92,7 @@ func (ctx *CmdCtx) LoadProvidersUserBackendRunE(_ *cobra.Command, _ []string) (e
 	ctx.providers.UserProvider = middlewares.NewAuthenticationProvider(ctx.config, ctx.trusted)
 
 	if ctx.providers.UserProvider == nil {
-		return fmt.Errorf("user management requires a configured authentication backend (file or ldap)")
+		return errors.New("user management requires a configured authentication backend (file or ldap)")
 	}
 
 	if err = ctx.providers.UserProvider.StartupCheck(); err != nil {
@@ -343,9 +320,6 @@ func (ctx *CmdCtx) UsersGetRunE() func(cmd *cobra.Command, args []string) (err e
 	}
 }
 
-// userFieldExtractors maps attribute names (as returned by GetSupportedAttributes) to functions
-// that extract a display string from a UserDetailsExtended. extra.* fields are handled dynamically
-// in FormatUserOutput and do not need entries here.
 var userFieldExtractors = map[string]func(*authentication.UserDetailsExtended) string{
 	authentication.AttributeUsername:             func(u *authentication.UserDetailsExtended) string { return u.GetUsername() },
 	authentication.AttributeDisplayName:          func(u *authentication.UserDetailsExtended) string { return u.GetDisplayName() },
@@ -501,7 +475,6 @@ func formatExtraCell(v any) string {
 	return fmt.Sprint(v)
 }
 
-// attributeFieldLabel converts a snake_case attribute name to a Title Case label as a fallback for attributes not found in the standard metadata map.
 func attributeFieldLabel(field string) string {
 	field = strings.TrimPrefix(field, authentication.PrefixAttributeExtra)
 
@@ -583,11 +556,11 @@ func usersAddValidationError(user *authentication.UserDetailsExtended, err error
 
 	switch nerr.Reason {
 	case authentication.ErrUsernameIsRequired:
-		return fmt.Errorf("username is required")
+		return errors.New("username is required")
 	case authentication.ErrUsernameInvalid:
 		return fmt.Errorf("username '%s' is invalid: %s", user.GetUsername(), middlewares.ErrorMessageUserUsernameInvalid.Message)
 	case authentication.ErrPasswordIsRequired:
-		return fmt.Errorf("password is required")
+		return errors.New("password is required")
 	case authentication.ErrDisplayNameInvalid:
 		return fmt.Errorf("display name is invalid: %s", middlewares.ErrorMessageUserDisplayNameInvalid.Message)
 	case authentication.ErrGroupNameInvalid:
@@ -661,7 +634,6 @@ func (ctx *CmdCtx) usersAddEnsureMetadata(username string) (err error) {
 	}
 }
 
-// usersAddFromJSON reads and parses a new user's details from a JSON file (or stdin if the path is "-").
 func usersAddFromJSON(cmd *cobra.Command) (user *authentication.UserDetailsExtended, err error) {
 	var filePath string
 
@@ -760,7 +732,6 @@ func usersCheckKeys(raw map[string]json.RawMessage, known []string, prefix strin
 	return fmt.Errorf("unknown fields '%s'", strings.Join(unknown, "', '"))
 }
 
-// usersAddInteractive builds a new user by prompting for each required attribute and any optional attributes the caller selects.
 func (ctx *CmdCtx) usersAddInteractive(cmd *cobra.Command) (user *authentication.UserDetailsExtended, err error) {
 	required := ctx.providers.UserProvider.GetRequiredAttributes()
 	supported := ctx.providers.UserProvider.GetSupportedAttributes()
@@ -872,7 +843,7 @@ func (ctx *CmdCtx) usersPromptPassword(user *authentication.UserDetailsExtended,
 	}
 
 	if password != confirm {
-		return fmt.Errorf("passwords do not match")
+		return errors.New("passwords do not match")
 	}
 
 	return usersSetField(user, attr, password)
@@ -982,7 +953,6 @@ func usersSetExtra(user *authentication.UserDetailsExtended, attr string, value 
 	return nil
 }
 
-// splitTrimmedCSV splits a comma-separated line into trimmed, non-empty values.
 func splitTrimmedCSV(line string) []string {
 	parts := strings.Split(line, ",")
 	values := make([]string, 0, len(parts))
@@ -996,8 +966,6 @@ func splitTrimmedCSV(line string) []string {
 	return values
 }
 
-// usersSetField parses and assigns a single string value to the named attribute on user.
-//
 //nolint:gocyclo
 func usersSetField(user *authentication.UserDetailsExtended, attr, value string) (err error) {
 	switch attr {
@@ -1098,7 +1066,6 @@ func usersSetField(user *authentication.UserDetailsExtended, attr, value string)
 	return nil
 }
 
-// usersSetFieldMultiple assigns a slice of string values to the named multi-valued attribute on user.
 func usersSetFieldMultiple(user *authentication.UserDetailsExtended, attr string, values []string) error {
 	switch attr {
 	case authentication.AttributeGroups:
@@ -1207,7 +1174,7 @@ func (ctx *CmdCtx) UsersGroupsAddRunE() func(cmd *cobra.Command, args []string) 
 
 		group := args[0]
 
-		if !utils.ValidateGroup(group) {
+		if !utils.ValidateNewGroup(group) {
 			return fmt.Errorf("group name '%s' is invalid: %s", group, middlewares.ErrorMessageGroupNameInvalid.Message)
 		}
 

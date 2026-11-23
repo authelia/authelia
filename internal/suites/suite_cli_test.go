@@ -1502,7 +1502,6 @@ func (s *CLISuite) TestDebugTLS() {
 	s.Contains(output, "General Information:\n\tFailure: Did not receive a TLS handshake from secure.example.com:8081")
 }
 
-// execWithStdin runs an authelia CLI command in the container, piping payload in as base64 to avoid shell-quoting issues.
 func (s *CLISuite) execWithStdin(service string, payload []byte, args ...string) (output string, err error) {
 	encoded := base64.StdEncoding.EncodeToString(payload)
 
@@ -1511,7 +1510,6 @@ func (s *CLISuite) execWithStdin(service string, payload []byte, args ...string)
 	return s.Exec(service, []string{"sh", "-c", command})
 }
 
-// buildUserJSON marshals a Go value into the JSON payload accepted by `authelia users add --file -`.
 func buildUserJSON(t *testing.T, user map[string]any) []byte {
 	t.Helper()
 
@@ -1620,7 +1618,6 @@ func (s *CLISuite) TestUsers05ShouldListUsers() {
 	s.NotContains(output, "Alice Anderson")
 }
 
-// TestUsers06ShouldManageGroups checks file-backend group handling: `list` reflects users' groups; `add`/`delete` are rejected.
 func (s *CLISuite) TestUsers06ShouldManageGroups() {
 	s.ensureAlice()
 

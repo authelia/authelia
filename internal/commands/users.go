@@ -11,9 +11,9 @@ import (
 func newUsersCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:     "users",
-		Short:   "Manage users",
-		Long:    "Manage users in Authelia. This subcommand has several methods to interact with the Authelia SQL Database. This allows doing several advanced operations that would be difficult normally.",
-		Example: "authelia users --help",
+		Short:   cmdAutheliaUsersShort,
+		Long:    cmdAutheliaUsersLong,
+		Example: cmdAutheliaUsersExample,
 		PersistentPreRunE: ctx.ChainRunE(
 			ctx.ConfigRequireExplicitRunE,
 			ctx.ConfigStorageCommandLineConfigRunE,
@@ -42,9 +42,9 @@ func newUsersCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersGetCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "get <username>",
-		Short:             "Get details for a user",
-		Long:              "Get details for a user",
-		Example:           "authelia users get <username>",
+		Short:             cmdAutheliaUsersGetShort,
+		Long:              cmdAutheliaUsersGetLong,
+		Example:           cmdAutheliaUsersGetExample,
 		Args:              cobra.ExactArgs(1),
 		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersGetRunE(),
@@ -60,9 +60,9 @@ func newUsersGetCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "list",
-		Short:             "Get details for all users",
-		Long:              "Get details for all users",
-		Example:           "authelia users list --help",
+		Short:             cmdAutheliaUsersListShort,
+		Long:              cmdAutheliaUsersListLong,
+		Example:           cmdAutheliaUsersListExample,
 		Args:              cobra.NoArgs,
 		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersListRunE(),
@@ -78,9 +78,9 @@ func newUsersListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "add",
-		Short:             "Add a user",
-		Long:              "Add a user",
-		Example:           "authelia users add\nauthelia users add --file user.json\nauthelia users add --file - < user.json",
+		Short:             cmdAutheliaUsersAddShort,
+		Long:              cmdAutheliaUsersAddLong,
+		Example:           cmdAutheliaUsersAddExample,
 		Args:              cobra.NoArgs,
 		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersAddRunE(),
@@ -95,9 +95,9 @@ func newUsersAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "delete <username>",
-		Short:             "Delete a user",
-		Long:              "Delete a user",
-		Example:           "authelia users delete <username>\nauthelia users delete <username> --force",
+		Short:             cmdAutheliaUsersDeleteShort,
+		Long:              cmdAutheliaUsersDeleteLong,
+		Example:           cmdAutheliaUsersDeleteExample,
 		Args:              cobra.ExactArgs(1),
 		PreRunE:           ctx.usersStoragePreRunE(),
 		RunE:              ctx.UsersDeleteRunE(),
@@ -112,9 +112,9 @@ func newUsersDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersGroupsCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:     "groups",
-		Short:   "Manage user groups",
-		Long:    "Manage user groups in Authelia. This subcommand has several methods to interact with Authelia Users. This allows doing several advanced operations that would be difficult normally.",
-		Example: "authelia users groups --help",
+		Short:   cmdAutheliaUsersGroupsShort,
+		Long:    cmdAutheliaUsersGroupsLong,
+		Example: cmdAutheliaUsersGroupsExample,
 		Args:    cobra.NoArgs,
 
 		DisableAutoGenTag: true,
@@ -132,9 +132,9 @@ func newUsersGroupsCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersGroupsListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "list",
-		Short:             "List all user groups",
-		Long:              "List all user groups",
-		Example:           "authelia users groups list --format json",
+		Short:             cmdAutheliaUsersGroupsListShort,
+		Long:              cmdAutheliaUsersGroupsListLong,
+		Example:           cmdAutheliaUsersGroupsListExample,
 		Args:              cobra.NoArgs,
 		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersGroupsListRunE(),
@@ -149,9 +149,9 @@ func newUsersGroupsListCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersGroupsAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "add <group>",
-		Short:             "Add a group",
-		Long:              "Add a group",
-		Example:           "authelia users groups add <group>",
+		Short:             cmdAutheliaUsersGroupsAddShort,
+		Long:              cmdAutheliaUsersGroupsAddLong,
+		Example:           cmdAutheliaUsersGroupsAddExample,
 		Args:              cobra.ExactArgs(1),
 		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersGroupsAddRunE(),
@@ -164,9 +164,9 @@ func newUsersGroupsAddCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersGroupsDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "delete <group>",
-		Short:             "Delete a group",
-		Long:              "Delete a group",
-		Example:           "authelia users groups delete <group>\nauthelia users groups delete <group> --force",
+		Short:             cmdAutheliaUsersGroupsDeleteShort,
+		Long:              cmdAutheliaUsersGroupsDeleteLong,
+		Example:           cmdAutheliaUsersGroupsDeleteExample,
 		Args:              cobra.ExactArgs(1),
 		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersGroupsDeleteRunE(),
@@ -181,9 +181,9 @@ func newUsersGroupsDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func newUsersSchemaCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 	cmd = &cobra.Command{
 		Use:               "schema",
-		Short:             "View user schema",
-		Long:              "View user schema",
-		Example:           "authelia users schema",
+		Short:             cmdAutheliaUsersSchemaShort,
+		Long:              cmdAutheliaUsersSchemaLong,
+		Example:           cmdAutheliaUsersSchemaExample,
 		Args:              cobra.NoArgs,
 		PreRunE:           ctx.usersLoadUserBackendPreRunE,
 		RunE:              ctx.UsersSchemaPrintRunE(),

@@ -94,6 +94,124 @@ authelia access-control check-policy --config config.yml --url https://example.c
 authelia access-control check-policy --config config.yml --url https://example.com --username john --method GET
 authelia access-control check-policy --config config.yml --url https://example.com --username john --method GET --verbose`
 
+	cmdAutheliaUsersShort = "Manage users"
+
+	cmdAutheliaUsersLong = `Manage users.
+
+This subcommand interacts with the configured authentication backend (file or ldap) to list, view, add and delete
+users and groups. It requires a configuration file to be explicitly provided with --config or X_AUTHELIA_CONFIG, and
+user management must be enabled in the administration configuration. The storage flags are also accepted and override
+the storage configuration.
+
+When the file authentication backend is used, changes made with these commands are only visible to a running Authelia
+instance when authentication_backend.file.watch is true, otherwise the instance must be restarted.
+`
+
+	cmdAutheliaUsersExample = `authelia users --help`
+
+	cmdAutheliaUsersGetShort = "Get details for a user"
+
+	cmdAutheliaUsersGetLong = `Get details for a user.
+
+The output format is either table or json, any other value is rejected. The --fields flag selects the columns to
+display; it defaults to the required attributes of the backend, excluding the password. There is no shorthand for
+--format.
+`
+
+	cmdAutheliaUsersGetExample = `authelia users get <username>
+authelia users get <username> --format json
+authelia users get <username> --fields username,mail`
+
+	cmdAutheliaUsersListShort = "Get details for all users"
+
+	cmdAutheliaUsersListLong = `Get details for all users.
+
+The output format is either table or json, any other value is rejected. The --fields flag selects the columns to
+display; it defaults to the required attributes of the backend, excluding the password. There is no shorthand for
+--format.
+`
+
+	cmdAutheliaUsersListExample = `authelia users list
+authelia users list --format json
+authelia users list --fields username,mail`
+
+	cmdAutheliaUsersAddShort = "Add a user"
+
+	cmdAutheliaUsersAddLong = `Add a user.
+
+Without --file the user details are collected interactively. With --file the user is read as JSON from the given path,
+or from stdin when the path is '-'. The JSON keys are case-sensitive and unknown keys are rejected. The -f shorthand
+belongs to --file; it is not a shorthand for --format.
+
+When the file authentication backend is used, a running Authelia instance only sees the new user when
+authentication_backend.file.watch is true, otherwise the instance must be restarted.
+`
+
+	cmdAutheliaUsersAddExample = `authelia users add
+authelia users add --file user.json
+authelia users add --file - < user.json`
+
+	cmdAutheliaUsersDeleteShort = "Delete a user"
+
+	cmdAutheliaUsersDeleteLong = `Delete a user.
+
+The command asks for confirmation before deleting the user unless the --force flag is provided.
+
+When the file authentication backend is used, a running Authelia instance only sees the change when
+authentication_backend.file.watch is true, otherwise the instance must be restarted.
+`
+
+	cmdAutheliaUsersDeleteExample = `authelia users delete <username>
+authelia users delete <username> --force`
+
+	cmdAutheliaUsersGroupsShort = "Manage user groups"
+
+	cmdAutheliaUsersGroupsLong = `Manage user groups.
+
+This subcommand lists, adds and deletes groups in the configured authentication backend. Groups cannot be added or
+deleted when the file authentication backend is used; they are listed from the groups of the users.
+`
+
+	cmdAutheliaUsersGroupsExample = `authelia users groups --help`
+
+	cmdAutheliaUsersGroupsListShort = "List all user groups"
+
+	cmdAutheliaUsersGroupsListLong = `List all user groups.
+
+The output format is either table or json, any other value is rejected.
+`
+
+	cmdAutheliaUsersGroupsListExample = `authelia users groups list
+authelia users groups list --format json`
+
+	cmdAutheliaUsersGroupsAddShort = "Add a group"
+
+	cmdAutheliaUsersGroupsAddLong = `Add a group.
+
+The names '.' and '..' are not permitted as group names.
+`
+
+	cmdAutheliaUsersGroupsAddExample = `authelia users groups add <group>`
+
+	cmdAutheliaUsersGroupsDeleteShort = "Delete a group"
+
+	cmdAutheliaUsersGroupsDeleteLong = `Delete a group.
+
+The command asks for confirmation before deleting the group unless the --force flag is provided.
+`
+
+	cmdAutheliaUsersGroupsDeleteExample = `authelia users groups delete <group>
+authelia users groups delete <group> --force`
+
+	cmdAutheliaUsersSchemaShort = "View user schema"
+
+	cmdAutheliaUsersSchemaLong = `View user schema.
+
+This prints the attributes supported by the configured authentication backend as a table.
+`
+
+	cmdAutheliaUsersSchemaExample = `authelia users schema`
+
 	cmdAutheliaStorageShort = "Manage the Authelia storage"
 
 	cmdAutheliaStorageLong = `Manage the Authelia storage.

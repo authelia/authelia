@@ -2747,6 +2747,16 @@ func TestUsersGroupsAddRunE(t *testing.T) {
 			err:   "group name 'admins ' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
 		},
 		{
+			Name:  "ShouldRejectDotGroupName",
+			group: ".",
+			err:   "group name '.' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+		},
+		{
+			Name:  "ShouldRejectDotDotGroupName",
+			group: "..",
+			err:   "group name '..' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+		},
+		{
 			Name:  "ShouldReturnCloseError",
 			group: "admins",
 			expect: func(up *mocks.MockUserProvider) {
