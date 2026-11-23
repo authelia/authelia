@@ -854,7 +854,7 @@ func (p *SQLProvider) LoadAllUserInfoAndMetadata(ctx context.Context) (info []mo
 			&user.HasDuo,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("error scanning all user info and metadata : %w", err)
+			return nil, fmt.Errorf("error scanning all user info and metadata: %w", err)
 		}
 
 		users = append(users, user)

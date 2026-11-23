@@ -111,7 +111,7 @@ func (a *ActiveDirectoryUserManagement) enableUser(client LDAPExtendedClient, us
 	enableRequest.Replace(ldapAttributeUserAccountControl, []string{activeDirectoryUserAccountControlNormalAccount})
 
 	if err := a.provider.modify(client, enableRequest); err != nil {
-		return a.rollbackAddUser(client, userDN, username, "enable", fmt.Errorf("failed to enable user '%s': %w", username, err))
+		return a.rollbackAddUser(client, userDN, username, ldapAddUserStageEnable, fmt.Errorf("failed to enable user '%s': %w", username, err))
 	}
 
 	return nil
@@ -129,7 +129,6 @@ func (a *ActiveDirectoryUserManagement) addGroupAttributes(addRequest *ldap.AddR
 	addRequest.Attribute(ldapAttributeSAMAccountName, []string{groupName})
 }
 
-// isUserMemberOfGroup checks if a user is a member of a group.
 func (a *ActiveDirectoryUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
 	return a.searchGroupMembership(client, userDN, groupDN)
 }

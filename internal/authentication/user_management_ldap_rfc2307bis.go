@@ -109,7 +109,6 @@ func (r *RFC2307bisUserManagement) addGroupAttributes(addRequest *ldap.AddReques
 	}
 }
 
-// isUserMemberOfGroup checks if a user is already a member of a group.
 func (r *RFC2307bisUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
 	isMember, err := r.searchGroupMembership(client, userDN, groupDN)
 	if err != nil {

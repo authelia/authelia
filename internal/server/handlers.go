@@ -463,7 +463,7 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 		return
 	}
 
-	r.GET("/api/admin/user-fields", middlewareAdminElevated(handlers.UserManagementAttributesGet))
+	r.GET("/api/admin/user-fields", middlewareAdminElevated(handlers.UserManagementAttributesGET))
 
 	r.GET("/api/admin/users", middlewareAdminElevated(handlers.AllUsersInfoGET))
 	r.POST("/api/admin/users", middlewareAdminElevated(handlers.NewUserPOST))
@@ -480,9 +480,7 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 
 	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
 
-	if middlewares.IsPasswordResetAdminEnabled(config) {
-		r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
-	}
+	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
 }
 
 // RegisterOpenIDConnectRoutes handles registration of OpenID Connect 1.0 routes.

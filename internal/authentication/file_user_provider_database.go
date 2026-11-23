@@ -238,7 +238,6 @@ func (m *FileUserDatabase) SetUserDetails(username string, details *FileUserData
 	m.setUserDetails(username, details)
 }
 
-// setUserDetails updates the user record along with the Emails and Aliases indexes. Callers must hold the write lock.
 func (m *FileUserDatabase) setUserDetails(username string, details *FileUserDatabaseUserDetails) {
 	if m.SearchEmail {
 		if existing, ok := m.Users[username]; ok && existing.Email != "" {

@@ -53,7 +53,10 @@ func RequireAdminUser(next RequestHandler) RequestHandler {
 		}
 
 		if !slices.Contains(details.Groups, adminGroup) {
+			ctx.Logger.WithFields(map[string]any{"username": s.Username}).Debug("The user is not a member of the administrator group.")
+
 			ctx.ReplyForbidden()
+
 			return
 		}
 

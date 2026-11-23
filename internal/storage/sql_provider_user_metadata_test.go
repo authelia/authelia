@@ -476,7 +476,7 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 				require.NoError(t, err)
 			},
 			Invoke: invokeTestUserMetadataLoadAll,
-			Err:    "error scanning all user info and metadata : sql: Scan error on column index 2, name \"last_logged_in\": unsupported Scan, storing driver.Value type []uint8 into type *time.Time",
+			Err:    "error scanning all user info and metadata: sql: Scan error on column index 2, name \"last_logged_in\": unsupported Scan, storing driver.Value type []uint8 into type *time.Time",
 		},
 		{
 			Name: "ShouldReturnErrorOnLoadAllInfoAndMetadataIterationFailure",

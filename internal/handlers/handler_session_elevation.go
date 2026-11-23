@@ -352,7 +352,7 @@ func UserSessionElevateDELETE(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if code.Intent != model.OTCIntentUserSessionElevation && code.Intent != model.OTCIntentAdminSessionElevation {
-		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has the '%s' intent but the '%s' intent is required", code.Intent, model.OTCIntentUserSessionElevation)).Errorf("Error occurred revoking user session elevation One-Time Code challenge")
+		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has the '%s' intent but the '%s' or '%s' intent is required", code.Intent, model.OTCIntentUserSessionElevation, model.OTCIntentAdminSessionElevation)).Errorf("Error occurred revoking user session elevation One-Time Code challenge")
 
 		ctx.SetJSONError(messageOperationFailed)
 

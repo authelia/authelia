@@ -527,8 +527,6 @@ func (p *LDAPUserProvider) ListUsers() (users []UserDetailsExtended, err error) 
 	return users, nil
 }
 
-// listUsersDetails builds the UserDetailsExtended for a profile in the same way as the GetDetailsExtended method, except
-// that values which cannot be parsed are skipped with a warning.
 func (p *LDAPUserProvider) listUsersDetails(profile *ldapUserProfileExtended, groups []string) (userDetails *UserDetailsExtended) {
 	userDetails = &UserDetailsExtended{
 		GivenName:      profile.GivenName,
@@ -591,9 +589,6 @@ func (p *LDAPUserProvider) listUsersDetails(profile *ldapUserProfileExtended, gr
 	return userDetails
 }
 
-// listUsersGroups returns the groups of all of the given profiles, aligned with the profiles slice. When the groups
-// filter can be batched it performs a single group search and maps each group back to the profiles it belongs to,
-// otherwise it performs the group search of each profile.
 func (p *LDAPUserProvider) listUsersGroups(client LDAPExtendedClient, profiles []*ldapUserProfileExtended) (groups [][]string, err error) {
 	groups = make([][]string, len(profiles))
 
@@ -676,9 +671,6 @@ func (p *LDAPUserProvider) groupsBatchPlan() *ldapGroupsBatchPlan {
 	return p.groupsBatch
 }
 
-// newGroupsBatchPlan decides whether the groups filter can be resolved for every user by a single search. It can when
-// every user placeholder is the whole value of an equality match which is not negated, and no AND combines two terms
-// which contain user placeholders. The {memberof:rdn} placeholder in filter mode and an unknown mode cannot be batched.
 func (p *LDAPUserProvider) newGroupsBatchPlan() (plan *ldapGroupsBatchPlan) {
 	plan = &ldapGroupsBatchPlan{attributes: append([]string{}, p.groupsAttributes...)}
 
@@ -731,10 +723,6 @@ type ldapGroupsBatchPlan struct {
 	attributes, attributesDN, attributesUsername []string
 }
 
-// shape records the attributes compared to user placeholders and returns true only for the filter shapes which can be
-// batched: a filter without user placeholders, a placeholder equality, an OR of placeholder equalities, or an AND of
-// exactly one of the latter two with any number of terms without user placeholders. The {memberof:dn} placeholder is
-// substituted as two terms, as it expands to one term per memberOf value, so it is only accepted directly inside an OR.
 func (plan *ldapGroupsBatchPlan) shape(packet *ber.Packet) bool {
 	if !ldapGroupsBatchContainsSentinel(packet) {
 		return true
@@ -764,7 +752,6 @@ func (plan *ldapGroupsBatchPlan) shape(packet *ber.Packet) bool {
 	}
 }
 
-// or returns true if the packet is an OR whose children are all placeholder equalities.
 func (plan *ldapGroupsBatchPlan) or(packet *ber.Packet) bool {
 	if packet.Tag != ldap.FilterOr {
 		return false
@@ -779,7 +766,6 @@ func (plan *ldapGroupsBatchPlan) or(packet *ber.Packet) bool {
 	return true
 }
 
-// equality returns true if the packet is an equality match whose whole value is a user placeholder.
 func (plan *ldapGroupsBatchPlan) equality(packet *ber.Packet) bool {
 	if packet.Tag != ldap.FilterEqualityMatch {
 		return false
@@ -801,8 +787,6 @@ func (plan *ldapGroupsBatchPlan) equality(packet *ber.Packet) bool {
 	return true
 }
 
-// ranged returns true if any entry carries a ranged member attribute, such as member;range=0-1499, which means the
-// directory did not return every member of the group.
 func (plan *ldapGroupsBatchPlan) ranged(result *ldap.SearchResult) bool {
 	for _, entry := range result.Entries {
 		for _, attr := range entry.Attributes {
@@ -859,7 +843,6 @@ func newLDAPGroupMembershipMatcher(plan *ldapGroupsBatchPlan, profiles []*ldapUs
 	return matcher
 }
 
-// members returns which profiles, by index, are members of the group entry.
 func (m *ldapGroupMembershipMatcher) members(entry *ldap.Entry) (members []bool) {
 	members = make([]bool, m.size)
 
@@ -998,7 +981,6 @@ func (p *LDAPUserProvider) ChangePassword(username, oldPassword string, newPassw
 	return nil
 }
 
-// getGroupDN searches the groups base DN subtree and returns the actual distinguished name of a group by name.
 func (p *LDAPUserProvider) getGroupDN(client LDAPExtendedClient, groupName, objectClassFilter string) (string, error) {
 	searchRequest := ldap.NewSearchRequest(
 		p.groupsBaseDN,
@@ -1269,8 +1251,6 @@ func (p *LDAPUserProvider) searchReferralWithPaging(referral string, request *ld
 	return nil
 }
 
-// ldapCopySearchRequest returns a copy of a search request with its own controls slice, as paging adds a control with
-// the paging cookie to the request it is given.
 func ldapCopySearchRequest(request *ldap.SearchRequest) *ldap.SearchRequest {
 	c := *request
 
@@ -1551,8 +1531,6 @@ attributes:
 	return ""
 }
 
-// resolveAllUsersFilter returns the configured users filter with the input placeholder replaced by a wildcard so it
-// matches every user the filter permits.
 func (p *LDAPUserProvider) resolveAllUsersFilter() (filter string) {
 	filter = strings.ReplaceAll(p.config.UsersFilter, ldapPlaceholderInput, "*")
 
@@ -1573,8 +1551,6 @@ func (p *LDAPUserProvider) resolveAllUsersFilter() (filter string) {
 	return filter
 }
 
-// resolveAllGroupsFilter returns the configured groups filter with every user placeholder replaced by a wildcard so it
-// matches the groups of every user.
 func (p *LDAPUserProvider) resolveAllGroupsFilter() (filter string) {
 	filter = strings.ReplaceAll(p.config.GroupsFilter, ldapPlaceholderInput, "*")
 	filter = strings.ReplaceAll(filter, ldapPlaceholderUsername, "*")

@@ -100,8 +100,6 @@ const (
 	ldapBaseObjectFilter = "(objectClass=*)"
 )
 
-// ldapSearchPagingSize is the page size used for searches which list every entry. Active Directory answers at most
-// 1000 entries per search by default so this must remain below that.
 const ldapSearchPagingSize uint32 = 500
 
 // The sentinels substituted for the user placeholders of the groups filter when deciding whether it can be batched.
@@ -196,9 +194,6 @@ var (
 var (
 	// ErrUsernameIsRequired is returned when a username is required but was not provided.
 	ErrUsernameIsRequired = errors.New("username is required")
-
-	// ErrFamilyNameIsRequired is returned when a family name is required but was not provided.
-	ErrFamilyNameIsRequired = errors.New("family name is required")
 
 	// ErrUsernameInvalid is returned when a username does not satisfy the username rule.
 	ErrUsernameInvalid = errors.New("username is invalid")

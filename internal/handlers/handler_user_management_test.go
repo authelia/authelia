@@ -679,7 +679,7 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 	}
 }
 
-func TestUserManagementAttributesGet(t *testing.T) {
+func TestUserManagementAttributesGET(t *testing.T) {
 	testCases := []struct {
 		Name   string
 		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
@@ -730,7 +730,7 @@ func TestUserManagementAttributesGet(t *testing.T) {
 				tc.Setup(t, mock)
 			}
 
-			UserManagementAttributesGet(mock.Ctx)
+			UserManagementAttributesGET(mock.Ctx)
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)
@@ -897,7 +897,7 @@ func TestNewUserPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserEmailInvalid, fasthttp.StatusBadRequest)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "unable to add user 'john': invalid email address", nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to add user 'john': invalid email address", nil)
 			},
 		},
 		{
@@ -1402,7 +1402,7 @@ func TestChangeUserPATCH(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserEmailInvalid, fasthttp.StatusBadRequest)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "unable to modify user 'john': invalid email address", nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to modify user 'john': invalid email address", nil)
 			},
 		},
 		{
@@ -1895,7 +1895,7 @@ func TestChangeUserPATCH(t *testing.T) {
 					},
 				})
 
-				UserManagementAttributesGet(mock.Ctx)
+				UserManagementAttributesGET(mock.Ctx)
 
 				response := struct {
 					Data UserManagementAttributesResponse `json:"data"`

@@ -146,7 +146,6 @@ func validateUserDataURIs(userData *UserDetailsExtended) (err error) {
 	return nil
 }
 
-// buildAttributeValueMap creates a map of attribute names to their values from UserDetailsExtended.
 func (f *FileUserManagement) buildAttributeValueMap(userData *UserDetailsExtended) map[string]interface{} {
 	values := make(map[string]interface{})
 
@@ -572,8 +571,6 @@ func (f *FileUserManagement) DeleteGroup(groupName string) error {
 	return fmt.Errorf("standalone group deletion is not supported for file-based authentication - groups are managed as user attributes")
 }
 
-// validateCandidateLocked checks the database with the user set to details can be read back by the functions that
-// load the database from disk. The provider mutex must be held.
 func (f *FileUserManagement) validateCandidateLocked(username string, details *FileUserDatabaseUserDetails) (err error) {
 	config := f.provider.config
 	extra := getExtra(config)
@@ -592,7 +589,6 @@ func (f *FileUserManagement) validateCandidateLocked(username string, details *F
 	return scratch.LoadAliases()
 }
 
-// convertExtraAttributeValue converts an extra attribute value to the proper type based on configuration.
 func (f *FileUserManagement) convertExtraAttributeValue(attrName string, value any) (any, error) {
 	attrConfig, exists := f.provider.config.ExtraAttributes[attrName]
 	if !exists {

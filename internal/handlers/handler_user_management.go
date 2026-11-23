@@ -160,7 +160,7 @@ func handleNewUserValidationError(ctx *middlewares.AutheliaCtx, newUserRequest *
 		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageGroupNameInvalid)
 	case authentication.ErrEmailInvalid:
-		ctx.Logger.Debugf("unable to add user '%s': %s", newUserRequest.GetUsername(), messageInvalidEmail)
+		ctx.Logger.Debugf("Unable to add user '%s': %s", newUserRequest.GetUsername(), messageInvalidEmail)
 		ctx.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageInvalidEmailAddress)
 	case authentication.ErrGroupNotFound:
@@ -651,8 +651,8 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	ctx.ReplyOK()
 }
 
-// UserManagementAttributesGet returns the field metadata for user management operations.
-func UserManagementAttributesGet(ctx *middlewares.AutheliaCtx) {
+// UserManagementAttributesGET returns the field metadata for user management operations.
+func UserManagementAttributesGET(ctx *middlewares.AutheliaCtx) {
 	response := UserManagementAttributesResponse{
 		RequiredFields:  ctx.Providers.UserProvider.GetRequiredAttributes(),
 		SupportedFields: ctx.Providers.UserProvider.GetSupportedAttributes(),
@@ -782,7 +782,7 @@ func validateUpdateMaskFieldValue(ctx *middlewares.AutheliaCtx, username string,
 		}
 
 		if !utils.ValidateEmailString(emails[0]) {
-			ctx.Logger.Debugf("unable to modify user '%s': %s", username, messageInvalidEmail)
+			ctx.Logger.Debugf("Unable to modify user '%s': %s", username, messageInvalidEmail)
 			ctx.SetStatusCode(fasthttp.StatusBadRequest)
 			ctx.SetJSONError(messageInvalidEmailAddress)
 
@@ -825,9 +825,6 @@ func validateUpdateMaskGroups(ctx *middlewares.AutheliaCtx, username string, gro
 	return true
 }
 
-// applyUpdateMaskField copies the value of the update mask field from the body to the partial update and returns the
-// name the providers use for the field.
-//
 //nolint:gocyclo
 func applyUpdateMaskField(partial, body *authentication.UserDetailsExtended, field string) string {
 	if name, ok := strings.CutPrefix(field, authentication.PrefixAttributeExtra); ok {

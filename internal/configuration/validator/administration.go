@@ -51,7 +51,6 @@ func validateAdministrationElevatedSession(config *schema.AdministrationElevated
 
 	switch config.RequireReauthentication {
 	case "", schema.ElevatedSessionReauthenticationPassword, schema.ElevatedSessionReauthenticationSecondFactor, schema.ElevatedSessionReauthenticationAny:
-		break
 	case schema.ElevatedSessionReauthenticationDisabled:
 		validator.Push(fmt.Errorf(errFmtAdministrationElevatedSessionRequireReauthenticationOff, utils.StringJoinOr(validAdministrationElevatedSessionReauthentication)))
 	default:

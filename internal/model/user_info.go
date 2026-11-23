@@ -12,7 +12,6 @@ import (
 
 // UserInfo represents the user information required by the web UI.
 type UserInfo struct {
-
 	// The user's username.
 	Username string `db:"-" json:"username"`
 

@@ -23,6 +23,7 @@ import (
 const (
 	ldapAddUserStagePassword = "password"
 	ldapAddUserStageGroups   = "group assignment"
+	ldapAddUserStageEnable   = "enable"
 )
 
 var errGroupOwnDNAsMember = fmt.Errorf("%w: the distinguished name is the group's own distinguished name", ErrUserInvalid)
@@ -254,7 +255,6 @@ func (b *ldapUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 	return b.hooks.enableUser(client, userDN, userData.Username)
 }
 
-// buildAttributeValueMap creates a map of attribute names to their values from UserDetailsExtended.
 func (b *ldapUserManagement) buildAttributeValueMap(userData *UserDetailsExtended) map[string]interface{} {
 	values := make(map[string]interface{})
 
@@ -723,7 +723,6 @@ func encodeLDAPExtraAttributeBoolean(value any) (string, error) {
 	}
 }
 
-// getLDAPAttributeForExtraField returns the LDAP attribute name for an extra field.
 func (b *ldapUserManagement) getLDAPAttributeForExtraField(jsonKey string) string {
 	for ldapAttr, extraAttr := range b.provider.config.Attributes.Extra {
 		attrName := extraAttr.Name
@@ -957,7 +956,6 @@ func (b *ldapUserManagement) DeleteGroup(groupName string) error {
 	return nil
 }
 
-// groupExists checks if a group exists in LDAP.
 func (b *ldapUserManagement) groupExists(client LDAPExtendedClient, groupName string) (bool, error) {
 	if _, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter); err != nil {
 		if errors.Is(err, ErrGroupNotFound) {
@@ -970,8 +968,6 @@ func (b *ldapUserManagement) groupExists(client LDAPExtendedClient, groupName st
 	return true, nil
 }
 
-// addUserToGroup adds a user to a group. When the group requires a member, the group's own distinguished name stands
-// in for the members while there are none, and the Modify that adds the first real member also removes it.
 func (b *ldapUserManagement) addUserToGroup(client LDAPExtendedClient, groupName, userDN string) error {
 	groupDN, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter)
 	if err != nil {
@@ -1006,8 +1002,6 @@ func (b *ldapUserManagement) addUserToGroup(client LDAPExtendedClient, groupName
 	}
 }
 
-// addUserToGroupModify sends the Modify that adds the user to the group, deleting the group's own distinguished name
-// in the same Modify when own is not empty.
 func (b *ldapUserManagement) addUserToGroupModify(client LDAPExtendedClient, groupName, userDN, groupDN, own string) error {
 	modifyRequest := ldap.NewModifyRequest(groupDN, nil)
 	modifyRequest.Add(b.provider.config.Attributes.GroupMember, []string{userDN})
@@ -1029,8 +1023,6 @@ func (b *ldapUserManagement) addUserToGroupModify(client LDAPExtendedClient, gro
 	return nil
 }
 
-// removeUserFromGroup removes a user from a group. When the group requires a member and the user is the last real
-// one, the Modify that removes the user puts the group's own distinguished name back first.
 func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, userDN, groupName string) error {
 	groupDN, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter)
 	if err != nil {
@@ -1076,8 +1068,6 @@ func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, user
 	}
 }
 
-// removeUserFromGroupWithoutPlaceholder removes the user from a group that does not require a member, checking the
-// membership with the implementation's server-side search.
 func (b *ldapUserManagement) removeUserFromGroupWithoutPlaceholder(client LDAPExtendedClient, userDN, groupName, groupDN string) error {
 	isMember, err := b.hooks.isUserMemberOfGroup(client, userDN, groupDN)
 	if err != nil {
@@ -1092,8 +1082,6 @@ func (b *ldapUserManagement) removeUserFromGroupWithoutPlaceholder(client LDAPEx
 	return b.removeUserFromGroupModify(client, userDN, groupName, groupDN, false)
 }
 
-// removeUserFromGroupModify sends the Modify that removes the user from the group, adding the group's own
-// distinguished name ahead of the deletion in the same Modify when swap is true.
 func (b *ldapUserManagement) removeUserFromGroupModify(client LDAPExtendedClient, userDN, groupName, groupDN string, swap bool) error {
 	modifyRequest := ldap.NewModifyRequest(groupDN, nil)
 
@@ -1122,8 +1110,6 @@ func (b *ldapUserManagement) removeUserFromGroupError(userDN, groupName string, 
 	return fmt.Errorf("failed to remove user from group '%s': %w", groupName, err)
 }
 
-// isGroupMemberRequired returns true when the configured group member attribute is one the configured group object
-// classes require, in which case the group's own distinguished name stands in for the members while there are none.
 func (b *ldapUserManagement) isGroupMemberRequired() bool {
 	return utils.IsStringInSliceFold(b.provider.config.Attributes.GroupMember, b.requiredGroupMemberAttributes())
 }
@@ -1132,10 +1118,6 @@ func (b *ldapUserManagement) requiredGroupMemberAttributes() []string {
 	return requiredGroupMemberAttributes(b.implementation, b.provider.config.UserManagement.GroupObjectClasses, b.provider.config.Attributes.GroupMember)
 }
 
-// requiredGroupMemberAttributes decides from the configuration alone which member attributes a new group must carry.
-// Active Directory requires none. Otherwise groupOfNames requires member and groupOfUniqueNames requires uniqueMember,
-// and when neither class is configured a member attribute of member or uniqueMember is taken to be required by the
-// configured class.
 func requiredGroupMemberAttributes(implementation string, groupObjectClasses []string, groupMemberAttribute string) (attributes []string) {
 	if implementation == schema.LDAPImplementationActiveDirectory {
 		return nil
@@ -1173,8 +1155,6 @@ func requiredGroupMemberAttributes(implementation string, groupObjectClasses []s
 	return nil
 }
 
-// readGroupMembers reads the configured member attribute of the group entry and returns the stored value of the
-// group's own distinguished name, if any, separately from the real members.
 func (b *ldapUserManagement) readGroupMembers(client LDAPExtendedClient, groupDN string) (own string, members []string, err error) {
 	searchRequest := ldap.NewSearchRequest(
 		groupDN,
@@ -1241,8 +1221,6 @@ func ldapDNCountOtherFold(dn string, values []string) (count int) {
 	return count
 }
 
-// searchGroupMembership asks the server whether the group has the user as a member, so the server's matching rule for
-// the configured member attribute compares the distinguished names.
 func (b *ldapUserManagement) searchGroupMembership(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
 	searchRequest := ldap.NewSearchRequest(
 		groupDN,
@@ -1267,8 +1245,6 @@ func (b *ldapUserManagement) searchGroupMembership(client LDAPExtendedClient, us
 	return len(searchResult.Entries) > 0, nil
 }
 
-// checkUserUnique returns ErrUserExists when an entry other than the one at selfDN already uses the username or the
-// email. It searches the whole users base without the users filter so disabled and expired accounts count as taken.
 func (b *ldapUserManagement) checkUserUnique(client LDAPExtendedClient, selfDN, username, mail string) error {
 	var terms, subject string
 
@@ -1325,8 +1301,6 @@ func (b *ldapUserManagement) checkUserUnique(client LDAPExtendedClient, selfDN, 
 	return nil
 }
 
-// getUserGroupsForUpdate retrieves the groups of the user the way the read path does, with the groups filter and the
-// group search mode, so a group update only considers the groups an administrator can see.
 func (b *ldapUserManagement) getUserGroupsForUpdate(client LDAPExtendedClient, username string, profile *ldapUserProfile) ([]string, error) {
 	memberOfMode := b.provider.config.GroupSearchMode == schema.LDAPGroupSearchModeMemberOf
 
@@ -1364,7 +1338,6 @@ func (b *ldapUserManagement) getUserGroupsForUpdate(client LDAPExtendedClient, u
 	return groups, nil
 }
 
-// getCurrentUserGroups retrieves all groups that the user currently belongs to.
 func (b *ldapUserManagement) getCurrentUserGroups(client LDAPExtendedClient, userDN string) ([]string, error) {
 	searchRequest := ldap.NewSearchRequest(
 		b.provider.groupsBaseDN,
