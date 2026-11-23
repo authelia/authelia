@@ -1291,7 +1291,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 					PublicID:  uuid.Must(uuid.Parse("01020304-0506-4722-8910-111213141500")),
 					IssuedAt:  mock.Clock.Now(),
 					IssuedIP:  model.NewIP(net.ParseIP("0.0.0.0")),
-					ExpiresAt: mock.Clock.Now().Add(-time.Minute),
+					ExpiresAt: mock.Clock.Now().Add(time.Minute),
 					Username:  testUsername,
 					Intent:    model.OTCIntentAdminSessionElevation,
 					Code:      []byte("ABC123ABC1"),

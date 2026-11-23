@@ -46,7 +46,7 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldNotExtendAnExpiredConsentSession",
+			Name: "ShouldNotExtendExpiredConsentSession",
 			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
 				newTestUserMetadataOAuth2State(t, ctx, provider, "john", testUserMetadataSubjectJohn, testUserMetadataExpired)
 			},
@@ -56,7 +56,7 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldDoNothingWhenTheUserHasNoOpaqueIdentifiers",
+			Name: "ShouldDoNothingWhenUserHasNoOpaqueIdentifiers",
 			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
 				newTestUserMetadataOAuth2State(t, ctx, provider, "fred", testUserMetadataSubjectFred, time.Now().Add(time.Hour))
 			},
@@ -66,7 +66,7 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldRollBackEveryTableWhenAStatementFails",
+			Name: "ShouldRollBackEveryTableWhenStatementFails",
 			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
 				newTestUserMetadataOAuth2State(t, ctx, provider, "john", testUserMetadataSubjectJohn, time.Now().Add(time.Hour))
 				newTestUserMetadataFailingConsentSessionUpdate(t, ctx, provider)
@@ -77,7 +77,7 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldReturnTheRollbackError",
+			Name: "ShouldReturnRollbackError",
 			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
 				newTestUserMetadataOAuth2State(t, ctx, provider, "john", testUserMetadataSubjectJohn, time.Now().Add(time.Hour))
 				newTestUserMetadataFailingConsentSessionUpdate(t, ctx, provider)
@@ -485,6 +485,8 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 			},
 			Invoke: func(ctx context.Context, provider *SQLiteProvider) error {
 				failing := &testUserMetadataFailingRowsConnection{SQLXConnection: provider.db}
+
+				defer failing.Close()
 
 				_, err := provider.LoadAllUserInfoAndMetadata(context.WithValue(ctx, ctxKeyConnection, SQLXConnection(failing)))
 
@@ -984,10 +986,22 @@ func newTestUserMetadataFailingInsert(t *testing.T, ctx context.Context, provide
 
 type testUserMetadataFailingRowsConnection struct {
 	SQLXConnection
+
+	dbs []*sql.DB
 }
 
 func (c *testUserMetadataFailingRowsConnection) QueryContext(ctx context.Context, query string, args ...any) (rows *sql.Rows, err error) {
-	return sql.OpenDB(testUserMetadataFailingRowsConnector{}).QueryContext(ctx, query, args...)
+	db := sql.OpenDB(testUserMetadataFailingRowsConnector{})
+
+	c.dbs = append(c.dbs, db)
+
+	return db.QueryContext(ctx, query, args...)
+}
+
+func (c *testUserMetadataFailingRowsConnection) Close() {
+	for _, db := range c.dbs {
+		_ = db.Close()
+	}
 }
 
 type testUserMetadataFailingRowsConnector struct{}

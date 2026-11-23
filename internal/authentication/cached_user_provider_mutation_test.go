@@ -23,7 +23,7 @@ func TestCachedUserProviderAddUser(t *testing.T) {
 		Name     string
 		userData *UserDetailsExtended
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}, nil, nil, []string{"jane"}},
@@ -36,7 +36,7 @@ func TestCachedUserProviderAddUser(t *testing.T) {
 		{"ShouldNotRepopulateFromFetchStartedBeforeMutationWithGetDetailsExtendedCached", &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}, nil, readCachedUserProviderGetDetailsExtendedCached, []string{"jane"}},
 		{"ShouldNotRepopulateFromFetchStartedBeforeMutationWithGetUser", &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}, nil, readCachedUserProviderGetUser, []string{"jane"}},
 		{"ShouldNotRepopulateFromFetchStartedBeforeMutationWithListUsers", &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}, nil, readCachedUserProviderListUsers, []string{"jane"}},
-		{"ShouldNotInvalidateWhenUserDataIsNil", nil, nil, nil, []string{"jane", "john"}},
+		{"ShouldNotInvalidateAnyUserWhenUserDataIsNil", nil, nil, nil, []string{"jane", "john"}},
 	}
 
 	for _, tc := range testCases {
@@ -53,7 +53,7 @@ func TestCachedUserProviderUpdateUserWithMask(t *testing.T) {
 		Name     string
 		username string
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", "john", nil, nil, []string{"jane"}},
@@ -82,7 +82,7 @@ func TestCachedUserProviderDeleteUser(t *testing.T) {
 		Name     string
 		username string
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", "john", nil, nil, []string{"jane"}},
@@ -111,7 +111,7 @@ func TestCachedUserProviderUpdatePassword(t *testing.T) {
 		Name     string
 		username string
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", "john", nil, nil, []string{"jane"}},
@@ -140,7 +140,7 @@ func TestCachedUserProviderChangePassword(t *testing.T) {
 		Name     string
 		username string
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", "john", nil, nil, []string{"jane"}},
@@ -169,7 +169,7 @@ func TestCachedUserProviderAddGroup(t *testing.T) {
 		Name     string
 		group    string
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", "admins", nil, nil, nil},
@@ -196,7 +196,7 @@ func TestCachedUserProviderDeleteGroup(t *testing.T) {
 		Name     string
 		group    string
 		err      error
-		read     func(provider *CachedUserProvider)
+		read     func(provider *CachedUserProvider) error
 		expected []string
 	}{
 		{"ShouldInvalidateOnSuccess", "admins", nil, nil, nil},
@@ -220,7 +220,7 @@ func TestCachedUserProviderDeleteGroup(t *testing.T) {
 
 var errMutation = errors.New("failed to mutate")
 
-func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(provider *CachedUserProvider), expected []string, mutate func(provider *CachedUserProvider) error) {
+func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(provider *CachedUserProvider) error, expected []string, mutate func(provider *CachedUserProvider) error) {
 	backend := &mutationUserProvider{err: backendErr, started: make(chan struct{}), release: make(chan struct{})}
 
 	provider, ok := NewCachedUserProvider(backend, schema.NewRefreshIntervalDuration(5*time.Minute)).(*CachedUserProvider)
@@ -234,6 +234,8 @@ func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(
 
 	done := make(chan struct{})
 
+	var readErr error
+
 	if read == nil {
 		provider.details.values["john"] = CachedUserValue[UserDetails]{value: newMutationUserDetails(), expires: expires}
 		provider.extended.values["john"] = CachedUserValue[UserDetailsExtended]{value: &UserDetailsExtended{UserDetails: newMutationUserDetails()}, expires: expires}
@@ -243,7 +245,7 @@ func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(
 		go func() {
 			defer close(done)
 
-			read(provider)
+			readErr = read(provider)
 		}()
 
 		<-backend.started
@@ -254,6 +256,8 @@ func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(
 	close(backend.release)
 
 	<-done
+
+	assert.NoError(t, readErr)
 
 	if backendErr == nil {
 		assert.NoError(t, err)
@@ -266,28 +270,40 @@ func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(
 	assert.Equal(t, expected, slices.Sorted(maps.Keys(provider.extended.values)))
 }
 
-func readCachedUserProviderGetDetails(provider *CachedUserProvider) {
-	_, _ = provider.GetDetails("john")
+func readCachedUserProviderGetDetails(provider *CachedUserProvider) error {
+	_, err := provider.GetDetails("john")
+
+	return err
 }
 
-func readCachedUserProviderGetDetailsCached(provider *CachedUserProvider) {
-	_, _ = provider.GetDetailsCached("john")
+func readCachedUserProviderGetDetailsCached(provider *CachedUserProvider) error {
+	_, err := provider.GetDetailsCached("john")
+
+	return err
 }
 
-func readCachedUserProviderGetDetailsExtended(provider *CachedUserProvider) {
-	_, _ = provider.GetDetailsExtended("john")
+func readCachedUserProviderGetDetailsExtended(provider *CachedUserProvider) error {
+	_, err := provider.GetDetailsExtended("john")
+
+	return err
 }
 
-func readCachedUserProviderGetDetailsExtendedCached(provider *CachedUserProvider) {
-	_, _ = provider.GetDetailsExtendedCached("john")
+func readCachedUserProviderGetDetailsExtendedCached(provider *CachedUserProvider) error {
+	_, err := provider.GetDetailsExtendedCached("john")
+
+	return err
 }
 
-func readCachedUserProviderGetUser(provider *CachedUserProvider) {
-	_, _ = provider.GetUser("john")
+func readCachedUserProviderGetUser(provider *CachedUserProvider) error {
+	_, err := provider.GetUser("john")
+
+	return err
 }
 
-func readCachedUserProviderListUsers(provider *CachedUserProvider) {
-	_, _ = provider.ListUsers()
+func readCachedUserProviderListUsers(provider *CachedUserProvider) error {
+	_, err := provider.ListUsers()
+
+	return err
 }
 
 func newMutationUserDetails() *UserDetails {

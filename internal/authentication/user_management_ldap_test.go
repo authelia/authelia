@@ -191,25 +191,18 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect:         umExpectAddUser(umAddUserRequest(schema.LDAPImplementationRFC2307bis)),
 		},
 		{
-			Name:           "ShouldSetPasswordAfterAddRFC2307bis",
+			Name:           "ShouldNotAddDisplayNameWhenAttributeNameIsEmptyRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
-			Have:           umNewUserWithGroups("admins"),
-			Expect: func(m *umMocks) {
-				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
-
-				gomock.InOrder(
-					m.GetClient(m.client),
-					m.AddUserUniquenessSearch(m.client),
-					umAdd(m.client, umAddUserRequest(m.implementation), nil),
-					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", nil),
-					m.CurrentGroupsSearchForDN(m.client, umRFCNewUserDN, umGroupNames(), nil),
-					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MemberRead(m.client, "cn=admins,ou=groups,dc=example,dc=com", umMembers("cn=admins,ou=groups,dc=example,dc=com", umOtherMemberDN), nil),
-					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: []ldap.Change{{Operation: ldap.AddAttribute, Modification: ldap.PartialAttribute{Type: "member", Vals: []string{umRFCNewUserDN}}}}}, nil),
-					m.ReleaseClient(m.client),
-				)
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.DisplayName = ""
 			},
+			Have: umNewUser(),
+			Expect: umExpectAddUser(&ldap.AddRequest{DN: "uid=john,ou=users,dc=example,dc=com", Attributes: []ldap.Attribute{
+				{Type: "objectClass", Vals: []string{"top", "inetOrgPerson"}},
+				{Type: "cn", Vals: []string{"Doe"}},
+				{Type: "sn", Vals: []string{"Doe"}},
+				{Type: "mail", Vals: []string{"john@example.com"}},
+			}}),
 		},
 		{
 			Name:           "ShouldSetPasswordWithModifyWhenPasswordModifyUnsupportedRFC2307bis",
@@ -2920,10 +2913,10 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "dba", umEntries("cn=dba,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=dba,ou=groups,dc=example,dc=com", m.MembershipResult("cn=dba,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=dba,ou=groups,dc=example,dc=com", m.MembershipResult("cn=dba,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=dba,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.GroupDNSearch(m.client, "ops", umEntries("cn=ops,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=ops,ou=groups,dc=example,dc=com", m.MembershipResult("cn=ops,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=ops,ou=groups,dc=example,dc=com", m.MembershipResult("cn=ops,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=ops,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
@@ -4413,7 +4406,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
@@ -4445,7 +4438,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.ReleaseClient(m.client),
 				)
@@ -4484,7 +4477,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, nil),
@@ -4581,7 +4574,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.NonMembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.NonMembershipResult(), nil),
 					m.ReleaseClient(m.client),
 				)
 			},
@@ -4681,7 +4674,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.UserSearch(m.client),
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultObjectClassViolation, errors.New("must have member"))),
 					m.ReleaseClient(m.client),
 				)
@@ -4722,7 +4715,7 @@ func TestLDAPUserManagementUpdateUserGroups(t *testing.T) {
 					m.CurrentGroupsSearch(m.client, umGroupNames("admins"), nil),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					m.GroupDNSearch(m.client, "admins", umEntries("cn=admins,ou=groups,dc=example,dc=com"), nil),
-					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com", umUserDN), nil),
+					m.MembershipSearch(m.client, "cn=admins,ou=groups,dc=example,dc=com", m.MembershipResult("cn=admins,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=admins,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.DeleteAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
 					m.GroupDNSearch(m.client, "devs", umEntries("cn=devs,ou=groups,dc=example,dc=com"), nil),
 					umModifyWithResult(m.client, &ldap.ModifyRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Changes: umMemberChange(ldap.AddAttribute)}, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))),
@@ -9784,11 +9777,11 @@ type umGroupMemberChanger interface {
 	removeUserFromGroup(client LDAPExtendedClient, userDN, groupName string) error
 }
 
-func (m *umMocks) MembershipResult(groupDN string, _ ...string) *ldap.SearchResult {
+func (m *umMocks) MembershipResult(groupDN string) *ldap.SearchResult {
 	return &ldap.SearchResult{Entries: []*ldap.Entry{ldap.NewEntry(groupDN, nil)}}
 }
 
-func (m *umMocks) NonMembershipResult(_ string) *ldap.SearchResult {
+func (m *umMocks) NonMembershipResult() *ldap.SearchResult {
 	return &ldap.SearchResult{}
 }
 

@@ -1088,6 +1088,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Config: newTestAdminElevatedSession(false, schema.ElevatedSessionReauthenticationPassword),
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestAdminElevationStaleSession(t, mock)
+
+				expectTestAdminElevationCodeNotUsed(mock)
 			},
 			Have:           `{"otc":"ABCD2345"}`,
 			Expected:       testBodyAdminElevationReauthentication,
@@ -1101,6 +1103,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Config: newTestAdminElevatedSession(false, schema.ElevatedSessionReauthenticationSecondFactor),
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestAdminElevationStaleSession(t, mock)
+
+				expectTestAdminElevationCodeNotUsed(mock)
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
 			},
@@ -1117,6 +1121,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestAdminElevationStaleSession(t, mock)
 
+				expectTestAdminElevationCodeNotUsed(mock)
+
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
 			},
 			Have:           `{"otc":"ABCD2345"}`,
@@ -1131,6 +1137,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Config: newTestAdminElevatedSession(false, ""),
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestAdminElevationStaleSession(t, mock)
+
+				expectTestAdminElevationCodeNotUsed(mock)
 			},
 			Have:           `{"otc":"ABCD2345"}`,
 			Expected:       testBodyAdminElevationReauthentication,
@@ -1144,6 +1152,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Config: newTestAdminElevatedSession(false, schema.ElevatedSessionReauthenticationDisabled),
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestAdminElevationStaleSession(t, mock)
+
+				expectTestAdminElevationCodeNotUsed(mock)
 			},
 			Have:           `{"otc":"ABCD2345"}`,
 			Expected:       testBodyAdminElevationReauthentication,
@@ -1157,6 +1167,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Config: newTestAdminElevatedSession(false, "never"),
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestAdminElevationStaleSession(t, mock)
+
+				expectTestAdminElevationCodeNotUsed(mock)
 			},
 			Have:           `{"otc":"ABCD2345"}`,
 			Expected:       testBodyAdminElevationReauthentication,
@@ -1791,6 +1803,15 @@ func expectTestAdminElevationCodeConsumed(mock *mocks.MockAutheliaCtx, code *mod
 			ConsumeOneTimeCode(mock.Ctx, code).
 			Return(nil),
 	)
+}
+
+func expectTestAdminElevationCodeNotUsed(mock *mocks.MockAutheliaCtx) {
+	mock.StorageMock.EXPECT().
+		LoadOneTimeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Times(0)
+	mock.StorageMock.EXPECT().
+		ConsumeOneTimeCode(gomock.Any(), gomock.Any()).
+		Times(0)
 }
 
 func assertTestAdminElevation(t *testing.T, mock *mocks.MockAutheliaCtx, lifespan time.Duration) {

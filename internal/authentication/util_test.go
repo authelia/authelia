@@ -364,17 +364,6 @@ func TestValidateNewUser(t *testing.T) {
 	}
 }
 
-type groupsUserProvider struct {
-	UserProvider
-
-	groups []string
-	err    error
-}
-
-func (p *groupsUserProvider) ListGroups() ([]string, error) {
-	return p.groups, p.err
-}
-
 func TestSupportsGroupManagement(t *testing.T) {
 	testCases := []struct {
 		Name     string
@@ -495,4 +484,15 @@ type newUserPolicy struct {
 
 func (p *newUserPolicy) Check(_ string) error {
 	return p.err
+}
+
+type groupsUserProvider struct {
+	UserProvider
+
+	groups []string
+	err    error
+}
+
+func (p *groupsUserProvider) ListGroups() ([]string, error) {
+	return p.groups, p.err
 }

@@ -358,6 +358,7 @@ func TestRequireAdminElevated(t *testing.T) {
 		Name           string
 		Config         schema.AdministrationElevatedSession
 		Setup          func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Prior          bool
 		ExpectedStatus int
 		Expected       string
 		Assert         func(t *testing.T, mock *mocks.MockAutheliaCtx)
@@ -778,14 +779,8 @@ func TestRequireAdminElevated(t *testing.T) {
 					mock.UserProviderMock.EXPECT().GetDetails(john).Return(&authentication.UserDetails{Username: john, Groups: []string{testAdminGroup}}, nil),
 					mock.UserProviderMock.EXPECT().GetDetails(john).Return(&authentication.UserDetails{Username: john, Groups: []string{"users"}}, nil),
 				)
-
-				middlewares.RequireAdminElevated(NilHandler)(mock.Ctx)
-
-				require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				require.Equal(t, bodyNext, string(mock.Ctx.Response.Body()))
-
-				mock.Ctx.Response.Reset()
 			},
+			Prior:          true,
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Expected:       bodyForbidden,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -839,6 +834,15 @@ func TestRequireAdminElevated(t *testing.T) {
 
 			if tc.Setup != nil {
 				tc.Setup(t, mock)
+			}
+
+			if tc.Prior {
+				middlewares.RequireAdminElevated(NilHandler)(mock.Ctx)
+
+				require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				require.Equal(t, bodyNext, string(mock.Ctx.Response.Body()))
+
+				mock.Ctx.Response.Reset()
 			}
 
 			middlewares.RequireAdminElevated(NilHandler)(mock.Ctx)

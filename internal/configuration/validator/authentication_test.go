@@ -1915,18 +1915,18 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 		PermitUnauthenticatedBind bool
 		Administration            schema.Administration
 		ExternalIdentity          *schema.AuthenticationBackendExternalIdentity
-		Expected                  []string
+		Errors                    []string
 	}{
 		{
 			Name:             "ShouldValidateExternalIdentityWhenConfigured",
 			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
-			Expected:         []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
+			Errors:           []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
 		},
 		{
 			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
 			PermitUnauthenticatedBind: true,
 			Administration:            schema.Administration{Enabled: true, EnableUserManagement: true},
-			Expected:                  []string{"authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"},
+			Errors:                    []string{"authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"},
 		},
 		{
 			Name:                      "ShouldAllowUnauthenticatedBindWithoutUserManagement",
@@ -1980,7 +1980,7 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 				actual = append(actual, err.Error())
 			}
 
-			assert.ElementsMatch(t, tc.Expected, actual)
+			assert.ElementsMatch(t, tc.Errors, actual)
 			assert.Len(t, validator.Warnings(), 0)
 		})
 	}

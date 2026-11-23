@@ -38,6 +38,8 @@ import (
 func TestDeleteUserDELETE(t *testing.T) {
 	cookies := map[string][]byte{}
 
+	destroyed := 0
+
 	testCases := []struct {
 		Name     string
 		Username string
@@ -79,7 +81,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
 
-				expectDeleteUserData(mock, "john")
+				expectDeleteUserData(mock)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -152,20 +154,48 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 		},
 		{
+			Name:     "ShouldReturnMultiStatusWhenOnlySessionDestroyFails",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, 1, destroyed)
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User was deleted but some of their data could not be removed", map[string]any{
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+					"error":     "sessions not destroyed",
+				})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.InfoLevel, "User was deleted by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
 			Name:     "ShouldDestroySessionsOnEveryDomain",
 			Username: "john",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				for _, session := range []struct{ domain, username string }{{"example.com", "john"}, {"example2.com", "john"}, {"example2.com", "fred"}} {
-					strategy, err := mock.Ctx.Providers.Session.GetStrategy(session.domain)
+				for _, s := range []struct{ domain, username string }{{"example.com", "john"}, {"example2.com", "john"}, {"example2.com", "fred"}} {
+					strategy, err := mock.Ctx.Providers.Session.GetStrategy(s.domain)
 					require.NoError(t, err)
 
 					ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
 
-					userSession := strategy.New(session.username)
+					userSession := strategy.New(s.username)
 
 					require.NoError(t, strategy.Save(ctx, &userSession))
 
-					cookies[session.domain+"/"+session.username] = ctx.Request.Header.Cookie(strategy.GetConfig().Name)
+					cookies[t.Name()+"/"+s.domain+"/"+s.username] = ctx.Request.Header.Cookie(session.SessionCookieName(strategy.GetConfig().Name))
 				}
 
 				mock.UserProviderMock.EXPECT().
@@ -174,7 +204,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
 
-				expectDeleteUserData(mock, "john")
+				expectDeleteUserData(mock)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -186,7 +216,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 
 					ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
 
-					ctx.Request.Header.SetCookieBytesKV([]byte(strategy.GetConfig().Name), cookies[expected.domain+"/"+expected.username])
+					ctx.Request.Header.SetCookieBytesKV([]byte(session.SessionCookieName(strategy.GetConfig().Name)), cookies[t.Name()+"/"+expected.domain+"/"+expected.username])
 
 					userSession, err := strategy.Get(ctx)
 					require.NoError(t, err)
@@ -219,7 +249,6 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
 				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User was deleted but some of their data could not be removed", map[string]any{
@@ -289,7 +318,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
 
-				expectDeleteUserData(mock, "john")
+				expectDeleteUserData(mock)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -1306,6 +1335,46 @@ func TestChangeUserPATCH(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldRefuseSelfDemotionWhenAdminGroupDiffersByCase",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.AdminGroup = "admins"
+				mock.Ctx.SetUserValue("username", "admin@example.com")
+				mock.Ctx.QueryArgs().Set("update_mask", "groups")
+				mock.Ctx.Request.SetBodyString(`{"groups":["Admins","dev"]}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("admin@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin", Groups: []string{"admins", "dev"}}}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert403KO(t, middlewares.ErrorMessageUserSelfDemoteForbidden)
+			},
+		},
+		{
+			Name: "ShouldAllowSelfUpdateKeepingAdminGroup",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.AdminGroup = "admins"
+				mock.Ctx.SetUserValue("username", "admin@example.com")
+				mock.Ctx.QueryArgs().Set("update_mask", "groups")
+				mock.Ctx.Request.SetBodyString(`{"groups":["admins","dev"]}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("admin@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "admin", Groups: []string{"admins", "dev"}}}, nil)
+				mock.UserProviderMock.EXPECT().
+					GetSupportedAttributes().
+					Return(map[string]authentication.UserManagementAttributeMetadata{"groups": {Type: authentication.Text}}).
+					AnyTimes()
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins", "dev"}, nil)
+				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"groups"}).Return(nil)
+				mock.UserProviderMock.EXPECT().UpdateUserWithMask("admin@example.com", gomock.Any(), []string{"groups"}).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
 			Name: "ShouldRejectMissingUpdateMask",
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessageUserUpdateMaskInvalid, fasthttp.StatusBadRequest)
@@ -2252,7 +2321,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 					require.NoError(t, strategy.Save(ctx, &userSession))
 
-					cookies[s.domain+"/"+s.username] = ctx.Request.Header.Cookie(strategy.GetConfig().Name)
+					cookies[t.Name()+"/"+s.domain+"/"+s.username] = ctx.Request.Header.Cookie(session.SessionCookieName(strategy.GetConfig().Name))
 				}
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
@@ -2268,7 +2337,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 					ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
 
-					ctx.Request.Header.SetCookieBytesKV([]byte(strategy.GetConfig().Name), cookies[expected.domain+"/"+expected.username])
+					ctx.Request.Header.SetCookieBytesKV([]byte(session.SessionCookieName(strategy.GetConfig().Name)), cookies[t.Name()+"/"+expected.domain+"/"+expected.username])
 
 					userSession, err := strategy.Get(ctx)
 					require.NoError(t, err)
@@ -2548,16 +2617,16 @@ func (p *failingSessionProvider) DestroyByUsername(_ context.Context, _ string, 
 	return errors.New("sessions not destroyed")
 }
 
-func expectDeleteUserData(mock *mocks.MockAutheliaCtx, username string) {
-	mock.StorageMock.EXPECT().DeleteTOTPConfiguration(mock.Ctx, username).Return(nil)
-	mock.StorageMock.EXPECT().DeleteWebAuthnCredentialByUsername(mock.Ctx, username, "").Return(nil)
-	mock.StorageMock.EXPECT().DeleteWebAuthnUsersByUsername(mock.Ctx, username).Return(nil)
-	mock.StorageMock.EXPECT().DeletePreferredDuoDevice(mock.Ctx, username).Return(nil)
-	mock.StorageMock.EXPECT().RevokeRecoveryCodesByUsername(mock.Ctx, username, model.NewNullIP(mock.Ctx.RemoteIP())).Return(nil)
-	mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, username).Return(nil, nil)
-	mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(mock.Ctx, username).Return(nil)
-	mock.StorageMock.EXPECT().DeleteUserPreferencesByUsername(mock.Ctx, username).Return(nil)
-	mock.StorageMock.EXPECT().DeleteUserByUsername(mock.Ctx, username).Return(nil)
+func expectDeleteUserData(mock *mocks.MockAutheliaCtx) {
+	mock.StorageMock.EXPECT().DeleteTOTPConfiguration(mock.Ctx, "john").Return(nil)
+	mock.StorageMock.EXPECT().DeleteWebAuthnCredentialByUsername(mock.Ctx, "john", "").Return(nil)
+	mock.StorageMock.EXPECT().DeleteWebAuthnUsersByUsername(mock.Ctx, "john").Return(nil)
+	mock.StorageMock.EXPECT().DeletePreferredDuoDevice(mock.Ctx, "john").Return(nil)
+	mock.StorageMock.EXPECT().RevokeRecoveryCodesByUsername(mock.Ctx, "john", model.NewNullIP(mock.Ctx.RemoteIP())).Return(nil)
+	mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, nil)
+	mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(mock.Ctx, "john").Return(nil)
+	mock.StorageMock.EXPECT().DeleteUserPreferencesByUsername(mock.Ctx, "john").Return(nil)
+	mock.StorageMock.EXPECT().DeleteUserByUsername(mock.Ctx, "john").Return(nil)
 }
 
 func newTestFileUserProvider(t *testing.T) *authentication.FileUserProvider {

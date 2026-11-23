@@ -140,11 +140,13 @@ func TestRDNTemplateFormats(t *testing.T) {
 			if tc.Err != "" {
 				require.Len(t, validator.Errors(), 1)
 				assert.EqualError(t, validator.Errors()[0], tc.Err)
+				assert.Len(t, validator.Warnings(), 0)
 
 				return
 			}
 
 			assert.Len(t, validator.Errors(), 0)
+			assert.Len(t, validator.Warnings(), 0)
 
 			provider := authentication.NewLDAPUserProviderWithFactory(config.AuthenticationBackend.LDAP, false, nil)
 

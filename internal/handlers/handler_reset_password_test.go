@@ -605,6 +605,35 @@ func TestResetPasswordPOST(t *testing.T) {
 			},
 		},
 		{
+			"ShouldNotWritePasswordChangedDateWhenAdministrationDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = false
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+
+				mock.StorageMock.
+					EXPECT().
+					UpdatePasswordChangedDateByUsername(gomock.Any(), gomock.Any(), gomock.Any()).
+					Times(0)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
 			"ShouldUpdatePasswordChangedDateWithoutEmail",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Providers.Clock = &mock.Clock

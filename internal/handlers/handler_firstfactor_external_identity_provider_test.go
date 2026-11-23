@@ -69,6 +69,37 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			Location: "https://app.example.com/",
 		},
 		{
+			Name: "ShouldNotWriteSignInDateWhenAdministrationDisabled",
+			Complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
+				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
+			},
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = false
+
+				mock.StorageMock.EXPECT().
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
+
+				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
+				mock.StorageMock.EXPECT().LoadBannedUser(mock.Ctx, "john").Return(nil, nil)
+
+				mock.UserProviderMock.EXPECT().
+					GetDetails("john").
+					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
+
+				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				userSession, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				assert.Equal(t, "john", userSession.Username)
+			},
+			Location: "https://app.example.com/",
+		},
+		{
 			Name: "ShouldWriteSignInDateWhenAdministrationEnabled",
 			Complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
 				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
