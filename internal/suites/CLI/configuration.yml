@@ -41,7 +41,7 @@ session:
 
 authentication_backend:
   file:
-    path: '/config/users.yml'
+    path: '/config/users/users.yml'
     extra_attributes:
       employee_type:
         multi_valued: false

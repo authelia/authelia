@@ -1534,8 +1534,18 @@ func (s *CLISuite) TestUsers00ShouldPrintSchema() {
 	s.Contains(output, "extra.tags")
 }
 
-func (s *CLISuite) TestUsers01ShouldAddUserFromJSONStdin() {
-	payload := buildUserJSON(s.T(), map[string]any{
+func (s *CLISuite) ensureAlice() {
+	if _, err := s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice"}); err == nil {
+		return
+	}
+
+	output, err := s.execWithStdin("authelia-backend", aliceJSON(s.T()), "authelia", "users", "add", "--file", "-")
+
+	s.Require().NoError(err, output)
+}
+
+func aliceJSON(t *testing.T) []byte {
+	return buildUserJSON(t, map[string]any{
 		"username":     "alice",
 		"password":     "apple123",
 		"display_name": "Alice Anderson",
@@ -1543,6 +1553,10 @@ func (s *CLISuite) TestUsers01ShouldAddUserFromJSONStdin() {
 		"groups":       []string{"engineering"},
 		"extra":        map[string]any{"employee_id": "E-1001"},
 	})
+}
+
+func (s *CLISuite) TestUsers01ShouldAddUserFromJSONStdin() {
+	payload := aliceJSON(s.T())
 
 	output, err := s.execWithStdin("authelia-backend", payload, "authelia", "users", "add", "--file", "-")
 	s.NoError(err)
@@ -1556,6 +1570,8 @@ func (s *CLISuite) TestUsers02ShouldRejectMalformedJSON() {
 }
 
 func (s *CLISuite) TestUsers03ShouldGetUser() {
+	s.ensureAlice()
+
 	output, err := s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice"})
 	s.NoError(err)
 	s.Contains(output, "alice")
@@ -1578,6 +1594,10 @@ func (s *CLISuite) TestUsers03ShouldGetUser() {
 	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice", "--format", "json", "--fields", "username"})
 	s.EqualError(err, "exit status 1")
 	s.Contains(output, "flag '--fields' cannot be used with '--format json'")
+
+	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice", "--format", "xml"})
+	s.EqualError(err, "exit status 1")
+	s.Contains(output, "flag '--format' with value 'xml' is invalid, must be one of 'table' or 'json'")
 }
 
 func (s *CLISuite) TestUsers04ShouldGetNonExistentUser() {
@@ -1587,6 +1607,8 @@ func (s *CLISuite) TestUsers04ShouldGetNonExistentUser() {
 }
 
 func (s *CLISuite) TestUsers05ShouldListUsers() {
+	s.ensureAlice()
+
 	output, err := s.Exec("authelia-backend", []string{"authelia", "users", "list"})
 	s.NoError(err)
 	s.Contains(output, "alice")
@@ -1600,6 +1622,8 @@ func (s *CLISuite) TestUsers05ShouldListUsers() {
 
 // TestUsers06ShouldManageGroups checks file-backend group handling: `list` reflects users' groups; `add`/`delete` are rejected.
 func (s *CLISuite) TestUsers06ShouldManageGroups() {
+	s.ensureAlice()
+
 	output, err := s.Exec("authelia-backend", []string{"authelia", "users", "groups", "list"})
 	s.NoError(err)
 	s.Contains(output, "engineering")
@@ -1613,13 +1637,28 @@ func (s *CLISuite) TestUsers06ShouldManageGroups() {
 	s.EqualError(err, "exit status 1")
 	s.Contains(output, "standalone group creation is not supported for file-based authentication")
 
-	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "groups", "delete", "engineering"})
+	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "groups", "delete", "engineering", "--force"})
 	s.EqualError(err, "exit status 1")
 	s.Contains(output, "standalone group deletion is not supported for file-based authentication")
 }
 
 func (s *CLISuite) TestUsers07ShouldDeleteUser() {
-	output, err := s.Exec("authelia-backend", []string{"authelia", "users", "delete", "alice"})
+	s.ensureAlice()
+
+	output, err := s.Exec("authelia-backend", []string{"authelia", "users", "delete", "does-not-exist", "--force"})
+	s.EqualError(err, "exit status 1")
+	s.Contains(output, "Error occurred retrieving user 'does-not-exist' from the authentication backend")
+	s.NotContains(output, "Successfully deleted user")
+
+	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "delete", "alice"})
+	s.EqualError(err, "exit status 1")
+	s.Contains(output, "you must either use an interactive terminal or use the --force flag")
+
+	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice"})
+	s.NoError(err)
+	s.Contains(output, "Alice Anderson")
+
+	output, err = s.Exec("authelia-backend", []string{"authelia", "users", "delete", "alice", "--force"})
 	s.NoError(err)
 	s.Contains(output, "Successfully deleted user 'alice'.")
 

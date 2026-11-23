@@ -41,7 +41,7 @@ session:
 
 authentication_backend:
   file:
-    path: '/config/users.yml'
+    path: '/config/users/users.yml'
 
 totp:
   disable_reuse_security_policy: true
