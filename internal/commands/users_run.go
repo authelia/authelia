@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"slices"
 	"sort"
@@ -998,29 +997,17 @@ func usersSetField(user *authentication.UserDetailsExtended, attr, value string)
 	case authentication.AttributePhoneExtension:
 		user.PhoneExtension = value
 	case authentication.AttributeProfile:
-		var u *url.URL
-
-		if u, err = url.Parse(value); err != nil {
-			return fmt.Errorf("invalid URL for attribute '%s': %w", attr, err)
+		if user.Profile, err = authentication.ParseUserAttributeURI(user.Username, attr, value); err != nil {
+			return err
 		}
-
-		user.Profile = u
 	case authentication.AttributePicture:
-		var u *url.URL
-
-		if u, err = url.Parse(value); err != nil {
-			return fmt.Errorf("invalid URL for attribute '%s': %w", attr, err)
+		if user.Picture, err = authentication.ParseUserAttributeURI(user.Username, attr, value); err != nil {
+			return err
 		}
-
-		user.Picture = u
 	case authentication.AttributeWebsite:
-		var u *url.URL
-
-		if u, err = url.Parse(value); err != nil {
-			return fmt.Errorf("invalid URL for attribute '%s': %w", attr, err)
+		if user.Website, err = authentication.ParseUserAttributeURI(user.Username, attr, value); err != nil {
+			return err
 		}
-
-		user.Website = u
 	case authentication.AttributeLocale:
 		var tag language.Tag
 

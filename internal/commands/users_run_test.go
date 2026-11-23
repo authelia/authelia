@@ -2196,15 +2196,19 @@ func TestUsersSetField(t *testing.T) {
 			assert.Equal(t, "123", u.Extra["employee_id"])
 		}},
 		{Name: "ShouldErrorOnUnknownAttribute", attr: "not_a_real_attribute", value: "x", err: "attribute 'not_a_real_attribute' is not supported"},
-		{Name: "ShouldErrorOnInvalidProfileURL", attr: authentication.AttributeProfile, value: "://bad", err: "invalid URL for attribute 'profile': parse \"://bad\": missing protocol scheme"},
-		{Name: "ShouldErrorOnInvalidPictureURL", attr: authentication.AttributePicture, value: "://bad", err: "invalid URL for attribute 'picture': parse \"://bad\": missing protocol scheme"},
-		{Name: "ShouldErrorOnInvalidWebsiteURL", attr: authentication.AttributeWebsite, value: "://bad", err: "invalid URL for attribute 'website': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnInvalidProfileURL", attr: authentication.AttributeProfile, value: "://bad", err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value '://bad': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnInvalidPictureURL", attr: authentication.AttributePicture, value: "://bad", err: "error occurred parsing user details for 'john': failed to parse the 'picture' attribute with value '://bad': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnInvalidWebsiteURL", attr: authentication.AttributeWebsite, value: "://bad", err: "error occurred parsing user details for 'john': failed to parse the 'website' attribute with value '://bad': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnRelativeProfileURL", attr: authentication.AttributeProfile, value: "/john", err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value '/john': invalid URL scheme '' for the attribute"},
+		{Name: "ShouldErrorOnFTPPictureURL", attr: authentication.AttributePicture, value: "ftp://example.com/john.png", err: "error occurred parsing user details for 'john': failed to parse the 'picture' attribute with value 'ftp://example.com/john.png': invalid URL scheme 'ftp' for the attribute"},
+		{Name: "ShouldErrorOnRelativeWebsiteURL", attr: authentication.AttributeWebsite, value: "example.com", err: "error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'example.com': parse \"example.com\": invalid URI for request"},
+		{Name: "ShouldErrorOnFTPWebsiteURL", attr: authentication.AttributeWebsite, value: "ftp://example.com", err: "error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'ftp://example.com': invalid URL scheme 'ftp' for the attribute"},
 		{Name: "ShouldErrorOnInvalidLocale", attr: authentication.AttributeLocale, value: "not-a-locale!!", err: "invalid locale for attribute 'locale': language: tag is not well-formed"},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
+			user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}
 
 			err := usersSetField(user, tc.attr, tc.value)
 
