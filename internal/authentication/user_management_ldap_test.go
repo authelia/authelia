@@ -239,6 +239,75 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Err: "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": too weak",
 		},
 		{
+			Name:           "ShouldMarkPasswordFailureAsSetPasswordErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{Extensions: LDAPDiscoveryExtensions{PwdModify: true}}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umPasswordModify(m.client, "uid=john,ou=users,dc=example,dc=com", ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("too weak"))),
+					umDel(m.client, ldap.NewDelRequest("uid=john,ou=users,dc=example,dc=com", nil), nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+			AssertErr: func(t *testing.T, err error) {
+				var passwordErr *SetPasswordError
+
+				require.ErrorAs(t, err, &passwordErr)
+				assert.EqualError(t, passwordErr, "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": too weak")
+				assert.True(t, ldap.IsErrorWithCode(passwordErr, ldap.LDAPResultConstraintViolation))
+			},
+			Err: "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": too weak",
+		},
+		{
+			Name:           "ShouldNotMarkAddFailureAsSetPasswordErrorRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("attribute value too long"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			AssertErr: func(t *testing.T, err error) {
+				var passwordErr *SetPasswordError
+
+				assert.False(t, errors.As(err, &passwordErr))
+				assert.True(t, ldap.IsErrorWithCode(err, ldap.LDAPResultConstraintViolation))
+			},
+			Err: "failed to add user 'john': LDAP Result Code 19 \"Constraint Violation\": attribute value too long",
+		},
+		{
+			Name:           "ShouldMarkPasswordFailureAsSetPasswordErrorWhenRollbackFailsActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have:           umNewUser(),
+			Expect: func(m *umMocks) {
+				m.client.EXPECT().Discovery().Return(LDAPDiscovery{}).AnyTimes()
+
+				gomock.InOrder(
+					m.GetClient(m.client),
+					m.AddUserUniquenessSearch(m.client),
+					umAdd(m.client, umAddUserRequest(m.implementation), nil),
+					umSetUnicodePwd(m.client, umADNewUserDN, nil, ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("0000052D: password does not meet the policy"))),
+					umDel(m.client, ldap.NewDelRequest(umADNewUserDN, nil), ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("no"))),
+					m.ReleaseClient(m.client),
+				)
+			},
+			AssertErr: func(t *testing.T, err error) {
+				var passwordErr *SetPasswordError
+
+				require.ErrorAs(t, err, &passwordErr)
+				assert.EqualError(t, passwordErr, "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": 0000052D: password does not meet the policy")
+			},
+			Err: "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": 0000052D: password does not meet the policy\nfailed to remove user 'john' after password failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: LDAP Result Code 53 \"Unwilling To Perform\": no",
+		},
+		{
 			Name:           "ShouldReturnBothErrorsWhenRollbackFailsRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewUser(),

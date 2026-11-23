@@ -148,6 +148,22 @@ func (e *NewUserError) Unwrap() []error {
 	return []error{e.Reason, e.Err}
 }
 
+// SetPasswordError is the error returned when setting the password of a user which is being created fails. It lets a
+// caller tell a failure of the password step apart from a failure of any other step. Its text is the text of Err.
+type SetPasswordError struct {
+	Err error
+}
+
+// Error implements the error interface.
+func (e *SetPasswordError) Error() string {
+	return e.Err.Error()
+}
+
+// Unwrap returns the underlying error.
+func (e *SetPasswordError) Unwrap() error {
+	return e.Err
+}
+
 // ValidateNewUser validates the details of a user that is about to be created and builds the details which should be
 // passed to the AddUser method of the provider. The checks are applied in order: the username is present and satisfies
 // the username rule, the password is present, the display name is printable, the group names satisfy the group rule

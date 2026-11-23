@@ -69,7 +69,9 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.UserProvider.AddUser(userData); err != nil {
 		ctx.Logger.WithError(err).Errorf("Unable to create user '%s'", newUserRequest.Username)
 
-		if ldap.IsErrorAnyOf(err, ldap.LDAPResultConstraintViolation) {
+		var passwordErr *authentication.SetPasswordError
+
+		if errors.As(err, &passwordErr) && ldap.IsErrorAnyOf(passwordErr, ldap.LDAPResultConstraintViolation) {
 			ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
 			ctx.SetJSONError(messagePasswordWeak)
 

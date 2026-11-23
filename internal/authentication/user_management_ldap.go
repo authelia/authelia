@@ -243,7 +243,7 @@ func (b *ldapUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 	}
 
 	if err = b.provider.setPassword(client, &ldapUserProfile{DN: userDN}, userData.Username, "", userData.Password); err != nil {
-		return b.hooks.rollbackAddUser(client, userDN, userData.Username, ldapAddUserStagePassword, fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err))
+		return b.hooks.rollbackAddUser(client, userDN, userData.Username, ldapAddUserStagePassword, &SetPasswordError{Err: fmt.Errorf("failed to set password for user '%s': %w", userData.Username, err)})
 	}
 
 	if len(userData.Groups) > 0 {

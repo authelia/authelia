@@ -6,10 +6,12 @@ package authentication
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"testing"
 	"time"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/text/language"
@@ -126,6 +128,44 @@ func TestMustGetUserDetailsCachedSafe(t *testing.T) {
 
 			assert.Equal(t, tc.expected, actual)
 			assert.Equal(t, tc.calls, provider.detailsCalls)
+		})
+	}
+}
+
+func TestSetPasswordError(t *testing.T) {
+	cause := ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("too weak"))
+
+	testCases := []struct {
+		Name     string
+		Have     *SetPasswordError
+		Expected string
+		Cause    error
+	}{
+		{
+			Name:     "ShouldUseTextOfLDAPError",
+			Have:     &SetPasswordError{Err: cause},
+			Expected: "LDAP Result Code 19 \"Constraint Violation\": too weak",
+			Cause:    cause,
+		},
+		{
+			Name:     "ShouldUseTextOfWrappedError",
+			Have:     &SetPasswordError{Err: fmt.Errorf("failed to set password for user 'john': %w", cause)},
+			Expected: "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": too weak",
+			Cause:    cause,
+		},
+		{
+			Name:     "ShouldUseTextOfPlainError",
+			Have:     &SetPasswordError{Err: ErrPasswordWeak},
+			Expected: "your supplied password does not meet the password policy requirements",
+			Cause:    ErrPasswordWeak,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.EqualError(t, tc.Have, tc.Expected)
+			assert.ErrorIs(t, tc.Have, tc.Cause)
+			assert.Equal(t, tc.Have.Err, tc.Have.Unwrap())
 		})
 	}
 }

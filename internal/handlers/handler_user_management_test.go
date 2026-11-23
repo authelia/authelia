@@ -950,13 +950,61 @@ func TestNewUserPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().
 					AddUser(gomock.Any()).
-					Return(errors.Join(errors.New("rolled back"), ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("password rejected"))))
+					Return(&authentication.SetPasswordError{Err: fmt.Errorf("failed to set password for user 'john': %w", ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("password rejected")))})
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{
-					"error": "rolled back\nLDAP Result Code 19 \"Constraint Violation\": password rejected",
+					"error": "failed to set password for user 'john': LDAP Result Code 19 \"Constraint Violation\": password rejected",
+				})
+			},
+		},
+		{
+			Name: "ShouldMapConstraintViolationToPasswordPolicyWhenJoinedWithRollbackError",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					AddUser(gomock.Any()).
+					Return(errors.Join(&authentication.SetPasswordError{Err: ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("password rejected"))}, ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("rollback failed"))))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{
+					"error": "LDAP Result Code 19 \"Constraint Violation\": password rejected\nLDAP Result Code 53 \"Unwilling To Perform\": rollback failed",
+				})
+			},
+		},
+		{
+			Name: "ShouldNotMapConstraintViolationOutsidePasswordStepToPasswordPolicy",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					AddUser(gomock.Any()).
+					Return(fmt.Errorf("unable to create user 'john': %w", ldap.NewError(ldap.LDAPResultConstraintViolation, errors.New("attribute value too long"))))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusInternalServerError)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{
+					"error": "unable to create user 'john': LDAP Result Code 19 \"Constraint Violation\": attribute value too long",
+				})
+			},
+		},
+		{
+			Name: "ShouldNotMapOtherPasswordStepFailureToPasswordPolicy",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().
+					AddUser(gomock.Any()).
+					Return(&authentication.SetPasswordError{Err: ldap.NewError(ldap.LDAPResultBusy, errors.New("busy"))})
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageOperationFailed, fasthttp.StatusInternalServerError)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john'", map[string]any{
+					"error": "LDAP Result Code 51 \"Busy\": busy",
 				})
 			},
 		},
