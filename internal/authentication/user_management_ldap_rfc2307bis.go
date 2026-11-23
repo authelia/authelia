@@ -48,8 +48,10 @@ func (r *RFC2307bisUserManagement) newAddUserRequest(_ LDAPExtendedClient, userD
 
 	addRequest.Attribute(ldapAttrObjectClass, r.GetDefaultUserObjectClasses())
 
-	if r.provider.config.UserManagement.CreatedUsersRDNFormat != "" &&
-		r.provider.config.UserManagement.CreatedUsersRDNAttribute != r.provider.config.Attributes.Username {
+	rdnAttribute := r.provider.config.UserManagement.CreatedUsersRDNAttribute
+
+	if rdnAttribute != r.provider.config.Attributes.Username &&
+		(rdnAttribute != "" || r.provider.config.UserManagement.CreatedUsersRDNFormat != "") {
 		ldapAddAttributeIfPresent(addRequest, r.provider.config.Attributes.Username, userData.GetUsername())
 	}
 

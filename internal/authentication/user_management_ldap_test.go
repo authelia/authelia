@@ -595,6 +595,7 @@ func TestLDAPUserManagementAddUser(t *testing.T) {
 			Expect: func(m *umMocks) {
 				request := umAddUserRequest(m.implementation)
 				request.DN = "cn=john,ou=users,dc=example,dc=com"
+				request.Attributes = append([]ldap.Attribute{request.Attributes[0], {Type: "uid", Vals: []string{"john"}}}, request.Attributes[1:]...)
 
 				umExpectAddUser(request)(m)
 			},
