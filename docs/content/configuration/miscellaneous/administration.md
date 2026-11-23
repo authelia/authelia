@@ -50,13 +50,20 @@ Enables administration interface features.
 
 {{< confkey type="string" default="authelia-admin" required="no" >}}
 
-The group that will allow a user to access Authelia administration features.
+The group that will allow a user to access Authelia administration features. The value must be a valid group name, which
+may only contain letters, numbers, periods, underscores, hyphens, and inner spaces.
 
 ### enable_user_management
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables the user management interface for users with the [admin_group](#admin_group) group.
+Enables the user management interface for users with the [admin_group](#admin_group) group. It only has an effect when
+[enabled](#enabled) is also `true`.
+
+The group management part of the interface (the `group_management` flag in the user information response) additionally
+depends on the [authentication backend](../first-factor/introduction.md) supporting standalone groups. The file backend
+does not: its groups are an attribute of each user, so the group administration pages are not available and group
+membership is edited on the user instead. The LDAP backend supports group management.
 
 ### elevated_session
 
@@ -152,3 +159,21 @@ lifespan.
 This differs from the `reauthentication_lifespan` option of the
 [identity_validation elevated session](../identity-validation/elevated-session.md), which has a fixed default and no
 minimum.
+
+## Startup Warnings
+
+The following configuration problems are logged as warnings at startup rather than preventing Authelia from starting:
+
+- `enable_user_management` is `true` while `enabled` is not, so user management is not available:
+
+  ```text
+  administration: option 'enable_user_management' is enabled but option 'enabled' is not enabled so user management is not available
+  ```
+
+- `admin_group` is not a valid group name, so no user can be a member of it and administration is unavailable:
+
+  ```text
+  administration: option 'admin_group' has the value '%s' which is not a valid group name so no user can be a member of it and administration will be unavailable: a group name may only contain letters, numbers, periods, underscores, hyphens, and inner spaces
+  ```
+
+  where `%s` is the configured value.
