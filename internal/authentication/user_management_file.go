@@ -124,26 +124,34 @@ func (f *FileUserManagement) ValidateUserData(userData *UserDetailsExtended) err
 }
 
 func validateUserDataURIs(userData *UserDetailsExtended) (err error) {
-	attributes := []struct {
-		name  string
-		value *url.URL
-	}{
-		{AttributeProfile, userData.Profile},
-		{AttributePicture, userData.Picture},
-		{AttributeWebsite, userData.Website},
-	}
-
-	for _, attribute := range attributes {
-		if attribute.value == nil {
-			continue
-		}
-
-		if _, err = parseAttributeURI(userData.GetUsername(), "", attribute.name, attribute.value.String()); err != nil {
+	for _, field := range []string{AttributeProfile, AttributePicture, AttributeWebsite} {
+		if err = validateUserDataURI(userData, field); err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+func validateUserDataURI(userData *UserDetailsExtended, field string) (err error) {
+	var value *url.URL
+
+	switch field {
+	case AttributeProfile:
+		value = userData.Profile
+	case AttributePicture:
+		value = userData.Picture
+	case AttributeWebsite:
+		value = userData.Website
+	}
+
+	if value == nil {
+		return nil
+	}
+
+	_, err = ParseUserAttributeURI(userData.GetUsername(), field, value.String())
+
+	return err
 }
 
 func (f *FileUserManagement) buildAttributeValueMap(userData *UserDetailsExtended) map[string]interface{} {
@@ -213,6 +221,12 @@ func (f *FileUserManagement) ValidatePartialUpdate(userData *UserDetailsExtended
 			if !utils.ValidateEmailString(email) {
 				return fmt.Errorf("invalid email address: %s", email)
 			}
+		}
+	}
+
+	for _, field := range updateMask {
+		if err := validateUserDataURI(userData, field); err != nil {
+			return err
 		}
 	}
 

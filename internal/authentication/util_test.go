@@ -404,6 +404,37 @@ func TestValidateNewUser(t *testing.T) {
 	}
 }
 
+func TestParseUserAttributeURI(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Value    string
+		Expected string
+		Err      string
+	}{
+		{Name: "ShouldParseHTTPS", Value: "https://example.com/john", Expected: "https://example.com/john"},
+		{Name: "ShouldParseHTTP", Value: "http://example.com", Expected: "http://example.com"},
+		{Name: "ShouldRejectRelative", Value: "/john", Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value '/john': invalid URL scheme '' for the attribute"},
+		{Name: "ShouldRejectFTP", Value: "ftp://example.com/john", Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'ftp://example.com/john': invalid URL scheme 'ftp' for the attribute"},
+		{Name: "ShouldRejectOpaque", Value: "https:john", Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'https:john': the URL must have a host"},
+		{Name: "ShouldRejectHostless", Value: "https:/john", Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'https:/john': the URL must have a host"},
+		{Name: "ShouldRejectEmptyHost", Value: "https:///john", Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'https:///john': the URL must have a host"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			uri, err := ParseUserAttributeURI("john", AttributeProfile, tc.Value)
+
+			if tc.Err == "" {
+				require.NoError(t, err)
+				assert.Equal(t, tc.Expected, uri.String())
+			} else {
+				assert.EqualError(t, err, tc.Err)
+				assert.Nil(t, uri)
+			}
+		})
+	}
+}
+
 func TestSupportsGroupManagement(t *testing.T) {
 	testCases := []struct {
 		Name     string

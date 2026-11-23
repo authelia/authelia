@@ -2236,6 +2236,66 @@ func TestLDAPUserManagementUpdateUserWithMask(t *testing.T) {
 			Expect:         umExpectModify([]ldap.Change{umReplace("profile", "https://example.com/profile")}, nil),
 		},
 		{
+			Name:           "ShouldRejectRelativeProfileURLRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have: func() *UserDetailsExtended {
+				user := umNewFullUser()
+				user.Profile = &url.URL{Path: "profile"}
+
+				return user
+			}(),
+			Mask: []string{AttributeGivenName, AttributeProfile},
+			Err:  "user details are invalid for user 'john': error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'profile': parse \"profile\": invalid URI for request",
+		},
+		{
+			Name:           "ShouldRejectNonHTTPWebsiteURLRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have: func() *UserDetailsExtended {
+				user := umNewFullUser()
+				user.Website = &url.URL{Scheme: "ftp", Host: "example.com"}
+
+				return user
+			}(),
+			Mask: []string{AttributeWebsite},
+			Err:  "user details are invalid for user 'john': error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'ftp://example.com': invalid URL scheme 'ftp' for the attribute",
+		},
+		{
+			Name:           "ShouldRejectHostlessWebsiteURLRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have: func() *UserDetailsExtended {
+				user := umNewFullUser()
+				user.Website = &url.URL{Scheme: "https", Opaque: "example.com"}
+
+				return user
+			}(),
+			Mask: []string{AttributeWebsite},
+			Err:  "user details are invalid for user 'john': error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'https:example.com': the URL must have a host",
+		},
+		{
+			Name:           "ShouldRejectRelativeProfileURLActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: func() *UserDetailsExtended {
+				user := umNewFullUser()
+				user.Profile = &url.URL{Path: "profile"}
+
+				return user
+			}(),
+			Mask: []string{AttributeGivenName, AttributeProfile},
+			Err:  "user details are invalid for user 'john': error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'profile': parse \"profile\": invalid URI for request",
+		},
+		{
+			Name:           "ShouldRejectNonHTTPWebsiteURLActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: func() *UserDetailsExtended {
+				user := umNewFullUser()
+				user.Website = &url.URL{Scheme: "ftp", Host: "example.com"}
+
+				return user
+			}(),
+			Mask: []string{AttributeWebsite},
+			Err:  "user details are invalid for user 'john': error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'ftp://example.com': invalid URL scheme 'ftp' for the attribute",
+		},
+		{
 			Name:           "ShouldReplacePictureRFC2307bis",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Have:           umNewFullUser(),
@@ -6144,6 +6204,70 @@ func TestLDAPUserManagementValidateUserData(t *testing.T) {
 			Name:           "ShouldReturnErrorWhenNilActiveDirectory",
 			Implementation: schema.LDAPImplementationActiveDirectory,
 			Err:            "user data cannot be nil",
+		},
+		{
+			Name:           "ShouldRejectNonHTTPProfileURLRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have: func() *UserDetailsExtended {
+				user := umNewUser()
+				user.Profile = &url.URL{Scheme: "ftp", Host: "example.com", Path: "/profile"}
+
+				return user
+			}(),
+			Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'ftp://example.com/profile': invalid URL scheme 'ftp' for the attribute",
+		},
+		{
+			Name:           "ShouldRejectRelativePictureURLRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have: func() *UserDetailsExtended {
+				user := umNewUser()
+				user.Picture = &url.URL{Path: "/picture.png"}
+
+				return user
+			}(),
+			Err: "error occurred parsing user details for 'john': failed to parse the 'picture' attribute with value '/picture.png': invalid URL scheme '' for the attribute",
+		},
+		{
+			Name:           "ShouldAcceptHTTPSWebsiteURLRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Have: func() *UserDetailsExtended {
+				user := umNewUser()
+				user.Website = &url.URL{Scheme: "https", Host: "example.com"}
+
+				return user
+			}(),
+		},
+		{
+			Name:           "ShouldRejectNonHTTPProfileURLActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: func() *UserDetailsExtended {
+				user := umNewUser()
+				user.Profile = &url.URL{Scheme: "ftp", Host: "example.com", Path: "/profile"}
+
+				return user
+			}(),
+			Err: "error occurred parsing user details for 'john': failed to parse the 'profile' attribute with value 'ftp://example.com/profile': invalid URL scheme 'ftp' for the attribute",
+		},
+		{
+			Name:           "ShouldRejectRelativePictureURLActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: func() *UserDetailsExtended {
+				user := umNewUser()
+				user.Picture = &url.URL{Path: "/picture.png"}
+
+				return user
+			}(),
+			Err: "error occurred parsing user details for 'john': failed to parse the 'picture' attribute with value '/picture.png': invalid URL scheme '' for the attribute",
+		},
+		{
+			Name:           "ShouldAcceptHTTPSWebsiteURLActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: func() *UserDetailsExtended {
+				user := umNewUser()
+				user.Website = &url.URL{Scheme: "https", Host: "example.com"}
+
+				return user
+			}(),
 		},
 		{
 			Name:           "ShouldReportAllMissingWhenUserDetailsNilRFC2307bis",

@@ -717,6 +717,16 @@ func TestFileUserManagementAddUser(t *testing.T) {
 			expect:  assertTestFileUserManagementUserAbsent("new"),
 		},
 		{
+			Name: "ShouldRejectHostlessProfileURL",
+			user: "new",
+			modify: func(t *testing.T, user *UserDetailsExtended) {
+				user.Profile = mustParseURL(t, "https:///profile")
+			},
+			err:     "user details are invalid for user 'new': error occurred parsing user details for 'new': failed to parse the 'profile' attribute with value 'https:///profile': the URL must have a host",
+			invalid: true,
+			expect:  assertTestFileUserManagementUserAbsent("new"),
+		},
+		{
 			Name:   "ShouldRestoreMemoryWhenCandidateFailsToLoad",
 			user:   "harry.potter@authelia.com",
 			search: schema.AuthenticationBackendFileSearch{CaseInsensitive: true},
@@ -1433,6 +1443,17 @@ func TestFileUserManagementValidatePartialUpdate(t *testing.T) {
 			Name: "ShouldAcceptValidEmailInMask",
 			data: &UserDetailsExtended{UserDetails: &UserDetails{Emails: []string{"new@example.com"}}},
 			mask: []string{AttributeMail},
+		},
+		{
+			Name: "ShouldRejectHostlessWebsiteInMask",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, Website: &url.URL{Scheme: "https", Opaque: "example.com"}},
+			mask: []string{AttributeGivenName, AttributeWebsite},
+			err:  "error occurred parsing user details for 'john': failed to parse the 'website' attribute with value 'https:example.com': the URL must have a host",
+		},
+		{
+			Name: "ShouldIgnoreHostlessWebsiteOutsideMask",
+			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, Website: &url.URL{Scheme: "https", Opaque: "example.com"}},
+			mask: []string{AttributeGivenName},
 		},
 		{
 			Name: "ShouldAcceptNilUserDetailsInMask",

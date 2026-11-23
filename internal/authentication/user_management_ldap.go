@@ -169,7 +169,7 @@ func (b *ldapUserManagement) ValidateUserData(userData *UserDetailsExtended) err
 		}
 	}
 
-	return nil
+	return validateUserDataURIs(userData)
 }
 
 func (b *ldapUserManagement) deriveUserNames(userData *UserDetailsExtended) *UserDetailsExtended {
@@ -342,6 +342,13 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 		client LDAPExtendedClient
 		err    error
 	)
+
+	for _, field := range updateMask {
+		if err = validateUserDataURI(userData, field); err != nil {
+			return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, username, err)
+		}
+	}
+
 	if client, err = b.getClient(); err != nil {
 		return fmt.Errorf("unable to update user '%s': %w", username, err)
 	}

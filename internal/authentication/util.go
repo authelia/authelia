@@ -7,6 +7,7 @@ package authentication
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 
 	"github.com/authelia/authelia/v4/internal/model"
@@ -306,4 +307,18 @@ func buildNewUser(details *UserDetailsExtended) (userData *UserDetailsExtended) 
 	}
 
 	return builder.Build()
+}
+
+// ParseUserAttributeURI parses the value of a user URL attribute such as profile, picture, or website with the same
+// rules as the user management API, which only accepts absolute http and https URLs.
+func ParseUserAttributeURI(username, attribute, value string) (uri *url.URL, err error) {
+	if uri, err = parseAttributeURI(username, "", attribute, value); err != nil {
+		return nil, err
+	}
+
+	if uri.Host == "" {
+		return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the '%s' attribute with value '%s': the URL must have a host", username, attribute, value)
+	}
+
+	return uri, nil
 }
