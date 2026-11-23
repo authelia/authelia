@@ -313,7 +313,7 @@ it("restores the loaded values after exiting without saving", () => {
 it("renders the title with the username and a disabled username field", () => {
     render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(screen.getByText(/^Edit .* john$/)).toBeInTheDocument();
+    expect(screen.getByText("Edit {{item}}: {{name}}:User")).toBeInTheDocument();
     expect(byId("edit-user-username")).toBeDisabled();
     expect(byId("edit-user-username").value).toBe("john");
     expect(byId("edit-user-password")).toBeNull();

@@ -16,7 +16,7 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { UserDetailsExtended, addressFields, nonMaskableFields } from "@models/UserManagement";
+import { UserDetailsExtended, addressFields, attributeLabel, nonMaskableFields } from "@models/UserManagement";
 import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { patchChangeUser } from "@services/UserManagement";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
@@ -162,7 +162,9 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
             disabled: nonMaskableFields.includes(fieldName),
-            label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
+            label: translate(`user_management.attributes.${fieldName}.label`, {
+                defaultValue: attributeLabel(fieldName),
+            }),
             meta: metadata!.supported_attributes[fieldName],
             name: fieldPath as Path<UserDetailsExtended>,
             required: metadata!.required_attributes.includes(fieldName),
@@ -252,7 +254,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                 <DialogContent id="edit-user-dialog" className="sm:max-w-lg" showCloseButton={false}>
                     <DialogHeader>
                         <DialogTitle>
-                            {translate("Edit {{item}}:", { item: translate("User") })} {user.username}
+                            {translate("Edit {{item}}: {{name}}", { item: translate("User"), name: user.username })}
                         </DialogTitle>
                     </DialogHeader>
 

@@ -248,6 +248,7 @@ const TextField = <T extends CreateUserRequest | UserDetailsExtended = CreateUse
     idPrefix,
     register,
 }: FieldComponentProps<T>) => {
+    const { t: translate } = useTranslation("settings");
     const id = fieldId(idPrefix, field.name);
 
     return (
@@ -263,7 +264,7 @@ const TextField = <T extends CreateUserRequest | UserDetailsExtended = CreateUse
                 {...register(
                     field.name,
                     rulesFor(field, {
-                        required: field.required ? `${field.label} is required` : false,
+                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                     }),
                 )}
             />
@@ -297,7 +298,7 @@ const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended 
                 control={control}
                 defaultValue={[] as any}
                 rules={rulesFor(field, {
-                    required: field.required ? `${field.label} is required` : false,
+                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                     validate: (value: string[]) => {
                         if (!isValid) return true;
 
@@ -400,7 +401,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                 name={field.name}
                 control={control}
                 rules={rulesFor(field, {
-                    required: field.required ? `${field.label} is required` : false,
+                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
                 })}
                 render={({ field: controllerField }) => (
                     <InputGroup>
@@ -706,7 +707,7 @@ const UrlField = <T extends CreateUserRequest | UserDetailsExtended = CreateUser
                                 new URL(value);
                                 return true;
                             } catch {
-                                return "Invalid URL";
+                                return translate("Invalid {{item}}", { item: translate("URL") });
                             }
                         },
                     }),
@@ -791,7 +792,7 @@ const MultiEmailField = <T extends CreateUserRequest | UserDetailsExtended = Cre
                         onChange={onChange}
                         error={!!error}
                         disabled={field.disabled}
-                        placeholder="email1@example.com, email2@example.com"
+                        placeholder={translate("email1@example.com, email2@example.com")}
                     />
                 )}
             />

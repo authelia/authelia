@@ -141,3 +141,12 @@ export function compileNameRule(rule: NameRuleBody | undefined): NameValidator |
         return undefined;
     }
 }
+
+export function attributeLabel(name: string): string {
+    return name
+        .replace(/^extra\./, "")
+        .split("_")
+        .filter((word) => word.length > 0)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
+}

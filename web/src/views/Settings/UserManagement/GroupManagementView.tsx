@@ -89,7 +89,7 @@ const GroupManagementView = () => {
 
             <DataTable
                 columns={columns}
-                emptyText={translate("No {{item}} found", { item: translate("Group").toLowerCase() })}
+                emptyText={translate("No {{item}} found", { item: translate("group") })}
                 getRowId={(row) => row.name}
                 id="group-management-table"
                 initialSort={{ direction: "asc", field: "name" }}
@@ -100,7 +100,7 @@ const GroupManagementView = () => {
                 toolbarEnd={
                     <Button id="group-management-add" onClick={handleOpenNewGroupDialog}>
                         <Plus />
-                        {translate("Add a {{item}}", { item: translate("Group").toLowerCase() })}
+                        {translate("Add a {{item}}", { item: translate("group") })}
                     </Button>
                 }
             />

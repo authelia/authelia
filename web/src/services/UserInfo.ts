@@ -6,6 +6,7 @@ import { SecondFactorMethod } from "@models/Methods";
 import { Administration, UserInfo } from "@models/UserInfo";
 import { UserInfo2FAMethodPath, UserInfoPath } from "@services/Api";
 import { Get, Post, PostWithOptionalResponse } from "@services/Client";
+import { Translate } from "@services/ErrorCode";
 
 export type Method2FA = "mobile_push" | "totp" | "webauthn";
 
@@ -72,14 +73,14 @@ export function toMethod2FA(method: SecondFactorMethod): Method2FA {
     }
 }
 
-export function to2FAString(method: SecondFactorMethod): string {
+export function to2FAString(method: SecondFactorMethod, translate: Translate): string {
     switch (method) {
         case SecondFactorMethod.TOTP:
-            return "TOTP";
+            return translate("TOTP");
         case SecondFactorMethod.WebAuthn:
-            return "WebAuthn";
+            return translate("WebAuthn");
         case SecondFactorMethod.MobilePush:
-            return "Mobile Push";
+            return translate("Mobile Push");
     }
 }
 

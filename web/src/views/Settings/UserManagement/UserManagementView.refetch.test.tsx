@@ -8,7 +8,10 @@ import { getAllUserInfo } from "@services/UserManagement";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
 
 vi.mock("react-i18next", () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
+    useTranslation: () => ({
+        t: (key: string, opts?: Record<string, unknown>) =>
+            key.replaceAll(/\{\{(\w+)[^}]*\}\}/g, (_, name: string) => String(opts?.[name])),
+    }),
 }));
 
 vi.mock("@contexts/NotificationsContext", () => ({

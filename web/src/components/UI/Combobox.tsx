@@ -3,6 +3,7 @@ import { type ClipboardEvent, type KeyboardEvent, useState } from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { Badge } from "@components/UI/Badge";
 
@@ -31,6 +32,7 @@ function Combobox({
     placeholder,
     value,
 }: ComboboxProps) {
+    const { t: translate } = useTranslation("settings");
     const [inputValue, setInputValue] = useState("");
 
     function addValues(candidates: string[]) {
@@ -104,7 +106,7 @@ function Combobox({
                     <Badge data-slot="combobox-badge" key={item} variant="secondary">
                         {item}
                         <button
-                            aria-label={`Remove ${item}`}
+                            aria-label={translate("Remove {{item}}", { item })}
                             data-slot="combobox-badge-remove"
                             disabled={disabled}
                             onClick={() => removeValue(item)}
@@ -141,7 +143,7 @@ function Combobox({
                             className="px-2 py-1.5 text-sm text-muted-foreground"
                             data-slot="combobox-empty"
                         >
-                            No options
+                            {translate("No options")}
                         </ComboboxPrimitive.Empty>
                         <ComboboxPrimitive.List data-slot="combobox-list">
                             {(item: string) => (

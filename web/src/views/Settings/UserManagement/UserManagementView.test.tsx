@@ -263,8 +263,12 @@ it("renders one row per user with the formatted columns", async () => {
     expect(within(john).getByText("John Doe")).toBeInTheDocument();
     expect(within(john).getByText("john@example.com")).toBeInTheDocument();
     expect(within(john).getByText("TOTP")).toBeInTheDocument();
-    expect(within(john).getByText(new Date("2024-01-02T03:04:05Z").toLocaleString())).toBeInTheDocument();
-    expect(within(john).getByText(new Date("2023-12-01T00:00:00Z").toLocaleString())).toBeInTheDocument();
+    expect(
+        within(john).getByText(`{{when, datetime}}:[object Object],${new Date("2024-01-02T03:04:05Z")}`),
+    ).toBeInTheDocument();
+    expect(
+        within(john).getByText(`{{when, datetime}}:[object Object],${new Date("2023-12-01T00:00:00Z")}`),
+    ).toBeInTheDocument();
 
     const alice = rowOf("alice");
     expect(within(alice).getByText("Alice")).toBeInTheDocument();

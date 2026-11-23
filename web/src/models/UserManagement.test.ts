@@ -4,6 +4,7 @@
 
 import {
     ValidateEmail,
+    attributeLabel,
     compileNameRule,
     getAttributeMetadata,
     isAttributeRequired,
@@ -152,4 +153,18 @@ it("validates checkbox attributes", () => {
 
 it("does not validate plain text attributes", () => {
     expect(validateAttributeValue("anything goes", { type: "text" })).toBeNull();
+});
+
+describe("attributeLabel", () => {
+    const testCases = [
+        { expected: "Test Flag", name: "strips the extra prefix and capitalizes words", value: "extra.test_flag" },
+        { expected: "Display Name", name: "capitalizes words of a standard attribute", value: "display_name" },
+        { expected: "Nick", name: "ignores empty words", value: "__nick_" },
+    ];
+
+    for (const tc of testCases) {
+        it(tc.name, () => {
+            expect(attributeLabel(tc.value)).toBe(tc.expected);
+        });
+    }
 });

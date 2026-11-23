@@ -84,7 +84,9 @@ it("converts to an optional second factor method", () => {
 });
 
 it("converts a second factor method to a display string", () => {
-    expect(to2FAString(SecondFactorMethod.TOTP)).toBe("TOTP");
-    expect(to2FAString(SecondFactorMethod.WebAuthn)).toBe("WebAuthn");
-    expect(to2FAString(SecondFactorMethod.MobilePush)).toBe("Mobile Push");
+    const translate = (key: string) => `[${key}]`;
+
+    expect(to2FAString(SecondFactorMethod.TOTP, translate)).toBe("[TOTP]");
+    expect(to2FAString(SecondFactorMethod.WebAuthn, translate)).toBe("[WebAuthn]");
+    expect(to2FAString(SecondFactorMethod.MobilePush, translate)).toBe("[Mobile Push]");
 });

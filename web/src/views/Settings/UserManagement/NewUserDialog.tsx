@@ -16,7 +16,7 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { CreateUserRequest, addressFields } from "@models/UserManagement";
+import { CreateUserRequest, addressFields, attributeLabel } from "@models/UserManagement";
 import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { postNewUser } from "@services/UserManagement";
 import { generateRandomPassword } from "@utils/GeneratePassword";
@@ -136,7 +136,9 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
     const buildFieldConfig = (fieldName: string) => {
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
-            label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
+            label: translate(`user_management.attributes.${fieldName}.label`, {
+                defaultValue: attributeLabel(fieldName),
+            }),
             meta: metadata!.supported_attributes[fieldName],
             name: (addressFields.includes(fieldName) ? `address.${fieldName}` : fieldName) as Path<CreateUserRequest>,
             required: metadata!.required_attributes.includes(fieldName),

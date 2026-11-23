@@ -19,7 +19,9 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { useAutheliaState } from "@hooks/State";
 import { useAllUserInfoGET } from "@hooks/UserManagement";
+import { FormatDateHumanReadable } from "@i18n/formats";
 import { UserDetailsExtended } from "@models/UserManagement";
+import { Translate } from "@services/ErrorCode";
 import { Method2FA, to2FAString, toSecondFactorMethodOptional } from "@services/UserInfo";
 import { postSendResetPasswordEmailForUser } from "@services/UserManagement";
 import VerifyActionDialog from "@views/Settings/Common/VerifyActionDialog";
@@ -33,14 +35,14 @@ interface MoreMenuAnchor {
     element: HTMLElement;
 }
 
-const methodText = (row: UserDetailsExtended): string => {
+const methodText = (row: UserDetailsExtended, translate: Translate): string => {
     if (!row.has_totp && !row.has_webauthn && !row.has_duo) {
         return "";
     }
 
     const method = toSecondFactorMethodOptional(row.method as Method2FA | undefined);
 
-    return method ? to2FAString(method) : "";
+    return method ? to2FAString(method, translate) : "";
 };
 
 const UserManagementView = () => {
@@ -187,6 +189,12 @@ const UserManagementView = () => {
 
     const isOwnRow = state !== undefined && moreMenuAnchor?.username.toLowerCase() === state.username.toLowerCase();
 
+    const formatDate = useCallback(
+        (value: Date | string) =>
+            translate("{{when, datetime}}", { formatParams: { when: FormatDateHumanReadable }, when: new Date(value) }),
+        [translate],
+    );
+
     const columns = useMemo<ColumnDef<UserDetailsExtended>[]>(
         () => [
             { field: "username", header: translate("Username"), value: (row) => row.username },
@@ -208,7 +216,7 @@ const UserManagementView = () => {
                 kind: "date",
                 raw: (row) => (row.last_logged_in ? new Date(row.last_logged_in).getTime() : null),
                 text: (row) => (row.last_logged_in ? new Date(row.last_logged_in).toISOString() : ""),
-                value: (row) => (row.last_logged_in ? new Date(row.last_logged_in).toLocaleString() : "-"),
+                value: (row) => (row.last_logged_in ? formatDate(row.last_logged_in) : "-"),
             },
             {
                 field: "last_password_change",
@@ -216,7 +224,7 @@ const UserManagementView = () => {
                 kind: "date",
                 raw: (row) => (row.last_password_change ? new Date(row.last_password_change).getTime() : null),
                 text: (row) => (row.last_password_change ? new Date(row.last_password_change).toISOString() : ""),
-                value: (row) => (row.last_password_change ? new Date(row.last_password_change).toLocaleString() : "-"),
+                value: (row) => (row.last_password_change ? formatDate(row.last_password_change) : "-"),
             },
             {
                 field: "user_created_at",
@@ -224,13 +232,13 @@ const UserManagementView = () => {
                 kind: "date",
                 raw: (row) => (row.user_created_at ? new Date(row.user_created_at).getTime() : null),
                 text: (row) => (row.user_created_at ? new Date(row.user_created_at).toISOString() : ""),
-                value: (row) => (row.user_created_at ? new Date(row.user_created_at).toLocaleString() : "-"),
+                value: (row) => (row.user_created_at ? formatDate(row.user_created_at) : "-"),
             },
             {
                 field: "method",
                 header: translate("Default 2FA Method"),
-                text: (row) => methodText(row),
-                value: (row) => methodText(row) || "-",
+                text: (row) => methodText(row, translate),
+                value: (row) => methodText(row, translate) || "-",
             },
             {
                 field: "has_webauthn",
@@ -251,7 +259,7 @@ const UserManagementView = () => {
                 value: (row) => (row.has_duo ? translate("Yes") : translate("No")),
             },
         ],
-        [translate],
+        [formatDate, translate],
     );
 
     const rowActions = useMemo<RowAction<UserDetailsExtended>[]>(
@@ -308,12 +316,10 @@ const UserManagementView = () => {
             <VerifyActionDialog
                 cancelText={translate("Cancel")}
                 confirmText={translate("Send Password Reset Email")}
-                message={
-                    translate(
-                        "You are about to send a password reset email to {{user}} {{username}}, would you like to continue",
-                        { user: translate("User").toLowerCase(), username: userForPasswordReset },
-                    ) + "?"
-                }
+                message={translate(
+                    "You are about to send a password reset email to {{user}} {{username}}, would you like to continue?",
+                    { user: translate("user"), username: userForPasswordReset },
+                )}
                 onCancel={handleClosePasswordResetDialog}
                 onConfirm={handleSendPasswordResetEmail}
                 open={isPasswordResetDialogOpen}
@@ -350,7 +356,7 @@ const UserManagementView = () => {
             <DataTable
                 columns={columns}
                 csvFileName="users.csv"
-                emptyText={translate("No {{item}} found", { item: translate("User").toLowerCase() })}
+                emptyText={translate("No {{item}} found", { item: translate("user") })}
                 getRowId={(row) => row.username}
                 id="user-management-table"
                 initialSort={{ direction: "asc", field: "username" }}
@@ -362,7 +368,7 @@ const UserManagementView = () => {
                 toolbarEnd={
                     <Button id="user-management-add" onClick={handleOpenNewUserDialog}>
                         <Plus />
-                        {translate("Add a {{item}}", { item: translate("User").toLowerCase() })}
+                        {translate("Add a {{item}}", { item: translate("user") })}
                     </Button>
                 }
             />

@@ -228,7 +228,7 @@ const AdminElevationDialog = function (props: Props) {
                         <div className="flex flex-col m-auto my-10 w-fit">
                             <OneTimeCodeTextField
                                 id={"admin-elevation-one-time-code"}
-                                label={"One-Time Code"}
+                                label={translate("One-Time Code")}
                                 value={codeInput}
                                 onChange={handleChange}
                                 error={codeError}

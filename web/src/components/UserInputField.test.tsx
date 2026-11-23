@@ -282,7 +282,7 @@ it("validates a comma separated multi email attribute", async () => {
     expect(screen.getByText("One or more invalid email addresses")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByLabelText("Remove nope"));
+    fireEvent.click(screen.getByLabelText("Remove {{item}}:nope"));
     fireEvent.change(input, { target: { value: "c@d.co" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await submitForm();
@@ -355,7 +355,7 @@ it("validates url attributes", async () => {
     fireEvent.change(byId("t-website"), { target: { value: "not a url" } });
     await submitForm();
 
-    expect(screen.getByText("Invalid URL")).toBeInTheDocument();
+    expect(screen.getByText("Invalid {{item}}:URL")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
 
     fireEvent.change(byId("t-website"), { target: { value: "https://example.com" } });
@@ -399,7 +399,7 @@ it("reports required fields on submit", async () => {
 
     await submitForm();
 
-    expect(screen.getByText("Given Name is required")).toBeInTheDocument();
+    expect(screen.getByText("{{item}} is required:Given Name")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
 });
 
@@ -445,7 +445,7 @@ it("shows the error for a nested address field", async () => {
 
     await submitForm();
 
-    expect(screen.getByText("Locality is required")).toBeInTheDocument();
+    expect(screen.getByText("{{item}} is required:Locality")).toBeInTheDocument();
 });
 
 it("shows the error for an extra attribute", async () => {
@@ -453,7 +453,7 @@ it("shows the error for an extra attribute", async () => {
 
     await submitForm();
 
-    expect(screen.getByText("Nick is required")).toBeInTheDocument();
+    expect(screen.getByText("{{item}} is required:Nick")).toBeInTheDocument();
 });
 
 it("submits false for an untouched required checkbox", async () => {
@@ -787,7 +787,7 @@ describe("field branches by type", () => {
 
         await submitForm();
 
-        expect(screen.getByText("Tags is required")).toBeInTheDocument();
+        expect(screen.getByText("{{item}} is required:Tags")).toBeInTheDocument();
         expect(onSubmit).not.toHaveBeenCalled();
     });
 
