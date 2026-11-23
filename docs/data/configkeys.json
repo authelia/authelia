@@ -5,6 +5,51 @@
     "env": "AUTHELIA_ACCESS_CONTROL_DEFAULT_POLICY"
   },
   {
+    "path": "administration.admin_group",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ADMIN_GROUP"
+  },
+  {
+    "path": "administration.elevated_session.characters",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ELEVATED_SESSION_CHARACTERS"
+  },
+  {
+    "path": "administration.elevated_session.code_lifespan",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ELEVATED_SESSION_CODE_LIFESPAN"
+  },
+  {
+    "path": "administration.elevated_session.elevation_lifespan",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ELEVATED_SESSION_ELEVATION_LIFESPAN"
+  },
+  {
+    "path": "administration.elevated_session.reauthentication_lifespan",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ELEVATED_SESSION_REAUTHENTICATION_LIFESPAN"
+  },
+  {
+    "path": "administration.elevated_session.require_reauthentication",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ELEVATED_SESSION_REQUIRE_REAUTHENTICATION"
+  },
+  {
+    "path": "administration.elevated_session.require_second_factor",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ELEVATED_SESSION_REQUIRE_SECOND_FACTOR"
+  },
+  {
+    "path": "administration.enable_user_management",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ENABLE_USER_MANAGEMENT"
+  },
+  {
+    "path": "administration.enabled",
+    "secret": false,
+    "env": "AUTHELIA_ADMINISTRATION_ENABLED"
+  },
+  {
     "path": "authentication_backend.file.password.algorithm",
     "secret": false,
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_FILE_PASSWORD_ALGORITHM"
@@ -125,6 +170,11 @@
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_FILE_SEARCH_EMAIL"
   },
   {
+    "path": "authentication_backend.file.user_management.required_attributes",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_FILE_USER_MANAGEMENT_REQUIRED_ATTRIBUTES"
+  },
+  {
     "path": "authentication_backend.file.watch",
     "secret": false,
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_FILE_WATCH"
@@ -178,6 +228,11 @@
     "path": "authentication_backend.ldap.attributes.given_name",
     "secret": false,
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ATTRIBUTES_GIVEN_NAME"
+  },
+  {
+    "path": "authentication_backend.ldap.attributes.group_member",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ATTRIBUTES_GROUP_MEMBER"
   },
   {
     "path": "authentication_backend.ldap.attributes.group_name",
@@ -363,6 +418,41 @@
     "path": "authentication_backend.ldap.user",
     "secret": false,
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.created_groups_dn",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_CREATED_GROUPS_DN"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.created_users_dn",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_CREATED_USERS_DN"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.created_users_rdn_attribute",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_CREATED_USERS_RDN_ATTRIBUTE"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.created_users_rdn_format",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_CREATED_USERS_RDN_FORMAT"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.group_object_classes",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_GROUP_OBJECT_CLASSES"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.required_attributes",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_REQUIRED_ATTRIBUTES"
+  },
+  {
+    "path": "authentication_backend.ldap.user_management.user_object_classes",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER_MANAGEMENT_USER_OBJECT_CLASSES"
   },
   {
     "path": "authentication_backend.ldap.users_filter",
