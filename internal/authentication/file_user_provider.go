@@ -254,11 +254,21 @@ func (p *FileUserProvider) UpdatePassword(username string, newPassword string) (
 		return ErrUserNotFound
 	}
 
+	previous := details.Password
+
 	details.Password = schema.NewPasswordDigest(digest)
 
 	p.database.SetUserDetails(details.Username, &details)
 
-	return p.saveLocked()
+	if err = p.saveLocked(); err != nil {
+		details.Password = previous
+
+		p.database.SetUserDetails(details.Username, &details)
+
+		return err
+	}
+
+	return nil
 }
 
 // ChangePassword validates the old password then changes the password of the given user.
@@ -317,11 +327,17 @@ func (p *FileUserProvider) ChangePassword(username string, oldPassword string, n
 		return ErrIncorrectPassword
 	}
 
+	previous := current.Password
+
 	current.Password = schema.NewPasswordDigest(digest)
 
 	p.database.SetUserDetails(current.Username, &current)
 
 	if err = p.saveLocked(); err != nil {
+		current.Password = previous
+
+		p.database.SetUserDetails(current.Username, &current)
+
 		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
 	}
 

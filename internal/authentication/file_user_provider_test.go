@@ -660,6 +660,17 @@ func TestFileUserProviderUpdatePassword(t *testing.T) {
 			},
 			err: "failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
 		},
+		{
+			Name:     "ShouldRestoreMemoryWhenSaveFails",
+			username: "john",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &saveErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "save failed",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, provider, "john", "password")
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -767,6 +778,16 @@ func TestFileUserProviderChangePassword(t *testing.T) {
 				provider.database = &matchErrorDatabase{FileUserProviderDatabase: provider.database}
 			},
 			err: "authentication failed",
+		},
+		{
+			Name: "ShouldRestoreMemoryWhenSaveFails",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &saveErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "operation failed : save failed",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, provider, "john", "password")
+			},
 		},
 	}
 
@@ -1041,6 +1062,7 @@ func TestShouldChangePasswordSaveError(t *testing.T) {
 			mock.EXPECT().GetUserDetails("john").Return(details, nil),
 			mock.EXPECT().SetUserDetails("john", gomock.Any()),
 			mock.EXPECT().Save().Return(fmt.Errorf("failed to mock save")),
+			mock.EXPECT().SetUserDetails("john", gomock.Any()),
 		)
 
 		err := provider.ChangePassword("john", "password", "newpassword")
@@ -1644,6 +1666,7 @@ func TestDatabaseError(t *testing.T) {
 			mock.EXPECT().GetUserDetails("john").Return(db.GetUserDetails("john")),
 			mock.EXPECT().SetUserDetails("john", gomock.Any()),
 			mock.EXPECT().Save().Return(fmt.Errorf("failed to mock save")),
+			mock.EXPECT().SetUserDetails("john", gomock.Any()),
 		)
 
 		assert.EqualError(t, provider.UpdatePassword("john", "apple123"), "failed to mock save")

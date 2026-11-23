@@ -891,6 +891,26 @@ func TestFileUserManagementDeleteUser(t *testing.T) {
 			},
 			err: "unable to delete user 'bob': save failed",
 		},
+		{
+			Name:   "ShouldRestoreMemoryWhenSaveFails",
+			user:   "BOB",
+			search: true,
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &saveErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "unable to delete user 'BOB': save failed",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserManagementRemaining(t, provider, []string{"bob", "dis", "enumeration", "harry", "james", "john"}, 6)
+
+				details, err := provider.GetDetails("bob.dylan@authelia.com")
+				require.NoError(t, err)
+				assert.Equal(t, "bob", details.Username)
+
+				details, err = provider.GetDetails("Bob")
+				require.NoError(t, err)
+				assert.Equal(t, "bob", details.Username)
+			},
+		},
 	}
 
 	for _, tc := range testCases {

@@ -529,6 +529,8 @@ func (f *FileUserManagement) DeleteUser(username string) (err error) {
 	f.provider.database.DeleteUserDetails(details.Username)
 
 	if err = f.provider.saveLocked(); err != nil {
+		f.provider.database.SetUserDetails(details.Username, &details)
+
 		return fmt.Errorf("unable to delete user '%s': %w", username, err)
 	}
 
