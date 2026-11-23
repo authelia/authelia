@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -128,6 +129,14 @@ func TestConfigValidateAdministrationRunE(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldAggregateMultipleAdministrationErrors",
+			setup: func(ctx *CmdCtx) {
+				ctx.config.Administration.ElevatedSession.Characters = 5
+				ctx.config.Administration.ElevatedSession.RequireReauthentication = "sometimes"
+			},
+			err: "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 5, administration: elevated_session: option 'require_reauthentication' must be one of 'password', 'second_factor', or 'any' but it's configured as 'sometimes'",
+		},
+		{
 			Name: "ShouldErrorOnOutOfRangeElevatedSessionCharacters",
 			err:  "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 0",
 		},
@@ -170,6 +179,25 @@ func TestConfigValidateUserBackendRunE(t *testing.T) {
 				ctx.cconfig.validator.Push(errors.New("existing error"))
 			},
 			err: "existing error",
+		},
+		{
+			Name: "ShouldAggregateExistingValidatorErrors",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.cconfig.validator.Push(errors.New("first"))
+				ctx.cconfig.validator.Push(errors.New("second"))
+			},
+			err: "first, second",
+		},
+		{
+			Name: "ShouldAggregateMultipleBackendErrors",
+			setup: func(t *testing.T, ctx *CmdCtx) {
+				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Path: "/tmp/users.yml"}
+				ctx.config.PasswordPolicy.ZXCVBN.Enabled = true
+				ctx.config.PasswordPolicy.ZXCVBN.MinScore = 5
+				ctx.config.PasswordPolicy.Standard.Enabled = true
+				ctx.config.PasswordPolicy.Standard.MinLength = -1
+			},
+			err: "password_policy: only a single password policy mechanism can be specified, password_policy: standard: option 'min_length' must be greater than 0 but it's configured as -1, password_policy: zxcvbn: option 'min_score' is invalid: must be between 1 and 4 but it's configured as 5",
 		},
 		{
 			Name: "ShouldErrorWhenNoBackendConfigured",
@@ -293,6 +321,22 @@ func TestLoadProvidersUserBackendRunE(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldErrorWhenStartupCheckFails",
+			config: func(t *testing.T, ctx *CmdCtx) string {
+				path := filepath.Join(t.TempDir(), "users.yml")
+
+				require.NoError(t, os.WriteFile(path, []byte("users: [not a map"), 0600))
+
+				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Path: path, Password: schema.DefaultCIPasswordConfig}
+
+				return path
+			},
+			err: "error occurred initializing the authentication backend: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected ',' or ']'",
+			assert: func(t *testing.T, ctx *CmdCtx, path string) {
+				assert.NotNil(t, ctx.providers.UserProvider)
+			},
+		},
+		{
 			Name: "ShouldLoadExistingUsersFile",
 			config: func(t *testing.T, ctx *CmdCtx) string {
 				path := filepath.Join(t.TempDir(), "users.yml")
@@ -338,9 +382,19 @@ func TestUsersLoadUserBackendPreRunE(t *testing.T) {
 	testCases := []struct {
 		Name   string
 		file   bool
+		broken bool
 		expect func(up *mocks.MockUserProvider, sp *mocks.MockStorage)
 		err    string
 	}{
+		{
+			Name:   "ShouldCloseBuiltBackendAndStorageWhenStartupCheckFails",
+			file:   true,
+			broken: true,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				sp.EXPECT().Close().Return(errors.New("close failed"))
+			},
+			err: "error occurred initializing the authentication backend: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected ',' or ']'\nerror occurred closing the storage provider: close failed",
+		},
 		{
 			Name: "ShouldCloseStorageWhenUserBackendFails",
 			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
@@ -368,6 +422,10 @@ func TestUsersLoadUserBackendPreRunE(t *testing.T) {
 
 			if tc.file {
 				ctx.config = newTestFileAuthConfig(t)
+			}
+
+			if tc.broken {
+				require.NoError(t, os.WriteFile(ctx.config.AuthenticationBackend.File.Path, []byte("users: [not a map"), 0600))
 			}
 
 			if tc.expect != nil {
@@ -459,6 +517,7 @@ func newTestSupportedAttributes() map[string]authentication.UserManagementAttrib
 		authentication.AttributeMail:        {Type: authentication.Text, Label: "Email"},
 		authentication.AttributeGroups:      {Type: authentication.Groups, Multiple: true, Label: "Groups"},
 		"extra.employee_id":                 {Type: authentication.Text, Label: "Employee ID"},
+		"extra.cost_center":                 {Type: authentication.Text},
 	}
 }
 
@@ -507,6 +566,7 @@ func TestUsersSchemaPrintRunE(t *testing.T) {
 			assert.Contains(t, out, "Multi-Valued")
 			assert.Contains(t, out, authentication.AttributeUsername)
 			assert.Contains(t, out, "extra.employee_id")
+			assert.Contains(t, out, "Cost Center")
 			assert.Less(t, strings.Index(out, authentication.AttributeUsername), strings.Index(out, authentication.AttributeMail))
 		})
 	}
@@ -971,22 +1031,88 @@ func TestFormatUserOutput(t *testing.T) {
 			"| a, 2, c  | x, y        | 7      |\n"+
 			"+----------+-------------+--------+\n", buf.String())
 	})
+
+	t.Run("ShouldRenderEveryKnownField", func(t *testing.T) {
+		website, err := url.Parse("https://example.com/site")
+		require.NoError(t, err)
+
+		picture, err := url.Parse("https://example.com/pic.png")
+		require.NoError(t, err)
+
+		locale := language.MustParse("en-AU")
+
+		users := newTestFormatUsers(t)
+		users[0].MiddleName = "Mid"
+		users[0].CommonName = "John Common"
+		users[0].Nickname = "Johnny"
+		users[0].Gender = "male"
+		users[0].Birthdate = "1990-01-02"
+		users[0].Website = website
+		users[0].Picture = picture
+		users[0].ZoneInfo = "Australia/Melbourne"
+		users[0].Locale = &locale
+		users[0].PhoneNumber = "+61400000000"
+		users[0].PhoneExtension = "123"
+		users[0].Address = &authentication.UserDetailsAddress{StreetAddress: "1 Main St", Locality: "Melbourne", Region: "VIC", PostalCode: "3000", Country: "AU"}
+
+		fields := []string{
+			authentication.AttributeMiddleName,
+			authentication.AttributeCommonName,
+			authentication.AttributeNickname,
+			authentication.AttributeGender,
+			authentication.AttributeBirthdate,
+			authentication.AttributeWebsite,
+			authentication.AttributePicture,
+			authentication.AttributeZoneInfo,
+			authentication.AttributeLocale,
+			authentication.AttributePhoneNumber,
+			authentication.AttributePhoneExtension,
+			authentication.AttributeAddressStreetAddress,
+			authentication.AttributeAddressLocality,
+			authentication.AttributeAddressRegion,
+			authentication.AttributeAddressPostalCode,
+			authentication.AttributeAddressCountry,
+		}
+
+		var buf bytes.Buffer
+
+		require.NoError(t, FormatUserOutput(&buf, users, fields, cmdFlagValueFormatTable))
+
+		for _, value := range []string{"Mid", "John Common", "Johnny", "male", "1990-01-02", "https://example.com/site", "https://example.com/pic.png", "Australia/Melbourne", "en-AU", "+61400000000", "123", "1 Main St", "Melbourne", "VIC", "3000", "AU"} {
+			assert.Contains(t, buf.String(), value)
+		}
+	})
+
+	t.Run("ShouldReturnErrorWhenUserCannotBeEncodedAsJSON", func(t *testing.T) {
+		users := newTestFormatUsers(t)
+		users[0].Extra = map[string]any{"bad": make(chan int)}
+
+		var buf bytes.Buffer
+
+		err := FormatUserOutput(&buf, users, nil, cmdFlagValueFormatJSON)
+		assert.EqualError(t, err, "error occurred encoding users as JSON: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported type: chan int")
+	})
+
+	t.Run("ShouldReturnErrorWhenWriterFailsWritingJSON", func(t *testing.T) {
+		err := FormatUserOutput(errWriter{}, newTestFormatUsers(t), nil, cmdFlagValueFormatJSON)
+		assert.EqualError(t, err, "error occurred encoding users as JSON: write failed")
+	})
 }
 
 func TestAttributeFieldLabel(t *testing.T) {
 	testCases := []struct {
-		name     string
+		Name     string
 		field    string
 		expected string
 	}{
-		{name: "ShouldTitleCaseSingleWord", field: "gender", expected: "Gender"},
-		{name: "ShouldTitleCaseSnakeCase", field: "phone_number", expected: "Phone Number"},
-		{name: "ShouldStripExtraPrefix", field: "extra.employee_id", expected: "Employee Id"},
-		{name: "ShouldTitleCaseNonASCII", field: "extra.élan_ǆungla", expected: "Élan ǅungla"},
+		{Name: "ShouldTitleCaseSingleWord", field: "gender", expected: "Gender"},
+		{Name: "ShouldTitleCaseSnakeCase", field: "phone_number", expected: "Phone Number"},
+		{Name: "ShouldStripExtraPrefix", field: "extra.employee_id", expected: "Employee Id"},
+		{Name: "ShouldTitleCaseNonASCII", field: "extra.élan_ǆungla", expected: "Élan ǅungla"},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
 			assert.Equal(t, tc.expected, attributeFieldLabel(tc.field))
 		})
 	}
@@ -1003,20 +1129,20 @@ func TestUsersAddRunE(t *testing.T) {
 
 	testCases := []struct {
 		Name        string
-		Payload     string
-		Interactive bool
-		User        *authentication.UserDetailsExtended
-		Setup       func(ctx *CmdCtx)
-		Expect      func(up *mocks.MockUserProvider, sp *mocks.MockStorage)
-		CloseErr    error
-		Err         string
-		Stdout      string
-		Stderr      string
+		payload     string
+		interactive bool
+		user        *authentication.UserDetailsExtended
+		setup       func(ctx *CmdCtx)
+		expect      func(up *mocks.MockUserProvider, sp *mocks.MockStorage)
+		closeErr    error
+		err         string
+		stdout      string
+		stderr      string
 	}{
 		{
 			Name: "ShouldCreateUserFromJSONStdin",
-			User: &johnFull,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &johnFull,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				gomock.InOrder(
 					up.EXPECT().ListGroups().Return([]string{"dev"}, nil),
 					up.EXPECT().ValidateUserData(gomock.Any()).Return(nil),
@@ -1034,60 +1160,60 @@ func TestUsersAddRunE(t *testing.T) {
 					sp.EXPECT().CreateNewUserMetadata(gomock.Any(), "john").Return(nil),
 				)
 			},
-			Stdout: "Successfully created user 'john'.\n",
+			stdout: "Successfully created user 'john'.\n",
 		},
 		{
 			Name: "ShouldSkipMetadataCreationWhenAlreadyExists",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, nil)
 			},
-			Stdout: "Successfully created user 'john'.\n",
+			stdout: "Successfully created user 'john'.\n",
 		},
 		{
 			Name: "ShouldCreateMetadataOnce",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil).Times(1)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil).Times(1)
 				up.EXPECT().GetUser("john").Return(canonical, nil).Times(1)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, sql.ErrNoRows).Times(1)
 				sp.EXPECT().CreateNewUserMetadata(gomock.Any(), "john").Return(nil).Times(1)
 			},
-			Stdout: "Successfully created user 'john'.\n",
+			stdout: "Successfully created user 'john'.\n",
 		},
 		{
 			Name:    "ShouldErrorOnMalformedJSON",
-			Payload: "{not-json",
-			Err:     "error parsing user JSON: invalid character 'n' looking for beginning of object key string",
+			payload: "{not-json",
+			err:     "error parsing user JSON: invalid character 'n' looking for beginning of object key string",
 		},
 		{
 			Name:    "ShouldRejectUnknownJSONField",
-			Payload: `{"username":"john","password":"apple123","emails":["john@example.com"]}`,
-			Err:     "error parsing user JSON: unknown field 'emails'",
+			payload: `{"username":"john","password":"apple123","emails":["john@example.com"]}`,
+			err:     "error parsing user JSON: unknown field 'emails'",
 		},
 		{
 			Name:    "ShouldRejectUnknownJSONFields",
-			Payload: `{"username":"john","password":"apple123","last_logged_in":"2026-01-01T00:00:00Z","displayName":"John"}`,
-			Err:     "error parsing user JSON: unknown fields 'displayName', 'last_logged_in'",
+			payload: `{"username":"john","password":"apple123","last_logged_in":"2026-01-01T00:00:00Z","displayName":"John"}`,
+			err:     "error parsing user JSON: unknown fields 'displayName', 'last_logged_in'",
 		},
 		{
 			Name:    "ShouldRejectUnknownJSONAddressField",
-			Payload: `{"username":"john","password":"apple123","address":{"locality":"Anytown","city":"Anytown"}}`,
-			Err:     "error parsing user JSON: unknown field 'address.city'",
+			payload: `{"username":"john","password":"apple123","address":{"locality":"Anytown","city":"Anytown"}}`,
+			err:     "error parsing user JSON: unknown field 'address.city'",
 		},
 		{
 			Name:    "ShouldRejectNonObjectJSONAddress",
-			Payload: `{"username":"john","password":"apple123","address":"1 Main St"}`,
-			Err:     "error parsing user JSON: invalid address: json: cannot unmarshal string into Go value of type map[string]jsontext.Value",
+			payload: `{"username":"john","password":"apple123","address":"1 Main St"}`,
+			err:     "error parsing user JSON: invalid address: json: cannot unmarshal string into Go value of type map[string]jsontext.Value",
 		},
 		{
 			Name:    "ShouldAcceptKnownJSONAddressFields",
-			Payload: `{"username":"john","password":"apple123","address":{"street_address":"1 Main St","locality":"Anytown","region":"CA","postal_code":"90210","country":"US"}}`,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			payload: `{"username":"john","password":"apple123","address":{"street_address":"1 Main St","locality":"Anytown","region":"CA","postal_code":"90210","country":"US"}}`,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).DoAndReturn(func(user *authentication.UserDetailsExtended) error {
 					assert.Equal(t, &authentication.UserDetailsAddress{StreetAddress: "1 Main St", Locality: "Anytown", Region: "CA", PostalCode: "90210", Country: "US"}, user.Address)
@@ -1097,126 +1223,135 @@ func TestUsersAddRunE(t *testing.T) {
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, nil)
 			},
-			Stdout: "Successfully created user 'john'.\n",
+			stdout: "Successfully created user 'john'.\n",
 		},
 		{
 			Name: "ShouldReturnCloseError",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, nil)
 			},
-			CloseErr: errors.New("close failed"),
-			Err:      "error occurred closing the storage provider: close failed",
-			Stdout:   "Successfully created user 'john'.\n",
+			closeErr: errors.New("close failed"),
+			err:      "error occurred closing the storage provider: close failed",
+			stdout:   "Successfully created user 'john'.\n",
 		},
 		{
 			Name: "ShouldErrorOnMissingFile",
-			Err:  "error reading file '/does/not/exist.json': open /does/not/exist.json: no such file or directory",
+			err:  "error reading file '/does/not/exist.json': open /does/not/exist.json: no such file or directory",
 		},
 		{
 			Name: "ShouldRejectMissingUsername",
-			User: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Password: "apple123"},
-			Err:  "username is required",
+			user: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Password: "apple123"},
+			err:  "username is required",
 		},
 		{
 			Name:        "ShouldRejectEmptyInteractiveUsername",
-			Interactive: true,
-			Payload:     "\n",
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			interactive: true,
+			payload:     "\n",
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername})
 				up.EXPECT().GetSupportedAttributes().Return(map[string]authentication.UserManagementAttributeMetadata{authentication.AttributeUsername: {Type: authentication.Text}})
 			},
-			Err:    "username is required",
-			Stdout: "Enter username: ",
+			err:    "username is required",
+			stdout: "Enter username: ",
+		},
+		{
+			Name:        "ShouldReturnInteractiveError",
+			interactive: true,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				up.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeMail})
+				up.EXPECT().GetSupportedAttributes().Return(map[string]authentication.UserManagementAttributeMetadata{})
+			},
+			err: "required attribute 'mail' is not supported by the configured authentication backend",
 		},
 		{
 			Name: "ShouldRejectEmptyPassword",
-			User: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}},
-			Err:  "password is required",
+			user: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}},
+			err:  "password is required",
 		},
 		{
 			Name: "ShouldRejectInvalidUsername",
-			User: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john doe"}, Password: "apple123"},
-			Err:  "username 'john doe' is invalid: The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address.",
+			user: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john doe"}, Password: "apple123"},
+			err:  "username 'john doe' is invalid: The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address.",
 		},
 		{
 			Name: "ShouldRejectInvalidEmail",
-			User: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Emails: []string{"not-an-email"}}, Password: "apple123"},
-			Err:  "email address 'not-an-email' is invalid",
+			user: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Emails: []string{"not-an-email"}}, Password: "apple123"},
+			err:  "email address 'not-an-email' is invalid",
 		},
 		{
 			Name: "ShouldRejectUnknownGroup",
-			User: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Groups: []string{"dev", "ops"}}, Password: "apple123"},
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Groups: []string{"dev", "ops"}}, Password: "apple123"},
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ListGroups().Return([]string{"dev"}, nil)
 			},
-			Err: "group validation failed for user 'john': group not found: 'ops'",
+			err: "group validation failed for user 'john': group not found: 'ops'",
 		},
 		{
 			Name: "ShouldRejectUserDataTheBackendRejects",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(errors.New("family name is required"))
 			},
-			Err: "validation failed for user 'john': family name is required",
+			err: "validation failed for user 'john': family name is required",
 		},
 		{
 			Name: "ShouldRejectPasswordViolatingPolicy",
-			User: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Password: "short"},
-			Setup: func(ctx *CmdCtx) {
+			user: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Password: "short"},
+			setup: func(ctx *CmdCtx) {
 				ctx.config.PasswordPolicy.Standard.Enabled = true
 				ctx.config.PasswordPolicy.Standard.MinLength = 20
 			},
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 			},
-			Err: "password does not meet policy requirements: the supplied password does not met the security policy",
+			err: "password does not meet policy requirements: the supplied password does not met the security policy",
 		},
 		{
 			Name: "ShouldNotCreateMetadataWhenEntryAbsentAfterFailedAdd",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(errors.New("backend unavailable"))
 				up.EXPECT().GetUser("john").Return(nil, authentication.ErrUserNotFound)
 			},
-			Err: "error occurred creating user 'john': backend unavailable",
+			err: "error occurred creating user 'john': backend unavailable",
 		},
 		{
 			Name: "ShouldNotLookUpUserWhenAddFailsBecauseUserExists",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(authentication.ErrUserExists)
 			},
-			Err: "error occurred creating user 'john': user already exists",
+			err: "error occurred creating user 'john': user already exists",
 		},
 		{
 			Name: "ShouldNotLookUpUserWhenAddFailsBecauseEntryExists",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(ldap.NewError(ldap.LDAPResultEntryAlreadyExists, errors.New("exists")))
 			},
-			Err: "error occurred creating user 'john': LDAP Result Code 68 \"Entry Already Exists\": exists",
+			err: "error occurred creating user 'john': LDAP Result Code 68 \"Entry Already Exists\": exists",
 		},
 		{
 			Name: "ShouldReturnBothErrorsWhenLookupAfterFailedAddFails",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(rollbackErr)
 				up.EXPECT().GetUser("john").Return(nil, errors.New("connection refused"))
 			},
-			Err: "error occurred creating user 'john': failed to assign groups for user 'john': denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: no\nerror occurred checking whether user 'john' exists after the failure: connection refused",
+			err: "error occurred creating user 'john': failed to assign groups for user 'john': denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: no\nerror occurred checking whether user 'john' exists after the failure: connection refused",
 		},
 		{
 			Name: "ShouldCreateMetadataWhenEntryExistsAfterFailedAdd",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				gomock.InOrder(
 					up.EXPECT().ValidateUserData(gomock.Any()).Return(nil),
 					up.EXPECT().AddUser(gomock.Any()).Return(rollbackErr),
@@ -1225,107 +1360,107 @@ func TestUsersAddRunE(t *testing.T) {
 					sp.EXPECT().CreateNewUserMetadata(gomock.Any(), "john").Return(nil),
 				)
 			},
-			Err: "error occurred creating user 'john': failed to assign groups for user 'john': denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: no\nuser 'john' is present in the authentication backend; its metadata was ensured",
+			err: "error occurred creating user 'john': failed to assign groups for user 'john': denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: no\nuser 'john' is present in the authentication backend; its metadata was ensured",
 		},
 		{
 			Name: "ShouldReturnBackendErrorAloneWhenActiveDirectoryLeftoverIsNotFound",
-			User: &john,
-			Setup: func(ctx *CmdCtx) {
+			user: &john,
+			setup: func(ctx *CmdCtx) {
 				ctx.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{Implementation: schema.LDAPImplementationActiveDirectory}
 			},
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(rollbackErr)
 				up.EXPECT().GetUser("john").Return(nil, authentication.ErrUserNotFound)
 			},
-			Err: "error occurred creating user 'john': failed to assign groups for user 'john': denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: no",
+			err: "error occurred creating user 'john': failed to assign groups for user 'john': denied\nfailed to remove user 'john' after group assignment failure, the disabled entry 'cn=john,ou=users,dc=example,dc=com' was left behind: no",
 		},
 		{
 			Name: "ShouldReportMetadataFailureWhenEntryExistsAfterFailedAdd",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(errors.New("denied"))
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, sql.ErrNoRows)
 				sp.EXPECT().CreateNewUserMetadata(gomock.Any(), "john").Return(errors.New("database locked"))
 			},
-			Err: "error occurred creating user 'john': denied\nuser 'john' is present in the authentication backend but its metadata could not be created: database locked",
+			err: "error occurred creating user 'john': denied\nuser 'john' is present in the authentication backend but its metadata could not be created: database locked",
 		},
 		{
 			Name: "ShouldReportUserCreatedWhenMetadataFails",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, sql.ErrNoRows)
 				sp.EXPECT().CreateNewUserMetadata(gomock.Any(), "john").Return(errors.New("database locked"))
 			},
-			Err: "user 'john' was created but its metadata could not be created: database locked",
+			err: "user 'john' was created but its metadata could not be created: database locked",
 		},
 		{
 			Name: "ShouldReturnErrorWhenMetadataLoadFails",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, errors.New("error retrieving user Metadata for user 'john': connection reset"))
 			},
-			Err: "user 'john' was created but its metadata could not be loaded: error retrieving user Metadata for user 'john': connection reset",
+			err: "user 'john' was created but its metadata could not be loaded: error retrieving user Metadata for user 'john': connection reset",
 		},
 		{
 			Name: "ShouldReportUserCreatedWhenCanonicalLookupFails",
-			User: &john,
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			user: &john,
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(nil, errors.New("connection refused"))
 			},
-			Err: "user 'john' was created but its canonical username could not be retrieved to create its metadata: connection refused",
+			err: "user 'john' was created but its canonical username could not be retrieved to create its metadata: connection refused",
 		},
 		{
 			Name: "ShouldWarnWhenFileWatchDisabled",
-			User: &john,
-			Setup: func(ctx *CmdCtx) {
+			user: &john,
+			setup: func(ctx *CmdCtx) {
 				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{}
 			},
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, nil)
 			},
-			Stdout: "Successfully created user 'john'.\n",
-			Stderr: "Warning: authentication_backend.file.watch is disabled, a running Authelia server will not see this change until it is restarted\n",
+			stdout: "Successfully created user 'john'.\n",
+			stderr: "Warning: authentication_backend.file.watch is disabled, a running Authelia server will not see this change until it is restarted\n",
 		},
 		{
 			Name: "ShouldNotWarnWhenFileWatchEnabled",
-			User: &john,
-			Setup: func(ctx *CmdCtx) {
+			user: &john,
+			setup: func(ctx *CmdCtx) {
 				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Watch: true}
 			},
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(nil)
 				up.EXPECT().GetUser("john").Return(canonical, nil)
 				sp.EXPECT().LoadUserMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, nil)
 			},
-			Stdout: "Successfully created user 'john'.\n",
+			stdout: "Successfully created user 'john'.\n",
 		},
 		{
 			Name: "ShouldNotWarnWhenAddFailsWithFileWatchDisabled",
-			User: &john,
-			Setup: func(ctx *CmdCtx) {
+			user: &john,
+			setup: func(ctx *CmdCtx) {
 				ctx.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{}
 			},
-			Expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
 				up.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				up.EXPECT().AddUser(gomock.Any()).Return(errors.New("backend unavailable"))
 				up.EXPECT().GetUser("john").Return(nil, authentication.ErrUserNotFound)
 			},
-			Err: "error occurred creating user 'john': backend unavailable",
+			err: "error occurred creating user 'john': backend unavailable",
 		},
 	}
 
@@ -1334,32 +1469,32 @@ func TestUsersAddRunE(t *testing.T) {
 			ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
 			defer ctrl.Finish()
 
-			if tc.Setup != nil {
-				tc.Setup(ctx)
+			if tc.setup != nil {
+				tc.setup(ctx)
 			}
 
 			expectCheckSchemaSuccess(storageProvider)
 			userProvider.EXPECT().Close().Return(nil)
-			storageProvider.EXPECT().Close().Return(tc.CloseErr)
+			storageProvider.EXPECT().Close().Return(tc.closeErr)
 
-			if tc.Expect != nil {
-				tc.Expect(userProvider, storageProvider)
+			if tc.expect != nil {
+				tc.expect(userProvider, storageProvider)
 			}
 
 			cmd, stdout, stderr := newTestCmd(t)
 			cmd.Flags().StringP(cmdFlagNameFile, "f", "", "")
 
 			switch {
-			case tc.Interactive:
-				cmd.SetIn(strings.NewReader(tc.Payload))
-			case tc.User != nil:
-				payload, err := marshalTestUser(*tc.User)
+			case tc.interactive:
+				cmd.SetIn(strings.NewReader(tc.payload))
+			case tc.user != nil:
+				payload, err := marshalTestUser(*tc.user)
 				require.NoError(t, err)
 
 				cmd.SetIn(strings.NewReader(payload))
 				require.NoError(t, cmd.Flags().Set(cmdFlagNameFile, "-"))
-			case tc.Payload != "":
-				cmd.SetIn(strings.NewReader(tc.Payload))
+			case tc.payload != "":
+				cmd.SetIn(strings.NewReader(tc.payload))
 				require.NoError(t, cmd.Flags().Set(cmdFlagNameFile, "-"))
 			default:
 				require.NoError(t, cmd.Flags().Set(cmdFlagNameFile, "/does/not/exist.json"))
@@ -1367,14 +1502,14 @@ func TestUsersAddRunE(t *testing.T) {
 
 			err := ctx.UsersAddRunE()(cmd, nil)
 
-			if tc.Err != "" {
-				require.EqualError(t, err, tc.Err)
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
 			} else {
 				require.NoError(t, err)
 			}
 
-			assert.Equal(t, tc.Stdout, stdout.String())
-			assert.Equal(t, tc.Stderr, stderr.String())
+			assert.Equal(t, tc.stdout, stdout.String())
+			assert.Equal(t, tc.stderr, stderr.String())
 		})
 	}
 }
@@ -1384,25 +1519,25 @@ func TestUsersAddValidationError(t *testing.T) {
 
 	testCases := []struct {
 		Name     string
-		Err      error
-		Expected string
+		err      error
+		expected string
 	}{
-		{Name: "ShouldMapUsernameRequired", Err: &authentication.NewUserError{Reason: authentication.ErrUsernameIsRequired}, Expected: "username is required"},
-		{Name: "ShouldMapUsernameInvalid", Err: &authentication.NewUserError{Reason: authentication.ErrUsernameInvalid}, Expected: "username 'john' is invalid: The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address."},
-		{Name: "ShouldMapPasswordRequired", Err: &authentication.NewUserError{Reason: authentication.ErrPasswordIsRequired}, Expected: "password is required"},
-		{Name: "ShouldMapDisplayNameInvalid", Err: &authentication.NewUserError{Reason: authentication.ErrDisplayNameInvalid}, Expected: "display name is invalid: The display name must be 1 to 100 printable characters with no line breaks or control characters."},
-		{Name: "ShouldMapGroupNameInvalid", Err: &authentication.NewUserError{Reason: authentication.ErrGroupNameInvalid, Group: " admins"}, Expected: "group name ' admins' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters."},
-		{Name: "ShouldMapEmailInvalid", Err: &authentication.NewUserError{Reason: authentication.ErrEmailInvalid}, Expected: "email address 'bad' is invalid"},
-		{Name: "ShouldMapGroupNotFound", Err: &authentication.NewUserError{Reason: authentication.ErrGroupNotFound, Err: fmt.Errorf("%w: 'ops'", authentication.ErrGroupNotFound)}, Expected: "group validation failed for user 'john': group not found: 'ops'"},
-		{Name: "ShouldMapGroupLookupFailed", Err: &authentication.NewUserError{Reason: authentication.ErrGroupLookupFailed, Err: errors.New("connection refused")}, Expected: "error occurred retrieving groups to validate user 'john': connection refused"},
-		{Name: "ShouldMapUserDataValidationFailed", Err: &authentication.NewUserError{Reason: authentication.ErrUserDataValidationFailed, Err: errors.New("family name is required")}, Expected: "validation failed for user 'john': family name is required"},
-		{Name: "ShouldMapPasswordWeak", Err: &authentication.NewUserError{Reason: authentication.ErrPasswordWeak, Err: errors.New("too short")}, Expected: "password does not meet policy requirements: too short"},
-		{Name: "ShouldWrapOtherErrors", Err: errors.New("something else"), Expected: "validation failed for user 'john': something else"},
+		{Name: "ShouldMapUsernameRequired", err: &authentication.NewUserError{Reason: authentication.ErrUsernameIsRequired}, expected: "username is required"},
+		{Name: "ShouldMapUsernameInvalid", err: &authentication.NewUserError{Reason: authentication.ErrUsernameInvalid}, expected: "username 'john' is invalid: The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address."},
+		{Name: "ShouldMapPasswordRequired", err: &authentication.NewUserError{Reason: authentication.ErrPasswordIsRequired}, expected: "password is required"},
+		{Name: "ShouldMapDisplayNameInvalid", err: &authentication.NewUserError{Reason: authentication.ErrDisplayNameInvalid}, expected: "display name is invalid: The display name must be 1 to 100 printable characters with no line breaks or control characters."},
+		{Name: "ShouldMapGroupNameInvalid", err: &authentication.NewUserError{Reason: authentication.ErrGroupNameInvalid, Group: " admins"}, expected: "group name ' admins' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters."},
+		{Name: "ShouldMapEmailInvalid", err: &authentication.NewUserError{Reason: authentication.ErrEmailInvalid}, expected: "email address 'bad' is invalid"},
+		{Name: "ShouldMapGroupNotFound", err: &authentication.NewUserError{Reason: authentication.ErrGroupNotFound, Err: fmt.Errorf("%w: 'ops'", authentication.ErrGroupNotFound)}, expected: "group validation failed for user 'john': group not found: 'ops'"},
+		{Name: "ShouldMapGroupLookupFailed", err: &authentication.NewUserError{Reason: authentication.ErrGroupLookupFailed, Err: errors.New("connection refused")}, expected: "error occurred retrieving groups to validate user 'john': connection refused"},
+		{Name: "ShouldMapUserDataValidationFailed", err: &authentication.NewUserError{Reason: authentication.ErrUserDataValidationFailed, Err: errors.New("family name is required")}, expected: "validation failed for user 'john': family name is required"},
+		{Name: "ShouldMapPasswordWeak", err: &authentication.NewUserError{Reason: authentication.ErrPasswordWeak, Err: errors.New("too short")}, expected: "password does not meet policy requirements: too short"},
+		{Name: "ShouldWrapOtherErrors", err: errors.New("something else"), expected: "validation failed for user 'john': something else"},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			assert.EqualError(t, usersAddValidationError(user, tc.Err), tc.Expected)
+			assert.EqualError(t, usersAddValidationError(user, tc.err), tc.expected)
 		})
 	}
 }
@@ -1435,6 +1570,103 @@ func marshalTestUser(user authentication.UserDetailsExtended) (string, error) {
 	return string(out), nil
 }
 
+func TestUsersAddFromJSON(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		file     func(t *testing.T) string
+		stdin    io.Reader
+		boolFlag bool
+		err      string
+		expect   func(t *testing.T, user *authentication.UserDetailsExtended)
+	}{
+		{
+			Name: "ShouldReadUserFromFile",
+			file: func(t *testing.T) string {
+				path := filepath.Join(t.TempDir(), "user.json")
+
+				require.NoError(t, os.WriteFile(path, []byte(`{"username":"john","password":"apple123"}`), 0600))
+
+				return path
+			},
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+				assert.Equal(t, "john", user.Username)
+				assert.Equal(t, "apple123", user.Password)
+			},
+		},
+		{
+			Name:  "ShouldReadUserFromStdin",
+			file:  func(t *testing.T) string { return "-" },
+			stdin: strings.NewReader(`{"username":"john"}`),
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+				assert.Equal(t, "john", user.Username)
+			},
+		},
+		{
+			Name: "ShouldErrorWhenFileMissing",
+			file: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing.json") },
+			err:  "error reading file '{file}': open {file}: no such file or directory",
+		},
+		{
+			Name:  "ShouldErrorWhenStdinFails",
+			file:  func(t *testing.T) string { return "-" },
+			stdin: errReader{},
+			err:   "error reading from stdin: read failed",
+		},
+		{
+			Name:  "ShouldErrorOnBadJSON",
+			file:  func(t *testing.T) string { return "-" },
+			stdin: strings.NewReader(`{"username":`),
+			err:   "error parsing user JSON: unexpected end of JSON input",
+		},
+		{
+			Name:  "ShouldErrorOnInvalidFieldType",
+			file:  func(t *testing.T) string { return "-" },
+			stdin: strings.NewReader(`{"username":"john","password":5}`),
+			err:   "error parsing user JSON: invalid password: json: cannot unmarshal number into Go value of type string",
+		},
+		{
+			Name:     "ShouldErrorWhenFileFlagIsNotAString",
+			file:     func(t *testing.T) string { return "" },
+			boolFlag: true,
+			err:      "trying to get string value of flag of type bool",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			cmd, _, _ := newTestCmd(t)
+
+			file := tc.file(t)
+
+			if tc.boolFlag {
+				cmd.Flags().Bool(cmdFlagNameFile, false, "")
+			} else {
+				cmd.Flags().String(cmdFlagNameFile, file, "")
+			}
+
+			if tc.stdin != nil {
+				cmd.SetIn(tc.stdin)
+			}
+
+			user, err := usersAddFromJSON(cmd)
+
+			if tc.err != "" {
+				assert.EqualError(t, err, strings.ReplaceAll(tc.err, "{file}", file))
+				assert.Nil(t, user)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, user)
+
+			if tc.expect != nil {
+				tc.expect(t, user)
+			}
+		})
+	}
+}
+
 func TestUsersAddInteractive(t *testing.T) {
 	supportedAll := map[string]authentication.UserManagementAttributeMetadata{
 		authentication.AttributeUsername: {Type: authentication.Text},
@@ -1449,20 +1681,20 @@ func TestUsersAddInteractive(t *testing.T) {
 
 	testCases := []struct {
 		Name      string
-		Required  []string
-		Supported map[string]authentication.UserManagementAttributeMetadata
-		Input     string
-		InReader  io.Reader
-		Reader    *fakeTerminalReader
-		Err       string
-		Expect    func(t *testing.T, user *authentication.UserDetailsExtended)
+		required  []string
+		supported map[string]authentication.UserManagementAttributeMetadata
+		input     string
+		inReader  io.Reader
+		reader    *fakeTerminalReader
+		err       string
+		expect    func(t *testing.T, user *authentication.UserDetailsExtended)
 	}{
 		{
 			Name:      "ShouldPromptSeveralAttributesFromSingleInput",
-			Required:  []string{authentication.AttributeUsername, authentication.AttributeMail},
-			Supported: supportedAll,
-			Input:     "john\njohn@example.com\ngroups,extra.ids,extra.flags,extra.level,profile\nadmins, dev\n1, 2\nyes, no\n7\nhttps://example.com\n",
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername, authentication.AttributeMail},
+			supported: supportedAll,
+			input:     "john\njohn@example.com\ngroups,extra.ids,extra.flags,extra.level,profile\nadmins, dev\n1, 2\nyes, no\n7\nhttps://example.com\n",
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Equal(t, "john", user.GetUsername())
 				assert.Equal(t, []string{"john@example.com"}, user.Emails)
 				assert.Equal(t, []string{"admins", "dev"}, user.Groups)
@@ -1483,42 +1715,42 @@ func TestUsersAddInteractive(t *testing.T) {
 		},
 		{
 			Name:      "ShouldReturnWhenNoOptionalAttributes",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: map[string]authentication.UserManagementAttributeMetadata{authentication.AttributeUsername: {Type: authentication.Text}},
-			Input:     "john",
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername},
+			supported: map[string]authentication.UserManagementAttributeMetadata{authentication.AttributeUsername: {Type: authentication.Text}},
+			input:     "john",
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Equal(t, "john", user.GetUsername())
 			},
 		},
 		{
 			Name:      "ShouldErrorOnEOFMidway",
-			Required:  []string{authentication.AttributeUsername, authentication.AttributeMail},
-			Supported: supportedAll,
-			Input:     "john\n",
-			Err:       "error reading mail: unexpected EOF",
+			required:  []string{authentication.AttributeUsername, authentication.AttributeMail},
+			supported: supportedAll,
+			input:     "john\n",
+			err:       "error reading mail: unexpected EOF",
 		},
 		{
 			Name:      "ShouldReturnUserOnEOFAtOptionalSelection",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\n",
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\n",
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Equal(t, "john", user.GetUsername())
 			},
 		},
 		{
 			Name:      "ShouldErrorOnReadErrorAtOptionalSelection",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			InReader:  io.MultiReader(strings.NewReader("john\n"), errReader{}),
-			Err:       "error reading additional attributes: read failed",
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			inReader:  io.MultiReader(strings.NewReader("john\n"), errReader{}),
+			err:       "error reading additional attributes: read failed",
 		},
 		{
 			Name:      "ShouldSkipEmptyOptionalValues",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\nmail,profile,groups,extra.ids,extra.flags,extra.level\n\n\n\n\n\n\n",
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\nmail,profile,groups,extra.ids,extra.flags,extra.level\n\n\n\n\n\n\n",
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Nil(t, user.Emails)
 				assert.Nil(t, user.Profile)
 				assert.Nil(t, user.Groups)
@@ -1527,77 +1759,77 @@ func TestUsersAddInteractive(t *testing.T) {
 		},
 		{
 			Name:      "ShouldSkipEmptyOptionalSelection",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\n\n",
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\n\n",
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Nil(t, user.Emails)
 			},
 		},
 		{
 			Name:      "ShouldErrorOnUnsupportedOptionalSelection",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\nbogus\n",
-			Err:       "attribute 'bogus' is not supported by the configured authentication backend",
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\nbogus\n",
+			err:       "attribute 'bogus' is not supported by the configured authentication backend",
 		},
 		{
 			Name:      "ShouldErrorOnEOFForMultiValue",
-			Required:  []string{authentication.AttributeGroups},
-			Supported: supportedAll,
-			Err:       "error reading groups: unexpected EOF",
+			required:  []string{authentication.AttributeGroups},
+			supported: supportedAll,
+			err:       "error reading groups: unexpected EOF",
 		},
 		{
 			Name:      "ShouldErrorOnEOFForTypedValue",
-			Required:  []string{"extra.level"},
-			Supported: supportedAll,
-			Err:       "error reading extra.level: unexpected EOF",
+			required:  []string{"extra.level"},
+			supported: supportedAll,
+			err:       "error reading extra.level: unexpected EOF",
 		},
 		{
 			Name:      "ShouldSkipTypedListWithOnlySeparators",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\nextra.ids\n, ,\n",
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\nextra.ids\n, ,\n",
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Nil(t, user.Extra)
 			},
 		},
 		{
 			Name:      "ShouldErrorOnInvalidMultiValuedNumber",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\nextra.ids\n1, x\n",
-			Err:       "invalid value for attribute 'extra.ids': strconv.ParseInt: parsing \"x\": invalid syntax",
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\nextra.ids\n1, x\n",
+			err:       "invalid value for attribute 'extra.ids': strconv.ParseInt: parsing \"x\": invalid syntax",
 		},
 		{
 			Name:      "ShouldErrorOnInvalidMultiValuedBoolean",
-			Required:  []string{authentication.AttributeUsername},
-			Supported: supportedAll,
-			Input:     "john\nextra.flags\nyes, maybe\n",
-			Err:       "invalid value for attribute 'extra.flags': invalid boolean value: maybe",
+			required:  []string{authentication.AttributeUsername},
+			supported: supportedAll,
+			input:     "john\nextra.flags\nyes, maybe\n",
+			err:       "invalid value for attribute 'extra.flags': invalid boolean value: maybe",
 		},
 		{
 			Name:      "ShouldPromptPasswordThroughInjectedReader",
-			Required:  []string{authentication.AttributeUsername, authentication.AttributePassword},
-			Supported: supportedAll,
-			Input:     "john\n\n",
-			Reader:    &fakeTerminalReader{passwords: []string{"secret", "secret"}},
-			Expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
+			required:  []string{authentication.AttributeUsername, authentication.AttributePassword},
+			supported: supportedAll,
+			input:     "john\n\n",
+			reader:    &fakeTerminalReader{passwords: []string{"secret", "secret"}},
+			expect: func(t *testing.T, user *authentication.UserDetailsExtended) {
 				assert.Equal(t, "secret", user.Password)
 			},
 		},
 		{
 			Name:      "ShouldErrorOnPasswordNotTerminal",
-			Required:  []string{authentication.AttributePassword},
-			Supported: supportedAll,
-			Reader:    &fakeTerminalReader{err: errors.New("you must either use an interactive terminal or use the --file flag")},
-			Err:       "you must either use an interactive terminal or use the --file flag",
+			required:  []string{authentication.AttributePassword},
+			supported: supportedAll,
+			reader:    &fakeTerminalReader{err: errors.New("you must either use an interactive terminal or use the --file flag")},
+			err:       "you must either use an interactive terminal or use the --file flag",
 		},
 		{
 			Name:      "ShouldErrorOnUnsupportedRequiredAttribute",
-			Required:  []string{authentication.AttributePassword},
-			Supported: map[string]authentication.UserManagementAttributeMetadata{authentication.AttributeUsername: {Type: authentication.Text}},
-			Err:       "required attribute 'password' is not supported by the configured authentication backend",
+			required:  []string{authentication.AttributePassword},
+			supported: map[string]authentication.UserManagementAttributeMetadata{authentication.AttributeUsername: {Type: authentication.Text}},
+			err:       "required attribute 'password' is not supported by the configured authentication backend",
 		},
 	}
 
@@ -1606,24 +1838,24 @@ func TestUsersAddInteractive(t *testing.T) {
 			ctx, ctrl, userProvider, _ := newTestUsersCmdCtx(t)
 			defer ctrl.Finish()
 
-			if tc.Reader != nil {
-				ctx.termReader = tc.Reader
+			if tc.reader != nil {
+				ctx.termReader = tc.reader
 			}
 
-			userProvider.EXPECT().GetRequiredAttributes().Return(tc.Required)
-			userProvider.EXPECT().GetSupportedAttributes().Return(tc.Supported)
+			userProvider.EXPECT().GetRequiredAttributes().Return(tc.required)
+			userProvider.EXPECT().GetSupportedAttributes().Return(tc.supported)
 
 			cmd, _, _ := newTestCmd(t)
-			if tc.InReader != nil {
-				cmd.SetIn(tc.InReader)
+			if tc.inReader != nil {
+				cmd.SetIn(tc.inReader)
 			} else {
-				cmd.SetIn(strings.NewReader(tc.Input))
+				cmd.SetIn(strings.NewReader(tc.input))
 			}
 
 			user, err := ctx.usersAddInteractive(cmd)
 
-			if tc.Err != "" {
-				assert.EqualError(t, err, tc.Err)
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
 				assert.Nil(t, user)
 
 				return
@@ -1631,8 +1863,8 @@ func TestUsersAddInteractive(t *testing.T) {
 
 			require.NoError(t, err)
 
-			if tc.Expect != nil {
-				tc.Expect(t, user)
+			if tc.expect != nil {
+				tc.expect(t, user)
 			}
 		})
 	}
@@ -1641,26 +1873,26 @@ func TestUsersAddInteractive(t *testing.T) {
 func TestUsersScanLine(t *testing.T) {
 	testCases := []struct {
 		Name   string
-		Reader io.Reader
-		Line   string
-		Err    string
+		reader io.Reader
+		line   string
+		err    string
 	}{
-		{Name: "ShouldReturnTrimmedLine", Reader: strings.NewReader("  value \n"), Line: "value"},
-		{Name: "ShouldErrorOnEOF", Reader: strings.NewReader(""), Err: "error reading thing: unexpected EOF"},
-		{Name: "ShouldErrorOnReadError", Reader: errReader{}, Err: "error reading thing: read failed"},
+		{Name: "ShouldReturnTrimmedLine", reader: strings.NewReader("  value \n"), line: "value"},
+		{Name: "ShouldErrorOnEOF", reader: strings.NewReader(""), err: "error reading thing: unexpected EOF"},
+		{Name: "ShouldErrorOnReadError", reader: errReader{}, err: "error reading thing: read failed"},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			line, err := usersScanLine(bufio.NewScanner(tc.Reader), "thing")
+			line, err := usersScanLine(bufio.NewScanner(tc.reader), "thing")
 
-			if tc.Err != "" {
-				assert.EqualError(t, err, tc.Err)
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
 				return
 			}
 
 			assert.NoError(t, err)
-			assert.Equal(t, tc.Line, line)
+			assert.Equal(t, tc.line, line)
 		})
 	}
 }
@@ -1670,19 +1902,19 @@ func TestTerminalReader(t *testing.T) {
 
 	testCases := []struct {
 		Name   string
-		Reader TerminalReader
-		Expect TerminalReader
+		reader TerminalReader
+		expect TerminalReader
 	}{
-		{Name: "ShouldDefaultToRealTerminal", Expect: terminalReader{}},
-		{Name: "ShouldUseInjectedReader", Reader: fake, Expect: fake},
+		{Name: "ShouldDefaultToRealTerminal", expect: terminalReader{}},
+		{Name: "ShouldUseInjectedReader", reader: fake, expect: fake},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
 			ctx := NewCmdCtx()
-			ctx.termReader = tc.Reader
+			ctx.termReader = tc.reader
 
-			assert.Equal(t, tc.Expect, ctx.terminal())
+			assert.Equal(t, tc.expect, ctx.terminal())
 		})
 	}
 
@@ -1704,54 +1936,54 @@ func TestTerminalReader(t *testing.T) {
 func TestUsersPromptPassword(t *testing.T) {
 	testCases := []struct {
 		Name      string
-		Passwords []string
-		Err       error
-		Expected  string
-		Error     string
-		Prompts   []string
+		passwords []string
+		err       error
+		expected  string
+		error     string
+		prompts   []string
 	}{
 		{
 			Name:      "ShouldSetMatchingPasswords",
-			Passwords: []string{"secret", "secret"},
-			Expected:  "secret",
-			Prompts:   []string{"Enter password: ", "Confirm password: "},
+			passwords: []string{"secret", "secret"},
+			expected:  "secret",
+			prompts:   []string{"Enter password: ", "Confirm password: "},
 		},
 		{
 			Name:      "ShouldErrorOnMismatch",
-			Passwords: []string{"secret", "other"},
-			Error:     "passwords do not match",
+			passwords: []string{"secret", "other"},
+			error:     "passwords do not match",
 		},
 		{
 			Name:  "ShouldErrorOnReadError",
-			Err:   errors.New("failed to read the input from the terminal: boom"),
-			Error: "failed to read the input from the terminal: boom",
+			err:   errors.New("failed to read the input from the terminal: boom"),
+			error: "failed to read the input from the terminal: boom",
 		},
 		{
 			Name:      "ShouldErrorOnConfirmReadError",
-			Passwords: []string{"secret"},
-			Err:       errors.New("confirm boom"),
-			Error:     "confirm boom",
+			passwords: []string{"secret"},
+			err:       errors.New("confirm boom"),
+			error:     "confirm boom",
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
 			ctx := NewCmdCtx()
-			reader := &fakeTerminalReader{passwords: tc.Passwords, err: tc.Err}
+			reader := &fakeTerminalReader{passwords: tc.passwords, err: tc.err}
 			ctx.termReader = reader
 
 			user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
 			err := ctx.usersPromptPassword(user, authentication.AttributePassword, "password")
 
-			if tc.Error != "" {
-				assert.EqualError(t, err, tc.Error)
+			if tc.error != "" {
+				assert.EqualError(t, err, tc.error)
 				return
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, tc.Expected, user.Password)
-			assert.Equal(t, tc.Prompts, reader.prompts)
+			assert.Equal(t, tc.expected, user.Password)
+			assert.Equal(t, tc.prompts, reader.prompts)
 			assert.Equal(t, []string{"file", "file"}, reader.flags)
 		})
 	}
@@ -1779,46 +2011,46 @@ func TestUsersAddPromptAttribute(t *testing.T) {
 
 	testCases := []struct {
 		Name   string
-		Input  string
-		Meta   authentication.UserManagementAttributeMetadata
-		Attr   string
-		Expect map[string]any
-		Err    string
+		input  string
+		meta   authentication.UserManagementAttributeMetadata
+		attr   string
+		expect map[string]any
+		err    string
 	}{
 		{
 			Name:   "ShouldPromptCheckboxTrue",
-			Input:  "yes\n",
-			Attr:   "extra.test_flag",
-			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
-			Expect: map[string]any{"test_flag": true},
+			input:  "yes\n",
+			attr:   "extra.test_flag",
+			meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			expect: map[string]any{"test_flag": true},
 		},
 		{
 			Name:   "ShouldPromptCheckboxFalse",
-			Input:  "no\n",
-			Attr:   "extra.test_flag",
-			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
-			Expect: map[string]any{"test_flag": false},
+			input:  "no\n",
+			attr:   "extra.test_flag",
+			meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			expect: map[string]any{"test_flag": false},
 		},
 		{
 			Name:   "ShouldNotSetCheckboxWhenAnswerEmpty",
-			Input:  "\n",
-			Attr:   "extra.test_flag",
-			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
-			Expect: nil,
+			input:  "\n",
+			attr:   "extra.test_flag",
+			meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			expect: nil,
 		},
 		{
 			Name:   "ShouldNotSetCheckboxWhenAnswerBlank",
-			Input:  "   \n",
-			Attr:   "extra.test_flag",
-			Meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
-			Expect: nil,
+			input:  "   \n",
+			attr:   "extra.test_flag",
+			meta:   authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			expect: nil,
 		},
 		{
 			Name:  "ShouldErrorOnInvalidCheckbox",
-			Input: "maybe\n",
-			Attr:  "extra.test_flag",
-			Meta:  authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
-			Err:   "invalid value for attribute 'extra.test_flag': invalid boolean value: maybe",
+			input: "maybe\n",
+			attr:  "extra.test_flag",
+			meta:  authentication.UserManagementAttributeMetadata{Type: authentication.Checkbox},
+			err:   "invalid value for attribute 'extra.test_flag': invalid boolean value: maybe",
 		},
 	}
 
@@ -1828,15 +2060,15 @@ func TestUsersAddPromptAttribute(t *testing.T) {
 
 			var out bytes.Buffer
 
-			err := testPromptAttribute(strings.NewReader(tc.Input), &out, user, tc.Attr, tc.Meta)
+			err := testPromptAttribute(strings.NewReader(tc.input), &out, user, tc.attr, tc.meta)
 
-			if tc.Err != "" {
-				assert.EqualError(t, err, tc.Err)
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
 			} else {
 				assert.NoError(t, err)
 			}
 
-			assert.Equal(t, tc.Expect, user.Extra)
+			assert.Equal(t, tc.expect, user.Extra)
 		})
 	}
 
@@ -1882,17 +2114,17 @@ func TestUsersAddPromptAttribute(t *testing.T) {
 
 func TestSplitTrimmedCSV(t *testing.T) {
 	testCases := []struct {
-		name     string
+		Name     string
 		have     string
 		expected []string
 	}{
-		{name: "ShouldSplitAndTrim", have: "a, b ,c", expected: []string{"a", "b", "c"}},
-		{name: "ShouldDropEmptyEntries", have: "a,,b,", expected: []string{"a", "b"}},
-		{name: "ShouldReturnEmptySliceForEmptyString", have: "", expected: []string{}},
+		{Name: "ShouldSplitAndTrim", have: "a, b ,c", expected: []string{"a", "b", "c"}},
+		{Name: "ShouldDropEmptyEntries", have: "a,,b,", expected: []string{"a", "b"}},
+		{Name: "ShouldReturnEmptySliceForEmptyString", have: "", expected: []string{}},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
 			assert.Equal(t, tc.expected, splitTrimmedCSV(tc.have))
 		})
 	}
@@ -1900,102 +2132,102 @@ func TestSplitTrimmedCSV(t *testing.T) {
 
 func TestUsersSetField(t *testing.T) {
 	testCases := []struct {
-		name    string
+		Name    string
 		attr    string
 		value   string
 		verify  func(t *testing.T, user *authentication.UserDetailsExtended)
 		wantErr string
 	}{
-		{name: "ShouldSetUsername", attr: authentication.AttributeUsername, value: "john", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetUsername", attr: authentication.AttributeUsername, value: "john", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "john", u.Username)
 		}},
-		{name: "ShouldSetPassword", attr: authentication.AttributePassword, value: "secret", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetPassword", attr: authentication.AttributePassword, value: "secret", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "secret", u.Password)
 		}},
-		{name: "ShouldSetDisplayName", attr: authentication.AttributeDisplayName, value: "John Doe", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetDisplayName", attr: authentication.AttributeDisplayName, value: "John Doe", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "John Doe", u.DisplayName)
 		}},
-		{name: "ShouldSetMailAsSingleEmail", attr: authentication.AttributeMail, value: "john@example.com", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetMailAsSingleEmail", attr: authentication.AttributeMail, value: "john@example.com", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, []string{"john@example.com"}, u.Emails)
 		}},
-		{name: "ShouldSetGivenName", attr: authentication.AttributeGivenName, value: "John", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetGivenName", attr: authentication.AttributeGivenName, value: "John", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "John", u.GivenName)
 		}},
-		{name: "ShouldSetFamilyName", attr: authentication.AttributeFamilyName, value: "Doe", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetFamilyName", attr: authentication.AttributeFamilyName, value: "Doe", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "Doe", u.FamilyName)
 		}},
-		{name: "ShouldSetMiddleName", attr: authentication.AttributeMiddleName, value: "Q", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetMiddleName", attr: authentication.AttributeMiddleName, value: "Q", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "Q", u.MiddleName)
 		}},
-		{name: "ShouldSetCommonName", attr: authentication.AttributeCommonName, value: "JD", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetCommonName", attr: authentication.AttributeCommonName, value: "JD", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "JD", u.CommonName)
 		}},
-		{name: "ShouldSetNickname", attr: authentication.AttributeNickname, value: "Johnny", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetNickname", attr: authentication.AttributeNickname, value: "Johnny", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "Johnny", u.Nickname)
 		}},
-		{name: "ShouldSetGender", attr: authentication.AttributeGender, value: "male", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetGender", attr: authentication.AttributeGender, value: "male", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "male", u.Gender)
 		}},
-		{name: "ShouldSetBirthdate", attr: authentication.AttributeBirthdate, value: "2000-01-01", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetBirthdate", attr: authentication.AttributeBirthdate, value: "2000-01-01", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "2000-01-01", u.Birthdate)
 		}},
-		{name: "ShouldSetZoneInfo", attr: authentication.AttributeZoneInfo, value: "America/New_York", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetZoneInfo", attr: authentication.AttributeZoneInfo, value: "America/New_York", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "America/New_York", u.ZoneInfo)
 		}},
-		{name: "ShouldSetPhoneNumber", attr: authentication.AttributePhoneNumber, value: "+15555550100", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetPhoneNumber", attr: authentication.AttributePhoneNumber, value: "+15555550100", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "+15555550100", u.PhoneNumber)
 		}},
-		{name: "ShouldSetPhoneExtension", attr: authentication.AttributePhoneExtension, value: "123", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetPhoneExtension", attr: authentication.AttributePhoneExtension, value: "123", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "123", u.PhoneExtension)
 		}},
-		{name: "ShouldSetProfileURL", attr: authentication.AttributeProfile, value: "https://example.com/john", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetProfileURL", attr: authentication.AttributeProfile, value: "https://example.com/john", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Profile)
 			assert.Equal(t, "https://example.com/john", u.Profile.String())
 		}},
-		{name: "ShouldSetPictureURL", attr: authentication.AttributePicture, value: "https://example.com/john.png", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetPictureURL", attr: authentication.AttributePicture, value: "https://example.com/john.png", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Picture)
 			assert.Equal(t, "https://example.com/john.png", u.Picture.String())
 		}},
-		{name: "ShouldSetWebsiteURL", attr: authentication.AttributeWebsite, value: "https://example.com", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetWebsiteURL", attr: authentication.AttributeWebsite, value: "https://example.com", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Website)
 			assert.Equal(t, "https://example.com", u.Website.String())
 		}},
-		{name: "ShouldSetLocale", attr: authentication.AttributeLocale, value: "en-US", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetLocale", attr: authentication.AttributeLocale, value: "en-US", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Locale)
 			assert.Equal(t, "en-US", u.Locale.String())
 		}},
-		{name: "ShouldSetStreetAddress", attr: authentication.AttributeAddressStreetAddress, value: "1 Main St", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetStreetAddress", attr: authentication.AttributeAddressStreetAddress, value: "1 Main St", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Address)
 			assert.Equal(t, "1 Main St", u.Address.StreetAddress)
 		}},
-		{name: "ShouldSetLocality", attr: authentication.AttributeAddressLocality, value: "Anytown", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetLocality", attr: authentication.AttributeAddressLocality, value: "Anytown", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Address)
 			assert.Equal(t, "Anytown", u.Address.Locality)
 		}},
-		{name: "ShouldSetRegion", attr: authentication.AttributeAddressRegion, value: "CA", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetRegion", attr: authentication.AttributeAddressRegion, value: "CA", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Address)
 			assert.Equal(t, "CA", u.Address.Region)
 		}},
-		{name: "ShouldSetPostalCode", attr: authentication.AttributeAddressPostalCode, value: "90210", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetPostalCode", attr: authentication.AttributeAddressPostalCode, value: "90210", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Address)
 			assert.Equal(t, "90210", u.Address.PostalCode)
 		}},
-		{name: "ShouldSetCountry", attr: authentication.AttributeAddressCountry, value: "US", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetCountry", attr: authentication.AttributeAddressCountry, value: "US", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			require.NotNil(t, u.Address)
 			assert.Equal(t, "US", u.Address.Country)
 		}},
-		{name: "ShouldSetExtraAttribute", attr: "extra.employee_id", value: "123", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
+		{Name: "ShouldSetExtraAttribute", attr: "extra.employee_id", value: "123", verify: func(t *testing.T, u *authentication.UserDetailsExtended) {
 			assert.Equal(t, "123", u.Extra["employee_id"])
 		}},
-		{name: "ShouldErrorOnUnknownAttribute", attr: "not_a_real_attribute", value: "x", wantErr: "attribute 'not_a_real_attribute' is not supported"},
-		{name: "ShouldErrorOnInvalidProfileURL", attr: authentication.AttributeProfile, value: "://bad", wantErr: "invalid URL for attribute 'profile': parse \"://bad\": missing protocol scheme"},
-		{name: "ShouldErrorOnInvalidPictureURL", attr: authentication.AttributePicture, value: "://bad", wantErr: "invalid URL for attribute 'picture': parse \"://bad\": missing protocol scheme"},
-		{name: "ShouldErrorOnInvalidWebsiteURL", attr: authentication.AttributeWebsite, value: "://bad", wantErr: "invalid URL for attribute 'website': parse \"://bad\": missing protocol scheme"},
-		{name: "ShouldErrorOnInvalidLocale", attr: authentication.AttributeLocale, value: "not-a-locale!!", wantErr: "invalid locale for attribute 'locale': language: tag is not well-formed"},
+		{Name: "ShouldErrorOnUnknownAttribute", attr: "not_a_real_attribute", value: "x", wantErr: "attribute 'not_a_real_attribute' is not supported"},
+		{Name: "ShouldErrorOnInvalidProfileURL", attr: authentication.AttributeProfile, value: "://bad", wantErr: "invalid URL for attribute 'profile': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnInvalidPictureURL", attr: authentication.AttributePicture, value: "://bad", wantErr: "invalid URL for attribute 'picture': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnInvalidWebsiteURL", attr: authentication.AttributeWebsite, value: "://bad", wantErr: "invalid URL for attribute 'website': parse \"://bad\": missing protocol scheme"},
+		{Name: "ShouldErrorOnInvalidLocale", attr: authentication.AttributeLocale, value: "not-a-locale!!", wantErr: "invalid locale for attribute 'locale': language: tag is not well-formed"},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
 			user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
 			err := usersSetField(user, tc.attr, tc.value)
@@ -2244,17 +2476,6 @@ func TestUsersDeleteRunE(t *testing.T) {
 			expectOut: "Successfully deleted user 'john'.\n",
 		},
 		{
-			Name:  "ShouldRevokeOAuth2State",
-			arg:   "john",
-			force: true,
-			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
-				up.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
-				up.EXPECT().DeleteUser("john").Return(nil)
-				expectCleanup(sp, "john", nil)
-			},
-			expectOut: "Successfully deleted user 'john'.\n",
-		},
-		{
 			Name: "ShouldNotTouchStorageWhenUserNotFound",
 			arg:  "ghost",
 			setup: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
@@ -2375,6 +2596,12 @@ func TestUsersDeleteRunE(t *testing.T) {
 
 			if tc.terminal != nil {
 				assert.Equal(t, tc.expectPrompts, tc.terminal.confirmPrompts)
+
+				for _, word := range tc.terminal.confirmWords {
+					assert.Equal(t, "DELETE", word)
+				}
+
+				assert.Len(t, tc.terminal.confirmWords, len(tc.expectPrompts))
 			}
 		})
 	}
@@ -2656,10 +2883,20 @@ func TestUsersGroupsDeleteRunE(t *testing.T) {
 
 			if tc.terminal != nil {
 				assert.Equal(t, tc.prompts, tc.terminal.confirmPrompts)
+
+				for _, word := range tc.terminal.confirmWords {
+					assert.Equal(t, "DELETE", word)
+				}
+
+				assert.Len(t, tc.terminal.confirmWords, len(tc.prompts))
 			}
 		})
 	}
 }
+
+type errWriter struct{}
+
+func (errWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
 
 type errReader struct{}
 
@@ -2672,6 +2909,7 @@ type fakeTerminalReader struct {
 	flags          []string
 	confirmed      bool
 	confirmPrompts []string
+	confirmWords   []string
 }
 
 func (f *fakeTerminalReader) ReadPassword(prompt, flag string) (string, error) {
@@ -2688,8 +2926,9 @@ func (f *fakeTerminalReader) ReadPassword(prompt, flag string) (string, error) {
 	return password, nil
 }
 
-func (f *fakeTerminalReader) ReadConfirmation(prompt, _ string) (bool, error) {
+func (f *fakeTerminalReader) ReadConfirmation(prompt, word string) (bool, error) {
 	f.confirmPrompts = append(f.confirmPrompts, prompt)
+	f.confirmWords = append(f.confirmWords, word)
 
 	return f.confirmed, f.err
 }
