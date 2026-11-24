@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 
 import { useAutheliaState } from "@hooks/State";
+import { useUserInfoGET } from "@hooks/UserInfo";
 import SettingsRouter from "@views/Settings/SettingsRouter";
 
 const mockNavigate = vi.fn();
@@ -16,6 +17,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@hooks/State", () => ({
     useAutheliaState: vi.fn(),
+}));
+
+vi.mock("@hooks/UserInfo", () => ({
+    useUserInfoGET: vi.fn(),
 }));
 
 vi.mock("@hooks/RouterNavigate", () => ({
@@ -31,7 +36,7 @@ vi.mock("@constants/Routes", () => ({
 }));
 
 vi.mock("@layouts/SettingsLayout", () => ({
-    default: (props: any) => <div>{props.children}</div>,
+    default: (props: any) => <div data-testid="settings-layout">{props.children}</div>,
 }));
 
 vi.mock("@views/Settings/SettingsView", () => ({
@@ -50,14 +55,40 @@ vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
     default: () => <div data-testid="openid-connect-view" />,
 }));
 
+const userInfo = (requireSecondFactor: boolean) => ({
+    display_name: "test",
+    emails: [],
+    has_duo: false,
+    has_totp: true,
+    has_webauthn: false,
+    method: 1,
+    settings_require_second_factor: requireSecondFactor,
+});
+
+const mockFetchUserInfo = vi.fn();
+
 beforeEach(() => {
     mockNavigate.mockReset();
+    mockFetchUserInfo.mockReset();
+    vi.mocked(useUserInfoGET).mockReturnValue([userInfo(false), mockFetchUserInfo, false, undefined]);
     document.body.dataset.externalidentitylogin = "false";
 });
 
 afterEach(() => {
     document.body.dataset.externalidentitylogin = "false";
 });
+
+const renderSettings = async () => {
+    await act(async () => {
+        render(
+            <MemoryRouter initialEntries={["/settings"]}>
+                <Routes>
+                    <Route path="/settings/*" element={<SettingsRouter />} />
+                </Routes>
+            </MemoryRouter>,
+        );
+    });
+};
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -167,4 +198,80 @@ it("registers the linked accounts route when a provider is configured", async ()
     });
 
     expect(screen.getByTestId("openid-connect-view")).toBeInTheDocument();
+});
+
+it("one factor state renders the settings when a second factor is not required", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 1, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    await renderSettings();
+    expect(mockFetchUserInfo).toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("settings-view")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-layout")).toBeInTheDocument();
+});
+
+it("one factor state calls navigate to index route when a second factor is required", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 1, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    vi.mocked(useUserInfoGET).mockReturnValue([userInfo(true), mockFetchUserInfo, false, undefined]);
+    await renderSettings();
+    expect(mockNavigate).toHaveBeenCalledWith("/");
+    expect(screen.queryByTestId("settings-view")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-layout")).not.toBeInTheDocument();
+});
+
+it("one factor state calls navigate to index route when the user info can't be fetched", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 1, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    vi.mocked(useUserInfoGET).mockReturnValue([undefined, mockFetchUserInfo, false, new Error("test")]);
+    await renderSettings();
+    expect(mockNavigate).toHaveBeenCalledWith("/");
+    expect(screen.queryByTestId("settings-view")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-layout")).not.toBeInTheDocument();
+});
+
+it("one factor state renders nothing until the user info is fetched", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 1, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    vi.mocked(useUserInfoGET).mockReturnValue([undefined, mockFetchUserInfo, true, undefined]);
+    await renderSettings();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("settings-view")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-layout")).not.toBeInTheDocument();
+});
+
+it("two factor state renders the settings without fetching the user info", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 2, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    vi.mocked(useUserInfoGET).mockReturnValue([undefined, mockFetchUserInfo, false, undefined]);
+    await renderSettings();
+    expect(mockFetchUserInfo).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("settings-view")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-layout")).toBeInTheDocument();
 });
