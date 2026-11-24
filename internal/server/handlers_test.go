@@ -451,12 +451,12 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 			`"first_factor":true`,
 		},
 		{
-			"ShouldRouteLinksListToThePlainFirstFactorMiddleware",
+			"ShouldRouteLinksListToTheSettingsSecondFactorMiddleware",
 			fasthttp.MethodGet,
 			"/api/user/identity/links",
 			fasthttp.StatusForbidden,
-			"text/plain; charset=utf-8",
-			"403 Forbidden",
+			"application/json; charset=utf-8",
+			`"first_factor":true`,
 		},
 	}
 
