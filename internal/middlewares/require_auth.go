@@ -92,7 +92,25 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 		return true
 	}
 
-	if ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor && level < authentication.TwoFactor {
+	if !handleRequireSecondFactorShouldDoNext(ctx, userSession, level, ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor) {
+		return
+	}
+
+	if userSession.Elevations.User == nil {
+		if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{Elevation: true}}, fasthttp.StatusForbidden); err != nil {
+			ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
+		}
+
+		return
+	}
+
+	return handleRequireElevatedShouldDoNextValidate(ctx, userSession)
+}
+
+func handleRequireSecondFactorShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession, level authentication.Level, required bool) (doNext bool) {
+	var err error
+
+	if required && level < authentication.TwoFactor {
 		var info model.UserInfo
 
 		if info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username); err != nil {
@@ -116,15 +134,7 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 		}
 	}
 
-	if userSession.Elevations.User == nil {
-		if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{Elevation: true}}, fasthttp.StatusForbidden); err != nil {
-			ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
-		}
-
-		return
-	}
-
-	return handleRequireElevatedShouldDoNextValidate(ctx, userSession)
+	return true
 }
 
 func handleRequireElevatedShouldDoNextValidate(ctx *AutheliaCtx, userSession *session.UserSession) (doNext bool) {
