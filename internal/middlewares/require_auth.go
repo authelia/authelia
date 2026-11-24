@@ -81,6 +81,46 @@ func RequireElevatedOrPasswordChangeRequired(next RequestHandler) RequestHandler
 	}
 }
 
+// RequireSettingsSecondFactor requires one factor authentication, and second factor authentication as well where the
+// user settings configuration requires it of the user.
+func RequireSettingsSecondFactor(next RequestHandler) RequestHandler {
+	return func(ctx *AutheliaCtx) {
+		var (
+			userSession session.UserSession
+			level       authentication.Level
+			err         error
+		)
+
+		if userSession, err = ctx.GetSession(); err != nil {
+			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user session during a second factor check.")
+
+			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{FirstFactor: true}}, fasthttp.StatusForbidden); err != nil {
+				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during a second factor check.")
+			}
+
+			return
+		}
+
+		level = userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA)
+
+		if level < authentication.OneFactor {
+			ctx.Logger.Warn("An anonymous user attempted to access a second factor protected endpoint.")
+
+			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{FirstFactor: true}}, fasthttp.StatusForbidden); err != nil {
+				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during a second factor check.")
+			}
+
+			return
+		}
+
+		if !handleRequireSecondFactorShouldDoNext(ctx, &userSession, level, ctx.Configuration.UserSettings.RequireSecondFactor) {
+			return
+		}
+
+		next(ctx)
+	}
+}
+
 func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession) (doNext bool) {
 	var err error
 
@@ -114,20 +154,20 @@ func handleRequireSecondFactorShouldDoNext(ctx *AutheliaCtx, userSession *sessio
 		var info model.UserInfo
 
 		if info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username); err != nil {
-			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user information during a elevation check.")
+			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user information during a second factor check.")
 
 			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {
-				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
+				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during a second factor check.")
 			}
 
 			return
 		}
 
 		if info.HasTOTP || info.HasWebAuthn || info.HasDuo {
-			ctx.Logger.WithFields(map[string]any{"user": userSession.Username}).Info("The user session elevation was not checked as the user must have also performed second factor authentication.")
+			ctx.Logger.WithFields(map[string]any{"user": userSession.Username}).Info("The request was denied as the user must have also performed second factor authentication.")
 
 			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {
-				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
+				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during a second factor check.")
 			}
 
 			return
