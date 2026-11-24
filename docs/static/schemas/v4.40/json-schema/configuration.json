@@ -1598,6 +1598,11 @@
           "title": "Identity Validation",
           "description": "Identity Validation Configuration."
         },
+        "user_settings": {
+          "$ref": "#/$defs/UserSettings",
+          "title": "User Settings",
+          "description": "User Settings Configuration."
+        },
         "definitions": {
           "$ref": "#/$defs/Definitions",
           "title": "Definitions",
@@ -6078,6 +6083,19 @@
         "expression"
       ],
       "description": "UserAttribute represents a user attribute definition."
+    },
+    "UserSettings": {
+      "properties": {
+        "require_second_factor": {
+          "type": "boolean",
+          "title": "Require Second Factor",
+          "description": "Requires the user use a second factor to access the user settings if they have any known second factor methods.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "UserSettings represents the configuration for the user settings in the portal."
     },
     "WebAuthn": {
       "properties": {

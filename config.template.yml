@@ -434,6 +434,16 @@ identity_validation:
     # experimental_insecure_disable_remote_ip_check: false
 
 ##
+## User Settings Configuration
+##
+## Parameters used to control access to the user settings in the portal.
+# user_settings:
+
+  ## Requires users who have a second factor method to perform second factor authentication before they can access the
+  ## user settings.
+  # require_second_factor: false
+
+##
 ## NTP Configuration
 ##
 ## This is used to validate the servers time is accurate enough to validate TOTP.
