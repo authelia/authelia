@@ -4284,6 +4284,12 @@ components:
               type: boolean
               examples:
                 - false
+            settings_require_second_factor:
+              description: >
+                Whether the session must perform second factor authentication before it can access the user settings.
+              type: boolean
+              examples:
+                - false
     handlers.UserInfo.MethodBody:
       required:
         - 'method'

@@ -75,6 +75,9 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 		}
 	}
 
+	// Evaluated before disabled methods are cleared to match the decision made by the middleware.
+	userInfo.SettingsRequireSecondFactor = settingsRequireSecondFactor(ctx, &userSession, &userInfo)
+
 	if ctx.Configuration.TOTP.Disable {
 		userInfo.HasTOTP = false
 	}
@@ -114,6 +117,12 @@ func populateRecoveryCodesUserInfo(ctx *middlewares.AutheliaCtx, username string
 	info.LowRecoveryCodes = count > 0 && count <= 2
 }
 
+func settingsRequireSecondFactor(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, userInfo *model.UserInfo) bool {
+	return ctx.Configuration.UserSettings.RequireSecondFactor &&
+		userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA) < authentication.TwoFactor &&
+		(userInfo.HasTOTP || userInfo.HasWebAuthn || userInfo.HasDuo)
+}
+
 // UserInfoGET get the info related to the user identified by the session.
 func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 	var (
@@ -149,6 +158,7 @@ func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)
 
 	userInfo.DisplayName = details.DisplayName
+	userInfo.SettingsRequireSecondFactor = settingsRequireSecondFactor(ctx, &userSession, &userInfo)
 
 	for _, email := range details.Emails {
 		userInfo.Emails = append(userInfo.Emails, redactEmail(email))
