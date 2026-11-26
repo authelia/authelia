@@ -866,7 +866,7 @@ func TestClient_GetConsentResponseBody(t *testing.T) {
 				}
 			}
 
-			actual := client.GetConsentResponseBody(tc.session, tc.form, tc.authTime, tc.disablePreConf)
+			actual := client.GetConsentResponseBody(tc.session, tc.form, tc.authTime, time.Unix(19000000020, 0), tc.disablePreConf)
 
 			assert.Equal(t, tc.expected, actual)
 		})
@@ -2433,7 +2433,7 @@ func TestRegisteredClient_GetConsentResponseBody_LogoURI(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &oidc.RegisteredClient{ID: "client-1", Name: "Client 1", LogoURI: tc.logo}
 
-			body := client.GetConsentResponseBody(nil, nil, time.Time{}, false)
+			body := client.GetConsentResponseBody(nil, nil, time.Time{}, time.Time{}, false)
 
 			assert.Equal(t, tc.want, body.ClientLogoURI)
 		})

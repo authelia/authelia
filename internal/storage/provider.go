@@ -299,6 +299,10 @@ type Provider interface {
 	// saving its binding, but only when the consent session is unbound and is not yet responded to, so only one user
 	// agent can ever claim it.
 	SaveOAuth2ConsentSessionBinding(ctx context.Context, consent *model.OAuth2ConsentSession) (err error)
+	// ClearOAuth2ConsentSessionSubject removes the subject from an OAuth2.0 consent session in the storage provider
+	// given the challenge ID, provided the consent session belongs to the given subject and has not been responded to
+	// or granted. It reports whether a consent session was updated.
+	ClearOAuth2ConsentSessionSubject(ctx context.Context, challengeID, subject uuid.UUID) (cleared bool, err error)
 
 	// LoadOAuth2ConsentSessionByChallengeID returns an OAuth2.0 consent session in the storage provider given the
 	// challenge ID.
