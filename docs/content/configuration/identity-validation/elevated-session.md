@@ -23,8 +23,7 @@ security characteristics of their account without first ensuring the user is ade
 therefore can affect the level of security Authelia provides to your users so they should be carefully considered.
 
 Elevated Sessions are initiated by generating a One-Time Code, this One-Time Code is then exchanged for a special status
-stored in the session which allows the privileged actions. The elevation itself is anchored to the users Remote IP (see
-[disable_remote_ip_check](#disable_remote_ip_check)) and
+stored in the session which allows the privileged actions. The elevation itself is anchored to the users Remote IP and
 only lasts for a finite amount of time. Users at this time may not revoke the elevated session manually, but may revoke
 the One-Time Code so that it cannot be used to create a new elevated session.
 
@@ -40,7 +39,7 @@ identity_validation:
     characters: 8
     require_second_factor: false
     skip_second_factor: false
-    disable_remote_ip_check: false
+    experimental_insecure_disable_remote_ip_check: false
 ```
 
 ## Options
@@ -109,13 +108,17 @@ options:
 | `require_second_factor` enabled | Second Factor Authentication _and_ One-Time Code |            One-Time Code            |
 |      both options enabled       |           Second Factor Authentication           |            One-Time Code            |
 
-### disable_remote_ip_check
+### experimental_insecure_disable_remote_ip_check
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-Enabling this option removes a defense in depth measure. It should only be enabled if your users regularly fail the
-check because their Remote IP changes during the elevated session.
+{{< callout context="danger" title="Stability and Security Notice" icon="outline/alert-octagon" >}}
+This option is not recommended and is not considered supported:
+
+1. It is experimental and may be removed at any time without notice.
+2. It is insecure. It removes a defense in depth measure which limits what an attacker who obtains the session cookie
+   can do with the elevation. It should only be enabled if your users regularly fail the check because their Remote IP
+   changes during the elevated session.
 {{< /callout >}}
 
 By default the elevation is anchored to the Remote IP of the request which validated the One-Time Code. Any later

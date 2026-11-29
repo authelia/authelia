@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -300,6 +301,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				assert.Equal(t, net.ParseIP("2001:db8::1"), us.Elevations.User.RemoteIP)
 
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "The user session elevation was created from a different remote IP but the remote IP check is disabled so it has been ignored", "")
+				assert.Equal(t, logrus.WarnLevel, mock.Hook.LastEntry().Level)
 			},
 		},
 		{
