@@ -245,6 +245,7 @@ func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnroll
 	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 	s.doValidateTOTP(s.T(), s.Context(ctx), username)
 
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
 	s.verifyURLIs(s.T(), s.Context(ctx), targetURL)
 }
 
