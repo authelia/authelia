@@ -16,7 +16,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/expression"
-	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -72,6 +71,10 @@ func authzHeaderValue(object any) (value string) {
 	}
 }
 
+func newAnonymousUserDetails() authentication.UserDetailsExtended {
+	return authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
+}
+
 func friendlyMethod(m string) (fm string) {
 	switch m {
 	case "":
@@ -107,12 +110,18 @@ func isAuthzResult(level authentication.Level, required authorization.Level, rul
 	}
 }
 
-func parseAuthzPortalURL(rawURL []byte) (portalURL *url.URL, err error) {
+func parseAuthzPortalURL(rawURL []byte, parser *utils.URIParser) (portalURL *url.URL, err error) {
 	if rawURL == nil {
 		return nil, nil
 	}
 
-	return url.ParseRequestURI(string(rawURL))
+	var parsed *utils.ParsedURI
+
+	if parsed, err = parser.Parse(string(rawURL)); err != nil {
+		return nil, err
+	}
+
+	return parsed.URL, nil
 }
 
 func getAuthzRedirectStatusCode(ctx AuthzContext, method string) (statusCode int) {
@@ -129,8 +138,18 @@ func getAuthzRedirectStatusCode(ctx AuthzContext, method string) (statusCode int
 }
 
 func doAuthzRedirect(ctx AuthzContext, authn *Authn, redirectionURL *url.URL, statusCode int) {
-	ctx.GetLogger().Infof(logFmtAuthzRedirect, authn.Object.String(), authn.Method, authn.Username, statusCode, redirectionURL)
+	ctx.GetLogger().Infof(logFmtAuthzRedirect, authn.Object.String(), authn.Method, authn.Username, statusCode, redactedURL(redirectionURL))
 
+	doAuthzSpecialRedirect(ctx, authn, redirectionURL, statusCode)
+}
+
+func doAuthzForbiddenRedirect(ctx AuthzContext, authn *Authn, redirectionURL *url.URL, statusCode int) {
+	ctx.GetLogger().Debugf(logFmtAuthzForbiddenRedirect, authn.Object.String(), authn.Method, authn.Username, statusCode, redirectionURL)
+
+	doAuthzSpecialRedirect(ctx, authn, redirectionURL, statusCode)
+}
+
+func doAuthzSpecialRedirect(ctx AuthzContext, authn *Authn, redirectionURL *url.URL, statusCode int) {
 	switch authn.Object.Method {
 	case fasthttp.MethodHead:
 		ctx.SpecialRedirectNoBody(redirectionURL.String(), statusCode)
@@ -139,70 +158,53 @@ func doAuthzRedirect(ctx AuthzContext, authn *Authn, redirectionURL *url.URL, st
 	}
 }
 
-func generateVerifySessionHasUpToDateProfileTraceLogs(ctx AuthzContext, userSession *session.UserSession,
-	details *authentication.UserDetails) {
-	groupsAdded, groupsRemoved := utils.StringSlicesDelta(userSession.Groups, details.Groups)
-	emailsAdded, emailsRemoved := utils.StringSlicesDelta(userSession.Emails, details.Emails)
-	nameDelta := userSession.DisplayName != details.DisplayName
-
-	fields := map[string]any{"username": userSession.Username}
-	msg := "User session groups are current"
-
-	if len(groupsAdded) != 0 || len(groupsRemoved) != 0 {
-		if len(groupsAdded) != 0 {
-			fields["added"] = groupsAdded
-		}
-
-		if len(groupsRemoved) != 0 {
-			fields["removed"] = groupsRemoved
-		}
-
-		msg = "User session groups were updated"
-	}
-
-	ctx.GetLogger().WithFields(fields).Trace(msg)
-
-	if len(emailsAdded) != 0 || len(emailsRemoved) != 0 {
-		if len(emailsAdded) != 0 {
-			fields["added"] = emailsAdded
-		} else {
-			delete(fields, "added")
-		}
-
-		if len(emailsRemoved) != 0 {
-			fields["removed"] = emailsRemoved
-		} else {
-			delete(fields, "removed")
-		}
-
-		msg = "User session emails were updated"
-	} else {
-		msg = "User session emails are current"
-
-		delete(fields, "added")
-		delete(fields, "removed")
-	}
-
-	ctx.GetLogger().WithFields(fields).Trace(msg)
-
-	if nameDelta {
-		ctx.GetLogger().
-			WithFields(map[string]any{
-				"username": userSession.Username,
-				"before":   userSession.DisplayName,
-				"after":    details.DisplayName,
-			}).
-			Trace("User session display name updated")
-	} else {
-		ctx.GetLogger().Trace("User session display name is current")
+func getSafeAutheliaURL(autheliaURL *url.URL, domain string) (*url.URL, error) {
+	switch {
+	case !utils.HasURIDomainSuffix(autheliaURL, domain):
+		return nil, fmt.Errorf("authelia url '%s' is not valid for detected domain '%s' as the url does not have the domain as a suffix", autheliaURL.Redacted(), domain)
+	case autheliaURL.Scheme != "https" || autheliaURL.User != nil:
+		return nil, fmt.Errorf("authelia url '%s' is not valid as the url has one or more invalid parts", autheliaURL.Redacted())
+	default:
+		return autheliaURL, nil
 	}
 }
 
-func getSafeAutheliaURL(autheliaURL *url.URL, domain string) (*url.URL, error) {
-	switch {
-	case utils.HasURIDomainSuffix(autheliaURL, domain):
-		return autheliaURL, nil
-	default:
-		return nil, fmt.Errorf("authelia url '%s' is not valid for detected domain '%s' as the url does not have the domain as a suffix", autheliaURL.String(), domain)
+func redactedURIString(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return utils.URIRemoveUserInfo(raw)
 	}
+
+	return redactedURL(u)
+}
+
+func redactedURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+
+	c := *u
+
+	if c.RawQuery != "" {
+		qry := c.Query()
+
+		for _, values := range qry {
+			for i, value := range values {
+				if strings.IndexByte(value, '@') == -1 {
+					continue
+				}
+
+				switch parsed, err := url.Parse(value); {
+				case err != nil:
+					values[i] = utils.URIRemoveUserInfo(value)
+				case parsed.User != nil:
+					values[i] = parsed.Redacted()
+				}
+			}
+		}
+
+		c.RawQuery = qry.Encode()
+	}
+
+	return c.Redacted()
 }

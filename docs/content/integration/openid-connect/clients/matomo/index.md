@@ -30,7 +30,7 @@ seo:
   - [v4.38.14](https://github.com/authelia/authelia/releases/tag/v4.38.14)
 - [Matomo]
   - [v5.1.2](https://github.com/matomo-org/matomo/releases/tag/5.1.2)
-- [Login OIDC Plugin]:
+- [Login OIDC Plugin]
   - [v5.0.0](https://github.com/dominik-th/matomo-plugin-LoginOIDC/releases/tag/5.0.0)
 
 {{% oidc-common %}}
@@ -76,6 +76,7 @@ identity_providers:
         client_name: 'Matomo'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''

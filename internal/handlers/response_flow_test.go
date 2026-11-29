@@ -16,6 +16,7 @@ import (
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -31,7 +32,7 @@ func TestHandleFlowResponse(t *testing.T) {
 
 		userSession := newTestOIDCUserSession(1)
 
-		handleFlowResponse(mock.Ctx, &userSession, "", "not-a-flow", "", "")
+		handleFlowResponse(mock.Ctx, &userSession, newTestOIDCUserDetails(), "", "not-a-flow", "", "")
 
 		mock.Assert200KO(t, messageAuthenticationFailed)
 
@@ -44,7 +45,7 @@ func TestHandleFlowResponse(t *testing.T) {
 
 		userSession := newTestOIDCUserSession(1)
 
-		handleFlowResponse(mock.Ctx, &userSession, "", flowNameOpenIDConnect, "not-a-subflow", "")
+		handleFlowResponse(mock.Ctx, &userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, "not-a-subflow", "")
 
 		mock.Assert200KO(t, messageAuthenticationFailed)
 
@@ -69,7 +70,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 
 		userSession := session.UserSession{}
 
-		handleFlowResponse(mock.Ctx, &userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
+		handleFlowResponse(mock.Ctx, &userSession, &authentication.UserDetails{}, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		mock.Assert200KO(t, messageAuthenticationFailed)
 
@@ -83,7 +84,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		mock.Assert200KO(t, messageAuthenticationFailed)
 
@@ -98,7 +99,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 			AccessControl: schema.AccessControl{DefaultPolicy: "one_factor"},
 		})
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		body := redirectResponse{}
 
@@ -118,7 +119,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 		mock, userSession := newMockWithSession(t, 2)
 		defer mock.Close()
 
-		handleFlowResponse(mock.Ctx, userSession, "abc", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "abc", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		body := redirectResponse{}
 
@@ -139,7 +140,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 			AccessControl: schema.AccessControl{DefaultPolicy: "two_factor"},
 		})
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
 		mock.Assert200OK(t, nil)
 	})
@@ -148,7 +149,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 		mock, userSession := newMockWithSession(t, 1)
 		defer mock.Close()
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, strings.Repeat("A", 33))
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, strings.Repeat("A", 33))
 
 		mock.Assert200KO(t, messageOperationFailed)
 
@@ -165,14 +166,14 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCDeviceCodeStore(t, mock)
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "ABCDEFGH")
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "ABCDEFGH")
 
-		mock.Assert200KO(t, messageOperationFailed)
+		assertTestFlowResponseDeviceAuthorizationUserCodeRedirect(t, mock, "ABCDEFGH")
 
-		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred using the signature of the user code session to retrieve the device code session preventing a successful flow response", "sql: no rows in result set")
+		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred using the signature of the user code session to retrieve the device code session, deferring the user code to the consent stage", "sql: no rows in result set")
 	})
 
-	t.Run("ShouldRedirectToConsentDecisionWithUserCode", func(t *testing.T) {
+	t.Run("ShouldRedirectToUserCodeEntryWithUserCode", func(t *testing.T) {
 		mock, userSession := newMockWithSession(t, 1)
 		defer mock.Close()
 
@@ -186,7 +187,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 
 		mock.Ctx.Response.Reset()
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
 
 		body := redirectResponse{}
 
@@ -196,7 +197,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 
 		require.NoError(t, err)
 
-		assert.Equal(t, oidc.FrontendEndpointPathConsentDecision, target.Path)
+		assert.Equal(t, oidc.FrontendEndpointPathConsentDeviceAuthorization, target.Path)
 		assert.Equal(t, userCode, target.Query().Get(queryArgUserCode))
 		assert.Equal(t, flowOpenIDConnectSubFlowNameDeviceAuthorization, target.Query().Get(queryArgSubflow))
 	})
@@ -218,7 +219,7 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflow(t *testing.T) {
 
 		mock.Ctx.Response.Reset()
 
-		handleFlowResponse(mock.Ctx, userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
+		handleFlowResponse(mock.Ctx, userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
 
 		mock.Assert200OK(t, nil)
 
@@ -262,24 +263,41 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflowDeviceState(t *testing.
 	testCases := []struct {
 		name   string
 		mutate func(device *model.OAuth2DeviceCodeSession)
+		err    string
 	}{
 		{
-			name: "ShouldRejectSessionWithSubject",
+			name: "ShouldDeferSessionWithSubject",
 			mutate: func(device *model.OAuth2DeviceCodeSession) {
 				device.Subject = sql.NullString{String: uuid.Must(uuid.NewRandom()).String(), Valid: true}
 			},
 		},
 		{
-			name: "ShouldRejectSessionWithChallengeID",
+			name: "ShouldDeferClaimedSession",
 			mutate: func(device *model.OAuth2DeviceCodeSession) {
 				device.ChallengeID = uuid.NullUUID{UUID: uuid.Must(uuid.NewRandom()), Valid: true}
+				device.Status = model.OAuth2DeviceCodeStatusClaimed
 			},
 		},
 		{
-			name: "ShouldRejectSessionWithNonNewStatus",
+			name: "ShouldDeferSessionWithChallengeID",
+			mutate: func(device *model.OAuth2DeviceCodeSession) {
+				device.ChallengeID = uuid.NullUUID{UUID: uuid.Must(uuid.NewRandom()), Valid: true}
+			},
+			err: "the device code session is not pending a decision",
+		},
+		{
+			name: "ShouldDeferSessionWithNonNewStatus",
 			mutate: func(device *model.OAuth2DeviceCodeSession) {
 				device.Status = int(oauthelia2.DeviceAuthorizeStatusApproved)
 			},
+			err: "the device code session is not pending a decision",
+		},
+		{
+			name: "ShouldDeferInactiveSession",
+			mutate: func(device *model.OAuth2DeviceCodeSession) {
+				device.Active = false
+			},
+			err: "the device code session is inactive or revoked",
 		},
 	}
 
@@ -290,11 +308,13 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflowDeviceState(t *testing.
 
 			userSession := newTestOIDCUserSession(1)
 
-			handleFlowResponse(mock.Ctx, &userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
+			handleFlowResponse(mock.Ctx, &userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
 
-			mock.Assert200KO(t, messageOperationFailed)
+			assertTestFlowResponseDeviceAuthorizationUserCodeRedirect(t, mock, userCode)
 
-			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to handle flow response as the device code session is in an invalid state", nil)
+			if tc.err != "" {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to handle flow response as the user code can't be entered, deferring the user code to the consent stage", tc.err)
+			}
 		})
 	}
 
@@ -309,10 +329,26 @@ func TestHandleFlowResponseOpenIDConnectDeviceAuthSubflowDeviceState(t *testing.
 
 		userSession := newTestOIDCUserSession(1)
 
-		handleFlowResponse(mock.Ctx, &userSession, "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
+		handleFlowResponse(mock.Ctx, &userSession, newTestOIDCUserDetails(), "", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, userCode)
 
 		mock.Assert200KO(t, messageAuthenticationFailed)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred loading the client for the device code session", regexpAnyError)
 	})
+}
+
+func assertTestFlowResponseDeviceAuthorizationUserCodeRedirect(t *testing.T, mock *mocks.MockAutheliaCtx, userCode string) {
+	t.Helper()
+
+	body := redirectResponse{}
+
+	mock.GetResponseData(t, &body)
+
+	target, err := url.Parse(body.Redirect)
+
+	require.NoError(t, err)
+
+	assert.Equal(t, oidc.FrontendEndpointPathConsentDeviceAuthorization, target.Path)
+	assert.Equal(t, userCode, target.Query().Get(queryArgUserCode))
+	assert.Equal(t, flowOpenIDConnectSubFlowNameDeviceAuthorization, target.Query().Get(queryArgSubflow))
 }

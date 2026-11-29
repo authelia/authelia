@@ -55,6 +55,16 @@ func NewClientRequestedAudienceMode(mode string) ClientRequestedAudienceMode {
 	}
 }
 
+// NewClientRequestedResourceMode converts the config option into an oidc.ClientRequestedResourceMode.
+func NewClientRequestedResourceMode(mode string) ClientRequestedResourceMode {
+	switch mode {
+	case ClientRequestedResourceModeImplicit.String():
+		return ClientRequestedResourceModeImplicit
+	default:
+		return ClientRequestedResourceModeExplicit
+	}
+}
+
 // ClientAuthorizationPolicy controls and represents a client policy.
 type ClientAuthorizationPolicy struct {
 	Name          string
@@ -73,6 +83,26 @@ func (p *ClientAuthorizationPolicy) GetRequiredLevel(subject authorization.Subje
 	return p.DefaultPolicy
 }
 
+// GetRequiredLevelWithoutNetwork returns the required authorization.Level given an authorization.Subject whose IP is
+// unknown, such as at the Token Endpoint where the request comes from the client rather than the user. The rules are
+// evaluated in order by their subjects alone. When a rule with networks matches the subject before any other rule
+// decides, the level depends on the IP of the user and determined is false.
+func (p *ClientAuthorizationPolicy) GetRequiredLevelWithoutNetwork(subject authorization.Subject) (level authorization.Level, determined bool) {
+	for _, rule := range p.Rules {
+		if !rule.matchesSubjectsOnly(subject) {
+			continue
+		}
+
+		if len(rule.Networks) != 0 {
+			return p.DefaultPolicy, false
+		}
+
+		return rule.Policy, true
+	}
+
+	return p.DefaultPolicy, true
+}
+
 // ClientAuthorizationPolicyRule describes the authorization.Level for particular criteria relevant to OpenID Connect 1.0 Clients.
 type ClientAuthorizationPolicyRule struct {
 	Subjects []authorization.AccessControlSubjects
@@ -82,24 +112,29 @@ type ClientAuthorizationPolicyRule struct {
 
 // MatchesSubjects returns true if the rule matches the subjects.
 func (p *ClientAuthorizationPolicyRule) MatchesSubjects(subject authorization.Subject) (match bool) {
-	if len(p.Subjects) != 0 && subject.IsAnonymous() {
-		return false
-	}
-
-	matchesSubject := false
-
-	for _, rule := range p.Subjects {
-		if rule.IsMatch(subject) {
-			matchesSubject = true
-			break
-		}
-	}
-
-	if len(p.Subjects) != 0 && !matchesSubject {
+	if !p.matchesSubjectsOnly(subject) {
 		return false
 	}
 
 	return p.Networks.IsMatch(subject)
+}
+
+func (p *ClientAuthorizationPolicyRule) matchesSubjectsOnly(subject authorization.Subject) (match bool) {
+	if len(p.Subjects) == 0 {
+		return true
+	}
+
+	if subject.IsAnonymous() {
+		return false
+	}
+
+	for _, rule := range p.Subjects {
+		if rule.IsMatch(subject) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // IsMatch returns true if all elements of an AccessControlRule match the object and subject.
@@ -168,6 +203,31 @@ func (ram ClientRequestedAudienceMode) String() string {
 	case ClientRequestedAudienceModeExplicit:
 		return valueExplicit
 	case ClientRequestedAudienceModeImplicit:
+		return valueImplicit
+	default:
+		return ""
+	}
+}
+
+// ClientRequestedResourceMode represents the requested resource mode for a client.
+type ClientRequestedResourceMode int
+
+const (
+	// ClientRequestedResourceModeExplicit means the client requires that the resource is explicitly requested
+	// for it to be considered requested and therefore granted.
+	ClientRequestedResourceModeExplicit ClientRequestedResourceMode = iota
+
+	// ClientRequestedResourceModeImplicit means the client implicitly assumes that the requested resource is all of the
+	// permitted resources when the audience and resource request parameters are absent.
+	ClientRequestedResourceModeImplicit
+)
+
+// String returns the string representation of the ClientRequestedResourceMode.
+func (rrm ClientRequestedResourceMode) String() string {
+	switch rrm {
+	case ClientRequestedResourceModeExplicit:
+		return valueExplicit
+	case ClientRequestedResourceModeImplicit:
 		return valueImplicit
 	default:
 		return ""

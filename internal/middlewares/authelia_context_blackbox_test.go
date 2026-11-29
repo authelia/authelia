@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -594,7 +595,7 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 
 			if tc.config != nil {
 				mock.Ctx.Configuration.Session.Cookies = tc.config.Cookies
-				mock.Ctx.Providers.SessionProvider = session.NewProvider(mock.Ctx.Configuration.Session, nil)
+				mock.ResetSessionProvider()
 			}
 
 			for k, v := range tc.headers {
@@ -776,6 +777,14 @@ func TestAutheliaCtx_SetSpecialRedirect(t *testing.T) {
 			"https://example.com/",
 			`<a href="https://example.com/">401 Unauthorized</a>`,
 			401,
+		},
+		{
+			"ShouldHandleForbidden",
+			"https://example.com",
+			403,
+			"https://example.com/",
+			`<a href="https://example.com/">403 Forbidden</a>`,
+			403,
 		},
 	}
 
@@ -1029,7 +1038,10 @@ func TestAutheliaCtx_GetCookieDomainSessionProvider(t *testing.T) {
 			providers := middlewares.NewProvidersBasic()
 
 			if tc.config != nil {
-				providers.SessionProvider = session.NewProvider(*tc.config, nil)
+				var err error
+
+				providers.Session, err = mocks.NewSessionProvider(&schema.Configuration{Session: *tc.config}, providers.Clock, providers.Random)
+				require.NoError(t, err)
 			}
 
 			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
@@ -1046,6 +1058,98 @@ func TestAutheliaCtx_GetCookieDomainSessionProvider(t *testing.T) {
 	}
 }
 
+func TestAutheliaCtx_GetSessionProviderByTargetURI(t *testing.T) {
+	testCases := []struct {
+		name   string
+		target string
+		config *schema.Session
+		err    string
+	}{
+		{
+			"ShouldHandleUnmatchedDomain",
+			"https://app.notexample.com",
+			&schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://app.notexample.com'",
+		},
+		{
+			"ShouldRedactPasswordForUnmatchedDomain",
+			"https://user:secret@app.notexample.com",
+			&schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://user:xxxxx@app.notexample.com'",
+		},
+		{
+			"ShouldHandleUnconfiguredProvider",
+			"https://app.example.com",
+			nil,
+			"unable to retrieve session cookie domain provider: no session provider is configured",
+		},
+		{
+			"ShouldHandleConfiguredProvider",
+			"https://app.example.com",
+			&schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := &fasthttp.RequestCtx{}
+			config := schema.Configuration{}
+			providers := middlewares.NewProvidersBasic()
+
+			if tc.config != nil {
+				var err error
+
+				providers.Session, err = mocks.NewSessionProvider(&schema.Configuration{Session: *tc.config}, providers.Clock, providers.Random)
+				require.NoError(t, err)
+
+				config.Session = *tc.config
+			} else {
+				config.Session = schema.Session{
+					Cookies: []schema.SessionCookie{
+						{
+							Domain: "example.com",
+						},
+					},
+				}
+			}
+
+			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+
+			target, err := url.ParseRequestURI(tc.target)
+			require.NoError(t, err)
+
+			actual, err := middleware.GetSessionProviderByTargetURI(target)
+
+			if len(tc.err) == 0 {
+				assert.NoError(t, err)
+				assert.NotNil(t, actual)
+			} else {
+				assert.EqualError(t, err, tc.err)
+				assert.Nil(t, actual)
+			}
+		})
+	}
+}
+
 func TestShouldCallNextWithAutheliaCtx(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -1055,14 +1159,16 @@ func TestShouldCallNextWithAutheliaCtx(t *testing.T) {
 	providers := middlewares.NewProvidersBasic()
 
 	providers.UserProvider = mocks.NewMockUserProvider(ctrl)
-	providers.SessionProvider = session.NewProvider(configuration.Session, nil)
+	sessionProvider, err := mocks.NewSessionProvider(&configuration, providers.Clock, providers.Random)
+	require.NoError(t, err)
+
+	providers.Session = sessionProvider
 
 	nextCalled := false
 
 	middleware := middlewares.NewBridgeBuilder(configuration, providers).Build()
 
 	middleware(func(actx *middlewares.AutheliaCtx) {
-		// Authelia context wraps the request.
 		assert.Equal(t, ctx, actx.RequestCtx)
 
 		nextCalled = true
@@ -1189,6 +1295,50 @@ func TestShouldReturnCorrectSecondFactorMethods(t *testing.T) {
 	assert.Equal(t, []string{}, mock.Ctx.AvailableSecondFactorMethods())
 }
 
+func TestAutheliaCtx_SecondFactorMethodsWithRelyingParties(t *testing.T) {
+	all := []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}
+	withoutWebAuthn := []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo}
+
+	testCases := []struct {
+		name       string
+		host       string
+		disable    bool
+		configured []string
+		available  []string
+	}{
+		{"ShouldIncludeWebAuthnOnRelyingPartyOrigin", "login.example.com:8080", false, all, all},
+		{"ShouldIncludeWebAuthnOnlyInConfiguredOnUnlistedOrigin", "auth.example2.com", false, all, withoutWebAuthn},
+		{"ShouldExcludeWebAuthnWhenDisabled", "login.example.com:8080", true, withoutWebAuthn, withoutWebAuthn},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Configuration.WebAuthn.Disable = tc.disable
+			mock.Ctx.Configuration.WebAuthn.RelyingParties = map[string]schema.WebAuthnRelyingParty{
+				"login.example.com": {Origins: []*url.URL{{Scheme: "https", Host: "login.example.com:8080"}}},
+			}
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+
+			assert.Equal(t, tc.configured, mock.Ctx.ConfiguredSecondFactorMethods())
+			assert.Equal(t, tc.available, mock.Ctx.AvailableSecondFactorMethods())
+		})
+	}
+}
+
+func TestAutheliaCtx_AvailableSecondFactorMethodsShouldExcludeWebAuthnWhenOriginInvalid(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "!@NJK#N!@#IKJ!@NJK")
+
+	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo}, mock.Ctx.AvailableSecondFactorMethods())
+	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}, mock.Ctx.ConfiguredSecondFactorMethods())
+}
+
 func TestAutheliaCtx_QueryFuncs(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
@@ -1276,6 +1426,127 @@ func TestAutheliaCtx_GetTargetURICookieDomain(t *testing.T) {
 			"example.com",
 			false,
 		},
+		{
+			"ShouldReturnDomainSubdomainDifferentCase",
+			&url.URL{Scheme: "https", Host: "Auth.Example.COM"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"example.com",
+			true,
+		},
+		{
+			"ShouldReturnDomainSubdomainWithPort",
+			&url.URL{Scheme: "https", Host: "auth.example.com:8443"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"example.com",
+			true,
+		},
+		{
+			"ShouldReturnDomainIPv4",
+			&url.URL{Scheme: "https", Host: "192.168.1.1:9091"},
+			[]schema.SessionCookie{
+				{
+					Domain: "192.168.1.1",
+				},
+			},
+			"192.168.1.1",
+			true,
+		},
+		{
+			"ShouldReturnDomainIPv6",
+			&url.URL{Scheme: "https", Host: "[2001:db8::1]:8443"},
+			[]schema.SessionCookie{
+				{
+					Domain: "2001:db8::1",
+				},
+			},
+			"2001:db8::1",
+			true,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameUnderscore",
+			&url.URL{Scheme: "https", Host: "foo_bar.example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameEmptyLabel",
+			&url.URL{Scheme: "https", Host: "auth..example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameLeadingPeriod",
+			&url.URL{Scheme: "https", Host: ".example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameFullwidthSolidus",
+			&url.URL{Scheme: "https", Host: "evil.com／.example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameAccountOfSymbol",
+			&url.URL{Scheme: "https", Host: "evil.com℀.example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameLeadingHyphen",
+			&url.URL{Scheme: "https", Host: "-auth.example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
+		{
+			"ShouldReturnEmptyInvalidHostnameLabelTooLong",
+			&url.URL{Scheme: "https", Host: strings.Repeat("a", 64) + ".example.com"},
+			[]schema.SessionCookie{
+				{
+					Domain: "example.com",
+				},
+			},
+			"",
+			false,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -1340,7 +1611,7 @@ func TestAutheliaCtx_Session(t *testing.T) {
 
 	assert.EqualError(t, ctx.RegenerateSession(), "unable to regenerate user session: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
 	assert.EqualError(t, ctx.DestroySession(), "unable to destroy user session: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
-	assert.EqualError(t, ctx.SaveSession(session.UserSession{}), "unable to save user session: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
+	assert.EqualError(t, ctx.SaveSession(&session.UserSession{}), "unable to save user session: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
 
 	s, err := ctx.GetSession()
 	assert.Equal(t, session.UserSession{}, s)
@@ -1376,11 +1647,17 @@ func TestAutheliaCtx_Value(t *testing.T) {
 }
 
 func TestAutheliaCtx_GetWebAuthnProvider(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.Providers{})
+	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{WebAuthn: schema.WebAuthn{Disable: true}}, middlewares.Providers{})
 
 	provider, err := ctx.GetWebAuthnProvider()
 	assert.Nil(t, provider)
-	assert.EqualError(t, err, "missing required X-Forwarded-Host header")
+	assert.EqualError(t, err, "webauthn is disabled")
+
+	ctx = middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.Providers{})
+
+	provider, err = ctx.GetWebAuthnProvider()
+	assert.Nil(t, provider)
+	assert.EqualError(t, err, "error occurred determining the origin for the request: missing required X-Forwarded-Host header")
 
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
@@ -1389,7 +1666,7 @@ func TestAutheliaCtx_GetWebAuthnProvider(t *testing.T) {
 	assert.NotNil(t, provider)
 	assert.NoError(t, err)
 
-	mock.Ctx.Configuration.WebAuthn.SelectionCriteria.Attachment = protocol.CrossPlatform
+	mock.Ctx.Configuration.WebAuthn.SelectionCriteria.Attachment = new(protocol.CrossPlatform)
 	mock.Ctx.Configuration.WebAuthn.SelectionCriteria.Discoverability = protocol.ResidentKeyRequirementRequired
 
 	provider, err = mock.Ctx.GetWebAuthnProvider()
@@ -1401,6 +1678,65 @@ func TestAutheliaCtx_GetWebAuthnProvider(t *testing.T) {
 	provider, err = mock.Ctx.GetWebAuthnProvider()
 	assert.NotNil(t, provider)
 	assert.NoError(t, err)
+
+	mock.Ctx.Configuration.WebAuthn.Disable = true
+
+	provider, err = mock.Ctx.GetWebAuthnProvider()
+	assert.Nil(t, provider)
+	assert.EqualError(t, err, "webauthn is disabled")
+
+	mock.Ctx.Configuration.WebAuthn.Disable = false
+}
+
+func TestAutheliaCtx_GetWebAuthnProviderWithRelatedOrigins(t *testing.T) {
+	testCases := []struct {
+		name           string
+		relatedOrigins map[string]schema.WebAuthnRelyingParty
+		expectedErr    string
+	}{
+		{
+			"ShouldSucceedWithMatchingRelatedOrigin",
+			map[string]schema.WebAuthnRelyingParty{
+				"login.example.com": {
+					Origins: []*url.URL{
+						{Scheme: "https", Host: "login.example.com:8080"},
+						{Scheme: "http", Host: "auth.example.com"},
+					},
+				},
+			},
+			"",
+		},
+		{
+			"ShouldFailWithNoMatchingRelatedOrigin",
+			map[string]schema.WebAuthnRelyingParty{
+				"other.com": {
+					Origins: []*url.URL{
+						{Scheme: "http", Host: "other.com"},
+					},
+				},
+			},
+			"error occurred finding the relying party: no related origin found for origin 'https://login.example.com:8080'",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Configuration.WebAuthn.RelyingParties = tc.relatedOrigins
+
+			provider, err := mock.Ctx.GetWebAuthnProvider()
+
+			if tc.expectedErr != "" {
+				assert.Nil(t, provider)
+				assert.EqualError(t, err, tc.expectedErr)
+			} else {
+				assert.NotNil(t, provider)
+				assert.NoError(t, err)
+			}
+		})
+	}
 }
 
 func TestAutheliaCtx_RecordAuthn(t *testing.T) {

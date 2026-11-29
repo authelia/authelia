@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sirupsen/logrus"
 	"github.com/valyala/fasthttp"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -27,7 +26,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
-	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // NewCookieSessionAuthnStrategy creates a new CookieSessionAuthnStrategy.
@@ -98,15 +96,14 @@ type CookieSessionAuthnStrategy struct {
 }
 
 // Get returns the Authn information for this AuthnStrategy.
-//
-//nolint:gocyclo
-func (s *CookieSessionAuthnStrategy) Get(ctx AuthzContext, manager session.Manager, _ *authorization.Object) (authn *Authn, err error) {
+func (s *CookieSessionAuthnStrategy) Get(ctx AuthzContext, manager session.AuthzManager, _ *authorization.Object) (authn *Authn, err error) {
 	var userSession session.UserSession
 
 	authn = &Authn{
 		Type:     AuthnTypeCookie,
 		Level:    authentication.NotAuthenticated,
 		Username: anonymous,
+		Details:  newAnonymousUserDetails(),
 	}
 
 	if userSession, err = manager.GetSession(); err != nil {
@@ -121,65 +118,50 @@ func (s *CookieSessionAuthnStrategy) Get(ctx AuthzContext, manager session.Manag
 		}
 
 		userSession = manager.NewDefaultUserSession()
+	}
 
-		if err = manager.SaveSession(userSession); err != nil {
-			ctx.GetLogger().WithError(err).Error("Error occurred trying to save the new session cookie")
+	var (
+		details  authentication.UserDetailsExtended
+		modified bool
+	)
+
+	invalid := handleAuthnCookieValidate(ctx, &userSession)
+
+	if !invalid {
+		details, err = handleGetSessionUserDetails(ctx, userSession.Username, s.extended)
+
+		switch {
+		case errors.Is(err, authentication.ErrUserNotFound):
+			ctx.GetLogger().WithField("username", userSession.Username).Error("Error occurred while attempting to update user details for user: the user was not found indicating they were deleted, disabled, or otherwise no longer authorized to login")
+
+			invalid = true
+		case err != nil:
+			return authn, fmt.Errorf("failed to retrieve user details: %w", err)
+		case !userSession.IsAnonymous() && details.GetUsername() == "":
+			ctx.GetLogger().WithField("username", userSession.Username).Error("Error occurred while attempting to get user details for user: no user details were returned")
+
+			invalid = true
+		default:
+			modified = handleAuthnCookieRefreshTTL(ctx, &userSession, s.refresh)
+
+			if invalid, err = handleAuthnCookiePasswordChangeRequired(ctx, &userSession, details, s.refresh, modified, s.extended); err != nil {
+				return authn, fmt.Errorf("failed to determine if the user must change their password: %w", err)
+			}
 		}
 	}
 
-	if modified, invalid := handleAuthnCookieValidate(ctx, manager, &userSession, s.refresh); invalid {
+	if invalid {
 		if err = manager.DestroySession(); err != nil {
 			ctx.GetLogger().WithError(err).Errorf("Unable to destroy user session")
-		}
-
-		userSession = manager.NewDefaultUserSession()
-		userSession.LastActivity = ctx.GetClock().Now().Unix()
-
-		if err = manager.SaveSession(userSession); err != nil {
-			ctx.GetLogger().WithError(err).Error("Unable to save updated user session")
 		}
 
 		return authn, nil
-	} else if modified {
-		if err = manager.SaveSession(userSession); err != nil {
+	}
+
+	if modified {
+		if err = manager.SaveSessionActivity(&userSession); err != nil {
 			ctx.GetLogger().WithError(err).Error("Unable to save updated user session")
 		}
-	}
-
-	if !s.extended || userSession.Username == "" {
-		return &Authn{
-			Username: friendlyUsername(userSession.Username),
-			Details: &authentication.UserDetailsExtended{
-				UserDetails: &authentication.UserDetails{
-					Username:    userSession.Username,
-					DisplayName: userSession.DisplayName,
-					Emails:      userSession.Emails,
-					Groups:      userSession.Groups,
-				},
-			},
-			Level: userSession.AuthenticationLevel(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA),
-			Type:  AuthnTypeCookie,
-		}, nil
-	}
-
-	var details *authentication.UserDetailsExtended
-
-	if details, err = ctx.GetUserProvider().GetDetailsExtended(userSession.Username); err != nil {
-		if errors.Is(err, authentication.ErrUserNotFound) {
-			ctx.GetLogger().WithField("username", userSession.Username).Error("Error occurred while attempting to get user details for user: the user was not found indicating they were deleted, disabled, or otherwise no longer authorized to login")
-
-			return authn, err
-		}
-
-		return authn, fmt.Errorf("unable to retrieve details for user '%s': %w", userSession.Username, err)
-	} else if details == nil || details.GetUsername() == "" {
-		ctx.GetLogger().WithField("username", userSession.Username).Error("Error occurred while attempting to get user details for user: no user details were returned")
-
-		if err = manager.DestroySession(); err != nil {
-			ctx.GetLogger().WithError(err).Errorf("Unable to destroy user session")
-		}
-
-		return authn, fmt.Errorf("unable to retrieve details for user '%s': no user details were returned", userSession.Username)
 	}
 
 	return &Authn{
@@ -251,13 +233,14 @@ func NewCachedBasicAuthHandler(lifespan time.Duration) BasicAuthHandler {
 }
 
 // Get returns the Authn information for this AuthnStrategy.
-func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.Manager, object *authorization.Object) (authn *Authn, err error) {
+func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, object *authorization.Object) (authn *Authn, err error) {
 	var value []byte
 
 	authn = &Authn{
 		Type:     s.authn,
 		Level:    authentication.NotAuthenticated,
 		Username: anonymous,
+		Details:  newAnonymousUserDetails(),
 	}
 
 	if value = ctx.GetRequestHeaderValue(s.headerAuthorize); len(value) == 0 {
@@ -325,7 +308,7 @@ func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.Manager, object *a
 		return authn, fmt.Errorf("failed to determine username from the %s header", s.headerAuthorize)
 	default:
 		authn.Username = friendlyUsername(details.Username)
-		authn.Details = details
+		authn.Details = *details
 	}
 
 	authn.Level = level
@@ -364,7 +347,7 @@ type HeaderLegacyAuthnStrategy struct {
 }
 
 // Get returns the Authn information for this AuthnStrategy.
-func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.Manager, object *authorization.Object) (authn *Authn, err error) {
+func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, object *authorization.Object) (authn *Authn, err error) {
 	var (
 		value, header []byte
 	)
@@ -372,6 +355,7 @@ func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.Manager, obj
 	authn = &Authn{
 		Level:    authentication.NotAuthenticated,
 		Username: anonymous,
+		Details:  newAnonymousUserDetails(),
 	}
 
 	if qryValueAuth := ctx.GetRequestQueryArgValue(qryArgAuth); bytes.Equal(qryValueAuth, qryValueBasic) {
@@ -421,7 +405,7 @@ func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.Manager, obj
 	}
 
 	authn.Username = friendlyUsername(details.Username)
-	authn.Details = details
+	authn.Details = *details
 	authn.Level = level
 
 	return authn, nil
@@ -504,6 +488,14 @@ func handleGetBasic(ctx AuthzContext, delayer middlewares.Delayer, authn *Authn,
 		return nil, authentication.NotAuthenticated, fmt.Errorf("failed to validate parsed credentials of %s header valid for user '%s': the username and password do not match", header, details.Username)
 	}
 
+	var required bool
+
+	if required, err = isPasswordChangeRequired(ctx, details.Username, true); err != nil {
+		return nil, authentication.NotAuthenticated, fmt.Errorf("failed to determine if user '%s' parsed from the %s header must change their password: %w", details.Username, header, err)
+	} else if required {
+		return nil, authentication.NotAuthenticated, fmt.Errorf("failed to validate the credentials of user '%s' parsed from the %s header: the user must change their password before authenticating", details.Username, header)
+	}
+
 	if !cached {
 		doMarkAuthenticationAttemptWithRequest(ctx, true, regulation.NewBan(regulation.BanTypeNone, details.Username, nil), regulation.AuthType1FA, object.String(), object.Method, nil)
 	}
@@ -511,128 +503,61 @@ func handleGetBasic(ctx AuthzContext, delayer middlewares.Delayer, authn *Authn,
 	return details, authentication.OneFactor, nil
 }
 
-func handleGetUserDetails(ctx AuthzContext, username string, extended bool) (details *authentication.UserDetailsExtended, err error) {
-	if extended {
-		return ctx.GetUserProvider().GetDetailsExtended(username)
+func handleAuthnCookieRefreshTTL(ctx AuthzContext, userSession *session.UserSession, refresh schema.RefreshIntervalDuration) (modified bool) {
+	if refresh.Never() || refresh.Always() || userSession.IsAnonymous() {
+		return false
 	}
 
-	var basic *authentication.UserDetails
+	now := ctx.GetClock().Now()
 
-	if basic, err = ctx.GetUserProvider().GetDetails(username); err != nil {
-		return nil, err
+	if userSession.RefreshTTL.After(now) {
+		return false
 	}
 
-	if basic == nil {
-		return nil, nil
-	}
+	userSession.RefreshTTL = now.Add(refresh.Value())
 
-	return &authentication.UserDetailsExtended{UserDetails: basic}, nil
+	return true
 }
 
-func handleAuthnCookieValidate(ctx AuthzContext, manager session.Manager, userSession *session.UserSession, refresh schema.RefreshIntervalDuration) (modified, invalid bool) {
-	// TODO: Remove this check as it's no longer possible i.e. ineffectual.
-	isAnonymous := userSession.IsAnonymous()
+func handleAuthnCookiePasswordChangeRequired(ctx AuthzContext, userSession *session.UserSession, details authentication.UserDetailsExtended, refresh schema.RefreshIntervalDuration, refreshed, extended bool) (required bool, err error) {
+	if userSession.IsAnonymous() || (!refreshed && !refresh.Always()) {
+		return false, nil
+	}
 
-	if isAnonymous && userSession.AuthenticationLevel(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA) != authentication.NotAuthenticated {
+	username := userSession.Username
+
+	if extended {
+		required, err = isPasswordChangeRequiredDetails(ctx, &details)
+	} else {
+		required, err = isPasswordChangeRequired(ctx, username, true)
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if required {
+		ctx.GetLogger().WithField("username", username).Info("Destroying the session of the user as the backend requires them to change their password")
+	}
+
+	return required, nil
+}
+
+func handleAuthnCookieValidate(ctx AuthzContext, userSession *session.UserSession) (invalid bool) {
+	// TODO: Remove this check as it's no longer possible i.e. ineffectual.
+	if userSession.IsAnonymous() && userSession.AuthenticationLevel(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA) != authentication.NotAuthenticated {
 		ctx.GetLogger().WithFields(map[string]any{"username": anonymous, "level": userSession.AuthenticationLevel(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA).String()}).Errorf("Session for user has an invalid authentication level: this may be a sign of a compromise")
 
-		return modified, true
-	}
-
-	if invalid = handleAuthnCookieValidateInactivity(ctx, manager, userSession, isAnonymous); invalid {
-		ctx.GetLogger().WithField("username", userSession.Username).Info("Session for user not marked as remembered has exceeded configured session inactivity")
-
-		return modified, true
-	}
-
-	if modified, invalid = handleSessionValidateRefresh(ctx, userSession, refresh); invalid {
-		return modified, true
+		return true
 	}
 
 	if username := ctx.GetRequestHeaderValue(headerSessionUsername); username != nil && !strings.EqualFold(string(username), userSession.Username) {
 		ctx.GetLogger().WithField("username", userSession.Username).Warnf("Session for user does not match the Session-Username header with value '%s' which could be a sign of a cookie hijack", username)
 
-		return modified, true
+		return true
 	}
 
-	if !userSession.KeepMeLoggedIn {
-		modified = true
-
-		userSession.LastActivity = ctx.GetClock().Now().Unix()
-	}
-
-	return modified, false
-}
-
-func handleAuthnCookieValidateInactivity(ctx AuthzContext, manager session.Manager, userSession *session.UserSession, isAnonymous bool) (invalid bool) {
-	config := manager.GetSessionConfig()
-
-	if isAnonymous || userSession.KeepMeLoggedIn || int64(config.Inactivity.Seconds()) == 0 {
-		return false
-	}
-
-	ctx.GetLogger().WithField("username", userSession.Username).Tracef("Inactivity report for user. Current Time: %d, Last Activity: %d, Maximum Inactivity: %d.", ctx.GetClock().Now().Unix(), userSession.LastActivity, int(config.Inactivity.Seconds()))
-
-	return time.Unix(userSession.LastActivity, 0).Add(config.Inactivity).Before(ctx.GetClock().Now())
-}
-
-func handleSessionValidateRefresh(ctx AuthzContext, userSession *session.UserSession, refresh schema.RefreshIntervalDuration) (modified, invalid bool) {
-	if refresh.Never() || userSession.IsAnonymous() {
-		return false, false
-	}
-
-	ctx.GetLogger().WithField("username", userSession.Username).Trace("Checking if we need check the authentication backend for an updated profile for user")
-
-	if !refresh.Always() && userSession.RefreshTTL.After(ctx.GetClock().Now()) {
-		return false, false
-	}
-
-	ctx.GetLogger().WithField("username", userSession.Username).Debug("Checking the authentication backend for an updated profile for user")
-
-	var (
-		details *authentication.UserDetails
-		err     error
-	)
-	if details, err = ctx.GetUserProvider().GetDetails(userSession.Username); err != nil {
-		if errors.Is(err, authentication.ErrUserNotFound) {
-			ctx.GetLogger().WithField("username", userSession.Username).Error("Error occurred while attempting to update user details for user: the user was not found indicating they were deleted, disabled, or otherwise no longer authorized to login")
-
-			return false, true
-		}
-
-		ctx.GetLogger().WithError(err).WithField("username", userSession.Username).Error("Error occurred while attempting to update user details for user")
-
-		return false, false
-	}
-
-	var (
-		diffEmails, diffGroups, diffDisplayName bool
-	)
-
-	diffEmails, diffGroups = utils.IsStringSlicesDifferent(userSession.Emails, details.Emails), utils.IsStringSlicesDifferent(userSession.Groups, details.Groups)
-	diffDisplayName = userSession.DisplayName != details.DisplayName
-
-	if !refresh.Always() {
-		modified = true
-
-		userSession.RefreshTTL = ctx.GetClock().Now().Add(refresh.Value())
-	}
-
-	if !diffEmails && !diffGroups && !diffDisplayName {
-		ctx.GetLogger().WithField("username", userSession.Username).Trace("Updated profile not detected for user")
-
-		return modified, false
-	}
-
-	ctx.GetLogger().WithField("username", userSession.Username).Debug("Updated profile detected for user")
-
-	if ctx.GetLogger().Level >= logrus.TraceLevel {
-		generateVerifySessionHasUpToDateProfileTraceLogs(ctx, userSession, details)
-	}
-
-	userSession.Emails, userSession.Groups, userSession.DisplayName = details.Emails, details.Groups, details.DisplayName
-
-	return true, false
+	return false
 }
 
 func handleVerifyGETAuthorizationBearer(ctx AuthzContext, authn *Authn, object *authorization.Object, extended bool) (details *authentication.UserDetailsExtended, clientID string, ccs bool, level authentication.Level, err error) {
@@ -655,6 +580,32 @@ func handleVerifyGETAuthorizationBearer(ctx AuthzContext, authn *Authn, object *
 	}
 
 	return handleVerifyGETAuthorizationBearerResolveUser(ctx, username, clientID, ccs, level, extended)
+}
+
+func handleGetUserDetails(ctx AuthzContext, username string, extended bool) (details *authentication.UserDetailsExtended, err error) {
+	if extended {
+		return ctx.GetUserProvider().GetDetailsExtendedCached(username)
+	}
+
+	var basic *authentication.UserDetails
+
+	if basic, err = ctx.GetUserProvider().GetDetailsCached(username); err != nil || basic == nil {
+		return nil, err
+	}
+
+	return &authentication.UserDetailsExtended{UserDetails: basic}, nil
+}
+
+func handleGetSessionUserDetails(ctx AuthzContext, username string, extended bool) (details authentication.UserDetailsExtended, err error) {
+	if extended {
+		return authentication.MustGetUserDetailsExtendedCachedSafe(username, ctx.GetUserProvider())
+	}
+
+	var basic authentication.UserDetails
+
+	basic, err = authentication.MustGetUserDetailsCachedSafe(username, ctx.GetUserProvider())
+
+	return authentication.UserDetailsExtended{UserDetails: &basic}, err
 }
 
 func handleVerifyGETAuthorizationBearerResolveUser(ctx AuthzContext, username, clientID string, ccs bool, level authentication.Level, extended bool) (details *authentication.UserDetailsExtended, clientIDOut string, ccsOut bool, levelOut authentication.Level, err error) {
@@ -683,7 +634,7 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 		ErrorField:       "invalid_token",
 		DescriptionField: "The access token is expired, revoked, malformed, or invalid for other reasons. The client can obtain a new access token and try again.",
 	}
-	if use, requester, err = provider.IntrospectToken(ctx, authn.Header.Authorization.Value(), oauthelia2.AccessToken, oidc.NewSession(), oidc.ScopeAutheliaBearerAuthz); err != nil {
+	if use, requester, err = provider.IntrospectToken(context.WithValue(ctx, oauthelia2.SkipStatelessIntrospectionContextKey, true), authn.Header.Authorization.Value(), oauthelia2.AccessToken, oidc.NewSession(), oidc.ScopeAutheliaBearerAuthz); err != nil {
 		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("error performing token introspection: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
 	}
 
@@ -693,11 +644,7 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("token is not an access token")
 	}
 
-	audience := []string{object.URL.String()}
-
-	if !oidc.AudienceMatchesRequester(provider.GetAudienceStrategy(ctx), provider.GetResourceStrategy(ctx), requester, audience) {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("the granted audience and resource does not match the request to '%s'", audience[0])
-	}
+	audience := []string{authzBearerTarget(object)}
 
 	fsession := requester.GetSession()
 
@@ -719,7 +666,13 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is registered but does not permit the '%s' scope", osession.ClientID, oidc.ScopeAutheliaBearerAuthz)
 	}
 
-	if !oidc.AudienceMatchesGrantedAudienceOrResource(provider.GetAudienceStrategy(ctx), client.GetAudience(), provider.GetResourceStrategy(ctx), client.GetAudience(), audience) {
+	strategyAudience, strategyResource := oauthelia2.GetAudienceStrategy(ctx, provider, client), oauthelia2.GetResourceStrategy(ctx, provider, client)
+
+	if !oidc.AudienceMatchesRequester(strategyAudience, strategyResource, requester, audience) {
+		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("the granted audience and resource does not match the request to '%s'", audience[0])
+	}
+
+	if !oidc.AudienceMatchesGrantedAudienceOrResource(strategyAudience, client.GetAudience(), strategyResource, client.GetResource(), audience) {
 		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is registered but does not permit an audience for the url '%s'", osession.ClientID, audience[0])
 	}
 
@@ -740,4 +693,10 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 	}
 
 	return osession.Username, "", false, level, nil
+}
+
+func authzBearerTarget(object *authorization.Object) (target string) {
+	target, _, _ = strings.Cut(object.CanonicalURI, "?")
+
+	return target
 }

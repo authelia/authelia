@@ -19,8 +19,8 @@ import (
 	reflect "reflect"
 	time "time"
 
+	jose "authelia.com/provider/jose"
 	oauth2 "authelia.com/provider/oauth2"
-	jose "authelia.com/provider/oauth2/token/jose"
 	authentication "github.com/authelia/authelia/v4/internal/authentication"
 	authorization "github.com/authelia/authelia/v4/internal/authorization"
 	oidc "github.com/authelia/authelia/v4/internal/oidc"
@@ -292,17 +292,17 @@ func (mr *MockOIDCClientMockRecorder) GetConsentPolicy() *gomock.Call {
 }
 
 // GetConsentResponseBody mocks base method.
-func (m *MockOIDCClient) GetConsentResponseBody(session oidc.RequesterFormSession, form url.Values, authTime time.Time, disablePreConf bool) oidc.ConsentGetResponseBody {
+func (m *MockOIDCClient) GetConsentResponseBody(session oidc.RequesterFormSession, form url.Values, authTime, now time.Time, disablePreConf bool) oidc.ConsentGetResponseBody {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetConsentResponseBody", session, form, authTime, disablePreConf)
+	ret := m.ctrl.Call(m, "GetConsentResponseBody", session, form, authTime, now, disablePreConf)
 	ret0, _ := ret[0].(oidc.ConsentGetResponseBody)
 	return ret0
 }
 
 // GetConsentResponseBody indicates an expected call of GetConsentResponseBody.
-func (mr *MockOIDCClientMockRecorder) GetConsentResponseBody(session, form, authTime, disablePreConf any) *gomock.Call {
+func (mr *MockOIDCClientMockRecorder) GetConsentResponseBody(session, form, authTime, now, disablePreConf any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetConsentResponseBody", reflect.TypeOf((*MockOIDCClient)(nil).GetConsentResponseBody), session, form, authTime, disablePreConf)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetConsentResponseBody", reflect.TypeOf((*MockOIDCClient)(nil).GetConsentResponseBody), session, form, authTime, now, disablePreConf)
 }
 
 // GetEffectiveLifespan mocks base method.
@@ -557,6 +557,20 @@ func (mr *MockOIDCClientMockRecorder) GetJSONWebKeysURI() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetJSONWebKeysURI", reflect.TypeOf((*MockOIDCClient)(nil).GetJSONWebKeysURI))
 }
 
+// GetLogoURI mocks base method.
+func (m *MockOIDCClient) GetLogoURI() *url.URL {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetLogoURI")
+	ret0, _ := ret[0].(*url.URL)
+	return ret0
+}
+
+// GetLogoURI indicates an expected call of GetLogoURI.
+func (mr *MockOIDCClientMockRecorder) GetLogoURI() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetLogoURI", reflect.TypeOf((*MockOIDCClient)(nil).GetLogoURI))
+}
+
 // GetName mocks base method.
 func (m *MockOIDCClient) GetName() string {
 	m.ctrl.T.Helper()
@@ -625,6 +639,20 @@ func (m *MockOIDCClient) GetRequirePushedAuthorizationRequests() bool {
 func (mr *MockOIDCClientMockRecorder) GetRequirePushedAuthorizationRequests() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRequirePushedAuthorizationRequests", reflect.TypeOf((*MockOIDCClient)(nil).GetRequirePushedAuthorizationRequests))
+}
+
+// GetResource mocks base method.
+func (m *MockOIDCClient) GetResource() oauth2.Arguments {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetResource")
+	ret0, _ := ret[0].(oauth2.Arguments)
+	return ret0
+}
+
+// GetResource indicates an expected call of GetResource.
+func (mr *MockOIDCClientMockRecorder) GetResource() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetResource", reflect.TypeOf((*MockOIDCClient)(nil).GetResource))
 }
 
 // GetResponseModes mocks base method.
