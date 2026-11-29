@@ -66,7 +66,7 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 		changed bool
 	)
 
-	if changed = userInfo.SetDefaultPreferred2FAMethod(ctx.AvailableSecondFactorMethods(), ctx.Configuration.Default2FAMethod); changed {
+	if changed = userInfo.SetDefaultPreferred2FAMethod(ctx.ConfiguredSecondFactorMethods(), ctx.Configuration.Default2FAMethod); changed {
 		if err = ctx.Providers.StorageProvider.SavePreferred2FAMethod(ctx, userSession.Username, userInfo.Method); err != nil {
 			ctx.GetLogger().WithError(err).Error("Error occurred saving the user preferred second factor method")
 			ctx.SetJSONError(messageOperationFailed)
@@ -87,12 +87,31 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 		userInfo.HasDuo = false
 	}
 
+	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)
+
 	userInfo.DisplayName = details.DisplayName
 
 	err = ctx.SetJSONBody(userInfo)
 	if err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred trying to set user info response in body")
 	}
+}
+
+func populateRecoveryCodesUserInfo(ctx *middlewares.AutheliaCtx, username string, info *model.UserInfo) {
+	if ctx.Configuration.RecoveryCodes.Disable {
+		return
+	}
+
+	count, err := ctx.Providers.StorageProvider.CountUnusedRecoveryCodesByUsername(ctx, username)
+	if err != nil {
+		// The flags are purely informational so a count failure leaves them false rather than failing the request.
+		ctx.Logger.WithError(err).Errorf("Error counting unused recovery codes for user '%s'", username)
+
+		return
+	}
+
+	info.HasRecoveryCodes = count > 0
+	info.LowRecoveryCodes = count > 0 && count <= 2
 }
 
 // UserInfoGET get the info related to the user identified by the session.
@@ -126,6 +145,8 @@ func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 
 		return
 	}
+
+	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)
 
 	userInfo.DisplayName = details.DisplayName
 
@@ -161,8 +182,8 @@ func MethodPreferencePOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if !utils.IsStringInSlice(bodyJSON.Method, ctx.AvailableSecondFactorMethods()) {
-		ctx.GetLogger().Errorf("Error occurred setting the second factor method preference as the method '%s' is unknown or unavailable, it should be one of %s", bodyJSON.Method, strings.Join(ctx.AvailableSecondFactorMethods(), ", "))
+	if methods := ctx.ConfiguredSecondFactorMethods(); !utils.IsStringInSlice(bodyJSON.Method, methods) {
+		ctx.GetLogger().Errorf("Error occurred setting the second factor method preference as the method '%s' is unknown or unavailable, it should be one of %s", bodyJSON.Method, strings.Join(methods, ", "))
 		ctx.SetJSONError(messageOperationFailed)
 
 		return

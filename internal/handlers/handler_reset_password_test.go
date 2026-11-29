@@ -22,6 +22,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -356,6 +357,25 @@ func TestResetPasswordPOST(t *testing.T) {
 				})
 
 				mock.Ctx.Request.SetBodyString(`{"password":"abc"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), templates.EmailEventValues{
+							Title:       eventLogActionPasswordResetFailure,
+							DisplayName: testDisplayName,
+							RemoteIP:    "0.0.0.0",
+							Details:     map[string]any{"Action": "Password Reset"},
+							BodyPrefix:  eventEmailActionPasswordModifyPrefix,
+							BodyEvent:   eventEmailActionPasswordReset,
+							BodySuffix:  eventEmailReasonPasswordPolicy,
+						}).
+						Return(nil),
+				)
 			},
 			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
 			fasthttp.StatusOK,
@@ -374,6 +394,17 @@ func TestResetPasswordPOST(t *testing.T) {
 					EXPECT().
 					UpdatePassword(testUsername, "password123").
 					Return(fmt.Errorf("LDAP Result Code 19 \"Constraint Violation\": Password fails quality checking policy"))
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
 			},
 			`{"status":"KO","code":"password_backend_complexity","message":"0000052D."}`,
 			fasthttp.StatusOK,
@@ -397,6 +428,61 @@ func TestResetPasswordPOST(t *testing.T) {
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "failed to update")
+			},
+		},
+		{
+			"ShouldNotifyUserWhenPasswordIsUnchanged",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				mock.UserProviderMock.
+					EXPECT().
+					UpdatePassword(testUsername, "password123").
+					Return(fmt.Errorf("LDAP Result Code 19 \"Constraint Violation\": Password is not being changed from existing value"))
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), templates.EmailEventValues{
+							Title:       eventLogActionPasswordResetFailure,
+							DisplayName: testDisplayName,
+							RemoteIP:    "0.0.0.0",
+							Details:     map[string]any{"Action": "Password Reset"},
+							BodyPrefix:  eventEmailActionPasswordModifyPrefix,
+							BodyEvent:   eventEmailActionPasswordReset,
+							BodySuffix:  eventEmailReasonPasswordReuse,
+						}).
+						Return(nil),
+				)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "LDAP Result Code 19 \"Constraint Violation\": Password is not being changed from existing value")
+			},
+		},
+		{
+			"ShouldNotNotifyUserOfBackendFailures",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				mock.UserProviderMock.
+					EXPECT().
+					UpdatePassword(testUsername, "password123").
+					Return(fmt.Errorf("LDAP Result Code 200 \"Network Error\": dial tcp 10.0.0.1:389: connect: connection refused"))
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "LDAP Result Code 200 \"Network Error\": dial tcp 10.0.0.1:389: connect: connection refused")
 			},
 		},
 		{
@@ -427,6 +513,40 @@ func TestResetPasswordPOST(t *testing.T) {
 				require.NoError(t, err)
 				assert.Nil(t, us.PasswordResetUsername)
 			},
+		},
+		{
+			"ShouldClearTheRequiredPasswordChangeAttribute",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.ClearAttribute = "pwd_reset"
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsExtended(testUsername).
+						Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: testUsername}, Extra: map[string]any{"pwd_reset": true}}, nil),
+					mock.UserProviderMock.
+						EXPECT().
+						ClearExtraAttribute(testUsername, "pwd_reset").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(nil, fmt.Errorf("failed to get details")),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
 		},
 		{
 			"ShouldHandleUserWithoutEmail",

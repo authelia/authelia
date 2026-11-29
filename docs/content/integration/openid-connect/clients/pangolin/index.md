@@ -62,6 +62,7 @@ identity_providers:
         client_name: 'Pangolin'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -98,7 +99,7 @@ Unless you have a Pangolin license, you will need to manually create the user in
 To configure [Pangolin] to utilize Authelia as an [OpenID Connect 1.0] Provider, use the following
 instructions:
 
-1. Visit your [Pangolin Web GUI]
+1. Visit your [Pangolin] Web GUI
 2. Visit `Server Admin`
 3. Visit `Identity Providers`
 4. Select `Add Identity Provider`

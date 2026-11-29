@@ -95,6 +95,13 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 						{Period: 2 * time.Minute, Requests: 15},
 					},
 				},
+				SecondFactorRecoveryCode: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 1 * time.Minute, Requests: 10},
+						{Period: 2 * time.Minute, Requests: 15},
+					},
+				},
 				SecondFactorPassword: schema.ServerEndpointRateLimit{
 					IPv6Mask: 64,
 					Buckets: []schema.ServerEndpointRateLimitBucket{
@@ -161,6 +168,30 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 						{Period: 2 * time.Minute, Requests: 40},
 						{Period: 10 * time.Minute, Requests: 50},
 						{Period: time.Hour, Requests: 100},
+					},
+				},
+				ExternalIdentityStart: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 1 * time.Minute, Requests: 10},
+						{Period: 10 * time.Minute, Requests: 30},
+						{Period: time.Hour, Requests: 60},
+					},
+				},
+				ExternalIdentityCallback: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 1 * time.Minute, Requests: 10},
+						{Period: 10 * time.Minute, Requests: 30},
+						{Period: time.Hour, Requests: 60},
+					},
+				},
+				OpenIDConnectUserCode: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 1 * time.Minute, Requests: 5},
+						{Period: 10 * time.Minute, Requests: 10},
+						{Period: time.Hour, Requests: 20},
 					},
 				},
 			},
@@ -268,6 +299,9 @@ func TestValidateRateLimitIPv6Mask(t *testing.T) {
 		{"second_factor_duo", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.SecondFactorDuo
 		}},
+		{"second_factor_recovery_code", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
+			return &limits.SecondFactorRecoveryCode
+		}},
 		{"second_factor_password", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.SecondFactorPassword
 		}},
@@ -294,6 +328,9 @@ func TestValidateRateLimitIPv6Mask(t *testing.T) {
 		}},
 		{"openid_connect_revocation", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.OpenIDConnectRevocation
+		}},
+		{"openid_connect_user_code", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
+			return &limits.OpenIDConnectUserCode
 		}},
 	}
 
@@ -780,6 +817,29 @@ func TestServerAuthzEndpointErrors(t *testing.T) {
 			[]string{},
 		},
 		{
+			"ShouldRaiseErrorOnUndefinedURIParser",
+			map[string]schema.ServerEndpointsAuthz{
+				"forward-auth": {Implementation: "ForwardAuth", URIParser: "nope"},
+			},
+			[]string{
+				"server: endpoints: authz: forward-auth: option 'uri_parser' must be the name of a uri parser definition but it's configured as 'nope'",
+			},
+		},
+		{
+			"ShouldAllowDefaultURIParserWithoutDefinition",
+			map[string]schema.ServerEndpointsAuthz{
+				"forward-auth": {Implementation: "ForwardAuth", URIParser: "default"},
+			},
+			nil,
+		},
+		{
+			"ShouldAllowDefinedURIParserOnLegacy",
+			map[string]schema.ServerEndpointsAuthz{
+				"legacy": {Implementation: "Legacy", URIParser: "custom"},
+			},
+			nil,
+		},
+		{
 			"ShouldErrorOnInvalidChars",
 			map[string]schema.ServerEndpointsAuthz{
 				"/abc":  {Implementation: "ForwardAuth"},
@@ -840,6 +900,7 @@ func TestServerAuthzEndpointErrors(t *testing.T) {
 
 			config := newDefaultConfig()
 
+			config.Definitions.URIParsers = map[string]schema.URIParser{"custom": {}}
 			config.Server.Endpoints.Authz = tc.have
 
 			ValidateServerEndpoints(&config, validator)
@@ -880,6 +941,7 @@ func TestServerAuthzEndpointDefaults(t *testing.T) {
 				"example": {
 					Implementation: "ForwardAuth",
 					Headers:        schema.DefaultServerConfiguration.Endpoints.Authz[schema.AuthzEndpointNameForwardAuth].Headers,
+					URIParser:      schema.DefinitionURIParserDefault,
 					AuthnStrategies: []schema.ServerEndpointsAuthzAuthnStrategy{
 						{
 							Name:    "HeaderAuthorization",
@@ -899,6 +961,7 @@ func TestServerAuthzEndpointDefaults(t *testing.T) {
 				"example": {
 					Implementation: "ForwardAuth",
 					Headers:        schema.DefaultServerConfiguration.Endpoints.Authz[schema.AuthzEndpointNameForwardAuth].Headers,
+					URIParser:      schema.DefinitionURIParserDefault,
 					AuthnStrategies: []schema.ServerEndpointsAuthzAuthnStrategy{
 						{
 							Name:    "HeaderAuthorization",

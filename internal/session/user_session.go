@@ -35,7 +35,7 @@ func (s *UserSession) IsAnonymous() bool {
 
 // RequiresPersistence returns true if the session holds state which must be persisted to the Repository. Every session
 // which belongs to a user does, whereas an anonymous session only does when it carries state such as a pending WebAuthn
-// ceremony or password reset. The identifiers, activity, and remember me values of an anonymous session are
+// ceremony or password reset. The identifiers, activity, expiry, and remember me values of an anonymous session are
 // meaningless without a user and are disregarded.
 func (s *UserSession) RequiresPersistence() bool {
 	switch {
@@ -46,11 +46,16 @@ func (s *UserSession) RequiresPersistence() bool {
 		s.AuthenticationMethodRefs.FactorPossession(),
 		s.AuthenticationMethodRefs.WebAuthnUserPresence,
 		s.AuthenticationMethodRefs.WebAuthnUserVerified,
+		s.AuthenticationMethodRefs.FederatedIdentity,
 		len(s.AuthenticationMethodRefs.Extra) != 0,
 		s.WebAuthn != nil,
+		s.WebAuthnConditional != nil,
 		s.TOTP != nil,
 		s.PasswordResetUsername != nil,
-		s.Elevations.User != nil:
+		s.PasswordChangeRequiredUsername != nil,
+		s.Elevations.User != nil,
+		s.ExternalIdentity != nil,
+		s.ExternalIdentityPending != nil:
 		return true
 	default:
 		return false
@@ -66,7 +71,11 @@ func (s *UserSession) AuthenticationLevel(passkey2FA bool) authentication.Level 
 		return authentication.TwoFactor
 	case passkey2FA && s.AuthenticationMethodRefs.WebAuthn && s.AuthenticationMethodRefs.WebAuthnUserVerified:
 		return authentication.TwoFactor
+	case s.AuthenticationMethodRefs.FederatedIdentity && s.AuthenticationMethodRefs.FactorPossession():
+		return authentication.TwoFactor
 	case s.AuthenticationMethodRefs.FactorPossession() || s.AuthenticationMethodRefs.FactorKnowledge():
+		return authentication.OneFactor
+	case s.AuthenticationMethodRefs.FederatedIdentity:
 		return authentication.OneFactor
 	default:
 		return authentication.NotAuthenticated
@@ -82,12 +91,38 @@ func (s *UserSession) SetOneFactorPassword(now time.Time, keepMeLoggedIn bool) {
 	s.AuthenticationMethodRefs.UsernameAndPassword = true
 }
 
+// SetPasswordChangeRequired records that the user proved their password but must change it before they can
+// authenticate. No authentication level, timestamp or method reference is set: the session is a holding state which
+// permits nothing except the password change itself. The username is recorded only in PasswordChangeRequiredUsername
+// so the session stays anonymous to every other consumer.
+func (s *UserSession) SetPasswordChangeRequired(now time.Time, username string) {
+	s.LastActivity = now.Unix()
+	s.PasswordChangeRequiredUsername = new(username)
+}
+
+// IsPasswordChangeRequired returns true while the session is held pending a password change.
+func (s *UserSession) IsPasswordChangeRequired() bool {
+	return s.PasswordChangeRequiredUsername != nil && *s.PasswordChangeRequiredUsername != ""
+}
+
 // SetOneFactorPasskey sets the 1FA AMR's and expected property values for one factor passkey authentication. The
 // session must already have been constructed for the authenticating user via NewUserSession.
 func (s *UserSession) SetOneFactorPasskey(now time.Time, keepMeLoggedIn, hardware, userPresence, userVerified bool) {
 	s.setOneFactor(now, keepMeLoggedIn)
 
 	s.setWebAuthn(hardware, userPresence, userVerified)
+}
+
+// SetOneFactorExternalIdentity sets the expected property values for one factor authentication performed by an external
+// identity provider. Only the FederatedIdentity Authentication Method Reference is set: Authelia does not
+// observe the authentication the user performed at the external provider and therefore cannot honestly assert any
+// RFC8176 value on their behalf. Callers which are configured to trust the external providers asserted values are
+// responsible for merging them into the AuthenticationMethodRefs after calling this. The session must already have been
+// constructed for the authenticating user via NewUserSession.
+func (s *UserSession) SetOneFactorExternalIdentity(now time.Time, keepMeLoggedIn bool) {
+	s.setOneFactor(now, keepMeLoggedIn)
+
+	s.AuthenticationMethodRefs.FederatedIdentity = true
 }
 
 func (s *UserSession) setOneFactor(now time.Time, keepMeLoggedIn bool) {
@@ -119,6 +154,12 @@ func (s *UserSession) SetTwoFactorWebAuthn(now time.Time, hardware, userPresence
 	s.setTwoFactor(now)
 
 	s.setWebAuthn(hardware, userPresence, userVerified)
+}
+
+// SetTwoFactorRecoveryCode sets the relevant recovery code AMR's and sets the factor to 2FA.
+func (s *UserSession) SetTwoFactorRecoveryCode(now time.Time) {
+	s.setTwoFactor(now)
+	s.AuthenticationMethodRefs.RecoveryCode = true
 }
 
 // SetTwoFactorPassword sets the relevant session values when a user authenticates with a password as the second factor.

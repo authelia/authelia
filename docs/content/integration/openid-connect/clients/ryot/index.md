@@ -39,7 +39,7 @@ This example makes the following assumptions:
 
 - **Application Root URL:** `https://ryot.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
-    `https://ryot.{{< sitevar name="domain" nojs="example.com" >}}/auth/oidc/callback`.
+    `https://ryot.{{< sitevar name="domain" nojs="example.com" >}}/api/auth`.
     This means if you change this value, you need to update the redirect URI.
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `ryot`
@@ -66,6 +66,7 @@ identity_providers:
         client_name: 'Ryot'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         require_pkce: false
         pkce_challenge_method: ''
         authorization_policy: 'two_factor'
@@ -96,12 +97,12 @@ To configure [Ryot] there are two methods, using the [Configuration File](#confi
 
 To configure [Ryot] to utilize Authelia as an [OpenID Connect 1.0] Provider, use the following configuration:
 
-```toml {title="config.yaml"}
+```yaml {title="config.yaml"}
 frontend:
   url: 'https://ryot.{{< sitevar name="domain" nojs="example.com" >}}'
   oidc_button_label: 'Use Authelia'
 server:
-  odic:
+  oidc:
     client_id: 'ryot'
     client_secret: 'insecure_secret'
     issuer_url: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'

@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"authelia.com/provider/jose"
 	oauthelia2 "authelia.com/provider/oauth2"
-	"authelia.com/provider/oauth2/token/jose"
 	"authelia.com/provider/oauth2/token/jwt"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -58,11 +58,13 @@ func TestNewClient(t *testing.T) {
 		ResponseTypes:       schema.DefaultOpenIDConnectClientConfiguration.ResponseTypes,
 		GrantTypes:          schema.DefaultOpenIDConnectClientConfiguration.GrantTypes,
 		ResponseModes:       schema.DefaultOpenIDConnectClientConfiguration.ResponseModes,
+		ApplicationType:     oidc.ApplicationTypeNative,
 	}
 
 	client = oidc.NewClient(config, &schema.IdentityProvidersOpenIDConnect{}, nil)
 
 	assert.Equal(t, myclient, client.GetID())
+	assert.True(t, oauthelia2.IsNativeClient(client))
 	require.Len(t, client.GetResponseModes(), 1)
 	assert.Equal(t, oauthelia2.ResponseModeFormPost, client.GetResponseModes()[0])
 	assert.Equal(t, authorization.TwoFactor, client.GetAuthorizationPolicyRequiredLevel(authorization.Subject{}))
@@ -284,25 +286,13 @@ func TestNewClient(t *testing.T) {
 	assert.Equal(t, "", fclient.IntrospectionEndpointAuthMethod)
 	assert.Equal(t, "", fclient.GetIntrospectionEndpointAuthMethod())
 
-	assert.Equal(t, "", fclient.PushedAuthorizationRequestEndpointAuthMethod)
-	assert.Equal(t, "", fclient.GetPushedAuthorizationRequestEndpointAuthMethod())
-
 	fclient.Public = true
 	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.GetIntrospectionEndpointAuthMethod())
 	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.IntrospectionEndpointAuthMethod)
-
-	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.GetPushedAuthorizationRequestEndpointAuthMethod())
-	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.PushedAuthorizationRequestEndpointAuthMethod)
 	fclient.Public = false
 
 	assert.Equal(t, "", fclient.IntrospectionEndpointAuthSigningAlg)
 	assert.Equal(t, "", fclient.GetIntrospectionEndpointAuthSigningAlg())
-
-	assert.Equal(t, "", fclient.PushedAuthorizationRequestEndpointAuthSigningAlg)
-	assert.Equal(t, "", fclient.GetPushedAuthorizationRequestEndpointAuthSigningAlg())
-
-	fclient.PushedAuthorizationRequestEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
-	assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, fclient.GetPushedAuthorizationRequestEndpointAuthSigningAlg())
 
 	assert.Equal(t, "", fclient.RequestObjectSigningAlg)
 	assert.Equal(t, "", fclient.GetRequestObjectSigningAlg())
@@ -512,6 +502,62 @@ func TestClient_GetConsentResponseBody(t *testing.T) {
 				oidc.FormParameterState:        []string{"123"},
 				oidc.FormParameterScope:        []string{fmt.Sprintf("%s %s", oidc.ScopeOpenID, oidc.ScopeProfile)},
 				oidc.FormParameterResponseType: []string{oidc.ResponseTypeAuthorizationCodeFlow},
+			},
+			time.Unix(19000000000, 0),
+			false,
+			oidc.ConsentGetResponseBody{
+				ClientID:          myclient,
+				ClientDescription: myclientname,
+				Scopes:            []string{oidc.ScopeOpenID, oidc.ScopeProfile},
+				Audience:          []string{"https://example.com"},
+				PreConfiguration:  true,
+			},
+		},
+		{
+			"ShouldHandleNoPreConfigurationForPublicClientWithoutAssuredIdentity",
+			&oidc.RegisteredClient{
+				ID:            myclient,
+				Name:          myclientname,
+				Public:        true,
+				ConsentPolicy: oidc.NewClientConsentPolicy(oidc.ClientConsentModePreConfigured.String(), &consentPCD),
+			},
+			&model.OAuth2ConsentSession{
+				RequestedScopes:   []string{oidc.ScopeOpenID, oidc.ScopeProfile},
+				RequestedAudience: []string{"https://example.com"},
+			},
+			url.Values{
+				oidc.FormParameterState:        []string{"123"},
+				oidc.FormParameterScope:        []string{fmt.Sprintf("%s %s", oidc.ScopeOpenID, oidc.ScopeProfile)},
+				oidc.FormParameterResponseType: []string{oidc.ResponseTypeAuthorizationCodeFlow},
+				oidc.FormParameterRedirectURI:  []string{"http://127.0.0.1:43210/callback"},
+			},
+			time.Unix(19000000000, 0),
+			false,
+			oidc.ConsentGetResponseBody{
+				ClientID:          myclient,
+				ClientDescription: myclientname,
+				Scopes:            []string{oidc.ScopeOpenID, oidc.ScopeProfile},
+				Audience:          []string{"https://example.com"},
+				PreConfiguration:  false,
+			},
+		},
+		{
+			"ShouldHandlePreConfigurationForPublicClientWithAssuredIdentity",
+			&oidc.RegisteredClient{
+				ID:            myclient,
+				Name:          myclientname,
+				Public:        true,
+				ConsentPolicy: oidc.NewClientConsentPolicy(oidc.ClientConsentModePreConfigured.String(), &consentPCD),
+			},
+			&model.OAuth2ConsentSession{
+				RequestedScopes:   []string{oidc.ScopeOpenID, oidc.ScopeProfile},
+				RequestedAudience: []string{"https://example.com"},
+			},
+			url.Values{
+				oidc.FormParameterState:        []string{"123"},
+				oidc.FormParameterScope:        []string{fmt.Sprintf("%s %s", oidc.ScopeOpenID, oidc.ScopeProfile)},
+				oidc.FormParameterResponseType: []string{oidc.ResponseTypeAuthorizationCodeFlow},
+				oidc.FormParameterRedirectURI:  []string{"https://app.example.com/callback"},
 			},
 			time.Unix(19000000000, 0),
 			false,
@@ -820,7 +866,7 @@ func TestClient_GetConsentResponseBody(t *testing.T) {
 				}
 			}
 
-			actual := client.GetConsentResponseBody(tc.session, tc.form, tc.authTime, tc.disablePreConf)
+			actual := client.GetConsentResponseBody(tc.session, tc.form, tc.authTime, time.Unix(19000000020, 0), tc.disablePreConf)
 
 			assert.Equal(t, tc.expected, actual)
 		})
@@ -1913,6 +1959,150 @@ func TestGetPushedAuthorizeContextLifespan(t *testing.T) {
 	}
 }
 
+func TestRegisteredClient_GetRefreshTokenMaximumLifespan(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     *oidc.RegisteredClient
+		expected time.Duration
+	}{
+		{
+			name:     "ShouldReturnZeroByDefault",
+			have:     &oidc.RegisteredClient{},
+			expected: time.Duration(0),
+		},
+		{
+			name:     "ShouldReturnConfiguredValue",
+			have:     &oidc.RegisteredClient{Lifespans: schema.IdentityProvidersOpenIDConnectLifespan{RefreshTokenMaximum: time.Hour}},
+			expected: time.Hour,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, tc.have.GetRefreshTokenMaximumLifespan())
+		})
+	}
+}
+
+func TestRegisteredClient_GetApplicationType(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     *oidc.RegisteredClient
+		expected string
+		native   bool
+	}{
+		{
+			name:     "ShouldReturnEmptyByDefault",
+			have:     &oidc.RegisteredClient{},
+			expected: "",
+			native:   false,
+		},
+		{
+			name:     "ShouldReturnWeb",
+			have:     &oidc.RegisteredClient{ApplicationType: oidc.ApplicationTypeWeb},
+			expected: oidc.ApplicationTypeWeb,
+			native:   false,
+		},
+		{
+			name:     "ShouldReturnNative",
+			have:     &oidc.RegisteredClient{ApplicationType: oidc.ApplicationTypeNative},
+			expected: oidc.ApplicationTypeNative,
+			native:   true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, tc.have.GetApplicationType())
+			assert.Equal(t, tc.native, oauthelia2.IsNativeClient(tc.have))
+		})
+	}
+}
+
+func TestRegisteredClientRefreshTokenRotation(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     *oidc.RegisteredClient
+		expected bool
+		disabled bool
+	}{
+		{
+			name:     "ShouldRotateByDefault",
+			have:     &oidc.RegisteredClient{ID: "app"},
+			expected: false,
+			disabled: false,
+		},
+		{
+			name:     "ShouldNotRotateConfidentialClient",
+			have:     &oidc.RegisteredClient{ID: "app", DisableRefreshTokenRotation: true},
+			expected: true,
+			disabled: true,
+		},
+		{
+			name:     "ShouldRotatePublicClient",
+			have:     &oidc.RegisteredClient{ID: "app", Public: true, DisableRefreshTokenRotation: true},
+			expected: true,
+			disabled: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, tc.have.GetDisableRefreshTokenRotation())
+
+			config := &oidc.Config{}
+
+			request := &oauthelia2.Request{Client: tc.have, Session: oidc.NewSession()}
+
+			assert.Equal(t, tc.disabled, oauthelia2.IsRefreshTokenRotationDisabledForRequest(context.Background(), config, request))
+		})
+	}
+}
+
+func TestNewClientDisableRefreshTokenRotation(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     bool
+		expected bool
+	}{
+		{"ShouldMapEnabled", true, true},
+		{"ShouldMapDisabled", false, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{ID: "app", DisableRefreshTokenRotation: tc.have}, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			rotation, ok := client.(oauthelia2.RefreshTokenRotationClient)
+
+			require.True(t, ok)
+			assert.Equal(t, tc.expected, rotation.GetDisableRefreshTokenRotation())
+		})
+	}
+}
+
+func TestNewClientDeviceCodeVerificationURIComplete(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     bool
+		expected bool
+	}{
+		{"ShouldMapEnabled", true, true},
+		{"ShouldMapDisabled", false, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{ID: "app", DeviceCodeVerificationURIComplete: tc.have}, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			complete, ok := client.(oauthelia2.RFC8628VerificationURICompleteClient)
+
+			require.True(t, ok)
+			assert.Equal(t, tc.expected, complete.GetRFC8628VerificationURIComplete())
+		})
+	}
+}
+
 func TestGetRevokeRefreshTokensExplicit(t *testing.T) {
 	testCases := []struct {
 		name string
@@ -2115,6 +2305,42 @@ func TestGetClientAssertionJWTValidationHeaderAllowTypes(t *testing.T) {
 	}
 }
 
+func TestGetIntrospectionPermitted(t *testing.T) {
+	testCases := []struct {
+		name              string
+		have              []string
+		expectedPermitted bool
+		expectedAudience  []string
+	}{
+		{
+			name:              "ShouldNotPermitWhenUnconfigured",
+			have:              nil,
+			expectedPermitted: false,
+			expectedAudience:  nil,
+		},
+		{
+			name:              "ShouldNotPermitWhenEmpty",
+			have:              []string{},
+			expectedPermitted: false,
+			expectedAudience:  []string{},
+		},
+		{
+			name:              "ShouldPermitWhenConfigured",
+			have:              []string{"https://api.example.com", "api"},
+			expectedPermitted: true,
+			expectedAudience:  []string{"https://api.example.com", "api"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &oidc.RegisteredClient{IntrospectionAudience: tc.have}
+			assert.Equal(t, tc.expectedPermitted, c.GetIntrospectionPermitted())
+			assert.Equal(t, tc.expectedAudience, c.GetIntrospectionAudience())
+		})
+	}
+}
+
 func TestGetClientCredentialsFlowRequestedScopeImplicit(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -2164,93 +2390,61 @@ func TestGetRequestedAudienceImplicit(t *testing.T) {
 	}
 }
 
-func TestDecoratedUserinfoClient(t *testing.T) {
-	jwks := &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{KeyID: "kid-userinfo", Algorithm: "RS256"}}}
-	u := &url.URL{Scheme: "https", Host: "client.example.com", Path: "/jwks.json"}
-	base := &oidc.RegisteredClient{
-		ID:                             "client-1",
-		UserinfoSignedResponseKeyID:    "kid-sign",
-		UserinfoSignedResponseAlg:      "RS256",
-		UserinfoEncryptedResponseKeyID: "kid-enc",
-		UserinfoEncryptedResponseAlg:   "RSA-OAEP",
-		UserinfoEncryptedResponseEnc:   "A128GCM",
-		JSONWebKeys:                    jwks,
-		JSONWebKeysURI:                 u,
-		ClientSecret:                   nil,
-	}
-
-	var d = oidc.NewUserinfoClient(base)
+func TestNewClient_LogoURI(t *testing.T) {
+	logoHTTPS := mustParseURLLocal(t, "https://example.com/logo.png")
 
 	testCases := []struct {
 		name string
-		test func(t *testing.T)
+		logo *url.URL
+		want *url.URL
 	}{
-		{
-			name: "ShouldReturnSigningKeyID",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoSignedResponseKeyID, d.GetSigningKeyID())
-			},
-		},
-		{
-			name: "ShouldReturnSigningAlg",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoSignedResponseAlg, d.GetSigningAlg())
-			},
-		},
-		{
-			name: "ShouldReturnEncryptionKeyID",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoEncryptedResponseKeyID, d.GetEncryptionKeyID())
-			},
-		},
-		{
-			name: "ShouldReturnEncryptionAlg",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoEncryptedResponseAlg, d.GetEncryptionAlg())
-			},
-		},
-		{
-			name: "ShouldReturnEncryptionEnc",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoEncryptedResponseEnc, d.GetEncryptionEnc())
-			},
-		},
-		{
-			name: "ShouldReturnFalseForIsClientSigned",
-			test: func(t *testing.T) {
-				assert.False(t, d.IsClientSigned())
-			},
-		},
-		{
-			name: "ShouldReturnID",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.ID, d.GetID())
-			},
-		},
-		{
-			name: "ShouldReturnClientSecretPlainTextWhenNil",
-			test: func(t *testing.T) {
-				secret, ok, err := d.GetClientSecretPlainText()
-				assert.Nil(t, secret)
-				assert.False(t, ok)
-				assert.NoError(t, err)
-			},
-		},
-		{
-			name: "ShouldReturnJWKS",
-			test: func(t *testing.T) {
-				assert.Equal(t, jwks, d.GetJSONWebKeys())
-			},
-		},
-		{
-			name: "ShouldReturnJWKSURI",
-			test: func(t *testing.T) {
-				assert.Equal(t, u.String(), d.GetJSONWebKeysURI())
-			},
-		},
+		{name: "ShouldDefaultToNilWhenUnset", logo: nil, want: nil},
+		{name: "ShouldRoundTripHTTPSURL", logo: logoHTTPS, want: logoHTTPS},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, tc.test)
+		t.Run(tc.name, func(t *testing.T) {
+			config := schema.IdentityProvidersOpenIDConnectClient{LogoURI: tc.logo}
+
+			client := oidc.NewClient(config, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.want, registered.GetLogoURI())
+			assert.Equal(t, tc.want, registered.LogoURI)
+		})
 	}
+}
+
+func TestRegisteredClient_GetConsentResponseBody_LogoURI(t *testing.T) {
+	logoHTTPS := mustParseURLLocal(t, "https://example.com/logo.png")
+
+	testCases := []struct {
+		name string
+		logo *url.URL
+		want string
+	}{
+		{name: "ShouldOmitWhenNil", logo: nil, want: ""},
+		{name: "ShouldStringifyHTTPSURL", logo: logoHTTPS, want: logoHTTPS.String()},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &oidc.RegisteredClient{ID: "client-1", Name: "Client 1", LogoURI: tc.logo}
+
+			body := client.GetConsentResponseBody(nil, nil, time.Time{}, time.Time{}, false)
+
+			assert.Equal(t, tc.want, body.ClientLogoURI)
+		})
+	}
+}
+
+func mustParseURLLocal(t *testing.T, raw string) *url.URL {
+	t.Helper()
+
+	u, err := url.Parse(raw)
+	require.NoError(t, err)
+
+	return u
 }

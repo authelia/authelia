@@ -63,6 +63,7 @@ identity_providers:
         client_name: 'Gravitee'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''
@@ -84,7 +85,8 @@ identity_providers:
 
 ### Application
 
-To configure [Gravitee] there is one method, using the [Web GUI](#web-gui).
+To configure [Gravitee] there are two methods, using the [Configuration File](#configuration-file), or using the
+[Web GUI](#web-gui).
 
 #### Configuration File
 
@@ -115,7 +117,7 @@ security:
         email: 'email'
         lastname: 'family_name'
         firstname: 'given_name'
-        picture: 'photo'
+        picture: 'picture'
       roleMapping:
         - condition: "{(#jsonPath(#profile, '$.groups') matches 'gravitee-admin' )}"
           roles:
