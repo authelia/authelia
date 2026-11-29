@@ -129,10 +129,15 @@ Restart [Excaliself] after you change these variables. The sign-in page then sho
 #### Who Can Sign In
 
 - **Existing members:** a member whose email matches the email of the Authelia user is signed in to their existing
-  account. The first sign-in links the account to Authelia and removes its password.
+  account. The first sign-in links the account to Authelia. It also removes the password and any other SSO link, signs
+  out the other sessions, and revokes access tokens and connected apps.
 - **New users:** an account is created on the first sign-in only if the domain of the email is in
-  `SSO_ALLOWED_DOMAINS`, which is a comma-separated list. Without this variable, new users need an invite link from an
-  [Excaliself] admin.
+  `SSO_ALLOWED_DOMAINS`, which is a comma-separated list. Other users need an invite link from an [Excaliself] admin.
+  The invite makes a password account. The user then signs in with Authelia with the same email, and this links the
+  account as above.
+- **Removed members:** if you delete a member in [Excaliself], they can still sign in with Authelia. If their email
+  domain is in `SSO_ALLOWED_DOMAINS`, the next sign-in makes the account again. Remove or disable the user in Authelia
+  too.
 
 ## See Also
 
