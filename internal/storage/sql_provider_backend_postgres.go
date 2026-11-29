@@ -180,6 +180,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlUpdateOAuth2ConsentSessionBinding = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionBinding)
 	provider.sqlUpdateOAuth2ConsentSessionSubjectClear = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionSubjectClear)
 	provider.sqlSelectOAuth2ConsentSessionByChallengeID = provider.db.Rebind(provider.sqlSelectOAuth2ConsentSessionByChallengeID)
+	provider.sqlSelectOAuth2ConsentSessionLatestGranted = provider.db.Rebind(provider.sqlSelectOAuth2ConsentSessionLatestGranted)
 
 	provider.sqlInsertOAuth2AccessTokenSession = provider.db.Rebind(provider.sqlInsertOAuth2AccessTokenSession)
 	provider.sqlRevokeOAuth2AccessTokenSession = provider.db.Rebind(provider.sqlRevokeOAuth2AccessTokenSession)

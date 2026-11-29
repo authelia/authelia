@@ -225,6 +225,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpdateOAuth2ConsentSessionBinding:               fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionBinding, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionSubjectClear:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionSubjectClear, tableOAuth2ConsentSession),
 		sqlSelectOAuth2ConsentSessionByChallengeID:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionByChallengeID, tableOAuth2ConsentSession),
+		sqlSelectOAuth2ConsentSessionLatestGranted:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionLatestGranted, tableOAuth2ConsentSession),
 
 		sqlCountStaleOAuth2ConsentSessions:  fmt.Sprintf(queryFmtCountStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
 		sqlDeleteStaleOAuth2ConsentSessions: fmt.Sprintf(queryFmtDeleteStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
@@ -473,6 +474,7 @@ type SQLProvider struct {
 	sqlUpdateOAuth2ConsentSessionBinding               string
 	sqlUpdateOAuth2ConsentSessionSubjectClear          string
 	sqlSelectOAuth2ConsentSessionByChallengeID         string
+	sqlSelectOAuth2ConsentSessionLatestGranted         string
 
 	sqlCountStaleOAuth2ConsentSessions  string
 	sqlDeleteStaleOAuth2ConsentSessions string
@@ -1808,6 +1810,18 @@ func (p *SQLProvider) LoadOAuth2ConsentSessionByChallengeID(ctx context.Context,
 
 	if err = p.conn(ctx).GetContext(ctx, consent, p.sqlSelectOAuth2ConsentSessionByChallengeID, challengeID); err != nil {
 		return nil, fmt.Errorf("error selecting oauth2 consent session with challenge id '%s': %w", challengeID, err)
+	}
+
+	return consent, nil
+}
+
+// LoadOAuth2ConsentSessionLatestGranted returns the most recently responded OAuth2.0 consent session in the storage
+// provider for the client and subject which was granted, i.e. which an authorization was issued for.
+func (p *SQLProvider) LoadOAuth2ConsentSessionLatestGranted(ctx context.Context, clientID string, subject uuid.UUID) (consent *model.OAuth2ConsentSession, err error) {
+	consent = &model.OAuth2ConsentSession{}
+
+	if err = p.conn(ctx).GetContext(ctx, consent, p.sqlSelectOAuth2ConsentSessionLatestGranted, clientID, subject); err != nil {
+		return nil, fmt.Errorf("error selecting latest granted oauth2 consent session for client with id '%s' and subject '%s': %w", clientID, subject, err)
 	}
 
 	return consent, nil
