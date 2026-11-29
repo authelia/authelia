@@ -293,7 +293,8 @@ func setupTestCSPOIDCProvider(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		},
 	}
 
-	mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(&mock.Ctx.Configuration, mock.StorageMock, mock.Ctx.Providers.Templates)
+	mock.Ctx.Providers.OpenIDConnect, err = oidc.NewOpenIDConnectProvider(&mock.Ctx.Configuration, mock.StorageMock, mock.Ctx.Providers.Templates)
 
+	require.NoError(t, err)
 	require.NotNil(t, mock.Ctx.Providers.OpenIDConnect)
 }
