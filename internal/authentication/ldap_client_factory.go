@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -578,7 +580,16 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 		discovery:      discovery,
 	}
 
-	if tls != nil && !config.Address.IsExplicitlySecure() && config.StartTLS {
+	secure := ldapIsAddressSecure(config, options.Address)
+	startTLS := config.StartTLS && !config.Address.IsExplicitlySecure()
+
+	if !secure && !startTLS && discovery.Extensions.TLS {
+		log.WithField("address", options.Address).Warn("Your LDAP Server advertises support for StartTLS but it is not being used. We strongly " +
+			"recommend using the scheme 'ldaps://' or enabling the StartTLS option to secure connections with your " +
+			"LDAP Server.")
+	}
+
+	if tls != nil && !secure && startTLS {
 		if err = client.StartTLS(tls); err != nil {
 			_ = client.Close()
 
@@ -601,4 +612,13 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 	}
 
 	return client, nil
+}
+
+func ldapIsAddressSecure(config *schema.AuthenticationBackendLDAP, address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return config.Address.IsExplicitlySecure()
+	}
+
+	return strings.EqualFold(u.Scheme, schema.AddressSchemeLDAPS)
 }
