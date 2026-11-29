@@ -22,76 +22,35 @@ spec:
     spec:
       containers:
         - name: ldap
-          image: osixia/openldap:2.6.15
+          image: osixia/openldap:1.5.0
           ports:
-            - containerPort: 3890
-            - containerPort: 6360
-          args: ["--log-level", "debug"]
+            - containerPort: 389
+            - containerPort: 636
+          args: ["--copy-service", "--loglevel", "debug"]
           env:
-            - name: OPENLDAP_BOOTSTRAP_ORGANIZATION
+            - name: LDAP_ORGANISATION
               value: MyCompany
-            - name: OPENLDAP_BOOTSTRAP_SUFFIX
-              value: dc=example,dc=com
-            - name: OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED
-              value: "{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0"
-            - name: OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED
-              value: "{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0"
-            - name: OPENLDAP_BOOTSTRAP_SCHEMAS
-              value: core.ldif cosine.ldif inetorgperson.ldif nis.ldif openldap.ldif
-            - name: OPENLDAP_BOOTSTRAP_MEMBEROF
+            - name: LDAP_DOMAIN
+              value: example.com
+            - name: LDAP_ADMIN_PASSWORD
+              value: password
+            - name: LDAP_CONFIG_PASSWORD
+              value: password
+            - name: LDAP_ADDITIONAL_MODULES
+              value: memberof
+            - name: LDAP_ADDITIONAL_SCHEMAS
+              value: openldap
+            - name: LDAP_FORCE_RECONFIGURE
               value: "true"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY
-              value: "true"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_POLICY_DN
-              value: cn=password,ou=policies,dc=example,dc=com
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_MIN_LENGTH
-              value: "3"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_IN_HISTORY
-              value: "0"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_SAFE_MODIFY
-              value: "false"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_FAILURE_COUNT_INTERVAL
-              value: "0"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_LOCKOUT_DURATION
-              value: "0"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_MAX_AGE
-              value: "0"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_EXPIRE_WARNING
-              value: "0"
-            - name: OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_GRACE_AUTH_NLIMIT
-              value: "0"
-            - name: OPENLDAP_BOOTSTRAP_TLS
-              value: "true"
-            - name: OPENLDAP_BOOTSTRAP_TLS_CERT
-              value: /pki/public.crt
-            - name: OPENLDAP_BOOTSTRAP_TLS_CERT_KEY
-              value: /pki/private.pem
-            - name: OPENLDAP_BOOTSTRAP_TLS_CA_CERT
-              value: /pki/ca/ca.public.crt
-            - name: OPENLDAP_BOOTSTRAP_TLS_VERIFY_CLIENT
+            - name: LDAP_TLS_VERIFY_CLIENT
               value: try
           volumeMounts:
             - name: ldap-config
-              mountPath: /container/services/openldap-bootstrap/assets/ldif/config/custom
-              readOnly: true
-            - name: ldap-data
-              mountPath: /container/services/openldap-bootstrap/assets/ldif/data/custom
-              readOnly: true
-            - name: ldap-pki
-              mountPath: /pki
-              readOnly: true
+              mountPath: /container/service/slapd/assets/config/bootstrap/ldif/custom
       volumes:
         - name: ldap-config
           hostPath:
-            path: /configmaps/ldap/config
-            type: Directory
-        - name: ldap-data
-          hostPath:
-            path: /configmaps/ldap/data
-            type: Directory
-        - name: ldap-pki
-          hostPath:
-            path: /configmaps/authelia/ssl
+            path: /configmaps/ldap
             type: Directory
 ...
 ---
@@ -106,5 +65,4 @@ spec:
   ports:
     - protocol: TCP
       port: 636
-      targetPort: 6360
 ...
