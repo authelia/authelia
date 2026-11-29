@@ -242,6 +242,9 @@ func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnroll
 	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
 	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
 
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	s.doValidateTOTP(s.T(), s.Context(ctx), username)
+
 	s.verifyURLIs(s.T(), s.Context(ctx), targetURL)
 }
 

@@ -16,11 +16,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@components/UI/Dialog";
+import { IndexRoute } from "@constants/Routes";
 import { RedirectionURL } from "@constants/SearchParams";
-import { useNotifications } from "@contexts/NotificationsContext";
 import { useQueryParam } from "@hooks/QueryParam";
-import { useRedirector } from "@hooks/Redirector";
-import { checkSafeRedirection } from "@services/SafeRedirection";
+import { useRouterNavigate } from "@hooks/RouterNavigate";
 
 interface Props {
     open: boolean;
@@ -30,44 +29,17 @@ interface Props {
 const RedirectAfterEnrollmentDialog = function (props: Props) {
     const { t: translate } = useTranslation("settings");
     const redirectionURL = useQueryParam(RedirectionURL);
-    const redirect = useRedirector();
-    const { createErrorNotification } = useNotifications();
+    const navigate = useRouterNavigate();
 
     const targetURL = props.open ? redirectionURL : null;
 
-    const handleContinue = useCallback(async () => {
-        if (!targetURL) {
-            props.setClosed();
-
-            return;
-        }
-
-        try {
-            const res = await checkSafeRedirection(targetURL);
-
-            if (res?.ok) {
-                redirect(targetURL);
-            } else {
-                createErrorNotification(
-                    translate(
-                        "Redirection was determined to be unsafe and aborted ensure the redirection URL is correct",
-                        {
-                            ns: "portal",
-                        },
-                    ),
-                );
-            }
-        } catch (err) {
-            console.error(err);
-            createErrorNotification(
-                translate("Redirection was determined to be unsafe and aborted ensure the redirection URL is correct", {
-                    ns: "portal",
-                }),
-            );
-        }
-
+    const handleContinue = useCallback(() => {
         props.setClosed();
-    }, [targetURL, redirect, createErrorNotification, translate, props]);
+
+        if (targetURL) {
+            navigate(IndexRoute);
+        }
+    }, [targetURL, navigate, props]);
 
     const handleStayHere = useCallback(() => {
         props.setClosed();
