@@ -14,6 +14,7 @@ import (
 	"authelia.com/provider/oauth2/storage"
 
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/session"
 )
 
 // Provider is an interface providing storage capabilities for persisting any kind of data related to Authelia.
@@ -54,6 +55,29 @@ type Provider interface {
 	// LoadUserOpaqueIdentifierBySignature selects an opaque user identifier from the storage provider given a service
 	// name, sector id, and username.
 	LoadUserOpaqueIdentifierBySignature(ctx context.Context, service, sectorID, username string) (subject *model.UserOpaqueIdentifier, err error)
+
+	/*
+		Implementation for OpenID Connect 1.0 Relying Party Account Links.
+	*/
+
+	// SaveExternalIdentityLink saves an OpenID Connect 1.0 account link to the storage provider.
+	SaveExternalIdentityLink(ctx context.Context, link model.ExternalIdentityLink) (err error)
+
+	// LoadExternalIdentityLinkBySubject loads an external identity link by the provider type, issuer, and subject.
+	LoadExternalIdentityLinkBySubject(ctx context.Context, providerType, issuer, subject string) (link *model.ExternalIdentityLink, err error)
+
+	// LoadExternalIdentityLinksByUsername loads all external identity links for a user, including any link whose signature
+	// is not valid, which is reported by the SignatureValid value of the link.
+	LoadExternalIdentityLinksByUsername(ctx context.Context, username string) (links []model.ExternalIdentityLink, err error)
+
+	// LoadExternalIdentityLinkByID loads an OpenID Connect 1.0 account link by its id.
+	LoadExternalIdentityLinkByID(ctx context.Context, id int) (link *model.ExternalIdentityLink, err error)
+
+	// UpdateExternalIdentityLinkSignIn updates the last used timestamp of an OpenID Connect 1.0 account link.
+	UpdateExternalIdentityLinkSignIn(ctx context.Context, id int, lastUsedAt time.Time) (err error)
+
+	// DeleteExternalIdentityLink deletes an OpenID Connect 1.0 account link owned by the given user.
+	DeleteExternalIdentityLink(ctx context.Context, username string, id int) (err error)
 
 	/*
 		Implementation for User TOTP Configurations.
@@ -195,6 +219,50 @@ type Provider interface {
 	LoadOneTimeCodeByPublicID(ctx context.Context, id uuid.UUID) (code *model.OneTimeCode, err error)
 
 	/*
+		Implementation for User Recovery Codes.
+	*/
+
+	// LoadRecoveryCodeHMACKey loads the persisted recovery code HMAC key into the storage provider, generating and
+	// persisting it when it does not exist. This is performed by StartupCheck and must be called by consumers which
+	// do not perform the StartupCheck before saving or loading recovery codes.
+	LoadRecoveryCodeHMACKey(ctx context.Context) (err error)
+
+	// SaveRecoveryCode saves a recovery code to the storage provider after computing its HMAC signature from the
+	// transient plaintext on the model. The plaintext is never persisted.
+	SaveRecoveryCode(ctx context.Context, code *model.RecoveryCode) (err error)
+
+	// ReplaceRecoveryCodesByUsername revokes all active recovery codes for a username and saves the provided batch in
+	// a single transaction.
+	ReplaceRecoveryCodesByUsername(ctx context.Context, username string, codes []*model.RecoveryCode, ip model.NullIP) (err error)
+
+	// LoadRecoveryCode loads a recovery code from the storage provider given a username and a user-supplied raw code.
+	// The raw code is normalized and HMAC'd before lookup, so any of the formatting variations the user might enter
+	// match the same row.
+	LoadRecoveryCode(ctx context.Context, username, raw string) (code *model.RecoveryCode, err error)
+
+	// LoadRecoveryCodesByUsername loads all recovery codes for a given username, including consumed and revoked rows.
+	LoadRecoveryCodesByUsername(ctx context.Context, username string) (codes []model.RecoveryCode, err error)
+
+	// ConsumeRecoveryCode marks a recovery code as consumed by stamping the consumption time and remote IP.
+	ConsumeRecoveryCode(ctx context.Context, id int, ip model.NullIP) (err error)
+
+	// RevokeRecoveryCodesByUsername bulk-soft-deletes all unconsumed recovery codes for a username (used on regenerate).
+	RevokeRecoveryCodesByUsername(ctx context.Context, username string, ip model.NullIP) (err error)
+
+	// CountUnusedRecoveryCodesByUsername returns the count of recovery codes for a user that are neither consumed nor revoked.
+	CountUnusedRecoveryCodesByUsername(ctx context.Context, username string) (count int, err error)
+
+	// CountUsersWithRecoveryCodes returns the count of distinct users that have at least one unused recovery code.
+	CountUsersWithRecoveryCodes(ctx context.Context) (count int, err error)
+
+	// CountUsersWithLowRecoveryCodes returns the count of distinct users that have between 1 and 2 unused recovery codes.
+	CountUsersWithLowRecoveryCodes(ctx context.Context) (count int, err error)
+
+	// CountUsersWithDepletedRecoveryCodes returns the count of distinct users that have zero unused recovery codes
+	// but have at least one consumed or revoked code (i.e. they had codes generated and used or replaced them all).
+	CountUsersWithDepletedRecoveryCodes(ctx context.Context) (count int, err error)
+
+	/*
 		Implementation for OAuth2.0 Consent Pre-Configurations.
 	*/
 
@@ -208,6 +276,15 @@ type Provider interface {
 		Implementation for OAuth2.0 Consent Sessions.
 	*/
 
+	// CountStaleOAuth2ConsentSessions returns the number of expired and responded OAuth2.0 consent sessions which no
+	// access token issued after accessIssuedAfter or refresh token issued after refreshIssuedAfter still references.
+	CountStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (count int, err error)
+
+	// DeleteStaleOAuth2ConsentSessions deletes expired and responded OAuth2.0 consent sessions which no access token
+	// issued after accessIssuedAfter or refresh token issued after refreshIssuedAfter still references, cascading to
+	// the session tables which reference them.
+	DeleteStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (deleted int, err error)
+
 	// SaveOAuth2ConsentSession inserts an OAuth2.0 consent session to the storage provider.
 	SaveOAuth2ConsentSession(ctx context.Context, consent *model.OAuth2ConsentSession) (err error)
 
@@ -217,6 +294,16 @@ type Provider interface {
 	// SaveOAuth2ConsentSessionGranted updates an OAuth2.0 consent session in the storage provider recording that it
 	// has been granted by the authorization endpoint.
 	SaveOAuth2ConsentSessionGranted(ctx context.Context, id int) (err error)
+
+	// SaveOAuth2ConsentSessionBinding binds an OAuth2.0 consent session in the storage provider to a user agent by
+	// saving its binding, but only when the consent session is unbound and is not yet responded to, so only one user
+	// agent can ever claim it.
+	SaveOAuth2ConsentSessionBinding(ctx context.Context, consent *model.OAuth2ConsentSession) (err error)
+
+	// ClearOAuth2ConsentSessionSubject removes the subject from an OAuth2.0 consent session in the storage provider
+	// given the challenge ID, provided the consent session belongs to the given subject and has not been responded to
+	// or granted. It reports whether a consent session was updated.
+	ClearOAuth2ConsentSessionSubject(ctx context.Context, challengeID, subject uuid.UUID) (cleared bool, err error)
 
 	// LoadOAuth2ConsentSessionByChallengeID returns an OAuth2.0 consent session in the storage provider given the
 	// challenge ID.
@@ -237,6 +324,10 @@ type Provider interface {
 	// access token, and for a session stored before the access token signature was recorded.
 	LoadOAuth2RefreshTokenSessionAccessSignature(ctx context.Context, signature string) (accessSignature string, err error)
 
+	// UpdateOAuth2RefreshTokenSessionRequest replaces the request stored for a refresh token session, leaving its state
+	// and paired access token signature unchanged. It returns ErrNoRowsAffected when no session exists.
+	UpdateOAuth2RefreshTokenSessionRequest(ctx context.Context, session model.OAuth2Session) (err error)
+
 	// RevokeOAuth2SessionByRequestID marks an OAuth2.0 session as revoked in the storage provider.
 	RevokeOAuth2SessionByRequestID(ctx context.Context, sessionType OAuth2SessionType, requestID string) (err error)
 
@@ -246,7 +337,9 @@ type Provider interface {
 	// DeactivateOAuth2SessionByRequestID marks an OAuth2.0 session as inactive in the storage provider.
 	DeactivateOAuth2SessionByRequestID(ctx context.Context, sessionType OAuth2SessionType, requestID string) (err error)
 
-	// LoadOAuth2Session loads an OAuth2.0 session from the storage provider.
+	// LoadOAuth2Session loads an OAuth2.0 session from the storage provider. A revoked session is not loaded unless it
+	// is a refresh token session, which is loaded with the revoked flag set so the reuse of the refresh token can be
+	// detected.
 	LoadOAuth2Session(ctx context.Context, sessionType OAuth2SessionType, signature string) (session *model.OAuth2Session, err error)
 
 	/*
@@ -262,6 +355,25 @@ type Provider interface {
 	// UpdateOAuth2DeviceCodeSessionData updates an OAuth2.0 device code session data in the storage provider.
 	UpdateOAuth2DeviceCodeSessionData(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error)
 
+	// UpdateOAuth2DeviceCodeSessionPolling updates only the polling state of an OAuth2.0 device code session in the
+	// storage provider.
+	UpdateOAuth2DeviceCodeSessionPolling(ctx context.Context, signature string, checked time.Time) (err error)
+
+	// DecideOAuth2DeviceCodeSession updates an OAuth2.0 device code session data in the storage provider only while it
+	// is undecided and claimed by the consent session with the challenge id of the given session. It returns
+	// ErrNoRowsAffected when no such session exists for the signature.
+	DecideOAuth2DeviceCodeSession(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error)
+
+	// ClaimOAuth2DeviceCodeSession records the consent session and new status of an OAuth2.0 device code session in the
+	// storage provider only while it is new, active, not revoked, and unclaimed. It returns ErrNoRowsAffected when no
+	// such session exists for the signature.
+	ClaimOAuth2DeviceCodeSession(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error)
+
+	// DenyOAuth2DeviceCodeSession records the denial of an OAuth2.0 device code session in the storage provider only
+	// while it is claimed by the consent session with the given challenge id, active, and not revoked. It returns
+	// ErrNoRowsAffected when no such session exists for the signature.
+	DenyOAuth2DeviceCodeSession(ctx context.Context, signature string, challengeID uuid.UUID) (err error)
+
 	// DeactivateOAuth2DeviceCodeSession marks an OAuth2.0 device code session as inactive in the storage provider.
 	DeactivateOAuth2DeviceCodeSession(ctx context.Context, signature string) (err error)
 
@@ -272,6 +384,10 @@ type Provider interface {
 	// LoadOAuth2DeviceCodeSessionByUserCode loads an OAuth2.0 device code session from the storage provider given the
 	// signature of a user code.
 	LoadOAuth2DeviceCodeSessionByUserCode(ctx context.Context, signature string) (session *model.OAuth2DeviceCodeSession, err error)
+
+	// LoadOAuth2DeviceCodeSessionByChallengeID loads an OAuth2.0 device code session from the storage provider given the
+	// challenge id of the consent session which claimed it.
+	LoadOAuth2DeviceCodeSessionByChallengeID(ctx context.Context, challengeID uuid.UUID) (session *model.OAuth2DeviceCodeSession, err error)
 
 	/*
 		Implementation for OAuth2.0 PAR Contexts.
@@ -293,11 +409,41 @@ type Provider interface {
 		Implementation for OAuth2.0 Blacklisted JTI's.
 	*/
 
-	// SaveOAuth2BlacklistedJTI saves an OAuth2.0 blacklisted JTI to the storage provider.
+	// SaveOAuth2BlacklistedJTI atomically saves an OAuth2.0 blacklisted JTI to the storage provider. It returns
+	// ErrNoRowsAffected when the JTI is already known for the client and has not expired.
 	SaveOAuth2BlacklistedJTI(ctx context.Context, blacklistedJTI model.OAuth2BlacklistedJTI) (err error)
 
-	// LoadOAuth2BlacklistedJTI loads an OAuth2.0 blacklisted JTI from the storage provider.
-	LoadOAuth2BlacklistedJTI(ctx context.Context, signature string) (blacklistedJTI *model.OAuth2BlacklistedJTI, err error)
+	// LoadOAuth2BlacklistedJTI loads an OAuth2.0 blacklisted JTI for a client from the storage provider.
+	LoadOAuth2BlacklistedJTI(ctx context.Context, clientID, signature string) (blacklistedJTI *model.OAuth2BlacklistedJTI, err error)
+
+	// SaveOAuth2RequestReplay atomically records a value of an authorization request which may only be used once by a
+	// client. It returns ErrNoRowsAffected when the value is already recorded for the client and has not expired.
+	SaveOAuth2RequestReplay(ctx context.Context, replay model.OAuth2RequestReplay) (err error)
+
+	/*
+		Implementation for User Sessions.
+	*/
+
+	session.Backend
+
+	/*
+		Special.
+	*/
+
+	LoadHMACKey(ctx context.Context, name string, size int) (key []byte, err error)
+
+	/*
+		Implementation for authentication logs cleanup.
+	*/
+
+	// GetAuthenticationLogsStats retrieves overall statistics for the authentication logs table.
+	GetAuthenticationLogsStats(ctx context.Context) (stats *AuthLogStats, err error)
+
+	// GetAuthenticationLogsPrunePreview shows what records would be deleted without actually deleting them.
+	GetAuthenticationLogsPrunePreview(ctx context.Context, cutoffDuration time.Duration) (stats *DeleteAuthLogStats, err error)
+
+	// PruneAuthenticationLogs deletes authentication log records older than the specified duration in batches.
+	PruneAuthenticationLogs(ctx context.Context, cutoffDuration time.Duration, batchSize int) (results *DeleteAuthLogResults, err error)
 
 	/*
 		Implementation for Schema controls.

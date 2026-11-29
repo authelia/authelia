@@ -25,7 +25,7 @@ func New(paths []string, filterNames []string, valuesFiles []string) (ctx Contex
 		return nil, nil, fmt.Errorf("no paths provided")
 	}
 
-	filters, err := NewNamedConfigFileFilters(valuesFiles, filterNames...)
+	filters, err := NewNamedConfigFileFilters(valuesFiles, "", "", filterNames...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -71,6 +71,7 @@ type Context interface {
 	GetLogger() *logrus.Entry
 	GetProviders() middlewares.Providers
 	GetConfiguration() *schema.Configuration
+	GetConfigurationPaths() (paths []string)
 	GetClock() (clock clock.Provider)
 	GetRandom() (random random.Provider)
 	RemoteIP() net.IP
@@ -109,6 +110,10 @@ func (c *ctxEmbed) GetConfigurationPaths() (paths []string) {
 
 func (c *ctxEmbed) GetProviders() middlewares.Providers {
 	return c.Providers.ToInternal()
+}
+
+func (c *ctxEmbed) SetProviders(providers middlewares.Providers) {
+	c.Providers = Providers(providers)
 }
 
 func (c *ctxEmbed) GetLogger() *logrus.Entry {

@@ -61,7 +61,6 @@ func TestShouldErrorSecretNotExist(t *testing.T) {
 	errFmt := utils.GetExpectedErrTxt("filenotfound")
 	errFmtDir := utils.GetExpectedErrTxt("isdir")
 
-	// ignore the errors before this as they are checked by the validator.
 	assert.EqualError(t, errs[0], fmt.Sprintf("secrets: error loading secret path %s into key 'authentication_backend.ldap.password': %s", dir, fmt.Sprintf(errFmtDir, dir)))
 	assert.EqualError(t, errs[1], fmt.Sprintf("secrets: error loading secret path %s into key 'duo_api.secret_key': file does not exist error occurred: %s", filepath.Join(dir, "duo"), fmt.Sprintf(errFmt, filepath.Join(dir, "duo"))))
 	assert.EqualError(t, errs[2], fmt.Sprintf("secrets: error loading secret path %s into key 'identity_validation.reset_password.jwt_secret': file does not exist error occurred: %s", filepath.Join(dir, "jwt"), fmt.Sprintf(errFmt, filepath.Join(dir, "jwt"))))
@@ -98,6 +97,51 @@ func TestShouldHaveNotifier(t *testing.T) {
 	assert.Len(t, val.Errors(), 0)
 	assert.Len(t, val.Warnings(), 0)
 	assert.NotNil(t, config.Notifier)
+}
+
+func TestShouldWarnAndDropOpenIDConnectClientPushedAuthorizationRequestAuthKeys(t *testing.T) {
+	data := []byte(`
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'app'
+        token_endpoint_auth_method: 'client_secret_basic'
+        pushed_authorization_request_endpoint_auth_method: 'private_key_jwt'
+        pushed_authorization_request_endpoint_auth_signing_alg: 'RS256'
+      - client_id: 'other'
+`)
+
+	val := schema.NewStructValidator()
+
+	keys, config, err := Load(val, NewBytesSource(data))
+
+	require.NoError(t, err)
+	assert.Len(t, val.Errors(), 0)
+
+	warnings := make([]string, len(val.Warnings()))
+
+	for i, warning := range val.Warnings() {
+		warnings[i] = warning.Error()
+	}
+
+	assert.ElementsMatch(t, []string{
+		"identity_providers: oidc: clients: client 'app': configuration key 'pushed_authorization_request_endpoint_auth_method' is deprecated in 4.40.0 and has been removed: the value 'private_key_jwt' is ignored and the Pushed Authorization Request Endpoint uses the value of 'token_endpoint_auth_method' instead: you should remove this key as it may be an error in 5.0.0",
+		"identity_providers: oidc: clients: client 'app': configuration key 'pushed_authorization_request_endpoint_auth_signing_alg' is deprecated in 4.40.0 and has been removed: the value 'RS256' is ignored and the Pushed Authorization Request Endpoint uses the value of 'token_endpoint_auth_signing_alg' instead: you should remove this key as it may be an error in 5.0.0",
+	}, warnings)
+
+	for _, key := range keys {
+		assert.NotContains(t, key, "pushed_authorization_request_endpoint_auth")
+	}
+
+	require.NotNil(t, config.IdentityProviders.OIDC)
+	require.Len(t, config.IdentityProviders.OIDC.Clients, 2)
+	assert.Equal(t, "client_secret_basic", config.IdentityProviders.OIDC.Clients[0].TokenEndpointAuthMethod)
+
+	val.Clear()
+
+	validator.ValidateKeys(keys, GetMultiKeyMappedDeprecationKeys(), DefaultEnvPrefix, val)
+
+	assert.Len(t, val.Errors(), 0)
 }
 
 func TestShouldHandleNoAutoMapEmptyNewKey(t *testing.T) {
@@ -219,6 +263,36 @@ func TestShouldHaveEndpointSubPath(t *testing.T) {
 	assert.Contains(t, config.Server.Endpoints.Authz, "auth-request/basic")
 }
 
+func TestShouldEnableOpenIDConnectRelyingPartyRateLimitsByDefault(t *testing.T) {
+	testCases := []struct {
+		Name string
+	}{
+		{Name: "ShouldApplyEnableAndBucketDefaultsWhenOmitted"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			val := schema.NewStructValidator()
+
+			_, config, err := Load(val, NewDefaultSources([]string{"./test_resources/config.yml"}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+			require.NoError(t, err)
+
+			validator.ValidateServer(config, val)
+
+			assert.Len(t, val.Errors(), 0)
+			assert.Len(t, val.Warnings(), 0)
+
+			assert.True(t, config.Server.Endpoints.RateLimits.ExternalIdentityStart.Enable)
+			assert.NotEmpty(t, config.Server.Endpoints.RateLimits.ExternalIdentityStart.Buckets)
+			assert.Equal(t, schema.DefaultServerConfiguration.Endpoints.RateLimits.ExternalIdentityStart.Buckets, config.Server.Endpoints.RateLimits.ExternalIdentityStart.Buckets)
+
+			assert.True(t, config.Server.Endpoints.RateLimits.ExternalIdentityCallback.Enable)
+			assert.NotEmpty(t, config.Server.Endpoints.RateLimits.ExternalIdentityCallback.Buckets)
+			assert.Equal(t, schema.DefaultServerConfiguration.Endpoints.RateLimits.ExternalIdentityCallback.Buckets, config.Server.Endpoints.RateLimits.ExternalIdentityCallback.Buckets)
+		})
+	}
+}
+
 func TestShouldConfigureRefreshIntervalDisable(t *testing.T) {
 	testSetEnv(t, "SESSION_SECRET", "abc")
 	testSetEnv(t, "STORAGE_MYSQL_PASSWORD", "abc")
@@ -277,7 +351,7 @@ func TestShouldValidateConfigurationWithOverriddenDefaults(t *testing.T) {
 	validator.ValidateWebAuthn(config, val)
 
 	assert.Equal(t, protocol.ResidentKeyRequirement(""), config.WebAuthn.SelectionCriteria.Discoverability)
-	assert.Equal(t, protocol.AuthenticatorAttachment(""), config.WebAuthn.SelectionCriteria.Attachment)
+	assert.Equal(t, new(protocol.AuthenticatorAttachment("")), config.WebAuthn.SelectionCriteria.Attachment)
 	assert.Equal(t, protocol.UserVerificationRequirement(""), config.WebAuthn.SelectionCriteria.UserVerification)
 }
 
@@ -290,7 +364,7 @@ func TestShouldValidateConfigurationWithoutOverriddenDefaults(t *testing.T) {
 	validator.ValidateWebAuthn(config, val)
 
 	assert.Equal(t, protocol.ResidentKeyRequirementPreferred, config.WebAuthn.SelectionCriteria.Discoverability)
-	assert.Equal(t, protocol.AuthenticatorAttachment(""), config.WebAuthn.SelectionCriteria.Attachment)
+	assert.Nil(t, config.WebAuthn.SelectionCriteria.Attachment)
 	assert.Equal(t, protocol.VerificationPreferred, config.WebAuthn.SelectionCriteria.UserVerification)
 }
 
@@ -330,7 +404,12 @@ func TestShouldValidateConfigurationWithFilters(t *testing.T) {
 
 			assert.Equal(t, "api-123456789.example.org", config.DuoAPI.Hostname)
 			assert.Equal(t, "smtp://10.10.10.10:1025", config.Notifier.SMTP.Address.String())
-			assert.Equal(t, "10.10.10.10", config.Session.Redis.Host)
+
+			require.NotNil(t, config.Cache.RedisSentinel)
+			assert.Equal(t, "test", config.Cache.RedisSentinel.MasterName)
+			require.Len(t, config.Cache.RedisSentinel.Addresses, 1)
+			assert.Equal(t, "tcp://10.10.10.10:6379", config.Cache.RedisSentinel.Addresses[0].String())
+			assert.Nil(t, config.Cache.Redis)
 
 			require.Len(t, config.IdentityProviders.OIDC.Clients, 4)
 			assert.Equal(t, "$plaintext$example-abc", config.IdentityProviders.OIDC.Clients[0].Secret.String())
@@ -356,7 +435,7 @@ func TestShouldValidateConfigurationWithFilters(t *testing.T) {
 }
 
 func TestShouldValidateConfigurationWithFiltersValues(t *testing.T) {
-	filters, err := NewFileFilters([]string{"./test_resources/config_values.values.yml"}, "template")
+	filters, err := NewFileFilters([]string{"./test_resources/config_values.values.yml"}, "", "", "template")
 	require.NoError(t, err)
 
 	val := schema.NewStructValidator()
@@ -372,7 +451,7 @@ func TestShouldValidateConfigurationWithFiltersValues(t *testing.T) {
 
 func TestShouldValidateConfigurationWithFiltersWalk(t *testing.T) {
 	val := schema.NewStructValidator()
-	keys, config, err := Load(val, NewDefaultSourcesFiltered([]string{"./test_resources/config_walk.yml"}, []BytesFilter{NewTemplateFileFilter(nil)}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+	keys, config, err := Load(val, NewDefaultSourcesFiltered([]string{"./test_resources/config_walk.yml"}, []BytesFilter{NewTemplateFileFilter(nil, "", "")}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
 	assert.NoError(t, err)
 	assert.NotNil(t, config)
 	assert.NotNil(t, keys)
@@ -383,7 +462,7 @@ func TestShouldValidateConfigurationWithFiltersWalk(t *testing.T) {
 
 func TestShouldValidateConfigurationWithRegexACL(t *testing.T) {
 	val := schema.NewStructValidator()
-	keys, config, err := Load(val, NewDefaultSourcesFiltered([]string{"./test_resources/config_regex.yml"}, []BytesFilter{NewTemplateFileFilter(nil)}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+	keys, config, err := Load(val, NewDefaultSourcesFiltered([]string{"./test_resources/config_regex.yml"}, []BytesFilter{NewTemplateFileFilter(nil, "", "")}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
 	assert.NoError(t, err)
 	assert.NotNil(t, config)
 	assert.NotNil(t, keys)
@@ -420,7 +499,7 @@ func TestShouldValidateConfigurationWithRegexACL(t *testing.T) {
 
 func TestShouldValidateConfigurationWithFiltersGlob(t *testing.T) {
 	val := schema.NewStructValidator()
-	keys, config, err := Load(val, NewDefaultSourcesFiltered([]string{"./test_resources/config_glob.yml"}, []BytesFilter{NewTemplateFileFilter(nil)}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+	keys, config, err := Load(val, NewDefaultSourcesFiltered([]string{"./test_resources/config_glob.yml"}, []BytesFilter{NewTemplateFileFilter(nil, "", "")}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
 	assert.NoError(t, err)
 	assert.NotNil(t, config)
 	assert.NotNil(t, keys)
@@ -1126,6 +1205,7 @@ func TestShouldConfigureConsent(t *testing.T) {
 
 	require.Len(t, config.IdentityProviders.OIDC.Clients, 1)
 	assert.Equal(t, config.IdentityProviders.OIDC.Clients[0].ConsentMode, "explicit")
+	assert.True(t, config.IdentityProviders.OIDC.Clients[0].DeviceCodeVerificationURIComplete)
 	assert.Equal(t, "none", config.IdentityProviders.OIDC.Clients[0].UserinfoSignedResponseAlg)
 }
 
@@ -1403,16 +1483,6 @@ func TestShouldLoadDirectoryConfiguration(t *testing.T) {
 	assert.EqualError(t, val.Warnings()[0], "configuration keys 'server.host', 'server.port', and 'server.path' are deprecated in 4.38.0 and has been replaced by 'server.address' in the format of '[tcp[(4|6)]://]<hostname>[:<port>][/<path>]' or 'tcp[(4|6)://][hostname]:<port>[/<path>]': you are not required to make any changes as this has been automatically mapped for you to the value 'tcp://:9091/', but to stop this warning being logged you will need to adjust your configuration, and this configuration key and auto-mapping is likely to be removed in 5.0.0")
 }
 
-func testSetEnv(t *testing.T, key, value string) {
-	t.Helper()
-
-	t.Setenv(DefaultEnvPrefix+key, value)
-}
-
-func testCreateFile(path, value string, perm os.FileMode) (err error) {
-	return os.WriteFile(path, []byte(value), perm)
-}
-
 func TestShouldErrorOnNoPath(t *testing.T) {
 	val := schema.NewStructValidator()
 	_, _, err := Load(val, NewFileSource(""))
@@ -1549,7 +1619,7 @@ func TestConfigurationTemplate(t *testing.T) {
 		doc := regexp.MustCompile(`^\s+?## `)
 		commented := regexp.MustCompile(`^(\s+)?# (.*)$`)
 		uncommented := regexp.MustCompile(`^(\s+)?\w+`)
-		ignore := regexp.MustCompile(`^(\s+)?# host: '/var/run/redis/redis.sock'`)
+		ignore := regexp.MustCompile(`^(\s+)?# address: 'unix:///var/run/redis/redis.sock'`)
 		scanner := bufio.NewScanner(f)
 
 		for scanner.Scan() {
@@ -1641,6 +1711,20 @@ func TestConfigurationTemplate(t *testing.T) {
 	assert.Len(t, val.Warnings(), 0)
 }
 
+const (
+	pathCrypto = "./test_resources/crypto/%s.%s"
+)
+
+func testSetEnv(t *testing.T, key, value string) {
+	t.Helper()
+
+	t.Setenv(DefaultEnvPrefix+key, value)
+}
+
+func testCreateFile(path, value string, perm os.FileMode) (err error) {
+	return os.WriteFile(path, []byte(value), perm)
+}
+
 func MustLoadCryptoSet(alg string, legacy bool, extra ...string) (certCA, keyCA, cert, key string) {
 	extraAlt := make([]string, len(extra))
 
@@ -1677,10 +1761,6 @@ func MustLoadCryptoRaw(ca bool, alg, ext string, extra ...string) string {
 	return string(data)
 }
 
-const (
-	pathCrypto = "./test_resources/crypto/%s.%s"
-)
-
 func TestSourceNames(t *testing.T) {
 	assert.Equal(t, "file path(/tmp/foo)", (&FileSource{path: "/tmp/foo"}).Name())
 	assert.Equal(t, "bytes data(hello)", NewBytesSource([]byte("hello")).Name())
@@ -1698,9 +1778,9 @@ func TestFileSource_GetBytesFilterNames(t *testing.T) {
 	})
 
 	t.Run("ShouldReturnConfiguredFilterNames", func(t *testing.T) {
-		source := NewFilteredFileSource("./test_resources/config.yml", NewExpandEnvFileFilter(), NewTemplateFileFilter(nil))
+		source := NewFilteredFileSource("./test_resources/config.yml", NewTemplateFileFilter(nil, "", ""))
 
-		assert.Equal(t, []string{filterExpandEnv, filterTemplate}, source.GetBytesFilterNames())
+		assert.Equal(t, []string{filterTemplate}, source.GetBytesFilterNames())
 	})
 }
 
@@ -1726,8 +1806,8 @@ func TestBytesSource_ReadBytes(t *testing.T) {
 	t.Run("ShouldApplyFiltersInOrder", func(t *testing.T) {
 		t.Setenv("AUTHELIA_TEST_BYTES_FILTER_ENV", "expanded-value")
 
-		source := NewBytesSource([]byte("value: '${AUTHELIA_TEST_BYTES_FILTER_ENV}'\n"))
-		source.filters = []BytesFilter{NewExpandEnvFileFilter()}
+		source := NewBytesSource([]byte("value: '{{ env \"AUTHELIA_TEST_BYTES_FILTER_ENV\" }}'\n"))
+		source.filters = []BytesFilter{NewTemplateFileFilter(nil, "", "")}
 
 		data, err := source.ReadBytes()
 
@@ -1737,7 +1817,7 @@ func TestBytesSource_ReadBytes(t *testing.T) {
 
 	t.Run("ShouldReturnFilterError", func(t *testing.T) {
 		source := NewBytesSource([]byte("{{ if }}"))
-		source.filters = []BytesFilter{NewTemplateFileFilter(nil)}
+		source.filters = []BytesFilter{NewTemplateFileFilter(nil, "", "")}
 
 		data, err := source.ReadBytes()
 
@@ -1946,4 +2026,76 @@ func TestFileSource_LoadErrors(t *testing.T) {
 
 		assert.Equal(t, "light", source.koanf.Get("theme"))
 	})
+}
+
+func TestShouldLoadTrustedProxies(t *testing.T) {
+	testCases := []struct {
+		name     string
+		source   string
+		enable   bool
+		expected []string
+	}{
+		{
+			"ShouldBeDisabledWhenAbsent",
+			"server:\n  headers: {}\n",
+			false,
+			nil,
+		},
+		{
+			"ShouldBeDisabledWhenNull",
+			"server:\n  headers:\n    trusted_proxies:\n",
+			false,
+			nil,
+		},
+		{
+			"ShouldEnableWithoutNetworks",
+			"server:\n  headers:\n    trusted_proxies:\n      enable: true\n      networks: []\n",
+			true,
+			nil,
+		},
+		{
+			"ShouldAcceptWalkXForwardedFor",
+			"server:\n  headers:\n    trusted_proxies:\n      enable: true\n      walk_x_forwarded_for: true\n",
+			true,
+			nil,
+		},
+		{
+			"ShouldDecodeSingle",
+			"server:\n  headers:\n    trusted_proxies:\n      enable: true\n      networks: '192.168.1.10'\n",
+			true,
+			[]string{"192.168.1.10/32"},
+		},
+		{
+			"ShouldDecodeDefinition",
+			"definitions:\n  network:\n    lan: ['10.0.0.0/8']\nserver:\n  headers:\n    trusted_proxies:\n      enable: true\n      networks: ['lan', '192.168.1.10']\n",
+			true,
+			[]string{"10.0.0.0/8", "192.168.1.10/32"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := NewBytesSource([]byte(tc.source))
+
+			val := schema.NewStructValidator()
+
+			definitions, err := LoadDefinitions(val, source)
+			require.NoError(t, err)
+
+			config := &schema.Configuration{}
+
+			_, err = LoadAdvanced(val, "", config, definitions, source)
+			require.NoError(t, err)
+			require.Empty(t, val.Errors())
+
+			actual := config.Server.Headers.TrustedProxies
+
+			assert.Equal(t, tc.enable, actual.Enable)
+			assert.Len(t, actual.Networks, len(tc.expected))
+
+			for i, expected := range tc.expected {
+				assert.Equal(t, expected, actual.Networks[i].String())
+			}
+		})
+	}
 }

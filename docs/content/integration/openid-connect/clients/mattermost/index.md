@@ -28,6 +28,7 @@ seo:
 - [Authelia]
   - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
 - [Mattermost]
+  - [v12.0.2](https://github.com/mattermost/mattermost/releases/tag/v12.0.2)
 
 {{% oidc-common %}}
 
@@ -71,6 +72,7 @@ identity_providers:
         client_name: 'Mattermost'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         claims_policy: 'mattermost'
         require_pkce: false
@@ -90,10 +92,6 @@ identity_providers:
 ```
 
 ### Application
-
-Before configuring or using [OpenID Connect 1.0] with [Mattermost] you must ensure the
-[openid extension](https://mattermost.apache.org/doc/gug/openid-auth.html#installing-support-for-openid-connect) is
-installed.
 
 To configure [Mattermost] there is one method, using the [Configuration File](#configuration-file).
 

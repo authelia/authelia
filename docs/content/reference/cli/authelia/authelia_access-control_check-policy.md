@@ -2,7 +2,7 @@
 title: "authelia access-control check-policy"
 description: "Reference for the authelia access-control check-policy command."
 lead: ""
-date: 2026-04-02T15:48:21+11:00
+date: 2026-09-27T14:52:21+10:00
 draft: false
 images: []
 weight: 905
@@ -55,21 +55,24 @@ authelia access-control check-policy --config config.yml --url https://example.c
 ### Options
 
 ```
-      --groups strings    the groups of the subject
-  -h, --help              help for check-policy
-      --ip string         the ip of the subject
-      --method string     the HTTP method of the object (default "GET")
-      --url string        the url of the object
-      --username string   the username of the subject
-      --verbose           enables verbose output
+      --groups strings      the groups of the subject
+  -h, --help                help for check-policy
+      --ip string           the ip of the subject
+      --method string       the HTTP method of the object (default "GET")
+      --uri-parser string   the name of the uri parser definition used to parse the url (default "default")
+      --url string          the url of the object
+      --username string     the username of the subject
+      --verbose             enables verbose output
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -c, --config strings                        configuration files or directories to load, for more information run 'authelia -h authelia config' (default [configuration.yml])
-      --config.experimental.filters strings   list of filters to apply to all configuration files, for more information run 'authelia -h authelia filters'
-      --config.filters.values strings         file paths of values files (.yml, .yaml, .json, .toml) to utilize with configuration file filters; files are loaded in order with later files deep-merged on top, for more information run 'authelia -h authelia filters'
+  -c, --config strings                                   configuration files or directories to load, for more information run 'authelia -h authelia config' (default [configuration.yml])
+      --config.filters strings                           list of filters to apply to all configuration files, for more information run 'authelia -h authelia filters'
+      --config.filters.template.delimiter.left string    sets the left delimiter for the 'template' filter
+      --config.filters.template.delimiter.right string   sets the right delimiter for the 'template' filter
+      --config.filters.values strings                    file paths of values files (.yml, .yaml, .json, .toml) to utilize with configuration file filters; files are loaded in order with later files deep-merged on top, for more information run 'authelia -h authelia filters'
 ```
 
 ### SEE ALSO

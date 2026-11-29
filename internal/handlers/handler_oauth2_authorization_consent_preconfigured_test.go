@@ -21,6 +21,7 @@ import (
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -83,7 +84,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfigured(t *testing.T) {
 			setupTestOIDCProvider(t, mock, nil)
 
 			if tc.consentID != "" {
-				mock.Ctx.Request.SetRequestURI("https://auth.example.com/api/oidc/authorization?consent_id=" + tc.consentID)
+				mock.Ctx.Request.SetRequestURI("/api/oidc/authorization?consent_id=" + tc.consentID)
 			}
 
 			rw := httptest.NewRecorder()
@@ -92,7 +93,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfigured(t *testing.T) {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfigured(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), preConfSubject, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(nil))
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfigured(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(nil))
 
 			assert.Equal(t, tc.handled, handled)
 			assert.Nil(t, consent)
@@ -272,7 +273,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithoutID(t *testing.T
 
 				mock.StorageMock.EXPECT().
 					LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(mock.Ctx), gomock.Any()).
-					Return(&model.OAuth2ConsentSession{ChallengeID: preConfChallenge, ClientID: testValue, RequestedAt: time.Unix(1000000, 0)}, nil)
+					Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ChallengeID: preConfChallenge, ClientID: testValue, RequestedAt: time.Unix(1000000, 0)}, nil)
 
 				mock.StorageMock.EXPECT().
 					SaveOAuth2ConsentSessionResponse(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq(false)).
@@ -285,6 +286,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithoutID(t *testing.T
 		{
 			name: "ShouldGrantWithMatchingPreConfiguration",
 			expected: &model.OAuth2ConsentSession{
+				Binding:          mocks.UserAgentBindingDigest,
 				ChallengeID:      preConfChallenge,
 				ClientID:         testValue,
 				Granted:          false,
@@ -302,7 +304,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithoutID(t *testing.T
 
 				mock.StorageMock.EXPECT().
 					LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(mock.Ctx), gomock.Any()).
-					Return(&model.OAuth2ConsentSession{ChallengeID: preConfChallenge, ClientID: testValue, RequestedAt: time.Unix(1000000, 0), RequestedScopes: model.StringSlicePipeDelimited{oidc.ScopeOpenID}}, nil)
+					Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ChallengeID: preConfChallenge, ClientID: testValue, RequestedAt: time.Unix(1000000, 0), RequestedScopes: model.StringSlicePipeDelimited{oidc.ScopeOpenID}}, nil)
 
 				mock.StorageMock.EXPECT().
 					SaveOAuth2ConsentSessionResponse(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq(false)).
@@ -324,7 +326,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithoutID(t *testing.T
 
 				mock.StorageMock.EXPECT().
 					LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(mock.Ctx), gomock.Any()).
-					Return(&model.OAuth2ConsentSession{ChallengeID: preConfChallenge, ClientID: testValue, RequestedAt: time.Unix(2000000, 0)}, nil)
+					Return(&model.OAuth2ConsentSession{Binding: mocks.UserAgentBindingDigest, ChallengeID: preConfChallenge, ClientID: testValue, RequestedAt: time.Unix(2000000, 0)}, nil)
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
 				assert.Equal(t, http.StatusSeeOther, rw.Code)
@@ -346,7 +348,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithoutID(t *testing.T
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithoutID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), preConfSubject, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(tc.form))
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithoutID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(tc.form))
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -388,6 +390,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldGrantWithMatchingPreConfiguration",
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -396,6 +399,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 				RequestedScopes: model.StringSlicePipeDelimited{oidc.ScopeOpenID},
 			},
 			expected: &model.OAuth2ConsentSession{
+				Binding:          mocks.UserAgentBindingDigest,
 				ChallengeID:      preConfChallenge,
 				ClientID:         testValue,
 				GrantedScopes:    model.StringSlicePipeDelimited{oidc.ScopeOpenID},
@@ -413,6 +417,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldHandleSaveConsentSessionResponseError",
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -436,6 +441,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldHandlePreConfigurationLookupError",
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -457,6 +463,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldDenyExplicitlyRejectedConsentSession",
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -477,6 +484,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldRedirectUnrespondedConsentSessionToConsentPage",
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -498,6 +506,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 			name: "ShouldDenyPromptNoneOnAuthorizedSessionWithoutPreConfiguration",
 			form: url.Values{oidc.FormParameterPrompt: []string{oidc.PromptNone}},
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -519,6 +528,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldNotSaveResponseAgainForRespondedSessionWithPreConfiguration",
 			consent: &model.OAuth2ConsentSession{
+				Binding:          mocks.UserAgentBindingDigest,
 				ID:               1,
 				ChallengeID:      preConfChallenge,
 				ClientID:         testValue,
@@ -532,6 +542,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 				PreConfiguration: sql.NullInt64{Int64: 10, Valid: true},
 			},
 			expected: &model.OAuth2ConsentSession{
+				Binding:          mocks.UserAgentBindingDigest,
 				ChallengeID:      preConfChallenge,
 				ClientID:         testValue,
 				GrantedScopes:    model.StringSlicePipeDelimited{oidc.ScopeOpenID},
@@ -545,6 +556,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 		{
 			name: "ShouldReturnAuthorizedSessionWithoutPreConfiguration",
 			consent: &model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -579,7 +591,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), preConfSubject, preConfChallenge, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(tc.form))
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, preConfChallenge, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(tc.form))
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -616,6 +628,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredMisc(t *testing.T) {
 		mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Eq(mock.Ctx), gomock.Eq(preConfChallenge)).
 			Return(&model.OAuth2ConsentSession{
+				Binding:         mocks.UserAgentBindingDigest,
 				ID:              1,
 				ChallengeID:     preConfChallenge,
 				ClientID:        testValue,
@@ -628,7 +641,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredMisc(t *testing.T) {
 
 		form := url.Values{oidc.FormParameterPrompt: []string{oidc.PromptLogin}}
 
-		consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), preConfSubject, preConfChallenge, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(form))
+		consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, preConfChallenge, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(form))
 
 		assert.True(t, handled)
 		assert.Nil(t, consent)

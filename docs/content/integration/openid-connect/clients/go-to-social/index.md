@@ -63,6 +63,7 @@ identity_providers:
         client_name: 'GoToSocial'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''
@@ -84,7 +85,7 @@ identity_providers:
 
 #### Configuration Escape Hatch
 
-{{% oidc-escape-hatch-claims-hydration client_id="gotosocial" claims="preferred_username" %}}
+{{% oidc-escape-hatch-claims-hydration client_id="gotosocial" claims="preferred_username,email" %}}
 
 ### Application
 
@@ -92,7 +93,7 @@ To configure [GoToSocial] there is one method, using the [Configuration File](#c
 
 #### Configuration File
 
-```shell
+```yaml {title="config.yaml"}
 oidc-enabled: true
 oidc-idp-name: 'Authelia'
 oidc-issuer: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'

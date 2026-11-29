@@ -13,7 +13,7 @@ on:
     paths:
       - '.all-contributorsrc'
       - 'cmd/authelia-gen/cmd_misc_contributors.go'
-      - 'cmd/authelia-gen/const.go'
+      - 'cmd/authelia-gen/const_allcontributors.go'
 
 permissions: {}
 
@@ -27,7 +27,7 @@ jobs:
       contents: write
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1  # v2.21.1
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
         with:
           egress-policy: audit
 
@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version-file: 'go.mod'
 

@@ -11,6 +11,11 @@ info:
     management (IAM) role of information security in providing multi-factor authentication and single sign-on (SSO) for
     your applications via a web portal. Authelia is an OpenID Connect 1.0 Provider which is OpenID Certified™ allowing
     comprehensive integrations, and acts as a companion for common reverse proxies.
+
+
+    This document describes the API used by the web portal, reverse proxies, and OpenID Connect 1.0 Relying Parties.
+    The web portal routes and their static assets and locales, this document and its viewer, the metrics listener, and
+    the debug endpoints are intentionally not described.
   contact:
     name: Support
     url: https://www.authelia.com/contact/
@@ -47,9 +52,9 @@ tags:
     description: First Factor Authentication
     externalDocs:
       url: https://www.authelia.com/configuration/first-factor/introduction/
-  {{- if (or .TOTP .WebAuthn .Duo .Passkeys) }}
+  {{- if (or .TOTP .WebAuthn .Duo .Passkeys .RecoveryCodes) }}
   - name: Second Factor
-    description: TOTP, WebAuthn and Duo endpoints
+    description: TOTP, WebAuthn, Duo and Recovery Code endpoints
     externalDocs:
       url: https://www.authelia.com/configuration/second-factor/introduction/
   {{- end }}
@@ -67,12 +72,12 @@ paths:
   /api/configuration:
     get:
       operationId: getConfiguration
-      tags:
-        - State
       summary: Application Configuration
       description: >
         The configuration endpoint provides detailed information including available second factor methods, if any
         second factor policies exist and the TOTP period configuration.
+      tags:
+        - State
       responses:
         "200":
           description: Successful Operation
@@ -82,16 +87,22 @@ paths:
                 $ref: '#/components/schemas/handlers.configuration.ConfigurationBody'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
   /api/configuration/password-policy:
     get:
       operationId: getPasswordPolicyConfiguration
-      tags:
-        - State
       summary: Password Policy Configuration
       description: >
         The password policy configuration endpoint provides a password policy for resetting passwords.
+      tags:
+        - State
       responses:
         "200":
           description: Successful Operation
@@ -102,19 +113,19 @@ paths:
   /api/health:
     head:
       operationId: headHealth
-      tags:
-        - State
       summary: Application Health
       description: The health check endpoint provides information about the health of Authelia.
+      tags:
+        - State
       responses:
         "200":
           description: Successful Operation
     get:
       operationId: getHealth
-      tags:
-        - State
       summary: Application Health
       description: The health check endpoint provides information about the health of Authelia.
+      tags:
+        - State
       responses:
         "200":
           description: Successful Operation
@@ -122,15 +133,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+  {{- if .HealthVerbose }}
+  /api/health/verbose:
+    head:
+      operationId: headHealthVerbose
+      tags:
+        - State
+      summary: Application Health (Verbose)
+      description: >
+        The verbose health check endpoint probes each configured provider and reports the outcome of each. The result
+        is cached for the configured duration, and the cached property of the response indicates if it was served from
+        the cache. The error of a provider is only included when the endpoint is configured as detailed.
+      responses:
+        "200":
+          description: All of the probed providers are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.HealthVerboseResponse'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
+        "503":
+          description: One or more of the probed providers is unhealthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.HealthVerboseResponse'
+    get:
+      operationId: getHealthVerbose
+      tags:
+        - State
+      summary: Application Health (Verbose)
+      description: >
+        The verbose health check endpoint probes each configured provider and reports the outcome of each. The result
+        is cached for the configured duration, and the cached property of the response indicates if it was served from
+        the cache. The error of a provider is only included when the endpoint is configured as detailed.
+      responses:
+        "200":
+          description: All of the probed providers are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.HealthVerboseResponse'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
+        "503":
+          description: One or more of the probed providers is unhealthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.HealthVerboseResponse'
+  {{- end }}
   /api/state:
     get:
       operationId: getState
-      tags:
-        - State
       summary: User Application State
       description: >
         The state endpoint provides detailed information including the user, current authenticate level and Authelia's
-        configured default redirection URL.
+        configured default redirection URL. When the request has a session, the '{{ .CSRFCookieName }}' cookie is also
+        issued so the CSRF token is available to operations which change state.
+      tags:
+        - State
       responses:
         "200":
           description: Successful Operation
@@ -138,6 +221,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/handlers.StateResponse'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
   {{- $app := "" }}{{ if .Domain }}{{ $app = printf "https://%s/" .Domain }}{{ else if .BaseURL }}{{ $app = .BaseURL }}{{ else }}{{ $app = "https://app.example.com" }}{{ end }}
   {{- $redir := printf "%s?rd=%s&rm=GET" (.BaseURL | default "https://auth.example.com/") (urlquery $app) }}
   {{- range $name, $config := .EndpointsAuthz }}
@@ -147,6 +238,17 @@ paths:
   {{- range $part := splitList "-" ($name | replace "/" "-" | replace "." "-" | replace "_" "-") }}
   {{- if gt (len $part) 0 }}{{ $opidAuthz = printf "%s%s%s" $opidAuthz (upper (slice $part 0 1)) (slice $part 1) }}{{ end }}
   {{- end }}
+  {{- $secCookie := false }}{{ $secBasic := false }}{{ $secBearer := false }}{{ $secProxy := false }}{{ $status407 := false }}
+  {{- range $strategy := $config.AuthnStrategies }}
+  {{- if eq $strategy.Name "CookieSession" }}{{ $secCookie = true }}
+  {{- else if eq $strategy.Name "HeaderAuthorization" }}
+  {{- range $scheme := (default (list "basic") $strategy.Schemes) }}{{ if eq (lower $scheme) "bearer" }}{{ $secBearer = true }}{{ else }}{{ $secBasic = true }}{{ end }}{{ end }}
+  {{- else if eq $strategy.Name "HeaderLegacy" }}{{ $secProxy = true }}{{ $secBasic = true }}
+  {{- else if eq $strategy.Name "HeaderProxyAuthorization" }}{{ $secProxy = true }}{{ $status407 = true }}
+  {{- else }}{{ $secProxy = true }}
+  {{- end }}
+  {{- end }}
+  {{- if not $config.AuthnStrategies }}{{ $secCookie = true }}{{ end }}
   {{ $uri }}:
     {{- if (eq $config.Implementation "Legacy") }}
     {{- range $method := list "get" "head" "options" "post" "put" "patch" "delete" "trace" }}
@@ -202,94 +304,7 @@ paths:
             type: string
         - $ref: '#/components/parameters/forwardedForParam'
         - $ref: '#/components/parameters/authParam'
-      responses:
-        "200":
-          description: Successful Operation
-          headers:
-            remote-user:
-              description: Username
-              schema:
-                type: string
-                examples:
-                  - john
-            remote-name:
-              description: Name
-              schema:
-                type: string
-                examples:
-                  - John Doe
-            remote-email:
-              description: Email
-              schema:
-                type: string
-                examples:
-                  - john.doe@authelia.com
-            remote-groups:
-              description: Comma separated list of Groups
-              schema:
-                type: string
-                examples:
-                  - admin,devs
-            set-cookie:
-              description: Sets a new cookie value
-              schema:
-                type: string
-        "302":
-          description: Found
-          headers:
-            location:
-              description: Redirect Location for user authorization
-              example: '{{ $redir }}'
-              schema:
-                type: string
-                format: uri
-            set-cookie:
-              description: Sets a new cookie value
-              schema:
-                type: string
-        "303":
-          description: See Other
-          headers:
-            location:
-              description: Redirect Location for user authorization
-              example: '{{ $redir }}'
-              schema:
-                type: string
-                format: uri
-            set-cookie:
-              description: Sets a new cookie value
-              schema:
-                type: string
-        "401":
-          description: Unauthorized
-          headers:
-            set-cookie:
-              description: Sets a new cookie value
-              schema:
-                type: string
-      security:
-        - authelia_auth: []
-    {{- end }}
-    {{- else if (eq $config.Implementation "ExtAuthz") }}
-    {{- range $method := list "get" "head" "options" "post" "put" "patch" "delete" "trace" }}
-    {{ $method }}:
-      operationId: {{ $method }}Authz{{ $opidAuthz }}
-      tags:
-        - Authorization
-      summary: Authorization Verification (ExtAuthz)
-      description: >
-        The ExtAuthz authorization verification endpoint provides the ability to verify if a user has the necessary
-        permissions to access a specified resource with the Envoy proxy.
-
-
-        Any arbitrary sub-path of this endpoint is also routed to the same handler, i.e. `{{ $uri }}/{path}`, as Envoy
-        forwards the original request path to this endpoint.
-      parameters:
-        - $ref: '#/components/parameters/forwardedMethodParam'
-        - $ref: '#/components/parameters/forwardedProtoParam'
-        - $ref: '#/components/parameters/forwardedHostParam'
-        - $ref: '#/components/parameters/forwardedURIParam'
-        - $ref: '#/components/parameters/forwardedForParam'
+        - $ref: '#/components/parameters/rdParam'
         - $ref: '#/components/parameters/autheliaURLParam'
       responses:
         "200":
@@ -349,57 +364,91 @@ paths:
               description: Sets a new cookie value
               schema:
                 type: string
-        "400":
-          description: Bad Request
         "401":
           description: Unauthorized
+          headers:
+            location:
+              description: >
+                Redirect Location for user authorization. Sent when the request is not a navigation request and the
+                Authelia Portal URL is known.
+              example: '{{ $redir }}'
+              schema:
+                type: string
+                format: uri
+            WWW-Authenticate:
+              description: The authentication challenge, sent when a header authentication strategy rejects the request.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+            set-cookie:
+              description: Sets a new cookie value
+              schema:
+                type: string
+        "403":
+          description: Forbidden. The access control rules deny the request.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        {{- if $status407 }}
+        "407":
+          description: Proxy Authentication Required
+          headers:
+            Proxy-Authenticate:
+              description: The authentication challenge for the Proxy-Authorization header.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+        {{- end }}
       security:
-        - authelia_auth: []
+        {{- if $secCookie }}
+        - authelia_authz: []
+        {{- end }}
+        {{- if $secBasic }}
+        - authorization_basic: []
+        {{- end }}
+        {{- if $secBearer }}
+        - authorization_bearer: []
+        {{- end }}
+        {{- if $secProxy }}
+        - proxy_authorization: []
+        {{- end }}
     {{- end }}
-    {{- else if (eq $config.Implementation "ForwardAuth") }}
-    {{- range $method := list "get" "head" }}
+    {{- else if (eq $config.Implementation "ExtAuthz") }}
+    {{- range $method := list "get" "head" "options" "post" "put" "patch" "delete" "trace" }}
     {{ $method }}:
       operationId: {{ $method }}Authz{{ $opidAuthz }}
       tags:
         - Authorization
-      summary: Authorization Verification (ForwardAuth)
+      summary: Authorization Verification (ExtAuthz)
       description: >
-        The ForwardAuth authorization verification endpoint provides the ability to verify if a user has the necessary
-        permissions to access a specified resource with the Traefik, Caddy, or Skipper proxies.
+        The ExtAuthz authorization verification endpoint provides the ability to verify if a user has the necessary
+        permissions to access a specified resource with the Envoy proxy.
+
+
+        Any arbitrary sub-path of this endpoint is also routed to the same handler, i.e. `{{ $uri }}/{path}`, as Envoy
+        forwards the original request path to this endpoint.
       parameters:
         - $ref: '#/components/parameters/forwardedMethodParam'
         - $ref: '#/components/parameters/forwardedProtoParam'
         - $ref: '#/components/parameters/forwardedHostParam'
         - $ref: '#/components/parameters/forwardedURIParam'
         - $ref: '#/components/parameters/forwardedForParam'
+        - $ref: '#/components/parameters/autheliaURLParam'
       responses:
         "200":
           description: Successful Operation
           headers:
-            remote-user:
-              description: Username
+            {{- range $header, $headerConfig := $config.Headers }}
+            {{ $header }}:
+              description: The value of the '{{ $headerConfig.UserAttribute }}' user attribute.
               schema:
                 type: string
-                examples:
-                  - john
-            remote-name:
-              description: Name
-              schema:
-                type: string
-                examples:
-                  - John Doe
-            remote-email:
-              description: Email
-              schema:
-                type: string
-                examples:
-                  - john.doe@authelia.com
-            remote-groups:
-              description: Comma separated list of Groups
-              schema:
-                type: string
-                examples:
-                  - admin,devs
+            {{- end }}
             set-cookie:
               description: Sets a new cookie value
               schema:
@@ -434,8 +483,170 @@ paths:
           description: Bad Request
         "401":
           description: Unauthorized
+          headers:
+            location:
+              description: >
+                Redirect Location for user authorization. Sent when the request is not a navigation request and the
+                Authelia Portal URL is known.
+              example: '{{ $redir }}'
+              schema:
+                type: string
+                format: uri
+            WWW-Authenticate:
+              description: The authentication challenge, sent when a header authentication strategy rejects the request.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+            set-cookie:
+              description: Sets a new cookie value
+              schema:
+                type: string
+        "403":
+          description: Forbidden. The access control rules deny the request.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        {{- if $status407 }}
+        "407":
+          description: Proxy Authentication Required
+          headers:
+            Proxy-Authenticate:
+              description: The authentication challenge for the Proxy-Authorization header.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+        {{- end }}
       security:
-        - authelia_auth: []
+        {{- if $secCookie }}
+        - authelia_authz: []
+        {{- end }}
+        {{- if $secBasic }}
+        - authorization_basic: []
+        {{- end }}
+        {{- if $secBearer }}
+        - authorization_bearer: []
+        {{- end }}
+        {{- if $secProxy }}
+        - proxy_authorization: []
+        {{- end }}
+    {{- end }}
+    {{- else if (eq $config.Implementation "ForwardAuth") }}
+    {{- range $method := list "get" "head" }}
+    {{ $method }}:
+      operationId: {{ $method }}Authz{{ $opidAuthz }}
+      tags:
+        - Authorization
+      summary: Authorization Verification (ForwardAuth)
+      description: >
+        The ForwardAuth authorization verification endpoint provides the ability to verify if a user has the necessary
+        permissions to access a specified resource with the Traefik, Caddy, or Skipper proxies.
+      parameters:
+        - $ref: '#/components/parameters/forwardedMethodParam'
+        - $ref: '#/components/parameters/forwardedProtoParam'
+        - $ref: '#/components/parameters/forwardedHostParam'
+        - $ref: '#/components/parameters/forwardedURIParam'
+        - $ref: '#/components/parameters/forwardedForParam'
+        - $ref: '#/components/parameters/autheliaURLQueryParam'
+      responses:
+        "200":
+          description: Successful Operation
+          headers:
+            {{- range $header, $headerConfig := $config.Headers }}
+            {{ $header }}:
+              description: The value of the '{{ $headerConfig.UserAttribute }}' user attribute.
+              schema:
+                type: string
+            {{- end }}
+            set-cookie:
+              description: Sets a new cookie value
+              schema:
+                type: string
+        "302":
+          description: Found
+          headers:
+            location:
+              description: Redirect Location for user authorization
+              example: '{{ $redir }}'
+              schema:
+                type: string
+                format: uri
+            set-cookie:
+              description: Sets a new cookie value
+              schema:
+                type: string
+        "303":
+          description: See Other
+          headers:
+            location:
+              description: Redirect Location for user authorization
+              example: '{{ $redir }}'
+              schema:
+                type: string
+                format: uri
+            set-cookie:
+              description: Sets a new cookie value
+              schema:
+                type: string
+        "400":
+          description: Bad Request
+        "401":
+          description: Unauthorized
+          headers:
+            location:
+              description: >
+                Redirect Location for user authorization. Sent when the request is not a navigation request and the
+                Authelia Portal URL is known.
+              example: '{{ $redir }}'
+              schema:
+                type: string
+                format: uri
+            WWW-Authenticate:
+              description: The authentication challenge, sent when a header authentication strategy rejects the request.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+            set-cookie:
+              description: Sets a new cookie value
+              schema:
+                type: string
+        "403":
+          description: Forbidden. The access control rules deny the request.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        {{- if $status407 }}
+        "407":
+          description: Proxy Authentication Required
+          headers:
+            Proxy-Authenticate:
+              description: The authentication challenge for the Proxy-Authorization header.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+        {{- end }}
+      security:
+        {{- if $secCookie }}
+        - authelia_authz: []
+        {{- end }}
+        {{- if $secBasic }}
+        - authorization_basic: []
+        {{- end }}
+        {{- if $secBearer }}
+        - authorization_bearer: []
+        {{- end }}
+        {{- if $secProxy }}
+        - proxy_authorization: []
+        {{- end }}
     {{- end }}
     {{- else if (eq $config.Implementation "AuthRequest") }}
     {{- range $method := list "get" "head" }}
@@ -450,34 +661,17 @@ paths:
       parameters:
         - $ref: '#/components/parameters/originalMethodParam'
         - $ref: '#/components/parameters/originalURLParam'
+        - $ref: '#/components/parameters/autheliaURLQueryParam'
       responses:
         "200":
           description: Successful Operation
           headers:
-            remote-user:
-              description: Username
+            {{- range $header, $headerConfig := $config.Headers }}
+            {{ $header }}:
+              description: The value of the '{{ $headerConfig.UserAttribute }}' user attribute.
               schema:
                 type: string
-                examples:
-                  - john
-            remote-name:
-              description: Name
-              schema:
-                type: string
-                examples:
-                  - John Doe
-            remote-email:
-              description: Email
-              schema:
-                type: string
-                examples:
-                  - john.doe@authelia.com
-            remote-groups:
-              description: Comma separated list of Groups
-              schema:
-                type: string
-                examples:
-                  - admin,devs
+            {{- end }}
             set-cookie:
               description: Sets a new cookie value
               schema:
@@ -488,29 +682,67 @@ paths:
           description: Unauthorized
           headers:
             location:
-              description: Redirect Location for user authorization
+              description: >
+                Redirect Location for user authorization. Sent when the request is not a navigation request and the
+                Authelia Portal URL is known.
               example: '{{ $redir }}'
               schema:
                 type: string
                 format: uri
+            WWW-Authenticate:
+              description: The authentication challenge, sent when a header authentication strategy rejects the request.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
             set-cookie:
               description: Sets a new cookie value
               schema:
                 type: string
+        "403":
+          description: Forbidden. The access control rules deny the request.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        {{- if $status407 }}
+        "407":
+          description: Proxy Authentication Required
+          headers:
+            Proxy-Authenticate:
+              description: The authentication challenge for the Proxy-Authorization header.
+              schema:
+                type: string
+                examples:
+                  - 'Basic realm="Authorization Required"'
+        {{- end }}
       security:
-        - authelia_auth: []
+        {{- if $secCookie }}
+        - authelia_authz: []
+        {{- end }}
+        {{- if $secBasic }}
+        - authorization_basic: []
+        {{- end }}
+        {{- if $secBearer }}
+        - authorization_bearer: []
+        {{- end }}
+        {{- if $secProxy }}
+        - proxy_authorization: []
+        {{- end }}
     {{- end }}
     {{- end }}
     {{- end }}
   /api/firstfactor:
     post:
       operationId: postFirstFactor
-      tags:
-        - First Factor
-        - Authentication
       summary: Login
       description: >
         The firstfactor endpoint allows a user to login and generates an authentication cookie for authorization.
+      tags:
+        - First Factor
+        - Authentication
       requestBody:
         content:
           application/json:
@@ -525,16 +757,28 @@ paths:
                 $ref: '#/components/schemas/handlers.redirectResponse'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+      security:
+        - {}
+        - authelia_auth: []
+          csrf_token: []
   /api/firstfactor/reauthenticate:
     post:
       operationId: postFirstFactorReauthenticate
-      tags:
-        - First Factor
-        - Authentication
       summary: Reauthenticate
       description: >
         The firstfactor reauthenticate endpoint allows an already authenticated user to prove they still know their
         password without providing their username.
+      tags:
+        - First Factor
+        - Authentication
       requestBody:
         required: true
         content:
@@ -550,19 +794,28 @@ paths:
                 $ref: '#/components/schemas/handlers.redirectResponse'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   {{- if .Passkeys }}
   /api/firstfactor/passkey:
     get:
       operationId: getFirstFactorPasskey
-      tags:
-        - First Factor
-        - Authentication
       summary: First Factor Authentication - Passkey
       description: >
         The WebAuthn endpoint starts the first factor authentication process with the
         FIDO2 WebAuthn credential.
+      tags:
+        - First Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -578,13 +831,13 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.KO'
     post:
       operationId: postFirstFactorPasskey
-      tags:
-        - First Factor
-        - Authentication
       summary: First Factor Authentication - Passkey
       description: >
         The WebAuthn endpoint completes the first factor authentication process with the
         FIDO2 WebAuthn credential.
+      tags:
+        - First Factor
+        - Authentication
       requestBody:
         required: true
         content:
@@ -598,6 +851,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/handlers.redirectResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+      security:
+        - {}
+        - authelia_auth: []
+          csrf_token: []
+  /api/firstfactor/passkey/conditional:
+    get:
+      operationId: getFirstFactorPasskeyConditional
+      tags:
+        - First Factor
+        - Authentication
+      summary: First Factor Authentication - Passkey (Conditional Mediation)
+      description: >
+        The WebAuthn endpoint starts the first factor authentication process with the
+        FIDO2 WebAuthn credential using the conditional mediation requirement, which instructs
+        the browser to surface discoverable credentials via autofill rather than a modal prompt.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/webauthn.PublicKeyCredentialRequestOptions'
         "403":
           description: Forbidden
           content:
@@ -608,12 +906,12 @@ paths:
   /api/checks/safe-redirection:
     post:
       operationId: postCheckSafeRedirection
-      tags:
-        - Utilities
       summary: Check whether URI is safe to redirect to.
       description: >
         End users usually needs to be redirected to a target website after authentication. This endpoint aims to check
         if target URL is safe to redirect to. This prevents open redirect attacks.
+      tags:
+        - Utilities
       requestBody:
         content:
           application/json:
@@ -628,15 +926,23 @@ paths:
                 $ref: '#/components/schemas/handlers.checkURIWithinDomainResponseBody'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
   /api/logout:
     post:
       operationId: postLogout
-      tags:
-        - Authentication
       summary: Logout
       description: The logout endpoint allows a user to logout and destroy a session.
+      tags:
+        - Authentication
       requestBody:
         required: true
         content:
@@ -650,18 +956,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/handlers.logoutResponseBody'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
+        - {}
         - authelia_auth: []
+          csrf_token: []
   {{- if .PasswordChange }}
   /api/change-password:
     post:
       operationId: postChangePassword
-      tags:
-        - Password Change
       summary: Password Change
       description: >
         The password change endpoint validates the user session, validates, and changes the password.
         The same session cookie must be used for all steps in this process.
+      tags:
+        - Password Change
       requestBody:
         required: true
         content:
@@ -675,15 +991,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
       security:
         - authelia_auth: []
+          csrf_token: []
   {{- end }}
   {{- if .PasswordReset }}
   /api/reset-password/identity/start:
     post:
       operationId: postResetPasswordIdentityStart
-      tags:
-        - Password Reset
       summary: Identity Verification Token Creation
       description: >
         This endpoint is step 1 of 3 in the password reset process.
@@ -692,6 +1038,8 @@ paths:
         step also generates a session cookie for the rest of the process.
 
         The same session cookie must be used for all steps in this process.
+      tags:
+        - Password Reset
       requestBody:
         required: true
         content:
@@ -705,6 +1053,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -714,16 +1070,16 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
+        - {}
         - authelia_auth: []
+          csrf_token: []
   /api/reset-password/identity/finish:
     post:
       operationId: postResetPasswordIdentityFinish
-      tags:
-        - Password Reset
       summary: Identity Verification Token Validation
       description: >
         This endpoint is step 2 of 3 in the password reset process.
@@ -731,6 +1087,8 @@ paths:
         It validates the user session and reset token.
 
         The same session cookie must be used for all steps in this process.
+      tags:
+        - Password Reset
       requestBody:
         required: true
         content:
@@ -744,6 +1102,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -753,22 +1119,24 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
+        - {}
         - authelia_auth: []
+          csrf_token: []
   /api/reset-password:
     post:
       operationId: postResetPassword
-      tags:
-        - Password Reset
       summary: Password Reset
       description: >
         The password reset endpoint validates the user session and changes the password.
         The same session cookie must be used for all steps in this process.
 
         This endpoint is step 3 of 3 in the password reset process.
+      tags:
+        - Password Reset
       requestBody:
         required: true
         content:
@@ -782,28 +1150,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
-        "429":
-          description: Too Many Requests
+        "403":
+          description: Forbidden
           content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
-          headers:
-            Retry-After:
+            text/plain:
               schema:
                 type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
     delete:
       operationId: deleteResetPassword
-      tags:
-        - Password Reset
       summary: Password Reset
       description: >
         The password reset endpoint revokes a JWT associated with a password reset
         operation.
+      tags:
+        - Password Reset
       requestBody:
         required: true
         content:
@@ -817,6 +1182,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.API'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -826,21 +1199,23 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
+        - {}
         - authelia_auth: []
+          csrf_token: []
   {{- end }}
   /api/user/info:
     get:
       operationId: getUserInfo
-      tags:
-        - User Information
       summary: User Configuration
       description: >
         The user info endpoint provides detailed information including a users display name, preferred and registered
         second factor method(s).
+      tags:
+        - User Information
       responses:
         "200":
           description: Successful Operation
@@ -850,16 +1225,22 @@ paths:
                 $ref: '#/components/schemas/handlers.UserInfo'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
     post:
       operationId: postUserInfo
-      tags:
-        - User Information
       summary: User Configuration
       description: >
         The user info endpoint provides detailed information including a users display name, preferred and registered
         second factor method(s). The POST method also ensures the preferred method is configured correctly.
+      tags:
+        - User Information
       responses:
         "200":
           description: Successful Operation
@@ -869,15 +1250,22 @@ paths:
                 $ref: '#/components/schemas/handlers.UserInfo'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/user/info/2fa_method:
     post:
       operationId: postUserInfoSecondFactorMethod
-      tags:
-        - User Information
       summary: User Configuration
       description: The user info 2fa_method endpoint sets the users preferred second factor method.
+      tags:
+        - User Information
       requestBody:
         content:
           application/json:
@@ -892,17 +1280,24 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/user/session/elevation:
     get:
       operationId: getUserSessionElevation
-      tags:
-        - User Elevation
       summary: User Session Elevation
       description: >
         The user session elevation endpoint returns information indicating if the current
         user session has elevated privileges from identity verification.
+      tags:
+        - User Elevation
       responses:
         "200":
           description: Successful Operation
@@ -912,16 +1307,22 @@ paths:
                 $ref: '#/components/schemas/handlers.ElevationStatus.Response'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
     post:
       operationId: postUserSessionElevation
-      tags:
-        - User Elevation
       summary: User Session Elevation
       description: >
         The user session elevation endpoint generates a new One-Time Code for the purpose
         of elevating a user session. The One-Time Code is sent to a users email.
+      tags:
+        - User Elevation
       responses:
         "200":
           description: Successful Operation
@@ -931,6 +1332,12 @@ paths:
                 $ref: '#/components/schemas/handlers.ElevationStart.Response'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -940,19 +1347,20 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
         - authelia_auth: []
+          csrf_token: []
     put:
       operationId: putUserSessionElevation
-      tags:
-        - User Elevation
       summary: User Session Elevation
       description: >
         The user session elevation endpoint verifies and consumes a One-Time Code, and
         configures the session elevation.
+      tags:
+        - User Elevation
       requestBody:
         required: true
         content:
@@ -974,6 +1382,12 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.KO'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -983,21 +1397,22 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/user/session/elevation/{id}:
     delete:
       operationId: deleteUserSessionElevation
-      tags:
-        - User Elevation
       summary: User Session Elevation
       description: >
         The user session elevation endpoint deletes a pending One-Time Code from the
         database so that it can't be used. This can be invoked by a user either by cancelling the One-Time Code window
         or via the revoke link in the generated email.
+      tags:
+        - User Elevation
       parameters:
         - in: path
           name: id
@@ -1012,20 +1427,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.API'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
+        - {}
         - authelia_auth: []
+          csrf_token: []
   {{- if .TOTP }}
   /api/secondfactor/totp/register:
     get:
       operationId: getSecondFactorTOTPRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: TOTP Configuration Register
       description: >
         The TOTP register endpoint provides information important for registering the TOTP
         configuration for the user. This endpoint only returns information used for this same endpoint when utilizing
         the PUT method verb.
+      tags:
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1038,14 +1463,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
       security:
         - authelia_auth: []
     put:
       operationId: putSecondFactorTOTPRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: TOTP Configuration Register
       description: >
         The TOTP register endpoint creates a temporary TOTP configuration which must then
@@ -1053,6 +1477,9 @@ paths:
         configuration is not committed to the database and is instead temporarily stored in the session backend. This
         action can also be followed by using the DELETE method verb for the same endpoint which will delete the
         temporary configuration from the session.
+      tags:
+        - Second Factor
+        - Authentication
       requestBody:
         content:
           application/json:
@@ -1076,18 +1503,26 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
     post:
       operationId: postSecondFactorTOTPRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: TOTP Configuration Register
       description: >
         The TOTP register endpoint provides the validation step for the endpoint where the
         user provides the TOTP configuration generated token. If successful the configuration is saved to the database.
+      tags:
+        - Second Factor
+        - Authentication
       requestBody:
         content:
           application/json:
@@ -1111,18 +1546,26 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
     delete:
       operationId: deleteSecondFactorTOTPRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: TOTP Configuration Register
       description: >
         The TOTP register endpoint removes the temporary TOTP configuration from the
         session. It does NOT affect the TOTP configuration saved to the database.
+      tags:
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1135,19 +1578,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/secondfactor/totp:
     get:
       operationId: getSecondFactorTOTPConfiguration
-      tags:
-        - Second Factor
-        - Authentication
       summary: TOTP Configuration
       description: >
         The TOTP endpoint provides information necessary to display the TOTP component to
         validate their TOTP input such as the period and number of digits.
+      tags:
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1161,6 +1612,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "404":
           description: Not Found
           content:
@@ -1177,12 +1633,12 @@ paths:
         - authelia_auth: []
     post:
       operationId: postSecondFactorTOTP
-      tags:
-        - Second Factor
-        - Authentication
       summary: Second Factor Authentication - TOTP
       description: >
         The TOTP endpoint performs second factor authentication with a TOTP configuration.
+      tags:
+        - Second Factor
+        - Authentication
       requestBody:
         required: true
         content:
@@ -1196,12 +1652,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/handlers.redirectResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
         "403":
           description: Forbidden
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -1211,19 +1678,20 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
         - authelia_auth: []
+          csrf_token: []
     delete:
       operationId: deleteSecondFactorTOTP
-      tags:
-        - Second Factor
-        - Authentication
       summary: Second Factor Authentication - TOTP
       description: >
         The TOTP endpoint deletes the TOTP configuration for the user from the database.
+      tags:
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1236,21 +1704,57 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   {{- end }}
   {{- if .WebAuthn }}
+  /.well-known/webauthn:
+    get:
+      operationId: getWebAuthnRelatedOrigins
+      summary: Get authorized related origins for this relying party ID.
+      tags:
+        - WebAuthn
+        - Second Factor
+      responses:
+        "200":
+          description: Related origins returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/webauthn.WellKnownRelatedOrigins'
+              examples:
+                default:
+                  value:
+                    origins:
+                      - https://auth.example.com
+                      - https://app.example.com
+                      - https://app.example2.com
+        "400":
+          description: The origin of the request could not be determined.
+        "404":
+          description: No related origins configured for this relying party.
+        "500":
+          description: Server Error
   /api/secondfactor/webauthn:
     get:
       operationId: getSecondFactorWebAuthn
-      tags:
-        - Second Factor
-        - Authentication
       summary: Second Factor Authentication - WebAuthn
       description: >
         The WebAuthn endpoint starts the second factor authentication process with the
         FIDO2 WebAuthn credential.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1264,17 +1768,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
     post:
       operationId: postSecondFactorWebAuthn
-      tags:
-        - Second Factor
-        - Authentication
       summary: Second Factor Authentication - WebAuthn
       description: >
         The WebAuthn endpoint completes the second factor authentication process with the
         FIDO2 WebAuthn credential.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       requestBody:
         required: true
         content:
@@ -1288,23 +1798,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/handlers.redirectResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
         "403":
           description: Forbidden
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/secondfactor/webauthn/credentials:
     get:
       operationId: getSecondFactorWebAuthnCredentials
-      tags:
-        - Second Factor
-        - Authentication
       summary: WebAuthn Credentials
       description: >
         The WebAuthn credentials endpoint returns the list of WebAuthn credentials registered by the user.
+      tags:
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1318,19 +1840,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
   /api/secondfactor/webauthn/credential/register:
     put:
       operationId: putSecondFactorWebAuthnCredentialRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: WebAuthn Credential Registration (Attestation)
       description: >
         The WebAuthn Register endpoint checks the intended description is okay and provides
         the relevant credential creation options, and stores the creation options for a validation via the same endpoint
         with the POST method verb.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       requestBody:
         required: true
         content:
@@ -1355,7 +1883,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "409":
           description: Conflict
           content:
@@ -1364,16 +1899,18 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.KO'
       security:
         - authelia_auth: []
+          csrf_token: []
     post:
       operationId: postSecondFactorWebAuthnCredentialRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: WebAuthn Credential Registration (Attestation)
       description: >
         The WebAuthn Register endpoint validates the authenticators response and finalizes
         the WebAuthn registration. The description for the credential is the one supplied to the PUT method verb for
         this endpoint.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       requestBody:
         required: true
         content:
@@ -1398,18 +1935,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
     delete:
       operationId: deleteSecondFactorWebAuthnCredentialRegistration
-      tags:
-        - Second Factor
-        - Authentication
       summary: WebAuthn Credential Registration (Attestation)
       description: >
         The WebAuthn Register endpoint removes all WebAuthn registration data from the
         session.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       responses:
         "200":
           description: Successful Operation
@@ -1422,19 +1968,28 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/secondfactor/webauthn/credential/{credentialID}:
     put:
       operationId: putSecondFactorWebAuthnCredential
-      tags:
-        - Second Factor
-        - Authentication
       summary: WebAuthn Credential
       description: >
         The WebAuthn credential endpoint updates the description of the specified WebAuthn
         credential.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       parameters:
         - $ref: '#/components/parameters/credentialID'
       requestBody:
@@ -1461,7 +2016,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "409":
           description: Conflict
           content:
@@ -1470,15 +2032,17 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.KO'
       security:
         - authelia_auth: []
+          csrf_token: []
     delete:
       operationId: deleteSecondFactorWebAuthnCredential
-      tags:
-        - Second Factor
-        - Authentication
       summary: WebAuthn Credential
       description: >
         The WebAuthn credential endpoint deletes the specified WebAuthn credential from
         the database.
+      tags:
+        - WebAuthn
+        - Second Factor
+        - Authentication
       parameters:
         - $ref: '#/components/parameters/credentialID'
       responses:
@@ -1499,19 +2063,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.KO'
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   {{- end }}
   {{- if .Duo }}
   /api/secondfactor/duo:
     get:
       operationId: getSecondFactorDuo
+      summary: Second Factor Authentication - Duo Mobile Push
+      description: This endpoint retrieves the users preferred Duo device and method.
       tags:
         - Second Factor
         - Authentication
-      summary: Second Factor Authentication - Duo Mobile Push
-      description: This endpoint retrieves the users preferred Duo device and method.
       responses:
         "200":
           description: Successful Operation
@@ -1525,15 +2097,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
     post:
       operationId: postSecondFactorDuo
+      summary: Second Factor Authentication - Duo Mobile Push
+      description: This endpoint performs second factor authentication with a Duo Mobile Push.
       tags:
         - Second Factor
         - Authentication
-      summary: Second Factor Authentication - Duo Mobile Push
-      description: This endpoint performs second factor authentication with a Duo Mobile Push.
       requestBody:
         required: true
         content:
@@ -1546,9 +2123,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/handlers.redirectResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/handlers.redirectResponse'
+                  - $ref: '#/components/schemas/handlers.DuoSignResponse'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
         "429":
           description: Too Many Requests
           content:
@@ -1558,19 +2145,20 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/secondfactor/duo_devices:
     get:
       operationId: getSecondFactorDuoDevices
+      summary: Second Factor Authentication - Duo Mobile Push
+      description: This endpoint retrieves a users available devices and capabilities from Duo.
       tags:
         - Second Factor
         - Authentication
-      summary: Second Factor Authentication - Duo Mobile Push
-      description: This endpoint retrieves a users available devices and capabilities from Duo.
       responses:
         "200":
           description: Successful Operation
@@ -1580,16 +2168,24 @@ paths:
                 $ref: '#/components/schemas/handlers.DuoDevicesResponse'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
   /api/secondfactor/duo_device:
     post:
       operationId: postSecondFactorDuoDevice
+      summary: Second Factor Authentication - Duo Mobile Push
+      description: This endpoint updates the users preferred Duo device and method.
       tags:
         - Second Factor
         - Authentication
-      summary: Second Factor Authentication - Duo Mobile Push
-      description: This endpoint updates the users preferred Duo device and method.
       requestBody:
         required: true
         content:
@@ -1605,18 +2201,27 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
   {{- end }}
   {{- if .Passkeys }}
   /api/secondfactor/password:
     post:
       operationId: postSecondFactorPassword
+      summary: Second Factor Authentication - Password
+      description: This endpoint performs 2FA via the users password.
       tags:
         - Second Factor
         - Authentication
-      summary: Second Factor Authentication - Password
-      description: This endpoint performs 2FA via the users password.
       requestBody:
         required: true
         content:
@@ -1629,22 +2234,158 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/middlewares.Response.OK'
+                $ref: '#/components/schemas/handlers.redirectResponse'
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
       security:
-        - authelia_auth: [ ]
+        - authelia_auth: []
+          csrf_token: []
+  {{- end }}
+  {{- if .RecoveryCodes }}
+  /api/secondfactor/recovery-codes:
+    get:
+      operationId: getSecondFactorRecoveryCodesStatus
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Recovery Codes Status
+      description: >
+        The recovery codes status endpoint returns the number of recovery codes which remain unused out of the number
+        which were generated in the most recent batch, as well as when that batch was generated and when a code from it
+        was most recently consumed. It never returns the codes themselves.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.RecoveryCodesStatus'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+  /api/secondfactor/recovery-codes/generate:
+    post:
+      operationId: postSecondFactorRecoveryCodesGenerate
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Recovery Codes Generation
+      description: >
+        The recovery codes generation endpoint revokes every recovery code the user currently has and generates a fresh
+        batch in their place. The plaintext codes are returned exactly once in this response and are never persisted in
+        a reversible form, so they cannot be retrieved again. This endpoint requires an elevated session.
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.RecoveryCodesGenerateResponse'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/secondfactor/recovery-code:
+    post:
+      operationId: postSecondFactorRecoveryCode
+      tags:
+        - Second Factor
+        - Authentication
+      summary: Second Factor Authentication - Recovery Code
+      description: >
+        The recovery code endpoint performs second factor authentication with one of the users recovery codes. The code
+        is consumed on success and cannot be used again. This authentication does not elevate the session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.bodySignRecoveryCodeRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.redirectResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+      security:
+        - authelia_auth: []
+          csrf_token: []
   {{- end }}
   {{- if .OpenIDConnect }}
   /.well-known/openid-configuration:
     get:
       operationId: getOpenIDConnectConfiguration
-      tags:
-        - OpenID Connect 1.0
       summary: OpenID Connect Discovery 1.0 Document
       description: >
         This endpoint retrieves the OpenID Connect Discovery 1.0 document used by clients to perform discovery for
         an OpenID Connect 1.0 Provider. See https://openid.net/specs/openid-connect-discovery-1_0.html.
+      tags:
+        - OpenID Connect 1.0
       responses:
         "200":
           description: OK
@@ -1659,12 +2400,12 @@ paths:
   /.well-known/oauth-authorization-server:
     get:
       operationId: getOAuth2AuthorizationServerMetadata
-      tags:
-        - OAuth 2.0
       summary: OAuth 2.0 Authorization Server Metadata
       description: >
         This endpoint retrieves the OAuth 2.0 Authorization Server Metadata document (RFC8414) used by clients to
         perform discovery for an OAuth 2.0 Authorization Server. See https://datatracker.ietf.org/doc/html/rfc8414.
+      tags:
+        - OAuth 2.0
       responses:
         "200":
           description: OK
@@ -1679,13 +2420,13 @@ paths:
   /jwks.json:
     get:
       operationId: getOpenIDConnectJSONWebKeySet
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OpenID Connect 1.0 JSON Web Key Set Document
       description: >
         This endpoint retrieves the OpenID Connect 1.0 JSON Web Key Set Document (JWKS) used by clients to validate
         information from this OpenID Connect 1.0 Provider.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       responses:
         "200":
           description: OK
@@ -1696,17 +2437,21 @@ paths:
   /api/oidc/authorization:
     get:
       operationId: getOpenIDConnectAuthorization
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OpenID Connect 1.0 Authorization Endpoint
       description: >
         This endpoint performs OpenID Connect 1.0 Authorization.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       parameters:
         - in: query
           name: consent_id
           required: false
-          description: The OpenID Connect 1.0 consent workflow ID.
+          description: >
+            The OpenID Connect 1.0 consent workflow ID. When it and the client_id are the only parameters, the
+            Authorization Request stored in the consent session is processed in place of the query parameters. The
+            consent session must belong to the client and be bound to the user agent by the
+            '{{ .SessionBinding }}' cookie.
           schema:
             type: string
             format: uuid
@@ -1716,7 +2461,7 @@ paths:
         - in: query
           name: scope
           description: The requested scope.
-          required: true
+          required: false
           schema:
             type: string
             examples:
@@ -1724,7 +2469,7 @@ paths:
         - in: query
           name: response_type
           description: The OAuth 2.0 response type.
-          required: true
+          required: false
           schema:
             $ref: '#/components/schemas/openid.spec.ResponseType'
         - in: query
@@ -1745,7 +2490,7 @@ paths:
             defined in Section 2.1 of OAuth 2.0, and provided the OP allows the use of http Redirection URIs in this
             case. The Redirection URI MAY use an alternate scheme, such as one that is intended to identify a callback
             into a native application.
-          required: true
+          required: false
           schema:
             type: string
             format: uri
@@ -1794,8 +2539,8 @@ paths:
         - in: query
           name: prompt
           description: >
-            Not Supported: Space delimited, case sensitive list of ASCII string values that specifies whether the
-            Authorization Server prompts the End-User for reauthentication and consent.
+            Space delimited, case sensitive list of ASCII string values that specifies whether the Authorization
+            Server prompts the End-User for reauthentication and consent.
           required: false
           schema:
             $ref: '#/components/schemas/openid.spec.Prompt'
@@ -1840,7 +2585,7 @@ paths:
           name: id_token_hint
           required: false
           description: >
-            Not Supported: ID Token previously issued by the Authorization Server being passed as a hint about the
+            ID Token previously issued by the Authorization Server being passed as a hint about the
             End-User's current or past authenticated session with the Client. If the End-User identified by the ID Token
             is logged in or is logged in by the request, then the Authorization Server returns a positive response;
             otherwise, it SHOULD return an error, such as login_required. When possible, an id_token_hint SHOULD be
@@ -1850,7 +2595,8 @@ paths:
             received by the RP from the OP is encrypted, to use it as an id_token_hint, the Client MUST decrypt the
             signed ID Token contained within the encrypted ID Token. The Client MAY re-encrypt the signed ID token to
             the Authentication Server using a key that enables the server to decrypt the ID Token, and use the
-            re-encrypted ID token as the id_token_hint value.
+            re-encrypted ID token as the id_token_hint value. The authorization fails if the subject of this ID Token
+            does not match the authenticated End-User. An expired ID Token is accepted.
           schema:
             type: string
         - in: query
@@ -1879,7 +2625,7 @@ paths:
         - in: query
           name: claims
           description: >
-            Not Supported: The claims parameter value, as specified in Section 5.5.
+            The claims parameter value, as specified in Section 5.5.
           required: false
           schema:
             type: string
@@ -1894,7 +2640,7 @@ paths:
         - in: query
           name: request
           description: >
-            Not Supported: Request Object value, as specified in Section 6.1. The Request Object MAY be encrypted to
+            Request Object value, as specified in Section 6.1. The Request Object MAY be encrypted to
             the Self-Issued OP by the Client. In this case, the sub (subject) of a previously issued ID Token for this
             Client MUST be sent as the kid (Key ID) of the JWE. Encrypting content to Self-Issued OPs is currently only
             supported when the OP's JWK key type is RSA and the encryption algorithm used is RSA1_5.
@@ -1916,15 +2662,54 @@ paths:
             Code verifier transformation method is "S256" or "plain".
           schema:
             $ref: '#/components/schemas/openid.spec.CodeChallengeMethod'
+        - in: query
+          name: request_uri
+          description: >
+            The request URI returned by the Pushed Authorization Request endpoint, or a URI referencing a Request
+            Object. When present the scope, response_type and redirect_uri parameters are not required as they are
+            taken from the referenced request. See RFC9126 Section 4 and OpenID Connect Core 1.0 Section 6.2.
+          required: false
+          schema:
+            type: string
+            examples:
+              - 'urn:ietf:params:oauth:request_uri:lXtUUGsLrMxI5cogDk6Zk1pc5-Zw95lT4fzY0eAbdiU'
+        - in: query
+          name: resource
+          description: >
+            The RFC8707 Resource Indicator. An absolute URI of the protected resource the requested tokens are intended
+            for. This parameter may be repeated. The value must be permitted by the resource option of the client.
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+              format: uri
+            examples:
+              - - 'https://api.example.com/'
+        - in: query
+          name: audience
+          description: >
+            Space delimited list of the audience values requested for the tokens. The values must be permitted by the
+            audience option of the client.
+          required: false
+          schema:
+            type: string
+            examples:
+              - 'https://app.example.com'
       responses:
         "200":
           description: >
             OK Response. It should be noted that it is not possible to properly describe responses for this endpoint.
+            When a cross-site navigation, or a request from a user agent which doesn't send the fetch metadata request
+            headers and has a referrer, arrives without the session cookie, the response is a page which repeats the
+            request from the Authelia origin so the session cookie is sent with it.
           content:
             text/html:
               schema:
                 type: string
-                description: The Form Post Response Mode content.
+                description: The Form Post Response Mode content, or the page which repeats the request.
         "303":
           description: >
             See Other. It should be noted that it is not possible to properly describe responses for this endpoint.
@@ -1949,14 +2734,19 @@ paths:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
         - authelia_auth: []
+        - {}
     post:
       operationId: postOpenIDConnectAuthorization
+      summary: OpenID Connect 1.0 Authorization Endpoint
+      description: >
+        This endpoint accepts an OpenID Connect 1.0 Authorization Request using the HTTP POST method. The session
+        cookie is not used. The request is validated and stored in a consent session bound to the user agent by the
+        '{{ .SessionBinding }}' cookie, and the user agent is redirected to this endpoint with only the client_id and
+        consent_id parameters, where the GET operation processes the stored request. This keeps the parameters of the
+        request out of the URL.
       tags:
         - OAuth 2.0
         - OpenID Connect 1.0
-      summary: OpenID Connect 1.0 Authorization Endpoint
-      description: >
-        This endpoint performs OpenID Connect 1.0 Authorization.
       requestBody:
         description: Authorize Request Parameters.
         required: true
@@ -1979,23 +2769,23 @@ paths:
               schema:
                 type: string
               description: >
-                Redirection location for the consent flow, or the authorization response callback location when using
-                the Query or Fragment Response Modes.
+                The Authorization Endpoint with the client_id and consent_id parameters, or the authorization error
+                response callback location when using the Query or Fragment Response Modes.
         "400":
           description: Bad Request
         "500":
           description: Internal Server Error
       security:
-        - authelia_auth: []
+        - {}
   /api/oidc/device-authorization:
     post:
       operationId: postOAuth2DeviceAuthorization
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: RFC8628 OAuth 2.0 Device Authorization Grant Endpoint
       description: >
         This endpoint performs the client interaction for the Device Authorization Flow.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       requestBody:
         description: Device Authorize Request (Device Code Flow) Parameters.
         required: true
@@ -2042,15 +2832,17 @@ paths:
         "500":
           description: Internal Server Error
       security:
-        - authelia_auth: []
+        - oauth2_client_basic: []
+        - {}
     put:
       operationId: putOAuth2DeviceAuthorization
+      summary: RFC8628 OAuth 2.0 Device Authorization Grant Endpoint
+      description: >
+        This endpoint performs the user interaction for the Device Authorization Flow. The consent session
+        identified by the flow_id must be bound to the user agent by the '{{ .SessionBinding }}' cookie.
       tags:
         - OAuth 2.0
         - OpenID Connect 1.0
-      summary: RFC8628 OAuth 2.0 Device Authorization Grant Endpoint
-      description: >
-        This endpoint performs the user interaction for the Device Authorization Flow.
       requestBody:
         description: Device Authorize Request (User Code Flow) Parameters.
         required: true
@@ -2070,19 +2862,42 @@ paths:
           description: OK
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
         "500":
           description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
         - authelia_auth: []
+          csrf_token: []
   /api/oidc/pushed-authorization-request:
     post:
       operationId: postOAuth2PushedAuthorizationRequest
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OAuth 2.0 Pushed Authorization Endpoint
       description: >
         This endpoint performs OAuth 2.0 Pushed Authorization.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       requestBody:
         description: Pushed Authorize Request Parameters.
         required: true
@@ -2093,8 +2908,8 @@ paths:
                 - $ref: '#/components/schemas/openid.spec.AuthorizeRequest'
                 - $ref: '#/components/schemas/openid.spec.AccessRequest.ClientAuth'
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           content:
             application/json:
               schema:
@@ -2141,9 +2956,9 @@ paths:
           headers:
             Retry-After:
               schema:
-                type: string
-                format: http-date
-              description: The date time that the request can be retried.
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
         "500":
           description: Internal Server Error
           content:
@@ -2151,16 +2966,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
-        - openid: []
+        - oauth2_client_basic: []
+        - {}
   /api/oidc/token:
     post:
       operationId: postOpenIDConnectToken
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OpenID Connect 1.0 Token Endpoint
       description: >
         This endpoint performs OpenID Connect 1.0 Token Access Requests.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       requestBody:
         description: Access Request Parameters.
         required: true
@@ -2180,6 +2996,12 @@ paths:
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/openid.spec.AccessResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
         "401":
           description: Unauthorized
           content:
@@ -2192,6 +3014,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
         "500":
           description: Internal Server Error
           content:
@@ -2199,16 +3033,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
-        - openid: []
+        - oauth2_client_basic: []
+        - {}
   /api/oidc/revocation:
     post:
       operationId: postOAuth2Revocation
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OAuth 2.0 Token Revocation Endpoint
       description: >
         This endpoint performs OAuth 2.0 Token Revocation Requests.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       requestBody:
         description: Required OAuth 2.0 revocation parameters.
         required: true
@@ -2221,6 +3056,12 @@ paths:
       responses:
         "200":
           description: OK
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
         "401":
           description: Unauthorized
           content:
@@ -2233,6 +3074,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
         "500":
           description: Internal Server Error
           content:
@@ -2240,16 +3093,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
-        - openid: []
+        - oauth2_client_basic: []
+        - {}
   /api/oidc/introspection:
     post:
       operationId: postOAuth2Introspection
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OAuth 2.0 Token Introspection Endpoint
       description: >
         This endpoint performs OAuth 2.0 Token Introspection Requests.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       requestBody:
         description: Required OAuth 2.0 introspection parameters.
         required: true
@@ -2274,6 +3128,12 @@ paths:
                 type: string
                 examples:
                   - 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20vIiwiYXVkIjoiaHR0cHM6Ly9hcHAuZXhhbXBsZS5jb20vcmVzb3VyY2UiLCJpYXQiOjE1MTQ3OTc4OTIsInRva2VuX2ludHJvc3BlY3Rpb24iOnsiYWN0aXZlIjp0cnVlLCJleHAiOjE1MTQ3OTc5NDIsImNsaWVudF9pZCI6ImV4YW1wbGUiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIiwiaWF0IjoxNTE0Nzk3ODIyLCJzdWIiOiI5Y2JhMzJhMC02M2EyLTQyZDUtODNlYi1kZmM3NTc4OGEyMjIiLCJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLmNvbS9yZXNvdXJjZSIsInVzZXJuYW1lIjoiam9obiJ9fQ.9rN-G3uaj28Geiktfvknl-G6EnZxOGJjpXcemvsllYA'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
         "401":
           description: Unauthorized
           content:
@@ -2286,6 +3146,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
         "500":
           description: Internal Server Error
           content:
@@ -2293,15 +3165,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
-        - openid: []
+        - oauth2_client_basic: []
+        - {}
   /api/oidc/userinfo:
     get:
       operationId: getOpenIDConnectUserInfo
-      tags:
-        - OpenID Connect 1.0
       summary: OpenID Connect 1.0 UserInfo Endpoint
       description: >
         This endpoint performs OpenID Connect 1.0 UserInfo Access Requests.
+      tags:
+        - OpenID Connect 1.0
       parameters:
         - in: query
           name: access_token
@@ -2318,21 +3191,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/openid.implementation.Claims.Object'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
         "401":
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            WWW-Authenticate:
+              description: The RFC6750 Bearer authentication challenge describing the error.
+              schema:
+                type: string
+                examples:
+                  - 'Bearer error="invalid_token",error_description="The access token is invalid."'
         "403":
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
         "500":
           description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
-        - openid: []
+        - oauth2_bearer: []
+        - {}
     post:
       operationId: postOpenIDConnectUserInfo
-      tags:
-        - OpenID Connect 1.0
       summary: OpenID Connect 1.0 UserInfo Endpoint
       description: >
         This endpoint performs OpenID Connect 1.0 UserInfo Access Requests.
+      tags:
+        - OpenID Connect 1.0
       parameters:
         - in: query
           name: access_token
@@ -2360,30 +3271,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/openid.implementation.Claims.Object'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
         "401":
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            WWW-Authenticate:
+              description: The RFC6750 Bearer authentication challenge describing the error.
+              schema:
+                type: string
+                examples:
+                  - 'Bearer error="invalid_token",error_description="The access token is invalid."'
         "403":
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
         "500":
           description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.spec.ErrorResponseGeneric'
       security:
-        - openid: []
+        - oauth2_bearer: []
+        - {}
   /api/oidc/consent:
     get:
       operationId: getOpenIDConnectConsent
-      tags:
-        - OAuth 2.0
-        - OpenID Connect 1.0
       summary: OpenID Connect 1.0 Consent Information
       description: >
         This endpoint retrieves the consent information about a specific consent ID during the consent workflow.
-
-
-        Either the flow_id or user_code parameter must be provided. The user_code parameter is used by the
-        RFC8628 OAuth 2.0 Device Authorization Grant sub-flow.
+        The consent session identified by the flow_id must be bound to the user agent by the '{{ .SessionBinding }}'
+        cookie, and a consent session which already has a subject can only be read by that user. When the subflow is
+        device_authorization the consent session must also have claimed a device code session which is pending a
+        decision, and pre-configuration is never offered. Failures are reported in the body of a 200 response with a
+        status of KO.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
       parameters:
         - $ref: '#/components/parameters/flowIDParam'
-        - $ref: '#/components/parameters/userCodeParam'
+        - in: query
+          name: subflow
+          required: false
+          description: The name of the subflow if applicable.
+          schema:
+            type: string
+            enum:
+              - 'device_authorization'
       responses:
         "200":
           description: OK
@@ -2391,18 +3348,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/openid.request.consent'
-        "403":
-          description: Forbidden
       security:
         - authelia_auth: []
     post:
       operationId: postOpenIDConnectConsent
+      summary: OpenID Connect 1.0 Consent Response
+      description: >
+        This endpoint submits the consent response for a specific consent ID during the consent workflow. The consent
+        session must be bound to the user agent by the '{{ .SessionBinding }}' cookie, which is issued, or extended when
+        the user agent already holds one, whenever a new consent session is created, including when a user code is
+        exchanged for a consent session during the RFC8628 OAuth 2.0 Device Authorization Grant sub-flow. A consent
+        session which already has a subject can only be responded to by that user. In the device_authorization subflow
+        the consent session must have claimed a device code session which is pending a decision, and denying it denies
+        the device code session. Without the subflow, a consent session which belongs to the Device Authorization
+        Grant is refused. Failures other than the rejection of the request with a 403 status are reported in the body
+        of a 200 response with a status of KO.
       tags:
         - OAuth 2.0
         - OpenID Connect 1.0
-      summary: OpenID Connect 1.0 Consent Response
-      description: >
-        This endpoint retrieves the consent response for a specific consent ID during the consent workflow.
       requestBody:
         required: true
         content:
@@ -2418,8 +3381,64 @@ paths:
                 $ref: '#/components/schemas/openid.response.consent'
         "403":
           description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
       security:
         - authelia_auth: []
+          csrf_token: []
+  /api/oidc/consent/user-code:
+    post:
+      operationId: postOpenIDConnectConsentUserCode
+      summary: RFC8628 OAuth 2.0 Device Authorization Grant User Code Exchange
+      description: >
+        This endpoint exchanges the user code of the RFC8628 OAuth 2.0 Device Authorization Grant for a consent
+        session, which claims the device code session so the user code can't be entered by another user agent. The
+        consent session is bound to the user agent by the '{{ .SessionBinding }}' cookie. A user code the user agent
+        already exchanged for a consent session which is still pending a response is exchanged for that consent session
+        again. Requests which fail to exchange a user code are rate limited.
+      tags:
+        - OAuth 2.0
+        - OpenID Connect 1.0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/openid.request.consent.user_code.body'
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/openid.response.consent'
+        "403":
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
+      security:
+        - authelia_auth: []
+          csrf_token: []
   {{- end }}
 components:
   parameters:
@@ -2541,6 +3560,28 @@ components:
       example: '{{ .BaseURL | default "https://auth.example.com/" }}'
       schema:
         type: string
+    autheliaURLQueryParam:
+      name: authelia_url
+      in: query
+      description: >
+        Authelia Portal URL. Unauthorized navigation requests are redirected to this URL. It must be a URL for the
+        session cookie domain of the request.
+      required: false
+      example: '{{ .BaseURL | default "https://auth.example.com/" }}'
+      schema:
+        type: string
+        format: uri
+    rdParam:
+      name: rd
+      in: query
+      description: >
+        Authelia Portal URL. Unauthorized navigation requests are redirected to this URL. When absent the
+        X-Authelia-URL header is used, and when neither is present an unauthorized request receives a 401 response.
+      required: false
+      example: '{{ .BaseURL | default "https://auth.example.com/" }}'
+      schema:
+        type: string
+        format: uri
     authParam:
       name: auth
       in: query
@@ -2554,24 +3595,14 @@ components:
       name: flow_id
       in: query
       description: >
-        The Flow ID that's being requested. Required unless the user_code parameter is provided.
-      required: false
+        The Flow ID that's being requested.
+      required: true
       schema:
         type: string
         format: uuid
         pattern: '^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$'
         examples:
           - '713ef767-81bc-4a27-9b83-5fe2e101b2b4'
-    userCodeParam:
-      name: user_code
-      in: query
-      description: >
-        The RFC8628 OAuth 2.0 Device Authorization Grant user code. Required unless the flow_id parameter is provided.
-      required: false
-      schema:
-        type: string
-        examples:
-          - 'XGQWWFMM'
   schemas:
     handlers.checkURIWithinDomainRequestBody:
       type: object
@@ -2615,6 +3646,9 @@ components:
             password_reset_disabled:
               type: boolean
               description: Value which indicates if users are allowed to reset their password.
+            recovery_codes_disabled:
+              type: boolean
+              description: Value which indicates if the recovery codes feature is disabled.
     handlers.configuration.PasswordPolicyConfigurationBody:
       type: object
       properties:
@@ -2711,6 +3745,56 @@ components:
               type: string
               examples:
                 - push
+    handlers.DuoSignResponse:
+      type: object
+      required:
+        - 'status'
+        - 'data'
+      properties:
+        status:
+          type: string
+          enum:
+            - 'OK'
+        data:
+          type: object
+          required:
+            - 'result'
+          properties:
+            result:
+              type: string
+              description: >
+                The result of the Duo pre-authentication. The auth result means the user must select a device, enroll
+                means the user must enroll with Duo, and deny means Duo denied the authentication.
+              enum:
+                - 'auth'
+                - 'enroll'
+                - 'deny'
+                - 'allow'
+            devices:
+              type: array
+              items:
+                type: object
+                properties:
+                  device:
+                    type: string
+                    examples:
+                      - ABCDE123456789FGHIJK
+                  display_name:
+                    type: string
+                    examples:
+                      - iOS (+XX XXX XXX 123)
+                  capabilities:
+                    type: array
+                    items:
+                      type: string
+                      examples:
+                        - push
+            enroll_url:
+              type: string
+              format: uri
+            redirect:
+              type: string
+              format: uri
     {{- end }}
     {{- if .Passkeys }}
     handlers.bodyPasswordRequest:
@@ -2849,6 +3933,15 @@ components:
           type: string
           examples:
             - 'https://redirect.{{ .Domain | default "example.com" }}'
+        flowID:
+          type: string
+          format: uuid
+          description: >
+            The flow ID of an OpenID Connect 1.0 consent flow being continued by another user. The subject of the
+            consent session is cleared when it belongs to the user being logged out.
+          pattern: '^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$'
+          examples:
+            - '3ebcfbc5-b0fd-4ee0-9d3c-080ae1e7298c'
     handlers.logoutResponseBody:
       type: object
       properties:
@@ -2863,6 +3956,55 @@ components:
               type: boolean
               examples:
                 - true
+    handlers.HealthVerboseResponse:
+      type: object
+      description: >
+        The verbose health check response. This response is not wrapped in the status and data envelope used by the
+        other endpoints.
+      required:
+        - 'status'
+        - 'checked_at'
+        - 'cached'
+        - 'providers'
+      properties:
+        status:
+          type: string
+          description: >
+            The overall status. It is ok when every provider is healthy, degraded when some providers are unhealthy,
+            and error when every provider is unhealthy.
+          enum:
+            - 'ok'
+            - 'degraded'
+            - 'error'
+        checked_at:
+          type: string
+          format: date-time
+          description: The time the providers were probed.
+        cached:
+          type: boolean
+          description: True if the response was served from the cache.
+        providers:
+          type: object
+          description: The outcome of each probed provider keyed by the provider name.
+          additionalProperties:
+            type: object
+            required:
+              - 'status'
+              - 'took'
+            properties:
+              status:
+                type: string
+                enum:
+                  - 'ok'
+                  - 'error'
+              took:
+                type: string
+                description: The duration of the probe.
+                examples:
+                  - '1.2ms'
+              error:
+                type: string
+                description: The error of the provider. Only included when the endpoint is configured as detailed.
     handlers.redirectResponse:
       type: object
       properties:
@@ -3025,10 +4167,72 @@ components:
           type: string
           examples:
             - 'KO'
+        code:
+          type: string
+          description: 'A stable machine readable code identifying the error.'
+          enum:
+            - 'authentication_failed'
+            - 'external_identity_link_conflict'
+            - 'external_identity_link_failed'
+            - 'external_identity_link_none_pending'
+            - 'external_identity_login_failed'
+            - 'external_identity_unlink_failed'
+            - 'identity_token_expired'
+            - 'identity_token_invalid_signature'
+            - 'identity_token_not_yet_valid'
+            - 'identity_token_used'
+            - 'mfa_validation_failed'
+            - 'operation_failed'
+            - 'password_backend_complexity'
+            - 'password_change_failed'
+            - 'password_incorrect'
+            - 'password_policy'
+            - 'password_reset_failed'
+            - 'rate_limited'
+            - 'totp_configuration_not_found'
+            - 'totp_delete_failed'
+            - 'totp_options_failed'
+            - 'totp_register_failed'
+            - 'totp_register_session_delete_failed'
+            - 'webauthn_duplicate_name'
+            - 'webauthn_register_failed'
+          examples:
+            - 'operation_failed'
         message:
           type: string
           examples:
             - 'Operation Failed.'
+    middlewares.Response.Elevation:
+      type: object
+      description: >
+        The response to a request which requires an elevated session. Exactly one of the data properties is true and
+        indicates what the user must do before retrying the request.
+      required:
+        - 'status'
+        - 'data'
+      properties:
+        status:
+          enum:
+            - 'KO'
+          type: string
+          examples:
+            - 'KO'
+        data:
+          type: object
+          required:
+            - 'elevation'
+            - 'first_factor'
+            - 'second_factor'
+          properties:
+            elevation:
+              type: boolean
+              description: The user must elevate their session with a One-Time Code.
+            first_factor:
+              type: boolean
+              description: The user must authenticate with the first factor.
+            second_factor:
+              type: boolean
+              description: The user must authenticate with the second factor.
     handlers.UserInfo:
       type: object
       properties:
@@ -3070,6 +4274,16 @@ components:
               type: boolean
               examples:
                 - true
+            has_recovery_codes:
+              description: Whether the user has at least one unused recovery code.
+              type: boolean
+              examples:
+                - true
+            low_recovery_codes:
+              description: Whether the user has one or two unused recovery codes remaining.
+              type: boolean
+              examples:
+                - false
     handlers.UserInfo.MethodBody:
       required:
         - 'method'
@@ -3310,7 +4524,119 @@ components:
           examples:
             - 'XGQWWFMM'
     {{- end }}
+    {{- if .RecoveryCodes }}
+    handlers.RecoveryCodesStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            codes_remaining:
+              description: The number of codes in the most recent batch which have not been consumed.
+              type: integer
+              examples:
+                - 8
+            codes_total:
+              description: The number of codes in the most recent batch.
+              type: integer
+              examples:
+                - 10
+            generated_at:
+              description: The time the most recent batch was generated. Absent when no codes have been generated.
+              type: string
+              format: date-time
+              examples:
+                - '2024-03-14T06:00:14+11:00'
+            last_used_at:
+              description: The time a code from the most recent batch was last consumed. Absent when none have been consumed.
+              type: string
+              format: date-time
+              examples:
+                - '2024-04-02T09:12:44+11:00'
+    handlers.RecoveryCodesGenerateResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            codes:
+              description: The plaintext recovery codes. These are returned once and cannot be retrieved again.
+              type: array
+              items:
+                type: string
+              examples:
+                - ['ABCDE-FGHJK', 'LMNPQ-RSTUV']
+            notification_sent:
+              description: Whether the notification informing the user that codes were generated was sent successfully.
+              type: boolean
+              examples:
+                - true
+    handlers.bodySignRecoveryCodeRequest:
+      required:
+        - 'code'
+      type: object
+      properties:
+        code:
+          type: string
+          examples:
+            - 'ABCDE-FGHJK'
+        targetURL:
+          type: string
+          examples:
+            - 'https://secure.{{ .Domain | default "example.com" }}'
+        flowID:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$'
+          examples:
+            - '3ebcfbc5-b0fd-4ee0-9d3c-080ae1e7298c'
+        flow:
+          type: string
+          examples:
+            - 'openid_connect'
+          enum:
+            - 'openid_connect'
+        subflow:
+          description: The name of the subflow if applicable.
+          type: string
+          examples:
+            - 'device_authorization'
+          enum:
+            - 'device_authorization'
+        userCode:
+          description: The user code from the Device Authorization Flow if applicable.
+          type: string
+          examples:
+            - 'XGQWWFMM'
+    {{- end }}
     {{- if (or .WebAuthn .Passkeys) }}
+    webauthn.WellKnownRelatedOrigins:
+      type: object
+      additionalProperties: false
+      required:
+        - origins
+      properties:
+        origins:
+          type: array
+          description: HTTPS origins authorized to use this relying party identifier.
+          minItems: 1
+          items:
+            type: string
+            format: uri
+            pattern: '^https://'
+      examples:
+        - origins:
+          - https://auth.example.com
+          - https://app.example.com
+          - https://app.example2.com
     webauthn.PublicKeyCredential:
       type: object
       required:
@@ -3647,6 +4973,18 @@ components:
                           type: string
                           examples:
                             - '{{ .BaseURL | default "https://auth.example.com/" }}'
+            mediation:
+              type: string
+              description: >
+                The credential mediation requirement the client should use when requesting the credential.
+                Omitted when the default mediation applies.
+              examples:
+                - 'conditional'
+              enum:
+                - 'silent'
+                - 'optional'
+                - 'conditional'
+                - 'required'
     webauthn.Transports:
       type: object
       properties:
@@ -3865,11 +5203,12 @@ components:
     openid.request.consent.body:
       description: The consent decision submitted by the user during the consent workflow.
       type: object
+      required:
+        - flow_id
+        - client_id
       properties:
         flow_id:
-          description: >
-            The identifier of the consent flow session. Required unless the device_authorization subflow is being
-            used, in which case the user_code is used instead.
+          description: The identifier of the consent flow session.
           type: string
           format: uuid
           pattern: '^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$'
@@ -3902,9 +5241,17 @@ components:
             - 'device_authorization'
           enum:
             - 'device_authorization'
+    openid.request.consent.user_code.body:
+      description: The user code entered by the user during the Device Authorization Flow.
+      type: object
+      required:
+        - user_code
+      properties:
         user_code:
-          description: The user code from the Device Authorization Flow if applicable.
+          description: The user code displayed by the device.
           type: string
+          minLength: 1
+          maxLength: 32
           examples:
             - 'XGQWWFMM'
     openid.response.consent:
@@ -3933,9 +5280,7 @@ components:
       required:
         - 'issuer'
         - 'authorization_endpoint'
-        - 'subject_types_supported'
         - 'response_types_supported'
-        - 'require_pushed_authorization_requests'
       properties:
         authorization_endpoint:
           description: >
@@ -3945,47 +5290,6 @@ components:
           format: uri
           examples:
             - '{{ .BaseURL | default "https://auth.example.com/" }}api/oidc/authorization'
-        claims_supported:
-          description: >
-            JSON array containing a list of the Claim Names of the Claims that the OpenID Provider MAY be able to supply
-            values for. Note that for privacy or other reasons, this might not be an exhaustive list.
-          type: array
-          examples:
-            - - 'amr'
-              - 'aud'
-              - 'azp'
-              - 'client_id'
-              - 'exp'
-              - 'iat'
-              - 'iss'
-              - 'jti'
-              - 'rat'
-              - 'auth_time'
-              - 'nonce'
-              - 'groups'
-              - 'sub'
-              - 'name'
-              - 'given_name'
-              - 'family_name'
-              - 'middle_name'
-              - 'nickname'
-              - 'preferred_username'
-              - 'profile'
-              - 'picture'
-              - 'website'
-              - 'email'
-              - 'email_verified'
-              - 'alt_emails'
-              - 'gender'
-              - 'birthdate'
-              - 'zoneinfo'
-              - 'locale'
-              - 'phone_number'
-              - 'phone_number_verified'
-              - 'address'
-              - 'updated_at'
-          items:
-            $ref: '#/components/schemas/openid.implementation.Claims.Name'
         code_challenge_methods_supported:
           description: >
             JSON array containing a list of PKCE [RFC7636] code challenge methods supported by this authorization
@@ -4120,6 +5424,13 @@ components:
           type: boolean
           examples:
             - false
+        require_signed_request_object:
+          description: >
+            Indicates where authorization request needs to be protected as Request Object and provided through either
+            request or request_uri parameter. If omitted, the default value is "false".
+          type: boolean
+          examples:
+            - false
         response_modes_supported:
           description: >
             JSON array containing a list of the OAuth 2.0 response_mode values that this OP supports, as specified in
@@ -4225,16 +5536,6 @@ components:
           type: string
           examples:
             - 'https://authelia.com'
-        subject_types_supported:
-          description: >
-            JSON array containing a list of the Subject Identifier types that this OP supports.
-            Valid types include pairwise and public.
-          type: array
-          examples:
-            - - 'public'
-              - 'pairwise'
-          items:
-            $ref: '#/components/schemas/openid.spec.SubjectIdentifier'
         token_endpoint:
           description: >
             URL of the OP's OAuth 2.0 Token Endpoint [OpenID.Core]. This is REQUIRED unless only the Implicit Flow is
@@ -4298,6 +5599,201 @@ components:
           type: boolean
           examples:
             - true
+        request_object_signing_alg_values_supported:
+          description: >
+            JSON array containing a list of the JWS signing algorithms (alg values) supported by the OP for Request
+            Objects, which are described in Section 6.1 of OpenID Connect Core 1.0 [OpenID.Core]. These algorithms are
+            used both when the Request Object is passed by value (using the request parameter) and when it is passed by
+            reference (using the request_uri parameter). Servers SHOULD support none and RS256.
+          type: array
+          examples:
+            - - 'HS256'
+              - 'HS384'
+              - 'HS512'
+              - 'RS256'
+              - 'RS384'
+              - 'RS512'
+              - 'PS256'
+              - 'PS384'
+              - 'PS512'
+              - 'ES256'
+              - 'ES384'
+              - 'ES512'
+              - 'none'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWS.None'
+        request_object_encryption_alg_values_supported:
+          description: >
+            JSON array containing a list of the JWE encryption algorithms (alg values) supported by the OP for Request
+            Objects. These algorithms are used both when the Request Object is passed by value and when it is passed by
+            reference. See Also: JWE: https://datatracker.ietf.org/doc/html/rfc7516
+          type: array
+          examples:
+            - - 'RSA1_5'
+              - 'RSA-OAEP'
+              - 'RSA-OAEP-256'
+              - 'A128KW'
+              - 'A192KW'
+              - 'A256KW'
+              - 'dir'
+              - 'ECDH-ES'
+              - 'ECDH-ES+A128KW'
+              - 'ECDH-ES+A192KW'
+              - 'ECDH-ES+A256KW'
+              - 'A128GCMKW'
+              - 'A192GCMKW'
+              - 'A256GCMKW'
+              - 'PBES2-HS256+A128KW'
+              - 'PBES2-HS384+A192KW'
+              - 'PBES2-HS512+A256KW'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWE.alg'
+        request_object_encryption_enc_values_supported:
+          description: >
+            JSON array containing a list of the JWE encryption algorithms (enc values) supported by the OP for Request
+            Objects. These algorithms are used both when the Request Object is passed by value and when it is passed by
+            reference. See Also: JWE: https://datatracker.ietf.org/doc/html/rfc7516
+            JWT: https://datatracker.ietf.org/doc/html/rfc7519
+          type: array
+          examples:
+            - - 'A128CBC-HS256'
+              - 'A192CBC-HS384'
+              - 'A256CBC-HS512'
+              - 'A128GCM'
+              - 'A192GCM'
+              - 'A256GCM'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWE.enc'
+        authorization_signing_alg_values_supported:
+          description: >
+            OPTIONAL. A JSON array containing a list of the JWS [RFC7515] signing algorithms (alg values) supported by
+            the authorization endpoint to sign the response.
+          type: array
+          examples:
+            - ["RS256"]
+          items:
+            $ref: '#/components/schemas/jose.spec.JWS'
+        authorization_encryption_alg_values_supported:
+          description: >
+            OPTIONAL. A JSON array containing a list of the JWE [RFC7516] encryption algorithms (alg values) supported
+            by the authorization endpoint to encrypt the response.
+          type: array
+          examples:
+            - - 'RSA1_5'
+              - 'RSA-OAEP'
+              - 'RSA-OAEP-256'
+              - 'A128KW'
+              - 'A192KW'
+              - 'A256KW'
+              - 'dir'
+              - 'ECDH-ES'
+              - 'ECDH-ES+A128KW'
+              - 'ECDH-ES+A192KW'
+              - 'ECDH-ES+A256KW'
+              - 'A128GCMKW'
+              - 'A192GCMKW'
+              - 'A256GCMKW'
+              - 'PBES2-HS256+A128KW'
+              - 'PBES2-HS384+A192KW'
+              - 'PBES2-HS512+A256KW'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWE.alg'
+        authorization_encryption_enc_values_supported:
+          description: >
+            OPTIONAL. A JSON array containing a list of the JWE [RFC7516] encryption algorithms (enc values) supported
+            by the authorization endpoint to encrypt the response.
+          type: array
+          examples:
+            - - 'A128CBC-HS256'
+              - 'A192CBC-HS384'
+              - 'A256CBC-HS512'
+              - 'A128GCM'
+              - 'A192GCM'
+              - 'A256GCM'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWE.enc'
+        introspection_signing_alg_values_supported:
+          description: >
+            OPTIONAL. JSON array containing a list of the JWS [RFC7515] signing algorithms (alg values), as defined in
+            JWA [RFC7518], supported by the introspection endpoint to sign the response.
+          type: array
+          examples:
+            - - 'HS256'
+              - 'HS384'
+              - 'HS512'
+              - 'RS256'
+              - 'RS384'
+              - 'RS512'
+              - 'ES256'
+              - 'ES384'
+              - 'ES512'
+              - 'PS256'
+              - 'PS384'
+              - 'PS512'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWS'
+        introspection_encryption_alg_values_supported:
+          description: >
+            OPTIONAL. JSON array containing a list of the JWE [RFC7516] encryption algorithms (alg values), as defined
+            in JWA [RFC7518], supported by the introspection endpoint to encrypt the content encryption key for
+            introspection responses (content key encryption).
+          type: array
+          examples:
+            - - 'RSA1_5'
+              - 'RSA-OAEP'
+              - 'RSA-OAEP-256'
+              - 'A128KW'
+              - 'A192KW'
+              - 'A256KW'
+              - 'dir'
+              - 'ECDH-ES'
+              - 'ECDH-ES+A128KW'
+              - 'ECDH-ES+A192KW'
+              - 'ECDH-ES+A256KW'
+              - 'A128GCMKW'
+              - 'A192GCMKW'
+              - 'A256GCMKW'
+              - 'PBES2-HS256+A128KW'
+              - 'PBES2-HS384+A192KW'
+              - 'PBES2-HS512+A256KW'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWE.alg'
+        introspection_encryption_enc_values_supported:
+          description: >
+            OPTIONAL. JSON array containing a list of the JWE [RFC7516] encryption algorithms (enc values), as defined
+            in JWA [RFC7518], supported by the introspection endpoint to encrypt the response (content encryption).
+          type: array
+          examples:
+            - - 'A128CBC-HS256'
+              - 'A192CBC-HS384'
+              - 'A256CBC-HS512'
+              - 'A128GCM'
+              - 'A192GCM'
+              - 'A256GCM'
+          items:
+            $ref: '#/components/schemas/jose.spec.JWE.enc'
+        refresh_token_expiration_types_supported:
+          description: >
+            OPTIONAL. JSON array containing the refresh token expiration types the authorization server can convey
+            in a token response using the refresh_token_expires_in and refresh_token_expiration_type parameters.
+            The value authorization indicates the refresh token expires with the authorization grant, and the value
+            token_timeout indicates the refresh token expires after a period of inactivity.
+          type: array
+          examples:
+            - - 'authorization'
+              - 'token_timeout'
+          items:
+            type: string
+            enum:
+              - 'authorization'
+              - 'token_timeout'
+        signed_metadata:
+          description: >
+            OPTIONAL. A JWT containing metadata values about the authorization server as claims, signed using the
+            algorithm configured by the discovery_signed_response_alg option. Values in the signed metadata take
+            precedence over the corresponding plain JSON values. Only present when signed discovery metadata is
+            configured. See Also: RFC8414 Section 2.1: https://datatracker.ietf.org/doc/html/rfc8414#section-2.1
+          type: string
     openid.spec.Metadata.OpenIDConfiguration:
       type: object
       required:
@@ -4305,14 +5801,9 @@ components:
         - 'authorization_endpoint'
         - 'subject_types_supported'
         - 'response_types_supported'
-        - 'require_pushed_authorization_requests'
         - 'request_uri_parameter_supported'
         - 'require_request_uri_registration'
         - 'claims_parameter_supported'
-        - 'frontchannel_logout_supported'
-        - 'frontchannel_logout_session_supported'
-        - 'backchannel_logout_supported'
-        - 'backchannel_logout_session_supported'
       properties:
         acr_values_supported:
           description:
@@ -4722,6 +6213,13 @@ components:
           type: boolean
           examples:
             - false
+        require_signed_request_object:
+          description: >
+            Indicates where authorization request needs to be protected as Request Object and provided through either
+            request or request_uri parameter. If omitted, the default value is "false".
+          type: boolean
+          examples:
+            - false
         require_request_uri_registration:
           description: >
             Boolean value specifying whether the OP requires any request_uri values used to be pre-registered using the
@@ -5091,6 +6589,28 @@ components:
               - 'A256GCM'
           items:
             $ref: '#/components/schemas/jose.spec.JWE.enc'
+        refresh_token_expiration_types_supported:
+          description: >
+            OPTIONAL. JSON array containing the refresh token expiration types the authorization server can convey
+            in a token response using the refresh_token_expires_in and refresh_token_expiration_type parameters.
+            The value authorization indicates the refresh token expires with the authorization grant, and the value
+            token_timeout indicates the refresh token expires after a period of inactivity.
+          type: array
+          examples:
+            - - 'authorization'
+              - 'token_timeout'
+          items:
+            type: string
+            enum:
+              - 'authorization'
+              - 'token_timeout'
+        signed_metadata:
+          description: >
+            OPTIONAL. A JWT containing metadata values about the authorization server as claims, signed using the
+            algorithm configured by the discovery_signed_response_alg option. Values in the signed metadata take
+            precedence over the corresponding plain JSON values. Only present when signed discovery metadata is
+            configured. See Also: RFC8414 Section 2.1: https://datatracker.ietf.org/doc/html/rfc8414#section-2.1
+          type: string
     openid.spec.IntrospectionResponse:
       type: object
       required:
@@ -5176,6 +6696,8 @@ components:
         - 'rat'
         - 'auth_time'
         - 'nonce'
+        - 'at_hash'
+        - 'c_hash'
         - 'groups'
         - 'sub'
         - 'name'
@@ -5332,23 +6854,49 @@ components:
             - 'invalid_client'
             - 'invalid_grant'
             - 'invalid_scope'
+            - 'invalid_target'
+            - 'invalid_token'
             - 'invalid_request_uri'
             - 'invalid_request_object'
+            - 'invalid_redirect_uri'
+            - 'invalid_state'
+            - 'invalid_dpop_proof'
+            - 'invalid_authorization_details'
+            - 'invalid_client_metadata'
+            - 'invalid_software_statement'
+            - 'unapproved_software_statement'
             - 'unauthorized_client'
             - 'unsupported_grant_type'
             - 'unsupported_response_type'
-            - 'unsupported_token_type'
+            - 'unsupported_response_mode'
             - 'request_not_supported'
             - 'request_uri_not_supported'
             - 'registration_not_supported'
+            - 'request_unauthorized'
             - 'access_denied'
-            - 'server_error'
-            - 'temporarily_unavailable'
+            - 'insufficient_scope'
+            - 'insufficient_user_authentication'
             - 'unmet_authentication_requirements'
             - 'interaction_required'
             - 'login_required'
-            - 'account_selection_required'
             - 'consent_required'
+            - 'authorization_pending'
+            - 'slow_down'
+            - 'expired_token'
+            - 'use_dpop_nonce'
+            - 'too_many_requests'
+            - 'temporarily_unavailable'
+            - 'server_error'
+            - 'misconfiguration'
+            - 'insufficient_entropy'
+            - 'scope_not_granted'
+            - 'jti_known'
+            - 'token_claim'
+            - 'token_inactive'
+            - 'token_signature_mismatch'
+            - 'not_found'
+            - 'conflict'
+            - 'error'
         error_description:
           description: >
             OPTIONAL. Human-readable ASCII [USASCII] text providing additional information, used to assist the client
@@ -5502,6 +7050,24 @@ components:
               examples:
                 - 'https://app.{{ .Domain | default "example.com" }}/oidc/callback'
               type: string
+            resource:
+              description: >
+                The RFC8707 Resource Indicator. Narrows the issued tokens to a subset of the granted resources. When
+                both this and the audience parameter are omitted the tokens are issued for all granted values. This
+                parameter may be repeated.
+              oneOf:
+                - type: string
+                  format: uri
+                - type: array
+                  items:
+                    type: string
+                    format: uri
+            audience:
+              description: >
+                Space delimited list of audience values which narrows the issued tokens to a subset of the granted
+                audience. When both this and the resource parameter are omitted the tokens are issued for all granted
+                values.
+              type: string
     openid.spec.AccessRequest.DeviceCodeFlow:
       allOf:
         - $ref: '#/components/schemas/openid.spec.AccessRequest.ClientAuth'
@@ -5519,6 +7085,24 @@ components:
               description: The Device Authorization Code.
               examples:
                 - 'authelia_dc_oqLXXUv2pvCDgBJLBav63ZduL4CxKP7JpYZ6ldHp39Y.u3XxwV3O-uYOA5TSv44iQyB27YjUGawJLlwOMuC770E'
+              type: string
+            resource:
+              description: >
+                The RFC8707 Resource Indicator. Narrows the issued tokens to a subset of the granted resources. When
+                both this and the audience parameter are omitted the tokens are issued for all granted values. This
+                parameter may be repeated.
+              oneOf:
+                - type: string
+                  format: uri
+                - type: array
+                  items:
+                    type: string
+                    format: uri
+            audience:
+              description: >
+                Space delimited list of audience values which narrows the issued tokens to a subset of the granted
+                audience. When both this and the resource parameter are omitted the tokens are issued for all granted
+                values.
               type: string
     openid.spec.AccessRequest.RefreshTokenFlow:
       allOf:
@@ -5548,6 +7132,24 @@ components:
               examples:
                 - 'openid profile groups'
               type: string
+            resource:
+              description: >
+                The RFC8707 Resource Indicator. Narrows the issued tokens to a subset of the granted resources. When
+                both this and the audience parameter are omitted the tokens are issued for all granted values. This
+                parameter may be repeated.
+              oneOf:
+                - type: string
+                  format: uri
+                - type: array
+                  items:
+                    type: string
+                    format: uri
+            audience:
+              description: >
+                Space delimited list of audience values which narrows the issued tokens to a subset of the granted
+                audience. When both this and the resource parameter are omitted the tokens are issued for all granted
+                values.
+              type: string
     openid.spec.AccessRequest.ClientCredentialsFlow:
       allOf:
         - $ref: '#/components/schemas/openid.spec.AccessRequest.ClientAuth'
@@ -5569,6 +7171,22 @@ components:
                 resource owner.
               examples:
                 - 'openid profile groups'
+              type: string
+            resource:
+              description: >
+                The RFC8707 Resource Indicator. The values must be permitted by the resource option of the client.
+                This parameter may be repeated.
+              oneOf:
+                - type: string
+                  format: uri
+                - type: array
+                  items:
+                    type: string
+                    format: uri
+            audience:
+              description: >
+                Space delimited list of the audience values requested for the tokens. The values must be permitted by
+                the audience option of the client.
               type: string
     openid.spec.AccessResponse:
       type: object
@@ -5630,10 +7248,7 @@ components:
     openid.spec.AuthorizeRequest:
       type: object
       required:
-        - 'scope'
-        - 'response_type'
         - 'client_id'
-        - 'redirect_uri'
       properties:
         scope:
           description: The requested scope.
@@ -5755,6 +7370,28 @@ components:
             Self-Issued OPs is currently only supported when the OP's JWK key type is RSA and the encryption
             algorithm used is RSA1_5.
           type: string
+        request_uri:
+          description: >
+            The request URI returned by the Pushed Authorization Request endpoint, or a URI referencing a Request
+            Object. When present the scope, response_type and redirect_uri parameters are not required as they are
+            taken from the referenced request. Not permitted in a Pushed Authorization Request.
+          type: string
+        resource:
+          description: >
+            The RFC8707 Resource Indicator. An absolute URI of the protected resource the requested tokens are intended
+            for. This parameter may be repeated. The value must be permitted by the resource option of the client.
+          oneOf:
+            - type: string
+              format: uri
+            - type: array
+              items:
+                type: string
+                format: uri
+        audience:
+          description: >
+            Space delimited list of the audience values requested for the tokens. The values must be permitted by the
+            audience option of the client.
+          type: string
     openid.spec.DeviceAuthorizeRequest:
       allOf:
         - $ref: '#/components/schemas/openid.spec.AccessRequest.ClientAuth'
@@ -5811,8 +7448,6 @@ components:
         - 'client_secret_basic'
         - 'client_secret_jwt'
         - 'private_key_jwt'
-        - 'tls_client_auth'
-        - 'self_signed_tls_client_auth'
       type: string
     openid.spec.DisplayType:
       description: >
@@ -5828,8 +7463,8 @@ components:
       type: string
     openid.spec.Prompt:
       description: >
-        Not Supported: Space delimited, case sensitive list of ASCII string values that specifies whether the
-        Authorization Server prompts the End-User for reauthentication and consent.
+        Space delimited, case sensitive list of ASCII string values that specifies whether the Authorization Server
+        prompts the End-User for reauthentication and consent.
       enum:
         - 'none'
         - 'login'
@@ -5851,7 +7486,6 @@ components:
         - 'code id_token'
         - 'id_token token'
         - 'code id_token token'
-        - 'none'
       examples:
         - 'code'
       type: string
@@ -5925,6 +7559,11 @@ components:
         - 'PS256'
         - 'PS384'
         - 'PS512'
+        - 'Ed25519'
+        - 'EdDSA'
+        - 'ML-DSA-44'
+        - 'ML-DSA-65'
+        - 'ML-DSA-87'
       type: string
     jose.spec.JWE.alg:
       description: The JSON Web Encryption Algorithm (CEK)
@@ -6299,9 +7938,67 @@ components:
       type: apiKey
       name: '{{ .Session }}'
       in: cookie
+      description: >
+        The session cookie. It is host only, so it is only sent to the Authelia host, and it is only accepted by the
+        portal and API endpoints, not by the authorization endpoints.
+    authelia_authz:
+      type: apiKey
+      name: '{{ .SessionAuthz }}'
+      in: cookie
+      description: >
+        The authorization cookie. It is scoped to the session cookie domain so it is sent to the protected
+        applications, and it is only accepted by the authorization endpoints using the CookieSession strategy.
+    csrf_token:
+      type: apiKey
+      name: X-CSRF-Token
+      in: header
+      description: >
+        The CSRF token of the session, which is the value of the '{{ .CSRFCookieName }}' cookie. Operations which
+        change state require it whenever the session cookie of the request resolves to a stored session, and don't
+        require it otherwise, such as when signing in without an existing session. The request is rejected with a 403
+        Forbidden status when the token is missing or invalid, or when the session can't be retrieved to verify it. The
+        cookie is issued whenever the session cookie is issued, and the state endpoint issues it again on every request
+        whose session cookie resolves to a stored session. The token changes whenever the session is regenerated, such
+        as after each authentication step, so it must be read from the cookie again for each request. Independently of
+        the token, requests using a method other than GET, HEAD, OPTIONS, or TRACE are rejected with a 403 Forbidden
+        status when the Sec-Fetch-Site header is present and is neither same-origin nor none, or when it is absent and
+        the Origin header is present and doesn't match the origin of the request.
+    authorization_basic:
+      type: http
+      scheme: basic
+      description: >
+        The credentials of a user in the Authorization header. Accepted by authorization endpoints using the
+        HeaderAuthorization strategy, or the HeaderLegacy strategy when the auth query parameter is basic.
+    authorization_bearer:
+      type: http
+      scheme: bearer
+      description: >
+        An OAuth 2.0 Access Token granted the authelia.bearer.authz scope in the Authorization header. Accepted by
+        authorization endpoints using the HeaderAuthorization strategy with the bearer scheme.
+    proxy_authorization:
+      type: apiKey
+      in: header
+      name: Proxy-Authorization
+      description: >
+        The credentials of a user, or an OAuth 2.0 Access Token where the bearer scheme is enabled, in the
+        Proxy-Authorization header. Accepted by authorization endpoints using the HeaderProxyAuthorization,
+        HeaderAuthRequestProxyAuthorization, or HeaderLegacy strategies.
     {{- if .OpenIDConnect }}
     openid:
       type: openIdConnect
       openIdConnectUrl: '{{ .BaseURL | default "https://auth.example.com/" }}.well-known/openid-configuration'
+    oauth2_client_basic:
+      type: http
+      scheme: basic
+      description: >
+        OAuth 2.0 client authentication using the client_secret_basic method, where the client identifier and secret
+        are sent in the Authorization header. Clients using the client_secret_post, client_secret_jwt, private_key_jwt,
+        or none methods send their client identifier and credentials in the request body instead.
+    oauth2_bearer:
+      type: http
+      scheme: bearer
+      description: >
+        An OAuth 2.0 Access Token sent in the Authorization header as described by RFC6750 Section 2.1. The token may
+        instead be sent in the access_token form parameter.
     {{- end }}
 ...

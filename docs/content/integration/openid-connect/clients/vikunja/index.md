@@ -38,6 +38,9 @@ seo:
 This example makes the following assumptions:
 
 - **Application Root URL:** `https://vikunja.{{< sitevar name="domain" nojs="example.com" >}}/`
+  - This option determines the redirect URI in the format of
+    `https://vikunja.{{< sitevar name="domain" nojs="example.com" >}}/auth/openid/authelia`.
+    This means if you change this value, you need to update the redirect URI.
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `vikunja`
 - **Client Secret:** `insecure_secret`
@@ -63,6 +66,7 @@ identity_providers:
         client_name: 'Vikunja'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''

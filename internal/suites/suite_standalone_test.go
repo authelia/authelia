@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -210,6 +213,43 @@ func (s *StandaloneSuite) TestShouldRespectMethodsACL() {
 	s.Assert().Equal(fasthttp.StatusOK, res.StatusCode)
 }
 
+func (s *StandaloneSuite) TestShouldRespectAccessDeniedRedirectOptOut() {
+	testCases := []struct {
+		name     string
+		endpoint string
+		expected int
+	}{
+		{"ShouldRedirectToTheAccessDeniedPage", "forward-auth", fasthttp.StatusFound},
+		{"ShouldRespondForbiddenWhenDisabled", "forward-auth-no-redirect", fasthttp.StatusForbidden},
+	}
+
+	client := NewHTTPClient()
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s?authelia_url=%s", AutheliaBaseURL, tc.endpoint, url.QueryEscape(GetLoginBaseURL(BaseDomain))), nil)
+			s.Require().NoError(err)
+
+			req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
+			req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+			req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("deny.%s", BaseDomain))
+			req.Header.Set("X-Forwarded-URI", "/secret.html")
+			req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+
+			res, err := client.Do(req)
+			s.Require().NoError(err)
+
+			s.Assert().Equal(tc.expected, res.StatusCode)
+
+			if tc.expected == fasthttp.StatusFound {
+				s.Assert().Contains(res.Header.Get(fasthttp.HeaderLocation), "/error?ec=forbidden")
+			} else {
+				s.Assert().Equal("", res.Header.Get(fasthttp.HeaderLocation))
+			}
+		})
+	}
+}
+
 func (s *StandaloneSuite) TestShouldRespondWithCorrectStatusCode() {
 	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
 	s.Assert().NoError(err)
@@ -296,6 +336,82 @@ func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalHostURI(
 	s.Assert().Equal(fmt.Sprintf("<a href=\"%s\">302 Found</a>", utils.StringHTMLEscape(fmt.Sprintf("%s/?rd=%s&rm=GET", GetLoginBaseURL(BaseDomain), urlEncodedAdminURL))), string(body))
 }
 
+func (s *StandaloneSuite) doAuthzBasicRequest(endpoint, username, password string) *http.Response {
+	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s", AutheliaBaseURL, endpoint), nil)
+	s.Require().NoError(err)
+
+	req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
+	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+	req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("singlefactor.%s", BaseDomain))
+	req.Header.Set("X-Forwarded-URI", "/")
+	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+
+	if username != "" {
+		req.SetBasicAuth(username, password)
+	}
+
+	res, err := NewHTTPClient().Do(req)
+	s.Require().NoError(err)
+
+	s.T().Cleanup(func() {
+		_ = res.Body.Close()
+	})
+
+	return res
+}
+
+func (s *StandaloneSuite) TestShouldRespondWithDefaultAuthzHeaders() {
+	res := s.doAuthzBasicRequest("forward-auth", "john", "password")
+
+	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
+
+	s.Assert().Equal("john", res.Header.Get("Remote-User"))
+	s.Assert().ElementsMatch([]string{"admins", "dev"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
+	s.Assert().Equal("John Doe", res.Header.Get("Remote-Name"))
+	s.Assert().Equal("john.doe@authelia.com", res.Header.Get("Remote-Email"))
+
+	s.Assert().Empty(res.Header.Values("Remote-Given-Name"))
+	s.Assert().Empty(res.Header.Values("Remote-Employee-Id"))
+	s.Assert().Empty(res.Header.Values("Remote-Is-Admin"))
+}
+
+func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeaders() {
+	res := s.doAuthzBasicRequest("forward-auth-attributes", "john", "password")
+
+	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
+
+	s.Assert().Equal("john", res.Header.Get("Remote-User"))
+	s.Assert().ElementsMatch([]string{"admins", "dev"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
+	s.Assert().Equal("John", res.Header.Get("Remote-Given-Name"))
+	s.Assert().Equal("1001", res.Header.Get("Remote-Employee-Id"))
+	s.Assert().Equal("true", res.Header.Get("Remote-Is-Admin"))
+
+	s.Assert().Empty(res.Header.Values("Remote-Name"))
+	s.Assert().Empty(res.Header.Values("Remote-Email"))
+}
+
+func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeadersForUserWithoutAttributes() {
+	res := s.doAuthzBasicRequest("forward-auth-attributes", "harry", "password")
+
+	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
+
+	s.Assert().Equal("harry", res.Header.Get("Remote-User"))
+	s.Assert().Equal("", res.Header.Get("Remote-Groups"))
+	s.Assert().Equal("", res.Header.Get("Remote-Given-Name"))
+	s.Assert().Equal("", res.Header.Get("Remote-Employee-Id"))
+	s.Assert().Equal("false", res.Header.Get("Remote-Is-Admin"))
+}
+
+func (s *StandaloneSuite) TestShouldNotRespondWithConfiguredAuthzHeadersWhenUnauthenticated() {
+	res := s.doAuthzBasicRequest("forward-auth-attributes", "", "")
+
+	s.Assert().Equal(fasthttp.StatusFound, res.StatusCode)
+
+	for _, header := range []string{"Remote-User", "Remote-Groups", "Remote-Given-Name", "Remote-Employee-Id", "Remote-Is-Admin"} {
+		s.Assert().Empty(res.Header.Values(header), header)
+	}
+}
+
 func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 	client := NewHTTPClient()
 
@@ -327,7 +443,7 @@ func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 	s.Assert().Equal("ok", health.Status)
 
 	// the suite configures these three, and each must have genuinely been probed.
-	for _, name := range []string{"storage", "session", "user"} {
+	for _, name := range []string{"storage", "cache", "user"} {
 		s.Require().Contains(health.Providers, name)
 		s.Assert().Equal("ok", health.Providers[name].Status)
 		s.Assert().NotEmpty(health.Providers[name].Took)
@@ -371,6 +487,10 @@ func (s *StandaloneSuite) Test1FAScenario() {
 	suite.Run(s.T(), New1FAScenario())
 }
 
+func (s *StandaloneSuite) TestAccessDeniedScenario() {
+	suite.Run(s.T(), NewAccessDeniedScenario())
+}
+
 func (s *StandaloneSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
 }
@@ -388,7 +508,10 @@ func (s *StandaloneSuite) TestResetPasswordScenario() {
 }
 
 func (s *StandaloneSuite) TestChangePasswordScenario() {
-	suite.Run(s.T(), NewChangePasswordScenario())
+	suite.Run(s.T(), NewChangePasswordScenario(NewPasswordChangeRequiredFileBackend(map[string]expression.ExtraAttribute{
+		"employee_id":                   schema.AuthenticationBackendExtraAttribute{ValueType: "integer"},
+		passwordChangeRequiredAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "boolean"},
+	})))
 }
 
 func (s *StandaloneSuite) TestRequestMethodScenario() {

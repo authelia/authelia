@@ -10,23 +10,30 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
-	"authelia.com/provider/oauth2/token/jose"
+	"authelia.com/provider/jose"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
+	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
@@ -250,6 +257,163 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		assert.Empty(t, location.Query().Get("error"))
 	})
 
+	t.Run("ShouldHandleUserDetailsError", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		client := newTestOIDCAuthorizationCodeClient(t)
+		client.ConsentMode = "implicit"
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		mock.UserProviderMock.EXPECT().
+			GetDetailsExtended(testUsername).
+			Return(nil, sql.ErrConnDone)
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Equal(t, "server_error", location.Query().Get("error"))
+	})
+
+	t.Run("ShouldDestroySessionAndRedirectToFlowWhenUserNotFound", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		client := newTestOIDCAuthorizationCodeClient(t)
+		client.ConsentMode = "implicit"
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+		setupTestOIDCProvider(t, mock, config)
+		setupTestOIDCConsentStore(t, mock)
+
+		mock.UserProviderMock.EXPECT().
+			GetDetailsExtended(testUsername).
+			Return(nil, authentication.ErrUserNotFound)
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Empty(t, location.Query().Get("error"))
+		assert.Equal(t, "login.example.com:8080", location.Host)
+		assert.Equal(t, "openid_connect", location.Query().Get("flow"))
+		assert.NotEmpty(t, location.Query().Get("flow_id"))
+
+		userSession, err := mock.Ctx.GetSession()
+
+		require.NoError(t, err)
+
+		assert.True(t, userSession.IsAnonymous())
+		assert.Equal(t, authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
+	})
+
+	t.Run("ShouldDestroySessionAndReturnLoginRequiredWhenUserNotFoundWithPromptNone", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		mock.UserProviderMock.EXPECT().
+			GetDetailsExtended(testUsername).
+			Return(nil, authentication.ErrUserNotFound)
+
+		values := newTestOIDCAuthorizationValues()
+		values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Equal(t, "login_required", location.Query().Get("error"))
+
+		userSession, err := mock.Ctx.GetSession()
+
+		require.NoError(t, err)
+
+		assert.True(t, userSession.IsAnonymous())
+	})
+
+	t.Run("ShouldReturnAccessDeniedWhenUserNotFoundAndSessionSaveFails", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		repository := setupTestFailingSessionRepository(t, mock)
+
+		userSession := newTestOIDCUserSession(1)
+
+		require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		mock.UserProviderMock.EXPECT().
+			GetDetailsExtended(testUsername).
+			Return(nil, authentication.ErrUserNotFound)
+
+		repository.errDelete = errTestSessionBackend
+		repository.errSave = []error{errTestSessionBackend}
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Equal(t, "access_denied", location.Query().Get("error"))
+
+		var destroyed, saved bool
+
+		for _, entry := range mock.Hook.AllEntries() {
+			switch {
+			case strings.HasSuffix(entry.Message, "had an error while destroying session"):
+				destroyed = true
+
+				assert.ErrorIs(t, entry.Data["error"].(error), errTestSessionBackend)
+			case strings.HasSuffix(entry.Message, "had an error while saving updated session"):
+				saved = true
+
+				assert.ErrorIs(t, entry.Data["error"].(error), errTestSessionBackend)
+			}
+		}
+
+		assert.True(t, destroyed)
+		assert.True(t, saved)
+	})
+
 	t.Run("ShouldRedirectUserWithInsufficientAuthenticationLevelToFlow", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
@@ -278,6 +442,89 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		assert.Equal(t, "login.example.com:8080", location.Host)
 		assert.Equal(t, "openid_connect", location.Query().Get("flow"))
 		assert.NotEmpty(t, location.Query().Get("flow_id"))
+	})
+
+	t.Run("ShouldRedirectPublicClientWithoutAssuredIdentityToExplicitConsent", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		client := newTestOIDCAuthorizationCodeClient(t)
+		client.ConsentMode = "implicit"
+		client.Public = true
+		client.Secret = nil
+		client.TokenEndpointAuthMethod = oidc.ClientAuthMethodNone
+		client.ApplicationType = oidc.ApplicationTypeNative
+		client.RedirectURIs = []string{"http://127.0.0.1/oidc/callback"}
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+		setupTestOIDCProvider(t, mock, config)
+		setupTestOIDCConsentStore(t, mock)
+		setupTestOIDCSubjectStore(t, mock)
+		setupTestOIDCUserDetails(t, mock)
+
+		values := newTestOIDCAuthorizationValues()
+		values.Set(oidc.FormParameterRedirectURI, "http://127.0.0.1:43210/oidc/callback")
+		values.Set("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+		values.Set("code_challenge_method", oidc.PKCEChallengeMethodSHA256)
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Equal(t, "login.example.com:8080", location.Host)
+		assert.Equal(t, "openid_connect", location.Query().Get("flow"))
+		assert.NotEmpty(t, location.Query().Get("flow_id"))
+	})
+
+	t.Run("ShouldAuthorizePublicClientWithAssuredIdentityWithImplicitConsent", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		client := newTestOIDCAuthorizationCodeClient(t)
+		client.ConsentMode = "implicit"
+		client.Public = true
+		client.Secret = nil
+		client.TokenEndpointAuthMethod = oidc.ClientAuthMethodNone
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+		setupTestOIDCProvider(t, mock, config)
+		setupTestOIDCSessionStore(t, mock)
+		setupTestOIDCConsentStore(t, mock)
+		setupTestOIDCSubjectStore(t, mock)
+		setupTestOIDCUserDetails(t, mock)
+
+		mock.StorageMock.EXPECT().
+			SaveOAuth2RequestReplay(gomock.Any(), gomock.Any()).
+			Return(nil)
+
+		values := newTestOIDCAuthorizationValues()
+		values.Set("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+		values.Set("code_challenge_method", oidc.PKCEChallengeMethodSHA256)
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Equal(t, "app.example.com", location.Host)
+		assert.Equal(t, "/oidc/callback", location.Path)
+		assert.NotEmpty(t, location.Query().Get("code"))
+		assert.Empty(t, location.Query().Get("error"))
 	})
 
 	t.Run("ShouldRedirectToExplicitConsent", func(t *testing.T) {
@@ -389,6 +636,54 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		assert.Empty(t, location.Query().Get("error"))
 	})
 
+	t.Run("ShouldNotIssueCodeWhenConsentAlreadyGranted", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		client := newTestOIDCAuthorizationCodeClient(t)
+		client.ConsentMode = "explicit"
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+		setupTestOIDCProvider(t, mock, config)
+		setupTestOIDCSubjectStore(t, mock)
+		setupTestOIDCUserDetails(t, mock)
+
+		subject := mustGetTestOIDCSubject(t, mock, client.ID)
+
+		consent := newTestOIDCConsentSession(t, mock, subject)
+		consent.Authorized = true
+		consent.GrantedScopes = model.StringSlicePipeDelimited{oidc.ScopeOpenID}
+		consent.RespondedAt = sql.NullTime{Time: mock.Ctx.GetClock().Now(), Valid: true}
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
+			AnyTimes().
+			Return(consent, nil)
+
+		mock.StorageMock.EXPECT().
+			SaveOAuth2ConsentSessionGranted(gomock.Any(), consent.ID).
+			Return(storage.ErrNoRowsAffected)
+
+		mock.StorageMock.EXPECT().
+			SaveOAuth2Session(gomock.Any(), gomock.Any(), gomock.Any()).
+			Times(0)
+
+		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Empty(t, location.Query().Get("code"))
+		assert.NotEmpty(t, location.Query().Get("error"))
+	})
+
 	t.Run("ShouldRedirectToConsentWhenNoPreConfigurationMatches", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
@@ -426,76 +721,204 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 }
 
 func TestOAuth2AuthorizationPOST(t *testing.T) {
-	t.Run("ShouldHandleBadIssuer", func(t *testing.T) {
-		mock := mocks.NewMockAutheliaCtx(t)
-		defer mock.Close()
+	testCases := []struct {
+		name    string
+		values  url.Values
+		body    string
+		headers map[string]string
+		code    int
+		setup   func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		expect  func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder)
+	}{
+		{
+			name:   "ShouldHandleBadIssuer",
+			values: newTestOIDCAuthorizationValues(),
+			code:   http.StatusOK,
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				clearForwardedHeaders(mock)
+			},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
+				assert.Empty(t, rw.Header().Get(fasthttp.HeaderLocation))
 
-		setupTestOIDCProvider(t, mock, nil)
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationIssuerError, "missing required X-Forwarded-Host header")
+			},
+		},
+		{
+			name:   "ShouldStoreRequestInUnboundConsentSession",
+			values: newTestOIDCAuthorizationValues(),
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setupTestOIDCConsentStore(t, mock)
+			},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
+				consent := assertTestOAuth2AuthorizationConsentReference(t, mock, rw)
 
-		clearForwardedHeaders(mock)
+				assert.Empty(t, consent.Binding)
+				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+			},
+		},
+		{
+			name:    "ShouldNotReplaceBindingWhenCrossSite",
+			values:  newTestOIDCAuthorizationValues(),
+			headers: newTestOAuth2AuthorizationBounceHeaders(),
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+				setupTestOIDCConsentStore(t, mock)
+			},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
+				consent := assertTestOAuth2AuthorizationConsentReference(t, mock, rw)
 
-		OAuth2AuthorizationPOST(mock.Ctx, rw, r)
+				assert.Empty(t, consent.Binding)
+				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+			},
+		},
+		{
+			name:   "ShouldHandleUnknownClient",
+			values: url.Values{oidc.FormParameterClientID: []string{"abc"}},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
+				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
 
-		assert.Empty(t, rw.Header().Get(fasthttp.HeaderLocation))
+				assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
+				assert.Equal(t, "invalid_client", location.Query().Get("error"))
+				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+			},
+		},
+		{
+			name: "ShouldHandleMalformedForm",
+			body: "client_id=%zz",
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
+				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
 
-		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationRequestIDIssuerError, "missing required X-Forwarded-Host header")
-	})
+				assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
+				assert.Equal(t, "invalid_request", location.Query().Get("error"))
 
-	t.Run("ShouldRedirectToGET", func(t *testing.T) {
-		mock := mocks.NewMockAutheliaCtx(t)
-		defer mock.Close()
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationFailed, nil)
+			},
+		},
+		{
+			name:   "ShouldHandleSaveError",
+			values: newTestOIDCAuthorizationValues(),
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().
+					SaveOAuth2ConsentSession(gomock.Any(), gomock.Any()).
+					Return(fmt.Errorf("bad"))
+			},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
+				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
 
-		setupTestOIDCProvider(t, mock, nil)
+				assert.Equal(t, testOIDCRedirectURI, (&url.URL{Scheme: location.Scheme, Host: location.Host, Path: location.Path}).String())
+				assert.Equal(t, "server_error", location.Query().Get("error"))
 
-		values := newTestOIDCAuthorizationValues()
+				mock.AssertLastLogMessageRegexp(t, regexp.MustCompile(`could not be processed: error occurred saving consent: bad$`), nil)
+			},
+		},
+	}
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCAuthorizationEndpoint, values)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
 
-		OAuth2AuthorizationPOST(mock.Ctx, rw, r)
+			config := newTestOIDCConfig(t)
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
 
-		require.Equal(t, http.StatusSeeOther, rw.Code)
+			setupTestOIDCProvider(t, mock, config)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+			if tc.setup != nil {
+				tc.setup(t, mock)
+			}
 
-		require.NoError(t, err)
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCAuthorizationEndpoint, tc.values)
 
-		assert.Equal(t, "https", location.Scheme)
-		assert.Equal(t, "login.example.com:8080", location.Host)
-		assert.Equal(t, oidc.EndpointPathAuthorization, location.Path)
+			if tc.body != "" {
+				r.Header.Set(fasthttp.HeaderContentType, "application/x-www-form-urlencoded")
+				r.Body = io.NopCloser(strings.NewReader(tc.body))
+				r.ContentLength = int64(len(tc.body))
+			}
 
-		query := location.Query()
+			for name, value := range tc.headers {
+				r.Header.Set(name, value)
+			}
 
-		assert.Equal(t, testOIDCAuthorizationCodeID, query.Get(oidc.FormParameterClientID))
-		assert.Equal(t, testOIDCRedirectURI, query.Get(oidc.FormParameterRedirectURI))
-		assert.Equal(t, oidc.ScopeOpenID, query.Get(oidc.FormParameterScope))
-	})
+			OAuth2AuthorizationPOST(mock.Ctx, rw, r)
 
-	t.Run("ShouldHandleMalformedMultipartForm", func(t *testing.T) {
-		mock := mocks.NewMockAutheliaCtx(t)
-		defer mock.Close()
+			if tc.code == 0 {
+				assert.Equal(t, http.StatusSeeOther, rw.Code)
+			} else {
+				assert.Equal(t, tc.code, rw.Code)
+			}
 
-		setupTestOIDCProvider(t, mock, nil)
+			if tc.expect != nil {
+				tc.expect(t, mock, rw)
+			}
+		})
+	}
+}
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCAuthorizationEndpoint, nil)
+func mustParseTestURI(t *testing.T, in string) *url.URL {
+	t.Helper()
 
-		r.Header.Set(fasthttp.HeaderContentType, "multipart/form-data; boundary=abc")
-		r.Body = io.NopCloser(strings.NewReader("not a valid multipart body"))
+	uri, err := url.Parse(in)
+	require.NoError(t, err)
 
-		OAuth2AuthorizationPOST(mock.Ctx, rw, r)
+	return uri
+}
 
-		require.Equal(t, http.StatusSeeOther, rw.Code)
+func assertTestOAuth2AuthorizationConsentReference(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) (consent *model.OAuth2ConsentSession) {
+	t.Helper()
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+	location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
 
-		require.NoError(t, err)
+	assert.Equal(t, "https", location.Scheme)
+	assert.Equal(t, "login.example.com:8080", location.Host)
+	assert.Equal(t, oidc.EndpointPathAuthorization, location.Path)
 
-		assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
-		assert.NotEmpty(t, location.Query().Get("error"))
+	query := location.Query()
 
-		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationMultipartError, regexpAnyError)
-	})
+	require.Len(t, query, 2)
+	assert.Equal(t, testOIDCAuthorizationCodeID, query.Get(oidc.FormParameterClientID))
+
+	challengeID, err := uuid.Parse(query.Get(queryArgConsentID))
+	require.NoError(t, err)
+
+	consent, err = mock.Ctx.Providers.StorageProvider.LoadOAuth2ConsentSessionByChallengeID(mock.Ctx, challengeID)
+	require.NoError(t, err)
+
+	assert.Equal(t, testOIDCAuthorizationCodeID, consent.ClientID)
+	assert.False(t, consent.Subject.Valid)
+	assert.False(t, consent.Responded())
+
+	form, err := consent.GetForm()
+	require.NoError(t, err)
+
+	assert.Equal(t, newTestOIDCAuthorizationValues(), form)
+
+	return consent
+}
+
+func assertTestOAuth2UserAgentBindingCookie(t *testing.T, mock *mocks.MockAutheliaCtx) (value string) {
+	t.Helper()
+
+	name := session.UserAgentBindingCookieName("authelia_session")
+
+	raw := mock.Ctx.Response.Header.PeekCookie(name)
+	require.NotNil(t, raw)
+
+	cookie := fasthttp.AcquireCookie()
+	defer fasthttp.ReleaseCookie(cookie)
+
+	require.NoError(t, cookie.ParseBytes(raw))
+
+	assert.Equal(t, "__Host-Http-authelia_session_ua", string(cookie.Key()))
+	assert.Len(t, cookie.Value(), 43)
+	assert.Equal(t, "/", string(cookie.Path()))
+	assert.Empty(t, cookie.Domain())
+	assert.Equal(t, 3600, cookie.MaxAge())
+	assert.True(t, cookie.Secure())
+	assert.True(t, cookie.HTTPOnly())
+	assert.Equal(t, fasthttp.CookieSameSiteLaxMode, cookie.SameSite())
+
+	return string(cookie.Value())
 }
 
 const testOIDCAuthorizationEndpoint = "https://login.example.com:8080/api/oidc/authorization"
@@ -547,4 +970,359 @@ func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, v
 	require.NoError(t, err)
 
 	return object
+}
+
+func TestOAuth2AuthorizationGETPromptNone(t *testing.T) {
+	testCases := []struct {
+		name           string
+		level          int
+		client         func(client *schema.IdentityProvidersOpenIDConnectClient)
+		values         func(values url.Values)
+		session        func(userSession *session.UserSession)
+		consents       bool
+		expectedError  string
+		expectedCode   bool
+		expectedFlow   bool
+		expectedAnon   bool
+		expectedLogMsg *regexp.Regexp
+	}{
+		{
+			name:  "ShouldReturnConsentRequiredWithExplicitConsentMode",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "explicit"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+			},
+			expectedError:  "consent_required",
+			expectedLogMsg: regexpAuthorizationPromptNoneConsent,
+		},
+		{
+			name:  "ShouldReturnConsentRequiredWithImplicitConsentModeAndOfflineAccess",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+				client.Scopes = []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}
+				client.GrantTypes = []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken}
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+				values.Set(oidc.FormParameterScope, oidc.ScopeOpenID+" "+oidc.ScopeOfflineAccess)
+			},
+			expectedError:  "consent_required",
+			expectedLogMsg: regexpAuthorizationPromptNoneConsent,
+		},
+		{
+			name:  "ShouldReturnConsentRequiredWithPublicClientWithoutAssuredIdentity",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+				client.Public = true
+				client.Secret = nil
+				client.TokenEndpointAuthMethod = oidc.ClientAuthMethodNone
+				client.ApplicationType = oidc.ApplicationTypeNative
+				client.RedirectURIs = []string{"http://127.0.0.1/oidc/callback"}
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+				values.Set(oidc.FormParameterRedirectURI, "http://127.0.0.1:43210/oidc/callback")
+				values.Set("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+				values.Set("code_challenge_method", oidc.PKCEChallengeMethodSHA256)
+			},
+			expectedError: "consent_required",
+		},
+		{
+			name:  "ShouldReturnInteractionRequiredWithInsufficientAuthenticationLevel",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+				client.AuthorizationPolicy = "two_factor"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+			},
+			expectedError:  "interaction_required",
+			expectedLogMsg: regexpAuthorizationPromptNoneInteraction,
+		},
+		{
+			name:  "ShouldReturnLoginRequiredWithMaxAgeExceededAndImplicitConsentMode",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+				values.Set(oidc.FormParameterMaximumAge, "60")
+			},
+			session: func(userSession *session.UserSession) {
+				userSession.FirstFactorAuthnTimestamp = time.Now().Add(-time.Hour).Unix()
+			},
+			expectedError:  "login_required",
+			expectedLogMsg: regexpAuthorizationPromptNoneLogin,
+		},
+		{
+			name:  "ShouldReturnLoginRequiredWithMaxAgeExceededAndExplicitConsentMode",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "explicit"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+				values.Set(oidc.FormParameterMaximumAge, "60")
+			},
+			session: func(userSession *session.UserSession) {
+				userSession.FirstFactorAuthnTimestamp = time.Now().Add(-time.Hour).Unix()
+			},
+			expectedError:  "login_required",
+			expectedLogMsg: regexpAuthorizationPromptNoneLogin,
+		},
+		{
+			name:  "ShouldReturnLoginRequiredWithMaxAgeExceededAndPreConfiguredConsentMode",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "pre-configured"
+				client.ConsentPreConfiguredDuration = &testOIDCPreConfiguredDuration
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+				values.Set(oidc.FormParameterMaximumAge, "60")
+			},
+			session: func(userSession *session.UserSession) {
+				userSession.FirstFactorAuthnTimestamp = time.Now().Add(-time.Hour).Unix()
+			},
+			expectedError:  "login_required",
+			expectedLogMsg: regexpAuthorizationPromptNoneLogin,
+		},
+		{
+			name:  "ShouldAuthorizeWithImplicitConsentMode",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+			},
+			consents:     true,
+			expectedCode: true,
+		},
+		{
+			name:  "ShouldAuthorizeWithImplicitConsentModeAndMaxAgeNotExceeded",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
+				values.Set(oidc.FormParameterMaximumAge, "3600")
+			},
+			consents:     true,
+			expectedCode: true,
+		},
+		{
+			name:  "ShouldRedirectToFlowWithMaxAgeExceededWithoutPromptNone",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterMaximumAge, "60")
+			},
+			session: func(userSession *session.UserSession) {
+				userSession.FirstFactorAuthnTimestamp = time.Now().Add(-time.Hour).Unix()
+			},
+			consents:     true,
+			expectedFlow: true,
+		},
+		{
+			name:  "ShouldRedirectToFlowWithOfflineAccessWithoutPromptNone",
+			level: 1,
+			client: func(client *schema.IdentityProvidersOpenIDConnectClient) {
+				client.ConsentMode = "implicit"
+				client.Scopes = []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}
+				client.GrantTypes = []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken}
+			},
+			values: func(values url.Values) {
+				values.Set(oidc.FormParameterScope, oidc.ScopeOpenID+" "+oidc.ScopeOfflineAccess)
+			},
+			consents:     true,
+			expectedFlow: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			userSession := newTestOIDCUserSession(tc.level)
+
+			if tc.session != nil {
+				tc.session(&userSession)
+			}
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			client := newTestOIDCAuthorizationCodeClient(t)
+
+			if tc.client != nil {
+				tc.client(&client)
+			}
+
+			config := newTestOIDCConfig(t)
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+			setupTestOIDCProvider(t, mock, config)
+			setupTestOIDCSubjectStore(t, mock)
+			setupTestOIDCUserDetails(t, mock)
+
+			if tc.expectedCode {
+				setupTestOIDCSessionStore(t, mock)
+			}
+
+			if tc.consents {
+				setupTestOIDCConsentStore(t, mock)
+			}
+
+			if client.ConsentMode == "pre-configured" {
+				mock.StorageMock.EXPECT().
+					LoadOAuth2ConsentPreConfigurations(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+					AnyTimes().
+					Return(&storage.ConsentPreConfigRows{}, nil)
+			}
+
+			values := newTestOIDCAuthorizationValues()
+
+			if tc.values != nil {
+				tc.values(values)
+			}
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+			require.Equal(t, http.StatusSeeOther, rw.Code)
+
+			location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+			require.NoError(t, err)
+
+			redirectURI, err := url.Parse(values.Get(oidc.FormParameterRedirectURI))
+
+			require.NoError(t, err)
+
+			switch {
+			case tc.expectedFlow:
+				assert.Equal(t, "login.example.com:8080", location.Host)
+				assert.Equal(t, "openid_connect", location.Query().Get("flow"))
+				assert.NotEmpty(t, location.Query().Get("flow_id"))
+				assert.Empty(t, location.Query().Get("error"))
+			case tc.expectedCode:
+				assert.Equal(t, redirectURI.Host, location.Host)
+				assert.Equal(t, redirectURI.Path, location.Path)
+				assert.NotEmpty(t, location.Query().Get("code"))
+				assert.Empty(t, location.Query().Get("error"))
+			default:
+				assert.Equal(t, redirectURI.Host, location.Host)
+				assert.Equal(t, redirectURI.Path, location.Path)
+				assert.Equal(t, tc.expectedError, location.Query().Get("error"))
+				assert.Equal(t, "abcdefghijklmnopqrstuvwxyz", location.Query().Get("state"))
+				assert.Empty(t, location.Query().Get("code"))
+				assert.Empty(t, location.Query().Get("flow"))
+				assert.Empty(t, location.Query().Get("flow_id"))
+			}
+
+			if tc.expectedLogMsg != nil {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), tc.expectedLogMsg, nil)
+			}
+
+			current, err := mock.Ctx.GetSession()
+
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expectedAnon, current.IsAnonymous())
+		})
+	}
+}
+
+func TestOAuth2AuthorizationGETPromptNoneWithConsentID(t *testing.T) {
+	testCases := []struct {
+		name          string
+		prompt        string
+		expectedError string
+	}{
+		{
+			name:          "ShouldReturnConsentRequiredWithPreConfiguredConsentModeAndPendingConsent",
+			prompt:        oidc.PromptNone,
+			expectedError: "consent_required",
+		},
+		{
+			name: "ShouldRedirectToFlowWithPreConfiguredConsentModeAndPendingConsentWithoutPromptNone",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+			defer mock.Close()
+
+			client := newTestOIDCPreConfiguredClient(t)
+
+			config := newTestOIDCConfig(t)
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+			setupTestOIDCProvider(t, mock, config)
+			setupTestOIDCSubjectStore(t, mock)
+			setupTestOIDCUserDetails(t, mock)
+
+			subject := mustGetTestOIDCSubject(t, mock, client.ID)
+
+			values := newTestOIDCAuthorizationValues()
+
+			if tc.prompt != "" {
+				values.Set(oidc.FormParameterPrompt, tc.prompt)
+			}
+
+			consent := newTestOIDCConsentSession(t, mock, subject)
+			consent.Form = values.Encode()
+
+			mock.StorageMock.EXPECT().
+				LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
+				AnyTimes().
+				Return(consent, nil)
+
+			mock.StorageMock.EXPECT().
+				LoadOAuth2ConsentPreConfigurations(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+				AnyTimes().
+				Return(&storage.ConsentPreConfigRows{}, nil)
+
+			mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+			require.Equal(t, http.StatusSeeOther, rw.Code)
+
+			location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+			require.NoError(t, err)
+
+			if tc.expectedError == "" {
+				assert.Equal(t, "login.example.com:8080", location.Host)
+				assert.Equal(t, "openid_connect", location.Query().Get("flow"))
+				assert.Equal(t, consent.ChallengeID.String(), location.Query().Get("flow_id"))
+				assert.Empty(t, location.Query().Get("error"))
+
+				return
+			}
+
+			assert.Equal(t, "app.example.com", location.Host)
+			assert.Equal(t, "/oidc/callback", location.Path)
+			assert.Equal(t, tc.expectedError, location.Query().Get("error"))
+			assert.Empty(t, location.Query().Get("flow_id"))
+
+			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationPromptNoneConsent, nil)
+		})
+	}
 }

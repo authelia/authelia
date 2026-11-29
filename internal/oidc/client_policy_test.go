@@ -181,6 +181,45 @@ func TestNewClientRequestedAudienceMode(t *testing.T) {
 	assert.Equal(t, "", oidc.ClientRequestedAudienceMode(-1).String())
 }
 
+func TestNewClientRequestedResourceMode(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected oidc.ClientRequestedResourceMode
+	}{
+		{
+			"ShouldParsePolicyExplicit",
+			"explicit",
+			oidc.ClientRequestedResourceModeExplicit,
+		},
+		{
+			"ShouldParsePolicyImplicit",
+			"implicit",
+			oidc.ClientRequestedResourceModeImplicit,
+		},
+		{
+			"ShouldParsePolicyExplicitByDefault",
+			"",
+			oidc.ClientRequestedResourceModeExplicit,
+		},
+		{
+			"ShouldParsePolicyExplicitByDefaultBadName",
+			"bad",
+			oidc.ClientRequestedResourceModeExplicit,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.NewClientRequestedResourceMode(tc.have))
+		})
+	}
+
+	assert.Equal(t, "explicit", oidc.ClientRequestedResourceModeExplicit.String())
+	assert.Equal(t, "implicit", oidc.ClientRequestedResourceModeImplicit.String())
+	assert.Equal(t, "", oidc.ClientRequestedResourceMode(-1).String())
+}
+
 func TestMatchesSubjects(t *testing.T) {
 	lanip, lan, err := net.ParseCIDR("192.168.2.1/24")
 
@@ -302,6 +341,112 @@ func TestMatchesSubjects(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.subjects, matchingSubjects)
+		})
+	}
+}
+
+func TestClientAuthorizationPolicyGetRequiredLevelWithoutNetwork(t *testing.T) {
+	_, lan, err := net.ParseCIDR("192.168.2.1/24")
+
+	require.NoError(t, err)
+
+	groupA := []authorization.AccessControlSubjects{
+		{
+			Subjects: []authorization.SubjectMatcher{authorization.AccessControlGroup{Name: "a"}},
+		},
+	}
+
+	subjectGroupA := authorization.Subject{Username: "user-group-a", Groups: []string{"a"}}
+	subjectGroupB := authorization.Subject{Username: "user-group-b", Groups: []string{"b"}}
+
+	testCases := []struct {
+		name       string
+		policy     oidc.ClientAuthorizationPolicy
+		subject    authorization.Subject
+		expected   authorization.Level
+		determined bool
+	}{
+		{
+			"ShouldReturnDefaultWithoutRules",
+			oidc.ClientAuthorizationPolicy{DefaultPolicy: authorization.TwoFactor},
+			subjectGroupA,
+			authorization.TwoFactor,
+			true,
+		},
+		{
+			"ShouldReturnSubjectRule",
+			oidc.ClientAuthorizationPolicy{
+				DefaultPolicy: authorization.TwoFactor,
+				Rules:         []oidc.ClientAuthorizationPolicyRule{{Subjects: groupA, Policy: authorization.Denied}},
+			},
+			subjectGroupA,
+			authorization.Denied,
+			true,
+		},
+		{
+			"ShouldReturnDefaultWhenSubjectRuleDoesNotMatch",
+			oidc.ClientAuthorizationPolicy{
+				DefaultPolicy: authorization.Denied,
+				Rules:         []oidc.ClientAuthorizationPolicyRule{{Subjects: groupA, Policy: authorization.OneFactor}},
+			},
+			subjectGroupB,
+			authorization.Denied,
+			true,
+		},
+		{
+			"ShouldBeUndeterminedWhenNetworkRuleReachedFirst",
+			oidc.ClientAuthorizationPolicy{
+				DefaultPolicy: authorization.Denied,
+				Rules:         []oidc.ClientAuthorizationPolicyRule{{Networks: []*net.IPNet{lan}, Policy: authorization.OneFactor}},
+			},
+			subjectGroupA,
+			authorization.Denied,
+			false,
+		},
+		{
+			"ShouldBeUndeterminedWhenSubjectAndNetworkRuleMatchesSubject",
+			oidc.ClientAuthorizationPolicy{
+				DefaultPolicy: authorization.Denied,
+				Rules:         []oidc.ClientAuthorizationPolicyRule{{Subjects: groupA, Networks: []*net.IPNet{lan}, Policy: authorization.OneFactor}},
+			},
+			subjectGroupA,
+			authorization.Denied,
+			false,
+		},
+		{
+			"ShouldSkipSubjectAndNetworkRuleNotMatchingSubject",
+			oidc.ClientAuthorizationPolicy{
+				DefaultPolicy: authorization.Denied,
+				Rules:         []oidc.ClientAuthorizationPolicyRule{{Subjects: groupA, Networks: []*net.IPNet{lan}, Policy: authorization.OneFactor}},
+			},
+			subjectGroupB,
+			authorization.Denied,
+			true,
+		},
+		{
+			"ShouldReturnSubjectRuleBeforeNetworkRule",
+			oidc.ClientAuthorizationPolicy{
+				DefaultPolicy: authorization.OneFactor,
+				Rules: []oidc.ClientAuthorizationPolicyRule{
+					{Subjects: groupA, Policy: authorization.Denied},
+					{Networks: []*net.IPNet{lan}, Policy: authorization.OneFactor},
+				},
+			},
+			subjectGroupA,
+			authorization.Denied,
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			level, determined := tc.policy.GetRequiredLevelWithoutNetwork(tc.subject)
+
+			assert.Equal(t, tc.determined, determined)
+
+			if tc.determined {
+				assert.Equal(t, tc.expected, level)
+			}
 		})
 	}
 }

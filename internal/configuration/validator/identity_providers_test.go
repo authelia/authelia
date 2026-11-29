@@ -20,6 +20,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestShouldNotRaiseErrorWhenCORSEndpointsValid(t *testing.T) {
 				HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
 				IssuerPrivateKey: keyRSA2048,
 				CORS: schema.IdentityProvidersOpenIDConnectCORS{
-					Endpoints: []string{oidc.EndpointAuthorization, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo},
+					Endpoints: []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo},
 				},
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
@@ -99,6 +100,44 @@ func TestShouldNotRaiseErrorWhenCORSEndpointsValid(t *testing.T) {
 	ValidateIdentityProviders(NewValidateCtx(), config, validator)
 
 	assert.Len(t, validator.Errors(), 0)
+	assert.Equal(t, []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo}, config.IdentityProviders.OIDC.CORS.Endpoints)
+}
+
+//nolint:gosec // Test Credentials.
+func TestShouldWarnAndRemoveCORSAuthorizationEndpoint(t *testing.T) {
+	validator := schema.NewStructValidator()
+	config := &schema.Configuration{
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+				IssuerPrivateKey: keyRSA2048,
+				CORS: schema.IdentityProvidersOpenIDConnectCORS{
+					Endpoints: []string{oidc.EndpointAuthorization, oidc.EndpointToken},
+				},
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:     "example",
+						Secret: tOpenIDConnectPlainTextClientSecret,
+					},
+				},
+			},
+		},
+	}
+
+	ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+	assert.Len(t, validator.Errors(), 0)
+	assert.Equal(t, []string{oidc.EndpointToken}, config.IdentityProviders.OIDC.CORS.Endpoints)
+
+	var found bool
+
+	for _, warning := range validator.Warnings() {
+		if warning.Error() == "identity_providers: oidc: cors: option 'endpoints' contains the value 'authorization' which is ignored as Cross-Origin Resource Sharing must not be supported by the Authorization Endpoint as per RFC9700 Section 2.6" {
+			found = true
+		}
+	}
+
+	assert.True(t, found)
 }
 
 //nolint:gosec // Test Credentials.
@@ -126,7 +165,7 @@ func TestShouldRaiseErrorWhenCORSEndpointsNotValid(t *testing.T) {
 
 	require.Len(t, validator.Errors(), 1)
 
-	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: cors: option 'endpoints' contains an invalid value 'invalid_endpoint': must be one of 'authorization', 'device-authorization', 'pushed-authorization-request', 'token', 'introspection', 'revocation', or 'userinfo'")
+	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: cors: option 'endpoints' contains an invalid value 'invalid_endpoint': must be one of 'device-authorization', 'pushed-authorization-request', 'token', 'introspection', 'revocation', or 'userinfo'")
 }
 
 //nolint:gosec // Test Credentials.
@@ -149,6 +188,57 @@ func TestShouldRaiseErrorWhenOIDCPKCEEnforceValueInvalid(t *testing.T) {
 
 	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: option 'enforce_pkce' must be 'never', 'public_clients_only' or 'always', but it's configured as 'invalid'")
 	assert.EqualError(t, validator.Errors()[1], "identity_providers: oidc: option 'clients' must have one or more clients configured")
+}
+
+//nolint:gosec // Test Credentials.
+func TestShouldValidateOIDCProviderStrategies(t *testing.T) {
+	testCases := []struct {
+		Name             string
+		Audience         string
+		Resource         string
+		ExpectedAudience string
+		ExpectedResource string
+		Errors           []string
+	}{
+		{"ShouldSetDefaults", "", "", "exact", "exact", nil},
+		{"ShouldAllowWildcard", "wildcard", "wildcard", "wildcard", "wildcard", nil},
+		{"ShouldAllowExact", "exact", "exact", "exact", "exact", nil},
+		{"ShouldErrorInvalid", "prefix", "magic", "prefix", "magic", []string{
+			"identity_providers: oidc: option 'audience_strategy' must be one of 'exact' or 'wildcard' but it's configured as 'prefix'",
+			"identity_providers: oidc: option 'resource_strategy' must be one of 'exact', 'prefix', or 'wildcard' but it's configured as 'magic'",
+		}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+						IssuerPrivateKey: keyRSA2048,
+						AudienceStrategy: tc.Audience,
+						ResourceStrategy: tc.Resource,
+					},
+				},
+			}
+
+			ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+			errs := validator.Errors()
+
+			require.Len(t, errs, len(tc.Errors)+1)
+
+			for i, expected := range tc.Errors {
+				assert.EqualError(t, errs[i], expected)
+			}
+
+			assert.EqualError(t, errs[len(tc.Errors)], "identity_providers: oidc: option 'clients' must have one or more clients configured")
+			assert.Equal(t, tc.ExpectedAudience, config.IdentityProviders.OIDC.AudienceStrategy)
+			assert.Equal(t, tc.ExpectedResource, config.IdentityProviders.OIDC.ResourceStrategy)
+		})
+	}
 }
 
 //nolint:gosec // Test Credentials.
@@ -239,11 +329,12 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 	}
 
 	testCases := []struct {
-		name    string
-		clients []schema.IdentityProvidersOpenIDConnectClient
-		warns   []string
-		errors  []string
-		test    func(t *testing.T, actual []schema.IdentityProvidersOpenIDConnectClient)
+		name        string
+		clients     []schema.IdentityProvidersOpenIDConnectClient
+		clientsFunc func(t *testing.T) []schema.IdentityProvidersOpenIDConnectClient
+		warns       []string
+		errors      []string
+		test        func(t *testing.T, actual []schema.IdentityProvidersOpenIDConnectClient)
 	}{
 		{
 			name: "EmptyIDAndSecret",
@@ -447,9 +538,9 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 				},
 			},
 			errors: []string{
-				"identity_providers: oidc: clients: client 'client-invalid-sector': option 'sector_identifier_uri' with value 'https://user:pass@example.com/path?query=abc#fragment': must not have a fragment but it has a fragment with the value 'fragment'",
-				"identity_providers: oidc: clients: client 'client-invalid-sector': option 'sector_identifier_uri' with value 'https://user:pass@example.com/path?query=abc#fragment': must not have a username but it has a username with the value 'user'",
-				"identity_providers: oidc: clients: client 'client-invalid-sector': option 'sector_identifier_uri' with value 'https://user:pass@example.com/path?query=abc#fragment': must not have a password but it has a password with the value 'pass'",
+				"identity_providers: oidc: clients: client 'client-invalid-sector': option 'sector_identifier_uri' with value 'https://user:xxxxx@example.com/path?query=abc#fragment': must not have a fragment but it has a fragment with the value 'fragment'",
+				"identity_providers: oidc: clients: client 'client-invalid-sector': option 'sector_identifier_uri' with value 'https://user:xxxxx@example.com/path?query=abc#fragment': must not have a username but it has a username with the value 'user'",
+				"identity_providers: oidc: clients: client 'client-invalid-sector': option 'sector_identifier_uri' with value 'https://user:xxxxx@example.com/path?query=abc#fragment': must not have a password",
 			},
 		},
 		{
@@ -607,17 +698,253 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 				"identity_providers: oidc: clients: client 'client-bad-ram': option 'requested_audience_mode' must be one of 'explicit' or 'implicit' but it's configured as 'magic'",
 			},
 		},
+		{
+			name: "InvalidAudienceStrategy",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-bad-as",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					AudienceStrategy: "prefix",
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-bad-as': option 'audience_strategy' must be one of 'exact' or 'wildcard' but it's configured as 'prefix'",
+			},
+		},
+		{
+			name: "InvalidResourceStrategy",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-bad-rs",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					ResourceStrategy: "magic",
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-bad-rs': option 'resource_strategy' must be one of 'exact', 'prefix', or 'wildcard' but it's configured as 'magic'",
+			},
+		},
+		{
+			name: "ValidAudienceStrategy",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-good-as",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					AudienceStrategy: "wildcard",
+				},
+			},
+			test: func(t *testing.T, actual []schema.IdentityProvidersOpenIDConnectClient) {
+				assert.Equal(t, "wildcard", actual[0].AudienceStrategy)
+			},
+		},
+		{
+			name: "ValidResourceStrategy",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-good-rs",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					ResourceStrategy: "exact",
+				},
+			},
+			test: func(t *testing.T, actual []schema.IdentityProvidersOpenIDConnectClient) {
+				assert.Equal(t, "exact", actual[0].ResourceStrategy)
+			},
+		},
+		{
+			name: "ValidLogoURIHTTPSURL",
+			clientsFunc: func(t *testing.T) []schema.IdentityProvidersOpenIDConnectClient {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "image/png")
+					_, _ = w.Write([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a})
+				}))
+
+				t.Cleanup(srv.Close)
+
+				return []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                  "client-logo-https",
+						Secret:              tOpenIDConnectPBKDF2ClientSecret,
+						AuthorizationPolicy: policyTwoFactor,
+						RedirectURIs: []string{
+							"https://google.com",
+						},
+						LogoURI: mustParseURL(srv.URL + "/logo.png"),
+					},
+				}
+			},
+			warns: []string{},
+		},
+		{
+			name: "EmptyLogoURI",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-empty",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL(""),
+				},
+			},
+			test: func(t *testing.T, actual []schema.IdentityProvidersOpenIDConnectClient) {
+				assert.Nil(t, actual[0].LogoURI)
+			},
+		},
+		{
+			name: "InvalidLogoURIHTTPScheme",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-http",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("http://example.com/logo.png"),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-http': option 'logo_uri' with value 'http://example.com/logo.png': must have the 'https' scheme but has the 'http' scheme",
+			},
+		},
+		{
+			name: "InvalidLogoURIDataScheme",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-data",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("data:image/png;base64,iVBORw0KGgo="),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-data': option 'logo_uri' with value 'data:image/png;base64,iVBORw0KGgo=': must have the 'https' scheme but has the 'data' scheme",
+			},
+		},
+		{
+			name: "InvalidLogoURINotAbsolute",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-rel",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("/relative/logo.png"),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-rel': option 'logo_uri' with value '/relative/logo.png': should be an absolute URI",
+			},
+		},
+		{
+			name: "InvalidLogoURIMissingHost",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-nohost",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("https:///logo.png"),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-nohost': option 'logo_uri' with value 'https:///logo.png': must have a host",
+			},
+		},
+		{
+			name: "InvalidLogoURIMissingHostname",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-nohostname",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("https://:443/logo.png"),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-nohostname': option 'logo_uri' with value 'https://:443/logo.png': must have a host",
+			},
+		},
+		{
+			name: "InvalidLogoURIOpaque",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-opaque",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("https:logo.png"),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-opaque': option 'logo_uri' with value 'https:logo.png': must have a host",
+			},
+		},
+		{
+			name: "InvalidLogoURIFragmentAndUserInfo",
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "client-logo-bad",
+					Secret:              tOpenIDConnectPlainTextClientSecret,
+					AuthorizationPolicy: policyTwoFactor,
+					RedirectURIs: []string{
+						"https://google.com",
+					},
+					LogoURI: mustParseURL("https://user:pass@example.com/logo.png#frag"),
+				},
+			},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'client-logo-bad': option 'logo_uri' with value 'https://user:xxxxx@example.com/logo.png#frag': must not have a fragment but it has a fragment with the value 'frag'",
+				"identity_providers: oidc: clients: client 'client-logo-bad': option 'logo_uri' with value 'https://user:xxxxx@example.com/logo.png#frag': must not have a username but it has a username with the value 'user'",
+				"identity_providers: oidc: clients: client 'client-logo-bad': option 'logo_uri' with value 'https://user:xxxxx@example.com/logo.png#frag': must not have a password but it has a password with the value '<redacted>'",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			validator := schema.NewStructValidator()
+
+			clients := tc.clients
+			if tc.clientsFunc != nil {
+				clients = tc.clientsFunc(t)
+			}
+
 			config := &schema.Configuration{
 				IdentityProviders: schema.IdentityProviders{
 					OIDC: &schema.IdentityProvidersOpenIDConnect{
 						HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
 						IssuerPrivateKey: keyRSA2048,
-						Clients:          tc.clients,
+						Clients:          clients,
 					},
 				},
 			}
@@ -647,7 +974,7 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 
 			warns := validator.Warnings()
 
-			if len(tc.warns) != 0 {
+			if tc.warns != nil {
 				require.Len(t, warns, len(tc.warns))
 
 				for i, errStr := range tc.warns {
@@ -658,6 +985,70 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+//nolint:gosec // Test Credentials.
+func TestShouldWarnOnceWhenOIDCClientLogoURIIsNotImage(t *testing.T) {
+	var hits atomic.Int32
+
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html></html>"))
+	}))
+
+	t.Cleanup(srv.Close)
+
+	logo := srv.URL + "/logo.png"
+
+	validator := schema.NewStructValidator()
+	config := &schema.Configuration{
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+				IssuerPrivateKey: keyRSA2048,
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                  "client-logo-one",
+						Secret:              tOpenIDConnectPBKDF2ClientSecret,
+						AuthorizationPolicy: policyTwoFactor,
+						RedirectURIs:        []string{"https://google.com"},
+						LogoURI:             MustParseURL(logo),
+					},
+					{
+						ID:                  "client-logo-two",
+						Secret:              tOpenIDConnectPBKDF2ClientSecret,
+						AuthorizationPolicy: policyTwoFactor,
+						RedirectURIs:        []string{"https://google.com"},
+						LogoURI:             MustParseURL(logo),
+					},
+				},
+			},
+		},
+	}
+
+	ctx := NewValidateCtx()
+	ctx.tlsconfig = &tls.Config{
+		InsecureSkipVerify: true, //nolint:gosec
+		MinVersion:         tls.VersionTLS12,
+		MaxVersion:         tls.VersionTLS13,
+	}
+
+	ValidateIdentityProviders(ctx, config, validator)
+
+	assert.Len(t, validator.Errors(), 0)
+
+	warns := validator.Warnings()
+
+	require.Len(t, warns, 2)
+
+	for i, id := range []string{"client-logo-one", "client-logo-two"} {
+		assert.EqualError(t, warns[i], fmt.Sprintf("identity_providers: oidc: clients: client '%s': option 'logo_uri' with value '%s': failed to validate that the resource is an image as required by the OpenID Connect Dynamic Client Registration 1.0 specification: response Content-Type was 'text/html' which is not an image", id, logo))
+	}
+
+	assert.Equal(t, int32(1), hits.Load())
+	assert.Nil(t, ctx.cacheLogoURIProbes)
 }
 
 //nolint:gosec // Test Credentials.
@@ -998,7 +1389,8 @@ func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing
 		have.Clients[0].Public = true
 		validateOIDCClientRedirectURIs(0, have, validator, nil)
 
-		assert.Len(t, validator.Warnings(), 0)
+		require.Len(t, validator.Warnings(), 1)
+		assert.EqualError(t, validator.Warnings()[0], "identity_providers: oidc: clients: client 'owncloud': option 'redirect_uris' has the redirect uri 'http://www.mywebsite.com' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead")
 		assert.Len(t, validator.Errors(), 0)
 	})
 
@@ -1007,12 +1399,349 @@ func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing
 		have.Clients[0].Public = false
 		validateOIDCClientRedirectURIs(0, have, validator, nil)
 
-		assert.Len(t, validator.Warnings(), 0)
+		require.Len(t, validator.Warnings(), 1)
+		assert.EqualError(t, validator.Warnings()[0], "identity_providers: oidc: clients: client 'owncloud': option 'redirect_uris' has the redirect uri 'http://www.mywebsite.com' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead")
 		assert.Len(t, validator.Errors(), 1)
 		assert.ElementsMatch(t, validator.Errors(), []error{
 			errors.New("identity_providers: oidc: clients: client 'owncloud': option 'redirect_uris' has the redirect uri 'urn:ietf:wg:oauth:2.0:oob' when option 'public' is false but this is invalid as this uri is not valid for the openid connect confidential client type"),
 		})
 	})
+}
+
+func TestValidateOIDCClientRefreshTokenRotation(t *testing.T) {
+	testCases := []struct {
+		name     string
+		public   bool
+		disable  bool
+		warnings []string
+	}{
+		{name: "ShouldNotWarnRotatedConfidentialClient"},
+		{name: "ShouldNotWarnRotatedPublicClient", public: true},
+		{name: "ShouldNotWarnConfidentialClientWithoutRotation", disable: true},
+		{
+			name:    "ShouldWarnPublicClientWithoutRotation",
+			public:  true,
+			disable: true,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'disable_refresh_token_rotation' has no effect when option 'public' is true as the refresh tokens of public clients are always rotated so that the reuse of a refresh token can be detected",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{ID: "test", Public: tc.public, DisableRefreshTokenRotation: tc.disable},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateOIDCClientRefreshTokenRotation(0, config, validator)
+
+			require.Len(t, validator.Warnings(), len(tc.warnings))
+
+			for i, err := range tc.warnings {
+				assert.EqualError(t, validator.Warnings()[i], err)
+			}
+
+			assert.Len(t, validator.Errors(), 0)
+		})
+	}
+}
+
+func TestValidateOIDCClientApplicationType(t *testing.T) {
+	testCases := []struct {
+		name            string
+		applicationType string
+		public          bool
+		redirectURIs    []string
+		grantTypes      []string
+		expected        string
+		warnings        []string
+		errs            []string
+	}{
+		{
+			name:         "ShouldDefaultConfidentialClientToWeb",
+			redirectURIs: []string{"http://127.0.0.1/callback"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeWeb,
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://127.0.0.1/callback' which uses the 'http' scheme with a loopback address or a 'localhost' name but this is only permitted when option 'application_type' is 'native' but it's configured as 'web', the 'https' scheme should be used instead",
+			},
+		},
+		{
+			name:            "ShouldRaiseErrorOnWebLocalhost",
+			applicationType: oidc.ApplicationTypeWeb,
+			public:          true,
+			redirectURIs:    []string{"http://localhost:8080/callback"},
+			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
+			expected:        oidc.ApplicationTypeWeb,
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://localhost:8080/callback' which uses the 'http' scheme with a loopback address or a 'localhost' name but this is only permitted when option 'application_type' is 'native' but it's configured as 'web', the 'https' scheme should be used instead",
+			},
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithHTTPSToWeb",
+			public:       true,
+			redirectURIs: []string{"https://app.example.com/callback"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeWeb,
+		},
+		{
+			name:       "ShouldDefaultPublicClientWithoutRedirectURIsToWeb",
+			public:     true,
+			grantTypes: []string{oidc.GrantTypeDeviceCode},
+			expected:   oidc.ApplicationTypeWeb,
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithLoopbackToNative",
+			public:       true,
+			redirectURIs: []string{"https://app.example.com/callback", "http://127.0.0.1/callback"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeNative,
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithLocalhostToNativeWithoutWarning",
+			public:       true,
+			redirectURIs: []string{"http://localhost:8080/callback"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeNative,
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithPrivateUseSchemeToNativeWithoutWarning",
+			public:       true,
+			redirectURIs: []string{"myapp://callback"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeNative,
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithInstalledAppToNative",
+			public:       true,
+			redirectURIs: []string{oidc.RedirectURISpecialOAuth2InstalledApp},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeNative,
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithNonLoopbackHTTPToWeb",
+			public:       true,
+			redirectURIs: []string{"http://app.example.com/callback", "::invalid"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeWeb,
+		},
+		{
+			name:         "ShouldDefaultPublicClientWithImplicitGrantToWeb",
+			public:       true,
+			redirectURIs: []string{"http://127.0.0.1/callback"},
+			grantTypes:   []string{oidc.GrantTypeImplicit},
+			expected:     oidc.ApplicationTypeWeb,
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://127.0.0.1/callback' which uses the 'http' scheme with a loopback address or a 'localhost' name but this is only permitted when option 'application_type' is 'native' but it's configured as 'web', the 'https' scheme should be used instead",
+			},
+		},
+		{
+			name:            "ShouldAllowNativeLoopbackAndReverseDNSScheme",
+			applicationType: oidc.ApplicationTypeNative,
+			redirectURIs:    []string{"http://127.0.0.1/callback", "http://[::1]/callback", "com.example.app:/callback", "https://app.example.com/callback", "http://app.example.com/callback"},
+			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
+			expected:        oidc.ApplicationTypeNative,
+		},
+		{
+			name:            "ShouldRaiseErrorOnNativeImplicitGrant",
+			applicationType: oidc.ApplicationTypeNative,
+			redirectURIs:    []string{"http://127.0.0.1/callback"},
+			grantTypes:      []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeImplicit},
+			expected:        oidc.ApplicationTypeNative,
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' must not include 'implicit' when option 'application_type' is 'native' as the implicit flow can not be protected by PKCE but it's included and the response types are 'code id_token'",
+			},
+		},
+		{
+			name:            "ShouldWarnNativeLocalhost",
+			applicationType: oidc.ApplicationTypeNative,
+			redirectURIs:    []string{"http://localhost:8080/callback"},
+			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
+			expected:        oidc.ApplicationTypeNative,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://localhost:8080/callback' which uses the 'http' scheme with the host 'localhost' but it should use the loopback ip address '127.0.0.1' or '[::1]' when option 'application_type' is 'native' as the name may not resolve to the loopback interface the application listens on",
+			},
+		},
+		{
+			name:            "ShouldWarnNativeNonReverseDNSScheme",
+			applicationType: oidc.ApplicationTypeNative,
+			redirectURIs:    []string{"myapp://callback"},
+			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
+			expected:        oidc.ApplicationTypeNative,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'myapp://callback' which uses the private-use uri scheme 'myapp' but it should be a domain name under the control of the application expressed in reverse order such as 'com.example.app' when option 'application_type' is 'native' so that it does not collide with the scheme of another application",
+			},
+		},
+		{
+			name:            "ShouldWarnWebPrivateUseScheme",
+			applicationType: oidc.ApplicationTypeWeb,
+			redirectURIs:    []string{"com.example.app:/callback"},
+			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
+			expected:        oidc.ApplicationTypeWeb,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'com.example.app:/callback' which uses the private-use uri scheme 'com.example.app' but only native applications receive authorization responses this way so option 'application_type' should be configured as 'native'",
+			},
+		},
+		{
+			name:         "ShouldWarnDefaultedConfidentialPrivateUseScheme",
+			redirectURIs: []string{"com.example.app:/callback"},
+			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
+			expected:     oidc.ApplicationTypeWeb,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'com.example.app:/callback' which uses the private-use uri scheme 'com.example.app' but only native applications receive authorization responses this way so option 'application_type' should be configured as 'native'",
+			},
+		},
+		{
+			name:            "ShouldRaiseErrorOnInvalidApplicationTypeOnly",
+			applicationType: "desktop",
+			redirectURIs:    []string{"myapp://callback"},
+			grantTypes:      []string{oidc.GrantTypeImplicit},
+			expected:        "desktop",
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'application_type' must be one of 'web' or 'native' but it's configured as 'desktop'",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:              "test",
+						Public:          tc.public,
+						ApplicationType: tc.applicationType,
+						RedirectURIs:    tc.redirectURIs,
+						ResponseTypes:   []string{oidc.ResponseTypeHybridFlowIDToken},
+						GrantTypes:      tc.grantTypes,
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateOIDCClientApplicationType(0, config, validator)
+
+			assert.Equal(t, tc.expected, config.Clients[0].ApplicationType)
+
+			require.Len(t, validator.Warnings(), len(tc.warnings))
+
+			for i, err := range tc.warnings {
+				assert.EqualError(t, validator.Warnings()[i], err)
+			}
+
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, err := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
+}
+
+func TestValidateOIDCClientRedirectURIsAuthorizationResponseParameters(t *testing.T) {
+	testCases := []struct {
+		name     string
+		uri      string
+		expected string
+	}{
+		{
+			"ShouldNotErrorWithoutQuery",
+			"https://app.example.com/callback",
+			"",
+		},
+		{
+			"ShouldNotErrorWithOtherQuery",
+			"https://app.example.com/callback?tenant=abc",
+			"",
+		},
+		{
+			"ShouldErrorWithState",
+			"https://app.example.com/callback?state=abc",
+			"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has an invalid value: redirect uri 'https://app.example.com/callback?state=abc' must not include the authorization response parameter 'state' in the query",
+		},
+		{
+			"ShouldErrorWithIssuer",
+			"https://app.example.com/callback?tenant=abc&iss=https%3A%2F%2Fauth.example.com",
+			"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has an invalid value: redirect uri 'https://app.example.com/callback?tenant=abc&iss=https%3A%2F%2Fauth.example.com' must not include the authorization response parameter 'iss' in the query",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:           "test",
+						RedirectURIs: []string{tc.uri},
+					},
+				},
+			}
+
+			validateOIDCClientRedirectURIs(0, config, validator, nil)
+
+			assert.Len(t, validator.Warnings(), 0)
+
+			if tc.expected == "" {
+				assert.Len(t, validator.Errors(), 0)
+			} else {
+				require.Len(t, validator.Errors(), 1)
+				assert.EqualError(t, validator.Errors()[0], tc.expected)
+			}
+		})
+	}
+}
+
+func TestValidateOIDCClientRedirectURIsInsecure(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		URI      string
+		Public   bool
+		Expected string
+	}{
+		{"ShouldNotWarnHTTPS", "https://app.example.com/callback", false, ""},
+		{"ShouldNotWarnLocalhost", "http://localhost:8080/callback", false, ""},
+		{"ShouldNotWarnLocalhostSubdomain", "http://app.localhost/callback", false, ""},
+		{"ShouldNotWarnLoopbackIPv4", "http://127.0.0.1:8080/callback", true, ""},
+		{"ShouldNotWarnLoopbackIPv6", "http://[::1]:8080/callback", true, ""},
+		{"ShouldNotWarnPrivateUseScheme", "com.example.app:/callback", true, ""},
+		{"ShouldWarnConfidential", "http://app.example.com/callback", false, "identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://app.example.com/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead"},
+		{"ShouldWarnPublic", "http://192.168.1.10/callback", true, "identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://192.168.1.10/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:           "test",
+						Public:       tc.Public,
+						RedirectURIs: []string{tc.URI},
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateOIDCClientRedirectURIs(0, config, validator, nil)
+
+			assert.Len(t, validator.Errors(), 0)
+
+			if tc.Expected == "" {
+				assert.Len(t, validator.Warnings(), 0)
+			} else {
+				require.Len(t, validator.Warnings(), 1)
+				assert.EqualError(t, validator.Warnings()[0], tc.Expected)
+			}
+		})
+	}
 }
 
 func TestValidateOIDCClients(t *testing.T) {
@@ -1197,15 +1926,18 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{oidc.ScopeOpenID, oidc.ScopeGroups},
 				[]string{oidc.ResponseTypeAuthorizationCodeFlow, oidc.ResponseTypeImplicitFlowBoth, oidc.ResponseTypeHybridFlowBoth},
 				[]string{oidc.ResponseModeFormPost},
-				[]string{oidc.GrantTypeAuthorizationCode},
+				[]string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeImplicit},
 			},
 			tcv{
 				[]string{oidc.ScopeOpenID, oidc.ScopeGroups},
 				[]string{oidc.ResponseTypeAuthorizationCodeFlow, oidc.ResponseTypeImplicitFlowBoth, oidc.ResponseTypeHybridFlowBoth},
 				[]string{oidc.ResponseModeFormPost},
-				[]string{oidc.GrantTypeAuthorizationCode},
+				[]string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeImplicit},
 			},
-			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'response_modes' does not include 'query' which is the default response mode for the configured response types 'code' so authorization requests using these response types which omit the 'response_mode' parameter will be rejected",
+				"identity_providers: oidc: clients: client 'test': option 'response_modes' does not include 'fragment' which is the default response mode for the configured response types 'id_token token' and 'code id_token token' so authorization requests using these response types which omit the 'response_mode' parameter will be rejected",
+			},
 			nil,
 		},
 		{
@@ -1351,7 +2083,9 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{"not_valid"},
 				[]string{oidc.GrantTypeAuthorizationCode},
 			},
-			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'response_modes' does not include 'query' which is the default response mode for the configured response types 'code' so authorization requests using these response types which omit the 'response_mode' parameter will be rejected",
+			},
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'response_modes' must only have the values 'form_post', 'query', 'fragment', 'jwt', 'form_post.jwt', 'query.jwt', or 'fragment.jwt' but the values 'not_valid' are present",
 			},
@@ -1485,9 +2219,7 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
 				[]string{oidc.GrantTypeClientCredentials},
 			},
-			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'scopes' should only have the values 'offline_access' or 'offline' if the client is also configured with a 'response_type' such as 'code', 'code id_token', 'code token', or 'code id_token token' which respond with authorization codes",
-			},
+			nil,
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'scopes' has the values 'openid', 'offline', and 'offline_access' however when utilizing the 'client_credentials' value for the 'grant_types' the values 'openid', 'offline', or 'offline_access' are not allowed",
 			},
@@ -1532,7 +2264,9 @@ func TestValidateOIDCClients(t *testing.T) {
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have grant type values which are valid with the configured 'response_types' for the client but 'authorization_code' expects a response type for either the authorization code or hybrid flow such as 'code', 'code id_token', 'code token', or 'code id_token token' but the response types are 'id_token token'",
 			},
-			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' must include 'implicit' when option 'response_types' includes 'id_token token'",
+			},
 		},
 		{
 			"ShouldRaiseErrorOnGrantTypeImplicitWithoutImplicitOrHybridFlow",
@@ -2287,7 +3021,7 @@ func TestValidateOIDCClients(t *testing.T) {
 					ID:                                 "abc",
 					Secret:                             nil,
 					Public:                             true,
-					RedirectURIs:                       []string{"http://localhost"},
+					RedirectURIs:                       []string{"https://localhost"},
 					Audience:                           nil,
 					Scopes:                             []string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOpenID},
 					GrantTypes:                         []string{oidc.GrantTypeImplicit},
@@ -2319,7 +3053,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			[]string{
 				"identity_providers: oidc: clients: client 'abc': option 'scopes' must only have the values 'offline_access', 'offline', and 'authelia.bearer.authz' when configured with scope 'authelia.bearer.authz' but the values 'authelia.bearer.authz' and 'openid' are present",
 				"identity_providers: oidc: clients: client 'abc': option 'grant_types' must only have the values 'authorization_code', 'refresh_token', and 'client_credentials' when configured with scope 'authelia.bearer.authz' but the values 'implicit' are present",
-				"identity_providers: oidc: clients: client 'abc': option 'audience' must be configured when configured with scope 'authelia.bearer.authz' but it's absent",
+				"identity_providers: oidc: clients: client 'abc': option 'audience' or option 'resource' must be configured when configured with scope 'authelia.bearer.authz' but both are absent",
 				"identity_providers: oidc: clients: client 'abc': option 'require_pushed_authorization_requests' must be configured as 'true' when configured with scope 'authelia.bearer.authz' but it's configured as 'false'",
 				"identity_providers: oidc: clients: client 'abc': option 'require_pkce' must be configured as 'true' when configured with scope 'authelia.bearer.authz' but it's configured as 'false'",
 				"identity_providers: oidc: clients: client 'abc': option 'consent_mode' must be configured as 'explicit' when configured with scope 'authelia.bearer.authz' but it's configured as 'implicit'",
@@ -2335,7 +3069,7 @@ func TestValidateOIDCClients(t *testing.T) {
 					ID:                                 "abc",
 					Secret:                             tOpenIDConnectPBKDF2ClientSecret,
 					Public:                             false,
-					RedirectURIs:                       []string{"http://localhost"},
+					RedirectURIs:                       []string{"https://localhost"},
 					Audience:                           nil,
 					Scopes:                             []string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOpenID},
 					GrantTypes:                         []string{oidc.GrantTypeImplicit},
@@ -2367,7 +3101,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			[]string{
 				"identity_providers: oidc: clients: client 'abc': option 'scopes' must only have the values 'offline_access', 'offline', and 'authelia.bearer.authz' when configured with scope 'authelia.bearer.authz' but the values 'authelia.bearer.authz' and 'openid' are present",
 				"identity_providers: oidc: clients: client 'abc': option 'grant_types' must only have the values 'authorization_code', 'refresh_token', and 'client_credentials' when configured with scope 'authelia.bearer.authz' but the values 'implicit' are present",
-				"identity_providers: oidc: clients: client 'abc': option 'audience' must be configured when configured with scope 'authelia.bearer.authz' but it's absent",
+				"identity_providers: oidc: clients: client 'abc': option 'audience' or option 'resource' must be configured when configured with scope 'authelia.bearer.authz' but both are absent",
 				"identity_providers: oidc: clients: client 'abc': option 'require_pushed_authorization_requests' must be configured as 'true' when configured with scope 'authelia.bearer.authz' but it's configured as 'false'",
 				"identity_providers: oidc: clients: client 'abc': option 'pkce_challenge_method' must be configured as 'S256' when configured with scope 'authelia.bearer.authz' but it's configured as ''",
 				"identity_providers: oidc: clients: client 'abc': option 'consent_mode' must be configured as 'explicit' when configured with scope 'authelia.bearer.authz' but it's configured as 'implicit'",
@@ -2383,7 +3117,7 @@ func TestValidateOIDCClients(t *testing.T) {
 					ID:                                 "abc",
 					Secret:                             tOpenIDConnectPBKDF2ClientSecret,
 					Public:                             false,
-					RedirectURIs:                       []string{"http://localhost"},
+					RedirectURIs:                       []string{"https://localhost"},
 					Audience:                           nil,
 					Scopes:                             []string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOpenID},
 					GrantTypes:                         []string{oidc.GrantTypeClientCredentials},
@@ -2414,7 +3148,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			nil,
 			[]string{
 				"identity_providers: oidc: clients: client 'abc': option 'scopes' must only have the values 'offline_access', 'offline', and 'authelia.bearer.authz' when configured with scope 'authelia.bearer.authz' but the values 'authelia.bearer.authz' and 'openid' are present",
-				"identity_providers: oidc: clients: client 'abc': option 'audience' must be configured when configured with scope 'authelia.bearer.authz' but it's absent",
+				"identity_providers: oidc: clients: client 'abc': option 'audience' or option 'resource' must be configured when configured with scope 'authelia.bearer.authz' but both are absent",
 				"identity_providers: oidc: clients: client 'abc': option 'token_endpoint_auth_method' must be configured as 'client_secret_basic', 'client_secret_jwt', or 'private_key_jwt' when configured with scope 'authelia.bearer.authz' and the 'confidential' client type but it's configured as ''",
 				"identity_providers: oidc: clients: client 'abc': option 'scopes' has the values 'authelia.bearer.authz' and 'openid' however when utilizing the 'client_credentials' value for the 'grant_types' the values 'openid' are not allowed",
 			},
@@ -2451,7 +3185,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			nil,
 			[]string{
 				"identity_providers: oidc: clients: client 'abc': option 'grant_types' must only have the values 'authorization_code', 'refresh_token', and 'client_credentials' when configured with scope 'authelia.bearer.authz' but it's not configured",
-				"identity_providers: oidc: clients: client 'abc': option 'audience' must be configured when configured with scope 'authelia.bearer.authz' but it's absent",
+				"identity_providers: oidc: clients: client 'abc': option 'audience' or option 'resource' must be configured when configured with scope 'authelia.bearer.authz' but both are absent",
 				"identity_providers: oidc: clients: client 'abc': option 'require_pushed_authorization_requests' must be configured as 'true' when configured with scope 'authelia.bearer.authz' but it's configured as 'false'",
 				"identity_providers: oidc: clients: client 'abc': option 'require_pkce' must be configured as 'true' when configured with scope 'authelia.bearer.authz' but it's configured as 'false'",
 				"identity_providers: oidc: clients: client 'abc': option 'consent_mode' must be configured as 'explicit' when configured with scope 'authelia.bearer.authz' but it's configured as ''",
@@ -2467,7 +3201,7 @@ func TestValidateOIDCClients(t *testing.T) {
 					ID:                                 "abc",
 					Secret:                             tOpenIDConnectPBKDF2ClientSecret,
 					Public:                             false,
-					RedirectURIs:                       []string{"http://localhost"},
+					RedirectURIs:                       []string{"https://localhost"},
 					Audience:                           []string{"https://app.example.com"},
 					Scopes:                             []string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOfflineAccess},
 					GrantTypes:                         []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
@@ -2507,6 +3241,44 @@ func TestValidateOIDCClients(t *testing.T) {
 					Public:                             true,
 					RedirectURIs:                       []string{"http://localhost"},
 					Audience:                           []string{"https://app.example.com"},
+					Scopes:                             []string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOfflineAccess},
+					GrantTypes:                         []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
+					ResponseTypes:                      []string{oidc.ResponseTypeAuthorizationCodeFlow},
+					ResponseModes:                      []string{oidc.ResponseModeFormPost},
+					AuthorizationPolicy:                "",
+					RequestedAudienceMode:              "",
+					ConsentMode:                        oidc.ClientConsentModeExplicit.String(),
+					RequirePushedAuthorizationRequests: true,
+					RequirePKCE:                        true,
+					PKCEChallengeMethod:                oidc.PKCEChallengeMethodSHA256,
+					TokenEndpointAuthMethod:            oidc.ClientAuthMethodNone,
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOfflineAccess},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost},
+				[]string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldHandleBearerValidWithOnlyResource",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0] = schema.IdentityProvidersOpenIDConnectClient{
+					ID:                                 "abc",
+					Secret:                             nil,
+					Public:                             true,
+					RedirectURIs:                       []string{"http://localhost"},
+					Resource:                           []string{"https://app.example.com/api"},
 					Scopes:                             []string{oidc.ScopeAutheliaBearerAuthz, oidc.ScopeOfflineAccess},
 					GrantTypes:                         []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
 					ResponseTypes:                      []string{oidc.ResponseTypeAuthorizationCodeFlow},
@@ -2729,7 +3501,6 @@ func TestValidateOIDCClients(t *testing.T) {
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_signing_alg' must be one of 'RS256', 'PS256', 'ES256', 'RS384', 'PS384', 'ES384', 'RS512', 'PS512', 'ES512', 'Ed25519', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', or 'ML-DSA-87' when option 'token_endpoint_auth_method' is configured to 'private_key_jwt'",
 				"identity_providers: oidc: clients: client 'test': option 'jwks_uri' or 'jwks' is required with 'token_endpoint_auth_method' set to 'private_key_jwt'",
-				"identity_providers: oidc: clients: client 'test': option 'client_secret' is required",
 			},
 		},
 		{
@@ -2762,7 +3533,6 @@ func TestValidateOIDCClients(t *testing.T) {
 			nil,
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_signing_alg' must be one of the registered public key algorithm values 'RS256' when option 'token_endpoint_auth_method' is configured to 'private_key_jwt'",
-				"identity_providers: oidc: clients: client 'test': option 'client_secret' is required",
 			},
 		},
 		{
@@ -2788,8 +3558,675 @@ func TestValidateOIDCClients(t *testing.T) {
 			nil,
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'jwks_uri' or 'jwks' is required with 'token_endpoint_auth_method' set to 'private_key_jwt'",
+			},
+		},
+		{
+			"ShouldInheritTokenEndpointClientAuthMethodPrivateKeyJWT",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				have.Clients[0].Secret = nil
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "test",
+						Key:       keyRSA2048.Public(),
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+				}
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.ClientAuthMethodPrivateKeyJWT, have.Clients[0].RevocationEndpointAuthMethod)
+				assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, have.Clients[0].RevocationEndpointAuthSigningAlg)
+				assert.Equal(t, oidc.ClientAuthMethodPrivateKeyJWT, have.Clients[0].IntrospectionEndpointAuthMethod)
+				assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, have.Clients[0].IntrospectionEndpointAuthSigningAlg)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldInheritTokenEndpointClientAuthMethodPrivateKeyJWTWithExplicitSigningAlg",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				have.Clients[0].RevocationEndpointAuthSigningAlg = oidc.SigningAlgECDSAUsingP256AndSHA256
+				have.Clients[0].Secret = nil
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "test",
+						Key:       keyRSA2048.Public(),
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+					{
+						KeyID:     "test-es256",
+						Key:       keyECDSAP256.Public(),
+						Algorithm: oidc.SigningAlgECDSAUsingP256AndSHA256,
+					},
+				}
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.ClientAuthMethodPrivateKeyJWT, have.Clients[0].RevocationEndpointAuthMethod)
+				assert.Equal(t, oidc.SigningAlgECDSAUsingP256AndSHA256, have.Clients[0].RevocationEndpointAuthSigningAlg)
+				assert.Equal(t, oidc.ClientAuthMethodPrivateKeyJWT, have.Clients[0].IntrospectionEndpointAuthMethod)
+				assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, have.Clients[0].IntrospectionEndpointAuthSigningAlg)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotInheritTokenEndpointClientAuthMethodPrivateKeyJWTWhenExplicit",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				have.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodClientSecretBasic
+				have.Clients[0].Secret = nil
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "test",
+						Key:       keyRSA2048.Public(),
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+				}
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.ClientAuthMethodClientSecretBasic, have.Clients[0].RevocationEndpointAuthMethod)
+				assert.Equal(t, oidc.ClientAuthMethodPrivateKeyJWT, have.Clients[0].IntrospectionEndpointAuthMethod)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'client_secret' is required",
 			},
+		},
+		{
+			"ShouldInheritTokenEndpointClientAuthMethodNoneForConfidentialImplicitClient",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodNone
+				have.Clients[0].Secret = nil
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.ClientAuthMethodNone, have.Clients[0].RevocationEndpointAuthMethod)
+				assert.Equal(t, oidc.ClientAuthMethodNone, have.Clients[0].IntrospectionEndpointAuthMethod)
+			},
+			tcv{
+				nil,
+				[]string{oidc.ResponseTypeImplicitFlowIDToken},
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeImplicitFlowIDToken},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeFragment},
+				[]string{oidc.GrantTypeImplicit},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotRaiseErrorOnEncryptedResponseAlgWithMatchingEncryptionKey",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSAOAEP
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "enc",
+						Use:       oidc.KeyUseEncryption,
+						Algorithm: oidc.EncryptionAlgRSAOAEP,
+						Key:       keyRSA2048.Public(),
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnEncryptedResponseAlgWithDefaultedEncryptionKeyAlgorithm",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSAOAEP
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "enc",
+						Use:       oidc.KeyUseEncryption,
+						Algorithm: "",
+						Key:       keyRSA2048.Public(),
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'id_token_encrypted_response_alg' is configured as 'RSA-OAEP' but option 'jwks' does not contain a key with a 'use' of 'enc' and an 'algorithm' of 'RSA-OAEP'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnEncryptedResponseAlgWithOnlySigningKey",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSAOAEP
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "enc",
+						Use:       "",
+						Algorithm: "",
+						Key:       keyRSA2048.Public(),
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'id_token_encrypted_response_alg' is configured as 'RSA-OAEP' but option 'jwks' does not contain a key with a 'use' of 'enc' and an 'algorithm' of 'RSA-OAEP'",
+			},
+		},
+		{
+			"ShouldNotRaiseErrorOnEncryptedResponseAlgWithMatchingEncryptionKeyID",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSAOAEP
+				have.Clients[0].IDTokenEncryptedResponseKeyID = "enc"
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "enc",
+						Use:       oidc.KeyUseEncryption,
+						Algorithm: oidc.EncryptionAlgRSAOAEP,
+						Key:       keyRSA2048.Public(),
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnEncryptedResponseAlgWithMismatchedEncryptionKeyID",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSAOAEP
+				have.Clients[0].IDTokenEncryptedResponseKeyID = "other"
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "enc",
+						Use:       oidc.KeyUseEncryption,
+						Algorithm: oidc.EncryptionAlgRSAOAEP,
+						Key:       keyRSA2048.Public(),
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'id_token_encrypted_response_alg' is configured as 'RSA-OAEP' but option 'jwks' does not contain a key with a 'use' of 'enc', an 'algorithm' of 'RSA-OAEP', and a 'key_id' of 'other'",
+			},
+		},
+		{
+			"ShouldNotWarnOfflineAccessScopeWithDefaultResponseTypes",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].Scopes = []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotWarnPlainTextSecretWithSymmetricResponseEncryption",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].Secret = tOpenIDConnectPlainTextClientSecret
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgA128KW
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.True(t, have.Clients[0].Discovery.ResponseObjectSymmetricSigEncAlg)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnRevocationEndpointAuthPrivateKeyJWTMissingSigningAlg",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				have.Clients[0].Secret = nil
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "test",
+						Key:       keyRSA2048.Public(),
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+				}
+				have.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'revocation_endpoint_auth_signing_alg' is required when option 'revocation_endpoint_auth_method' is configured to 'private_key_jwt'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnIntrospectionEndpointAuthPrivateKeyJWTUnregisteredSigningAlg",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				have.Clients[0].Secret = nil
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "test",
+						Key:       keyRSA2048.Public(),
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+				}
+				have.Clients[0].IntrospectionEndpointAuthSigningAlg = oidc.SigningAlgECDSAUsingP384AndSHA384
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'introspection_endpoint_auth_signing_alg' must be one of the registered public key algorithm values 'RS256' when option 'introspection_endpoint_auth_method' is configured to 'private_key_jwt'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnTokenEndpointAuthPrivateKeyJWTWithOnlyEncryptionKeys",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				have.Clients[0].Secret = nil
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID: "test",
+						Use:   oidc.KeyUseEncryption,
+						Key:   keyRSA2048.Public(),
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'jwks' must contain at least one valid key with a 'use' of 'sig' when option 'token_endpoint_auth_method' is set to 'private_key_jwt'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnSignedResponseAlgKeyIDMismatch",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "idRS256",
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+					{
+						KeyID:     "idES256",
+						Algorithm: oidc.SigningAlgECDSAUsingP256AndSHA256,
+					},
+				}
+
+				have.Discovery.ResponseObjectSigningAlgs = []string{oidc.SigningAlgRSAUsingSHA256, oidc.SigningAlgECDSAUsingP256AndSHA256}
+				have.Discovery.ResponseObjectSigningKeyIDs = []string{"idRS256", "idES256"}
+
+				have.Clients[0].IDTokenSignedResponseAlg = oidc.SigningAlgECDSAUsingP256AndSHA256
+				have.Clients[0].IDTokenSignedResponseKeyID = "idRS256"
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, have.Clients[0].IDTokenSignedResponseAlg)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'id_token_signed_response_alg' must be 'RS256' or not configured when option 'id_token_signed_response_key_id' is configured as 'idRS256' but it's configured as 'ES256'",
+			},
+		},
+		{
+			"ShouldNotRaiseErrorOnSignedResponseAlgKeyIDMatch",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "idRS256",
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+					{
+						KeyID:     "idES256",
+						Algorithm: oidc.SigningAlgECDSAUsingP256AndSHA256,
+					},
+				}
+
+				have.Discovery.ResponseObjectSigningAlgs = []string{oidc.SigningAlgRSAUsingSHA256, oidc.SigningAlgECDSAUsingP256AndSHA256}
+				have.Discovery.ResponseObjectSigningKeyIDs = []string{"idRS256", "idES256"}
+
+				have.Clients[0].IDTokenSignedResponseAlg = oidc.SigningAlgECDSAUsingP256AndSHA256
+				have.Clients[0].IDTokenSignedResponseKeyID = "idES256"
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.SigningAlgECDSAUsingP256AndSHA256, have.Clients[0].IDTokenSignedResponseAlg)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnDiscoverySignedResponseAlgKeyIDMismatch",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "idRS256",
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+					{
+						KeyID:     "idES256",
+						Algorithm: oidc.SigningAlgECDSAUsingP256AndSHA256,
+					},
+				}
+
+				have.Discovery.ResponseObjectSigningAlgs = []string{oidc.SigningAlgRSAUsingSHA256, oidc.SigningAlgECDSAUsingP256AndSHA256}
+				have.Discovery.ResponseObjectSigningKeyIDs = []string{"idRS256", "idES256"}
+
+				have.DiscoverySignedResponseAlg = oidc.SigningAlgECDSAUsingP256AndSHA256
+				have.DiscoverySignedResponseKeyID = "idRS256"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: option 'discovery_signed_response_alg' must be 'RS256' or not configured when option 'discovery_signed_response_key_id' is configured as 'idRS256' but it's configured as 'ES256'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnRequestObjectSigningAlgInvalid",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].RequestObjectSigningAlg = "garbage"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'request_object_signing_alg' must be one of 'none', 'HS256', 'HS384', 'HS512', 'RS256', 'PS256', 'ES256', 'RS384', 'PS384', 'ES384', 'RS512', 'PS512', 'ES512', 'Ed25519', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', or 'ML-DSA-87' but it's configured as 'garbage'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnRequestObjectSigningAlgHMACWithHashedSecret",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].RequestObjectSigningAlg = oidc.SigningAlgHMACUsingSHA256
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'client_secret' must be plaintext with option 'request_object_signing_alg' with a value of 'HS256'",
+			},
+		},
+		{
+			"ShouldNotWarnPlainTextSecretWithRequestObjectSigningAlgHMAC",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].Secret = tOpenIDConnectPlainTextClientSecret
+				have.Clients[0].RequestObjectSigningAlg = oidc.SigningAlgHMACUsingSHA256
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnRequestObjectSigningAlgWithoutKeys",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].RequestObjectSigningAlg = oidc.SigningAlgRSAUsingSHA256
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'jwks_uri' or 'jwks' must be configured when 'request_object_signing_alg' is set to 'RS256'",
+			},
+		},
+		{
+			"ShouldNotRaiseErrorOnRequestObjectSigningAlgNoneWithKeys",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].RequestObjectSigningAlg = oidc.SigningAlgNone
+				have.Clients[0].JSONWebKeys = []schema.JWK{
+					{
+						KeyID:     "test",
+						Key:       keyRSA2048.Public(),
+						Algorithm: oidc.SigningAlgRSAUsingSHA256,
+					},
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
 		},
 		{
 			"ShouldRaiseErrorOnIncorrectlyConfiguredTokenEndpointClientAuthMethodClientSecretJWT",
@@ -2821,7 +4258,6 @@ func TestValidateOIDCClients(t *testing.T) {
 				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
-				have.Clients[0].PushedAuthorizationRequestEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].Secret = tOpenIDConnectPlainTextClientSecret
 			},
 			nil,
@@ -2870,7 +4306,6 @@ func TestValidateOIDCClients(t *testing.T) {
 				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
-				have.Clients[0].PushedAuthorizationRequestEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].Secret = MustDecodeSecret("$plaintext$abc123")
 			},
 			nil,
@@ -3122,6 +4557,63 @@ func TestValidateOIDCClients(t *testing.T) {
 			nil,
 		},
 		{
+			"ShouldRaiseErrorOnRSA15EncryptionAlgWithoutRSA15KeyManagement",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].JSONWebKeysURI = &url.URL{Scheme: "https", Host: "example.com", Path: "/jwks.json"}
+
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSA15
+				have.Clients[0].IDTokenEncryptedResponseEnc = ""
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.EncryptionAlgRSA15, have.Clients[0].IDTokenEncryptedResponseAlg)
+				assert.Equal(t, oidc.EncryptionEncA128CBCHS256, have.Clients[0].IDTokenEncryptedResponseEnc)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'id_token_encrypted_response_alg' is configured as 'RSA1_5' but the 'enable_rsa1_5_key_management' option is not enabled",
+			},
+		},
+		{
+			"ShouldNotRaiseErrorOnRSA15EncryptionAlgWithRSA15KeyManagement",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.EnableRSA15KeyManagement = true
+				have.Clients[0].JSONWebKeysURI = &url.URL{Scheme: "https", Host: "example.com", Path: "/jwks.json"}
+
+				have.Clients[0].IDTokenEncryptedResponseAlg = oidc.EncryptionAlgRSA15
+				have.Clients[0].IDTokenEncryptedResponseEnc = ""
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.EncryptionAlgRSA15, have.Clients[0].IDTokenEncryptedResponseAlg)
+				assert.Equal(t, oidc.EncryptionEncA128CBCHS256, have.Clients[0].IDTokenEncryptedResponseEnc)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
 			"ShouldRaiseWarningOnAccessTokenJWTWithoutAudience",
 			func(have *schema.IdentityProvidersOpenIDConnect) {
 				have.Clients[0].AccessTokenSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
@@ -3301,7 +4793,6 @@ func TestValidateOIDCClients(t *testing.T) {
 				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
-				have.Clients[0].PushedAuthorizationRequestEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].Secret = tOpenIDConnectPlainTextClientSecret
 			},
 			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
@@ -3356,7 +4847,6 @@ func TestValidateOIDCClients(t *testing.T) {
 				have.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
-				have.Clients[0].PushedAuthorizationRequestEndpointAuthMethod = oidc.ClientAuthMethodClientSecretJWT
 				have.Clients[0].TokenEndpointAuthSigningAlg = oidc.EndpointToken
 				have.Clients[0].Secret = tOpenIDConnectPlainTextClientSecret
 			},
@@ -3379,6 +4869,190 @@ func TestValidateOIDCClients(t *testing.T) {
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_signing_alg' must be one of 'HS256', 'HS384', or 'HS512' when option 'token_endpoint_auth_method' is configured to 'client_secret_jwt'",
 			},
+		},
+		{
+			"ShouldRaiseErrorOnHybridResponseTypeWithoutImplicitGrantType",
+			nil,
+			nil,
+			tcv{
+				nil,
+				[]string{oidc.ResponseTypeHybridFlowIDToken},
+				nil,
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeHybridFlowIDToken},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeFragment},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' must include 'implicit' when option 'response_types' includes 'code id_token'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnHybridResponseTypeWithoutAnyRequiredGrantType",
+			nil,
+			nil,
+			tcv{
+				nil,
+				[]string{oidc.ResponseTypeHybridFlowToken},
+				nil,
+				[]string{oidc.GrantTypeRefreshToken},
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeHybridFlowToken},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeFragment},
+				[]string{oidc.GrantTypeRefreshToken},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' scope",
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' must include 'authorization_code' and 'implicit' when option 'response_types' includes 'code token'",
+			},
+		},
+		{
+			"ShouldSetDefaultApplicationType",
+			nil,
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.ApplicationTypeWeb, have.Clients[0].ApplicationType)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldAllowApplicationTypeNative",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].ApplicationType = oidc.ApplicationTypeNative
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.ApplicationTypeNative, have.Clients[0].ApplicationType)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnInvalidApplicationType",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].ApplicationType = "desktop"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'application_type' must be one of 'web' or 'native' but it's configured as 'desktop'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnImplicitAudienceWithWildcardStrategy",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.AudienceStrategy = oidc.StrategyWildcard
+				have.Clients[0].RequestedAudienceMode = oidc.ClientRequestedAudienceModeImplicit.String()
+				have.Clients[0].Audience = []string{"https://api.example.com/*", "https://app.example.com"}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'audience' must not contain wildcard values when option 'requested_audience_mode' is 'implicit' and option 'audience_strategy' is 'wildcard' as the values are granted literally but it has the wildcard values 'https://api.example.com/*'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnImplicitResourceWithClientWildcardStrategy",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].ResourceStrategy = oidc.StrategyWildcard
+				have.Clients[0].RequestedResourceMode = oidc.ClientRequestedResourceModeImplicit.String()
+				have.Clients[0].Resource = []string{"https://api.example.com/*"}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'resource' must not contain wildcard values when option 'requested_resource_mode' is 'implicit' and option 'resource_strategy' is 'wildcard' as the values are granted literally but it has the wildcard values 'https://api.example.com/*'",
+			},
+		},
+		{
+			"ShouldAllowImplicitAudienceWildcardWithExactStrategy",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.AudienceStrategy = oidc.StrategyExact
+				have.Clients[0].RequestedAudienceMode = oidc.ClientRequestedAudienceModeImplicit.String()
+				have.Clients[0].Audience = []string{"https://api.example.com/*"}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
 		},
 	}
 
@@ -3440,6 +5114,52 @@ func TestValidateOIDCClients(t *testing.T) {
 					})
 				}
 			})
+		})
+	}
+}
+
+func TestValidateOIDCClientRequireSignedRequestObject(t *testing.T) {
+	testCases := []struct {
+		name     string
+		provider bool
+		client   bool
+		alg      string
+		expected string
+	}{
+		{"ShouldNotErrorWhenNotRequired", false, false, oidc.SigningAlgNone, ""},
+		{"ShouldNotErrorWhenClientRequiredWithSignedAlg", false, true, oidc.SigningAlgRSAUsingSHA256, ""},
+		{"ShouldNotErrorWhenProviderRequiredWithSignedAlg", true, false, oidc.SigningAlgRSAUsingSHA256, ""},
+		{"ShouldNotErrorWhenClientRequiredWithEmptyAlg", false, true, "", ""},
+		{"ShouldErrorWhenClientRequiredWithAlgNone", false, true, oidc.SigningAlgNone, "identity_providers: oidc: clients: client 'test': option 'request_object_signing_alg' must not be configured as 'none' when the client option 'require_signed_request_object' is 'true' as an unsigned request object can never satisfy this requirement"},
+		{"ShouldErrorWhenProviderRequiredWithAlgNone", true, false, oidc.SigningAlgNone, "identity_providers: oidc: clients: client 'test': option 'request_object_signing_alg' must not be configured as 'none' when the provider option 'require_signed_request_object' is 'true' as an unsigned request object can never satisfy this requirement"},
+		{"ShouldErrorOnceWhenBothRequiredWithAlgNone", true, true, oidc.SigningAlgNone, "identity_providers: oidc: clients: client 'test': option 'request_object_signing_alg' must not be configured as 'none' when the client option 'require_signed_request_object' is 'true' as an unsigned request object can never satisfy this requirement"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.IdentityProvidersOpenIDConnect{
+				RequireSignedRequestObject: tc.provider,
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                         "test",
+						RequireSignedRequestObject: tc.client,
+						RequestObjectSigningAlg:    tc.alg,
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateOIDCClientRequireSignedRequestObject(0, config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+
+			if tc.expected == "" {
+				assert.Len(t, validator.Errors(), 0)
+			} else {
+				require.Len(t, validator.Errors(), 1)
+				assert.EqualError(t, validator.Errors()[0], tc.expected)
+			}
 		})
 	}
 }
@@ -3588,7 +5308,7 @@ func TestValidateOIDCClientJWKS(t *testing.T) {
 			nil,
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'key' must be a RSA public key or ECDSA public key but it's type is *rsa.PrivateKey",
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'key' must be a RSA, ECDSA, Ed25519, or ML-DSA public key but it's type is *rsa.PrivateKey",
 			},
 		},
 		{
@@ -3797,6 +5517,117 @@ func TestValidateOIDCClientJWKS(t *testing.T) {
 				"identity_providers: oidc: clients: client 'test': option 'request_object_signing_alg' must be one of 'ES512' configured in the client option 'jwks'",
 			},
 		},
+		{
+			"ShouldAllowEncryptionKeyWithExplicitAlgorithm",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgRSAOAEP256, Key: keyRSA2048.Public()},
+			},
+			nil,
+			func(t *testing.T, config *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.KeyUseEncryption, config.Clients[0].JSONWebKeys[0].Use)
+				assert.Equal(t, oidc.EncryptionAlgRSAOAEP256, config.Clients[0].JSONWebKeys[0].Algorithm)
+				assert.Empty(t, config.Discovery.RequestObjectSigningAlgs)
+				assert.Empty(t, config.Clients[0].Discovery.RequestObjectSigningAlgs)
+			},
+			nil,
+		},
+		{
+			"ShouldDefaultEncryptionKeyAlgorithmWithoutRegisteringSigningAlgorithm",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Use: oidc.KeyUseEncryption, Key: keyECDSAP256.Public()},
+				{KeyID: "test-sig", Key: keyRSA2048.Public()},
+			},
+			nil,
+			func(t *testing.T, config *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.EncryptionAlgECDHESA256KW, config.Clients[0].JSONWebKeys[0].Algorithm)
+				assert.Equal(t, oidc.KeyUseSignature, config.Clients[0].JSONWebKeys[1].Use)
+				assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, config.Clients[0].JSONWebKeys[1].Algorithm)
+				assert.Equal(t, []string{oidc.SigningAlgRSAUsingSHA256}, config.Discovery.RequestObjectSigningAlgs)
+				assert.Equal(t, []string{oidc.SigningAlgRSAUsingSHA256}, config.Clients[0].Discovery.RequestObjectSigningAlgs)
+			},
+			nil,
+		},
+		{
+			"ShouldFailOnEncryptionKeyWithSigningAlgorithm",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Use: oidc.KeyUseEncryption, Algorithm: oidc.SigningAlgRSAUsingSHA256, Key: keyRSA2048.Public()},
+			},
+			nil,
+			func(t *testing.T, config *schema.IdentityProvidersOpenIDConnect) {
+				assert.Empty(t, config.Discovery.RequestObjectSigningAlgs)
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'algorithm' must be one of 'RSA1_5', 'RSA-OAEP', 'RSA-OAEP-256', 'ECDH-ES', 'ECDH-ES+A128KW', 'ECDH-ES+A192KW', or 'ECDH-ES+A256KW' but it's configured as 'RS256'",
+			},
+		},
+		{
+			"ShouldFailOnSigningKeyWithEncryptionAlgorithm",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Use: oidc.KeyUseSignature, Algorithm: oidc.EncryptionAlgRSAOAEP256, Key: keyRSA2048.Public()},
+			},
+			nil,
+			func(t *testing.T, config *schema.IdentityProvidersOpenIDConnect) {
+				assert.Empty(t, config.Discovery.RequestObjectSigningAlgs)
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'algorithm' must be one of 'RS256', 'PS256', 'ES256', 'RS384', 'PS384', 'ES384', 'RS512', 'PS512', 'ES512', 'Ed25519', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', or 'ML-DSA-87' but it's configured as 'RSA-OAEP-256'",
+			},
+		},
+		{
+			"ShouldFailOnEncryptionKeyAlgorithmKeyTypeMismatch",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgECDHESA256KW, Key: keyRSA2048.Public()},
+			},
+			nil,
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'key' is not usable: the 'ECDH-ES+A256KW' algorithm requires an ECDSA key but the key is a RSA key",
+			},
+		},
+		{
+			"ShouldAllowEd25519SigningKey",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Key: keyEd25519.Public()},
+			},
+			nil,
+			func(t *testing.T, config *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, oidc.KeyUseSignature, config.Clients[0].JSONWebKeys[0].Use)
+				assert.Equal(t, oidc.SigningAlgEd25519, config.Clients[0].JSONWebKeys[0].Algorithm)
+				assert.Equal(t, []string{oidc.SigningAlgEd25519, oidc.SigningAlgEdDSA}, config.Clients[0].Discovery.RequestObjectSigningAlgs)
+			},
+			nil,
+		},
+		{
+			"ShouldFailOnEd25519EncryptionKey",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgRSAOAEP256, Key: keyEd25519.Public()},
+			},
+			nil,
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'key' is not usable: the 'RSA-OAEP-256' algorithm requires an RSA key but the key is a Ed25519 key",
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'key' must be a RSA public key or ECDSA public key when option 'use' is 'enc' but it's type is ed25519.PublicKey",
+			},
+		},
+		{
+			"ShouldFailOnEd25519PrivateKey",
+			nil,
+			[]schema.JWK{
+				{KeyID: "test", Key: keyEd25519},
+			},
+			nil,
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': jwks: key #1 with key id 'test': option 'key' must be a RSA, ECDSA, Ed25519, or ML-DSA public key but it's type is ed25519.PrivateKey",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -3818,6 +5649,7 @@ func TestValidateOIDCClientJWKS(t *testing.T) {
 			validator := schema.NewStructValidator()
 
 			validateOIDCClientPublicKeys(0, config, validator)
+			validateOIDCClientRequestObjectSigningAlg(0, config, validator)
 
 			if tc.expected != nil {
 				tc.expected(t, config)
@@ -4305,6 +6137,50 @@ func TestValidateOIDCIssuer(t *testing.T) {
 			nil,
 		},
 		{
+			"ShouldRaiseErrorOnEncKeyRSA15WithoutRSA15KeyManagement",
+			&schema.IdentityProvidersOpenIDConnect{
+				JSONWebKeys: []schema.JWK{
+					{Key: keyRSA2048, Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgRSA15},
+					{Key: keyRSA2048, Use: oidc.KeyUseSignature},
+				},
+			},
+			schema.IdentityProvidersOpenIDConnect{
+				JSONWebKeys: []schema.JWK{
+					{Key: keyRSA2048, Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgRSA15, KeyID: "35db6c-rsa1_5"},
+					{Key: keyRSA2048, Use: oidc.KeyUseSignature, Algorithm: oidc.SigningAlgRSAUsingSHA256, KeyID: "35db6c-rs256"},
+				},
+				Discovery: schema.IdentityProvidersOpenIDConnectDiscovery{
+					DefaultSigKeyIDs: map[string]string{"RS256": "35db6c-rs256"},
+					DefaultEncKeyIDs: map[string]string{"RSA1_5": "35db6c-rsa1_5"},
+				},
+			},
+			[]string{
+				"identity_providers: oidc: jwks: key #1 with key id '35db6c-rsa1_5': option 'algorithm' is configured as 'RSA1_5' but the 'enable_rsa1_5_key_management' option is not enabled",
+			},
+		},
+		{
+			"ShouldHandleEncKeyRSA15WithRSA15KeyManagement",
+			&schema.IdentityProvidersOpenIDConnect{
+				EnableRSA15KeyManagement: true,
+				JSONWebKeys: []schema.JWK{
+					{Key: keyRSA2048, Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgRSA15},
+					{Key: keyRSA2048, Use: oidc.KeyUseSignature},
+				},
+			},
+			schema.IdentityProvidersOpenIDConnect{
+				EnableRSA15KeyManagement: true,
+				JSONWebKeys: []schema.JWK{
+					{Key: keyRSA2048, Use: oidc.KeyUseEncryption, Algorithm: oidc.EncryptionAlgRSA15, KeyID: "35db6c-rsa1_5"},
+					{Key: keyRSA2048, Use: oidc.KeyUseSignature, Algorithm: oidc.SigningAlgRSAUsingSHA256, KeyID: "35db6c-rs256"},
+				},
+				Discovery: schema.IdentityProvidersOpenIDConnectDiscovery{
+					DefaultSigKeyIDs: map[string]string{"RS256": "35db6c-rs256"},
+					DefaultEncKeyIDs: map[string]string{"RSA1_5": "35db6c-rsa1_5"},
+				},
+			},
+			nil,
+		},
+		{
 			"ShouldHandleEncKeyBadAlg",
 			&schema.IdentityProvidersOpenIDConnect{
 				JSONWebKeys: []schema.JWK{
@@ -4528,6 +6404,43 @@ func TestValidateLifespans(t *testing.T) {
 			},
 			[]string{"custom"},
 			nil,
+		},
+		{
+			"ShouldHandleRefreshTokenMaximum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							RefreshTokenMaximum: time.Hour * 24,
+							Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{
+								"custom": {RefreshTokenMaximum: time.Hour},
+							},
+						},
+					},
+				},
+			},
+			[]string{"custom"},
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnNegativeRefreshTokenMaximum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							RefreshTokenMaximum: -time.Hour,
+							Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{
+								"custom": {RefreshTokenMaximum: -time.Minute},
+							},
+						},
+					},
+				},
+			},
+			[]string{"custom"},
+			[]string{
+				"identity_providers: oidc: lifespans: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '-1h0m0s'",
+				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '-1m0s'",
+			},
 		},
 	}
 
@@ -5679,4 +7592,134 @@ func init() {
 	certEd25519, keyEd25519 = MustLoadCertificateChain("Ed25519", ""), MustLoadEd25519PrivateKey("")
 
 	keyRSA2048Legacy = MustLoadRSAPrivateKey("2048", "legacy")
+}
+
+func TestValidateOIDCClientAssertionJWTValidationHeader(t *testing.T) {
+	testCases := []struct {
+		name      string
+		allowNone bool
+		types     []string
+		warnings  []string
+		errors    []string
+	}{
+		{
+			name: "ShouldNotWarnWhenUnconfigured",
+		},
+		{
+			name:      "ShouldWarnWhenEmptyTypeAllowed",
+			allowNone: true,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'client_assertion_jwt_validation_header_allow_empty_type' is enabled which permits client assertions that omit the JWT 'typ' header, this is insecure as explicit typing guards an assertion against being confused with another JWT and should only be used when the client cannot be configured to send the 'typ' header",
+			},
+		},
+		{
+			name:  "ShouldNotWarnWhenOnlyExplicitTypeConfigured",
+			types: []string{"client-authentication+jwt"},
+		},
+		{
+			name:  "ShouldWarnWhenGenericTypeConfigured",
+			types: []string{"client-authentication+jwt", "JWT"},
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'client_assertion_jwt_validation_header_allow_types' includes the type 'JWT' which is insecure as it does not distinguish a client assertion from another JWT, the explicit type 'client-authentication+jwt' should be preferred and another type should only be permitted when the client cannot be configured to send it",
+			},
+		},
+		{
+			name:  "ShouldWarnOnDuplicateTypes",
+			types: []string{"client-authentication+jwt", "client-authentication+jwt"},
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'client_assertion_jwt_validation_header_allow_types' must have unique values but the values 'client-authentication+jwt' are duplicated",
+			},
+		},
+		{
+			name:  "ShouldErrorOnEmptyTypeEntry",
+			types: []string{"client-authentication+jwt", ""},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'test': option 'client_assertion_jwt_validation_header_allow_types' must not have empty values but an empty value was present at index 1",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID: "test",
+						ClientAssertionJWTValidationHeaderAllowEmptyType: tc.allowNone,
+						ClientAssertionJWTValidationHeaderAllowTypes:     tc.types,
+					},
+				},
+			}
+
+			validateOIDCClientAssertionJWTValidationHeader(0, config, validator)
+
+			require.Len(t, validator.Warnings(), len(tc.warnings))
+
+			for i, warning := range tc.warnings {
+				assert.EqualError(t, validator.Warnings()[i], warning)
+			}
+
+			require.Len(t, validator.Errors(), len(tc.errors))
+
+			for i, err := range tc.errors {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
+}
+
+func TestValidateOIDCClientIntrospectionAudience(t *testing.T) {
+	testCases := []struct {
+		name     string
+		audience []string
+		errors   []string
+	}{
+		{
+			name: "ShouldNotErrorWhenUnconfigured",
+		},
+		{
+			name:     "ShouldNotErrorWhenConfigured",
+			audience: []string{"https://api.example.com", "api"},
+		},
+		{
+			name:     "ShouldErrorOnEmptyEntry",
+			audience: []string{"api", ""},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'test': option 'introspection_audience' must not have empty values but an empty value was present at index 1",
+			},
+		},
+		{
+			name:     "ShouldErrorOnDuplicateEntries",
+			audience: []string{"api", "api"},
+			errors: []string{
+				"identity_providers: oidc: clients: client 'test': option 'introspection_audience' must have unique values but the values 'api' are duplicated",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                    "test",
+						IntrospectionAudience: tc.audience,
+					},
+				},
+			}
+
+			validateOIDCClientIntrospectionAudience(0, config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.errors))
+
+			for i, err := range tc.errors {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
 }

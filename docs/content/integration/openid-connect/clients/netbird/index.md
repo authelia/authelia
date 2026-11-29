@@ -38,9 +38,9 @@ seo:
 This example makes the following assumptions:
 
 - **Application Root URL:** `https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/`
-  - This option determines the redirect URI in the format of
-    `https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/login`.
-    This means if you change this value, you need to update the redirect URI.
+  - This option determines the redirect URIs in the format of
+    `https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/peers` and `https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/add-peers`.
+    This means if you change this value, you need to update the redirect URIs.
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `netbird`
 - **Client Secret:** `insecure_secret`
@@ -64,7 +64,6 @@ identity_providers:
       allowed_origins_from_client_redirect_uris: true
       endpoints:
         - 'userinfo'
-        - 'authorization'
         - 'token'
         - 'revocation'
         - 'introspection'
@@ -73,6 +72,7 @@ identity_providers:
         client_name: 'NetBird'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'native'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''

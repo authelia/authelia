@@ -69,6 +69,11 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertAuthenticationAttempt:                         fmt.Sprintf(queryFmtInsertAuthenticationLogEntry, tableAuthenticationLogs),
 		sqlSelectAuthenticationLogsRegulationRecordsByUsername: fmt.Sprintf(queryFmtSelectAuthenticationLogsRegulationRecordsByUsername, tableAuthenticationLogs),
 		sqlSelectAuthenticationLogsRegulationRecordsByRemoteIP: fmt.Sprintf(queryFmtSelectAuthenticationLogsRegulationRecordsByRemoteIP, tableAuthenticationLogs),
+		sqlSelectAuthenticationLogsStats:                       fmt.Sprintf(queryFmtSelectAuthenticationLogsStats, tableAuthenticationLogs),
+		sqlSelectAuthenticationLogsOldestTime:                  fmt.Sprintf(queryFmtSelectAuthenticationLogsOldestTime, tableAuthenticationLogs),
+		sqlSelectAuthenticationLogsNewestTime:                  fmt.Sprintf(queryFmtSelectAuthenticationLogsNewestTime, tableAuthenticationLogs),
+		sqlSelectTotalMinMaxAuthenticationLogs:                 fmt.Sprintf(queryFmtSelectTotalMinMaxAuthenticationLogs, tableAuthenticationLogs),
+		sqlDeleteAuthenticationLogsBatch:                       fmt.Sprintf(queryFmtDeleteAuthenticationLogsBatch, tableAuthenticationLogs, tableAuthenticationLogs),
 
 		sqlInsertBannedUser:         fmt.Sprintf(queryFmtInsertBannedUser, tableBannedUser),
 		sqlSelectBannedUser:         fmt.Sprintf(queryFmtSelectBannedUser, tableBannedUser),
@@ -88,6 +93,19 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectCachedData: fmt.Sprintf(queryFmtSelectCachedData, tableCachedData),
 		sqlDeleteCachedData: fmt.Sprintf(queryFmtDeleteCachedData, tableCachedData),
 
+		sqlUpsertSession:                     fmt.Sprintf(queryFmtUpsertSession, tableSession),
+		sqlSelectSession:                     fmt.Sprintf(queryFmtSelectSession, tableSession),
+		sqlSelectSessionByPublicID:           fmt.Sprintf(queryFmtSelectSessionByPublicID, tableSession),
+		sqlSelectSessionSignatureByPublicID:  fmt.Sprintf(queryFmtSelectSessionSignatureByPublicID, tableSession),
+		sqlSelectSessionLive:                 fmt.Sprintf(queryFmtSelectSessionLive, tableSession),
+		sqlSelectSessionSignaturesByUsername: fmt.Sprintf(queryFmtSelectSessionSignaturesByUsername, tableSession),
+		sqlUpdateSessionData:                 fmt.Sprintf(queryFmtUpdateSessionData, tableSession),
+		sqlUpdateSessionDataIfUnchanged:      fmt.Sprintf(queryFmtUpdateSessionDataIfUnchanged, tableSession),
+		sqlUpdateSessionExpiration:           fmt.Sprintf(queryFmtUpdateSessionExpiration, tableSession),
+		sqlUpdateSessionSignature:            fmt.Sprintf(queryFmtUpdateSessionSignature, tableSession),
+		sqlUpdateSessionDestroyed:            fmt.Sprintf(queryFmtUpdateSessionDestroyed, tableSession),
+		sqlDeleteSessionExpired:              fmt.Sprintf(queryFmtDeleteSessionExpired, tableSession),
+
 		sqlInsertIdentityVerification:  fmt.Sprintf(queryFmtInsertIdentityVerification, tableIdentityVerification),
 		sqlConsumeIdentityVerification: fmt.Sprintf(queryFmtConsumeIdentityVerification, tableIdentityVerification),
 		sqlRevokeIdentityVerification:  fmt.Sprintf(queryFmtRevokeIdentityVerification, tableIdentityVerification),
@@ -100,6 +118,17 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectOneTimeCodeBySignature: fmt.Sprintf(queryFmtSelectOTCBySignature, tableOneTimeCode),
 		sqlSelectOneTimeCodeByID:        fmt.Sprintf(queryFmtSelectOTCByID, tableOneTimeCode),
 		sqlSelectOneTimeCodeByPublicID:  fmt.Sprintf(queryFmtSelectOTCByPublicID, tableOneTimeCode),
+
+		sqlInsertRecoveryCode:                       fmt.Sprintf(queryFmtInsertRecoveryCode, tableRecoveryCodes),
+		sqlSelectRecoveryCodeBySignatureAndUsername: fmt.Sprintf(queryFmtSelectRecoveryCodeBySignatureAndUsername, tableRecoveryCodes),
+		sqlSelectRecoveryCodesByUsername:            fmt.Sprintf(queryFmtSelectRecoveryCodesByUsername, tableRecoveryCodes),
+		sqlConsumeRecoveryCode:                      fmt.Sprintf(queryFmtConsumeRecoveryCode, tableRecoveryCodes),
+		sqlRevokeRecoveryCodesByUsername:            fmt.Sprintf(queryFmtRevokeRecoveryCodesByUsername, tableRecoveryCodes),
+		sqlLockRecoveryCodesByUsername:              fmt.Sprintf(queryFmtLockRecoveryCodesByUsername, tableRecoveryCodesLock),
+		sqlCountUnusedRecoveryCodesByUsername:       fmt.Sprintf(queryFmtCountUnusedRecoveryCodesByUsername, tableRecoveryCodes),
+		sqlCountUsersWithRecoveryCodes:              fmt.Sprintf(queryFmtCountUsersWithRecoveryCodes, tableRecoveryCodes),
+		sqlCountUsersWithLowRecoveryCodes:           fmt.Sprintf(queryFmtCountUsersWithLowRecoveryCodes, tableRecoveryCodes),
+		sqlCountUsersWithDepletedRecoveryCodes:      fmt.Sprintf(queryFmtCountUsersWithDepletedRecoveryCodes, tableRecoveryCodes),
 
 		sqlUpsertTOTPConfig:  fmt.Sprintf(queryFmtUpsertTOTPConfiguration, tableTOTPConfigurations),
 		sqlDeleteTOTPConfig:  fmt.Sprintf(queryFmtDeleteTOTPConfiguration, tableTOTPConfigurations),
@@ -140,8 +169,21 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectUserOpaqueIdentifiers:           fmt.Sprintf(queryFmtSelectUserOpaqueIdentifiers, tableUserOpaqueIdentifier),
 		sqlSelectUserOpaqueIdentifierBySignature: fmt.Sprintf(queryFmtSelectUserOpaqueIdentifierBySignature, tableUserOpaqueIdentifier),
 
-		sqlUpsertOAuth2BlacklistedJTI: fmt.Sprintf(queryFmtUpsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
-		sqlSelectOAuth2BlacklistedJTI: fmt.Sprintf(queryFmtSelectOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
+		sqlInsertExternalIdentityLink:                fmt.Sprintf(queryFmtInsertExternalIdentityLink, tableUserExternalIdentityLinks),
+		sqlSelectExternalIdentityLinkBySubject:       fmt.Sprintf(queryFmtSelectExternalIdentityLinkBySubject, tableUserExternalIdentityLinks),
+		sqlSelectExternalIdentityLinksByUsername:     fmt.Sprintf(queryFmtSelectExternalIdentityLinksByUsername, tableUserExternalIdentityLinks),
+		sqlSelectExternalIdentityLinkByID:            fmt.Sprintf(queryFmtSelectExternalIdentityLinkByID, tableUserExternalIdentityLinks),
+		sqlUpdateExternalIdentityLinkSignIn:          fmt.Sprintf(queryFmtUpdateExternalIdentityLinkSignIn, tableUserExternalIdentityLinks),
+		sqlDeleteExternalIdentityLinkByUsernameAndID: fmt.Sprintf(queryFmtDeleteExternalIdentityLinkByUsernameAndID, tableUserExternalIdentityLinks),
+
+		sqlInsertOAuth2BlacklistedJTI: fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
+		sqlInsertOAuth2RequestReplay:  fmt.Sprintf(queryFmtInsertOAuth2RequestReplay, tableOAuth2RequestReplay),
+
+		sqlUpdateOAuth2RefreshTokenSessionRequest: fmt.Sprintf(queryFmtUpdateOAuth2RefreshTokenSessionRequest, tableOAuth2RefreshTokenSession),
+		sqlDecideOAuth2DeviceCodeSession:          fmt.Sprintf(queryFmtDecideOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
+		sqlClaimOAuth2DeviceCodeSession:           fmt.Sprintf(queryFmtClaimOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
+		sqlDenyOAuth2DeviceCodeSession:            fmt.Sprintf(queryFmtDenyOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
+		sqlSelectOAuth2BlacklistedJTI:             fmt.Sprintf(queryFmtSelectOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
 
 		sqlInsertOAuth2PARContext: fmt.Sprintf(queryFmtInsertOAuth2PARContext, tableOAuth2PARContext),
 		sqlUpdateOAuth2PARContext: fmt.Sprintf(queryFmtUpdateOAuth2PARContext, tableOAuth2PARContext),
@@ -155,7 +197,12 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpdateOAuth2ConsentSessionResponseByID:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByID, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionResponseByChallengeID: fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByChallengeID, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionGranted:               fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionGranted, tableOAuth2ConsentSession),
+		sqlUpdateOAuth2ConsentSessionBinding:               fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionBinding, tableOAuth2ConsentSession),
+		sqlUpdateOAuth2ConsentSessionSubjectClear:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionSubjectClear, tableOAuth2ConsentSession),
 		sqlSelectOAuth2ConsentSessionByChallengeID:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionByChallengeID, tableOAuth2ConsentSession),
+
+		sqlCountStaleOAuth2ConsentSessions:  fmt.Sprintf(queryFmtCountStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
+		sqlDeleteStaleOAuth2ConsentSessions: fmt.Sprintf(queryFmtDeleteStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
 
 		sqlInsertOAuth2AccessTokenSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2AccessTokenSession),
 		sqlSelectOAuth2AccessTokenSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2AccessTokenSession),
@@ -171,12 +218,14 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlDeactivateOAuth2AuthorizeCodeSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2AuthorizeCodeSession),
 		sqlDeactivateOAuth2AuthorizeCodeSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2AuthorizeCodeSession),
 
-		sqlInsertOAuth2DeviceCodeSession:           fmt.Sprintf(queryFmtInsertOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
-		sqlSelectOAuth2DeviceCodeSession:           fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
-		sqlUpdateOAuth2DeviceCodeSession:           fmt.Sprintf(queryFmtUpdateOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
-		sqlUpdateOAuth2DeviceCodeSessionData:       fmt.Sprintf(queryFmtUpdateOAuth2DeviceCodeSessionData, tableOAuth2DeviceCodeSession),
-		sqlDeactivateOAuth2DeviceCodeSession:       fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2DeviceCodeSession),
-		sqlSelectOAuth2DeviceCodeSessionByUserCode: fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByUserCode, tableOAuth2DeviceCodeSession),
+		sqlInsertOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtInsertOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
+		sqlSelectOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
+		sqlUpdateOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtUpdateOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
+		sqlUpdateOAuth2DeviceCodeSessionData:          fmt.Sprintf(queryFmtUpdateOAuth2DeviceCodeSessionData, tableOAuth2DeviceCodeSession),
+		sqlUpdateOAuth2DeviceCodeSessionPolling:       fmt.Sprintf(queryFmtUpdateOAuth2DeviceCodeSessionPolling, tableOAuth2DeviceCodeSession),
+		sqlDeactivateOAuth2DeviceCodeSession:          fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2DeviceCodeSession),
+		sqlSelectOAuth2DeviceCodeSessionByUserCode:    fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByUserCode, tableOAuth2DeviceCodeSession),
+		sqlSelectOAuth2DeviceCodeSessionByChallengeID: fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByChallengeID, tableOAuth2DeviceCodeSession),
 
 		sqlInsertOAuth2OpenIDConnectSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2OpenIDConnectSession),
 		sqlSelectOAuth2OpenIDConnectSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2OpenIDConnectSession),
@@ -194,7 +243,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 
 		sqlInsertOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtInsertOAuth2RefreshTokenSession, tableOAuth2RefreshTokenSession),
 		sqlSelectOAuth2RefreshTokenSessionAccessSignature: fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionAccessSignature, tableOAuth2RefreshTokenSession),
-		sqlSelectOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2RefreshTokenSession),
+		sqlSelectOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtSelectOAuth2SessionIncludingRevoked, tableOAuth2RefreshTokenSession),
 		sqlRevokeOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtRevokeOAuth2Session, tableOAuth2RefreshTokenSession),
 		sqlRevokeOAuth2RefreshTokenSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2RefreshTokenSession),
 		sqlDeactivateOAuth2RefreshTokenSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2RefreshTokenSession),
@@ -232,7 +281,11 @@ type SQLProvider struct {
 	sqlInsertAuthenticationAttempt                         string
 	sqlSelectAuthenticationLogsRegulationRecordsByUsername string
 	sqlSelectAuthenticationLogsRegulationRecordsByRemoteIP string
-
+	sqlSelectAuthenticationLogsStats                       string
+	sqlSelectAuthenticationLogsOldestTime                  string
+	sqlSelectAuthenticationLogsNewestTime                  string
+	sqlSelectTotalMinMaxAuthenticationLogs                 string
+	sqlDeleteAuthenticationLogsBatch                       string
 	// Table: banned_user.
 	sqlInsertBannedUser         string
 	sqlSelectBannedUser         string
@@ -254,6 +307,20 @@ type SQLProvider struct {
 	sqlSelectCachedData string
 	sqlDeleteCachedData string
 
+	// Table: session.
+	sqlUpsertSession                     string
+	sqlSelectSession                     string
+	sqlSelectSessionByPublicID           string
+	sqlSelectSessionSignatureByPublicID  string
+	sqlSelectSessionLive                 string
+	sqlSelectSessionSignaturesByUsername string
+	sqlUpdateSessionData                 string
+	sqlUpdateSessionDataIfUnchanged      string
+	sqlUpdateSessionExpiration           string
+	sqlUpdateSessionSignature            string
+	sqlUpdateSessionDestroyed            string
+	sqlDeleteSessionExpired              string
+
 	// Table: identity_verification.
 	sqlInsertIdentityVerification  string
 	sqlConsumeIdentityVerification string
@@ -268,6 +335,18 @@ type SQLProvider struct {
 	sqlSelectOneTimeCodeBySignature string
 	sqlSelectOneTimeCodeByID        string
 	sqlSelectOneTimeCodeByPublicID  string
+
+	// Table: recovery_codes.
+	sqlInsertRecoveryCode                       string
+	sqlSelectRecoveryCodeBySignatureAndUsername string
+	sqlSelectRecoveryCodesByUsername            string
+	sqlConsumeRecoveryCode                      string
+	sqlRevokeRecoveryCodesByUsername            string
+	sqlLockRecoveryCodesByUsername              string
+	sqlCountUnusedRecoveryCodesByUsername       string
+	sqlCountUsersWithRecoveryCodes              string
+	sqlCountUsersWithLowRecoveryCodes           string
+	sqlCountUsersWithDepletedRecoveryCodes      string
 
 	// Table: totp_configurations.
 	sqlUpsertTOTPConfig  string
@@ -317,6 +396,14 @@ type SQLProvider struct {
 	sqlSelectUserOpaqueIdentifiers           string
 	sqlSelectUserOpaqueIdentifierBySignature string
 
+	// Table: user_external_identity_links.
+	sqlInsertExternalIdentityLink                string
+	sqlSelectExternalIdentityLinkBySubject       string
+	sqlSelectExternalIdentityLinksByUsername     string
+	sqlSelectExternalIdentityLinkByID            string
+	sqlUpdateExternalIdentityLinkSignIn          string
+	sqlDeleteExternalIdentityLinkByUsernameAndID string
+
 	// Table: migrations.
 	sqlInsertMigration       string
 	sqlSelectMigrations      string
@@ -336,7 +423,12 @@ type SQLProvider struct {
 	sqlUpdateOAuth2ConsentSessionResponseByID          string
 	sqlUpdateOAuth2ConsentSessionResponseByChallengeID string
 	sqlUpdateOAuth2ConsentSessionGranted               string
+	sqlUpdateOAuth2ConsentSessionBinding               string
+	sqlUpdateOAuth2ConsentSessionSubjectClear          string
 	sqlSelectOAuth2ConsentSessionByChallengeID         string
+
+	sqlCountStaleOAuth2ConsentSessions  string
+	sqlDeleteStaleOAuth2ConsentSessions string
 
 	// Table: oauth2_authorization_code_session.
 	sqlInsertOAuth2AuthorizeCodeSession                string
@@ -347,12 +439,14 @@ type SQLProvider struct {
 	sqlDeactivateOAuth2AuthorizeCodeSessionByRequestID string
 
 	// Table: oauth2_device_code_session.
-	sqlInsertOAuth2DeviceCodeSession           string
-	sqlSelectOAuth2DeviceCodeSession           string
-	sqlUpdateOAuth2DeviceCodeSession           string
-	sqlUpdateOAuth2DeviceCodeSessionData       string
-	sqlDeactivateOAuth2DeviceCodeSession       string
-	sqlSelectOAuth2DeviceCodeSessionByUserCode string
+	sqlInsertOAuth2DeviceCodeSession              string
+	sqlSelectOAuth2DeviceCodeSession              string
+	sqlUpdateOAuth2DeviceCodeSession              string
+	sqlUpdateOAuth2DeviceCodeSessionData          string
+	sqlUpdateOAuth2DeviceCodeSessionPolling       string
+	sqlDeactivateOAuth2DeviceCodeSession          string
+	sqlSelectOAuth2DeviceCodeSessionByUserCode    string
+	sqlSelectOAuth2DeviceCodeSessionByChallengeID string
 
 	// Table: oauth2_access_token_session.
 	sqlInsertOAuth2AccessTokenSession                string
@@ -393,8 +487,14 @@ type SQLProvider struct {
 	sqlDeactivateOAuth2RefreshTokenSession            string
 	sqlDeactivateOAuth2RefreshTokenSessionByRequestID string
 
-	sqlUpsertOAuth2BlacklistedJTI string
-	sqlSelectOAuth2BlacklistedJTI string
+	sqlInsertOAuth2BlacklistedJTI string
+	sqlInsertOAuth2RequestReplay  string
+
+	sqlUpdateOAuth2RefreshTokenSessionRequest string
+	sqlDecideOAuth2DeviceCodeSession          string
+	sqlClaimOAuth2DeviceCodeSession           string
+	sqlDenyOAuth2DeviceCodeSession            string
+	sqlSelectOAuth2BlacklistedJTI             string
 
 	// Utility.
 	sqlSelectExistingTables string
@@ -403,9 +503,12 @@ type SQLProvider struct {
 
 // SQLProviderKeys are the cryptography keys used by a SQLProvider.
 type SQLProviderKeys struct {
-	encryption []byte
-	otcHMAC    []byte
-	otpHMAC    []byte
+	encryption       []byte
+	otcHMAC          []byte
+	otpHMAC          []byte
+	recoveryCodeHMAC []byte
+
+	externalIdentityLinkHMAC []byte
 }
 
 func (p *SQLProvider) conn(ctx context.Context) (conn SQLXConnection) {
@@ -424,11 +527,13 @@ func (p *SQLProvider) conn(ctx context.Context) (conn SQLXConnection) {
 func (p *SQLProvider) StartupCheck() (err error) {
 	// TODO: Decide if this is needed, or if it should be configurable.
 	for i := 0; i < 19; i++ {
+		if i != 0 {
+			time.Sleep(time.Millisecond * 500)
+		}
+
 		if err = p.db.Ping(); err == nil {
 			break
 		}
-
-		time.Sleep(time.Millisecond * 500)
 	}
 
 	if err != nil {
@@ -464,6 +569,14 @@ func (p *SQLProvider) StartupCheck() (err error) {
 
 	if p.keys.otpHMAC, err = p.getHMACOneTimePassword(ctx); err != nil {
 		return fmt.Errorf("failed to initialize the hmac one-time password signature key during startup: %w", err)
+	}
+
+	if p.keys.recoveryCodeHMAC, err = p.getHMACRecoveryCode(ctx); err != nil {
+		return fmt.Errorf("failed to initialize the hmac recovery code signature key during startup: %w", err)
+	}
+
+	if p.keys.externalIdentityLinkHMAC, err = p.getHMACExternalIdentityLink(ctx); err != nil {
+		return fmt.Errorf("failed to initialize the hmac external identity link signature key during startup: %w", err)
 	}
 
 	return nil
@@ -604,6 +717,101 @@ func (p *SQLProvider) LoadUserOpaqueIdentifierBySignature(ctx context.Context, s
 	}
 
 	return subject, nil
+}
+
+// SaveExternalIdentityLink saves an external identity link to the storage provider. The link is signed as it is saved,
+// so any signature it carries is replaced.
+func (p *SQLProvider) SaveExternalIdentityLink(ctx context.Context, link model.ExternalIdentityLink) (err error) {
+	link.Signature = p.externalIdentityLinkHMACSignature(&link)
+
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertExternalIdentityLink,
+		link.CreatedAt, link.LastUsedAt, link.Type, link.Provider, link.Issuer, link.Subject, link.Username, link.RemoteUsername, link.Email, link.Signature); err != nil {
+		return fmt.Errorf("error inserting external identity link for user '%s': %w", link.Username, err)
+	}
+
+	return nil
+}
+
+// LoadExternalIdentityLinkBySubject loads an external identity link by the provider type, issuer, and subject. The link is
+// only returned when all three match and its signature is valid.
+func (p *SQLProvider) LoadExternalIdentityLinkBySubject(ctx context.Context, providerType, issuer, subject string) (link *model.ExternalIdentityLink, err error) {
+	link = &model.ExternalIdentityLink{}
+
+	if err = p.conn(ctx).GetContext(ctx, link, p.sqlSelectExternalIdentityLinkBySubject, providerType, issuer, subject); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNoExternalIdentityLink
+		}
+
+		return nil, fmt.Errorf("error selecting external identity link with type '%s' and issuer '%s': %w", providerType, issuer, err)
+	}
+
+	if err = p.verifyExternalIdentityLink(link); err != nil {
+		return nil, err
+	}
+
+	link.SignatureValid = true
+
+	return link, nil
+}
+
+// LoadExternalIdentityLinksByUsername loads all external identity links for a user. Every link is returned, including a
+// link whose signature is not valid, as a link the user is unable to see is a link they are unable to remove, and one
+// link per provider per user is permitted so it would prevent them from linking that provider again. The SignatureValid
+// value of each link reports whether it was verified.
+func (p *SQLProvider) LoadExternalIdentityLinksByUsername(ctx context.Context, username string) (links []model.ExternalIdentityLink, err error) {
+	if err = p.conn(ctx).SelectContext(ctx, &links, p.sqlSelectExternalIdentityLinksByUsername, username); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNoExternalIdentityLink
+		}
+
+		return nil, fmt.Errorf("error selecting external identity links for user '%s': %w", username, err)
+	}
+
+	for i := range links {
+		links[i].SignatureValid = verifyExternalIdentityLinkSignature(p.keys.externalIdentityLinkHMAC, &links[i])
+	}
+
+	return links, nil
+}
+
+// LoadExternalIdentityLinkByID loads an external identity link by its id. The link is only returned when its signature
+// is valid.
+func (p *SQLProvider) LoadExternalIdentityLinkByID(ctx context.Context, id int) (link *model.ExternalIdentityLink, err error) {
+	link = &model.ExternalIdentityLink{}
+
+	if err = p.conn(ctx).GetContext(ctx, link, p.sqlSelectExternalIdentityLinkByID, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNoExternalIdentityLink
+		}
+
+		return nil, fmt.Errorf("error selecting external identity link with id '%d': %w", id, err)
+	}
+
+	if err = p.verifyExternalIdentityLink(link); err != nil {
+		return nil, err
+	}
+
+	link.SignatureValid = true
+
+	return link, nil
+}
+
+// UpdateExternalIdentityLinkSignIn updates the last used timestamp of an external identity link.
+func (p *SQLProvider) UpdateExternalIdentityLinkSignIn(ctx context.Context, id int, lastUsedAt time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateExternalIdentityLinkSignIn, lastUsedAt, id); err != nil {
+		return fmt.Errorf("error updating external identity link with id '%d': %w", id, err)
+	}
+
+	return nil
+}
+
+// DeleteExternalIdentityLink deletes an external identity link owned by the given user.
+func (p *SQLProvider) DeleteExternalIdentityLink(ctx context.Context, username string, id int) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExternalIdentityLinkByUsernameAndID, username, id); err != nil {
+		return fmt.Errorf("error deleting external identity link with id '%d' for user '%s': %w", id, username, err)
+	}
+
+	return nil
 }
 
 // SaveTOTPConfiguration save a TOTP configuration of a given user in the storage provider.
@@ -1217,7 +1425,7 @@ func (p *SQLProvider) LoadOAuth2ConsentPreConfigurations(ctx context.Context, cl
 // SaveOAuth2ConsentSession inserts an OAuth2.0 consent session to the storage provider.
 func (p *SQLProvider) SaveOAuth2ConsentSession(ctx context.Context, consent *model.OAuth2ConsentSession) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertOAuth2ConsentSession,
-		consent.ChallengeID, consent.ClientID, consent.Subject, consent.Authorized, consent.Granted,
+		consent.ChallengeID, consent.ClientID, consent.Subject, consent.Binding, consent.Authorized, consent.Granted,
 		consent.RequestedAt, consent.ExpiresAt, consent.RespondedAt, consent.Form,
 		consent.RequestedScopes, consent.GrantedScopes, consent.RequestedAudience, consent.GrantedAudience,
 		consent.RequestedResource, consent.GrantedResource, consent.GrantedClaims, consent.PreConfiguration); err != nil {
@@ -1266,6 +1474,43 @@ func (p *SQLProvider) SaveOAuth2ConsentSessionGranted(ctx context.Context, id in
 	}
 
 	return nil
+}
+
+// SaveOAuth2ConsentSessionBinding binds an OAuth2.0 consent session in the storage provider to a user agent by saving
+// its binding, but only when the consent session is unbound and is not yet responded to, so only one user agent can
+// ever claim it.
+func (p *SQLProvider) SaveOAuth2ConsentSessionBinding(ctx context.Context, consent *model.OAuth2ConsentSession) (err error) {
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateOAuth2ConsentSessionBinding, consent.Binding, consent.ID); err != nil {
+		return fmt.Errorf("error updating oauth2 consent session (binding) with id '%d' and challenge id '%s': %w", consent.ID, consent.ChallengeID, err)
+	}
+
+	if err = checkSingleUpdateResult(result); err != nil {
+		return fmt.Errorf("error updating oauth2 consent session (binding) with id '%d' and challenge id '%s': %w", consent.ID, consent.ChallengeID, err)
+	}
+
+	return nil
+}
+
+// ClearOAuth2ConsentSessionSubject removes the subject from an OAuth2.0 consent session in the storage provider given
+// the challenge ID, provided the consent session belongs to the given subject and has not been responded to or granted.
+// It reports whether a consent session was updated.
+func (p *SQLProvider) ClearOAuth2ConsentSessionSubject(ctx context.Context, challengeID, subject uuid.UUID) (cleared bool, err error) {
+	var (
+		result sql.Result
+		n      int64
+	)
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateOAuth2ConsentSessionSubjectClear, challengeID, subject); err != nil {
+		return false, fmt.Errorf("error clearing the subject of oauth2 consent session with challenge id '%s': %w", challengeID, err)
+	}
+
+	if n, err = result.RowsAffected(); err != nil {
+		return false, fmt.Errorf("error clearing the subject of oauth2 consent session with challenge id '%s': %w", challengeID, err)
+	}
+
+	return n == 1, nil
 }
 
 // LoadOAuth2ConsentSessionByChallengeID returns an OAuth2.0 consent session in the storage provider given the challenge ID.
@@ -1323,6 +1568,31 @@ func (p *SQLProvider) SaveOAuth2Session(ctx context.Context, sessionType OAuth2S
 	return nil
 }
 
+// UpdateOAuth2RefreshTokenSessionRequest replaces the request stored for the refresh token session with the given
+// signature, leaving its state and the access token signature it is paired with unchanged. It returns
+// ErrNoRowsAffected when no session exists for the signature.
+func (p *SQLProvider) UpdateOAuth2RefreshTokenSessionRequest(ctx context.Context, session model.OAuth2Session) (err error) {
+	if session.Session, err = utils.Encrypt(session.Session, p.aad.Get(OAuth2SessionTypeRefreshToken.AAD(), columnSessionData, session.Signature), p.keys.encryption); err != nil {
+		return fmt.Errorf("error encrypting oauth2 refresh_token session data for subject '%s' and request id '%s': %w", session.Subject.String, session.RequestID, err)
+	}
+
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateOAuth2RefreshTokenSessionRequest,
+		session.RequestedScopes, session.GrantedScopes,
+		session.RequestedAudience, session.GrantedAudience,
+		session.RequestedResource, session.GrantedResource,
+		session.Form, session.Session, session.Signature); err != nil {
+		return fmt.Errorf("error updating oauth2 refresh_token session with signature '%s': %w", session.Signature, err)
+	}
+
+	if err = checkSingleUpdateResult(result); err != nil {
+		return fmt.Errorf("error updating oauth2 refresh_token session with signature '%s': %w", session.Signature, err)
+	}
+
+	return nil
+}
+
 // LoadOAuth2RefreshTokenSessionAccessSignature loads the signature of the access token issued alongside the refresh
 // token with the given signature.
 func (p *SQLProvider) LoadOAuth2RefreshTokenSessionAccessSignature(ctx context.Context, signature string) (accessSignature string, err error) {
@@ -1365,7 +1635,9 @@ func (p *SQLProvider) RevokeOAuth2Session(ctx context.Context, sessionType OAuth
 	return nil
 }
 
-// RevokeOAuth2SessionByRequestID marks an OAuth2.0 session as revoked in the storage provider.
+// RevokeOAuth2SessionByRequestID marks every OAuth2.0 session of the given type for the request id as revoked in the
+// storage provider. A grant may have any number of sessions of a type, including none, so the number of affected rows
+// is not checked.
 func (p *SQLProvider) RevokeOAuth2SessionByRequestID(ctx context.Context, sessionType OAuth2SessionType, requestID string) (err error) {
 	var query string
 
@@ -1384,13 +1656,7 @@ func (p *SQLProvider) RevokeOAuth2SessionByRequestID(ctx context.Context, sessio
 		return fmt.Errorf("error revoking oauth2 session with request id '%s': unknown oauth2 session type '%s'", requestID, sessionType)
 	}
 
-	var result sql.Result
-
-	if result, err = p.conn(ctx).ExecContext(ctx, query, requestID); err != nil {
-		return fmt.Errorf("error revoking oauth2 %s session with request id '%s': %w", sessionType, requestID, err)
-	}
-
-	if err = checkSingleUpdateResult(result); err != nil {
+	if _, err = p.conn(ctx).ExecContext(ctx, query, requestID); err != nil {
 		return fmt.Errorf("error revoking oauth2 %s session with request id '%s': %w", sessionType, requestID, err)
 	}
 
@@ -1548,6 +1814,81 @@ func (p *SQLProvider) UpdateOAuth2DeviceCodeSessionData(ctx context.Context, ses
 	return nil
 }
 
+// UpdateOAuth2DeviceCodeSessionPolling updates only the polling state of an OAuth2.0 Device Code session in the storage
+// provider, leaving the challenge id, status, subject, and session data untouched. It does nothing when no session
+// exists for the signature.
+func (p *SQLProvider) UpdateOAuth2DeviceCodeSessionPolling(ctx context.Context, signature string, checked time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateOAuth2DeviceCodeSessionPolling, checked, signature); err != nil {
+		return fmt.Errorf("error updating oauth2 device code session polling state with signature '%s': %w", signature, err)
+	}
+
+	return nil
+}
+
+// DecideOAuth2DeviceCodeSession updates the session data of an OAuth2.0 Device Code session in the storage provider
+// only while the stored session is undecided, claimed by the consent session of the given session, active, and not
+// revoked, i.e. it has the claimed status and the same challenge id. It returns ErrNoRowsAffected when no such session
+// exists for the signature.
+func (p *SQLProvider) DecideOAuth2DeviceCodeSession(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error) {
+	if session.Session, err = utils.Encrypt(session.Session, p.aad.Get(OAuth2SessionTypeDeviceAuthorizeCode.AAD(), columnSessionData, session.Signature), p.keys.encryption); err != nil {
+		return fmt.Errorf("error encrypting oauth2 device code session data for session with signature '%s' for subject '%s' and request id '%s': %w", session.Subject.String, session.Signature, session.RequestID, err)
+	}
+
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlDecideOAuth2DeviceCodeSession,
+		session.ChallengeID, session.ClientID, session.Status, session.Subject,
+		session.RequestedScopes, session.RequestedAudience, session.RequestedResource,
+		session.GrantedScopes, session.GrantedAudience, session.GrantedResource,
+		session.Form, session.Session, session.Signature,
+		model.OAuth2DeviceCodeStatusClaimed, session.ChallengeID); err != nil {
+		return fmt.Errorf("error deciding oauth2 device code session with signature '%s': %w", session.Signature, err)
+	}
+
+	if err = checkSingleUpdateResult(result); err != nil {
+		return fmt.Errorf("error deciding oauth2 device code session with signature '%s': %w", session.Signature, err)
+	}
+
+	return nil
+}
+
+// DenyOAuth2DeviceCodeSession records the denial of an OAuth2.0 Device Code session in the storage provider only while it
+// is claimed by the consent session with the given challenge id, active, and not revoked, checking and writing it in one
+// atomic operation. It returns ErrNoRowsAffected when no such session exists for the signature.
+func (p *SQLProvider) DenyOAuth2DeviceCodeSession(ctx context.Context, signature string, challengeID uuid.UUID) (err error) {
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlDenyOAuth2DeviceCodeSession,
+		model.OAuth2DeviceCodeStatusDenied, signature, model.OAuth2DeviceCodeStatusClaimed, challengeID); err != nil {
+		return fmt.Errorf("error denying oauth2 device code session with signature '%s': %w", signature, err)
+	}
+
+	if err = checkSingleUpdateResult(result); err != nil {
+		return fmt.Errorf("error denying oauth2 device code session with signature '%s': %w", signature, err)
+	}
+
+	return nil
+}
+
+// ClaimOAuth2DeviceCodeSession records the consent session of an OAuth2.0 Device Code session and its new status in the
+// storage provider only while the stored session is new, active, not revoked, and not yet claimed by a consent session,
+// checking and writing it in one atomic operation so the user code can only be entered once. It returns
+// ErrNoRowsAffected when no such session exists for the signature.
+func (p *SQLProvider) ClaimOAuth2DeviceCodeSession(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error) {
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlClaimOAuth2DeviceCodeSession,
+		session.ChallengeID, session.Status, session.Active, session.Signature, model.OAuth2DeviceCodeStatusNew); err != nil {
+		return fmt.Errorf("error claiming oauth2 device code session with signature '%s': %w", session.Signature, err)
+	}
+
+	if err = checkSingleUpdateResult(result); err != nil {
+		return fmt.Errorf("error claiming oauth2 device code session with signature '%s': %w", session.Signature, err)
+	}
+
+	return nil
+}
+
 // DeactivateOAuth2DeviceCodeSession deactivates an OAuth2.0 Device Code session in the storage provider given a signature.
 func (p *SQLProvider) DeactivateOAuth2DeviceCodeSession(ctx context.Context, signature string) (err error) {
 	var result sql.Result
@@ -1588,6 +1929,22 @@ func (p *SQLProvider) LoadOAuth2DeviceCodeSessionByUserCode(ctx context.Context,
 
 	if session.Session, err = utils.Decrypt(session.Session, p.aad.Get(OAuth2SessionTypeDeviceAuthorizeCode.AAD(), columnSessionData, session.Signature), p.keys.encryption); err != nil {
 		return nil, fmt.Errorf("error decrypting the oauth2 device code session data with user code signature '%s' for subject '%s' and request id '%s': %w", signature, session.Subject.String, session.RequestID, err)
+	}
+
+	return session, nil
+}
+
+// LoadOAuth2DeviceCodeSessionByChallengeID loads an OAuth2.0 Device Code session from the storage provider given the
+// challenge id of the consent session which claimed it.
+func (p *SQLProvider) LoadOAuth2DeviceCodeSessionByChallengeID(ctx context.Context, challengeID uuid.UUID) (session *model.OAuth2DeviceCodeSession, err error) {
+	session = &model.OAuth2DeviceCodeSession{}
+
+	if err = p.conn(ctx).GetContext(ctx, session, p.sqlSelectOAuth2DeviceCodeSessionByChallengeID, challengeID); err != nil {
+		return nil, fmt.Errorf("error selecting oauth2 device code session with challenge id '%s': %w", challengeID, err)
+	}
+
+	if session.Session, err = utils.Decrypt(session.Session, p.aad.Get(OAuth2SessionTypeDeviceAuthorizeCode.AAD(), columnSessionData, session.Signature), p.keys.encryption); err != nil {
+		return nil, fmt.Errorf("error decrypting the oauth2 device code session data with challenge id '%s' for subject '%s' and request id '%s': %w", challengeID, session.Subject.String, session.RequestID, err)
 	}
 
 	return session, nil
@@ -1663,24 +2020,48 @@ func (p *SQLProvider) UpdateOAuth2PushedAuthorizationSession(ctx context.Context
 	return nil
 }
 
-// SaveOAuth2BlacklistedJTI saves an OAuth2.0 blacklisted JTI to the storage provider.
+// SaveOAuth2BlacklistedJTI atomically saves an OAuth2.0 blacklisted JTI to the storage provider. It returns
+// ErrNoRowsAffected when the JTI is already known for the client and has not expired.
 func (p *SQLProvider) SaveOAuth2BlacklistedJTI(ctx context.Context, blacklistedJTI model.OAuth2BlacklistedJTI) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertOAuth2BlacklistedJTI, blacklistedJTI.Signature, blacklistedJTI.ExpiresAt); err != nil {
-		return fmt.Errorf("error inserting oauth2 blacklisted JTI with signature '%s': %w", blacklistedJTI.Signature, err)
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertOAuth2BlacklistedJTI, blacklistedJTI.ClientID, blacklistedJTI.Signature, blacklistedJTI.ExpiresAt.UTC(), time.Now().UTC()); err != nil {
+		return fmt.Errorf("error inserting oauth2 blacklisted JTI with signature '%s' for client '%s': %w", blacklistedJTI.Signature, blacklistedJTI.ClientID, err)
+	}
+
+	if err = checkInsertResult(result); err != nil {
+		return fmt.Errorf("error inserting oauth2 blacklisted JTI with signature '%s' for client '%s': %w", blacklistedJTI.Signature, blacklistedJTI.ClientID, err)
 	}
 
 	return nil
 }
 
 // LoadOAuth2BlacklistedJTI loads an OAuth2.0 blacklisted JTI from the storage provider.
-func (p *SQLProvider) LoadOAuth2BlacklistedJTI(ctx context.Context, signature string) (blacklistedJTI *model.OAuth2BlacklistedJTI, err error) {
+func (p *SQLProvider) LoadOAuth2BlacklistedJTI(ctx context.Context, clientID, signature string) (blacklistedJTI *model.OAuth2BlacklistedJTI, err error) {
 	blacklistedJTI = &model.OAuth2BlacklistedJTI{}
 
-	if err = p.conn(ctx).GetContext(ctx, blacklistedJTI, p.sqlSelectOAuth2BlacklistedJTI, signature); err != nil {
-		return nil, fmt.Errorf("error selecting oauth2 blacklisted JTI with signature '%s': %w", signature, err)
+	if err = p.conn(ctx).GetContext(ctx, blacklistedJTI, p.sqlSelectOAuth2BlacklistedJTI, clientID, signature); err != nil {
+		return nil, fmt.Errorf("error selecting oauth2 blacklisted JTI with signature '%s' for client '%s': %w", signature, clientID, err)
 	}
 
 	return blacklistedJTI, nil
+}
+
+// SaveOAuth2RequestReplay atomically records a value of an authorization request which may only be used once by a
+// client, such as a PKCE code challenge or an OpenID Connect nonce. It returns ErrNoRowsAffected when the value is
+// already recorded for the client and has not expired.
+func (p *SQLProvider) SaveOAuth2RequestReplay(ctx context.Context, replay model.OAuth2RequestReplay) (err error) {
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertOAuth2RequestReplay, replay.Type, replay.ClientID, replay.Signature, replay.ExpiresAt.UTC(), time.Now().UTC()); err != nil {
+		return fmt.Errorf("error inserting oauth2 request replay of type '%s' with signature '%s' for client '%s': %w", replay.Type, replay.Signature, replay.ClientID, err)
+	}
+
+	if err = checkInsertResult(result); err != nil {
+		return fmt.Errorf("error inserting oauth2 request replay of type '%s' with signature '%s' for client '%s': %w", replay.Type, replay.Signature, replay.ClientID, err)
+	}
+
+	return nil
 }
 
 // AppendAuthenticationLog saves an authentication attempt to the storage provider.
@@ -1874,6 +2255,92 @@ func (p *SQLProvider) RevokeBannedIP(ctx context.Context, id int, expired time.T
 	return nil
 }
 
+// GetAuthenticationLogsStats returns statistics about the authentication_logs table.
+func (p *SQLProvider) GetAuthenticationLogsStats(ctx context.Context) (stats *AuthLogStats, err error) {
+	stats = &AuthLogStats{}
+
+	if err = p.conn(ctx).GetContext(ctx, stats, p.sqlSelectAuthenticationLogsStats); err != nil {
+		return nil, fmt.Errorf("error retrieving statistics for table 'authentication_logs': %w", err)
+	}
+
+	if stats.Oldest, err = p.getAuthenticationLogsTime(ctx, p.sqlSelectAuthenticationLogsOldestTime); err != nil {
+		return nil, fmt.Errorf("error retrieving oldest record time for table 'authentication_logs': %w", err)
+	}
+
+	if stats.Newest, err = p.getAuthenticationLogsTime(ctx, p.sqlSelectAuthenticationLogsNewestTime); err != nil {
+		return nil, fmt.Errorf("error retrieving newest record time for table 'authentication_logs': %w", err)
+	}
+
+	return stats, nil
+}
+
+func (p *SQLProvider) getAuthenticationLogsTime(ctx context.Context, query string) (value sql.NullTime, err error) {
+	if err = p.conn(ctx).GetContext(ctx, &value, query); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return sql.NullTime{}, err
+	}
+
+	return value, nil
+}
+
+// GetAuthenticationLogsPrunePreview returns statistics about the authentication_logs records older than the cutoff duration.
+func (p *SQLProvider) GetAuthenticationLogsPrunePreview(ctx context.Context, cutoffDuration time.Duration) (stats *DeleteAuthLogStats, err error) {
+	stats = &DeleteAuthLogStats{}
+
+	if err = p.conn(ctx).GetContext(ctx, stats, p.sqlSelectTotalMinMaxAuthenticationLogs, time.Now().Add(-cutoffDuration)); err != nil {
+		return nil, fmt.Errorf("error retrieving preview for table 'authentication_logs': %w", err)
+	}
+
+	return stats, nil
+}
+
+// PruneAuthenticationLogs deletes authentication_logs records older than the cutoff duration in batches of at most
+// batchSize records, stopping once a batch deletes fewer records than the batch size. On error the results reflect the
+// batches which completed before the error occurred.
+func (p *SQLProvider) PruneAuthenticationLogs(ctx context.Context, cutoffDuration time.Duration, batchSize int) (results *DeleteAuthLogResults, err error) {
+	if batchSize <= 0 {
+		return &DeleteAuthLogResults{}, fmt.Errorf("error pruning table 'authentication_logs': batch size must be greater than 0 but is %d", batchSize)
+	}
+
+	var (
+		result   sql.Result
+		affected int64
+	)
+
+	start, cutoff := time.Now(), time.Now().Add(-cutoffDuration)
+	results = &DeleteAuthLogResults{}
+
+	defer func() {
+		results.TotalTime = time.Since(start)
+
+		if results.TotalBatches > 0 {
+			results.AverageTime = results.TotalTime / time.Duration(results.TotalBatches)
+		}
+
+		if seconds := results.TotalTime.Seconds(); seconds > 0 {
+			results.RecordsPerSecond = int(float64(results.TotalDeleted) / seconds)
+		}
+	}()
+
+	for {
+		if result, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteAuthenticationLogsBatch, cutoff, batchSize); err != nil {
+			return results, fmt.Errorf("error deleting batch %d from table 'authentication_logs': %w", results.TotalBatches+1, err)
+		}
+
+		if affected, err = result.RowsAffected(); err != nil {
+			return results, fmt.Errorf("error retrieving rows affected by batch %d from table 'authentication_logs': %w", results.TotalBatches+1, err)
+		}
+
+		if affected > 0 {
+			results.TotalBatches++
+			results.TotalDeleted += affected
+		}
+
+		if affected < int64(batchSize) {
+			return results, nil
+		}
+	}
+}
+
 // SaveCachedData saves cached data to the storage provider.
 func (p *SQLProvider) SaveCachedData(ctx context.Context, data model.CachedData) (err error) {
 	if data.Encrypted {
@@ -1926,3 +2393,34 @@ func (p *SQLProvider) DeleteCachedData(ctx context.Context, name string) (err er
 var (
 	_ Provider = (*SQLProvider)(nil)
 )
+
+// CountStaleOAuth2ConsentSessions returns the number of consent sessions which have expired before the given time
+// and which the user has already responded to, excluding those referenced by an active access token issued after
+// accessIssuedAfter or an active refresh token issued after refreshIssuedAfter.
+func (p *SQLProvider) CountStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (count int, err error) {
+	if err = p.conn(ctx).GetContext(ctx, &count, p.sqlCountStaleOAuth2ConsentSessions, before, before, accessIssuedAfter, refreshIssuedAfter); err != nil {
+		return 0, fmt.Errorf("error counting stale oauth2 consent sessions: %w", err)
+	}
+
+	return count, nil
+}
+
+// DeleteStaleOAuth2ConsentSessions deletes the consent sessions which have expired before the given time and which
+// the user has already responded to, excluding those referenced by an active access token issued after
+// accessIssuedAfter or an active refresh token issued after refreshIssuedAfter. The session tables which reference
+// them cascade.
+func (p *SQLProvider) DeleteStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (deleted int, err error) {
+	var result sql.Result
+
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteStaleOAuth2ConsentSessions, before, before, accessIssuedAfter, refreshIssuedAfter); err != nil {
+		return 0, fmt.Errorf("error deleting stale oauth2 consent sessions: %w", err)
+	}
+
+	var affected int64
+
+	if affected, err = result.RowsAffected(); err != nil {
+		return 0, fmt.Errorf("error determining the number of stale oauth2 consent sessions deleted: %w", err)
+	}
+
+	return int(affected), nil
+}

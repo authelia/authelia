@@ -9,13 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/asaskevich/govalidator/v12"
-	"github.com/go-webauthn/webauthn/protocol"
-	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
 	"github.com/valyala/fasthttp"
@@ -30,6 +29,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
+	"github.com/authelia/authelia/v4/internal/webauthn"
 )
 
 // NewRequestLogger create a new request logger for the given request.
@@ -58,15 +58,29 @@ func NewAutheliaCtx(requestCTX *fasthttp.RequestCtx, configuration schema.Config
 	return ctx
 }
 
-// AvailableSecondFactorMethods returns the available 2FA methods.
+// ConfiguredSecondFactorMethods returns the 2FA methods which are enabled by the configuration regardless of the origin
+// of the request. A user's preferred method applies to every origin, so it's chosen and validated against these.
+func (ctx *AutheliaCtx) ConfiguredSecondFactorMethods() (methods []string) {
+	return ctx.secondFactorMethods(!ctx.Configuration.WebAuthn.Disable)
+}
+
+// AvailableSecondFactorMethods returns the 2FA methods which are usable from the origin of the request. These only
+// differ from the ConfiguredSecondFactorMethods when WebAuthn relying parties are configured and the origin of the
+// request doesn't belong to any of them.
 func (ctx *AutheliaCtx) AvailableSecondFactorMethods() (methods []string) {
+	origin, err := ctx.GetOrigin()
+
+	return ctx.secondFactorMethods(err == nil && webauthn.IsOriginAvailable(ctx.Configuration.WebAuthn, origin))
+}
+
+func (ctx *AutheliaCtx) secondFactorMethods(webauthnAvailable bool) (methods []string) {
 	methods = make([]string, 0, 3)
 
 	if !ctx.Configuration.TOTP.Disable {
 		methods = append(methods, model.SecondFactorMethodTOTP)
 	}
 
-	if !ctx.Configuration.WebAuthn.Disable {
+	if webauthnAvailable {
 		methods = append(methods, model.SecondFactorMethodWebAuthn)
 	}
 
@@ -78,8 +92,8 @@ func (ctx *AutheliaCtx) AvailableSecondFactorMethods() (methods []string) {
 }
 
 // SetJSONError sets the body of the response to an JSON error KO message.
-func (ctx *AutheliaCtx) SetJSONError(message string) {
-	if err := ctx.ReplyJSON(ErrorResponse{Status: "KO", Message: message}, 0); err != nil {
+func (ctx *AutheliaCtx) SetJSONError(message ErrorMessage) {
+	if err := ctx.ReplyJSON(ErrorResponse{Status: "KO", Code: message.Code, Message: message.Message}, 0); err != nil {
 		ctx.Logger.Error(err)
 	}
 }
@@ -134,6 +148,10 @@ func (ctx *AutheliaCtx) XForwardedMethod() (method []byte) {
 
 // XForwardedProto returns the content of the X-Forwarded-Proto header.
 func (ctx *AutheliaCtx) XForwardedProto() (proto []byte) {
+	return getXForwardedProto(ctx.RequestCtx)
+}
+
+func getXForwardedProto(ctx *fasthttp.RequestCtx) (proto []byte) {
 	proto = ctx.Request.Header.PeekBytes(headerXForwardedProto)
 
 	if len(proto) == 0 {
@@ -154,7 +172,11 @@ func (ctx *AutheliaCtx) XForwardedHost() (host []byte) {
 
 // GetXForwardedHost returns the content of the X-Forwarded-Host header falling back to the Host header.
 func (ctx *AutheliaCtx) GetXForwardedHost() (host []byte) {
-	host = ctx.XForwardedHost()
+	return getXForwardedHost(ctx.RequestCtx)
+}
+
+func getXForwardedHost(ctx *fasthttp.RequestCtx) (host []byte) {
+	host = ctx.Request.Header.PeekBytes(headerXForwardedHost)
 
 	if len(host) == 0 {
 		return ctx.Host()
@@ -258,6 +280,12 @@ func (ctx *AutheliaCtx) GetCookieDomainFromTargetURI(targetURI *url.URL) string 
 
 	hostname := targetURI.Hostname()
 
+	if !utils.IsHostnameValid(hostname) {
+		ctx.Logger.Debugf("Target URL hostname '%s' is not a valid hostname", hostname)
+
+		return ""
+	}
+
 	for _, domain := range ctx.Configuration.Session.Cookies {
 		if utils.HasDomainSuffix(hostname, domain.Domain) {
 			return domain.Domain
@@ -286,7 +314,8 @@ func (ctx *AutheliaCtx) GetCookieConfigFromAutheliaURL(autheliaURL *url.URL) (co
 	return schema.SessionCookie{}
 }
 
-// IsSafeRedirectionTargetURI returns true if the targetURI is within the scope of a cookie domain and secure.
+// IsSafeRedirectionTargetURI returns true if the targetURI is secure, has a valid hostname, and is within the scope of
+// a cookie domain.
 func (ctx *AutheliaCtx) IsSafeRedirectionTargetURI(targetURI *url.URL) bool {
 	if targetURI == nil {
 		return false
@@ -311,14 +340,14 @@ func (ctx *AutheliaCtx) GetCookieDomain() (domain string, err error) {
 }
 
 // GetSessionProviderByTargetURI returns the session provider for the Request's domain.
-func (ctx *AutheliaCtx) GetSessionProviderByTargetURI(targetURL *url.URL) (provider *session.Session, err error) {
+func (ctx *AutheliaCtx) GetSessionProviderByTargetURI(targetURL *url.URL) (provider session.Strategy, err error) {
 	domain := ctx.GetCookieDomainFromTargetURI(targetURL)
 
 	if domain == "" {
-		return nil, fmt.Errorf("unable to retrieve session cookie domain provider: no configured session cookie domain matches the url '%s'", targetURL)
+		return nil, fmt.Errorf("unable to retrieve session cookie domain provider: no configured session cookie domain matches the url '%s'", targetURL.Redacted())
 	}
 
-	return ctx.Providers.SessionProvider.Get(domain)
+	return ctx.GetCookieDomainSessionProvider(domain)
 }
 
 // GetSessionManagerByTargetURI returns the session manager for the request's domain.
@@ -328,11 +357,22 @@ func (ctx *AutheliaCtx) GetSessionManagerByTargetURI(targetURL *url.URL) (provid
 		return nil, err
 	}
 
-	return session.NewEncapsulatedSession(base, ctx.RequestCtx), nil
+	return session.NewEncapsulatedSession(base, ctx), nil
+}
+
+// GetAuthzSessionManagerByTargetURI returns the authz session manager for the target URL, which resolves the session
+// from the authz cookie alone and can only update its activity or destroy it.
+func (ctx *AutheliaCtx) GetAuthzSessionManagerByTargetURI(targetURL *url.URL) (manager session.AuthzManager, err error) {
+	base, err := ctx.GetSessionProviderByTargetURI(targetURL)
+	if err != nil {
+		return nil, err
+	}
+
+	return session.NewEncapsulatedAuthzSession(base.Authz(), ctx), nil
 }
 
 // GetSessionProvider returns the session provider for the Request's domain.
-func (ctx *AutheliaCtx) GetSessionProvider() (provider *session.Session, err error) {
+func (ctx *AutheliaCtx) GetSessionProvider() (provider session.Strategy, err error) {
 	if ctx.session == nil {
 		var targetURI *url.URL
 
@@ -353,7 +393,7 @@ func (ctx *AutheliaCtx) NewSession() (userSession session.UserSession) {
 	if provider, err := ctx.GetSessionProvider(); err != nil {
 		return session.NewDefaultUserSession()
 	} else {
-		return provider.NewDefaultUserSession()
+		return provider.NewDefault()
 	}
 }
 
@@ -362,62 +402,56 @@ func (ctx *AutheliaCtx) GetSessionConfig() (config schema.SessionCookie) {
 	if provider, err := ctx.GetSessionProvider(); err != nil {
 		return config
 	} else {
-		return provider.Config
+		return provider.GetConfig()
 	}
 }
 
 // GetCookieDomainSessionProvider returns the session provider for the provided domain.
-func (ctx *AutheliaCtx) GetCookieDomainSessionProvider(domain string) (provider *session.Session, err error) {
+func (ctx *AutheliaCtx) GetCookieDomainSessionProvider(domain string) (provider session.Strategy, err error) {
 	if domain == "" {
 		return nil, fmt.Errorf("unable to retrieve session cookie domain provider: no configured session cookie domain matches the domain '%s'", domain)
 	}
 
-	if ctx.Providers.SessionProvider == nil {
+	if ctx.Providers.Session == nil {
 		return nil, fmt.Errorf("unable to retrieve session cookie domain provider: no session provider is configured")
 	}
 
-	return ctx.Providers.SessionProvider.Get(domain)
+	return ctx.Providers.Session.GetStrategy(domain)
 }
 
 // GetSession returns the user session provided the cookie provider could be discovered. It is recommended to get the
 // provider itself if you also need to update or destroy sessions.
 func (ctx *AutheliaCtx) GetSession() (userSession session.UserSession, err error) {
-	var provider *session.Session
+	var (
+		provider session.Strategy
+		current  *session.UserSession
+	)
 
 	if provider, err = ctx.GetSessionProvider(); err != nil {
 		return userSession, err
 	}
 
-	if userSession, err = provider.GetSession(ctx.RequestCtx); err != nil {
+	if current, err = provider.Get(ctx); err != nil {
+		if errors.Is(err, session.ErrRepositoryGet) {
+			return userSession, err
+		}
+
 		ctx.Logger.WithError(err).Error("Unable to retrieve user session")
-		return provider.NewDefaultUserSession(), nil
+
+		return provider.NewDefault(), nil
 	}
 
-	if userSession.CookieDomain != provider.Config.Domain {
-		ctx.Logger.Warnf("Destroying session cookie as the cookie domain '%s' does not match the requests detected cookie domain '%s' which may be a sign a user tried to move this cookie from one domain to another", userSession.CookieDomain, provider.Config.Domain)
-
-		if err = provider.DestroySession(ctx.RequestCtx); err != nil {
-			ctx.Logger.WithError(err).Error("Error occurred trying to destroy the session cookie")
-		}
-
-		userSession = provider.NewDefaultUserSession()
-
-		if err = provider.SaveSession(ctx.RequestCtx, userSession); err != nil {
-			ctx.Logger.WithError(err).Error("Error occurred trying to save the new session cookie")
-		}
-	}
-
-	return userSession, nil
+	return *current, nil
 }
 
 // SaveSession saves the content of the session.
-func (ctx *AutheliaCtx) SaveSession(userSession session.UserSession) error {
+func (ctx *AutheliaCtx) SaveSession(userSession *session.UserSession) (err error) {
 	provider, err := ctx.GetSessionProvider()
 	if err != nil {
 		return fmt.Errorf("unable to save user session: %s", err)
 	}
 
-	return provider.SaveSession(ctx.RequestCtx, userSession)
+	return provider.Save(ctx, userSession)
 }
 
 // RegenerateSession regenerates a user session.
@@ -427,7 +461,7 @@ func (ctx *AutheliaCtx) RegenerateSession() (err error) {
 		return fmt.Errorf("unable to regenerate user session: %s", err)
 	}
 
-	return provider.RegenerateSession(ctx.RequestCtx)
+	return provider.Regenerate(ctx)
 }
 
 // DestroySession destroys a user session.
@@ -437,13 +471,13 @@ func (ctx *AutheliaCtx) DestroySession() (err error) {
 		return fmt.Errorf("unable to destroy user session: %s", err)
 	}
 
-	return provider.DestroySession(ctx.RequestCtx)
+	return provider.Destroy(ctx)
 }
 
 // GetDefaultRedirectionURL retrieves the default redirection URL for the request.
 func (ctx *AutheliaCtx) GetDefaultRedirectionURL() *url.URL {
 	if provider, err := ctx.GetSessionProvider(); err == nil {
-		return provider.Config.DefaultRedirectionURL
+		return provider.GetConfig().DefaultRedirectionURL
 	}
 
 	return nil
@@ -616,6 +650,23 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 	return issuerURL, nil
 }
 
+// IsNavigation returns true if the request is a top-level browser navigation. The Fetch Metadata request headers are
+// used when present, otherwise this falls back to the X-Requested-With and Accept headers. Navigations of nested
+// browsing contexts such as iframes are not considered top-level navigations.
+func (ctx *AutheliaCtx) IsNavigation() (navigation bool) {
+	if mode := ctx.Request.Header.PeekBytes(headerSecFetchMode); len(mode) != 0 {
+		if !strings.EqualFold(string(mode), headerValueSecFetchModeNavigate) {
+			return false
+		}
+
+		dest := ctx.Request.Header.PeekBytes(headerSecFetchDest)
+
+		return len(dest) == 0 || strings.EqualFold(string(dest), headerValueSecFetchDestDocument)
+	}
+
+	return !ctx.IsXHR() && ctx.AcceptsMIME("text/html")
+}
+
 // IsXHR returns true if the request is a XMLHttpRequest.
 func (ctx *AutheliaCtx) IsXHR() (xhr bool) {
 	if requestedWith := ctx.Request.Header.PeekBytes(headerXRequestedWith); requestedWith != nil && strings.EqualFold(string(requestedWith), headerValueXRequestedWithXHR) {
@@ -639,25 +690,25 @@ func (ctx *AutheliaCtx) AcceptsMIME(mime string) (acceptsMime bool) {
 	return false
 }
 
-// SpecialRedirect performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and includes body
-// content in the form of a link to the location if the request method was not head.
+// SpecialRedirect performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and 403 and
+// includes body content in the form of a link to the location if the request method was not head.
 func (ctx *AutheliaCtx) SpecialRedirect(uri string, statusCode int) {
 	var u []byte
 
 	u, statusCode = ctx.setSpecialRedirect(uri, statusCode)
 
 	ctx.SetContentTypeTextHTML()
-	ctx.SetBodyString(fmt.Sprintf("<a href=\"%s\">%d %s</a>", utils.StringHTMLEscape(string(u)), statusCode, fasthttp.StatusMessage(statusCode)))
+	ctx.SetBodyString(fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(string(u)), statusCode, fasthttp.StatusMessage(statusCode)))
 }
 
-// SpecialRedirectNoBody performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and includes
-// no body.
+// SpecialRedirectNoBody performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and 403 and
+// includes no body.
 func (ctx *AutheliaCtx) SpecialRedirectNoBody(uri string, statusCode int) {
 	_, _ = ctx.setSpecialRedirect(uri, statusCode)
 }
 
 func (ctx *AutheliaCtx) setSpecialRedirect(uri string, statusCode int) ([]byte, int) {
-	if statusCode < fasthttp.StatusMovedPermanently || (statusCode > fasthttp.StatusSeeOther && statusCode != fasthttp.StatusTemporaryRedirect && statusCode != fasthttp.StatusPermanentRedirect && statusCode != fasthttp.StatusUnauthorized) {
+	if statusCode < fasthttp.StatusMovedPermanently || (statusCode > fasthttp.StatusSeeOther && statusCode != fasthttp.StatusTemporaryRedirect && statusCode != fasthttp.StatusPermanentRedirect && statusCode != fasthttp.StatusUnauthorized && statusCode != fasthttp.StatusForbidden) {
 		statusCode = fasthttp.StatusFound
 	}
 
@@ -678,12 +729,12 @@ func (ctx *AutheliaCtx) setSpecialRedirect(uri string, statusCode int) ([]byte, 
 }
 
 // RecordAuthn records authentication metrics.
-func (ctx *AutheliaCtx) RecordAuthn(success, regulated bool, method string) {
+func (ctx *AutheliaCtx) RecordAuthn(success, regulated bool, authType string) {
 	if ctx.Providers.Metrics == nil {
 		return
 	}
 
-	ctx.Providers.Metrics.RecordAuthn(success, regulated, method)
+	ctx.Providers.Metrics.RecordAuthn(success, regulated, authType)
 }
 
 // GetClock returns the clock. For use with interface fulfillment.
@@ -741,59 +792,22 @@ func (ctx *AutheliaCtx) GetProviderUserAttributeResolver() expression.UserAttrib
 	return ctx.Providers.UserAttributeResolver
 }
 
+// GetWebAuthnMetaDataProvider returns the WebAuthn Metadata Service provider.
+func (ctx *AutheliaCtx) GetWebAuthnMetaDataProvider() webauthn.MetaDataProvider {
+	return ctx.Providers.WebAuthnMetaData
+}
+
 // GetWebAuthnProvider initializes and returns a WebAuthn provider instance with the configured Relying Party (RP)
 // settings.
-func (ctx *AutheliaCtx) GetWebAuthnProvider() (w *webauthn.WebAuthn, err error) {
-	var (
-		origin *url.URL
-	)
-
-	if origin, err = ctx.GetOrigin(); err != nil {
+func (ctx *AutheliaCtx) GetWebAuthnProvider() (w *webauthn.Provider, err error) {
+	provider, err := webauthn.NewProvider(ctx)
+	if err != nil {
 		return nil, err
 	}
 
-	config := &webauthn.Config{
-		RPID:                  origin.Hostname(),
-		RPDisplayName:         ctx.Configuration.WebAuthn.DisplayName,
-		RPOrigins:             []string{origin.String()},
-		AttestationPreference: ctx.Configuration.WebAuthn.ConveyancePreference,
-		AuthenticatorSelection: protocol.AuthenticatorSelection{
-			AuthenticatorAttachment: ctx.Configuration.WebAuthn.SelectionCriteria.Attachment,
-			ResidentKey:             ctx.Configuration.WebAuthn.SelectionCriteria.Discoverability,
-			UserVerification:        ctx.Configuration.WebAuthn.SelectionCriteria.UserVerification,
-		},
-		Debug:                false,
-		EncodeUserIDAsString: false,
-		Timeouts: webauthn.TimeoutsConfig{
-			Login: webauthn.TimeoutConfig{
-				Enforce:    true,
-				Timeout:    ctx.Configuration.WebAuthn.Timeout,
-				TimeoutUVD: ctx.Configuration.WebAuthn.Timeout,
-			},
-			Registration: webauthn.TimeoutConfig{
-				Enforce:    true,
-				Timeout:    ctx.Configuration.WebAuthn.Timeout,
-				TimeoutUVD: ctx.Configuration.WebAuthn.Timeout,
-			},
-		},
-		MDS: ctx.Providers.MetaDataService,
-	}
+	ctx.GetLogger().Tracef("Creating new WebAuthn RP instance with ID %s and Origins %s", provider.Config.RPID, strings.Join(provider.Config.RPOrigins, ", "))
 
-	switch ctx.Configuration.WebAuthn.SelectionCriteria.Attachment {
-	case protocol.Platform, protocol.CrossPlatform:
-		config.AuthenticatorSelection.AuthenticatorAttachment = ctx.Configuration.WebAuthn.SelectionCriteria.Attachment
-	}
-
-	switch ctx.Configuration.WebAuthn.SelectionCriteria.Discoverability {
-	case protocol.ResidentKeyRequirementRequired:
-		config.AuthenticatorSelection.RequireResidentKey = protocol.ResidentKeyRequired()
-	case protocol.ResidentKeyRequirementPreferred, protocol.ResidentKeyRequirementDiscouraged:
-		config.AuthenticatorSelection.RequireResidentKey = protocol.ResidentKeyNotRequired()
-	}
-
-	ctx.Logger.Tracef("Creating new WebAuthn RP instance with ID %s and Origins %s", config.RPID, strings.Join(config.RPOrigins, ", "))
-
-	return webauthn.New(config)
+	return provider, nil
 }
 
 // RecordAuthenticationDuration records the duration of an authentication attempt with the metrics provider.
@@ -812,3 +826,91 @@ func (ctx *AutheliaCtx) Value(key any) any {
 
 	return ctx.RequestCtx.Value(key)
 }
+
+// GetCookie returns the value of the request cookie with the given name.
+func (ctx *AutheliaCtx) GetCookie(name string) string {
+	return string(ctx.Request.Header.Cookie(name))
+}
+
+// IsAuthzEndpointRequest returns true when the request is being handled by an authz endpoint, which is the case when
+// the route which matched it was registered with the AuthzEndpoint middleware.
+func (ctx *AutheliaCtx) IsAuthzEndpointRequest() bool {
+	value, ok := ctx.UserValue(UserValueKeyAuthzEndpoint).(bool)
+
+	return ok && value
+}
+
+// SetCookie sets the given cookie on the response.
+func (ctx *AutheliaCtx) SetCookie(cookie *http.Cookie) {
+	setCookie := fasthttp.AcquireCookie()
+
+	setCookie.SetKey(cookie.Name)
+	setCookie.SetValue(cookie.Value)
+	setCookie.SetDomain(cookie.Domain)
+	setCookie.SetPath(cookie.Path)
+	setCookie.SetSecure(cookie.Secure)
+	setCookie.SetHTTPOnly(cookie.HttpOnly)
+	setCookie.SetPartitioned(cookie.Partitioned)
+	setCookie.SetMaxAge(cookie.MaxAge)
+	setCookie.SetExpire(cookie.Expires)
+
+	switch cookie.SameSite {
+	case http.SameSiteDefaultMode:
+		setCookie.SetSameSite(fasthttp.CookieSameSiteDefaultMode)
+	case http.SameSiteLaxMode:
+		setCookie.SetSameSite(fasthttp.CookieSameSiteLaxMode)
+	case http.SameSiteStrictMode:
+		setCookie.SetSameSite(fasthttp.CookieSameSiteStrictMode)
+	case http.SameSiteNoneMode:
+		setCookie.SetSameSite(fasthttp.CookieSameSiteNoneMode)
+	}
+
+	ctx.Request.Header.SetCookieBytesKV(setCookie.Key(), setCookie.Value())
+	ctx.Response.Header.SetCookie(setCookie)
+
+	fasthttp.ReleaseCookie(setCookie)
+}
+
+// ClearCookie expires the given cookie with the user agent. The cookie is expected to already be expired, and must
+// carry the same name, domain, and path as the cookie being cleared, as user agents key cookies on all three and would
+// otherwise retain the original alongside the expired one.
+func (ctx *AutheliaCtx) ClearCookie(cookie *http.Cookie) {
+	ctx.Request.Header.DelCookie(cookie.Name)
+	ctx.Response.Header.DelCookie(cookie.Name)
+
+	//nolint:gosec // The security attributes are carried over from the cookie being cleared, which must match it for the user agent to discard the original.
+	deletion := *cookie
+
+	deletion.Value = ""
+
+	ctx.SetCookie(&deletion)
+}
+
+// CachedSession returns the session retained for the given cookie domain during this request, if there is one. It
+// implements session.CachingContext so a session read by a middleware isn't read again by the handler behind it.
+func (ctx *AutheliaCtx) CachedSession(domain string) (userSession *session.UserSession, ok bool) {
+	userSession, ok = ctx.sessions[domain]
+
+	return userSession, ok
+}
+
+// CacheSession retains the session for the given cookie domain for the remainder of this request. A nil session
+// discards what is retained, which the session provider does when it destroys a session.
+func (ctx *AutheliaCtx) CacheSession(domain string, userSession *session.UserSession) {
+	if userSession == nil {
+		delete(ctx.sessions, domain)
+
+		return
+	}
+
+	if ctx.sessions == nil {
+		ctx.sessions = map[string]*session.UserSession{}
+	}
+
+	ctx.sessions[domain] = userSession
+}
+
+var (
+	_ session.CachingContext = (*AutheliaCtx)(nil)
+	_ session.LoggingContext = (*AutheliaCtx)(nil)
+)

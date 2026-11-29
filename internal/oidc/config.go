@@ -9,6 +9,7 @@ import (
 	"crypto/sha512"
 	"hash"
 	"html/template"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -39,7 +40,8 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		MinParameterEntropy:        config.MinimumParameterEntropy,
 		Lifespans: LifespansConfig{
 			IdentityProvidersOpenIDConnectLifespanToken: config.Lifespans.IdentityProvidersOpenIDConnectLifespanToken,
-			RFC8628Code: config.Lifespans.DeviceCode,
+			RFC8628Code:         config.Lifespans.DeviceCode,
+			RefreshTokenMaximum: config.Lifespans.RefreshTokenMaximum,
 		},
 		ProofKeyCodeExchange: ProofKeyCodeExchangeConfig{
 			Enforce:                   config.EnforcePKCE == "always",
@@ -55,13 +57,24 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 			Enable:                       config.Discovery.JWTResponseAccessTokens,
 			EnableStatelessIntrospection: config.EnableJWTAccessTokenStatelessIntrospection,
 		},
-		Strategy:                        StrategyConfig{},
-		JWTSecuredAuthorizationLifespan: config.Lifespans.JWTSecuredAuthorization,
-		RevokeRefreshTokensExplicit:     true,
+		Strategy: StrategyConfig{
+			Audience: NewAudienceStrategy(config.AudienceStrategy),
+			Resource: NewResourceStrategy(config.ResourceStrategy),
+		},
+		JWTSecuredAuthorizationLifespan:                    config.Lifespans.JWTSecuredAuthorization,
+		RequireSignedRequestObject:                         config.RequireSignedRequestObject,
+		RevokeRefreshTokensExplicit:                        true,
 		EnforceRevokeFlowRevokeRefreshTokensExplicitClient: true,
-		EnforceClientAssertionIssuerAudience:               false,
+		EnforceClientAssertionIssuerAudience:               !config.EnableClientAssertionLegacyAudience,
+		EnableRSA15KeyManagement:                           config.EnableRSA15KeyManagement,
+		AccessTokenURIQueryParameterEnabled:                config.EnableAccessTokenURIQueryParameter,
+		DisableSpecialUseAddressGuard:                      config.SpecialUseAddressGuard.Disable,
+		SpecialUseAddressGuardAllowedNetworks:              config.SpecialUseAddressGuard.AllowedNetworks,
+		RFC8628EnableVerificationURIComplete:               config.EnableDeviceCodeVerificationURIComplete,
 		ClientCredentialsFlowImplicitGrantRequested:        true,
-		Templates: templates,
+		Templates:                    templates,
+		DiscoverySignedResponseKeyID: config.DiscoverySignedResponseKeyID,
+		DiscoverySignedResponseAlg:   config.DiscoverySignedResponseAlg,
 	}
 
 	c.Strategy.JWT = &jwt.DefaultStrategy{
@@ -91,16 +104,25 @@ type Config struct {
 	// RotatedGlobalSecrets is a list of global secrets that are used to verify signatures.
 	RotatedGlobalSecrets [][]byte
 
-	Issuers IssuersConfig
+	// Issuer is the fallback issuer identifier used when the request does not identify one.
+	Issuer string
+
+	// DiscoverySignedResponseKeyID is the key id of the issuer key which signs the discovery metadata.
+	DiscoverySignedResponseKeyID string
+
+	// DiscoverySignedResponseAlg is the algorithm which signs the discovery metadata. The discovery metadata is not
+	// signed when it and DiscoverySignedResponseKeyID are both empty, or when it is 'none'.
+	DiscoverySignedResponseAlg string
 
 	SendDebugMessagesToClients    bool
 	DisableRefreshTokenValidation bool
 	DisableRefreshTokenRotation   bool
 	OmitRedirectScopeParameter    bool
 
-	DPoPEnabled       bool
-	DPoPEnforce       bool
-	DPoPNonceRequired bool
+	DPoPEnabled        bool
+	DPoPEnforce        bool
+	DPoPNonceRequired  bool
+	DPoPNonceStateless bool
 
 	DPoPAllowedJWSAlgorithms []string
 	DPoPClockSkew            time.Duration
@@ -113,6 +135,22 @@ type Config struct {
 	RequireRequestObjectAudienceAndLifetime bool
 	RequestObjectMaximumLifetime            time.Duration
 
+	// EnableRSA15KeyManagement permits the RSA1_5 key management algorithm.
+	EnableRSA15KeyManagement bool
+
+	// AccessTokenURIQueryParameterEnabled permits the access token to be sent in the 'access_token' URI query
+	// parameter.
+	AccessTokenURIQueryParameterEnabled bool
+
+	// DisableSpecialUseAddressGuard permits fetches of client supplied locations to connect to special-use addresses.
+	DisableSpecialUseAddressGuard bool
+
+	// SpecialUseAddressGuardAllowedNetworks are the networks the special-use address guard permits connections to.
+	SpecialUseAddressGuardAllowedNetworks []*net.IPNet
+
+	// RFC8628EnableVerificationURIComplete includes the verification_uri_complete in device authorization responses.
+	RFC8628EnableVerificationURIComplete bool
+
 	BackChannelLogoutLifespan    time.Duration
 	BackChannelLogoutConcurrency int
 
@@ -121,6 +159,7 @@ type Config struct {
 	JWTClockSkew   time.Duration
 
 	JWTSecuredAuthorizationLifespan time.Duration
+	RequireSignedRequestObject      bool
 
 	JWTAccessToken JWTAccessTokenConfig
 
@@ -175,6 +214,8 @@ type LifespansConfig struct {
 
 	RFC8628Code    time.Duration
 	RFC8628Polling time.Duration
+
+	RefreshTokenMaximum time.Duration
 }
 
 // HashConfig holds specific oauthelia2.Configurator information for hashing.
@@ -211,16 +252,6 @@ type PARConfig struct {
 	RequireRedirectURI bool
 	URIPrefix          string
 	ContextLifespan    time.Duration
-}
-
-// IssuersConfig holds specific oauthelia2.Configurator information for the issuer.
-type IssuersConfig struct {
-	IDToken       string
-	AccessToken   string
-	Introspection string
-
-	AuthorizationServerIssuerIdentification string
-	JWTSecuredResponseMode                  string
 }
 
 // HandlersConfig holds specific oauthelia2.Configurator handlers configuration information.
@@ -299,13 +330,19 @@ func (c *Config) LoadHandlers(store *Store) {
 	var statelessJWT any
 
 	if c.JWTAccessToken.Enable && c.JWTAccessToken.EnableStatelessIntrospection {
-		statelessJWT = &oauth2.StatelessJWTValidator{
+		stateless := &oauth2.StatelessJWTValidator{
 			StatelessJWTStrategy: &StatelessJWTStrategy{
 				Strategy:     c.Strategy.JWT,
 				CoreStrategy: c.Strategy.Core,
 			},
 			Config: c,
 		}
+
+		if store != nil {
+			stateless.Clients = store
+		}
+
+		statelessJWT = stateless
 	}
 
 	handlers := []any{
@@ -337,11 +374,6 @@ func (c *Config) LoadHandlers(store *Store) {
 			Config:                 c,
 		},
 		&rfc8628.DeviceAuthorizeHandler{
-			Storage:  store,
-			Strategy: c.Strategy.Core,
-			Config:   c,
-		},
-		&rfc8628.UserAuthorizeHandler{
 			Storage:  store,
 			Strategy: c.Strategy.Core,
 			Config:   c,
@@ -379,6 +411,7 @@ func (c *Config) LoadHandlers(store *Store) {
 				IDTokenStrategy: c.Strategy.OpenID,
 			},
 			OpenIDConnectRequestValidator: validator,
+			OpenIDConnectRequestStorage:   store,
 			Config:                        c,
 		},
 		&openid.OpenIDConnectHybridHandler{
@@ -419,6 +452,11 @@ func (c *Config) LoadHandlers(store *Store) {
 			IDTokenHandleHelper: &openid.IDTokenHandleHelper{
 				IDTokenStrategy: c.Strategy.OpenID,
 			},
+		},
+		&rfc8628.UserAuthorizeHandler{
+			Storage:  store,
+			Strategy: c.Strategy.Core,
+			Config:   c,
 		},
 
 		statelessJWT,
@@ -518,9 +556,9 @@ func (c *Config) GetEnforcePKCE(ctx context.Context) (enforce bool) {
 	return c.ProofKeyCodeExchange.Enforce
 }
 
-// GetEnforcePKCEForPublicClients returns the enforcement of PKCE for public clients.
-func (c *Config) GetEnforcePKCEForPublicClients(ctx context.Context) (enforce bool) {
-	return c.GetEnforcePKCE(ctx) || c.ProofKeyCodeExchange.EnforcePublicClients
+// GetAllowPublicClientsWithoutPKCE returns true if public clients may use the authorization code flow without PKCE.
+func (c *Config) GetAllowPublicClientsWithoutPKCE(ctx context.Context) (allow bool) {
+	return !c.GetEnforcePKCE(ctx) && !c.ProofKeyCodeExchange.EnforcePublicClients
 }
 
 // GetEnablePKCEPlainChallengeMethod returns the enable PKCE plain challenge method.
@@ -565,9 +603,11 @@ func (c *Config) GetJWTClockSkew(ctx context.Context) (skew time.Duration) {
 	}
 }
 
-// GetRedirectSecureChecker returns the redirect URL security validator.
+// GetRedirectSecureChecker returns nil so the redirect URL security is validated by
+// oauthelia2.IsRedirectURISecureForClient which only permits the 'http' scheme for native clients using a loopback
+// redirect URI.
 func (c *Config) GetRedirectSecureChecker(ctx context.Context) func(context.Context, *url.URL) (secure bool) {
-	return oauthelia2.IsRedirectURISecure
+	return nil
 }
 
 // GetOmitRedirectScopeParam must be set to true if the scope query param is to be omitted
@@ -591,35 +631,16 @@ func (c *Config) GetJWTScopeField(ctx context.Context) (field jwt.JWTScopeFieldE
 	return c.JWTScopeField
 }
 
-// GetIssuerFallback returns the issuer from the ctx or returns the fallback value.
-func (c *Config) GetIssuerFallback(ctx context.Context, fallback string) (issuer string) {
+// GetIssuer returns the issuer identifier derived from the request, or the configured fallback when the request does
+// not identify one.
+func (c *Config) GetIssuer(ctx context.Context) (issuer string) {
 	if octx := c.GetContext(ctx); octx != nil {
 		if iss, err := octx.IssuerURL(); err == nil {
 			return iss.String()
 		}
 	}
 
-	return fallback
-}
-
-// GetIDTokenIssuer returns the ID token issuer.
-func (c *Config) GetIDTokenIssuer(ctx context.Context) (issuer string) {
-	return c.GetIssuerFallback(ctx, c.Issuers.IDToken)
-}
-
-// GetAccessTokenIssuer returns the access token issuer.
-func (c *Config) GetAccessTokenIssuer(ctx context.Context) (issuer string) {
-	return c.GetIssuerFallback(ctx, c.Issuers.AccessToken)
-}
-
-// GetAuthorizationServerIdentificationIssuer returns the Authorization Server Identification issuer.
-func (c *Config) GetAuthorizationServerIdentificationIssuer(ctx context.Context) (issuer string) {
-	return c.GetIssuerFallback(ctx, c.Issuers.AuthorizationServerIssuerIdentification)
-}
-
-// GetIntrospectionIssuer returns the Introspection issuer.
-func (c *Config) GetIntrospectionIssuer(ctx context.Context) (issuer string) {
-	return c.GetIssuerFallback(ctx, c.Issuers.Introspection)
+	return c.Issuer
 }
 
 // GetIntrospectionJWTResponseStrategy returns jwt.Signer for Introspection JWT Responses.
@@ -651,11 +672,6 @@ func (c *Config) GetJWTSecuredAuthorizeResponseModeStrategy(ctx context.Context)
 	return c.Strategy.JWT
 }
 
-// GetJWTSecuredAuthorizeResponseModeIssuer returns the issuer for JWT Secured Authorization Responses.
-func (c *Config) GetJWTSecuredAuthorizeResponseModeIssuer(ctx context.Context) string {
-	return c.GetIssuerFallback(ctx, c.Issuers.JWTSecuredResponseMode)
-}
-
 // GetAccessTokenLifespan returns the access token lifespan.
 func (c *Config) GetAccessTokenLifespan(ctx context.Context) (lifespan time.Duration) {
 	if c.Lifespans.AccessToken.Seconds() <= 0 {
@@ -672,6 +688,18 @@ func (c *Config) GetRefreshTokenLifespan(ctx context.Context) (lifespan time.Dur
 	}
 
 	return c.Lifespans.RefreshToken
+}
+
+// GetRefreshTokenMaximumLifespan returns the maximum lifespan of the refresh tokens of a grant. A value of 0 applies no
+// limit.
+func (c *Config) GetRefreshTokenMaximumLifespan(ctx context.Context) (lifespan time.Duration) {
+	return c.Lifespans.RefreshTokenMaximum
+}
+
+// GetDisableRefreshTokenExpirationParameters returns false as the refresh token expiration parameters are always
+// included in token responses, refresh token introspection responses, and the authorization server metadata.
+func (c *Config) GetDisableRefreshTokenExpirationParameters(ctx context.Context) (disable bool) {
+	return false
 }
 
 // GetIDTokenLifespan returns the ID token lifespan.
@@ -774,10 +802,10 @@ func (c *Config) GetAudienceStrategy(ctx context.Context) (strategy oauthelia2.A
 	return c.Strategy.Audience
 }
 
-// GetResourceStrategy returns the audience strategy.
+// GetResourceStrategy returns the resource strategy.
 func (c *Config) GetResourceStrategy(ctx context.Context) (strategy oauthelia2.ResourceStrategy) {
 	if c.Strategy.Resource == nil {
-		c.Strategy.Resource = oauthelia2.DefaultResourceStrategy
+		c.Strategy.Resource = oauthelia2.ExactResourceStrategy
 	}
 
 	return c.Strategy.Resource
@@ -1064,6 +1092,11 @@ func (c *Config) GetDPoPNonceLifespan(ctx context.Context) (lifespan time.Durati
 	return c.DPoPNonceLifespan
 }
 
+// GetDPoPNonceStateless returns the DPoP nonce stateless flag.
+func (c *Config) GetDPoPNonceStateless(ctx context.Context) (stateless bool) {
+	return c.DPoPNonceStateless
+}
+
 // GetDPoPStrategy returns the DPoP strategy.
 func (c *Config) GetDPoPStrategy(ctx context.Context) (strategy oauthelia2.DPoPStrategy) {
 	return c.DPoPStrategy
@@ -1125,17 +1158,17 @@ func (c *Config) GetIntrospectionEndpointClientAuthDisabled(ctx context.Context)
 	return false
 }
 
-// GetEnforceClientAssertionIssuerAudience returns whether a JWT client authentication assertion must carry this
-// server's issuer identifier as the sole value of its 'aud' claim. This is off by default as the tightening lives in
-// draft-ietf-oauth-rfc7523bis while the published RFC 7523 permits the token endpoint URL.
-func (c *Config) GetEnforceClientAssertionIssuerAudience(ctx context.Context) (enforce bool) {
-	return c.EnforceClientAssertionIssuerAudience
+// GetDisableClientAssertionIssuerAudience returns true when a JWT client authentication assertion is not required to
+// carry this server's issuer identifier as the sole value of its 'aud' claim as RFC 10070 Section 4 requires.
+func (c *Config) GetDisableClientAssertionIssuerAudience(ctx context.Context) (disable bool) {
+	return !c.EnforceClientAssertionIssuerAudience
 }
 
-// GetRequireSignedRequestObject returns false as this Authorization Server does not globally require an
-// authorization request to be provided as a Request Object.
+// GetRequireSignedRequestObject indicates if all authorization requests must be provided as a signed Request Object
+// via either the 'request' or 'request_uri' parameter. This is equivalent to the 'require_signed_request_object'
+// authorization server metadata value.
 func (c *Config) GetRequireSignedRequestObject(ctx context.Context) (require bool) {
-	return false
+	return c.RequireSignedRequestObject
 }
 
 // GetRequireSignedRequestObjectSkipPushedAuthorizationRequests returns false as no global Request Object requirement
@@ -1273,6 +1306,11 @@ func (c *Config) GetRFC7591ClientRegistrationGrantTypes(ctx context.Context) (gr
 	return nil
 }
 
+// GetRFC7591AllowNativeImplicitGrant returns false as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591AllowNativeImplicitGrant(ctx context.Context) (allow bool) {
+	return false
+}
+
 // GetRFC7591ClientRegistrationEndpointHandlers returns no handlers, which is what prevents the provider serving an
 // RFC 7591 registration endpoint.
 func (c *Config) GetRFC7591ClientRegistrationEndpointHandlers(ctx context.Context) (handlers oauthelia2.RFC7591ClientRegistrationEndpointHandlers) {
@@ -1283,6 +1321,158 @@ func (c *Config) GetRFC7591ClientRegistrationEndpointHandlers(ctx context.Contex
 // RFC 7592 client configuration endpoint.
 func (c *Config) GetRFC7592ClientConfigurationEndpointHandlers(ctx context.Context) (handlers oauthelia2.RFC7592ClientConfigurationEndpointHandlers) {
 	return c.Handlers.RFC7592ClientConfigurationEndpoint
+}
+
+// GetRefreshTokenGracePeriod returns the period after a refresh token is used within which it may be used again.
+func (c *Config) GetRefreshTokenGracePeriod(ctx context.Context) (grace time.Duration) {
+	return 0
+}
+
+// GetAccessTokenURIQueryParameterEnabled returns true if the access token may be sent in the URI query.
+func (c *Config) GetAccessTokenURIQueryParameterEnabled(ctx context.Context) (enabled bool) {
+	return c.AccessTokenURIQueryParameterEnabled
+}
+
+// GetEnableRSA15KeyManagement returns true if the RSA1_5 key management algorithm is permitted.
+func (c *Config) GetEnableRSA15KeyManagement(ctx context.Context) (enable bool) {
+	return c.EnableRSA15KeyManagement
+}
+
+// GetDisableSpecialUseAddressGuard returns true if fetches of client supplied locations may connect to special-use
+// addresses.
+func (c *Config) GetDisableSpecialUseAddressGuard(ctx context.Context) (disable bool) {
+	return c.DisableSpecialUseAddressGuard
+}
+
+// GetSpecialUseAddressGuardAllowedNetworks returns the networks the special-use address guard permits.
+func (c *Config) GetSpecialUseAddressGuardAllowedNetworks(ctx context.Context) (networks []*net.IPNet) {
+	return c.SpecialUseAddressGuardAllowedNetworks
+}
+
+// GetClientJWKSFetcherStrategy returns the strategy used to fetch the 'jwks_uri' of a client.
+func (c *Config) GetClientJWKSFetcherStrategy(ctx context.Context, client any) (strategy jwt.JWKSFetcherStrategy) {
+	return oauthelia2.SpecialUseAddressGuardJWKSFetcherStrategy(ctx, c, c.GetJWKSFetcherStrategy(ctx))
+}
+
+// GetRFC8628VerificationURIComplete returns true if the verification_uri_complete is included in device
+// authorization responses.
+func (c *Config) GetRFC8628VerificationURIComplete(ctx context.Context) (enabled bool) {
+	return c.RFC8628EnableVerificationURIComplete
+}
+
+// GetRFC8628UserCodeSubjectBinding returns false as the storage does not bind a user code to the first subject who
+// presents it.
+func (c *Config) GetRFC8628UserCodeSubjectBinding(ctx context.Context) (enforce bool) {
+	return false
+}
+
+// GetCIBATokenDeliveryModes returns nil as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBATokenDeliveryModes(ctx context.Context) (modes []string) {
+	return nil
+}
+
+// GetCIBAAuthRequestLifespan returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBAAuthRequestLifespan(ctx context.Context) (lifespan time.Duration) {
+	return 0
+}
+
+// GetCIBARequestedExpiryMinimum returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBARequestedExpiryMinimum(ctx context.Context) (minimum time.Duration) {
+	return 0
+}
+
+// GetCIBARequestedExpiryMaximum returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBARequestedExpiryMaximum(ctx context.Context) (maximum time.Duration) {
+	return 0
+}
+
+// GetCIBAPollingInterval returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBAPollingInterval(ctx context.Context) (interval time.Duration) {
+	return 0
+}
+
+// GetCIBALongPollingTimeout returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBALongPollingTimeout(ctx context.Context) (timeout time.Duration) {
+	return 0
+}
+
+// GetCIBASlowDownLimit returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBASlowDownLimit(ctx context.Context) (limit int) {
+	return 0
+}
+
+// GetCIBAUserCodeSupported returns false as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBAUserCodeSupported(ctx context.Context) (supported bool) {
+	return false
+}
+
+// GetCIBARequestSigningAlgValues returns nil as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBARequestSigningAlgValues(ctx context.Context) (algs []string) {
+	return nil
+}
+
+// GetCIBARequireOpenIDScope returns true as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBARequireOpenIDScope(ctx context.Context) (require bool) {
+	return true
+}
+
+// GetCIBAIDTokenHintMaximumAge returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBAIDTokenHintMaximumAge(ctx context.Context) (age time.Duration) {
+	return 0
+}
+
+// GetCIBARequireBindingMessage returns true as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBARequireBindingMessage(ctx context.Context) (require bool) {
+	return true
+}
+
+// GetCIBAMaximumBindingMessageLength returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBAMaximumBindingMessageLength(ctx context.Context) (length int) {
+	return 0
+}
+
+// GetCIBARequireRequestContext returns false as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBARequireRequestContext(ctx context.Context) (require bool) {
+	return false
+}
+
+// GetCIBASignedRequestMaximumLifetime returns 0 as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBASignedRequestMaximumLifetime(ctx context.Context) (lifetime time.Duration) {
+	return 0
+}
+
+// GetCIBARequireSingleAudienceAssertion returns false as Client Initiated Backchannel Authentication is not
+// supported.
+func (c *Config) GetCIBARequireSingleAudienceAssertion(ctx context.Context) (require bool) {
+	return false
+}
+
+// GetCIBALoginHintTokenTypes returns nil as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetCIBALoginHintTokenTypes(ctx context.Context) (types []string) {
+	return nil
+}
+
+// GetBackChannelNotifier returns nil as Client Initiated Backchannel Authentication is not supported.
+func (c *Config) GetBackChannelNotifier(ctx context.Context) (notifier oauthelia2.BackChannelNotifier) {
+	return nil
+}
+
+// GetBackChannelAuthenticationEndpointHandlers returns nil as Client Initiated Backchannel Authentication is not
+// supported.
+func (c *Config) GetBackChannelAuthenticationEndpointHandlers(ctx context.Context) (handlers oauthelia2.BackChannelAuthenticationEndpointHandlers) {
+	return nil
+}
+
+// GetBackChannelAuthenticationEndpointBindingHandlers returns nil as Client Initiated Backchannel Authentication is not
+// supported.
+func (c *Config) GetBackChannelAuthenticationEndpointBindingHandlers(ctx context.Context) (handlers oauthelia2.BackChannelAuthenticationEndpointBindingHandlers) {
+	return nil
+}
+
+// GetBackChannelAuthenticationDecisionHandlers returns nil as Client Initiated Backchannel Authentication is not
+// supported.
+func (c *Config) GetBackChannelAuthenticationDecisionHandlers(ctx context.Context) (handlers oauthelia2.BackChannelAuthenticationDecisionHandlers) {
+	return nil
 }
 
 // GetContext returns the OpenID Connect 1.0 Context from the given context.
@@ -1301,5 +1491,8 @@ func (c *Config) GetContext(ctx context.Context) (octx Context) {
 }
 
 var (
-	_ oauthelia2.Configurator = (*Config)(nil)
+	_ oauthelia2.Configurator                           = (*Config)(nil)
+	_ oauthelia2.RFC8628VerificationURICompleteProvider = (*Config)(nil)
+	_ oauthelia2.RFC8628UserCodeSubjectBindingProvider  = (*Config)(nil)
+	_ jwt.EnableRSA15KeyManagementProvider              = (*Config)(nil)
 )

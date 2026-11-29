@@ -426,7 +426,7 @@ func TestWebAuthnGetUserWithErr(t *testing.T) {
 		LoadWebAuthnCredentialsByUsername(ctx.Ctx, exampleDotCom, testUsername).
 		Return(nil, errors.New("not found"))
 
-	user, err := handleGetWebAuthnUserByRPID(ctx.Ctx, userSession.Username, userSession.DisplayName, exampleDotCom)
+	user, err := handleGetWebAuthnUserByRPID(ctx.Ctx, userSession.Username, "", exampleDotCom)
 
 	assert.EqualError(t, err, "not found")
 	assert.Nil(t, user)
@@ -439,7 +439,7 @@ func TestWebAuthnNewWebAuthnShouldReturnErrWhenHeadersNotAvailable(t *testing.T)
 	w, err := ctx.Ctx.GetWebAuthnProvider()
 
 	assert.Nil(t, w)
-	assert.EqualError(t, err, "missing required X-Forwarded-Host header")
+	assert.EqualError(t, err, "error occurred determining the origin for the request: missing required X-Forwarded-Host header")
 }
 
 func TestWebAuthnHandlerDiscoverableLogin(t *testing.T) {

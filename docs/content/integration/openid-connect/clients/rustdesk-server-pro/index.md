@@ -63,6 +63,7 @@ identity_providers:
         client_name: 'RustDesk Server Pro'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''
@@ -110,6 +111,5 @@ To configure [RustDesk Server Pro] to utilize Authelia as an [OpenID Connect 1.0
 
 [Authelia]: https://www.authelia.com
 [RustDesk Server Pro]: https://rustdesk.com
-[OAuth login Extension]: https://www.rustdesk.com/extensions/oauth/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md
