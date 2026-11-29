@@ -14,7 +14,7 @@ path = [
 	".buildkite/annotations/bypass",
 	".buildkite/annotations/draft",
 	".buildkite/annotations/merge-queue",
-	".renovaterc",
+	".renovaterc.json",
 	"CITATION.cff",
 	"cmd/authelia-gen/templates/dot_commitlintrc.cjs.tmpl",
 	"cmd/dev/**",
@@ -25,6 +25,8 @@ path = [
 	"docs/static/.well-known/matrix/server",
 	"docs/static/images/contributors/**",
 	"docs/static/keys/**",
+	"docs/static/schemas/webhooks/**",
+	"internal/authentication/users_database.template.json",
 	"internal/configuration/test_resources/**",
 	"internal/storage/migrations/**",
 	"internal/suites/common/pki/**",
@@ -39,12 +41,6 @@ path = "web/src/components/UI/**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2016 shadcn"
 SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = "internal/session/memory/stdlib.go"
-precedence = "override"
-SPDX-FileCopyrightText = "2016 The Go Authors"
-SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
 path = [
@@ -127,7 +123,26 @@ SPDX-License-Identifier = "LicenseRef-Trademark"
 path = [
   "docs/static/images/oid-certification.jpg",
   "docs/static/images/oid-map.png",
+  "web/src/assets/images/identity/openid.svg",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "OpenID Foundation"
+SPDX-License-Identifier = "LicenseRef-Trademark"
+
+[[annotations]]
+path = "web/src/assets/images/identity/discord.svg"
+precedence = "override"
+SPDX-FileCopyrightText = "Discord Inc."
+SPDX-License-Identifier = "LicenseRef-Trademark"
+
+[[annotations]]
+path = "web/src/assets/images/identity/github.svg"
+precedence = "override"
+SPDX-FileCopyrightText = "GitHub, Inc."
+SPDX-License-Identifier = "LicenseRef-Trademark"
+
+[[annotations]]
+path = "web/src/assets/images/identity/plex.svg"
+precedence = "override"
+SPDX-FileCopyrightText = "Plex, Inc."
 SPDX-License-Identifier = "LicenseRef-Trademark"

@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 title: "4.39: Release Notes"
-description: "Authelia 4.39 release notes."
+description: "Authelia 4.39 release notes covering several major roadmap additions including new features, improvements, and important changes for all administrators."
 summary: "Authelia 4.39 has been released and the following is a guide on all the massive changes."
 date: 2025-03-16T21:03:35+11:00
 draft: false
@@ -259,7 +259,7 @@ This means that should a user want to change a password they already know they a
 the user perform session elevation in addition to knowing their current password.
 
 Additionally, administrators can disable this functionality using the
-[disable](../../configuration/first-factor/introduction.md#disable-1) option.
+[disable](../../configuration/first-factor/introduction.md#password-change-disable) option.
 
 This also offers a technically more secure way for users to change their passwords, so it's quite reasonable to assume
 that this may offer an alternative for administrators who had previously disabled or wanted to disable the reset

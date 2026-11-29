@@ -11,6 +11,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // NewAuthzBuilder creates a new AuthzBuilder.
@@ -66,8 +67,30 @@ func (b *AuthzBuilder) WithConfig(config *schema.Configuration) *AuthzBuilder {
 		return b
 	}
 
-	b.config = AuthzConfig{
-		RefreshInterval: config.AuthenticationBackend.RefreshInterval,
+	b.config.RefreshInterval = config.AuthenticationBackend.RefreshInterval
+	b.uriParsers = config.Definitions.URIParsers
+
+	return b
+}
+
+// WithEndpointHeaders configures the AuthzBuilder with the response headers for this endpoint.
+func (b *AuthzBuilder) WithEndpointHeaders(headers map[string]schema.ServerEndpointsAuthzHeader) *AuthzBuilder {
+	b.headers = headers
+
+	return b
+}
+
+// WithURIParser configures the AuthzBuilder with the named URI parser definition, falling back to the default URI parser
+// definition when the name is empty. Should be called AFTER WithConfig.
+func (b *AuthzBuilder) WithURIParser(name string) *AuthzBuilder {
+	if name == "" {
+		name = schema.DefinitionURIParserDefault
+	}
+
+	if definition, ok := b.uriParsers[name]; ok {
+		b.config.URIParser = utils.NewURIParserFromNames(definition.Allow, definition.Reject)
+	} else {
+		b.config.URIParser = utils.DefaultURIParser()
 	}
 
 	return b
@@ -76,6 +99,9 @@ func (b *AuthzBuilder) WithConfig(config *schema.Configuration) *AuthzBuilder {
 // WithEndpointConfig configures the AuthzBuilder with a *schema.ServerAuthzEndpointConfig. Should be called AFTER
 // WithConfig or WithAuthzConfig.
 func (b *AuthzBuilder) WithEndpointConfig(config schema.ServerEndpointsAuthz) *AuthzBuilder {
+	b.disableAccessDeniedRedirect = config.DisableAccessDeniedRedirect
+	b.WithEndpointHeaders(config.Headers)
+
 	switch config.Implementation {
 	case AuthzImplForwardAuth.String():
 		b.WithImplementationForwardAuth()
@@ -88,6 +114,8 @@ func (b *AuthzBuilder) WithEndpointConfig(config schema.ServerEndpointsAuthz) *A
 	}
 
 	b.WithStrategies()
+
+	b.WithURIParser(config.URIParser)
 
 	for _, strategy := range config.AuthnStrategies {
 		switch strategy.Name {
@@ -118,6 +146,10 @@ func (b *AuthzBuilder) Build() (authz *Authz) {
 
 	authz.config.StatusCodeBadRequest = fasthttp.StatusBadRequest
 
+	if authz.config.URIParser == nil {
+		authz.config.URIParser = utils.DefaultURIParser()
+	}
+
 	if len(authz.strategies) == 0 {
 		switch b.implementation {
 		case AuthzImplLegacy:
@@ -129,24 +161,50 @@ func (b *AuthzBuilder) Build() (authz *Authz) {
 		}
 	}
 
+	for header, config := range b.headers {
+		authz.headers = append(authz.headers, AuthzHeader{Key: []byte(header), Attribute: config.UserAttribute})
+	}
+
+	extended := authzHeadersRequireExtendedUserDetails(authz.headers)
+
+	for _, v := range authz.strategies {
+		switch strategy := v.(type) {
+		case *CookieSessionAuthnStrategy:
+			strategy.extended = extended
+		case *HeaderAuthnStrategy:
+			strategy.extended = extended
+		case *HeaderLegacyAuthnStrategy:
+			strategy.extended = extended
+		}
+	}
+
 	switch b.implementation {
 	case AuthzImplLegacy:
 		authz.config.StatusCodeBadRequest = fasthttp.StatusUnauthorized
+		authz.handleAuthorized = handleAuthzAuthorizedLegacy
 		authz.handleGetObject = handleAuthzGetObjectLegacy
 		authz.handleUnauthorized = handleAuthzUnauthorizedLegacy
+		authz.handleForbidden = handleAuthzForbiddenStandard
 		authz.handleGetAutheliaURL = handleAuthzPortalURLLegacy
 	case AuthzImplForwardAuth:
 		authz.handleGetObject = handleAuthzGetObjectForwardAuth
 		authz.handleUnauthorized = handleAuthzUnauthorizedCommon
+		authz.handleForbidden = handleAuthzForbiddenCommon
 		authz.handleGetAutheliaURL = handleAuthzPortalURLFromQuery
 	case AuthzImplAuthRequest:
 		authz.handleGetObject = handleAuthzGetObjectAuthRequest
 		authz.handleUnauthorized = handleAuthzUnauthorizedAuthRequest
+		authz.handleForbidden = handleAuthzForbiddenAuthRequest
 		authz.handleGetAutheliaURL = handleAuthzPortalURLFromQuery
 	case AuthzImplExtAuthz:
 		authz.handleGetObject = handleAuthzGetObjectExtAuthz
 		authz.handleUnauthorized = handleAuthzUnauthorizedCommon
+		authz.handleForbidden = handleAuthzForbiddenCommon
 		authz.handleGetAutheliaURL = handleAuthzPortalURLFromHeader
+	}
+
+	if b.disableAccessDeniedRedirect {
+		authz.handleForbidden = handleAuthzForbiddenStandard
 	}
 
 	return authz

@@ -14,23 +14,34 @@ import (
 type AuthenticationBackend struct {
 	PasswordReset  AuthenticationBackendPasswordReset  `koanf:"password_reset" yaml:"password_reset,omitempty" toml:"password_reset,omitempty" json:"password_reset,omitempty" jsonschema:"title=Password Reset" jsonschema_description:"Allows configuration of the password reset behavior."`
 	PasswordChange AuthenticationBackendPasswordChange `koanf:"password_change" yaml:"password_change,omitempty" toml:"password_change,omitempty" json:"password_change,omitempty" jsonschema:"title=Password Change" jsonschema_description:"Allows configuration of the password change behavior."`
+	Registration   AuthenticationBackendRegistration   `koanf:"registration" yaml:"registration,omitempty" toml:"registration,omitempty" json:"registration,omitempty" jsonschema:"title=Registration" jsonschema_description:"Allows configuration of the registration behavior."`
 
 	RefreshInterval RefreshIntervalDuration `koanf:"refresh_interval" yaml:"refresh_interval,omitempty" toml:"refresh_interval,omitempty" json:"refresh_interval,omitempty" jsonschema:"default=5 minutes,title=Refresh Interval" jsonschema_description:"How frequently the user details are refreshed from the backend."`
 
 	// The file authentication backend configuration.
 	File *AuthenticationBackendFile `koanf:"file" yaml:"file,omitempty" toml:"file,omitempty" json:"file,omitempty" jsonschema:"title=File Backend" jsonschema_description:"The file authentication backend configuration."`
 	LDAP *AuthenticationBackendLDAP `koanf:"ldap" yaml:"ldap,omitempty" toml:"ldap,omitempty" json:"ldap,omitempty" jsonschema:"title=LDAP Backend" jsonschema_description:"The LDAP authentication backend configuration."`
+
+	ExternalIdentity *AuthenticationBackendExternalIdentity `koanf:"external_identity" yaml:"external_identity,omitempty" toml:"external_identity,omitempty" json:"external_identity,omitempty" jsonschema:"title=External Identity" jsonschema_description:"The external identity configuration."`
 }
 
 // AuthenticationBackendPasswordChange represents the configuration related to password reset functionality.
 type AuthenticationBackendPasswordChange struct {
 	Disable bool `koanf:"disable" yaml:"disable" toml:"disable" json:"disable" jsonschema:"default=false,title=Disable" jsonschema_description:"Disables the Password Change option."`
+
+	RequiredAttribute string `koanf:"required_attribute" yaml:"required_attribute,omitempty" toml:"required_attribute,omitempty" json:"required_attribute,omitempty" jsonschema:"title=Required Attribute" jsonschema_description:"The name of a user attribute which, when true, requires the user change their password before they can authenticate."`
+	ClearAttribute    string `koanf:"clear_attribute" yaml:"clear_attribute,omitempty" toml:"clear_attribute,omitempty" json:"clear_attribute,omitempty" jsonschema:"title=Clear Attribute" jsonschema_description:"The name of an extra attribute which is cleared from the authentication backend after a required password change."`
 }
 
 // AuthenticationBackendPasswordReset represents the configuration related to password reset functionality.
 type AuthenticationBackendPasswordReset struct {
 	Disable   bool    `koanf:"disable" yaml:"disable" toml:"disable" json:"disable" jsonschema:"default=false,title=Disable" jsonschema_description:"Disables the Password Reset option."`
 	CustomURL url.URL `koanf:"custom_url" yaml:"custom_url,omitempty" toml:"custom_url,omitempty" json:"custom_url,omitempty" jsonschema:"title=Custom URL" jsonschema_description:"Disables the internal Password Reset option and instead redirects users to this specified URL."`
+}
+
+// AuthenticationBackendRegistration represents the configuration related to registration functionality.
+type AuthenticationBackendRegistration struct {
+	CustomURL url.URL `koanf:"custom_url" yaml:"custom_url,omitempty" toml:"custom_url,omitempty" json:"custom_url,omitempty" jsonschema:"title=Custom URL" jsonschema_description:"Displays a registration link on the login page which directs users to this specified URL."`
 }
 
 // AuthenticationBackendFile represents the configuration related to file-based backend.
@@ -286,9 +297,21 @@ var DefaultLDAPAuthenticationBackendConfigurationImplementationCustom = Authenti
 	},
 }
 
+// The default 'users_filter' for the LDAPImplementationActiveDirectory Implementation, which of the two applies
+// depends on whether a user who must change their password has any way to do so.
+//
+// Active Directory refuses a bind for such a user rather than reporting it in an attribute, so Authelia reads it
+// from the bind response and holds them at the password change form. That only works if the filter finds them,
+// which is why the clause excluding them is not part of the default. Disabling password change leaves them nothing
+// to be held for, so the filter which excludes them is the default in that case instead.
+const (
+	LDAPUsersFilterActiveDirectory                  = "(&(|({username_attribute}={input})({mail_attribute}={input}))(sAMAccountType=805306368)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|(!(accountExpires=*))(accountExpires=0)(accountExpires>={date-time:microsoft-nt})))"
+	LDAPUsersFilterActiveDirectoryExcludeMustChange = "(&(|({username_attribute}={input})({mail_attribute}={input}))(sAMAccountType=805306368)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(!(pwdLastSet=0))(|(!(accountExpires=*))(accountExpires=0)(accountExpires>={date-time:microsoft-nt})))"
+)
+
 // DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory represents the default LDAP config for the LDAPImplementationActiveDirectory Implementation.
 var DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory = AuthenticationBackendLDAP{
-	UsersFilter:     "(&(|({username_attribute}={input})({mail_attribute}={input}))(sAMAccountType=805306368)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(!(pwdLastSet=0))(|(!(accountExpires=*))(accountExpires=0)(accountExpires>={date-time:microsoft-nt})))",
+	UsersFilter:     LDAPUsersFilterActiveDirectory,
 	GroupsFilter:    "(&(member={dn})(|(sAMAccountType=268435456)(sAMAccountType=536870912)))",
 	GroupSearchMode: ldapGroupSearchModeFilter,
 	Attributes: AuthenticationBackendLDAPAttributes{

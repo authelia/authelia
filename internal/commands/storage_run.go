@@ -25,7 +25,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"go.yaml.in/yaml/v4"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/configuration/validator"
@@ -386,19 +385,32 @@ func (ctx *CmdCtx) StorageSchemaEncryptionRotateRunE(cmd *cobra.Command, args []
 		return err
 	}
 
-	var table string
+	var (
+		table, name string
+		truncate    bool
+	)
 
 	switch cmd.Use {
 	case "otc":
-		table = "one_time_code"
+		table, name, truncate = "one_time_code", "otc", true
 	case "otp":
-		table = "totp_history"
+		table, name, truncate = "totp_history", "otp", true
+	case "rc":
+		table, name, truncate = "recovery_codes", "rc", true
+	case "session":
+		table, name, truncate = "session", "session", true
+	case "session-authz":
+		name = "session_authz"
+	case "session-csrf":
+		name = "session_csrf"
+	case cmdUseStorageEncryptionRotateHMACExternalIdentityLink:
+		table, name, truncate = "user_external_identity_links", "external_identity_link", false
 	}
 
-	return runStorageSchemaEncryptionRotateKey(ctx, cmd.OutOrStdout(), ctx.providers.StorageProvider, table, cmd.Use, force)
+	return runStorageSchemaEncryptionRotateKey(ctx, cmd.OutOrStdout(), ctx.providers.StorageProvider, table, name, truncate, force)
 }
 
-func runStorageSchemaEncryptionRotateKey(ctx context.Context, w io.Writer, store storage.Provider, table, name string, force bool) (err error) {
+func runStorageSchemaEncryptionRotateKey(ctx context.Context, w io.Writer, store storage.Provider, table, name string, truncate, force bool) (err error) {
 	var version int
 	if version, err = store.SchemaVersion(ctx); err != nil {
 		return err
@@ -409,9 +421,21 @@ func runStorageSchemaEncryptionRotateKey(ctx context.Context, w io.Writer, store
 	}
 
 	if !force {
-		var confirmed bool
+		var (
+			confirmed bool
+			prompt    string
+		)
 
-		if confirmed, err = termReadConfirmation(fmt.Sprintf("This will rotate the HMAC key and truncate the '%s' table, this is not reversible, type 'ROTATE' and press return to continue: ", table), "ROTATE"); err != nil {
+		switch {
+		case table == "":
+			prompt = fmt.Sprintf("This will rotate the '%s' HMAC key, this is not reversible, type 'ROTATE' and press return to continue: ", name)
+		case truncate:
+			prompt = fmt.Sprintf("This will rotate the HMAC key and truncate the '%s' table, this is not reversible, type 'ROTATE' and press return to continue: ", table)
+		default:
+			prompt = fmt.Sprintf("This will rotate the HMAC key, sign the '%s' table again, and delete any row whose signature is not valid, this is not reversible, type 'ROTATE' and press return to continue: ", table)
+		}
+
+		if confirmed, err = termReadConfirmation(prompt, "ROTATE"); err != nil {
 			return err
 		}
 
@@ -424,7 +448,14 @@ func runStorageSchemaEncryptionRotateKey(ctx context.Context, w io.Writer, store
 		return err
 	}
 
-	_, _ = fmt.Fprintf(w, "Completed the '%s' key rotation successfully and cleanly truncated the '%s' table.\n", name, table)
+	switch {
+	case table == "":
+		_, _ = fmt.Fprintf(w, "Completed the '%s' key rotation successfully.\n", name)
+	case truncate:
+		_, _ = fmt.Fprintf(w, "Completed the '%s' key rotation successfully and cleanly truncated the '%s' table.\n", name, table)
+	default:
+		_, _ = fmt.Fprintf(w, "Completed the '%s' key rotation successfully and signed the '%s' table again.\n", name, table)
+	}
 
 	return nil
 }
@@ -1177,23 +1208,11 @@ func runStorageUserWebAuthnExport(ctx context.Context, w io.Writer, store storag
 		return fmt.Errorf("no data to export")
 	}
 
-	var f *os.File
-
-	if f, err = os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600); err != nil {
+	if err = exportFile(filename, export.ToData(), jsonSchemaNameExportsWebAuthn); err != nil {
 		return fmt.Errorf("error occurred writing to file '%s': %w", filename, err)
 	}
 
-	defer func() {
-		if err := f.Close(); err != nil {
-			panic(err)
-		}
-	}()
-
-	if err = exportYAMLWithJSONSchema(f, "export.webauthn", export); err != nil {
-		return fmt.Errorf("error occurred writing to file '%s': %w", filename, err)
-	}
-
-	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserExportFile, count, "WebAuthn credentials", "YAML", filename)
+	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserExportFile, count, "WebAuthn credentials", fileFormatFromName(filename), filename)
 
 	return nil
 }
@@ -1231,14 +1250,22 @@ func runStorageUserWebAuthnImport(ctx context.Context, w io.Writer, store storag
 		return err
 	}
 
-	export := &model.WebAuthnCredentialExport{}
+	format := fileFormatFromName(filename)
 
-	if err = yaml.Unmarshal(data, export); err != nil {
+	imported := &model.WebAuthnCredentialDataExport{}
+
+	if err = importFile(filename, data, imported); err != nil {
+		return err
+	}
+
+	var export model.WebAuthnCredentialExport
+
+	if export, err = imported.ToExport(); err != nil {
 		return err
 	}
 
 	if len(export.WebAuthnCredentials) == 0 {
-		return fmt.Errorf("can't import a YAML file without WebAuthn credentials data")
+		return fmt.Errorf("can't import a %s file without WebAuthn credentials data", format)
 	}
 
 	for _, credential := range export.WebAuthnCredentials {
@@ -1247,7 +1274,7 @@ func runStorageUserWebAuthnImport(ctx context.Context, w io.Writer, store storag
 		}
 	}
 
-	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserImportFile, len(export.WebAuthnCredentials), "WebAuthn credentials", "YAML", filename)
+	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserImportFile, len(export.WebAuthnCredentials), "WebAuthn credentials", format, filename)
 
 	return nil
 }
@@ -1675,23 +1702,11 @@ func runStorageUserTOTPExport(ctx context.Context, w io.Writer, store storage.Pr
 		return fmt.Errorf("no data to export")
 	}
 
-	var f *os.File
-
-	if f, err = os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600); err != nil {
+	if err = exportFile(filename, export.ToData(), jsonSchemaNameExportsTOTP); err != nil {
 		return fmt.Errorf("error occurred writing to file '%s': %w", filename, err)
 	}
 
-	defer func() {
-		if err := f.Close(); err != nil {
-			panic(err)
-		}
-	}()
-
-	if err = exportYAMLWithJSONSchema(f, "export.totp", export); err != nil {
-		return fmt.Errorf("error occurred writing to file '%s': %w", filename, err)
-	}
-
-	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserExportFile, count, "TOTP configurations", "YAML", filename)
+	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserExportFile, count, "TOTP configurations", fileFormatFromName(filename), filename)
 
 	return nil
 }
@@ -1729,14 +1744,22 @@ func runStorageUserTOTPImport(ctx context.Context, w io.Writer, store storage.Pr
 		return err
 	}
 
-	export := &model.TOTPConfigurationExport{}
+	format := fileFormatFromName(filename)
 
-	if err = yaml.Unmarshal(data, export); err != nil {
+	imported := &model.TOTPConfigurationDataExport{}
+
+	if err = importFile(filename, data, imported); err != nil {
+		return err
+	}
+
+	var export model.TOTPConfigurationExport
+
+	if export, err = imported.ToExport(); err != nil {
 		return err
 	}
 
 	if len(export.TOTPConfigurations) == 0 {
-		return fmt.Errorf("can't import a YAML file without TOTP configuration data")
+		return fmt.Errorf("can't import a %s file without TOTP configuration data", format)
 	}
 
 	for _, config := range export.TOTPConfigurations {
@@ -1745,7 +1768,7 @@ func runStorageUserTOTPImport(ctx context.Context, w io.Writer, store storage.Pr
 		}
 	}
 
-	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserImportFile, len(export.TOTPConfigurations), "TOTP configurations", "YAML", filename)
+	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserImportFile, len(export.TOTPConfigurations), "TOTP configurations", format, filename)
 
 	return nil
 }
@@ -1987,23 +2010,11 @@ func runStorageUserIdentifiersExport(ctx context.Context, w io.Writer, store sto
 		return fmt.Errorf("no data to export")
 	}
 
-	var f *os.File
-
-	if f, err = os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600); err != nil {
+	if err = exportFile(filename, export, jsonSchemaNameExportsIdentifiers); err != nil {
 		return fmt.Errorf("error occurred writing to file '%s': %w", filename, err)
 	}
 
-	defer func() {
-		if err := f.Close(); err != nil {
-			panic(err)
-		}
-	}()
-
-	if err = exportYAMLWithJSONSchema(f, "export.identifiers", export); err != nil {
-		return fmt.Errorf("error occurred writing to file '%s': %w", filename, err)
-	}
-
-	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserExportFile, len(export.Identifiers), "User Opaque Identifiers", "YAML", filename)
+	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserExportFile, len(export.Identifiers), "User Opaque Identifiers", fileFormatFromName(filename), filename)
 
 	return nil
 }
@@ -2043,12 +2054,12 @@ func runStorageUserIdentifiersImport(ctx context.Context, w io.Writer, store sto
 
 	export := &model.UserOpaqueIdentifiersExport{}
 
-	if err = yaml.Unmarshal(data, export); err != nil {
+	if err = importFile(filename, data, export); err != nil {
 		return err
 	}
 
 	if len(export.Identifiers) == 0 {
-		return fmt.Errorf("can't import a YAML file without User Opaque Identifiers data")
+		return fmt.Errorf("can't import a %s file without User Opaque Identifiers data", fileFormatFromName(filename))
 	}
 
 	for _, opaqueID := range export.Identifiers {
@@ -2057,7 +2068,7 @@ func runStorageUserIdentifiersImport(ctx context.Context, w io.Writer, store sto
 		}
 	}
 
-	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserImportFile, len(export.Identifiers), "User Opaque Identifiers", "YAML", filename)
+	_, _ = fmt.Fprintf(w, cliOutputFmtSuccessfulUserImportFile, len(export.Identifiers), "User Opaque Identifiers", fileFormatFromName(filename), filename)
 
 	return nil
 }
@@ -2214,4 +2225,266 @@ func runStorageUserIdentifiersAdd(ctx context.Context, w io.Writer, store storag
 	_, _ = fmt.Fprintf(w, "Added User Opaque Identifier:\n\tService: %s\n\tSector: %s\n\tUsername: %s\n\tIdentifier: %s\n\n", opaqueID.Service, opaqueID.SectorID, opaqueID.Username, opaqueID.Identifier)
 
 	return nil
+}
+
+// StorageLogsAuthPruneRunE is the RunE for the authelia storage logs auth prune command.
+func (ctx *CmdCtx) StorageLogsAuthPruneRunE(cmd *cobra.Command, args []string) (err error) {
+	defer func() {
+		if err := ctx.providers.StorageProvider.Close(); err != nil {
+			panic(err)
+		}
+	}()
+
+	var (
+		value     string
+		olderThan time.Duration
+		batchSize int
+		dryRun    bool
+	)
+
+	if value, err = cmd.Flags().GetString(cmdFlagLogsOlderThan); err != nil {
+		return err
+	}
+
+	if olderThan, err = utils.ParseDurationString(value); err != nil {
+		return fmt.Errorf("invalid duration: %w", err)
+	}
+
+	if batchSize, err = cmd.Flags().GetInt(cmdFlagLogsBatchSize); err != nil {
+		return err
+	}
+
+	if dryRun, err = cmd.Flags().GetBool(cmdFlagLogsDryRun); err != nil {
+		return err
+	}
+
+	if err = ctx.CheckSchema(); err != nil {
+		return storageWrapCheckSchemaErr(err)
+	}
+
+	return runStorageLogsAuthPrune(ctx, cmd.OutOrStdout(), ctx.providers.StorageProvider, olderThan, batchSize, dryRun)
+}
+
+func runStorageLogsAuthPrune(ctx context.Context, w io.Writer, store storage.Provider, olderThan time.Duration, batchSize int, dryRun bool) (err error) {
+	if olderThan <= 0 {
+		return fmt.Errorf("duration must be positive, got: %v", olderThan)
+	}
+
+	if batchSize <= 0 {
+		return fmt.Errorf("batch size must be positive, got: %d", batchSize)
+	}
+
+	if dryRun {
+		return runStorageLogsAuthPruneDryRun(ctx, w, store, olderThan, batchSize)
+	}
+
+	_, _ = fmt.Fprintf(w, "Deleting logs older than %v...\n", olderThan)
+
+	results, err := store.PruneAuthenticationLogs(ctx, olderThan, batchSize)
+	if err != nil {
+		if results != nil && results.TotalDeleted > 0 {
+			_, _ = fmt.Fprintf(w, "Partially completed: deleted %d records in %d batches before error\n", results.TotalDeleted, results.TotalBatches)
+		}
+
+		return fmt.Errorf("pruning failed: %w", err)
+	}
+
+	if results.TotalDeleted == 0 {
+		_, _ = fmt.Fprintln(w, "No records found to delete.")
+
+		return nil
+	}
+
+	_, _ = fmt.Fprintf(w, "Successfully deleted %d records in %d batches.\n", results.TotalDeleted, results.TotalBatches)
+	_, _ = fmt.Fprintf(w, "Total duration: %.2fs\n", results.TotalTime.Seconds())
+	_, _ = fmt.Fprintf(w, "Average time per batch: %.2fs\n", results.AverageTime.Seconds())
+	_, _ = fmt.Fprintf(w, "Records per second: %d\n", results.RecordsPerSecond)
+
+	return nil
+}
+
+func runStorageLogsAuthPruneDryRun(ctx context.Context, w io.Writer, store storage.Provider, olderThan time.Duration, batchSize int) (err error) {
+	_, _ = fmt.Fprintf(w, "DRY RUN: Would delete logs older than %v...\n", olderThan)
+
+	stats, err := store.GetAuthenticationLogsPrunePreview(ctx, olderThan)
+	if err != nil {
+		return fmt.Errorf("failed to get preview: %w", err)
+	}
+
+	if stats.TotalCount == 0 {
+		_, _ = fmt.Fprintln(w, "No records found to delete.")
+
+		return nil
+	}
+
+	_, _ = fmt.Fprintf(w, "Would delete %d records in %d batches\n", stats.TotalCount, (stats.TotalCount+int64(batchSize)-1)/int64(batchSize))
+	_, _ = fmt.Fprintf(w, "Record ID range: %d to %d\n", stats.MinID, stats.MaxID)
+	_, _ = fmt.Fprintf(w, "Batch size: %d\n", batchSize)
+
+	return nil
+}
+
+// StorageLogsAuthStatsRunE is the RunE for the authelia storage logs auth stats command.
+func (ctx *CmdCtx) StorageLogsAuthStatsRunE(cmd *cobra.Command, args []string) (err error) {
+	defer func() {
+		if err := ctx.providers.StorageProvider.Close(); err != nil {
+			panic(err)
+		}
+	}()
+
+	if err = ctx.CheckSchema(); err != nil {
+		return storageWrapCheckSchemaErr(err)
+	}
+
+	return runStorageLogsAuthStats(ctx, cmd.OutOrStdout(), ctx.providers.StorageProvider)
+}
+
+func runStorageLogsAuthStats(ctx context.Context, w io.Writer, store storage.Provider) (err error) {
+	stats, err := store.GetAuthenticationLogsStats(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to get authentication log statistics: %w", err)
+	}
+
+	_, _ = fmt.Fprintln(w, "Authentication Log Statistics:")
+	_, _ = fmt.Fprintf(w, "Total records: %d\n", stats.Total)
+
+	if stats.Total == 0 {
+		return nil
+	}
+
+	_, _ = fmt.Fprintf(w, "Successful logins: %d (%.1f%%)\n", stats.SuccessCount, float64(stats.SuccessCount)/float64(stats.Total)*100)
+	_, _ = fmt.Fprintf(w, "Failed logins: %d (%.1f%%)\n", stats.FailureCount, float64(stats.FailureCount)/float64(stats.Total)*100)
+	_, _ = fmt.Fprintf(w, "Banned attempts: %d (%.1f%%)\n", stats.BannedCount, float64(stats.BannedCount)/float64(stats.Total)*100)
+
+	if stats.Oldest.Valid {
+		_, _ = fmt.Fprintf(w, "Oldest record: %s\n", stats.Oldest.Time.Format(time.RFC3339))
+	}
+
+	if stats.Newest.Valid {
+		_, _ = fmt.Fprintf(w, "Newest record: %s\n", stats.Newest.Time.Format(time.RFC3339))
+	}
+
+	return nil
+}
+
+// StorageCleanOAuth2RunE removes stale OpenID Connect 1.0 consent sessions and everything which cascades from them.
+func (ctx *CmdCtx) StorageCleanOAuth2RunE(cmd *cobra.Command, _ []string) (err error) {
+	var (
+		dryRun bool
+		before time.Time
+	)
+
+	now := ctx.providers.Clock.Now()
+
+	if before, err = storageCleanBefore(cmd, now); err != nil {
+		return err
+	}
+
+	accessIssuedAfter, refreshIssuedAfter := storageCleanOAuth2IssuedAfter(ctx.config.IdentityProviders.OIDC, now)
+
+	if dryRun, err = cmd.Flags().GetBool(cmdFlagNameDryRun); err != nil {
+		return err
+	}
+
+	defer func() {
+		_ = ctx.providers.StorageProvider.Close()
+	}()
+
+	if dryRun {
+		var count int
+
+		if count, err = ctx.providers.StorageProvider.CountStaleOAuth2ConsentSessions(ctx, before, accessIssuedAfter, refreshIssuedAfter); err != nil {
+			return err
+		}
+
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Dry run: %d stale OpenID Connect 1.0 consent session(s) responded to and expired before %s would be removed, along with the sessions which reference them.\n", count, before.Format(time.RFC3339))
+
+		return nil
+	}
+
+	var deleted int
+
+	if deleted, err = ctx.providers.StorageProvider.DeleteStaleOAuth2ConsentSessions(ctx, before, accessIssuedAfter, refreshIssuedAfter); err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Removed %d stale OpenID Connect 1.0 consent session(s) responded to and expired before %s, along with the sessions which reference them.\n", deleted, before.Format(time.RFC3339))
+
+	return nil
+}
+
+func storageCleanOAuth2IssuedAfter(config *schema.IdentityProvidersOpenIDConnect, now time.Time) (access, refresh time.Time) {
+	var lifespans schema.IdentityProvidersOpenIDConnectLifespans
+
+	if config != nil {
+		lifespans = config.Lifespans
+	}
+
+	defaults := schema.DefaultOpenIDConnectConfiguration.Lifespans
+
+	access = storageCleanTokenIssuedAfter(lifespans, defaults.AccessToken, now, func(token schema.IdentityProvidersOpenIDConnectLifespanToken) time.Duration {
+		return token.AccessToken
+	})
+
+	refresh = storageCleanTokenIssuedAfter(lifespans, defaults.RefreshToken, now, func(token schema.IdentityProvidersOpenIDConnectLifespanToken) time.Duration {
+		return token.RefreshToken
+	})
+
+	return access, refresh
+}
+
+func storageCleanTokenIssuedAfter(lifespans schema.IdentityProvidersOpenIDConnectLifespans, fallback time.Duration, now time.Time, lifespan func(token schema.IdentityProvidersOpenIDConnectLifespanToken) time.Duration) time.Time {
+	longest := lifespan(lifespans.IdentityProvidersOpenIDConnectLifespanToken)
+
+	switch {
+	case longest < 0:
+		// A negative global lifespan issues tokens which never expire, so every active token may still be valid.
+		return time.Time{}
+	case longest == 0:
+		longest = fallback
+	}
+
+	// A custom or per grant lifespan only applies when it is positive, otherwise the global lifespan applies.
+	for _, custom := range lifespans.Custom {
+		for _, token := range []schema.IdentityProvidersOpenIDConnectLifespanToken{
+			custom.IdentityProvidersOpenIDConnectLifespanToken,
+			custom.Grants.AuthorizeCode,
+			custom.Grants.DeviceCode,
+			custom.Grants.Implicit,
+			custom.Grants.ClientCredentials,
+			custom.Grants.RefreshToken,
+			custom.Grants.JWTBearer,
+		} {
+			if value := lifespan(token); value > longest {
+				longest = value
+			}
+		}
+	}
+
+	return now.Add(-longest)
+}
+
+func storageCleanBefore(cmd *cobra.Command, now time.Time) (before time.Time, err error) {
+	var raw string
+
+	if raw, err = cmd.Flags().GetString(cmdFlagNameBefore); err != nil {
+		return before, err
+	}
+
+	if raw == "" {
+		return now, nil
+	}
+
+	// The duration parser discards a leading sign, which would silently turn '-1h' into '1h'.
+	if strings.HasPrefix(strings.TrimSpace(raw), "-") || strings.HasPrefix(strings.TrimSpace(raw), "+") {
+		return before, fmt.Errorf("error parsing the value of the --%s flag: could not parse '%s' as a duration: the duration must not be signed", cmdFlagNameBefore, raw)
+	}
+
+	var duration time.Duration
+
+	if duration, err = utils.ParseDurationString(raw); err != nil {
+		return before, fmt.Errorf("error parsing the value of the --%s flag: %w", cmdFlagNameBefore, err)
+	}
+
+	return now.Add(-duration), nil
 }

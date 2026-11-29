@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"github.com/valyala/fasthttp"
 
@@ -22,6 +23,58 @@ import (
 
 func TestRunExtAuthzAuthzSuite(t *testing.T) {
 	suite.Run(t, NewExtAuthzAuthzSuite())
+}
+
+func TestHandleAuthzGetObjectExtAuthz(t *testing.T) {
+	testCases := []struct {
+		name          string
+		target        string
+		expectedURL   string
+		expectedPath  string
+		expectedQuery string
+	}{
+		{
+			"ShouldHandleNoQuery",
+			"https://app.example.com/subpath",
+			"https://app.example.com/subpath",
+			"/subpath",
+			"",
+		},
+		{
+			"ShouldHandleQuery",
+			"https://app.example.com/subpath?abc=123&xyz=a%20b",
+			"https://app.example.com/subpath?abc=123&xyz=a%20b",
+			"/subpath?abc=123&xyz=a%20b",
+			"abc=123&xyz=a%20b",
+		},
+		{
+			"ShouldHandleQueryNoPath",
+			"https://app.example.com/?abc=123",
+			"https://app.example.com/?abc=123",
+			"/?abc=123",
+			"abc=123",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			targetURI, err := url.ParseRequestURI(tc.target)
+			require.NoError(t, err)
+
+			setRequestExtAuthz(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+			object, err := handleAuthzGetObjectExtAuthz(mock.Ctx, utils.DefaultURIParser())
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expectedURL, object.URL.String())
+			assert.Equal(t, tc.expectedPath, object.Path)
+			assert.Equal(t, tc.expectedQuery, object.URL.RawQuery)
+			assert.Equal(t, fasthttp.MethodGet, object.Method)
+		})
+	}
 }
 
 func NewExtAuthzAuthzSuite() *ExtAuthzAuthzSuite {
@@ -56,7 +109,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsDeny() {
 
 					s.setRequest(mock.Ctx, method, pairURI.TargetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					switch method {
 					case fasthttp.MethodGet, fasthttp.MethodOptions, fasthttp.MethodHead:
@@ -97,7 +150,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsOverrideAutheliaURLDeny()
 					mock.Ctx.Request.Header.Set("X-Authelia-Url", pairURI.AutheliaURI.String())
 					s.setRequest(mock.Ctx, method, pairURI.TargetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					switch method {
 					case fasthttp.MethodGet, fasthttp.MethodOptions, fasthttp.MethodHead:
@@ -137,7 +190,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsMissingAutheliaURLDeny() 
 
 					s.setRequest(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, fmt.Sprintf("%d %s", fasthttp.StatusBadRequest, fasthttp.StatusMessage(fasthttp.StatusBadRequest)), string(mock.Ctx.Response.Body()))
@@ -172,7 +225,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsXHRDeny() {
 
 							mock.Ctx.SetUserValue(middlewares.UserValueRouterKeyExtAuthzPath, pairURI.TargetURI.Path)
 
-							authz.Handler(mock.Ctx)
+							handleAuthzRequest(authz, mock.Ctx)
 
 							assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 
@@ -209,7 +262,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleInvalidMethodCharsDeny() {
 
 					s.setRequest(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -229,7 +282,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleMissingHostDeny() {
 
 			s.setRequest(mock.Ctx, method, nil, true, false)
 
-			authz.Handler(mock.Ctx)
+			handleAuthzRequest(authz, mock.Ctx)
 
 			assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -254,7 +307,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsAllow() {
 
 					s.setRequest(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -283,7 +336,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsAllowXHR() {
 
 							s.setRequest(mock.Ctx, method, targetURI, x, x)
 
-							authz.Handler(mock.Ctx)
+							handleAuthzRequest(authz, mock.Ctx)
 
 							assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 							assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -308,7 +361,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 
 					s.setRequest(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					if method == methodACL {
 						assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -377,7 +430,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldHandleInvalidURLForCVE202132637() {
 					mock.Ctx.Request.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf-8")
 					mock.Ctx.SetUserValue(middlewares.UserValueRouterKeyExtAuthzPath, tc.path)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -405,7 +458,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldNotHandleAuthRequestAllMethodsAllow() {
 
 					setRequestAuthRequest(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -428,7 +481,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldNotHandleAuthRequestAllMethodsWithMethods
 
 					setRequestAuthRequest(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -455,7 +508,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldNotHandleForwardAuthAllMethodsAllow() {
 
 					setRequestForwardAuth(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -484,7 +537,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldNotHandleForwardAuthAllMethodsAllowXHR() 
 
 							setRequestForwardAuth(mock.Ctx, method, targetURI, x, x)
 
-							authz.Handler(mock.Ctx)
+							handleAuthzRequest(authz, mock.Ctx)
 
 							assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 							assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -509,7 +562,7 @@ func (s *ExtAuthzAuthzSuite) TestShouldNotHandleForwardAuthAllMethodsWithMethods
 
 					setRequestForwardAuth(mock.Ctx, method, targetURI, true, false)
 
-					authz.Handler(mock.Ctx)
+					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
 					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
@@ -530,6 +583,7 @@ func setRequestExtAuthz(ctx *middlewares.AutheliaCtx, method string, targetURI *
 		ctx.Request.SetHost(targetURI.Host)
 		ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, targetURI.Scheme)
 		ctx.SetUserValue(middlewares.UserValueRouterKeyExtAuthzPath, targetURI.Path)
+		ctx.Request.URI().SetQueryString(targetURI.RawQuery)
 	}
 
 	setRequestXHRValues(ctx, accept, xhr)

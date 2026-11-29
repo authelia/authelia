@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 title: "LDAP"
-description: "Configuring LDAP"
+description: "Configuring the Authelia LDAP first factor authentication provider including server connection, TLS settings, user and group search filters, and attributes."
 summary: "Authelia supports an LDAP server based first factor user provider. This section describes configuring this."
 date: 2024-03-14T06:00:14+11:00
 draft: false
@@ -227,6 +227,13 @@ more information.
 The LDAP filter to narrow down which users are valid. This is important to set correctly as to exclude disabled users.
 The default value is dependent on the [implementation](#implementation), refer to the
 [attribute defaults](../../integration/ldap) for more information.
+
+The `activedirectory` [implementation](#implementation) additionally depends on
+[password_change.disable](introduction.md#password-change-disable). Its default excludes users who must change their password at
+their next sign in only when they have no way to perform that change; see
+[Active Directory](introduction.md#active-directory) for why. As a result, while password change is enabled, setting
+"User must change password at next logon" on a signed in user no longer ends their session at the next
+[refresh_interval](introduction.md#refresh_interval) lookup.
 
 ### additional_groups_dn
 

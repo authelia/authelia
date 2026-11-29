@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+FROM --platform=${BUILDPLATFORM} maven:3.10.2-eclipse-temurin-21@sha256:451c216d03f7cb0a0a26f61bb037fe24dcebaf6aa4e3168789911619ff9aaea0 AS builder
+
+ARG CONFORMANCE_SUITE_REPO=https://gitlab.com/openid/conformance-suite.git
+ARG CONFORMANCE_SUITE_REF=release-v5.3.5
+ARG CONFORMANCE_SUITE_COMMIT=246b2c14b8562012b02d0ac462d667fe49e1a937
+
+WORKDIR /src
+
+COPY --link example/compose/oidc-conformance/authelia-login.patch /tmp/authelia-login.patch
+
+RUN --mount=type=cache,target=/root/.m2 <<EOF
+set -eu
+git clone --depth 1 --branch "${CONFORMANCE_SUITE_REF}" "${CONFORMANCE_SUITE_REPO}" .
+test "$(git rev-parse HEAD)" = "${CONFORMANCE_SUITE_COMMIT}"
+git apply /tmp/authelia-login.patch
+mvn -B package -DskipTests=true
+EOF
+
+FROM registry.gitlab.com/openid/conformance-suite:release-v5.3.5@sha256:576ad9d6ea4230a6d58623a03c17c74e2ae1438cceec252f8721daa53a705961
+
+COPY --link --from=builder /src/target/fapi-test-suite.jar /server/fapi-test-suite.jar
+
+# The conformance server fetches Authelia's discovery document, JWKS, token endpoint and userinfo endpoint over TLS
+# signed by the suite development CA, which no public root vouches for. Importing into the JDK's own cacerts adds that
+# CA while leaving the public roots in place, which a -Djavax.net.ssl.trustStore override would not.
+COPY --link common/pki/ca.public.crt /tmp/authelia-ca.crt
+
+RUN keytool -importcert -noprompt -alias authelia-development-ca -file /tmp/authelia-ca.crt -cacerts -storepass changeit

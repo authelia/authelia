@@ -5,10 +5,13 @@
 package authentication
 
 import (
-	_ "embed" // Embed users_database.template.yml.
+	"crypto/sha256"
+	_ "embed" // Embed the users_database.template files.
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +26,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/logging"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // FileUserProvider is a provider reading details from a file.
@@ -31,7 +35,9 @@ type FileUserProvider struct {
 	hash          algorithm.Hash
 	database      FileUserProviderDatabase
 	mutex         sync.Mutex
+	write         sync.Mutex
 	timeoutReload time.Time
+	digest        *[sha256.Size]byte
 }
 
 // NewFileUserProvider creates a new instance of FileUserProvider.
@@ -63,13 +69,21 @@ func (p *FileUserProvider) Reload() (reloaded bool, err error) {
 
 	defer p.mutex.Unlock()
 
+	digest, errDigest := fileDigest(p.config.Path)
+
+	if errDigest == nil && p.digest != nil && *p.digest == digest {
+		return false, nil
+	}
+
 	if now.Before(p.timeoutReload) {
 		return false, &errReload{err: ErrWatcherCooldown}
 	}
 
 	switch err = p.database.Load(); {
 	case err == nil:
-		p.setTimeoutReload(now)
+		if errDigest == nil {
+			p.digest = &digest
+		}
 	case errors.Is(err, ErrWatcherNoContent):
 		return false, &errReload{err: err}
 	default:
@@ -116,6 +130,12 @@ func (p *FileUserProvider) GetDetails(username string) (details *UserDetails, er
 	return d.ToUserDetails(), nil
 }
 
+// GetDetailsCached is used to get a user's information from the cache if available. The file provider has no cache so
+// this is identical to GetDetails.
+func (p *FileUserProvider) GetDetailsCached(username string) (details *UserDetails, err error) {
+	return p.GetDetails(username)
+}
+
 // GetDetailsExtended implements the UserProvider interface.
 func (p *FileUserProvider) GetDetailsExtended(username string) (details *UserDetailsExtended, err error) {
 	var d FileUserDatabaseUserDetails
@@ -131,8 +151,18 @@ func (p *FileUserProvider) GetDetailsExtended(username string) (details *UserDet
 	return d.ToExtendedUserDetails(), nil
 }
 
+// GetDetailsExtendedCached is used to get a user's extended information from the cache if available. The file provider
+// has no cache so this is identical to GetDetailsExtended.
+func (p *FileUserProvider) GetDetailsExtendedCached(username string) (details *UserDetailsExtended, err error) {
+	return p.GetDetailsExtended(username)
+}
+
 // UpdatePassword update the password of the given user.
 func (p *FileUserProvider) UpdatePassword(username string, newPassword string) (err error) {
+	p.write.Lock()
+
+	defer p.write.Unlock()
+
 	var details FileUserDatabaseUserDetails
 
 	if details, err = p.database.GetUserDetails(username); err != nil {
@@ -168,6 +198,10 @@ func (p *FileUserProvider) UpdatePassword(username string, newPassword string) (
 
 // ChangePassword implements the UserProvider interface.
 func (p *FileUserProvider) ChangePassword(username string, oldPassword string, newPassword string) (err error) {
+	p.write.Lock()
+
+	defer p.write.Unlock()
+
 	var details FileUserDatabaseUserDetails
 
 	if details, err = p.database.GetUserDetails(username); err != nil {
@@ -218,10 +252,53 @@ func (p *FileUserProvider) ChangePassword(username string, oldPassword string, n
 	return nil
 }
 
+// ClearExtraAttribute implements the UserProvider interface.
+func (p *FileUserProvider) ClearExtraAttribute(username string, attribute string) (err error) {
+	p.write.Lock()
+
+	defer p.write.Unlock()
+
+	var details FileUserDatabaseUserDetails
+
+	if details, err = p.database.GetUserDetails(username); err != nil {
+		return fmt.Errorf("%w : %v", ErrUserNotFound, err)
+	}
+
+	if details.Disabled {
+		return ErrUserNotFound
+	}
+
+	if _, ok := details.Extra[attribute]; !ok {
+		return nil
+	}
+
+	original := details
+
+	details.Extra = maps.Clone(details.Extra)
+
+	delete(details.Extra, attribute)
+
+	p.database.SetUserDetails(details.Username, &details)
+
+	p.mutex.Lock()
+
+	p.setTimeoutReload(time.Now())
+
+	p.mutex.Unlock()
+
+	if err = p.database.Save(); err != nil {
+		p.database.SetUserDetails(original.Username, &original)
+
+		return fmt.Errorf("%w : %v", ErrOperationFailed, err)
+	}
+
+	return nil
+}
+
 // StartupCheck implements the startup check provider interface.
 func (p *FileUserProvider) StartupCheck() (err error) {
 	if err = checkDatabase(p.config.Path); err != nil {
-		logging.Logger().WithError(err).Errorf("Error checking user authentication YAML database")
+		logging.Logger().WithError(err).Errorf("Error checking user authentication database")
 
 		return fmt.Errorf("one or more errors occurred checking the authentication database")
 	}
@@ -238,7 +315,21 @@ func (p *FileUserProvider) StartupCheck() (err error) {
 		return err
 	}
 
+	if digest, errDigest := fileDigest(p.config.Path); errDigest == nil {
+		p.digest = &digest
+	}
+
 	return nil
+}
+
+func fileDigest(path string) (digest [sha256.Size]byte, err error) {
+	var content []byte
+
+	if content, err = os.ReadFile(path); err != nil {
+		return digest, err
+	}
+
+	return sha256.Sum256(content), nil
 }
 
 func (p *FileUserProvider) setTimeoutReload(now time.Time) {
@@ -296,7 +387,16 @@ func NewFileCryptoHashFromConfig(config schema.AuthenticationBackendFilePassword
 
 func checkDatabase(path string) (err error) {
 	if _, err = os.Stat(path); os.IsNotExist(err) {
-		if err = os.WriteFile(path, userYAMLTemplate, 0600); err != nil {
+		template := userYAMLTemplate
+
+		switch filepath.Ext(path) {
+		case utils.ExtTOML:
+			template = userTOMLTemplate
+		case utils.ExtJSON:
+			template = userJSONTemplate
+		}
+
+		if err = os.WriteFile(path, template, 0600); err != nil {
 			return fmt.Errorf("user authentication database file doesn't exist at path '%s' and could not be generated: %w", path, err)
 		}
 
@@ -308,5 +408,13 @@ func checkDatabase(path string) (err error) {
 	return nil
 }
 
-//go:embed users_database.template.yml
-var userYAMLTemplate []byte
+var (
+	//go:embed users_database.template.yml
+	userYAMLTemplate []byte
+
+	//go:embed users_database.template.toml
+	userTOMLTemplate []byte
+
+	//go:embed users_database.template.json
+	userJSONTemplate []byte
+)

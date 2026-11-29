@@ -5,6 +5,7 @@
 package authentication
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,11 +41,36 @@ func TestShouldErrorPermissionsOnLocalFS(t *testing.T) {
 }
 
 func TestShouldErrorAndGenerateUserDB(t *testing.T) {
-	dir := t.TempDir()
+	testCases := []struct {
+		name string
+		file string
+	}{
+		{"ShouldGenerateYAML", "users_database.yml"},
+		{"ShouldGenerateYAMLLong", "users_database.yaml"},
+		{"ShouldGenerateTOML", "users_database.toml"},
+		{"ShouldGenerateJSON", "users_database.json"},
+	}
 
-	f := filepath.Join(dir, "users_database.yml")
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := filepath.Join(t.TempDir(), tc.file)
 
-	require.EqualError(t, checkDatabase(f), fmt.Sprintf("user authentication database file doesn't exist at path '%s' and has been generated", f))
+			require.EqualError(t, checkDatabase(f), fmt.Sprintf("user authentication database file doesn't exist at path '%s' and has been generated", f))
+
+			model := &FileDatabaseModel{}
+
+			require.NoError(t, model.Read(f))
+			require.Contains(t, model.Users, "authelia")
+
+			user := model.Users["authelia"]
+
+			assert.True(t, user.Disabled)
+			assert.Equal(t, "Test User", user.DisplayName)
+			assert.Equal(t, "authelia@authelia.com", user.Email)
+			assert.Equal(t, []string{"admins", "dev"}, user.Groups)
+			assert.Equal(t, "$argon2id$v=19$m=32768,t=1,p=8$eUhVT1dQa082YVk2VUhDMQ$E8QI4jHbUBt3EdsU1NFDu4Bq5jObKNx7nBKSn1EYQxk", user.Password)
+		})
+	}
 }
 
 func TestShouldErrorFailCreateDB(t *testing.T) {
@@ -642,6 +668,201 @@ func TestShouldChangePasswordSaveError(t *testing.T) {
 
 		err := provider.ChangePassword("john", "password", "newpassword")
 		assert.ErrorContains(t, err, "operation failed")
+	})
+}
+
+func TestFileUserProviderClearExtraAttribute(t *testing.T) {
+	testCases := []struct {
+		name      string
+		username  string
+		attribute string
+		expected  map[string]any
+		err       string
+	}{
+		{
+			"ShouldClearAnAttributeWhichIsSet",
+			"john",
+			"example",
+			nil,
+			"",
+		},
+		{
+			"ShouldSkipAnAttributeWhichIsNotSet",
+			"john",
+			"nonexistent",
+			map[string]any{"example": "123"},
+			"",
+		},
+		{
+			"ShouldErrorOnAnUnknownUser",
+			"nonexistent",
+			"example",
+			nil,
+			"user not found : user not found",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+				config := DefaultFileAuthenticationBackendConfiguration
+				config.Path = path
+				config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+				provider := NewFileUserProvider(&config)
+
+				require.NoError(t, provider.StartupCheck())
+
+				err := provider.ClearExtraAttribute(tc.username, tc.attribute)
+
+				if tc.err != "" {
+					assert.EqualError(t, err, tc.err)
+
+					return
+				}
+
+				require.NoError(t, err)
+
+				database := NewFileUserDatabase(path, false, false, getExtra(&config))
+
+				require.NoError(t, database.Load())
+
+				details, err := database.GetUserDetails(tc.username)
+
+				require.NoError(t, err)
+				assert.Equal(t, tc.expected, details.Extra)
+			})
+		})
+	}
+}
+
+func TestFileUserProviderClearExtraAttributeShouldNotMutateDetailsHeldByCallers(t *testing.T) {
+	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+		provider := NewFileUserProvider(&config)
+		require.NoError(t, provider.StartupCheck())
+
+		held, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+
+		wg.Go(func() {
+			for range 1000 {
+				_ = held.Extra["example"]
+			}
+		})
+
+		require.NoError(t, provider.ClearExtraAttribute("john", "example"))
+
+		wg.Wait()
+
+		assert.Equal(t, map[string]any{"example": "123"}, held.Extra)
+
+		after, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+
+		assert.Empty(t, after.Extra)
+	})
+}
+
+func TestFileUserProviderConcurrentUpdatesShouldNotRevertEachOther(t *testing.T) {
+	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+		provider := NewFileUserProvider(&config)
+		require.NoError(t, provider.StartupCheck())
+
+		var wg sync.WaitGroup
+
+		wg.Go(func() {
+			assert.NoError(t, provider.ChangePassword("john", "password", "a-new-password"))
+		})
+
+		wg.Go(func() {
+			assert.NoError(t, provider.ClearExtraAttribute("john", "example"))
+		})
+
+		wg.Wait()
+
+		valid, err := provider.CheckUserPassword("john", "a-new-password")
+		require.NoError(t, err)
+		assert.True(t, valid)
+
+		details, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+		assert.Empty(t, details.Extra)
+	})
+}
+
+type failingSaveFileUserDatabase struct {
+	FileUserProviderDatabase
+
+	fail bool
+}
+
+func (d *failingSaveFileUserDatabase) Save() (err error) {
+	if d.fail {
+		return fmt.Errorf("failed to mock the save")
+	}
+
+	return d.FileUserProviderDatabase.Save()
+}
+
+func TestFileUserProviderClearExtraAttributeShouldRestoreTheAttributeWhenTheSaveFails(t *testing.T) {
+	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+		provider := NewFileUserProvider(&config)
+		require.NoError(t, provider.StartupCheck())
+
+		database := &failingSaveFileUserDatabase{FileUserProviderDatabase: provider.database, fail: true}
+		provider.database = database
+
+		assert.EqualError(t, provider.ClearExtraAttribute("john", "example"), "operation failed : failed to mock the save")
+
+		details, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+		assert.Equal(t, "123", details.Extra["example"])
+
+		database.fail = false
+
+		require.NoError(t, provider.ClearExtraAttribute("john", "example"))
+
+		reloaded := NewFileUserDatabase(path, false, false, getExtra(&config))
+		require.NoError(t, reloaded.Load())
+
+		stored, err := reloaded.GetUserDetails("john")
+		require.NoError(t, err)
+		assert.Empty(t, stored.Extra)
+	})
+}
+
+func TestFileUserProviderGetDetailsExtendedShouldNotShareExtra(t *testing.T) {
+	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+		provider := NewFileUserProvider(&config)
+		require.NoError(t, provider.StartupCheck())
+
+		first, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+
+		first.Extra["example"] = "changed"
+
+		second, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+
+		assert.Equal(t, "123", second.Extra["example"])
 	})
 }
 
@@ -1342,4 +1563,41 @@ func WithDatabase(t *testing.T, content []byte, f func(path string)) {
 	f(db.Name())
 
 	require.NoError(t, db.Close())
+}
+
+func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "users.yml")
+
+	require.NoError(t, os.WriteFile(path, UserDatabaseContent, 0600))
+
+	provider := NewFileUserProvider(&schema.AuthenticationBackendFile{Path: path, Password: schema.DefaultPasswordConfig})
+
+	require.NoError(t, provider.StartupCheck())
+
+	reloaded, err := provider.Reload()
+
+	assert.False(t, reloaded)
+	assert.NoError(t, err)
+	assert.False(t, time.Now().Before(provider.timeoutReload))
+
+	_, err = provider.GetDetails("harry")
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harold:"), 1), 0600))
+
+	reloaded, err = provider.Reload()
+
+	assert.True(t, reloaded)
+	assert.NoError(t, err)
+
+	_, err = provider.GetDetails("harold")
+	assert.NoError(t, err)
+
+	require.NoError(t, provider.UpdatePassword("john", "apple123"))
+
+	reloaded, err = provider.Reload()
+
+	assert.False(t, reloaded)
+	assert.EqualError(t, err, "watcher on cooldown")
 }

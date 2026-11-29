@@ -14,10 +14,6 @@ const (
 	assetsRoot = "public_html"
 
 	fileLogo = "logo.png"
-
-	extHTML = ".html"
-	extJSON = ".json"
-	extYML  = ".yml"
 )
 
 const (
@@ -34,6 +30,8 @@ const (
 	pathAuthz           = "/api/authz"
 	pathAuthzLegacy     = "/api/verify"
 	pathParamAuthzEnvoy = "{extauthz:*}"
+
+	authzExtAuthzMethodMaxLength = 32
 )
 
 var (
@@ -96,7 +94,7 @@ const (
 )
 
 const (
-	tmplCSPSwagger = "default-src 'self'; img-src 'self' https://validator.swagger.io data:; object-src 'none'; script-src 'self' 'nonce-%s'; style-src 'self' 'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w='; base-uri 'self'"
+	tmplCSPSwagger = "default-src 'self'; img-src 'self' data:; object-src 'none'; script-src 'self' 'nonce-%s'; style-src 'self' 'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w='; base-uri 'self'"
 )
 
 var (

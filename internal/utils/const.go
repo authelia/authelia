@@ -134,6 +134,12 @@ var htmlEscaper = strings.NewReplacer(
 // ErrTimeoutReached error thrown when a timeout is reached.
 var ErrTimeoutReached = errors.New("timeout reached")
 
+// ErrURLAmbiguous error returned when a URL is rejected due to ambiguity.
+var ErrURLAmbiguous = errors.New("url is ambiguous")
+
+// ErrURLNotAbsolutePath error returned when a URL does not have an absolute path.
+var ErrURLNotAbsolutePath = errors.New("url does not have an absolute path")
+
 const (
 	windows               = "windows"
 	errFmtLinuxNotFound   = "%s %%s: no such file or directory"
@@ -152,6 +158,23 @@ const (
 const (
 	localeDefault          = "en"
 	localeNamespaceDefault = "portal"
-	extJSON                = ".json"
 	undefinedLocaleTag     = "und"
+)
+
+// File extensions for the file formats Authelia reads and writes.
+const (
+	// ExtHTML is the file extension for HTML files.
+	ExtHTML = ".html"
+
+	// ExtJSON is the file extension for JSON files.
+	ExtJSON = ".json"
+
+	// ExtYAML is the long file extension for YAML files.
+	ExtYAML = ".yaml"
+
+	// ExtYML is the short file extension for YAML files.
+	ExtYML = ".yml"
+
+	// ExtTOML is the file extension for TOML files.
+	ExtTOML = ".toml"
 )
