@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-dn: cn=pwmanager,{{ LDAP_BASE_DN }}
+dn: cn=pwmanager,dc=example,dc=com
 cn: Password Manager
 displayName: Password Manager
 givenName: Password
@@ -13,30 +13,30 @@ sn: Manager
 uid: pwmanager
 userPassword: {CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/
 
-dn: ou=groups,{{ LDAP_BASE_DN }}
+dn: ou=groups,dc=example,dc=com
 objectClass: organizationalUnit
 objectClass: top
 ou: groups
 
-dn: ou=users,{{ LDAP_BASE_DN }}
+dn: ou=users,dc=example,dc=com
 objectClass: organizationalUnit
 objectClass: top
 ou: users
 
-dn: cn=dev,ou=groups,{{ LDAP_BASE_DN }}
+dn: cn=dev,ou=groups,dc=example,dc=com
 cn: dev
-member: cn=John Doe (external),ou=users,{{ LDAP_BASE_DN }}
-member: cn=Bob Dylan,ou=users,{{ LDAP_BASE_DN }}
+member: cn=John Doe (external),ou=users,dc=example,dc=com
+member: cn=Bob Dylan,ou=users,dc=example,dc=com
 objectClass: groupOfNames
 objectClass: top
 
-dn: cn=admins,ou=groups,{{ LDAP_BASE_DN }}
+dn: cn=admins,ou=groups,dc=example,dc=com
 cn: admins
-member: cn=John Doe (external),ou=users,{{ LDAP_BASE_DN }}
+member: cn=John Doe (external),ou=users,dc=example,dc=com
 objectClass: groupOfNames
 objectClass: top
 
-dn: cn=John Doe (external),ou=users,{{ LDAP_BASE_DN }}
+dn: cn=John Doe (external),ou=users,dc=example,dc=com
 cn: John Doe (external)
 displayName: John Doe
 givenName: John
@@ -45,9 +45,11 @@ objectClass: top
 mail: john.doe@authelia.com
 sn: Doe
 uid: john
+memberOf: cn=dev,ou=groups,dc=example,dc=com
+memberOf: cn=admins,ou=groups,dc=example,dc=com
 userPassword: {CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/
 
-dn: cn=Harry Potter,ou=users,{{ LDAP_BASE_DN }}
+dn: cn=Harry Potter,ou=users,dc=example,dc=com
 cn: Harry Potter
 displayName: Harry Potter
 givenName: Harry
@@ -58,7 +60,7 @@ sn: Potter
 uid: harry
 userPassword: {CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/
 
-dn: cn=Bob Dylan,ou=users,{{ LDAP_BASE_DN }}
+dn: cn=Bob Dylan,ou=users,dc=example,dc=com
 cn: Bob Dylan
 displayName: Bob Dylan
 givenName: Bob
@@ -67,9 +69,10 @@ objectClass: top
 mail: bob.dylan@authelia.com
 sn: Dylan
 uid: bob
+memberOf: cn=dev,ou=groups,dc=example,dc=com
 userPassword: {CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/
 
-dn: cn=James Dean,ou=users,{{ LDAP_BASE_DN }}
+dn: cn=James Dean,ou=users,dc=example,dc=com
 cn: James Dean
 displayName: James Dean
 givenName: James

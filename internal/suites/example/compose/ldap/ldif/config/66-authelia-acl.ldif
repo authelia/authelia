@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+olcAccess: to attrs=userPassword,shadowLastChange
+  by dn.exact="cn=pwmanager,dc=example,dc=com" write
+  by * break
+olcAccess: to *
+  by self read
+  by dn.exact="cn=pwmanager,dc=example,dc=com" read
+  by * break
