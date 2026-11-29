@@ -18,6 +18,7 @@ import {
 } from "@components/UI/Dialog";
 import { IndexRoute } from "@constants/Routes";
 import { RedirectionURL } from "@constants/SearchParams";
+import { useFlowPresent } from "@hooks/Flow";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 
@@ -29,23 +30,19 @@ interface Props {
 const RedirectAfterEnrollmentDialog = function (props: Props) {
     const { t: translate } = useTranslation("settings");
     const redirectionURL = useQueryParam(RedirectionURL);
+    const flowPresent = useFlowPresent();
     const navigate = useRouterNavigate();
-
-    const targetURL = props.open ? redirectionURL : null;
 
     const handleContinue = useCallback(() => {
         props.setClosed();
-
-        if (targetURL) {
-            navigate(IndexRoute);
-        }
-    }, [targetURL, navigate, props]);
+        navigate(IndexRoute);
+    }, [navigate, props]);
 
     const handleStayHere = useCallback(() => {
         props.setClosed();
     }, [props]);
 
-    if (!targetURL) {
+    if (!props.open || !flowPresent) {
         return null;
     }
 
@@ -68,7 +65,9 @@ const RedirectAfterEnrollmentDialog = function (props: Props) {
                     <DialogDescription>
                         {translate("Would you like to continue to your originally requested resource?")}
                     </DialogDescription>
-                    <p className="font-bold text-primary break-all text-sm">{targetURL}</p>
+                    {redirectionURL ? (
+                        <p className="font-bold text-primary break-all text-sm">{redirectionURL}</p>
+                    ) : null}
                 </div>
                 <DialogFooter className="sm:justify-center">
                     <Button id={"dialog-stay-here"} variant={"outline"} color={"secondary"} onClick={handleStayHere}>
