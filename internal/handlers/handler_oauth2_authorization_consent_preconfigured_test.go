@@ -672,6 +672,34 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredMisc(t *testing.T) {
 		assert.Nil(t, config)
 		assert.Nil(t, err)
 	})
+
+	t.Run("ShouldReturnErrorWhenRowsFailDuringIteration", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestOIDCProvider(t, mock, nil)
+
+		revoked := newPreConfig(mock)
+		revoked.Revoked = true
+
+		matching := newPreConfig(mock)
+		matching.ID = 11
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentPreConfigurations(gomock.Eq(mock.Ctx), gomock.Eq(testValue), gomock.Eq(preConfSubject), gomock.Any()).
+			DoAndReturn(func(_ any, _ string, _ uuid.UUID, _ time.Time) (*storage.ConsentPreConfigRows, error) {
+				rows, closer := mocks.NewConsentPreConfigRowsFailing(t, revoked, matching)
+
+				t.Cleanup(closer)
+
+				return rows, nil
+			})
+
+		config, err := handleOAuth2AuthorizationConsentModePreConfiguredGetPreConfig(mock.Ctx, preConfClient, preConfSubject, newPreConfRequester(nil))
+
+		assert.Nil(t, config)
+		assert.ErrorContains(t, err, "error iterating rows: integer overflow")
+	})
 }
 
 var (

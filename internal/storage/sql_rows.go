@@ -41,6 +41,16 @@ func (r *ConsentPreConfigRows) Close() (err error) {
 	return r.rows.Close()
 }
 
+// Err returns the error, if any, encountered while iterating the rows. It must be checked once Next returns false as
+// Next also returns false when the iteration fails.
+func (r *ConsentPreConfigRows) Err() (err error) {
+	if r.rows == nil {
+		return nil
+	}
+
+	return r.rows.Err()
+}
+
 // Get returns the *model.OAuth2ConsentSession or scan error.
 func (r *ConsentPreConfigRows) Get() (config *model.OAuth2ConsentPreConfig, err error) {
 	if r.rows == nil {

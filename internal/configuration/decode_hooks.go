@@ -47,6 +47,8 @@ func DecodeHooksComposeAll(definitions *schema.Definitions) mapstructure.DecodeH
 		StringToLanguageTagHookFunc(),
 		StringToIPNetworksHookFunc(definitions.Network),
 		StringToUUIDHookFunc(),
+		StringToTokenExchangePolicyHookFunc(),
+		TokenExchangeMayActHookFunc(),
 		ToTimeDurationHookFunc(),
 		ToRefreshIntervalDurationHookFunc(),
 	)
@@ -963,6 +965,76 @@ func StringToUUIDHookFunc() mapstructure.DecodeHookFuncType {
 
 		return result, nil
 	}
+}
+
+// StringToTokenExchangePolicyHookFunc converts a string into a
+// [schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy], permitting the bare client identifier shorthand
+// in the 'subject_token_clients_supported' and 'actor_token_clients_supported' options. A mapping is rejected if it
+// contains a key which is not an option of the policy, as an omitted 'requested_token_types' permits every token type.
+func StringToTokenExchangePolicyHookFunc() mapstructure.DecodeHookFuncType {
+	expectedType := reflect.TypeOf(schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{})
+	keys := decodeHookStructKeys(expectedType)
+
+	return func(f reflect.Type, t reflect.Type, data any) (value any, err error) {
+		if t != expectedType {
+			return data, nil
+		}
+
+		switch f.Kind() {
+		case reflect.String:
+			return schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{ClientID: data.(string)}, nil
+		case reflect.Map:
+			if err = decodeHookCheckMapKeys(expectedType, keys, data); err != nil {
+				return nil, err
+			}
+
+			return data, nil
+		default:
+			return data, nil
+		}
+	}
+}
+
+// TokenExchangeMayActHookFunc rejects a [schema.IdentityProvidersOpenIDConnectClientMayAct] mapping which contains a
+// key that is not an option of the 'token_exchange_may_act' option, as an omitted 'subject' permits any subject of the
+// client.
+func TokenExchangeMayActHookFunc() mapstructure.DecodeHookFuncType {
+	expectedType := reflect.TypeOf(schema.IdentityProvidersOpenIDConnectClientMayAct{})
+	keys := decodeHookStructKeys(expectedType)
+
+	return func(f reflect.Type, t reflect.Type, data any) (value any, err error) {
+		if t != expectedType || f.Kind() != reflect.Map {
+			return data, nil
+		}
+
+		if err = decodeHookCheckMapKeys(expectedType, keys, data); err != nil {
+			return nil, err
+		}
+
+		return data, nil
+	}
+}
+
+func decodeHookStructKeys(expectedType reflect.Type) (keys []string) {
+	for i := 0; i < expectedType.NumField(); i++ {
+		if key := expectedType.Field(i).Tag.Get("koanf"); key != "" {
+			keys = append(keys, key)
+		}
+	}
+
+	return keys
+}
+
+func decodeHookCheckMapKeys(expectedType reflect.Type, keys []string, data any) (err error) {
+	iter := reflect.ValueOf(data).MapRange()
+
+	for iter.Next() {
+		if key := fmt.Sprint(iter.Key().Interface()); !utils.IsStringInSlice(key, keys) {
+			return fmt.Errorf(errFmtDecodeHookCouldNotParseBasic, "", expectedType.String(), fmt.Errorf("the key '%s' is not a valid option, the valid options are %s", key, utils.StringJoinAnd(keys)))
+		}
+	}
+
+	return nil
 }
 
 // StringToLanguageTagHookFunc decodes a string into a language.Tag.
