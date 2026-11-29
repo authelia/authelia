@@ -428,6 +428,11 @@ identity_validation:
     ## authentication.
     # skip_second_factor: false
 
+    ## Experimental, insecure, and not recommended. Keeps the elevation when a request comes from a different Remote IP
+    ## than the one the elevation was created with. See:
+    ## https://www.authelia.com/configuration/identity-validation/elevated-session/#experimental_insecure_disable_remote_ip_check
+    # experimental_insecure_disable_remote_ip_check: false
+
 ##
 ## NTP Configuration
 ##

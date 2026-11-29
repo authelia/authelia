@@ -456,6 +456,7 @@ var Keys = []string{
 	"identity_validation.elevated_session.characters",
 	"identity_validation.elevated_session.code_lifespan",
 	"identity_validation.elevated_session.elevation_lifespan",
+	"identity_validation.elevated_session.experimental_insecure_disable_remote_ip_check",
 	"identity_validation.elevated_session.require_second_factor",
 	"identity_validation.elevated_session.skip_second_factor",
 	"identity_validation.reset_password.jwt_algorithm",
