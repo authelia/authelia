@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package schema
 
 import (
@@ -584,6 +588,7 @@ func TestJSONSchema(t *testing.T) {
 		&AccessControlRuleDomains{},
 		&AccessControlRuleMethods{},
 		&AccessControlRuleRegex{},
+		&AccessControlRuleRegexCI{},
 		&AccessControlRuleSubjects{},
 		&IdentityProvidersOpenIDConnectClientURIs{},
 	}
@@ -591,6 +596,45 @@ func TestJSONSchema(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(reflect.TypeOf(tc).String(), func(t *testing.T) {
 			assert.NotNil(t, tc.JSONSchema())
+		})
+	}
+}
+
+func TestAccessControlRuleRegexCIToRegexp(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     AccessControlRuleRegexCI
+		expected []regexp.Regexp
+	}{
+		{
+			"ShouldConvertEmpty",
+			AccessControlRuleRegexCI{},
+			[]regexp.Regexp{},
+		},
+		{
+			"ShouldConvertSingle",
+			AccessControlRuleRegexCI{{*regexp.MustCompile(`(?i)^abc\.example\.com$`)}},
+			[]regexp.Regexp{*regexp.MustCompile(`(?i)^abc\.example\.com$`)},
+		},
+		{
+			"ShouldConvertMultiplePreservingOrder",
+			AccessControlRuleRegexCI{
+				{*regexp.MustCompile(`(?i)^abc\.example\.com$`)},
+				{*regexp.MustCompile(`(?i)^def\.example\.com$`)},
+			},
+			[]regexp.Regexp{
+				*regexp.MustCompile(`(?i)^abc\.example\.com$`),
+				*regexp.MustCompile(`(?i)^def\.example\.com$`),
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := tc.have.ToRegexp()
+
+			require.Len(t, result, len(tc.expected))
+			assert.Equal(t, tc.expected, result)
 		})
 	}
 }
@@ -1422,4 +1466,9 @@ func init() {
 	_, _, x509CertificateRSA1024, _ = MustLoadCryptoSet("RSA", false, "1024")
 	x509CACertificateRSA2048, _, x509CertificateRSA2048, x509PrivateKeyRSA2048 = MustLoadCryptoSet("RSA", false, "2048")
 	x509CACertificateRSA4096, _, x509CertificateRSA4096, x509PrivateKeyRSA4096 = MustLoadCryptoSet("RSA", false, "4096")
+}
+
+type testAddressMarshaler interface {
+	MarshalYAML() (any, error)
+	MarshalText() ([]byte, error)
 }

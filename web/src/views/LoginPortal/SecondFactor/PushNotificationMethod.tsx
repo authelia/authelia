@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import axios from "axios";
@@ -5,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import FailureIcon from "@components/FailureIcon";
 import PushNotificationIcon from "@components/PushNotificationIcon";
+import RateLimitCountdown from "@components/RateLimitCountdown";
 import SuccessIcon from "@components/SuccessIcon";
 import { Button } from "@components/UI/Button";
 import { RedirectionURL } from "@constants/SearchParams";
@@ -12,6 +17,7 @@ import { useAbortSignal } from "@hooks/Abort";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
 import { useQueryParam } from "@hooks/QueryParam";
+import { useRateLimit } from "@hooks/RateLimit";
 import {
     DuoDevicePostRequest,
     completeDuoDeviceSelectionProcess,
@@ -19,6 +25,7 @@ import {
     getPreferredDuoDevice,
     initiateDuoDeviceSelectionProcess,
 } from "@services/PushNotification";
+import { RateLimitedError } from "@services/RateLimit";
 import { AuthenticationLevel } from "@services/State";
 import DeviceSelectionContainer, {
     SelectableDevice,
@@ -64,15 +71,17 @@ const PushNotificationMethod = function (props: Props) {
     const { onSignInError, onSignInSuccess } = props;
     const stateRef = useRef<null | State>(null);
 
-    const timeoutRateLimitRef = useRef<NodeJS.Timeout | null>(null);
-    const timeoutSuccessRef = useRef<NodeJS.Timeout | null>(null);
+    const { secondsRemaining, trigger: triggerRateLimit } = useRateLimit(() => setState(State.Failure));
+    const timeoutSuccessRef = useRef<null | ReturnType<typeof setTimeout>>(null);
+    const mountedRef = useRef(false);
+    const startedRef = useRef(false);
 
     useEffect(() => {
+        mountedRef.current = true;
+
         return () => {
-            if (timeoutRateLimitRef.current !== null) {
-                clearTimeout(timeoutRateLimitRef.current);
-                timeoutRateLimitRef.current = null;
-            }
+            mountedRef.current = false;
+
             if (timeoutSuccessRef.current !== null) {
                 clearTimeout(timeoutSuccessRef.current);
                 timeoutSuccessRef.current = null;
@@ -116,20 +125,13 @@ const PushNotificationMethod = function (props: Props) {
 
     const handleRateLimited = useCallback(
         (retryAfter: number) => {
-            if (timeoutRateLimitRef.current) {
-                clearTimeout(timeoutRateLimitRef.current);
-            }
-
             setState(State.RateLimited);
 
             onSignInError(new Error(translate("You have made too many requests")));
 
-            timeoutRateLimitRef.current = setTimeout(() => {
-                setState(State.Failure);
-                timeoutRateLimitRef.current = null;
-            }, retryAfter * 1000);
+            triggerRateLimit(retryAfter);
         },
-        [onSignInError, translate],
+        [onSignInError, translate, triggerRateLimit],
     );
 
     const handleFetchDuoDevices = useCallback(async () => {
@@ -173,33 +175,20 @@ const PushNotificationMethod = function (props: Props) {
 
         try {
             setState(State.SignInInProgress);
-            const res = await completePushNotificationSignIn(
-                redirectionURL,
-                flowID,
-                flow,
-                subflow,
-                userCode,
-                getSignal(),
-            );
+            const res = await completePushNotificationSignIn(redirectionURL, flowID, flow, subflow, userCode);
+            if (!mountedRef.current) return;
             if (!res) {
-                throw new Error(translate("There was an issue completing sign in process"));
-            }
-            if (res.limited) {
-                handleRateLimited(res.retryAfter);
-                return;
-            }
-            if (!res.data) {
                 handleSuccess(undefined);
                 return;
             }
-            switch (res.data.result) {
+            switch (res.result) {
                 case "auth":
-                    setDevices(processDevices(res.data.devices));
+                    setDevices(processDevices(res.devices));
                     setState(State.Selection);
                     break;
                 case "enroll":
                     onSignInError(new Error(translate("No compatible device found")));
-                    if (res.data.enroll_url && props.duoSelfEnrollment) setEnrollUrl(res.data.enroll_url);
+                    if (res.enroll_url && props.duoSelfEnrollment) setEnrollUrl(res.enroll_url);
                     setState(State.Enroll);
                     break;
                 case "deny":
@@ -207,10 +196,14 @@ const PushNotificationMethod = function (props: Props) {
                     setState(State.Failure);
                     break;
                 default:
-                    handleSuccess(res.data.redirect);
+                    handleSuccess(res.redirect);
             }
         } catch (err) {
-            if (axios.isCancel(err)) return;
+            if (!mountedRef.current || axios.isCancel(err)) return;
+            if (err instanceof RateLimitedError) {
+                handleRateLimited(err.retryAfter);
+                return;
+            }
             console.error(err);
             onSignInError(new Error(translate("There was an issue completing sign in process")));
             setState(State.Failure);
@@ -223,7 +216,6 @@ const PushNotificationMethod = function (props: Props) {
         flow,
         subflow,
         userCode,
-        getSignal,
         onSignInError,
         translate,
         handleRateLimited,
@@ -285,9 +277,11 @@ const PushNotificationMethod = function (props: Props) {
     const shouldSignIn = props.authenticationLevel < AuthenticationLevel.TwoFactor;
 
     useEffect(() => {
-        if (!shouldSignIn) {
+        if (!shouldSignIn || startedRef.current) {
             return;
         }
+
+        startedRef.current = true;
 
         handleSignInRef.current();
     }, [shouldSignIn]);
@@ -332,6 +326,7 @@ const PushNotificationMethod = function (props: Props) {
             onRegisterClick={() => window.open(enrollUrl, "_blank", "noopener,noreferrer")}
         >
             <div className="flex w-full justify-center">{icon}</div>
+            <RateLimitCountdown secondsRemaining={secondsRemaining} />
             <div className={state === State.Failure ? "" : "hidden"}>
                 <Button variant={"ghost"} color={"secondary"} onClick={handleSignIn}>
                     {translate("Retry")}

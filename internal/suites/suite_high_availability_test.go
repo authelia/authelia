@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -112,6 +116,19 @@ func (s *HighAvailabilityWebDriverSuite) redisReplica(sentinel string) string {
 	return ""
 }
 
+func (s *HighAvailabilityWebDriverSuite) doStartAndSettle(service, observer string) {
+	since := time.Now()
+
+	s.Require().NoError(haDockerEnvironment.Start(service))
+
+	// Reported for anything the sentinel had marked down, so it covers a returning node and a returning
+	// sentinel alike.
+	s.Require().NoError(waitUntilServiceLog(haDockerEnvironment, observer, "-sdown", since))
+
+	// Resolving the master confirms the sentinels agree on one and that the node behind it answers as one.
+	s.redisMaster(observer)
+}
+
 func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActive() {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 
@@ -129,8 +146,10 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActive() {
 	// returns fails at the first factor.
 	s.redisMaster("redis-sentinel-0")
 
-	s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, "")
-	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	doWithDisruptedDatastore(func() {
+		s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, "")
+		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	})
 }
 
 func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActiveWithPrimaryRedisNodeFailure() {
@@ -154,24 +173,25 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActiveWithPrim
 	s.Require().NoError(err)
 
 	defer func() {
-		err = haDockerEnvironment.Start(master)
-		s.Require().NoError(err)
+		s.doStartAndSettle(master, "redis-sentinel-0")
 	}()
 
 	s.Require().NoError(waitUntilServiceLog(haDockerEnvironment, "redis-sentinel-0", "+switch-master authelia", since))
 
-	s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
-	s.verifyIsHome(s.T(), s.Context(ctx))
+	doWithDisruptedDatastore(func() {
+		s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
+		s.verifyIsHome(s.T(), s.Context(ctx))
 
-	// Verify the user is still authenticated.
-	s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
-	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+		// Verify the user is still authenticated.
+		s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
+		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 
-	s.doLogout(s.T(), s.Context(ctx))
-	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
+		s.doLogout(s.T(), s.Context(ctx))
+		s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 
-	s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, fmt.Sprintf("%s/secret.html", SecureBaseURL))
-	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+		s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, fmt.Sprintf("%s/secret.html", SecureBaseURL))
+		s.verifySecretAuthorized(s.T(), s.Context(ctx))
+	})
 }
 
 func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActiveWithPrimaryRedisSentinelFailureAndSecondaryRedisNodeFailure() {
@@ -195,27 +215,27 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActiveWithPrim
 	s.Require().NoError(err)
 
 	defer func() {
-		err = haDockerEnvironment.Start("redis-sentinel-0")
-		s.Require().NoError(err)
+		s.doStartAndSettle("redis-sentinel-0", "redis-sentinel-1")
 	}()
 
 	err = haDockerEnvironment.Stop(replica)
 	s.Require().NoError(err)
 
 	defer func() {
-		err = haDockerEnvironment.Start(replica)
-		s.Require().NoError(err)
+		s.doStartAndSettle(replica, "redis-sentinel-1")
 	}()
 
 	s.Require().NoError(waitUntilServiceLog(haDockerEnvironment, "redis-sentinel-1", "+sdown sentinel", since))
 	s.Require().NoError(waitUntilServiceLog(haDockerEnvironment, "redis-sentinel-1", "+sdown slave", since))
 
-	s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
-	s.verifyIsHome(s.T(), s.Context(ctx))
+	doWithDisruptedDatastore(func() {
+		s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
+		s.verifyIsHome(s.T(), s.Context(ctx))
 
-	// Verify the user is still authenticated.
-	s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
-	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+		// Verify the user is still authenticated.
+		s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
+		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	})
 }
 
 func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserDataInDB() {
@@ -235,8 +255,10 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserDataInDB() {
 
 	s.Require().NoError(waitUntilServiceLog(haDockerEnvironment, "mariadb", "mariadbd: ready for connections", since))
 
-	s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, "")
-	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	doWithDisruptedDatastore(func() {
+		s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, "")
+		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	})
 }
 
 func (s *HighAvailabilityWebDriverSuite) TestShouldKeepSessionAfterAutheliaRestart() {
@@ -258,18 +280,20 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepSessionAfterAutheliaResta
 	err = waitUntilAutheliaBackendIsReady(haDockerEnvironment, since)
 	s.Require().NoError(err)
 
-	s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
-	s.verifyIsHome(s.T(), s.Context(ctx))
+	doWithDisruptedDatastore(func() {
+		s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
+		s.verifyIsHome(s.T(), s.Context(ctx))
 
-	// Verify the user is still authenticated.
-	s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
-	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+		// Verify the user is still authenticated.
+		s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
+		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 
-	s.doLogout(s.T(), s.Context(ctx))
-	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
+		s.doLogout(s.T(), s.Context(ctx))
+		s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 
-	s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, fmt.Sprintf("%s/secret.html", SecureBaseURL))
-	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+		s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, fmt.Sprintf("%s/secret.html", SecureBaseURL))
+		s.verifySecretAuthorized(s.T(), s.Context(ctx))
+	})
 }
 
 var UserJohn = "john"
@@ -320,12 +344,12 @@ var expectedAuthorizations = map[string](map[string]bool){
 func (s *HighAvailabilityWebDriverSuite) TestShouldVerifyAccessControl() {
 	verifyUserIsAuthorized := func(ctx context.Context, t *testing.T, targetURL string, authorized bool) {
 		s.doVisit(t, s.Context(ctx), targetURL)
-		s.verifyURLIs(t, s.Context(ctx), targetURL)
 
 		if authorized {
+			s.verifyURLIs(t, s.Context(ctx), targetURL)
 			s.verifySecretAuthorized(t, s.Context(ctx))
 		} else {
-			s.verifyBodyContains(t, s.Context(ctx), "403 Forbidden")
+			s.verifyIsDeny(t, s.Context(ctx))
 		}
 	}
 
@@ -383,8 +407,8 @@ func DoGetWithAuth(t *testing.T, username, password string) int {
 
 func (s *HighAvailabilitySuite) TestBasicAuth() {
 	s.Assert().Equal(fasthttp.StatusOK, DoGetWithAuth(s.T(), "john", "password"))
-	s.Assert().Equal(fasthttp.StatusFound, DoGetWithAuth(s.T(), "john", "bad-password"))
-	s.Assert().Equal(fasthttp.StatusFound, DoGetWithAuth(s.T(), "dontexist", "password"))
+	s.Assert().Equal(fasthttp.StatusUnauthorized, DoGetWithAuth(s.T(), "john", "bad-password"))
+	s.Assert().Equal(fasthttp.StatusUnauthorized, DoGetWithAuth(s.T(), "dontexist", "password"))
 }
 
 func (s *HighAvailabilitySuite) Test1FAScenario() {

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package commands
 
 import (
@@ -210,6 +214,56 @@ This subcommand allows rotation of the HMAC key used for one-time codes. In addi
 	cmdAutheliaStorageEncryptionRotateHMACOTCExample = `authelia storage encryption rotate hmac otc --config config.yml
 authelia storage encryption rotate hmac otc --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
 
+	cmdAutheliaStorageEncryptionRotateHMACRecoveryCodeShort = "Rotate the recovery code HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACRecoveryCodeLong = `Rotate the recovery code HMAC key.
+
+This subcommand allows rotation of the HMAC key used for recovery codes. In addition it truncates the 'recovery_codes' table, revoking every recovery code every user holds.`
+
+	cmdAutheliaStorageEncryptionRotateHMACRecoveryCodeExample = `authelia storage encryption rotate hmac rc --config config.yml
+authelia storage encryption rotate hmac rc --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+	cmdAutheliaStorageEncryptionRotateHMACSessionShort = "Rotate the session HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionLong = `Rotate the session HMAC key.
+
+This subcommand allows rotation of the HMAC key used to sign session identifiers. In addition it truncates the 'session' table.
+
+Every user is signed out by this rotation as the session cookies they hold no longer resolve to a session. Sessions held by a cache provider are not truncated by this subcommand, however they are equally unreadable after it and are discarded when they expire.`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionExample = `authelia storage encryption rotate hmac session --config config.yml
+authelia storage encryption rotate hmac session --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+
+	cmdAutheliaStorageEncryptionRotateHMACExternalIdentityLinkShort = "Rotate the external identity link HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACExternalIdentityLinkLong = `Rotate the external identity link HMAC key.
+
+This subcommand allows rotation of the HMAC key used to sign external identity links. In addition it signs every link in the 'user_external_identity_links' table again with the new key, deleting any link whose signature is not valid for the current key.`
+
+	cmdAutheliaStorageEncryptionRotateHMACExternalIdentityLinkExample = `authelia storage encryption rotate hmac external-identity-link --config config.yml
+authelia storage encryption rotate hmac external-identity-link --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionAuthzShort = "Rotate the session authz HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionAuthzLong = `Rotate the session authz HMAC key.
+
+This subcommand allows rotation of the HMAC key used to derive the authz cookie of a session, which is the cookie the authorization endpoints accept. No table is truncated by this subcommand.
+
+The key is only loaded when Authelia starts, so every running instance must be restarted for the rotation to take effect. Users are not signed out by this rotation as their sessions are unaffected, however after the restart every authz cookie issued before it is no longer accepted by the authorization endpoints, so the user is redirected to the portal which issues a new one.`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionAuthzExample = `authelia storage encryption rotate hmac session-authz --config config.yml
+authelia storage encryption rotate hmac session-authz --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionCSRFShort = "Rotate the session CSRF HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionCSRFLong = `Rotate the session CSRF HMAC key.
+
+This subcommand allows rotation of the HMAC key used to derive the CSRF token of a session from the CSRF secret held within it. No table is truncated by this subcommand.
+
+The key is only loaded when Authelia starts, so every running instance must be restarted for the rotation to take effect. Users are not signed out by this rotation as their sessions are unaffected, however after the restart every CSRF token issued before it is rejected until the user agent obtains a new one, which occurs the next time it loads the portal.`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionCSRFExample = `authelia storage encryption rotate hmac session-csrf --config config.yml
+authelia storage encryption rotate hmac session-csrf --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+
 	cmdAutheliaStorageBansShort = "Manages user and ip bans"
 
 	cmdAutheliaStorageBansLong = `Manages user and ip bans.
@@ -217,6 +271,30 @@ authelia storage encryption rotate hmac otc --encryption-key b3453fde-ecc2-4a1f-
 This subcommand allows listing, creating, and revoking user and ip bans from the regulation system.`
 
 	cmdAutheliaStorageBansExample = `authelia storage bans --help`
+
+	cmdAutheliaStorageCleanShort = "Removes stale rows from the database"
+
+	cmdAutheliaStorageCleanLong = `Removes stale rows from the database.
+
+This subcommand allows removing rows which are finished with and which no longer serve a purpose.`
+
+	cmdAutheliaStorageCleanExample = `authelia storage clean --help`
+
+	cmdAutheliaStorageCleanOAuth2Short = "Removes stale OpenID Connect 1.0 sessions"
+
+	cmdAutheliaStorageCleanOAuth2Long = `Removes stale OpenID Connect 1.0 sessions.
+
+A consent session is stale once it has expired and the user has already responded to it. Removing it also removes
+the authorization code, access token, refresh token, PKCE, device code, and OpenID Connect sessions which reference
+it. A session the user has never responded to is never removed as a flow may still be in progress against it.
+A session which an access token or refresh token that may still be valid references is never removed either, as the
+expiry of a consent session is only the deadline for responding to it and removing it would remove those tokens with
+it. A token is treated as valid until it is revoked or the longest lifespan configured for its type has passed since
+it was issued, so a configuration which issues refresh tokens that never expire keeps them until they are revoked.`
+
+	cmdAutheliaStorageCleanOAuth2Example = `authelia storage clean oauth2
+authelia storage clean oauth2 --dry-run
+authelia storage clean oauth2 --before '30 days'`
 
 	cmdAutheliaStorageBansUserShort = "Manages user bans"
 
@@ -274,24 +352,26 @@ This subcommand allows performing various tasks related to the opaque identifier
 
 	cmdAutheliaStorageUserIdentifiersExample = `authelia storage user identifiers --help`
 
-	cmdAutheliaStorageUserIdentifiersExportShort = "Export the identifiers to a YAML file"
+	cmdAutheliaStorageUserIdentifiersExportShort = "Export the identifiers to a file"
 
-	cmdAutheliaStorageUserIdentifiersExportLong = `Export the identifiers to a YAML file.
+	cmdAutheliaStorageUserIdentifiersExportLong = `Export the identifiers to a file.
 
-This subcommand allows exporting the opaque identifiers for users in order to back them up.`
+This subcommand allows exporting the opaque identifiers for users in order to back them up. The format is determined by
+the extension of the file; '.toml' is written as TOML, '.json' as JSON, and anything else as YAML.`
 
 	cmdAutheliaStorageUserIdentifiersExportExample = `authelia storage user identifiers export
 authelia storage user identifiers export --file export.yml
 authelia storage user identifiers export --file export.yml --config config.yml
 authelia storage user identifiers export --file export.yml --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
 
-	cmdAutheliaStorageUserIdentifiersImportShort = "Import the identifiers from a YAML file"
+	cmdAutheliaStorageUserIdentifiersImportShort = "Import the identifiers from a file"
 
-	cmdAutheliaStorageUserIdentifiersImportLong = `Import the identifiers from a YAML file.
+	cmdAutheliaStorageUserIdentifiersImportLong = `Import the identifiers from a file.
 
-This subcommand allows you to import the opaque identifiers for users from a YAML file.
+This subcommand allows you to import the opaque identifiers for users from a file. The format is determined by the
+extension of the file; '.toml' is read as TOML, '.json' as JSON, and anything else as YAML.
 
-The YAML file can either be automatically generated using the authelia storage user identifiers export command, or
+The file can either be automatically generated using the authelia storage user identifiers export command, or
 manually provided the file is in the same format.`
 
 	cmdAutheliaStorageUserIdentifiersImportExample = `authelia storage user identifiers import
@@ -333,7 +413,8 @@ This subcommand allows interacting with WebAuthn credentials.`
 
 	cmdAutheliaStorageUserWebAuthnImportLong = `Perform imports of the WebAuthn credentials.
 
-This subcommand allows importing WebAuthn credentials from the YAML format.`
+This subcommand allows importing WebAuthn credentials. The format is determined by the extension of the file; '.toml'
+is read as TOML, '.json' as JSON, and anything else as YAML.`
 
 	cmdAutheliaStorageUserWebAuthnImportExample = `authelia storage user webauthn export
 authelia storage user webauthn import --file authelia.export.webauthn.yml
@@ -344,7 +425,8 @@ authelia storage user webauthn import --file authelia.export.webauthn.yml --encr
 
 	cmdAutheliaStorageUserWebAuthnExportLong = `Perform exports of the WebAuthn credentials.
 
-This subcommand allows exporting WebAuthn credentials to various formats.`
+This subcommand allows exporting WebAuthn credentials to various formats. The format is determined by the extension of
+the file; '.toml' is written as TOML, '.json' as JSON, and anything else as YAML.`
 
 	cmdAutheliaStorageUserWebAuthnExportExample = `authelia storage user webauthn export
 authelia storage user webauthn export --file authelia.export.webauthn.yml
@@ -424,7 +506,8 @@ authelia storage user totp delete john --encryption-key b3453fde-ecc2-4a1f-9422-
 
 	cmdAutheliaStorageUserTOTPImportLong = `Perform imports of the TOTP configurations.
 
-This subcommand allows importing TOTP configurations from the YAML format.`
+This subcommand allows importing TOTP configurations. The format is determined by the extension of the file; '.toml'
+is read as TOML, '.json' as JSON, and anything else as YAML.`
 
 	cmdAutheliaStorageUserTOTPImportExample = `authelia storage user totp import authelia.export.totp.yml
 authelia storage user totp import --config config.yml authelia.export.totp.yml
@@ -434,7 +517,9 @@ authelia storage user totp import --encryption-key b3453fde-ecc2-4a1f-9422-2707d
 
 	cmdAutheliaStorageUserTOTPExportLong = `Perform exports of the TOTP configurations.
 
-This subcommand allows exporting TOTP configurations to importable YAML files, or use the subcommands to export them to other non-importable formats.`
+This subcommand allows exporting TOTP configurations to importable files, or use the subcommands to export them to other
+non-importable formats. The format is determined by the extension of the file; '.toml' is written as TOML, '.json' as
+JSON, and anything else as YAML.`
 
 	cmdAutheliaStorageUserTOTPExportExample = `authelia storage user totp export --file example.yml
 authelia storage user totp export --config config.yml
@@ -544,6 +629,32 @@ schema version of the database.`
 authelia storage migrate down --target 20 --config config.yml
 authelia storage migrate down --target 20 --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
 
+	cmdAutheliaStorageLogsShort = "Manage various types of logs"
+
+	cmdAutheliaStorageLogsLong = "Commands for managing different types of logs stored in the database"
+
+	cmdAutheliaStorageLogsAuthShort = "Manage authentication logs"
+
+	cmdAutheliaStorageLogsAuthLong = "Commands for managing authentication logs including pruning old entries and viewing statistics"
+
+	cmdAutheliaStorageLogsAuthStatsShort = "Show authentication logs statistics"
+
+	cmdAutheliaStorageLogsAuthStatsLong = "Display statistics about the authentication logs table including success/failure rates and record counts."
+
+	cmdAutheliaStorageLogsAuthStatsExample = `authelia storage logs auth stats`
+
+	cmdAutheliaStorageLogsAuthPruneShort = "Prune old authentication logs"
+
+	cmdAutheliaStorageLogsAuthPruneLong = `Prune authentication logs based on age criteria.
+
+This command helps manage the authentication_logs table which grows indefinitely.
+Use this to remove authentication records older than a specified period to
+prevent excessive database growth and improve performance.`
+
+	cmdAutheliaStorageLogsAuthPruneExample = `authelia storage logs auth prune --older-than 90d
+authelia storage logs auth prune --older-than 6M --batch-size 50000
+authelia storage logs auth prune --older-than 1y --dry-run`
+
 	cmdAutheliaConfigShort = "Perform config related actions"
 
 	cmdAutheliaConfigLong = `Perform config related actions.
@@ -560,7 +671,7 @@ This subcommand allows debugging the filtered YAML files with any of the availab
 command needs to be executed with the same environment variables and working path as when normally running Authelia to
 be useful.`
 
-	cmdAutheliaConfigTemplateExample = `authelia config template --config.experimental.filters=template --config=config.yml`
+	cmdAutheliaConfigTemplateExample = `authelia config template --config.filters=template --config=config.yml`
 
 	cmdAutheliaConfigValidateShort = "Check a configuration against the internal configuration validation mechanisms"
 
@@ -664,11 +775,15 @@ This subcommand allows generating an %s private key and %s.`
 
 	cmdAutheliaCryptoCertificateEd25519GenerateExample = `authelia crypto certificate ed25519 request --help`
 
+	cmdAutheliaCryptoCertificateMLDSAGenerateExample = `authelia crypto certificate mldsa generate --help`
+
 	cmdAutheliaCryptoCertificateRSARequestExample = `authelia crypto certificate rsa request --help`
 
 	cmdAutheliaCryptoCertificateECDSARequestExample = `authelia crypto certificate ecdsa request --help`
 
 	cmdAutheliaCryptoCertificateEd25519RequestExample = `authelia crypto certificate ed25519 request --help`
+
+	cmdAutheliaCryptoCertificateMLDSARequestExample = `authelia crypto certificate mldsa request --help`
 
 	cmdAutheliaCryptoPairShort = "Perform key pair cryptographic operations"
 
@@ -690,6 +805,8 @@ This subcommand allows performing %s key pair cryptographic tasks.`
 
 	cmdAutheliaCryptoPairEd25519Example = `authelia crypto pair ed25519 --help`
 
+	cmdAutheliaCryptoPairMLDSAExample = `authelia crypto pair mldsa --help`
+
 	fmtCmdAutheliaCryptoPairGenerateShort = "Generate a cryptographic %s key pair"
 
 	fmtCmdAutheliaCryptoPairGenerateLong = `Generate a cryptographic %s key pair.
@@ -701,6 +818,8 @@ This subcommand allows generating an %s key pair.`
 	cmdAutheliaCryptoPairECDSAGenerateExample = `authelia crypto pair ecdsa generate --help`
 
 	cmdAutheliaCryptoPairEd25519GenerateExample = `authelia crypto pair ed25519 generate --help`
+
+	cmdAutheliaCryptoPairMLDSAGenerateExample = `authelia crypto pair mldsa generate --help`
 
 	cmdAutheliaDebugShort = "Perform debug functions"
 
@@ -741,11 +860,30 @@ This subcommand allows checking certain OpenID Connect 1.0 scenarios.`
 This subcommand allows checking an OpenID Connect 1.0 claims hydration scenario by providing certain information about a request.`
 
 	cmdAutheliaDebugOIDCClaimsExample = `authelia debug oidc claims --help`
+
+	cmdAutheliaDebugNotificationShort = "Perform a notifier debug operation"
+
+	cmdAutheliaDebugNotificationLong = `Perform a notifier debug operation.
+
+This subcommand loads the Authelia configuration, runs the notifier startup check, and dispatches a single test notification. It is useful for verifying that the SMTP server, filesystem path, or named-pipe consumer is reachable.`
+
+	cmdAutheliaDebugNotificationExample = `authelia debug notification --recipient admin@example.com --subject "Test"`
 )
 
 const (
 	storageMigrateDirectionUp   = "up"
 	storageMigrateDirectionDown = "down"
+)
+
+const (
+	storageLogs          = "logs"
+	storageLogsAuth      = "auth"
+	storageLogsAuthPrune = "prune"
+	storageLogsAuthStats = "stats"
+
+	cmdFlagLogsOlderThan = "older-than"
+	cmdFlagLogsBatchSize = "batch-size"
+	cmdFlagLogsDryRun    = "dry-run"
 )
 
 const (
@@ -784,8 +922,9 @@ const (
 	cmdFlagNameNotAfter  = "not-after"
 	cmdFlagNameDuration  = "duration"
 
-	cmdFlagNameBits  = "bits"
-	cmdFlagNameCurve = "curve"
+	cmdFlagNameBits       = "bits"
+	cmdFlagNameCurve      = "curve"
+	cmdFlagNameParameters = "parameters"
 
 	cmdFlagNamePassword         = "password"
 	cmdFlagNameRandom           = "random"
@@ -809,8 +948,17 @@ const (
 	cmdFlagNameConfig    = "config"
 	cmdFlagEnvNameConfig = "X_AUTHELIA_CONFIG"
 
-	cmdFlagNameConfigExpFilters = "config.experimental.filters"
-	cmdFlagEnvNameConfigFilters = "X_AUTHELIA_CONFIG_FILTERS"
+	cmdFlagNameConfigFilters          = "config.filters"
+	cmdFlagNameConfigExpFilters       = "config.experimental.filters"
+	cmdFlagNameConfigFiltersValues    = "config.filters.values"
+	cmdFlagEnvNameConfigFilters       = "X_AUTHELIA_CONFIG_FILTERS"
+	cmdFlagEnvNameConfigFiltersValues = "X_AUTHELIA_CONFIG_FILTERS_VALUES"
+
+	cmdFlagNameConfigFiltersTemplateDelimiterLeft    = "config.filters.template.delimiter.left"
+	cmdFlagEnvNameConfigFiltersTemplateLeftDelimiter = "X_AUTHELIA_CONFIG_FILTERS_TEMPLATE_DELIMITER_LEFT"
+
+	cmdFlagNameConfigFiltersTemplateDelimiterRight    = "config.filters.template.delimiter.right"
+	cmdFlagEnvNameConfigFiltersTemplateRightDelimiter = "X_AUTHELIA_CONFIG_FILTERS_TEMPLATE_DELIMITER_RIGHT"
 
 	cmdFlagNameCharSet     = "charset"
 	cmdFlagValueCharSet    = "alphanumeric"
@@ -856,9 +1004,14 @@ const (
 	cmdFlagNamePostgreSQLSchema   = "postgres.schema"
 	cmdFlagNamePostgreSQLUsername = "postgres.username"
 	cmdFlagNamePostgreSQLPassword = "postgres.password"
+
+	cmdFlagNameBefore = "before"
+	cmdFlagNameDryRun = "dry-run"
 )
 
 const (
+	cmdUseStorageEncryptionRotateHMACExternalIdentityLink = "external-identity-link"
+
 	cmdUseHash          = "hash"
 	cmdUseHashArgon2    = "argon2"
 	cmdUseHashSHA2Crypt = "sha2crypt"
@@ -880,6 +1033,7 @@ const (
 	cmdUseRSA         = "rsa"
 	cmdUseECDSA       = "ecdsa"
 	cmdUseEd25519     = "ed25519"
+	cmdUseMLDSA       = "mldsa"
 	cmdUseUser        = "user"
 	cmdUseIP          = "ip"
 )
@@ -889,6 +1043,13 @@ const (
 	cryptoCertCSROut     = "certificate signing request"
 
 	prefixFilePassword = "authentication_backend.file.password"
+)
+
+// JSON Schema names for the export files, which must match the files published by authelia-gen.
+const (
+	jsonSchemaNameExportsTOTP        = "exports.totp"
+	jsonSchemaNameExportsWebAuthn    = "exports.webauthn"
+	jsonSchemaNameExportsIdentifiers = "exports.identifiers"
 )
 
 var (
@@ -909,27 +1070,29 @@ var (
 const (
 	helpTopicConfigFilters = `Configuration Filters are a system for templating configuration files.
 
-Using the --config.experimental.filters flag users can define multiple filters to apply to all configuration files that
-are loaded by Authelia. These filters are applied after loading the file data from the filesystem, but before they are
-parsed by the relevant file format parser.
+To configure a list of filters use the --config.filters flag or the X_AUTHELIA_CONFIG_FILTERS environment variable.
+Multiple filters can be specified which apply to all configuration files that are loaded by Authelia. These filters are
+applied after loading the file data from the filesystem, but before they are parsed by the relevant file format parser.
 
 The filters are processed in the order specified, and the content of each configuration file is logged as a base64 raw
 string when the log level is set to trace.
+
+To make values available to the filters you can use the --config.filters.values flag or the
+X_AUTHELIA_CONFIG_FILTERS_VALUES environment variable to specify the paths of one or more values files which will be
+parsed for this purpose. The supported file extensions are '.yml', '.yaml', '.json', and '.toml'. Multiple files are
+loaded in the order specified, and the values from later files are deep-merged over the values from earlier files. The
+values files are only loaded when one of the configured filters utilizes them, otherwise they're ignored and a warning
+is logged.
 
 The following filters are available:
 
 	template:
 
 		This filter uses the go template system to filter the file. In addition to the standard functions, several
-		custom functions exist to facilitate this process.
+		custom functions exist to facilitate this process. This filter has access to the data from the values files via
+		the '.Values' field, and the Authelia version and build metadata via the '.Authelia' field.
 
-		For a full list of functions see: https://www.authelia.com/reference/guides/templating/#functions
-
-	expand-env:
-
-		DEPRECATED: This filter expands environment variables in place where specified in the configuration. For example
-        the string ${DOMAIN_NAME} will be replaced with the value from the DOMAIN_NAME environment variable or an empty
-		string.`
+		For a full list of functions see: https://www.authelia.com/reference/guides/templating/#functions`
 
 	helpTopicConfig = `Configuration can be specified in multiple layers where each layer is a different source from
 the last. The layers are loaded in the order below where each layer potentially overrides the individual settings from

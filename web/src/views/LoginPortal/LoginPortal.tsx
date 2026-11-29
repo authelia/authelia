@@ -1,10 +1,15 @@
-import { Fragment, ReactNode, lazy, useCallback, useEffect, useState } from "react";
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import { Fragment, ReactNode, lazy, useCallback, useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "react-i18next";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router";
 
 import {
     AuthenticatedRoute,
+    ExternalIdentityLinkRoute,
     IndexRoute,
     SecondFactorPasswordSubRoute,
     SecondFactorPushSubRoute,
@@ -12,7 +17,12 @@ import {
     SecondFactorTOTPSubRoute,
     SecondFactorWebAuthnSubRoute,
 } from "@constants/Routes";
-import { RedirectionURL } from "@constants/SearchParams";
+import {
+    ExternalIdentityError,
+    ExternalIdentityLinkProvider,
+    RedirectionURL,
+    RequestMethod,
+} from "@constants/SearchParams";
 import { useLocalStorageMethodContext } from "@contexts/LocalStorageMethodContext";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
@@ -22,9 +32,12 @@ import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoPOST } from "@hooks/UserInfo";
 import { SecondFactorMethod } from "@models/Methods";
+import { UserInfo } from "@models/UserInfo";
+import { postExternalIdentityStart } from "@services/ExternalIdentity";
 import { checkSafeRedirection } from "@services/SafeRedirection";
 import { AuthenticationLevel } from "@services/State";
 import LoadingPage from "@views/LoadingPage/LoadingPage";
+import PasswordChangeRequiredForm from "@views/LoginPortal/PasswordChangeRequired/PasswordChangeRequiredForm";
 
 const AuthenticatedView = lazy(() => import("@views/LoginPortal/AuthenticatedView/AuthenticatedView"));
 const FirstFactorForm = lazy(() => import("@views/LoginPortal/FirstFactor/FirstFactorForm"));
@@ -32,21 +45,47 @@ const SecondFactorForm = lazy(() => import("@views/LoginPortal/SecondFactor/Seco
 
 export interface Props {
     duoSelfEnrollment: boolean;
+    externalIdentityLogin: boolean;
     passkeyLogin: boolean;
     rememberMe: boolean;
     resetPassword: boolean;
     resetPasswordCustomURL: string;
+    registrationURL: string;
 }
 
 const RedirectionErrorMessage =
     "Redirection was determined to be unsafe and aborted ensure the redirection URL is correct";
 
+const resolveSecondFactorMethod = function (
+    preferred: SecondFactorMethod,
+    available: Set<SecondFactorMethod>,
+    userInfo: UserInfo,
+): SecondFactorMethod {
+    if (available.has(preferred)) {
+        return preferred;
+    }
+
+    const registered: [SecondFactorMethod, boolean][] = [
+        [SecondFactorMethod.TOTP, userInfo.has_totp],
+        [SecondFactorMethod.WebAuthn, userInfo.has_webauthn],
+        [SecondFactorMethod.MobilePush, userInfo.has_duo],
+    ];
+
+    const fallback = registered.find(([method, has]) => has && available.has(method));
+
+    return fallback ? fallback[0] : [...available][0];
+};
+
 const LoginPortal = function (props: Props) {
     const location = useLocation();
     const redirectionURL = useQueryParam(RedirectionURL);
+    const requestMethod = useQueryParam(RequestMethod);
+    const linkProviderParam = useQueryParam(ExternalIdentityLinkProvider);
+    const openIDConnectError = useQueryParam(ExternalIdentityError);
     const { createErrorNotification } = useNotifications();
     const [firstFactorDisabled, setFirstFactorDisabled] = useState(true);
     const [broadcastRedirect, setBroadcastRedirect] = useState(false);
+    const linkStartedRef = useRef(false);
     const redirector = useRedirector();
     const { localStorageMethod } = useLocalStorageMethodContext();
     const { t: translate } = useTranslation();
@@ -86,16 +125,70 @@ const LoginPortal = function (props: Props) {
         }
     }, [fetchUserInfoError, createErrorNotification, translate]);
 
+    useEffect(() => {
+        if (openIDConnectError) {
+            createErrorNotification(translate("There was an issue signing in with the external provider"));
+        }
+    }, [openIDConnectError, createErrorNotification, translate]);
+
+    // The link is only in progress on the link page and the second factor pages it continues to, the index page is always
+    // the plain login page.
+    const linkProvider = location.pathname === IndexRoute ? undefined : linkProviderParam;
+    const linkPage = location.pathname === ExternalIdentityLinkRoute && !!linkProvider;
+
+    const authenticationComplete =
+        state !== undefined &&
+        ((configuration?.available_methods?.size === 0 &&
+            state.authentication_level >= AuthenticationLevel.OneFactor) ||
+            state.authentication_level === AuthenticationLevel.TwoFactor);
+
+    const handleExternalIdentityLink = useCallback(async () => {
+        if (!linkProvider || !authenticationComplete) {
+            return false;
+        }
+
+        // The link has already started so nothing else may act until the user is sent to the authorization URL.
+        if (linkStartedRef.current) {
+            return true;
+        }
+
+        linkStartedRef.current = true;
+
+        try {
+            const response = await postExternalIdentityStart(linkProvider, {
+                keepMeLoggedIn: false,
+                requestMethod,
+                targetURL: redirectionURL,
+            });
+
+            redirector(response.authorization_url);
+        } catch (err) {
+            console.error(err);
+
+            linkStartedRef.current = false;
+
+            createErrorNotification(translate("There was an issue signing in with the external provider"));
+
+            return false;
+        }
+
+        return true;
+    }, [
+        linkProvider,
+        authenticationComplete,
+        requestMethod,
+        redirectionURL,
+        redirector,
+        createErrorNotification,
+        translate,
+    ]);
+
     const handleRedirection = useCallback(async () => {
         if (!redirectionURL) {
             return false;
         }
 
-        const shouldRedirect =
-            (configuration?.available_methods?.size === 0 &&
-                state!.authentication_level >= AuthenticationLevel.OneFactor) ||
-            state!.authentication_level === AuthenticationLevel.TwoFactor ||
-            broadcastRedirect;
+        const shouldRedirect = authenticationComplete || broadcastRedirect;
 
         if (!shouldRedirect) {
             return false;
@@ -113,17 +206,24 @@ const LoginPortal = function (props: Props) {
         }
 
         return true;
-    }, [redirectionURL, configuration, state, broadcastRedirect, redirector, createErrorNotification, translate]);
+    }, [redirectionURL, authenticationComplete, broadcastRedirect, redirector, createErrorNotification, translate]);
 
     const handleAuthenticationNavigation = useCallback(() => {
         if (state!.authentication_level === AuthenticationLevel.Unauthenticated) {
             setFirstFactorDisabled(false);
-            navigate(IndexRoute);
+
+            if (!linkPage) {
+                navigate(IndexRoute);
+            }
         } else if (state!.authentication_level >= AuthenticationLevel.OneFactor && userInfo && configuration) {
             if (configuration.available_methods.size === 0) {
                 navigate(AuthenticatedRoute, false);
             } else {
-                const method = localStorageMethod || userInfo.method;
+                const method = resolveSecondFactorMethod(
+                    localStorageMethod || userInfo.method,
+                    configuration.available_methods,
+                    userInfo,
+                );
 
                 if (!state!.factor_knowledge) {
                     navigate(`${SecondFactorRoute}${SecondFactorPasswordSubRoute}`);
@@ -136,11 +236,16 @@ const LoginPortal = function (props: Props) {
                 }
             }
         }
-    }, [state, userInfo, configuration, navigate, localStorageMethod]);
+    }, [state, userInfo, configuration, navigate, localStorageMethod, linkPage]);
 
     useEffect(() => {
         (async function () {
             if (!state) {
+                return;
+            }
+
+            const resumed = await handleExternalIdentityLink();
+            if (resumed) {
                 return;
             }
 
@@ -164,6 +269,7 @@ const LoginPortal = function (props: Props) {
         localStorageMethod,
         translate,
         handleAuthenticationNavigation,
+        handleExternalIdentityLink,
         handleRedirection,
     ]);
 
@@ -173,37 +279,55 @@ const LoginPortal = function (props: Props) {
     };
 
     const handleAuthSuccess = async (redirectionURL: string | undefined) => {
-        if (redirectionURL) {
+        // The link continues from the state once the user is signed in, so the redirection waits until it's done.
+        if (redirectionURL && !linkPage) {
             redirector(redirectionURL);
         } else {
             fetchState();
         }
     };
 
+    const passwordChangeRequired = state !== undefined && state.password_change_required === true;
+
     const firstFactorReady =
         state !== undefined &&
+        !passwordChangeRequired &&
         state.authentication_level === AuthenticationLevel.Unauthenticated &&
-        location.pathname === IndexRoute;
+        (location.pathname === IndexRoute || linkPage);
+
+    const firstFactorForm = (externalIdentityLink?: string) => (
+        <ComponentOrLoading ready={firstFactorReady}>
+            <FirstFactorForm
+                disabled={firstFactorDisabled}
+                externalIdentityLogin={props.externalIdentityLogin}
+                externalIdentityLink={externalIdentityLink}
+                passkeyLogin={props.passkeyLogin}
+                rememberMe={props.rememberMe}
+                resetPassword={props.resetPassword}
+                resetPasswordCustomURL={props.resetPasswordCustomURL}
+                registrationURL={props.registrationURL}
+                onAuthenticationStart={() => setFirstFactorDisabled(true)}
+                onAuthenticationStop={() => setFirstFactorDisabled(false)}
+                onAuthenticationSuccess={handleAuthSuccess}
+                onChannelStateChange={handleChannelStateChange}
+            />
+        </ComponentOrLoading>
+    );
+
+    const passwordChangeRequiredForm = passwordChangeRequired ? (
+        <PasswordChangeRequiredForm
+            username={state!.username}
+            onPasswordChanged={fetchState}
+            onSignedOut={fetchState}
+        />
+    ) : undefined;
 
     return (
         <Routes>
+            <Route path={IndexRoute} element={passwordChangeRequiredForm ?? firstFactorForm()} />
             <Route
-                path={IndexRoute}
-                element={
-                    <ComponentOrLoading ready={firstFactorReady}>
-                        <FirstFactorForm
-                            disabled={firstFactorDisabled}
-                            passkeyLogin={props.passkeyLogin}
-                            rememberMe={props.rememberMe}
-                            resetPassword={props.resetPassword}
-                            resetPasswordCustomURL={props.resetPasswordCustomURL}
-                            onAuthenticationStart={() => setFirstFactorDisabled(true)}
-                            onAuthenticationStop={() => setFirstFactorDisabled(false)}
-                            onAuthenticationSuccess={handleAuthSuccess}
-                            onChannelStateChange={handleChannelStateChange}
-                        />
-                    </ComponentOrLoading>
-                }
+                path={ExternalIdentityLinkRoute}
+                element={passwordChangeRequiredForm ?? firstFactorForm(linkProvider)}
             />
             <Route
                 path={`${SecondFactorRoute}/*`}

@@ -1,13 +1,17 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package server
 
 import (
 	"bytes"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/valyala/fasthttp"
@@ -18,6 +22,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/utils"
+	"github.com/authelia/authelia/v4/internal/webauthn"
 )
 
 // ServeTemplatedFile serves a templated version of a specified file,
@@ -49,43 +54,51 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		middlewares.SetBaseSecurityHeaders(ctx.RequestCtx)
 
 		switch ext {
-		case extHTML:
+		case utils.ExtHTML:
 			ctx.SetContentTypeTextHTML()
-		case extJSON:
+		case utils.ExtJSON:
 			ctx.SetContentTypeApplicationJSON()
 		default:
 			ctx.SetContentTypeTextPlain()
 		}
 
 		nonce := ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
+		oidcClientLogoURIs := resolveOIDCConsentLogoURI(ctx)
 
 		switch {
 		case ctx.Configuration.Server.Headers.CSPTemplate != "":
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, strings.ReplaceAll(string(ctx.Configuration.Server.Headers.CSPTemplate), placeholderCSPNonce, nonce))
+			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs))
 		case utils.Dev:
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, fmt.Sprintf(tmplCSPDevelopment, nonce))
+			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs))
 		default:
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, fmt.Sprintf(tmplCSPDefault, nonce))
+			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs))
 		}
 
 		var (
-			rememberMe string
-			baseURL    string
-			domain     string
-			provider   *session.Session
+			rememberMe     string
+			csrfCookieName string
+			baseURL        string
+			domain         string
+			provider       session.Strategy
+			origin         *url.URL
 		)
 
 		baseURL = ctx.TemplateRootURL().String()
 
 		if provider, err = ctx.GetSessionProvider(); err == nil {
-			domain = provider.Config.Domain
-			rememberMe = strconv.FormatBool(!provider.Config.DisableRememberMe)
+			domain = provider.GetConfig().Domain
+			rememberMe = strconv.FormatBool(!provider.GetConfig().DisableRememberMe)
+			csrfCookieName = session.CSRFCookieName(provider.GetConfig().Name)
 		}
+
+		origin, err = ctx.GetOrigin()
+
+		passkeyLogin := strconv.FormatBool(err == nil && ctx.Configuration.WebAuthn.EnablePasskeyLogin && webauthn.IsOriginAvailable(ctx.Configuration.WebAuthn, origin))
 
 		data := &bytes.Buffer{}
 
-		if err = t.Execute(data, opts.CommonData(ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe)); err != nil {
-			ctx.RequestCtx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+		if err = t.Execute(data, opts.CommonData(ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe, passkeyLogin, csrfCookieName)); err != nil {
+			ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
 			ctx.Logger.WithError(err).Errorf("Error occurred rendering template")
 
 			return
@@ -98,8 +111,8 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(data.Len()))
 		default:
 			if _, err = data.WriteTo(ctx.Response.BodyWriter()); err != nil {
-				ctx.RequestCtx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
-				ctx.Logger.WithError(err).Errorf("Error occurred writing body")
+				ctx.GetLogger().WithError(err).Error("Error occurred writing response body")
+				ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
 
 				return
 			}
@@ -115,12 +128,12 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 		var nonce string
 
 		switch ext {
-		case extHTML:
+		case utils.ExtHTML:
 			nonce = ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
 			ctx.Response.Header.Del(fasthttp.HeaderContentSecurityPolicy)
 			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
 			ctx.SetContentTypeTextHTML()
-		case extYML:
+		case utils.ExtYAML, utils.ExtYML:
 			ctx.SetContentTypeApplicationYAML()
 		default:
 			ctx.SetContentTypeTextPlain()
@@ -129,19 +142,22 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 		var (
 			baseURL  string
 			domain   string
-			provider *session.Session
+			cookie   string
+			provider session.Strategy
 			err      error
 		)
 
 		baseURL = ctx.TemplateRootURL().String()
 
 		if provider, err = ctx.GetSessionProvider(); err == nil {
-			domain = provider.Config.Domain
+			config := provider.GetConfig()
+
+			domain, cookie = config.Domain, config.Name
 		}
 
 		data := &bytes.Buffer{}
-		if err = t.Execute(data, opts.OpenAPIData(ctx.BasePath(), baseURL, domain, nonce)); err != nil {
-			ctx.RequestCtx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+		if err = t.Execute(data, opts.OpenAPIData(ctx.BasePath(), baseURL, domain, cookie, nonce)); err != nil {
+			ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
 			ctx.Logger.WithError(err).Errorf("Error occurred rendering template")
 
 			return
@@ -154,7 +170,7 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(data.Len()))
 		default:
 			if _, err = data.WriteTo(ctx.Response.BodyWriter()); err != nil {
-				ctx.RequestCtx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+				ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
 				ctx.Logger.WithError(err).Errorf("Error occurred writing body")
 
 				return
@@ -213,11 +229,17 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileOptions) {
 	opts = &TemplatedFileOptions{
 		AssetPath:               config.Server.AssetPath,
+		CSRFCookieName:          session.CSRFCookieName(config.Session.Name),
+		SessionName:             config.Session.Name,
 		DuoSelfEnrollment:       strFalse,
 		PasskeyLogin:            strconv.FormatBool(config.WebAuthn.EnablePasskeyLogin),
+		ExternalIdentityLogin:   strconv.FormatBool(config.AuthenticationBackend.ExternalIdentity != nil && len(config.AuthenticationBackend.ExternalIdentity.Providers) != 0),
 		RememberMe:              strconv.FormatBool(!config.Session.DisableRememberMe),
 		ResetPassword:           strconv.FormatBool(!config.AuthenticationBackend.PasswordReset.Disable),
 		ResetPasswordCustomURL:  config.AuthenticationBackend.PasswordReset.CustomURL.String(),
+		TOTPAppAppleStore:       totpAppStoreLink(config.TOTP.Apps.AppleStore),
+		TOTPAppGooglePlay:       totpAppStoreLink(config.TOTP.Apps.GooglePlay),
+		RegistrationURL:         config.AuthenticationBackend.Registration.CustomURL.String(),
 		PasswordChange:          strconv.FormatBool(!config.AuthenticationBackend.PasswordChange.Disable),
 		PrivacyPolicyURL:        "",
 		PrivacyPolicyAccept:     strFalse,
@@ -229,7 +251,9 @@ func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileO
 		EndpointsPasskeys:       !config.WebAuthn.Disable && config.WebAuthn.EnablePasskeyLogin,
 		EndpointsTOTP:           !config.TOTP.Disable,
 		EndpointsDuo:            !config.DuoAPI.Disable,
+		EndpointsRecoveryCodes:  !config.RecoveryCodes.Disable,
 		EndpointsOpenIDConnect:  config.IdentityProviders.OIDC != nil,
+		EndpointsHealthVerbose:  config.Server.Endpoints.Health.Verbose,
 		EndpointsAuthz:          config.Server.Endpoints.Authz,
 	}
 
@@ -245,18 +269,33 @@ func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileO
 	return opts
 }
 
+// totpAppStoreLink returns the store listing link, or an empty value when the store is disabled.
+func totpAppStoreLink(store schema.TOTPAppsStore) string {
+	if store.Disable {
+		return ""
+	}
+
+	return store.URL.String()
+}
+
 // TemplatedFileOptions is a struct which is used for many templated files.
 type TemplatedFileOptions struct {
 	AssetPath              string
+	CSRFCookieName         string
 	DuoSelfEnrollment      string
 	PasskeyLogin           string
+	ExternalIdentityLogin  string
 	RememberMe             string
 	ResetPassword          string
 	ResetPasswordCustomURL string
+	TOTPAppAppleStore      string
+	TOTPAppGooglePlay      string
+	RegistrationURL        string
 	PasswordChange         string
 	PrivacyPolicyURL       string
 	PrivacyPolicyAccept    string
 	Session                string
+	SessionName            string
 	Theme                  string
 
 	EndpointsPasswordReset  bool
@@ -265,72 +304,85 @@ type TemplatedFileOptions struct {
 	EndpointsPasskeys       bool
 	EndpointsTOTP           bool
 	EndpointsDuo            bool
+	EndpointsRecoveryCodes  bool
 	EndpointsOpenIDConnect  bool
+	EndpointsHealthVerbose  bool
 
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
 }
 
-// CommonData returns a TemplatedFileCommonData with the dynamic options.
-func (options *TemplatedFileOptions) CommonData(base, baseURL, domain, nonce, language, logoOverride, rememberMe string) TemplatedFileCommonData {
-	if rememberMe != "" {
-		return options.commonDataWithRememberMe(base, baseURL, domain, nonce, language, logoOverride, rememberMe)
-	}
-
-	return TemplatedFileCommonData{
-		Base:     base,
-		BaseURL:  baseURL,
-		Domain:   domain,
-		CSPNonce: nonce,
-		Language: language,
-
-		LogoOverride:           logoOverride,
-		DuoSelfEnrollment:      options.DuoSelfEnrollment,
-		PasskeyLogin:           options.PasskeyLogin,
-		RememberMe:             options.RememberMe,
-		ResetPassword:          options.ResetPassword,
-		ResetPasswordCustomURL: options.ResetPasswordCustomURL,
-		PrivacyPolicyURL:       options.PrivacyPolicyURL,
-		PrivacyPolicyAccept:    options.PrivacyPolicyAccept,
-		Session:                options.Session,
-		Theme:                  options.Theme,
-	}
-}
-
-func (options *TemplatedFileOptions) commonDataWithRememberMe(base, baseURL, domain, nonce, language, logoOverride, rememberMe string) TemplatedFileCommonData {
-	return TemplatedFileCommonData{
+// CommonData returns a TemplatedFileCommonData with the dynamic options. The rememberMe, passkeyLogin, and
+// csrfCookieName values override the static options when they're not empty, i.e. when the request resolved to a
+// session cookie domain.
+func (options *TemplatedFileOptions) CommonData(base, baseURL, domain, nonce, language, logoOverride, rememberMe, passkeyLogin, csrfCookieName string) TemplatedFileCommonData {
+	data := TemplatedFileCommonData{
 		Base:                   base,
 		BaseURL:                baseURL,
 		Domain:                 domain,
 		CSPNonce:               nonce,
 		Language:               language,
 		LogoOverride:           logoOverride,
+		CSRFCookieName:         options.CSRFCookieName,
 		DuoSelfEnrollment:      options.DuoSelfEnrollment,
 		PasskeyLogin:           options.PasskeyLogin,
-		RememberMe:             rememberMe,
+		ExternalIdentityLogin:  options.ExternalIdentityLogin,
+		RememberMe:             options.RememberMe,
 		ResetPassword:          options.ResetPassword,
 		ResetPasswordCustomURL: options.ResetPasswordCustomURL,
+		TOTPAppAppleStore:      options.TOTPAppAppleStore,
+		TOTPAppGooglePlay:      options.TOTPAppGooglePlay,
+		RegistrationURL:        options.RegistrationURL,
 		PrivacyPolicyURL:       options.PrivacyPolicyURL,
 		PrivacyPolicyAccept:    options.PrivacyPolicyAccept,
 		Session:                options.Session,
 		Theme:                  options.Theme,
 	}
+
+	if rememberMe != "" {
+		data.RememberMe = rememberMe
+	}
+
+	if passkeyLogin != "" {
+		data.PasskeyLogin = passkeyLogin
+	}
+
+	if csrfCookieName != "" {
+		data.CSRFCookieName = csrfCookieName
+	}
+
+	return data
 }
 
-// OpenAPIData returns a TemplatedFileOpenAPIData with the dynamic options.
-func (options *TemplatedFileOptions) OpenAPIData(base, baseURL, domain, nonce string) TemplatedFileOpenAPIData {
+// OpenAPIData returns a TemplatedFileOpenAPIData with the dynamic options. The cookie is the name of the session cookie
+// for the domain of the request, and the configured session cookie name is used when it's empty, falling back to the
+// default session cookie name.
+func (options *TemplatedFileOptions) OpenAPIData(base, baseURL, domain, cookie, nonce string) TemplatedFileOpenAPIData {
+	if cookie == "" {
+		cookie = options.SessionName
+	}
+
+	if cookie == "" {
+		cookie = schema.DefaultSessionConfiguration.Name
+	}
+
 	return TemplatedFileOpenAPIData{
 		Base:           base,
 		BaseURL:        baseURL,
 		Domain:         domain,
 		CSPNonce:       nonce,
-		Session:        options.Session,
+		Session:        session.SessionCookieName(cookie),
+		SessionAuthz:   session.AuthzCookieName(cookie),
+		SessionBinding: session.UserAgentBindingCookieName(cookie),
+		CSRFCookieName: session.CSRFCookieName(cookie),
 		PasswordReset:  options.EndpointsPasswordReset,
 		PasswordChange: options.EndpointsPasswordChange,
 		WebAuthn:       options.EndpointsWebAuthn,
 		Passkeys:       options.EndpointsPasskeys,
 		TOTP:           options.EndpointsTOTP,
 		Duo:            options.EndpointsDuo,
+		RecoveryCodes:  options.EndpointsRecoveryCodes,
 		OpenIDConnect:  options.EndpointsOpenIDConnect,
+		HealthVerbose:  options.EndpointsHealthVerbose,
 		EndpointsAuthz: options.EndpointsAuthz,
 	}
 }
@@ -343,11 +395,16 @@ type TemplatedFileCommonData struct {
 	CSPNonce               string
 	Language               string
 	LogoOverride           string
+	CSRFCookieName         string
 	DuoSelfEnrollment      string
 	PasskeyLogin           string
+	ExternalIdentityLogin  string
 	RememberMe             string
 	ResetPassword          string
 	ResetPasswordCustomURL string
+	TOTPAppAppleStore      string
+	TOTPAppGooglePlay      string
+	RegistrationURL        string
 	PrivacyPolicyURL       string
 	PrivacyPolicyAccept    string
 	Session                string
@@ -361,13 +418,18 @@ type TemplatedFileOpenAPIData struct {
 	Domain         string
 	CSPNonce       string
 	Session        string
+	SessionAuthz   string
+	SessionBinding string
+	CSRFCookieName string
 	PasswordReset  bool
 	PasswordChange bool
 	WebAuthn       bool
 	Passkeys       bool
 	TOTP           bool
 	Duo            bool
+	RecoveryCodes  bool
 	OpenIDConnect  bool
+	HealthVerbose  bool
 
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
 }

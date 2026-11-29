@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -22,6 +26,10 @@ func (s *KubernetesSuite) Test1FAScenario() {
 
 func (s *KubernetesSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
+}
+
+func (s *KubernetesSuite) TestChangePasswordScenario() {
+	suite.Run(s.T(), NewChangePasswordScenario(NewPasswordChangeRequiredKubernetesLDAPBackend()))
 }
 
 func (s *KubernetesSuite) TestRedirectionURLScenario() {

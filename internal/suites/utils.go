@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -10,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,7 +22,6 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
-	"github.com/go-rod/rod/lib/input"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -59,18 +63,40 @@ const diagnosticsResources = `() => JSON.stringify({
 	})),
 }, null, 2)`
 
-// StringToKeys returns the input.Key values which represent the given string.
-func StringToKeys(value string) []input.Key {
-	n := len(value)
-
-	keys := make([]input.Key, n)
-
-	for i := 0; i < n; i++ {
-		keys[i] = input.Key(value[i])
+const consoleCollector = `(() => {
+	if (window.__diagnostics__) {
+		return;
 	}
 
-	return keys
-}
+	const entries = window.__diagnostics__ = [];
+
+	const record = (kind, text) => {
+		if (entries.length < 200) {
+			entries.push({kind: kind, text: String(text).slice(0, 2000)});
+		}
+	};
+
+	for (const level of ['warn', 'error']) {
+		const original = console[level];
+
+		console[level] = (...args) => {
+			record(level, args.map((arg) => (arg instanceof Error ? (arg.stack || arg.message) : arg)).join(' '));
+			original.apply(console, args);
+		};
+	}
+
+	addEventListener('error', (event) => record('exception', event.error && event.error.stack ? event.error.stack : event.message));
+	addEventListener('unhandledrejection', (event) => record('rejection', event.reason && event.reason.stack ? event.reason.stack : event.reason));
+})()`
+
+const diagnosticsConsole = `() => JSON.stringify({
+	installed: Array.isArray(window.__diagnostics__),
+	entries: window.__diagnostics__ || [],
+}, null, 2)`
+
+const coverageDir = "../../web/.nyc_output"
+
+var errPageNotCreated = errors.New("the page was not created")
 
 // ValidateBrowserPath validates the appropriate chromium browser path.
 func ValidateBrowserPath(path string) (browserPath string, err error) {
@@ -119,11 +145,15 @@ func GetLoginBaseURLWithFallbackPrefix(baseDomain, fallback string) string {
 }
 
 func (rs *RodSession) collectCoverage(page *rod.Page) {
-	coverageDir := "../../web/.nyc_output"
+	if page == nil {
+		return
+	}
 
 	resp, err := page.Eval("() => JSON.stringify(window.__coverage__)")
 	if err != nil {
-		log.Fatal(err)
+		log.Errorf("Error collecting coverage: %v", err)
+
+		return
 	}
 
 	coverageData := fmt.Sprintf("%v", resp.Value)
@@ -131,15 +161,54 @@ func (rs *RodSession) collectCoverage(page *rod.Page) {
 	_ = os.MkdirAll(coverageDir, 0775)
 
 	if coverageData != "<nil>" {
-		err = os.WriteFile(fmt.Sprintf("%s/coverage-%s.json", coverageDir, uuid.New().String()), []byte(coverageData), 0664) //nolint:gosec
-		if err != nil {
-			log.Fatal(err)
+		if err = writeCoverage(coverageDir, coverageData); err != nil {
+			log.Errorf("Error writing coverage: %v", err)
 		}
+	}
+}
 
-		err = filepath.Walk("../../web/.nyc_output", fixCoveragePath)
-		if err != nil {
-			log.Fatal(err)
-		}
+func writeCoverage(dir, data string) (err error) {
+	if err = os.MkdirAll(dir, 0775); err != nil {
+		return err
+	}
+
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
+	data = strings.ReplaceAll(data, "/node/src/app/", strings.TrimSuffix(wd, "internal/suites")+"web/")
+
+	return os.WriteFile(filepath.Join(dir, fmt.Sprintf("coverage-%s.json", uuid.New().String())), []byte(data), 0664) //nolint:gosec
+}
+
+func suiteDebug() bool {
+	return os.Getenv("SUITE_DEBUG") == t
+}
+
+func buildkiteGroups() bool {
+	return os.Getenv("BUILDKITE") == t && suiteDebug()
+}
+
+func buildkiteGroup(title string) string {
+	if !buildkiteGroups() {
+		return ""
+	}
+
+	return "--- " + title
+}
+
+func buildkiteExpandGroup() string {
+	if !buildkiteGroups() {
+		return ""
+	}
+
+	return "^^^ +++"
+}
+
+func emitBuildkiteMarker(marker string) {
+	if marker != "" {
+		fmt.Println(marker) //nolint:forbidigo
 	}
 }
 
@@ -170,11 +239,51 @@ func (s *BaseSuite) SetupLogging() {
 
 	log.SetLevel(l)
 
+	if isTest2JSON() {
+		log.SetOutput(&test2JSONWriter{out: os.Stderr})
+	}
+
 	log.SetFormatter(&log.TextFormatter{
 		ForceColors: true,
 	})
 
 	s.T().Setenv("SUITE_SETUP_LOGGING", t)
+}
+
+// isTest2JSON returns true if the test binary output is being converted by cmd/internal/test2json. The
+// go command injects -test.v=test2json when -json is used, however the flag cannot be read back via the
+// flag package as -v appends a second -test.v=true which takes precedence, so the arguments are checked
+// directly.
+func isTest2JSON() bool {
+	return slices.Contains(os.Args, "-test.v=test2json")
+}
+
+// markEscape is the escape mark consumed by cmd/internal/test2json. Control bytes a test writes directly
+// to stderr rather than via t.Log must be escaped with it, otherwise test2json elides them, stripping the
+// ESC from ANSI sequences and leaving the remainder as literal text in the log.
+const markEscape = 0x1b
+
+// test2JSONWriter escapes the test2json escape mark so ANSI sequences survive `go test -json`.
+type test2JSONWriter struct {
+	out io.Writer
+}
+
+func (w *test2JSONWriter) Write(p []byte) (n int, err error) {
+	buf := make([]byte, 0, len(p))
+
+	for _, b := range p {
+		if b == markEscape {
+			buf = append(buf, markEscape)
+		}
+
+		buf = append(buf, b)
+	}
+
+	if _, err = w.out.Write(buf); err != nil {
+		return 0, err
+	}
+
+	return len(p), nil
 }
 
 // SetupEnvironment configures the environment for this suite.
@@ -301,7 +410,11 @@ func (rs *RodSession) collectContainerLogs(test *testing.T, base string) {
 
 		fmt.Fprintf(&builder, "===== %s =====\n%s\n", name, logs)
 
-		test.Logf("Last %d log lines of '%s':\n%s", containerLogTailLines, name, tailLines(logs, containerLogTailLines))
+		// The watchdog collects without a test to report against, since the timeout it is racing belongs
+		// to the binary rather than to any one test.
+		if test != nil {
+			test.Logf("Last %d log lines of '%s':\n%s", containerLogTailLines, name, tailLines(logs, containerLogTailLines))
+		}
 	}
 
 	if builder.Len() == 0 {
@@ -315,12 +428,15 @@ func (rs *RodSession) collectContainerLogs(test *testing.T, base string) {
 	}
 }
 
-func (rs *RodSession) collectProxyAccessLog(base string) {
+func (rs *RodSession) collectTraefikProxyAccessLog(base string) {
+	if !suitesWithTraefikProxy.MatchString(os.Getenv("SUITE")) {
+		return
+	}
+
 	source := SuiteTmpPath(proxyAccessLog())
 
 	data, err := os.ReadFile(source)
 	if err != nil {
-		// Suites that do not run behind a proxy have no such file.
 		log.Debugf("Error reading '%s': %v", source, err)
 
 		return
@@ -351,6 +467,7 @@ func (rs *RodSession) collectDiagnostics(page *rod.Page, base string) {
 	for name, expression := range map[string]string{
 		base + ".html":           `() => document.documentElement.outerHTML`,
 		base + ".resources.json": diagnosticsResources,
+		base + ".console.json":   diagnosticsConsole,
 	} {
 		path, _ := screenshotPaths(name)
 
@@ -365,6 +482,52 @@ func (rs *RodSession) collectDiagnostics(page *rod.Page, base string) {
 			log.Debugf("Error writing '%s': %v", path, err)
 		}
 	}
+
+	if data, ok := networkFailures(page); ok {
+		path, _ := screenshotPaths(base + ".network.json")
+
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			log.Debugf("Error writing '%s': %v", path, err)
+		}
+	}
+}
+
+func (rs *RodSession) collectPage(page *rod.Page, base string) (err error) {
+	// A test that failed before its tab was created has nothing to photograph, and the container logs the
+	// caller collects alongside this are the whole of what such a failure leaves behind.
+	if page == nil {
+		return errPageNotCreated
+	}
+
+	path, _ := screenshotPaths(base + ".png")
+
+	if err = os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		log.Errorf("Error creating screenshot directory '%s': %v", filepath.Dir(path), err)
+
+		return err
+	}
+
+	rs.collectDiagnostics(page, base)
+
+	if _, err = page.Eval(screenshotBanner); err != nil {
+		log.Debugf("Error labeling the screenshot with the page URL: %v", err)
+	}
+
+	var data []byte
+
+	if data, err = page.Screenshot(true, nil); err != nil {
+		log.Errorf("Error capturing screenshot '%s': %v", base, err)
+
+		return err
+	}
+
+	if err = os.WriteFile(path, data, 0600); err != nil {
+		log.Errorf("Error writing screenshot '%s': %v", path, err)
+
+		return err
+	}
+
+	return nil
 }
 
 func (rs *RodSession) collectScreenshot(test *testing.T, err error, page *rod.Page) {
@@ -375,32 +538,11 @@ func (rs *RodSession) collectScreenshot(test *testing.T, err error, page *rod.Pa
 	base := strings.NewReplacer("/", "-", " ", "_").Replace(test.Name())
 
 	defer rs.collectContainerLogs(test, base)
-	defer rs.collectProxyAccessLog(base)
+	defer rs.collectTraefikProxyAccessLog(base)
 
-	path, reported := screenshotPaths(base + ".png")
+	_, reported := screenshotPaths(base + ".png")
 
-	if err = os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		log.Errorf("Error creating screenshot directory '%s': %v", filepath.Dir(path), err)
-
-		return
-	}
-
-	rs.collectDiagnostics(page, base)
-
-	if _, err = page.Eval(screenshotBanner); err != nil {
-		log.Debugf("Error labeling the screenshot with the page URL: %v", err)
-	}
-
-	data, err := page.Screenshot(true, nil)
-	if err != nil {
-		log.Errorf("Error capturing screenshot for '%s': %v", test.Name(), err)
-
-		return
-	}
-
-	if err = os.WriteFile(path, data, 0600); err != nil {
-		log.Errorf("Error writing screenshot '%s': %v", path, err)
-
+	if err = rs.collectPage(page, base); err != nil {
 		return
 	}
 
@@ -448,39 +590,6 @@ func (s *RodSuite) VerifyPageElementAttributeValue(t *testing.T, page *rod.Page,
 	}
 
 	assert.Equal(t, value, *attr)
-}
-
-func fixCoveragePath(path string, file os.FileInfo, err error) error {
-	if err != nil {
-		return err
-	}
-
-	if file.IsDir() {
-		return nil
-	}
-
-	coverage, err := filepath.Match("*.json", file.Name())
-	if err != nil {
-		return err
-	}
-
-	if coverage {
-		var data []byte
-
-		if data, err = os.ReadFile(path); err != nil { //nolint:gosec
-			return err
-		}
-
-		wd, _ := os.Getwd()
-		ciPath := strings.TrimSuffix(wd, "internal/suites")
-		content := strings.ReplaceAll(string(data), "/node/src/app/", ciPath+"web/")
-
-		if err = os.WriteFile(path, []byte(content), 0); err != nil { //nolint:gosec
-			return err
-		}
-	}
-
-	return nil
 }
 
 func getDomainEnvInfo(domain string) (info map[string]string, err error) {

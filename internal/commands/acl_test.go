@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package commands
 
 import (
@@ -13,6 +17,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 func TestNewACLCommand(t *testing.T) {
@@ -44,7 +49,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			username: true,
 			groups:   true,
 			ip:       true,
-			err:      "flag accessed but not defined: url",
+			err:      "flag \"url\" does not exist",
 		},
 		{
 			name:     "ShouldErrorOnInvalidURLFlag",
@@ -54,7 +59,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			username: true,
 			groups:   true,
 			ip:       true,
-			err:      "parse \"http://%@#(*$@()#*&$invalid\": invalid character \"#\" in host name",
+			err:      "error occurred parsing object url: parse \"http://()#*&$invalid\": invalid url",
 		},
 		{
 			name:     "ShouldErrorOnMissingMethodFlag",
@@ -62,7 +67,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			username: true,
 			groups:   true,
 			ip:       true,
-			err:      "flag accessed but not defined: method",
+			err:      "flag \"method\" does not exist",
 		},
 		{
 			name:   "ShouldErrorOnMissingUsernameFlag",
@@ -70,7 +75,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			method: true,
 			groups: true,
 			ip:     true,
-			err:    "flag accessed but not defined: username",
+			err:    "flag \"username\" does not exist",
 		},
 		{
 			name:     "ShouldErrorOnMissingGroupsFlag",
@@ -78,7 +83,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			method:   true,
 			username: true,
 			ip:       true,
-			err:      "flag accessed but not defined: groups",
+			err:      "flag \"groups\" does not exist",
 		},
 		{
 			name:     "ShouldErrorOnMissingIPFlag",
@@ -86,7 +91,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			method:   true,
 			username: true,
 			groups:   true,
-			err:      "flag accessed but not defined: ip",
+			err:      "flag \"ip\" does not exist",
 		},
 		{
 			name:     "ShouldNotErrorWithAllFlagsSet",
@@ -96,7 +101,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			groups:   true,
 			ip:       true,
 			subject:  authorization.Subject{Username: "john", Groups: []string{"example"}, IP: net.ParseIP("127.0.0.1")},
-			object:   authorization.Object{URL: &url.URL{Scheme: "https", Host: "example.com", Path: "/"}, Domain: "example.com", Method: fasthttp.MethodGet, Path: "/"},
+			object:   authorization.Object{URL: &url.URL{Scheme: "https", Host: "example.com", Path: "/"}, Domain: "example.com", Method: fasthttp.MethodGet, Path: "/", CanonicalURI: "https://example.com/"},
 			err:      "",
 		},
 	}
@@ -143,7 +148,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 				require.NoError(t, flags.Set("ip", "127.0.0.1"))
 			}
 
-			subject, object, err := getSubjectAndObjectFromFlags(cmd)
+			subject, object, err := getSubjectAndObjectFromFlags(cmd, utils.DefaultURIParser())
 
 			if tc.err == "" {
 				assert.NoError(t, err)
@@ -280,6 +285,86 @@ func TestAccessControlCheckRunE(t *testing.T) {
 			[]string{"two_factor", "rule #2"},
 		},
 		{
+			"ShouldRejectAmbiguousURLWithBuiltInDefault",
+			func() *schema.Configuration {
+				return &schema.Configuration{
+					AccessControl: schema.AccessControl{
+						DefaultPolicy: "deny",
+					},
+				}
+			},
+			map[string]string{"url": "https://example.com/a;x"},
+			"url is ambiguous",
+			nil,
+		},
+		{
+			"ShouldUseConfiguredDefaultDefinition",
+			func() *schema.Configuration {
+				return &schema.Configuration{
+					AccessControl: schema.AccessControl{
+						DefaultPolicy: "deny",
+					},
+					Definitions: schema.Definitions{
+						URIParsers: map[string]schema.URIParser{
+							"default": {Allow: []string{"path_parameter"}},
+						},
+					},
+				}
+			},
+			map[string]string{"url": "https://example.com/a;x"},
+			"",
+			[]string{"deny"},
+		},
+		{
+			"ShouldUseNamedDefinition",
+			func() *schema.Configuration {
+				return &schema.Configuration{
+					AccessControl: schema.AccessControl{
+						DefaultPolicy: "deny",
+					},
+					Definitions: schema.Definitions{
+						URIParsers: map[string]schema.URIParser{
+							"legacy": {Allow: []string{"path_parameter"}},
+						},
+					},
+				}
+			},
+			map[string]string{"url": "https://example.com/a;x", "uri-parser": "legacy"},
+			"",
+			[]string{"deny"},
+		},
+		{
+			"ShouldErrUnknownDefinition",
+			func() *schema.Configuration {
+				return &schema.Configuration{
+					AccessControl: schema.AccessControl{
+						DefaultPolicy: "deny",
+					},
+				}
+			},
+			map[string]string{"url": "https://example.com/", "uri-parser": "nope"},
+			"failed to execute command: the uri parser definition 'nope' doesn't exist",
+			nil,
+		},
+		{
+			"ShouldErrInvalidDefinition",
+			func() *schema.Configuration {
+				return &schema.Configuration{
+					AccessControl: schema.AccessControl{
+						DefaultPolicy: "deny",
+					},
+					Definitions: schema.Definitions{
+						URIParsers: map[string]schema.URIParser{
+							"default": {Allow: []string{"bogus"}},
+						},
+					},
+				}
+			},
+			map[string]string{"url": "https://example.com/"},
+			"failed to execute command due to errors in the configuration",
+			nil,
+		},
+		{
 			"ShouldErrInvalidURL",
 			func() *schema.Configuration {
 				return &schema.Configuration{
@@ -311,6 +396,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 			cmd.Flags().StringSlice("groups", nil, "")
 			cmd.Flags().String("ip", "", "")
 			cmd.Flags().Bool("verbose", false, "")
+			cmd.Flags().String("uri-parser", schema.DefinitionURIParserDefault, "")
 
 			for k, v := range tc.flags {
 				require.NoError(t, cmd.Flags().Set(k, v))
@@ -332,10 +418,9 @@ func TestAccessControlCheckRunE(t *testing.T) {
 }
 
 func TestAccessControlCheckWriteOutput(t *testing.T) {
-	u, err := url.ParseRequestURI("https://example.com/path?query=1")
+	object, err := authorization.NewObjectMethodURL(utils.DefaultURIParser(), []byte(fasthttp.MethodGet), []byte("https://example.com/path?query=1"))
 	require.NoError(t, err)
 
-	object := authorization.NewObject(u, fasthttp.MethodGet)
 	subject := authorization.Subject{
 		Username: "alice",
 		Groups:   []string{"grp1", "grp2"},
@@ -496,8 +581,7 @@ func TestAccessControlCheckWriteOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
 
-			err := runAccessControlCheck(&buf, object, subject, tc.results, tc.defaultPolicy, tc.verbose)
-			assert.NoError(t, err)
+			assert.NoError(t, runAccessControlCheck(&buf, *object, subject, tc.results, tc.defaultPolicy, tc.verbose))
 
 			out := buf.String()
 

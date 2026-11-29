@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package oidc
 
 import (
@@ -5,8 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
-
+	"authelia.com/provider/jose"
 	oauthelia2 "authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/token/jwt"
 	"authelia.com/provider/oauth2/x/errorsx"
@@ -23,9 +26,15 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		Name:                config.Name,
 		ClientSecret:        &ClientSecretDigest{PasswordDigest: config.Secret},
 		SectorIdentifierURI: config.SectorIdentifierURI,
+		LogoURI:             config.LogoURI,
 		Public:              config.Public,
+		ApplicationType:     config.ApplicationType,
 
-		Audience:      config.Audience,
+		Audience: config.Audience,
+		Resource: config.Resource,
+
+		IntrospectionAudience: config.IntrospectionAudience,
+
 		Scopes:        config.Scopes,
 		RedirectURIs:  config.RedirectURIs,
 		RequestURIs:   config.RequestURIs,
@@ -40,48 +49,55 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		PKCEChallengeMethod:        config.PKCEChallengeMethod,
 
 		RequirePushedAuthorizationRequests:      config.RequirePushedAuthorizationRequests,
+		DisableRefreshTokenRotation:             config.DisableRefreshTokenRotation,
+		DeviceCodeVerificationURIComplete:       config.DeviceCodeVerificationURIComplete,
+		RequireSignedRequestObject:              config.RequireSignedRequestObject,
 		ClientCredentialsFlowAllowImplicitScope: false,
 		AllowMultipleAuthenticationMethods:      config.AllowMultipleAuthenticationMethods,
 
+		ClientAssertionJWTValidationHeaderAllowEmptyType: config.ClientAssertionJWTValidationHeaderAllowEmptyType,
+		ClientAssertionJWTValidationHeaderAllowTypes:     config.ClientAssertionJWTValidationHeaderAllowTypes,
+
 		ConsentPolicy:         NewClientConsentPolicy(config.ConsentMode, config.ConsentPreConfiguredDuration),
 		RequestedAudienceMode: NewClientRequestedAudienceMode(config.RequestedAudienceMode),
+		RequestedResourceMode: NewClientRequestedResourceMode(config.RequestedResourceMode),
+		AudienceStrategy:      NewAudienceStrategy(config.AudienceStrategy),
+		ResourceStrategy:      NewResourceStrategy(config.ResourceStrategy),
 
-		AuthorizationSignedResponseAlg:                   config.AuthorizationSignedResponseAlg,
-		AuthorizationSignedResponseKeyID:                 config.AuthorizationSignedResponseKeyID,
-		AuthorizationEncryptedResponseAlg:                config.AuthorizationEncryptedResponseAlg,
-		AuthorizationEncryptedResponseEnc:                config.AuthorizationEncryptedResponseEnc,
-		AuthorizationEncryptedResponseKeyID:              config.AuthorizationEncryptedResponseKeyID,
-		IDTokenSignedResponseAlg:                         config.IDTokenSignedResponseAlg,
-		IDTokenSignedResponseKeyID:                       config.IDTokenSignedResponseKeyID,
-		IDTokenEncryptedResponseAlg:                      config.IDTokenEncryptedResponseAlg,
-		IDTokenEncryptedResponseEnc:                      config.IDTokenEncryptedResponseEnc,
-		IDTokenEncryptedResponseKeyID:                    config.IDTokenEncryptedResponseKeyID,
-		AccessTokenSignedResponseAlg:                     config.AccessTokenSignedResponseAlg,
-		AccessTokenSignedResponseKeyID:                   config.AccessTokenSignedResponseKeyID,
-		AccessTokenEncryptedResponseAlg:                  config.AccessTokenEncryptedResponseAlg,
-		AccessTokenEncryptedResponseEnc:                  config.AccessTokenEncryptedResponseEnc,
-		AccessTokenEncryptedResponseKeyID:                config.AccessTokenEncryptedResponseKeyID,
-		UserinfoSignedResponseAlg:                        config.UserinfoSignedResponseAlg,
-		UserinfoSignedResponseKeyID:                      config.UserinfoSignedResponseKeyID,
-		UserinfoEncryptedResponseAlg:                     config.UserinfoEncryptedResponseAlg,
-		UserinfoEncryptedResponseEnc:                     config.UserinfoEncryptedResponseEnc,
-		UserinfoEncryptedResponseKeyID:                   config.UserinfoEncryptedResponseKeyID,
-		IntrospectionSignedResponseAlg:                   config.IntrospectionSignedResponseAlg,
-		IntrospectionSignedResponseKeyID:                 config.IntrospectionSignedResponseKeyID,
-		IntrospectionEncryptedResponseAlg:                config.IntrospectionEncryptedResponseAlg,
-		IntrospectionEncryptedResponseEnc:                config.IntrospectionEncryptedResponseEnc,
-		IntrospectionEncryptedResponseKeyID:              config.IntrospectionEncryptedResponseKeyID,
-		RequestObjectSigningAlg:                          config.RequestObjectSigningAlg,
-		RequestObjectEncryptionAlg:                       config.RequestObjectEncryptionAlg,
-		RequestObjectEncryptionEnc:                       config.RequestObjectEncryptionEnc,
-		TokenEndpointAuthMethod:                          config.TokenEndpointAuthMethod,
-		TokenEndpointAuthSigningAlg:                      config.TokenEndpointAuthSigningAlg,
-		RevocationEndpointAuthMethod:                     config.RevocationEndpointAuthMethod,
-		RevocationEndpointAuthSigningAlg:                 config.RevocationEndpointAuthSigningAlg,
-		IntrospectionEndpointAuthMethod:                  config.IntrospectionEndpointAuthMethod,
-		IntrospectionEndpointAuthSigningAlg:              config.IntrospectionEndpointAuthSigningAlg,
-		PushedAuthorizationRequestEndpointAuthMethod:     config.PushedAuthorizationRequestEndpointAuthMethod,
-		PushedAuthorizationRequestEndpointAuthSigningAlg: config.PushedAuthorizationRequestAuthSigningAlg,
+		AuthorizationSignedResponseAlg:      config.AuthorizationSignedResponseAlg,
+		AuthorizationSignedResponseKeyID:    config.AuthorizationSignedResponseKeyID,
+		AuthorizationEncryptedResponseAlg:   config.AuthorizationEncryptedResponseAlg,
+		AuthorizationEncryptedResponseEnc:   config.AuthorizationEncryptedResponseEnc,
+		AuthorizationEncryptedResponseKeyID: config.AuthorizationEncryptedResponseKeyID,
+		IDTokenSignedResponseAlg:            config.IDTokenSignedResponseAlg,
+		IDTokenSignedResponseKeyID:          config.IDTokenSignedResponseKeyID,
+		IDTokenEncryptedResponseAlg:         config.IDTokenEncryptedResponseAlg,
+		IDTokenEncryptedResponseEnc:         config.IDTokenEncryptedResponseEnc,
+		IDTokenEncryptedResponseKeyID:       config.IDTokenEncryptedResponseKeyID,
+		AccessTokenSignedResponseAlg:        config.AccessTokenSignedResponseAlg,
+		AccessTokenSignedResponseKeyID:      config.AccessTokenSignedResponseKeyID,
+		AccessTokenEncryptedResponseAlg:     config.AccessTokenEncryptedResponseAlg,
+		AccessTokenEncryptedResponseEnc:     config.AccessTokenEncryptedResponseEnc,
+		AccessTokenEncryptedResponseKeyID:   config.AccessTokenEncryptedResponseKeyID,
+		UserinfoSignedResponseAlg:           config.UserinfoSignedResponseAlg,
+		UserinfoSignedResponseKeyID:         config.UserinfoSignedResponseKeyID,
+		UserinfoEncryptedResponseAlg:        config.UserinfoEncryptedResponseAlg,
+		UserinfoEncryptedResponseEnc:        config.UserinfoEncryptedResponseEnc,
+		UserinfoEncryptedResponseKeyID:      config.UserinfoEncryptedResponseKeyID,
+		IntrospectionSignedResponseAlg:      config.IntrospectionSignedResponseAlg,
+		IntrospectionSignedResponseKeyID:    config.IntrospectionSignedResponseKeyID,
+		IntrospectionEncryptedResponseAlg:   config.IntrospectionEncryptedResponseAlg,
+		IntrospectionEncryptedResponseEnc:   config.IntrospectionEncryptedResponseEnc,
+		IntrospectionEncryptedResponseKeyID: config.IntrospectionEncryptedResponseKeyID,
+		RequestObjectSigningAlg:             config.RequestObjectSigningAlg,
+		RequestObjectEncryptionAlg:          config.RequestObjectEncryptionAlg,
+		RequestObjectEncryptionEnc:          config.RequestObjectEncryptionEnc,
+		TokenEndpointAuthMethod:             config.TokenEndpointAuthMethod,
+		TokenEndpointAuthSigningAlg:         config.TokenEndpointAuthSigningAlg,
+		RevocationEndpointAuthMethod:        config.RevocationEndpointAuthMethod,
+		RevocationEndpointAuthSigningAlg:    config.RevocationEndpointAuthSigningAlg,
+		IntrospectionEndpointAuthMethod:     config.IntrospectionEndpointAuthMethod,
+		IntrospectionEndpointAuthSigningAlg: config.IntrospectionEndpointAuthSigningAlg,
 
 		JSONWebKeysURI: config.JSONWebKeysURI,
 		JSONWebKeys:    NewJSONWebKeySet(config.JSONWebKeys),
@@ -120,6 +136,11 @@ func (c *RegisteredClient) GetName() (name string) {
 	}
 
 	return c.Name
+}
+
+// GetLogoURI returns the logo_uri value for the client, or nil when no logo is configured.
+func (c *RegisteredClient) GetLogoURI() (logo *url.URL) {
+	return c.LogoURI
 }
 
 // GetClientSecret returns the oauth2.ClientSecret.
@@ -212,6 +233,37 @@ func (c *RegisteredClient) GetScopes() (scopes oauthelia2.Arguments) {
 // GetAudience returns the Audience.
 func (c *RegisteredClient) GetAudience() (audience oauthelia2.Arguments) {
 	return c.Audience
+}
+
+// GetResource returns the RFC 8707 resource indicators this client is permitted to request.
+func (c *RegisteredClient) GetResource() (resource oauthelia2.Arguments) {
+	return c.Resource
+}
+
+// GetAudienceStrategy returns the audience strategy configured for this client, or nil to use the provider strategy.
+func (c *RegisteredClient) GetAudienceStrategy(ctx context.Context) (strategy oauthelia2.AudienceStrategy) {
+	return c.AudienceStrategy
+}
+
+// GetResourceStrategy returns the resource strategy configured for this client, or nil to use the provider strategy.
+func (c *RegisteredClient) GetResourceStrategy(ctx context.Context) (strategy oauthelia2.ResourceStrategy) {
+	return c.ResourceStrategy
+}
+
+// GetIntrospectionPermitted returns true when this client is a resource server at the introspection endpoint, which is
+// the case when it has introspection audience values. Otherwise it may only introspect the tokens issued to it.
+//
+// Implements the oauthelia2.IntrospectionClient.
+func (c *RegisteredClient) GetIntrospectionPermitted() (permitted bool) {
+	return len(c.IntrospectionAudience) != 0
+}
+
+// GetIntrospectionAudience returns the audience and resource values this client serves as a resource server at the
+// introspection endpoint.
+//
+// Implements the oauthelia2.IntrospectionClient.
+func (c *RegisteredClient) GetIntrospectionAudience() (audience []string) {
+	return c.IntrospectionAudience
 }
 
 // GetResponseModes returns the valid response modes for this client.
@@ -486,24 +538,6 @@ func (c *RegisteredClient) GetIntrospectionEndpointAuthSigningAlg() (alg string)
 	return c.IntrospectionEndpointAuthSigningAlg
 }
 
-// GetPushedAuthorizationRequestEndpointAuthMethod returns the requested Client Authentication Method for the
-// Pushed Authorization Request Endpoint. The options are client_secret_post, client_secret_basic, client_secret_jwt,
-// private_key_jwt, and none.
-func (c *RegisteredClient) GetPushedAuthorizationRequestEndpointAuthMethod() (method string) {
-	if c.Public && c.PushedAuthorizationRequestEndpointAuthMethod == "" {
-		c.PushedAuthorizationRequestEndpointAuthMethod = ClientAuthMethodNone
-	}
-
-	return c.PushedAuthorizationRequestEndpointAuthMethod
-}
-
-// GetPushedAuthorizationRequestEndpointAuthSigningAlg returns the JWS [JWS] alg algorithm [JWA] that MUST be used for
-// signing the JWT [JWT] used to authenticate the Client at the Pushed Authorization Request Endpoint for the
-// private_key_jwt and client_secret_jwt authentication methods.
-func (c *RegisteredClient) GetPushedAuthorizationRequestEndpointAuthSigningAlg() (alg string) {
-	return c.PushedAuthorizationRequestEndpointAuthSigningAlg
-}
-
 // GetEnableJWTProfileOAuthAccessTokens returns true if this client is configured to return the
 // RFC9068 JWT Profile for OAuth 2.0 Access Tokens.
 func (c *RegisteredClient) GetEnableJWTProfileOAuthAccessTokens() (enable bool) {
@@ -537,16 +571,21 @@ func (c *RegisteredClient) GetPKCEChallengeMethod() (method string) {
 }
 
 // GetConsentResponseBody returns the proper consent response body for this session.OIDCWorkflowSession.
-func (c *RegisteredClient) GetConsentResponseBody(session RequesterFormSession, form url.Values, authTime time.Time, disablePreConf bool) ConsentGetResponseBody {
+func (c *RegisteredClient) GetConsentResponseBody(session RequesterFormSession, form url.Values, authTime, now time.Time, disablePreConf bool) ConsentGetResponseBody {
 	body := ConsentGetResponseBody{
 		ClientID:          c.ID,
 		ClientDescription: c.Name,
 		PreConfiguration:  c.ConsentPolicy.Mode == ClientConsentModePreConfigured && !disablePreConf,
 	}
 
+	if c.LogoURI != nil {
+		body.ClientLogoURI = c.LogoURI.String()
+	}
+
 	if session != nil {
 		body.Scopes = session.GetRequestedScopes()
 		body.Audience = session.GetRequestedAudience()
+		body.Resource = session.GetRequestedResource()
 
 		var (
 			claims *ClaimsRequests
@@ -564,9 +603,9 @@ func (c *RegisteredClient) GetConsentResponseBody(session RequesterFormSession, 
 				body.Claims, body.EssentialClaims = claims.ToSlices()
 			}
 
-			body.RequireLogin = RequestFormRequiresLogin(form, session.GetRequestedAt(), authTime)
+			body.RequireLogin = RequestFormRequiresLogin(form, session.GetRequestedAt(), authTime, now)
 
-			if body.PreConfiguration && FormRequiresExplicitConsent(form) {
+			if body.PreConfiguration && (FormRequiresExplicitConsent(form) || !FormIsClientIdentityAssured(c, form)) {
 				body.PreConfiguration = false
 			}
 		}
@@ -602,6 +641,12 @@ func (c *RegisteredClient) GetAuthorizationPolicy() (policy ClientAuthorizationP
 // IsPublic returns the value of the Public property.
 func (c *RegisteredClient) IsPublic() (public bool) {
 	return c.Public
+}
+
+// GetApplicationType returns the 'application_type' of the client, being 'web' or 'native'. An empty value is treated
+// as 'web'. This implements the oauthelia2.ApplicationTypeClient interface.
+func (c *RegisteredClient) GetApplicationType() (applicationType string) {
+	return c.ApplicationType
 }
 
 // ValidateResponseModePolicy is an additional check to the response mode parameter to ensure if it's omitted that the
@@ -675,10 +720,31 @@ func (c *RegisteredClient) GetRequestObjectSigningKeyID() (kid string) {
 	return ""
 }
 
+// GetRequireSignedRequestObject indicates if all authorization requests for this client must be provided as a signed
+// Request Object via either the 'request' or 'request_uri' parameter. This is equivalent to the
+// 'require_signed_request_object' client metadata value.
+func (c *RegisteredClient) GetRequireSignedRequestObject() (require bool) {
+	return c.RequireSignedRequestObject
+}
+
 // GetRequestObjectSigningAlg returns the JWS [JWS] alg algorithm [JWA] that MUST be used for signing Request
 // Objects sent to the OP. All Request Objects from this Client MUST be rejected, if not signed with this algorithm.
 func (c *RegisteredClient) GetRequestObjectSigningAlg() (alg string) {
 	return c.RequestObjectSigningAlg
+}
+
+// GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType returns true when the client is registered to send
+// unsigned request objects, allowing one without a 'typ' header. Explicit typing guards a signed request object against
+// being confused with another JWT, which an unsigned one carries no signature to be, and OpenID Connect 1.0 does not
+// require the header of a request object.
+func (c *RegisteredClient) GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType() (allow bool) {
+	return c.RequestObjectSigningAlg == SigningAlgNone
+}
+
+// GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowTypes returns no types, which leaves the default 'typ'
+// header values a request object may have in place.
+func (c *RegisteredClient) GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowTypes() (types []string) {
+	return nil
 }
 
 // GetRequestObjectEncryptionKeyID returns the specific key identifier used to satisfy JWE requirements of the
@@ -729,9 +795,54 @@ func (c *RegisteredClient) GetRequestedAudienceImplicit() (implicit bool) {
 	return c.RequestedAudienceMode == ClientRequestedAudienceModeImplicit
 }
 
+// GetRequestedResourceImplicit is indicative of if a client will implicitly request all resources it is allowed to
+// request in the absence of the audience and resource parameters during an Authorization Endpoint Flow, the Device
+// Authorization Flow, or the Client Credentials Flow.
+func (c *RegisteredClient) GetRequestedResourceImplicit() (implicit bool) {
+	return c.RequestedResourceMode == ClientRequestedResourceModeImplicit
+}
+
 // GetEnableDPoPBoundAccessTokens returns true if this client has DPoP bound access tokens enabled.
 func (c *RegisteredClient) GetEnableDPoPBoundAccessTokens() (enable bool) {
 	return c.DPoPBoundAccessTokens
+}
+
+// GetClientAssertionJWTValidationHeaderAllowEmptyType returns true if this client is permitted to send Client
+// Assertions which omit the JWT 'typ' header. This defaults to false as explicit typing guards an assertion against
+// being confused with another JWT, and is only enabled as an escape hatch for clients which cannot set the header.
+func (c *RegisteredClient) GetClientAssertionJWTValidationHeaderAllowEmptyType() (allow bool) {
+	return c.ClientAssertionJWTValidationHeaderAllowEmptyType
+}
+
+// GetClientAssertionJWTValidationHeaderAllowTypes returns the JWT 'typ' header values this client is permitted to send
+// Client Assertions with. This defaults to only the explicit 'client-authentication+jwt' type described by RFC7523bis
+// Section 4, and is only broadened as an escape hatch for clients which cannot set the header to that value.
+func (c *RegisteredClient) GetClientAssertionJWTValidationHeaderAllowTypes() (types []string) {
+	if len(c.ClientAssertionJWTValidationHeaderAllowTypes) == 0 {
+		return []string{jwt.JSONWebTokenTypeClientAuthentication}
+	}
+
+	return c.ClientAssertionJWTValidationHeaderAllowTypes
+}
+
+// GetRefreshTokenMaximumLifespan returns the time after the first refresh token of a grant is issued beyond which no
+// refresh token of the grant may expire, or a duration of 0 seconds to utilize the global lifespan. This implements the
+// oauthelia2.RefreshTokenMaximumLifespanClient interface.
+func (c *RegisteredClient) GetRefreshTokenMaximumLifespan() (lifespan time.Duration) {
+	return c.Lifespans.RefreshTokenMaximum
+}
+
+// GetDisableRefreshTokenRotation returns true if the refresh token grant should keep the presented refresh token of this
+// client rather than issue a new one. Refresh tokens of public clients are rotated regardless. This implements the
+// oauthelia2.RefreshTokenRotationClient interface.
+func (c *RegisteredClient) GetDisableRefreshTokenRotation() (disable bool) {
+	return c.DisableRefreshTokenRotation
+}
+
+// GetRFC8628VerificationURIComplete returns true if the device authorization responses of this client include the
+// 'verification_uri_complete' member. This implements the oauthelia2.RFC8628VerificationURICompleteClient interface.
+func (c *RegisteredClient) GetRFC8628VerificationURIComplete() (enabled bool) {
+	return c.DeviceCodeVerificationURIComplete
 }
 
 // GetEffectiveLifespan returns the effective lifespan for a grant type and token type otherwise returns the fallback
@@ -798,53 +909,4 @@ func (c *RegisteredClient) getGrantTypeLifespan(gt oauthelia2.GrantType) (gtl sc
 	default:
 		return gtl
 	}
-}
-
-// NewUserinfoClient returns a jwt.Client which decorates the given client for the UserInfo endpoint.
-func NewUserinfoClient(client Client) jwt.Client {
-	return &decoratedUserinfoClient{client: client}
-}
-
-type decoratedUserinfoClient struct {
-	client Client
-}
-
-func (d decoratedUserinfoClient) GetSigningKeyID() (kid string) {
-	return d.client.GetUserinfoSignedResponseKeyID()
-}
-
-func (d decoratedUserinfoClient) GetSigningAlg() (alg string) {
-	return d.client.GetUserinfoSignedResponseAlg()
-}
-
-func (d decoratedUserinfoClient) GetEncryptionKeyID() (kid string) {
-	return d.client.GetUserinfoEncryptedResponseKeyID()
-}
-
-func (d decoratedUserinfoClient) GetEncryptionAlg() (alg string) {
-	return d.client.GetUserinfoEncryptedResponseAlg()
-}
-
-func (d decoratedUserinfoClient) GetEncryptionEnc() (enc string) {
-	return d.client.GetUserinfoEncryptedResponseEnc()
-}
-
-func (d decoratedUserinfoClient) IsClientSigned() (is bool) {
-	return false
-}
-
-func (d decoratedUserinfoClient) GetID() string {
-	return d.client.GetID()
-}
-
-func (d decoratedUserinfoClient) GetClientSecretPlainText() (secret []byte, ok bool, err error) {
-	return d.client.GetClientSecretPlainText()
-}
-
-func (d decoratedUserinfoClient) GetJSONWebKeys() (jwks *jose.JSONWebKeySet) {
-	return d.client.GetJSONWebKeys()
-}
-
-func (d decoratedUserinfoClient) GetJSONWebKeysURI() (uri string) {
-	return d.client.GetJSONWebKeysURI()
 }

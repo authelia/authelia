@@ -1,19 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package utils
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestURLPathFullClean(t *testing.T) {
+func TestURIAccessPath(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     string
 		expected string
 	}{
+		{"ShouldReturnSlashForEmptyPath", "https://example.com", "/"},
+		{"ShouldReturnSlashForEmptyPathWithQuery", "https://example.com?query=1&alt=2", "/?query=1&alt=2"},
 		{"ShouldReturnFullPathSingleSlash", "https://example.com/", "/"},
 		{"ShouldReturnFullPathSingleSlashWithQuery", "https://example.com/?query=1&alt=2", "/?query=1&alt=2"},
 		{"ShouldReturnFullPathNormal", "https://example.com/test", "/test"},
@@ -23,8 +30,12 @@ func TestURLPathFullClean(t *testing.T) {
 		{"ShouldReturnCleanedPath", "https://example.com/five/../test?query=1&alt=2", "/test?query=1&alt=2"},
 		{"ShouldReturnCleanedPathEscaped", "https://example.com/five/..%2ftest?query=1&alt=2", "/test?query=1&alt=2"},
 		{"ShouldReturnCleanedPathEscapedExtra", "https://example.com/five/..%2ftest?query=1&alt=2", "/test?query=1&alt=2"},
-		{"ShouldReturnCleanedPathEscapedExtraSurrounding", "https://example.com/five/%2f..%2f/test?query=1&alt=2", "/test?query=1&alt=2"},
-		{"ShouldReturnCleanedPathEscapedPeriods", "https://example.com/five/%2f%2e%2e%2f/test?query=1&alt=2", "/test?query=1&alt=2"},
+		{"ShouldReturnCleanedPathEscapedExtraSurrounding", "https://example.com/five/%2f..%2f/test?query=1&alt=2", "/five/test?query=1&alt=2"},
+		{"ShouldReturnCleanedPathEscapedPeriods", "https://example.com/five/%2f%2e%2e%2f/test?query=1&alt=2", "/five/test?query=1&alt=2"},
+		{"ShouldReturnTrailingSlashForTrailingDotDot", "https://example.com/five/test/..", "/five/"},
+		{"ShouldReturnTrailingSlashForTrailingDot", "https://example.com/five/.", "/five/"},
+		{"ShouldReturnTrailingSlashForTrailingDotDotWithQuery", "https://example.com/five/test/..?query=1", "/five/?query=1"},
+		{"ShouldReturnSlashForTrailingDotDotToRoot", "https://example.com/five/..", "/"},
 	}
 
 	for _, tc := range testCases {
@@ -32,32 +43,18 @@ func TestURLPathFullClean(t *testing.T) {
 			u, err := url.ParseRequestURI(tc.have)
 			require.NoError(t, err)
 
-			actual := URLPathFullClean(u)
+			actual := URIAccessPath(u)
 
 			assert.Equal(t, tc.expected, actual)
 		})
 	}
 }
 
-func isURLSafe(requestURI string, domain string) bool { //nolint:unparam
-	u, _ := url.ParseRequestURI(requestURI)
-	return IsURISafeRedirection(u, domain)
-}
-
-func TestIsRedirectionSafe_ShouldReturnTrueOnExactDomain(t *testing.T) {
-	assert.True(t, isURLSafe("https://example.com", "example.com"))
-}
-
-func TestIsRedirectionSafe_ShouldReturnFalseOnBadScheme(t *testing.T) {
-	assert.False(t, isURLSafe("http://secure.example.com", "example.com"))
-	assert.False(t, isURLSafe("ftp://secure.example.com", "example.com"))
-	assert.True(t, isURLSafe("https://secure.example.com", "example.com"))
-}
-
-func TestIsRedirectionSafe_ShouldReturnFalseOnBadDomain(t *testing.T) {
-	assert.False(t, isURLSafe("https://secure.example.com.c", "example.com"))
-	assert.False(t, isURLSafe("https://secure.example.comc", "example.com"))
-	assert.False(t, isURLSafe("https://secure.example.co", "example.com"))
+func TestIsURISecure(t *testing.T) {
+	assert.True(t, IsURISecure(&url.URL{Scheme: "https", Host: "example.com"}))
+	assert.True(t, IsURISecure(&url.URL{Scheme: "wss", Host: "example.com"}))
+	assert.False(t, IsURISecure(&url.URL{Scheme: "http", Host: "example.com"}))
+	assert.False(t, IsURISecure(&url.URL{Scheme: "ftp", Host: "example.com"}))
 }
 
 func TestHasURIDomainSuffix(t *testing.T) {
@@ -88,11 +85,61 @@ func TestHasDomainSuffix(t *testing.T) {
 		{"ShouldNotMatchPartialLabel", "xexample.com", "example.com", false},
 		{"ShouldNotMatchPartialLabelWithPeriodPrefix", "xexample.com", ".example.com", false},
 		{"ShouldNotMatchSuffixLongerThanDomain", "com", "example.com", false},
+		{"ShouldNotMatchExtraLabel", "secure.example.com.c", "example.com", false},
+		{"ShouldNotMatchExtendedTLD", "secure.example.comc", "example.com", false},
+		{"ShouldNotMatchTruncatedTLD", "secure.example.co", "example.com", false},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
 			assert.Equal(t, tc.Expected, HasDomainSuffix(tc.Domain, tc.DomainSuffix))
+		})
+	}
+}
+
+func TestIsHostnameValid(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Hostname string
+		Expected bool
+	}{
+		{"ShouldAllowDomain", "example.com", true},
+		{"ShouldAllowSubdomain", "auth.example.com", true},
+		{"ShouldAllowSingleLabel", "localhost", true},
+		{"ShouldAllowUpperCase", "Auth.Example.COM", true},
+		{"ShouldAllowHyphen", "my-app.example.com", true},
+		{"ShouldAllowDigits", "1app.example123.com", true},
+		{"ShouldAllowMaxLengthLabel", strings.Repeat("a", 63) + ".example.com", true},
+		{"ShouldAllowMaxLength", strings.Repeat("a.", 126) + "a", true},
+		{"ShouldAllowIPv4", "192.168.1.1", true},
+		{"ShouldAllowIPv6", "2001:db8::1", true},
+		{"ShouldNotAllowEmpty", "", false},
+		{"ShouldNotAllowUnderscore", "foo_bar.example.com", false},
+		{"ShouldNotAllowEmptyLabel", "auth..example.com", false},
+		{"ShouldNotAllowLeadingPeriod", ".example.com", false},
+		{"ShouldNotAllowTrailingPeriod", "example.com.", false},
+		{"ShouldNotAllowLeadingHyphen", "-auth.example.com", false},
+		{"ShouldNotAllowTrailingHyphen", "auth-.example.com", false},
+		{"ShouldNotAllowLabelTooLong", strings.Repeat("a", 64) + ".example.com", false},
+		{"ShouldNotAllowTooLong", strings.Repeat("a.", 126) + "ab", false},
+		{"ShouldNotAllowSpace", "auth example.com", false},
+		{"ShouldNotAllowWildcard", "*.example.com", false},
+		{"ShouldNotAllowPercentEncoding", "auth%2eexample.com", false},
+		{"ShouldNotAllowNonASCII", "authé.example.com", false},
+		{"ShouldNotAllowPort", "example.com:443", false},
+		{"ShouldNotAllowBracketedIPv6", "[2001:db8::1]", false},
+		{"ShouldAllowPunycode", "xn--bcher-kva.example.com", true},
+		{"ShouldNotAllowFullwidthSolidus", "evil.com／.example.com", false},
+		{"ShouldNotAllowAccountOfSymbol", "evil.com℀.example.com", false},
+		{"ShouldNotAllowLongS", "ſample.com", false},
+		{"ShouldNotAllowSlash", "evil.com/.example.com", false},
+		{"ShouldNotAllowBackslash", "evil.com\\.example.com", false},
+		{"ShouldNotAllowNullByte", "evil.com\x00.example.com", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, IsHostnameValid(tc.Hostname))
 		})
 	}
 }

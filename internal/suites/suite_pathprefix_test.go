@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -36,10 +40,6 @@ func (s *PathPrefixSuite) TestCustomHeaders() {
 
 func (s *PathPrefixSuite) TestResetPasswordScenario() {
 	suite.Run(s.T(), NewResetPasswordScenario())
-}
-
-func (s *PathPrefixSuite) TestChangePasswordScenario() {
-	suite.Run(s.T(), NewChangePasswordScenario())
 }
 
 func (s *PathPrefixSuite) TestShouldRenderFrontendWithTrailingSlash() {

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
 ---
 certificates_directory: '/certs/'
 theme: 'grey'
@@ -16,6 +20,14 @@ server:
           - period: '2 minutes'
             requests: 20
       reset_password_finish:
+        buckets:
+          - period: '2 minutes'
+            requests: 20
+      session_elevation_start:
+        buckets:
+          - period: '2 minutes'
+            requests: 20
+      session_elevation_finish:
         buckets:
           - period: '2 minutes'
             requests: 20

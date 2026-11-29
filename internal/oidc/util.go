@@ -1,8 +1,15 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package oidc
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -10,10 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/valyala/fasthttp"
 	"golang.org/x/text/language"
 
+	"authelia.com/provider/jose"
 	oauthelia2 "authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/handler/openid"
 	fjwt "authelia.com/provider/oauth2/token/jwt"
@@ -35,9 +43,24 @@ func IsPushedAuthorizedRequestForm(form url.Values, prefix string) (is bool) {
 	return strings.HasPrefix(form.Get(FormParameterRequestURI), prefix)
 }
 
+// SigningAlgEdwardsPair returns the paired Edwards-curve JWS algorithm identifier for the given algorithm and true
+// when one exists. RFC 8037 Section 3.1 registers the polymorphic SigningAlgEdDSA and RFC 9864 Section 2.2 registers
+// the fully-specified SigningAlgEd25519 for the same parameter set, so a key configured with either identifier is
+// able to satisfy a request for the other.
+func SigningAlgEdwardsPair(alg string) (paired string, ok bool) {
+	switch alg {
+	case SigningAlgEd25519:
+		return SigningAlgEdDSA, true
+	case SigningAlgEdDSA:
+		return SigningAlgEd25519, true
+	default:
+		return "", false
+	}
+}
+
 // SortedSigningAlgs is a sorting type which allows the use of [sort.Sort] to order a list of OAuth 2.0 Signing Algs.
-// Algorithms are ordered by family with HMAC first, then RSA, ECDSA, and RSA-PSS, with the none algorithm last and
-// algorithms within a family ordered lexically.
+// Algorithms are ordered by family with HMAC first, then RSA, ECDSA, Edwards-curve, ML-DSA, and RSA-PSS, with the
+// none algorithm last and algorithms within a family ordered lexically.
 type SortedSigningAlgs []string
 
 // Len implements the [sort.Interface].
@@ -120,6 +143,14 @@ func isSigningAlgLess(i, j string) bool {
 		case ip == SigningAlgPrefixECDSA:
 			return true
 		case jp == SigningAlgPrefixECDSA:
+			return false
+		case ip == SigningAlgPrefixEdDSA:
+			return true
+		case jp == SigningAlgPrefixEdDSA:
+			return false
+		case ip == SigningAlgPrefixMLDSA:
+			return true
+		case jp == SigningAlgPrefixMLDSA:
 			return false
 		default:
 			return false
@@ -434,17 +465,31 @@ func IsMaybeSignedJWT(value string) (is bool) {
 	return strings.Count(value, ".") == 2
 }
 
-// RequesterRequiresLogin returns true if the oauthelia2.Requester requires the user to authenticate again.
-func RequesterRequiresLogin(requester oauthelia2.Requester, requested, authenticated time.Time) (required bool) {
+// RequesterRequiresLogin returns true if the oauthelia2.Requester requires the user to authenticate again. See
+// RequestFormRequiresLogin for the meaning of the times.
+func RequesterRequiresLogin(requester oauthelia2.Requester, requested, authenticated, now time.Time) (required bool) {
 	if requester == nil {
 		return false
 	}
 
-	return RequestFormRequiresLogin(requester.GetRequestForm(), requested, authenticated)
+	return RequestFormRequiresLogin(requester.GetRequestForm(), requested, authenticated, now)
 }
 
-// RequestFormRequiresLogin returns true if the form requires the user to authenticate again.
-func RequestFormRequiresLogin(form url.Values, requested, authenticated time.Time) (required bool) {
+// RequestFormRequiresLogin returns true if the form requires the user to authenticate again, where requested is when
+// the authorization request was made, authenticated is when the user last authenticated, and now is the current time.
+// All times are compared with a precision of one second.
+//
+// A 'prompt' of 'login' requires the user authenticated at or after requested.
+//
+// A 'max_age' is always satisfied by the user authenticating at or after requested, as the user was actively
+// authenticated for this authorization request, regardless of how much time has elapsed since. Otherwise it requires no
+// more than that many seconds have elapsed between authenticated and the later of now and requested, so an
+// authentication that preceded the authorization request can't outlive the 'max_age' while the request is pending. This
+// is never more permissive than the same check measured at requested. A 'max_age' also requires none of the times are
+// the zero time.
+func RequestFormRequiresLogin(form url.Values, requested, authenticated, now time.Time) (required bool) {
+	requested, authenticated, now = requested.Truncate(time.Second), authenticated.Truncate(time.Second), now.Truncate(time.Second)
+
 	if form.Has(FormParameterPrompt) {
 		if oauthelia2.Arguments(oauthelia2.RemoveEmpty(strings.Split(form.Get(FormParameterPrompt), " "))).Has(PromptLogin) && authenticated.Before(requested) {
 			return true
@@ -462,7 +507,19 @@ func RequestFormRequiresLogin(form url.Values, requested, authenticated time.Tim
 			age = 0
 		}
 
-		return age == 0 || authenticated.IsZero() || requested.IsZero() || authenticated.Add(time.Duration(age)*time.Second).Before(requested)
+		if authenticated.IsZero() || requested.IsZero() || now.IsZero() {
+			return true
+		}
+
+		if !authenticated.Before(requested) {
+			return false
+		}
+
+		if now.Before(requested) {
+			now = requested
+		}
+
+		return authenticated.Add(time.Duration(age) * time.Second).Before(now)
 	}
 
 	return false
@@ -496,6 +553,66 @@ func ValidateSectorIdentifierURI(ctx ClientContext, cache map[string][]string, s
 	default:
 		return fmt.Errorf("error checking redirect_uris '%s' against '%s'", utils.StringJoinAnd(invalidRedirectURIs), utils.StringJoinAnd(sectorRedirectURIs))
 	}
+}
+
+const probeLogoURIRequestTimeout = 10 * time.Second
+
+// ValidateLogoURIIsImage probes the configured logo_uri value to verify it points at an image resource as required by
+// OpenID Connect Dynamic Client Registration 1.0 section 2. The cache, when supplied, is keyed on the URL string and
+// stores the probe verdict for re-use across multiple clients sharing the same URL.
+func ValidateLogoURIIsImage(ctx ClientContext, cache map[string]error, logoURI *url.URL) (err error) {
+	key := logoURI.String()
+
+	if cache != nil {
+		if cached, ok := cache[key]; ok {
+			return cached
+		}
+	}
+
+	err = probeLogoURIIsImage(ctx, key)
+
+	if cache != nil {
+		cache[key] = err
+	}
+
+	return err
+}
+
+func probeLogoURIIsImage(ctx ClientContext, key string) error {
+	probeCtx, cancel := context.WithTimeout(ctx, probeLogoURIRequestTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, key, nil)
+	if err != nil {
+		return fmt.Errorf("error occurred building request to '%s': %w", key, err)
+	}
+
+	resp, err := ctx.GetHTTPClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("error occurred making request to '%s': %w", key, err)
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("response status code was '%d'", resp.StatusCode)
+	}
+
+	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get(fasthttp.HeaderContentType))
+	if strings.HasPrefix(mediaType, "image/") {
+		return nil
+	}
+
+	head, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if strings.HasPrefix(http.DetectContentType(head), "image/") {
+		return nil
+	}
+
+	if mediaType == "" {
+		return fmt.Errorf("response did not include a Content-Type header and the response body was not recognized as an image")
+	}
+
+	return fmt.Errorf("response Content-Type was '%s' which is not an image", mediaType)
 }
 
 func getSectorIdentifierURICache(ctx ClientContext, cache map[string][]string, sectorURI *url.URL) (redirectURIs []string, err error) {
@@ -614,6 +731,50 @@ func FormRequiresExplicitConsent(form url.Values) (required bool) {
 	return false
 }
 
+// RequesterIsClientIdentityAssured returns true if the client is not a public client or if the redirect URI of the
+// authorization request assures the identity of the public client as described by RFC 8252 Section 8.6 and RFC 10017
+// Section 6.3.3.2. Any requester which is not an authorization request such as a device authorization request is
+// never considered to assure the identity of a public client.
+func RequesterIsClientIdentityAssured(ctx context.Context, client oauthelia2.Client, requester oauthelia2.Requester) (assured bool) {
+	if client == nil || !client.IsPublic() {
+		return true
+	}
+
+	r, ok := requester.(oauthelia2.AuthorizeRequester)
+	if !ok {
+		return false
+	}
+
+	return oauthelia2.IsPublicClientIdentityAssured(ctx, r)
+}
+
+// FormIsClientIdentityAssured is the [url.Values] form equivalent of RequesterIsClientIdentityAssured. When the form
+// omits the redirect_uri parameter the only registered redirect URI of the client is used.
+func FormIsClientIdentityAssured(client oauthelia2.Client, form url.Values) (assured bool) {
+	if client == nil || !client.IsPublic() {
+		return true
+	}
+
+	raw := form.Get(FormParameterRedirectURI)
+
+	if raw == "" {
+		if uris := client.GetRedirectURIs(); len(uris) == 1 {
+			raw = uris[0]
+		}
+	}
+
+	if raw == "" {
+		return false
+	}
+
+	uri, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+
+	return uri.Scheme == schemeHTTPS && !oauthelia2.IsLocalhost(uri)
+}
+
 // RequesterRequiresExplicitConsent evaluates a oauth2.Requester for evidence that the request requires explicit
 // consent, for example if the client requested explicit consent, or the flow would result in a Refresh Token.
 func RequesterRequiresExplicitConsent(requester oauthelia2.Requester) (required bool) {
@@ -654,6 +815,26 @@ func FormIsAuthorizeCodeFlow(form url.Values) (is bool) {
 // RequesterIsAuthorizeCodeFlow evaluates an oauth2.Requester to see if the flow would result in an Authorization Code.
 func RequesterIsAuthorizeCodeFlow(requester oauthelia2.Requester) (is bool) {
 	if ar, ok := requester.(oauthelia2.AuthorizeRequester); ok && ar.GetResponseTypes().Has(ResponseTypeAuthorizationCodeFlow) {
+		return true
+	}
+
+	return false
+}
+
+// AudienceMatchesRequester is used to dynamically match a requested resource to a access requester.
+func AudienceMatchesRequester(strategyAudience oauthelia2.AudienceStrategy, strategyResource oauthelia2.ResourceStrategy, requester oauthelia2.AccessRequester, audience []string) bool {
+	return AudienceMatchesGrantedAudienceOrResource(strategyAudience, requester.GetGrantedAudience(), strategyResource, requester.GetGrantedResource(), audience)
+}
+
+// AudienceMatchesGrantedAudienceOrResource is used to dynamically match a requested resource to raw grants.
+func AudienceMatchesGrantedAudienceOrResource(strategyAudience oauthelia2.AudienceStrategy, grantedAudience oauthelia2.Arguments, strategyResource oauthelia2.ResourceStrategy, grantedResource oauthelia2.Arguments, audience []string) bool {
+	var err error
+
+	if err = strategyAudience(grantedAudience, audience); err == nil {
+		return true
+	}
+
+	if err = strategyResource(grantedResource, audience); err == nil {
 		return true
 	}
 

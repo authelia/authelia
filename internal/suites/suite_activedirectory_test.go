@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -26,6 +30,10 @@ func (s *ActiveDirectorySuite) Test2FATOTPScenario() {
 
 func (s *ActiveDirectorySuite) TestResetPassword() {
 	suite.Run(s.T(), NewResetPasswordScenario())
+}
+
+func (s *ActiveDirectorySuite) TestChangePasswordScenario() {
+	suite.Run(s.T(), NewChangePasswordScenario(NewPasswordChangeRequiredActiveDirectoryBackend()))
 }
 
 func (s *ActiveDirectorySuite) TestPasswordComplexity() {

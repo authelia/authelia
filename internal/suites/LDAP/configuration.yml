@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
 ---
 certificates_directory: '/certs/'
 theme: 'dark'
@@ -60,7 +64,14 @@ session:
       inactivity: '5 minutes'
       remember_me: '1 year'
 
+definitions:
+  user_attributes:
+    must_change_password:
+      expression: 'pwdReset == "TRUE"'
+
 authentication_backend:
+  password_change:
+    required_attribute: 'must_change_password'
   ldap:
     address: 'ldaps://openldap'
     pooling:
@@ -84,6 +95,9 @@ authentication_backend:
       mail: 'mail'
       member_of: 'memberOf'
       group_name: 'cn'
+      extra:
+        pwdReset:
+          value_type: 'string'
 
 totp:
   issuer: 'example.com'

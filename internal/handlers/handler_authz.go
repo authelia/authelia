@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package handlers
 
 import (
@@ -68,8 +72,15 @@ type AuthzContext interface {
 	// XForwardedHost should return the X-Forwarded-Host header of the request.
 	XForwardedHost() (host []byte)
 
+	// GetXForwardedHost should return the X-Forwarded-Host header of the request falling back to the Host header.
+	GetXForwardedHost() (host []byte)
+
 	// XForwardedURI should return the X-Forwarded-URI header of the request.
 	XForwardedURI() (uri []byte)
+
+	// GetXForwardedURI should return the X-Forwarded-URI header of the request falling back to the start line request
+	// path.
+	GetXForwardedURI() (uri []byte)
 
 	// XOriginalMethod should return the X-Original-Method header of the request.
 	XOriginalMethod() (method []byte)
@@ -89,8 +100,8 @@ type AuthzContext interface {
 	// IssuerURL should return the issuer URL of the request.
 	IssuerURL() (issuerURL *url.URL, err error)
 
-	// GetSessionManagerByTargetURI should return the session manager for the target URL.
-	GetSessionManagerByTargetURI(targetURL *url.URL) (manager session.Manager, err error)
+	// GetAuthzSessionManagerByTargetURI should return the authz session manager for the target URL.
+	GetAuthzSessionManagerByTargetURI(targetURL *url.URL) (manager session.AuthzManager, err error)
 
 	// GetRequestQueryArgValue should return the request URI of the request.
 	GetRequestQueryArgValue(key []byte) (value []byte)
@@ -107,11 +118,8 @@ type AuthzContext interface {
 	// AuthzPath should return the path of the authorization request.
 	AuthzPath() (uri []byte)
 
-	// IsXHR should return true if the request is an XHR.
-	IsXHR() (xhr bool)
-
-	// AcceptsMIME should return true if the request accepts the given MIME type.
-	AcceptsMIME(mime string) (ok bool)
+	// IsNavigation should return true if the request is a top-level browser navigation.
+	IsNavigation() (navigation bool)
 
 	// ReplyStatusCode should reply with the given status code.
 	ReplyStatusCode(statusCode int)
@@ -137,9 +145,6 @@ type AuthzContext interface {
 
 	// RemoteIP Should return the remote IP of the request.
 	RemoteIP() net.IP
-
-	// GetSessionProviderByTargetURI should return the session provider for the target URL.
-	GetSessionProviderByTargetURI(targetURL *url.URL) (provider *session.Session, err error)
 }
 
 // Handler is the middlewares.RequestHandler for Authz.
@@ -147,11 +152,11 @@ func (authz *Authz) Handler(ctx AuthzContext) {
 	var (
 		object      authorization.Object
 		autheliaURL *url.URL
-		manager     session.Manager
+		manager     session.AuthzManager
 		err         error
 	)
 
-	if object, err = authz.handleGetObject(ctx); err != nil {
+	if object, err = authz.handleGetObject(ctx, authz.config.URIParser); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error getting Target URL and Request Method")
 
 		ctx.ReplyStatusCode(authz.config.StatusCodeBadRequest)
@@ -160,15 +165,15 @@ func (authz *Authz) Handler(ctx AuthzContext) {
 	}
 
 	if !utils.IsURISecure(object.URL) {
-		ctx.GetLogger().Errorf("Target URL '%s' has an insecure scheme '%s', only the 'https' and 'wss' schemes are supported so session cookies can be transmitted securely", object.URL.String(), object.URL.Scheme)
+		ctx.GetLogger().Errorf("Target URL '%s' has an insecure scheme '%s', only the 'https' and 'wss' schemes are supported so session cookies can be transmitted securely", object.URL.Redacted(), object.URL.Scheme)
 
 		ctx.ReplyStatusCode(authz.config.StatusCodeBadRequest)
 
 		return
 	}
 
-	if manager, err = ctx.GetSessionManagerByTargetURI(object.URL); err != nil || manager.GetSessionConfig().Domain == "" {
-		ctx.GetLogger().WithError(err).WithField("target_url", object.URL.String()).Error("Target URL does not appear to have a relevant session cookies configuration")
+	if manager, err = ctx.GetAuthzSessionManagerByTargetURI(object.URL); err != nil || manager.GetSessionConfig().Domain == "" {
+		ctx.GetLogger().WithError(err).WithField("target_url", object.URL.Redacted()).Error("Target URL does not appear to have a relevant session cookies configuration")
 
 		ctx.ReplyStatusCode(authz.config.StatusCodeBadRequest)
 
@@ -176,7 +181,7 @@ func (authz *Authz) Handler(ctx AuthzContext) {
 	}
 
 	if autheliaURL, err = authz.getAutheliaURL(ctx, manager); err != nil {
-		ctx.GetLogger().WithError(err).WithField("target_url", object.URL.String()).Error("Error occurred trying to determine the external Authelia URL for Target URL")
+		ctx.GetLogger().WithError(err).WithField("target_url", object.URL.Redacted()).Error("Error occurred trying to determine the external Authelia URL for Target URL")
 
 		ctx.ReplyStatusCode(authz.config.StatusCodeBadRequest)
 
@@ -195,37 +200,23 @@ func (authz *Authz) Handler(ctx AuthzContext) {
 
 	ruleHasSubject, required := ctx.GetProviders().Authorizer.GetRequiredLevel(
 		authorization.Subject{
-			Username: authn.Details.Username,
-			Groups:   authn.Details.Groups,
+			Username: authn.Details.GetUsername(),
+			Groups:   authn.Details.GetGroups(),
 			ClientID: authn.ClientID,
 			IP:       ctx.RemoteIP(),
 		},
 		object,
 	)
 
-	if err != nil {
-		authn.Object = object
-
-		if !ruleHasSubject && required != authorization.Bypass {
-			switch {
-			case strategy == nil:
-				ctx.ReplyUnauthorized()
-			case strategy.HeaderStrategy():
-				ctx.GetLogger().WithError(err).Error("Error occurred while attempting to authenticate a request")
-
-				strategy.HandleUnauthorized(ctx, authn, authz.getRedirectionURL(&object, autheliaURL))
-
-				return
-			}
-		}
-
-		ctx.GetLogger().WithError(err).Debug("Error occurred while attempting to authenticate a request but the matched rule was a bypass rule")
+	if err != nil && authz.handleAuthnError(ctx, authn, strategy, &object, autheliaURL, err, ruleHasSubject, required) {
+		return
 	}
 
 	switch isAuthzResult(authn.Level, required, ruleHasSubject) {
 	case AuthzResultForbidden:
-		ctx.GetLogger().Infof("Access to '%s' is forbidden to user '%s'", object.URL.String(), authn.Username)
-		ctx.ReplyForbidden()
+		ctx.GetLogger().Infof("Access to '%s' is forbidden to user '%s'", object.URL.Redacted(), authn.Username)
+
+		authz.handleForbidden(ctx, authn, authz.getForbiddenRedirectionURL(&object, autheliaURL))
 	case AuthzResultUnauthorized:
 		var handler HandlerAuthzUnauthorized
 
@@ -237,12 +228,39 @@ func (authz *Authz) Handler(ctx AuthzContext) {
 
 		handler(ctx, authn, authz.getRedirectionURL(&object, autheliaURL))
 	case AuthzResultAuthorized:
-		authz.handleAuthorized(ctx, authn)
+		authz.handleAuthorized(ctx, authz.headers, authn)
 	}
 }
 
-func (authz *Authz) getAutheliaURL(ctx AuthzContext, manager session.Manager) (autheliaURL *url.URL, err error) {
-	if autheliaURL, err = authz.handleGetAutheliaURL(ctx); err != nil {
+func (authz *Authz) handleAuthnError(ctx AuthzContext, authn *Authn, strategy AuthnStrategy, object *authorization.Object, autheliaURL *url.URL, err error, ruleHasSubject bool, required authorization.Level) (handled bool) {
+	authn.Object = *object
+
+	bypass := !ruleHasSubject && required == authorization.Bypass
+
+	if bypass {
+		ctx.GetLogger().WithError(err).Debug("The matched rule was a bypass rule however an error occurred processing the authorization request")
+	} else {
+		ctx.GetLogger().WithError(err).Error("Error occurred while attempting to authenticate a request")
+	}
+
+	if ruleHasSubject || bypass {
+		return false
+	}
+
+	switch {
+	case strategy == nil:
+		ctx.ReplyUnauthorized()
+	case strategy.HeaderStrategy():
+		strategy.HandleUnauthorized(ctx, authn, authz.getRedirectionURL(object, autheliaURL))
+
+		return true
+	}
+
+	return false
+}
+
+func (authz *Authz) getAutheliaURL(ctx AuthzContext, manager session.AuthzManager) (autheliaURL *url.URL, err error) {
+	if autheliaURL, err = authz.handleGetAutheliaURL(ctx, authz.config.URIParser); err != nil {
 		return nil, err
 	}
 
@@ -267,7 +285,9 @@ func (authz *Authz) getRedirectionURL(object *authorization.Object, autheliaURL 
 		return nil
 	}
 
-	redirectionURL, _ = url.ParseRequestURI(autheliaURL.String())
+	u := *autheliaURL
+
+	redirectionURL = &u
 
 	if redirectionURL.Path == "" {
 		redirectionURL.Path = "/"
@@ -286,14 +306,30 @@ func (authz *Authz) getRedirectionURL(object *authorization.Object, autheliaURL 
 	return redirectionURL
 }
 
-func (authz *Authz) authn(ctx AuthzContext, manager session.Manager, object *authorization.Object) (authn *Authn, strategy AuthnStrategy, err error) {
+func (authz *Authz) getForbiddenRedirectionURL(object *authorization.Object, autheliaURL *url.URL) (redirectionURL *url.URL) {
+	if redirectionURL = authz.getRedirectionURL(object, autheliaURL); redirectionURL == nil {
+		return nil
+	}
+
+	redirectionURL = redirectionURL.JoinPath(pathError)
+
+	qry := redirectionURL.Query()
+
+	qry.Set(queryArgEC, queryValueECForbidden)
+
+	redirectionURL.RawQuery = qry.Encode()
+
+	return redirectionURL
+}
+
+func (authz *Authz) authn(ctx AuthzContext, manager session.AuthzManager, object *authorization.Object) (authn *Authn, strategy AuthnStrategy, err error) {
 	for _, strategy = range authz.strategies {
 		if authn, err = strategy.Get(ctx, manager, object); err != nil {
 			// Ensure an error returned can never result in an authenticated user.
 			authn.Level = authentication.NotAuthenticated
 			authn.Username = anonymous
 			authn.ClientID = ""
-			authn.Details = authentication.UserDetails{}
+			authn.Details = authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
 			if strategy.CanHandleUnauthorized() {
 				return authn, strategy, err
@@ -307,7 +343,7 @@ func (authz *Authz) authn(ctx AuthzContext, manager session.Manager, object *aut
 		}
 	}
 
-	if strategy.CanHandleUnauthorized() {
+	if strategy != nil && strategy.CanHandleUnauthorized() {
 		return authn, strategy, err
 	}
 

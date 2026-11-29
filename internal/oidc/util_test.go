@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package oidc
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,7 +17,34 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	oauthelia2 "authelia.com/provider/oauth2"
 )
+
+func TestSigningAlgEdwardsPair(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+		ok       bool
+	}{
+		{name: "ShouldPairEd25519WithEdDSA", have: SigningAlgEd25519, expected: SigningAlgEdDSA, ok: true},
+		{name: "ShouldPairEdDSAWithEd25519", have: SigningAlgEdDSA, expected: SigningAlgEd25519, ok: true},
+		{name: "ShouldNotPairRS256", have: SigningAlgRSAUsingSHA256, expected: "", ok: false},
+		{name: "ShouldNotPairMLDSA44", have: SigningAlgMLDSA44, expected: "", ok: false},
+		{name: "ShouldNotPairNone", have: SigningAlgNone, expected: "", ok: false},
+		{name: "ShouldNotPairEmpty", have: "", expected: "", ok: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			paired, ok := SigningAlgEdwardsPair(tc.have)
+
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.expected, paired)
+		})
+	}
+}
 
 func TestSortedSigningAlgs(t *testing.T) {
 	testCases := []struct {
@@ -469,6 +501,239 @@ func TestFloat64Match(t *testing.T) {
 	}
 }
 
+func TestAudienceMatchesGrantedAudienceOrResource(t *testing.T) {
+	testCases := []struct {
+		name      string
+		audience  oauthelia2.Arguments
+		resource  oauthelia2.Arguments
+		requested []string
+		expected  bool
+	}{
+		{
+			"ShouldMatchExactGrantedAudience",
+			oauthelia2.Arguments{"https://app.example.com"},
+			nil,
+			[]string{"https://app.example.com"},
+			true,
+		},
+		{
+			"ShouldMatchExactGrantedAudienceWithPath",
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			nil,
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+		{
+			"ShouldNotMatchGrantedAudienceByPrefix",
+			oauthelia2.Arguments{"https://app.example.com"},
+			nil,
+			[]string{"https://app.example.com/api"},
+			false,
+		},
+		{
+			"ShouldMatchGrantedResourceExact",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+		{
+			"ShouldMatchGrantedResourceByPathPrefix",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://app.example.com/api/v1/users"},
+			true,
+		},
+		{
+			"ShouldMatchGrantedResourceByPathPrefixWithTrailingSlash",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api/"},
+			[]string{"https://app.example.com/api/v1"},
+			true,
+		},
+		{
+			"ShouldMatchGrantedResourceWithTrailingSlashAgainstBarePath",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api/"},
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+		{
+			"ShouldNotMatchGrantedResourceOnPartialSegment",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			[]string{"https://app.example.com/apiv2"},
+			false,
+		},
+		{
+			"ShouldNotMatchGrantedResourceParentPath",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			[]string{"https://app.example.com/"},
+			false,
+		},
+		{
+			"ShouldNotMatchGrantedResourceDifferentHost",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://other.example.com/api"},
+			false,
+		},
+		{
+			"ShouldNotMatchGrantedResourceDifferentScheme",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"http://app.example.com/api"},
+			false,
+		},
+		{
+			"ShouldNotMatchGrantedResourceDifferentPort",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://app.example.com:8443/api"},
+			false,
+		},
+		{
+			"ShouldMatchGrantedResourceWhenGrantedAudienceDoesNot",
+			oauthelia2.Arguments{"https://other.example.com"},
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+		{
+			"ShouldMatchAnyOfMultipleGrantedResources",
+			nil,
+			oauthelia2.Arguments{"https://other.example.com", "https://app.example.com/api"},
+			[]string{"https://app.example.com/api/v1"},
+			true,
+		},
+		{
+			"ShouldNotMatchWhenOnlySomeRequestedAudiencesMatch",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://app.example.com/api", "https://other.example.com/api"},
+			false,
+		},
+		{
+			"ShouldNotMatchWithoutGrants",
+			nil,
+			nil,
+			[]string{"https://app.example.com"},
+			false,
+		},
+		{
+			"ShouldMatchEmptyRequestedAudience",
+			nil,
+			nil,
+			nil,
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, AudienceMatchesGrantedAudienceOrResource(oauthelia2.DefaultAudienceStrategy, tc.audience, oauthelia2.DefaultResourceStrategy, tc.resource, tc.requested))
+		})
+	}
+}
+
+func TestAudienceMatchesGrantedAudienceOrResourceExactStrategies(t *testing.T) {
+	testCases := []struct {
+		name      string
+		audience  oauthelia2.Arguments
+		resource  oauthelia2.Arguments
+		requested []string
+		expected  bool
+	}{
+		{
+			"ShouldMatchExactGrantedAudience",
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			nil,
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+		{
+			"ShouldNotMatchPrefixWithExactAudienceStrategy",
+			oauthelia2.Arguments{"https://app.example.com"},
+			nil,
+			[]string{"https://app.example.com/api"},
+			false,
+		},
+		{
+			"ShouldStillMatchPrefixViaResourceStrategy",
+			oauthelia2.Arguments{"https://app.example.com"},
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, AudienceMatchesGrantedAudienceOrResource(oauthelia2.ExactAudienceStrategy, tc.audience, oauthelia2.DefaultResourceStrategy, tc.resource, tc.requested))
+		})
+	}
+}
+
+func TestAudienceMatchesRequester(t *testing.T) {
+	testCases := []struct {
+		name      string
+		audience  oauthelia2.Arguments
+		resource  oauthelia2.Arguments
+		requested []string
+		expected  bool
+	}{
+		{
+			"ShouldMatchGrantedAudience",
+			oauthelia2.Arguments{"https://app.example.com"},
+			nil,
+			[]string{"https://app.example.com"},
+			true,
+		},
+		{
+			"ShouldMatchGrantedResourceByPathPrefix",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com"},
+			[]string{"https://app.example.com/api/v1"},
+			true,
+		},
+		{
+			"ShouldMatchGrantedResourceExact",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			[]string{"https://app.example.com/api"},
+			true,
+		},
+		{
+			"ShouldNotMatchGrantedResourceSibling",
+			nil,
+			oauthelia2.Arguments{"https://app.example.com/api"},
+			[]string{"https://app.example.com/admin"},
+			false,
+		},
+		{
+			"ShouldNotMatchWithoutGrants",
+			nil,
+			nil,
+			[]string{"https://app.example.com"},
+			false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			requester := &oauthelia2.AccessRequest{
+				Request: oauthelia2.Request{
+					GrantedAudience: tc.audience,
+					GrantedResource: tc.resource,
+				},
+			}
+
+			assert.Equal(t, tc.expected, AudienceMatchesRequester(oauthelia2.DefaultAudienceStrategy, oauthelia2.DefaultResourceStrategy, requester, tc.requested))
+		})
+	}
+}
+
 type testClientContext struct {
 	context.Context
 	client *http.Client
@@ -476,4 +741,165 @@ type testClientContext struct {
 
 func (c *testClientContext) GetHTTPClient() *http.Client {
 	return c.client
+}
+
+func TestValidateLogoURIIsImage(t *testing.T) {
+	pngBody := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0}
+
+	testCases := []struct {
+		name        string
+		setup       func(t *testing.T) (*url.URL, *http.Client, map[string]error)
+		errContains string
+		expectCache bool
+	}{
+		{
+			"ShouldAcceptImageContentType",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "image/png")
+					_, _ = w.Write(pngBody)
+				}))
+
+				t.Cleanup(srv.Close)
+
+				u, _ := url.Parse(srv.URL)
+
+				return u, srv.Client(), map[string]error{}
+			},
+			"",
+			true,
+		},
+		{
+			"ShouldAcceptSniffedImageWhenContentTypeWrong",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/octet-stream")
+					_, _ = w.Write(pngBody)
+				}))
+
+				t.Cleanup(srv.Close)
+
+				u, _ := url.Parse(srv.URL)
+
+				return u, srv.Client(), map[string]error{}
+			},
+			"",
+			true,
+		},
+		{
+			"ShouldRejectHTMLContentType",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/html")
+					_, _ = w.Write([]byte("<html></html>"))
+				}))
+
+				t.Cleanup(srv.Close)
+
+				u, _ := url.Parse(srv.URL)
+
+				return u, srv.Client(), map[string]error{}
+			},
+			"response Content-Type was 'text/html' which is not an image",
+			true,
+		},
+		{
+			"ShouldRejectNon2xxStatus",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(http.StatusNotFound)
+				}))
+
+				t.Cleanup(srv.Close)
+
+				u, _ := url.Parse(srv.URL)
+
+				return u, srv.Client(), map[string]error{}
+			},
+			"response status code was '404'",
+			true,
+		},
+		{
+			"ShouldRejectMissingContentTypeWithNonImageBody",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header()["Content-Type"] = nil
+					_, _ = w.Write([]byte("not an image"))
+				}))
+
+				t.Cleanup(srv.Close)
+
+				u, _ := url.Parse(srv.URL)
+
+				return u, srv.Client(), map[string]error{}
+			},
+			"response did not include a Content-Type header and the response body was not recognized as an image",
+			true,
+		},
+		{
+			"ShouldErrOnInvalidRequestURL",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				return &url.URL{Scheme: "https", Host: "invalid host", Path: "/logo.png"}, &http.Client{}, map[string]error{}
+			},
+			"error occurred building request to 'https://invalid%20host/logo.png'",
+			true,
+		},
+		{
+			"ShouldReturnCachedResult",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				u, _ := url.Parse("https://example.com/logo.png")
+
+				return u, &http.Client{}, map[string]error{u.String(): nil}
+			},
+			"",
+			true,
+		},
+		{
+			"ShouldReturnCachedError",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				u, _ := url.Parse("https://example.com/logo.png")
+
+				return u, &http.Client{}, map[string]error{u.String(): fmt.Errorf("response status code was '500'")}
+			},
+			"response status code was '500'",
+			true,
+		},
+		{
+			"ShouldErrOnNetworkFailure",
+			func(t *testing.T) (*url.URL, *http.Client, map[string]error) {
+				u, _ := url.Parse("https://127.0.0.1:1/logo.png")
+
+				return u, &http.Client{Timeout: 50 * time.Millisecond}, map[string]error{}
+			},
+			"error occurred making request",
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			logoURI, client, cache := tc.setup(t)
+
+			ctx := &testClientContext{Context: context.Background(), client: client}
+
+			err := ValidateLogoURIIsImage(ctx, cache, logoURI)
+
+			if tc.errContains != "" {
+				assert.ErrorContains(t, err, tc.errContains)
+			} else {
+				assert.NoError(t, err)
+			}
+
+			if tc.expectCache && cache != nil {
+				cached, ok := cache[logoURI.String()]
+				assert.True(t, ok)
+
+				if tc.errContains == "" {
+					assert.NoError(t, cached)
+				} else {
+					assert.ErrorContains(t, cached, tc.errContains)
+				}
+			}
+		})
+	}
 }

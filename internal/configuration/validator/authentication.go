@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package validator
 
 import (
@@ -41,6 +45,15 @@ func ValidateAuthenticationBackend(config *schema.AuthenticationBackend, validat
 		}
 	}
 
+	if config.Registration.CustomURL.String() != "" {
+		switch config.Registration.CustomURL.Scheme {
+		case schemeHTTP, schemeHTTPS:
+			break
+		default:
+			validator.Push(fmt.Errorf(errFmtAuthBackendRegistrationCustomURLScheme, config.Registration.CustomURL.String(), config.Registration.CustomURL.Scheme))
+		}
+	}
+
 	if config.LDAP != nil && config.File != nil {
 		validator.Push(errors.New(errFmtAuthBackendMultipleConfigured))
 	}
@@ -51,6 +64,10 @@ func ValidateAuthenticationBackend(config *schema.AuthenticationBackend, validat
 
 	if config.LDAP != nil {
 		validateLDAPAuthenticationBackend(config, validator)
+	}
+
+	if config.ExternalIdentity != nil {
+		ValidateAuthenticationBackendExternalIdentity(config.ExternalIdentity, validator)
 	}
 }
 
@@ -418,6 +435,11 @@ func validateLDAPAuthenticationBackendImplementation(config *schema.Authenticati
 			MaximumVersion: implementation.TLS.MaximumVersion,
 		}
 
+		if config.LDAP.Implementation == schema.LDAPImplementationActiveDirectory && config.PasswordChange.Disable &&
+			config.LDAP.UsersFilter == "" {
+			config.LDAP.UsersFilter = schema.LDAPUsersFilterActiveDirectoryExcludeMustChange
+		}
+
 		setDefaultImplementationLDAPAuthenticationBackendProfileAttributes(config.LDAP, implementation)
 	}
 
@@ -580,4 +602,52 @@ func validateLDAPGroupFilter(config *schema.AuthenticationBackend, validator *sc
 	if (pMemberOfDN || pMemberOfRDN) && config.LDAP.Attributes.MemberOf == "" {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingAttribute, "member_of", utils.StringJoinOr([]string{"{memberof:rdn}", "{memberof:dn}"})))
 	}
+}
+
+func validateAuthenticationBackendPasswordChange(config *schema.Configuration, validator *schema.StructValidator) {
+	name, clear := config.AuthenticationBackend.PasswordChange.RequiredAttribute, config.AuthenticationBackend.PasswordChange.ClearAttribute
+
+	if name == "" {
+		if clear != "" {
+			validator.Push(errors.New(errFmtAuthBackendPasswordChangeClearAttributeRequired))
+		}
+
+		return
+	}
+
+	if config.AuthenticationBackend.PasswordChange.Disable {
+		validator.Push(errors.New(errFmtAuthBackendPasswordChangeRequiredAttributeDisabled))
+
+		return
+	}
+
+	if !isUserAttributeValid(name, config) {
+		validator.Push(fmt.Errorf(errFmtAuthBackendPasswordChangeRequiredAttributeUnknown, name))
+	} else if _, ok := config.Definitions.UserAttributes[name]; !ok {
+		if attribute, found := getAuthenticationBackendExtraAttribute(name, config); !found || attribute.ValueType != authentication.ValueTypeBoolean || attribute.IsMultiValued() {
+			validator.Push(fmt.Errorf(errFmtAuthBackendPasswordChangeRequiredAttributeNotBoolean, name))
+		}
+	}
+
+	if _, found := getAuthenticationBackendExtraAttribute(clear, config); clear != "" && !found {
+		validator.Push(fmt.Errorf(errFmtAuthBackendPasswordChangeClearAttributeUnknown, clear))
+	}
+}
+
+func getAuthenticationBackendExtraAttribute(name string, config *schema.Configuration) (attribute schema.AuthenticationBackendExtraAttribute, found bool) {
+	if config.AuthenticationBackend.File != nil {
+		attribute, found = config.AuthenticationBackend.File.ExtraAttributes[name]
+
+		return attribute, found
+	}
+
+	if config.AuthenticationBackend.LDAP != nil {
+		for directory, properties := range config.AuthenticationBackend.LDAP.Attributes.Extra {
+			if properties.Name == name || (properties.Name == "" && directory == name) {
+				return properties.AuthenticationBackendExtraAttribute, true
+			}
+		}
+	}
+
+	return attribute, false
 }

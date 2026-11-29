@@ -1,6 +1,10 @@
 ---
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
 title: "Immich"
-description: "Integrating Immich with the Authelia OpenID Connect 1.0 Provider."
+description: "A guide on integrating Immich with the Authelia OpenID Connect 1.0 Provider including example configurations and an overview of available options for SSO."
 summary: ""
 date: 2024-04-16T06:05:17+10:00
 draft: false
@@ -33,10 +37,10 @@ seo:
 
 This example makes the following assumptions:
 
-- __Application Root URL:__ `https://immich.{{< sitevar name="domain" nojs="example.com" >}}/`
-- __Authelia Root URL:__ `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
-- __Client ID:__ `immich`
-- __Client Secret:__ `insecure_secret`
+- **Application Root URL:** `https://immich.{{< sitevar name="domain" nojs="example.com" >}}/`
+- **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
+- **Client ID:** `immich`
+- **Client Secret:** `insecure_secret`
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -46,7 +50,7 @@ Some of the values presented in this guide can automatically be replaced with do
 
 ### Authelia
 
-The following YAML configuration is an example __Authelia__ [client configuration] for use with [Immich] which will
+The following YAML configuration is an example **Authelia** [client configuration] for use with [Immich] which will
 operate with the application example:
 
 ```yaml {title="configuration.yml"}
@@ -59,6 +63,7 @@ identity_providers:
         client_name: 'immich'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -81,7 +86,7 @@ identity_providers:
 
 ### Application
 
-To configure [Immich] there is one method, using the [Web GUI](#web-gui).
+To configure [Immich] there are two methods, using the [Web GUI](#web-gui) or using a [configuration file](#configuration-file).
 
 #### Web GUI
 
@@ -90,18 +95,38 @@ To configure [Immich] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 1. Login to [Immich].
 2. Navigate to OAuth Settings.
 3. Configure the following options:
-    - Issuer URL: `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}`.
-    - Client ID: `immich`.
-    - Client Secret: `insecure_secret`.
-    - Scope: `openid profile email`.
-    - Token Endpoint Auth Method: `client_secret_basic`.
-    - Button Text: `Login with Authelia`.
-    - Auto Register: Enable if desired.
+   - Issuer URL: `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}`.
+   - Client ID: `immich`.
+   - Client Secret: `insecure_secret`.
+   - Scope: `openid profile email`.
+   - Token Endpoint Auth Method: `client_secret_basic`.
+   - Button Text: `Login with Authelia`.
+   - Auto Register: Enable if desired.
 4. Press `Save` at the bottom
+
+#### Configuration File
+
+[Immich] supports configuration via a configuration file. Refer to the [Immich documentation](https://docs.immich.app/install/config-file/) to learn more about all the available configuration options. To configure [Immich] to utilize Authelia as an [OpenID Connect 1.0] Provider, use the following configuration file:
+
+```yaml {title="immich-config.json"}
+{
+  "oauth": {
+    "autoRegister": true,
+    "buttonText": "Login with Authelia",
+    "clientId": "immich",
+    "clientSecret": "insecure_secret",
+    "enabled": true,
+    "issuerUrl": "https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/",
+    "scope": "openid email profile",
+    "tokenEndpointAuthMethod": "client_secret_basic"
+  }
+}
+```
 
 ## See Also
 
 - [Immich OAuth Authentication Guide](https://immich.app/docs/administration/oauth)
+- [Immich Configuration File Guide](https://docs.immich.app/install/config-file/)
 
 [Immich]: https://immich.app/
 [Authelia]: https://www.authelia.com

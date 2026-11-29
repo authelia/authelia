@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -13,6 +17,9 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/utils"
 )
+
+// suitesWithTraefikProxy matches suite names that run behind Traefik, which is what writes the access log.
+var suitesWithTraefikProxy = regexp.MustCompile(`^(OIDCTraefik|PathPrefix|Traefik2|Traefik3)$`)
 
 // suitesWithoutFrontend matches suite names that do not include the authelia-frontend service.
 var suitesWithoutFrontend = regexp.MustCompile(`^CLI$`)
@@ -63,6 +70,28 @@ func waitUntilAutheliaBackendIsReady(dockerEnvironment *DockerEnvironment, since
 		[]string{"Startup complete"})
 }
 
+func waitUntilAutheliaUpstreamBackendIsReady(dockerEnvironment *DockerEnvironment) error {
+	if os.Getenv("CI") == t {
+		return nil
+	}
+
+	log.Info("Waiting for Authelia (Upstream Provider) to be ready...")
+
+	if err := waitUntilServiceLogDetected(
+		5*time.Second,
+		180*time.Second,
+		dockerEnvironment,
+		"authelia-upstream-backend",
+		time.Time{},
+		[]string{"Startup complete"}); err != nil {
+		return err
+	}
+
+	log.Info("Authelia (Upstream Provider) is ready!")
+
+	return nil
+}
+
 func waitUntilAutheliaFrontendIsReady(dockerEnvironment *DockerEnvironment) error {
 	return waitUntilServiceLogDetected(
 		5*time.Second,
@@ -70,7 +99,7 @@ func waitUntilAutheliaFrontendIsReady(dockerEnvironment *DockerEnvironment) erro
 		dockerEnvironment,
 		"authelia-frontend",
 		time.Time{},
-		[]string{"dev server running at", "ready in", "server restarted"})
+		[]string{"ready in"})
 }
 
 func waitUntilAutheliaFrontendRestarted(dockerEnvironment *DockerEnvironment, since time.Time) error {
@@ -80,7 +109,7 @@ func waitUntilAutheliaFrontendRestarted(dockerEnvironment *DockerEnvironment, si
 		dockerEnvironment,
 		"authelia-frontend",
 		since,
-		[]string{"Watching for file changes"})
+		[]string{"server restarted"})
 }
 
 func waitUntilK3DIsReady(dockerEnvironment *DockerEnvironment) error {
@@ -176,6 +205,31 @@ func waitUntilProxyRoutesPortal(baseDomain string) error {
 	}
 
 	log.Info("The proxy routes the portal!")
+
+	return nil
+}
+
+func waitUntilPortalServesRoot(baseURL string) error {
+	log.Info("Waiting for the portal to serve its root page...")
+
+	client, target := NewHTTPClient(), baseURL+"/"
+
+	if err := utils.CheckUntil(time.Second, 60*time.Second, func() (bool, error) {
+		response, err := client.Get(target)
+		if err != nil {
+			return false, nil
+		}
+
+		defer response.Body.Close()
+
+		_, _ = io.Copy(io.Discard, response.Body)
+
+		return response.StatusCode == http.StatusOK, nil
+	}); err != nil {
+		return fmt.Errorf("the portal did not serve '%s': %w", target, err)
+	}
+
+	log.Info("The portal serves its root page!")
 
 	return nil
 }

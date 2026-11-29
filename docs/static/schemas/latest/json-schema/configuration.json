@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://www.authelia.com/schemas/v4.39/json-schema/configuration.json",
+  "$id": "https://www.authelia.com/schemas/v4.40/json-schema/configuration.json",
   "$ref": "#/$defs/Configuration",
   "$defs": {
     "AccessControl": {
@@ -90,7 +90,7 @@
           "description": "The literal domains to match the domain against that this rule applies to."
         },
         "domain_regex": {
-          "$ref": "#/$defs/AccessControlRuleRegex",
+          "$ref": "#/$defs/AccessControlRuleRegexCI",
           "title": "Domain Regex Patterns",
           "description": "The regex patterns to match the domain against that this rule applies to."
         },
@@ -266,6 +266,22 @@
         }
       ]
     },
+    "AccessControlRuleRegexCI": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "regex"
+        },
+        {
+          "items": {
+            "type": "string",
+            "format": "regex"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      ]
+    },
     "AccessControlRuleSubjects": {
       "oneOf": [
         {
@@ -323,6 +339,11 @@
           "$ref": "#/$defs/AuthenticationBackendPasswordChange",
           "title": "Password Change",
           "description": "Allows configuration of the password change behavior."
+        },
+        "registration": {
+          "$ref": "#/$defs/AuthenticationBackendRegistration",
+          "title": "Registration",
+          "description": "Allows configuration of the registration behavior."
         },
         "refresh_interval": {
           "$ref": "#/$defs/RefreshIntervalDuration",
@@ -1033,6 +1054,16 @@
           "title": "Disable",
           "description": "Disables the Password Change option.",
           "default": false
+        },
+        "required_attribute": {
+          "type": "string",
+          "title": "Required Attribute",
+          "description": "The name of a user attribute which, when true, requires the user change their password before they can authenticate."
+        },
+        "clear_attribute": {
+          "type": "string",
+          "title": "Clear Attribute",
+          "description": "The name of an extra attribute which is cleared from the authentication backend after a required password change."
         }
       },
       "additionalProperties": false,
@@ -1057,6 +1088,19 @@
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackendPasswordReset represents the configuration related to password reset functionality."
+    },
+    "AuthenticationBackendRegistration": {
+      "properties": {
+        "custom_url": {
+          "type": "string",
+          "format": "uri",
+          "title": "Custom URL",
+          "description": "Displays a registration link on the login page which directs users to this specified URL."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendRegistration represents the configuration related to registration functionality."
     },
     "Configuration": {
       "properties": {
@@ -1112,6 +1156,11 @@
           "$ref": "#/$defs/TOTP",
           "title": "TOTP",
           "description": "Time-based One-Time Password Configuration."
+        },
+        "recovery_codes": {
+          "$ref": "#/$defs/RecoveryCodes",
+          "title": "Recovery Codes",
+          "description": "Recovery Codes Configuration."
         },
         "duo_api": {
           "$ref": "#/$defs/DuoAPI",
@@ -1221,6 +1270,16 @@
           "type": "object",
           "title": "User Attributes",
           "description": "User attributes derived from other attributes."
+        },
+        "uri_parsers": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/URIParser"
+            }
+          },
+          "type": "object",
+          "title": "URI Parsers",
+          "description": "URI parsers which can be used by the authz endpoints."
         }
       },
       "additionalProperties": false,
@@ -1255,6 +1314,12 @@
           "type": "boolean",
           "title": "Enable Self Enrollment",
           "description": "Enable the Self Enrollment flow.",
+          "default": false
+        },
+        "experimental_disable_ca_pinning": {
+          "type": "boolean",
+          "title": "Experimental: Disable CA Pinning",
+          "description": "This option is experimental, insecure, not recommended, and may be removed at any time. When true the Duo CA certificate pinning is disabled and the API hostname is verified against the system trust store, allowing a third-party implementation of the Duo Auth API. It can't be used with a Duo hostname.",
           "default": false
         }
       },
@@ -1337,10 +1402,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Discovery Response Signing Algorithm",
-          "description": "The Algorithm this provider uses to sign the Discovery and Metadata Document responses.",
+          "description": "The Algorithm this provider uses to sign the Discovery and Metadata Document responses. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead.",
           "default": "none"
         },
         "discovery_signed_response_key_id": {
@@ -1520,6 +1590,12 @@
           "format": "uri",
           "title": "Sector Identifier URI",
           "description": "The Client Sector Identifier URI for Privacy Isolation via Pairwise subject types."
+        },
+        "logo_uri": {
+          "type": "string",
+          "format": "uri",
+          "title": "Logo URI",
+          "description": "URL of an image displayed to End-Users on the consent screen as defined by OpenID Connect Dynamic Client Registration 1.0; must be an absolute https URL pointing to a valid image file."
         },
         "public": {
           "type": "boolean",
@@ -1704,10 +1780,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Authorization Signing Algorithm",
-          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Authorization objects that it generates and responds with. i.e. the JWS 'alg' value.",
+          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Authorization objects that it generates and responds with. i.e. the JWS 'alg' value. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead.",
           "default": "RS256"
         },
         "authorization_signed_response_key_id": {
@@ -1777,10 +1858,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "ID Token Signing Algorithm",
-          "description": "The JOSE signing algorithm (JWS) this client uses to sign the ID Token objects that it generates and responds with. i.e. the JWS 'alg' value.",
+          "description": "The JOSE signing algorithm (JWS) this client uses to sign the ID Token objects that it generates and responds with. i.e. the JWS 'alg' value. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead.",
           "default": "RS256"
         },
         "id_token_signed_response_key_id": {
@@ -1851,10 +1937,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Access Token Signing Algorithm",
-          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Access Token objects that it generates and responds with. i.e. the JWS 'alg' value.",
+          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Access Token objects that it generates and responds with. i.e. the JWS 'alg' value. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead.",
           "default": "none"
         },
         "access_token_signed_response_key_id": {
@@ -1925,10 +2016,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Userinfo Signing Algorithm",
-          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Userinfo objects that it generates and responds with. i.e. the JWS 'alg' value.",
+          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Userinfo objects that it generates and responds with. i.e. the JWS 'alg' value. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead.",
           "default": "none"
         },
         "userinfo_signed_response_key_id": {
@@ -1999,10 +2095,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Introspection Signing Algorithm",
-          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Introspection objects that it generates and responds with. i.e. the JWS 'alg' value.",
+          "description": "The JOSE signing algorithm (JWS) this client uses to sign the Introspection objects that it generates and responds with. i.e. the JWS 'alg' value. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead.",
           "default": "none"
         },
         "introspection_signed_response_key_id": {
@@ -2070,10 +2171,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Request Object Signing Algorithm",
-          "description": "The JOSE signing algorithm (JWS) this client must use to sign Request Objects that it uses. i.e. the JWS 'alg' value."
+          "description": "The JOSE signing algorithm (JWS) this client must use to sign Request Objects that it uses. i.e. the JWS 'alg' value. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
         },
         "request_object_encryption_alg": {
           "type": "string",
@@ -2146,10 +2252,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Token Endpoint Auth Signing Algorithm",
-          "description": "The Token Endpoint Auth Signing Algorithm the provider accepts for this client."
+          "description": "The Token Endpoint Auth Signing Algorithm the provider accepts for this client. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
         },
         "revocation_endpoint_auth_method": {
           "type": "string",
@@ -2180,10 +2291,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Revocation Endpoint Auth Signing Algorithm",
-          "description": "The Revocation Endpoint Auth Signing Algorithm the provider accepts for this client."
+          "description": "The Revocation Endpoint Auth Signing Algorithm the provider accepts for this client. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
         },
         "introspection_endpoint_auth_method": {
           "type": "string",
@@ -2214,44 +2330,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Introspection Endpoint Auth Signing Algorithm",
-          "description": "The Introspection Endpoint Auth Signing Algorithm the provider accepts for this client."
-        },
-        "pushed_authorization_request_endpoint_auth_method": {
-          "type": "string",
-          "enum": [
-            "",
-            "none",
-            "client_secret_post",
-            "client_secret_basic",
-            "private_key_jwt",
-            "client_secret_jwt"
-          ],
-          "title": "Pushed Authorization Request Endpoint Auth Method",
-          "description": "The Pushed Authorization Request Endpoint Auth Method enforced by the provider for this client.",
-          "default": "client_secret_basic"
-        },
-        "pushed_authorization_request_endpoint_auth_signing_alg": {
-          "type": "string",
-          "enum": [
-            "",
-            "HS256",
-            "HS384",
-            "HS512",
-            "RS256",
-            "RS384",
-            "RS512",
-            "ES256",
-            "ES384",
-            "ES512",
-            "PS256",
-            "PS384",
-            "PS512"
-          ],
-          "title": "Pushed Authorization Request Endpoint Auth Signing Algorithm",
-          "description": "The Pushed Authorization Request Endpoint Auth Signing Algorithm the provider accepts for this client."
+          "description": "The Introspection Endpoint Auth Signing Algorithm the provider accepts for this client. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
         },
         "allow_multiple_auth_methods": {
           "type": "boolean",
@@ -2823,10 +2910,15 @@
             "ES512",
             "PS256",
             "PS384",
-            "PS512"
+            "PS512",
+            "Ed25519",
+            "EdDSA",
+            "ML-DSA-44",
+            "ML-DSA-65",
+            "ML-DSA-87"
           ],
           "title": "Algorithm",
-          "description": "The Algorithm of this JWK."
+          "description": "The Algorithm of this JWK. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
         },
         "key": {
           "type": "string",
@@ -3192,6 +3284,19 @@
       "type": "object",
       "description": "PrivacyPolicy is the privacy policy configuration."
     },
+    "RecoveryCodes": {
+      "properties": {
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables the recovery codes feature for all users.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "RecoveryCodes represents the configuration related to user-managed second-factor recovery codes."
+    },
     "RefreshIntervalDuration": {
       "oneOf": [
         {
@@ -3335,6 +3440,57 @@
       "type": "object",
       "description": "ServerBuffers represents server buffer configurations."
     },
+    "ServerEndpointHealth": {
+      "properties": {
+        "verbose": {
+          "type": "boolean",
+          "title": "Verbose",
+          "description": "Enables the verbose health check endpoint which probes the configured providers.",
+          "default": false
+        },
+        "detailed": {
+          "type": "boolean",
+          "title": "Detailed",
+          "description": "Includes the provider error message in the verbose health check response which may disclose infrastructure information to unauthenticated clients.",
+          "default": false
+        },
+        "providers": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "storage",
+              "cache",
+              "user",
+              "notification",
+              "ntp",
+              "expressions",
+              "duo",
+              "webauthn-metadata"
+            ]
+          },
+          "type": "array",
+          "title": "Providers",
+          "description": "The providers probed by the verbose health check endpoint."
+        },
+        "cache": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Cache",
+          "description": "The duration a verbose health check result is reused for before the providers are probed again."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ServerEndpointHealth is the health check endpoint configuration for the HTTP server."
+    },
     "ServerEndpointRateLimit": {
       "properties": {
         "enable": {
@@ -3404,10 +3560,25 @@
           "title": "Second Factor Duo",
           "description": "Configures the rate limiter which applies to the Duo endpoint which initializes the application authorization flow for the second factor flow."
         },
+        "second_factor_recovery_code": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Second Factor Recovery Code",
+          "description": "Configures the rate limiter which applies to the Recovery Code endpoint code submissions for the second factor flow."
+        },
+        "second_factor_password": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Second Factor Password",
+          "description": "Configures the rate limiter which applies to the Password endpoint for the second factor flow."
+        },
         "session_elevation_start": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "Session Elevation Start",
           "description": "Configures the rate limiter which applies to the Elevated Session endpoint which initializes the code generation and notification for the elevated session flow."
+        },
+        "health": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "Health",
+          "description": "Configures the rate limiter which applies to the verbose health check endpoint."
         },
         "session_elevation_finish": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
@@ -3438,6 +3609,11 @@
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "OpenID Connect Revocation",
           "description": "Configures the rate limiter which applies to the OpenID Connect 1.0 Revocation Endpoint."
+        },
+        "openid_connect_user_code": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect User Code",
+          "description": "Configures the rate limiter which applies to the endpoint which exchanges a Device Authorization Flow user code for a consent session. Only requests which fail to exchange a user code count towards the limit."
         }
       },
       "additionalProperties": false,
@@ -3457,6 +3633,11 @@
           "title": "Enable ExpVars",
           "description": "Enables the developer specific ExpVars endpoints which should not be used in production and only used for debugging purposes.",
           "default": false
+        },
+        "health": {
+          "$ref": "#/$defs/ServerEndpointHealth",
+          "title": "Health",
+          "description": "Configures the health check endpoints."
         },
         "rate_limits": {
           "$ref": "#/$defs/ServerEndpointRateLimits",
@@ -3498,6 +3679,17 @@
           "type": "array",
           "title": "Authn Strategies",
           "description": "The specific Authorization strategies to use for this endpoint."
+        },
+        "disable_access_denied_redirect": {
+          "type": "boolean",
+          "title": "Disable Access Denied Redirect",
+          "description": "Disables redirecting users denied by an access control rule to the access denied page, responding with the Forbidden status instead.",
+          "default": false
+        },
+        "uri_parser": {
+          "type": "string",
+          "title": "URI Parser",
+          "description": "The name of the URI parser definition used for the request URI of this endpoint."
         }
       },
       "additionalProperties": false,
@@ -3558,7 +3750,7 @@
           "type": "string",
           "title": "CSP Template",
           "description": "The Content Security Policy template.",
-          "default": "default-src 'self'; base-uri 'self'; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-%s'"
+          "default": "default-src 'self'; base-uri 'self'; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
         }
       },
       "additionalProperties": false,
@@ -3645,7 +3837,7 @@
         "name": {
           "type": "string",
           "title": "Name",
-          "description": "The session cookie name.",
+          "description": "The name the session cookies are derived from. Authelia adds a prefix, and a suffix for every cookie except the session cookie, so it must not start with a cookie name prefix.",
           "default": "authelia_session"
         },
         "same_site": {
@@ -3656,7 +3848,7 @@
             "none"
           ],
           "title": "Same Site",
-          "description": "The session cookie same site value.",
+          "description": "The same site value of the authorization cookie. The session cookie and CSRF token cookie always use strict.",
           "default": "lax"
         },
         "expiration": {
@@ -3671,7 +3863,7 @@
             }
           ],
           "title": "Expiration",
-          "description": "The session cookie expiration when remember me is not checked."
+          "description": "The session expiration when remember me is not checked."
         },
         "inactivity": {
           "oneOf": [
@@ -3699,7 +3891,7 @@
             }
           ],
           "title": "Remember Me",
-          "description": "The session cookie expiration when remember me is checked."
+          "description": "The session expiration when remember me is checked."
         },
         "secret": {
           "type": "string",
@@ -3735,7 +3927,7 @@
         "name": {
           "type": "string",
           "title": "Name",
-          "description": "The session cookie name.",
+          "description": "The name the session cookies are derived from. Authelia adds a prefix, and a suffix for every cookie except the session cookie, so it must not start with a cookie name prefix.",
           "default": "authelia_session"
         },
         "same_site": {
@@ -3746,7 +3938,7 @@
             "none"
           ],
           "title": "Same Site",
-          "description": "The session cookie same site value.",
+          "description": "The same site value of the authorization cookie. The session cookie and CSRF token cookie always use strict.",
           "default": "lax"
         },
         "expiration": {
@@ -3761,7 +3953,7 @@
             }
           ],
           "title": "Expiration",
-          "description": "The session cookie expiration when remember me is not checked."
+          "description": "The session expiration when remember me is not checked."
         },
         "inactivity": {
           "oneOf": [
@@ -3789,7 +3981,7 @@
             }
           ],
           "title": "Remember Me",
-          "description": "The session cookie expiration when remember me is checked."
+          "description": "The session expiration when remember me is checked."
         },
         "domain": {
           "type": "string",
@@ -4308,11 +4500,52 @@
           "title": "Disable Reuse Security Policy",
           "description": "Disables the security policy that prevents reuse of a TOTP code.",
           "default": false
+        },
+        "apps": {
+          "$ref": "#/$defs/TOTPApps",
+          "title": "Apps",
+          "description": "The authenticator applications suggested to users when they register a TOTP credential."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "TOTP represents the configuration related to TOTP options."
+    },
+    "TOTPApps": {
+      "properties": {
+        "apple_store": {
+          "$ref": "#/$defs/TOTPAppsStore",
+          "title": "Apple App Store",
+          "description": "The Apple App Store listing for the authenticator application suggested to users."
+        },
+        "google_play": {
+          "$ref": "#/$defs/TOTPAppsStore",
+          "title": "Google Play",
+          "description": "The Google Play listing for the authenticator application suggested to users."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "TOTPApps represents the store links suggested to users registering a TOTP credential."
+    },
+    "TOTPAppsStore": {
+      "properties": {
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables the badge for this store.",
+          "default": false
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "title": "URL",
+          "description": "The listing for the authenticator application suggested to users."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "TOTPAppsStore represents an individual store listing suggested to users registering a TOTP credential."
     },
     "Telemetry": {
       "properties": {
@@ -4354,6 +4587,29 @@
       "type": "object",
       "description": "TelemetryMetrics represents the telemetry metrics config."
     },
+    "URIParser": {
+      "properties": {
+        "allow": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Allow",
+          "description": "The URI ambiguity classes to allow which are otherwise rejected by default."
+        },
+        "reject": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Reject",
+          "description": "The URI ambiguity classes to reject which are otherwise allowed by default."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "URIParser represents a URI parser definition."
+    },
     "UUID": {
       "items": {
         "type": "integer"
@@ -4379,30 +4635,6 @@
     },
     "WebAuthn": {
       "properties": {
-        "disable": {
-          "type": "boolean",
-          "title": "Disable",
-          "description": "Disables the WebAuthn 2FA functionality.",
-          "default": false
-        },
-        "enable_passkey_login": {
-          "type": "boolean",
-          "title": "Enable Passkey Logins",
-          "description": "Allows users to sign in via Passkeys.",
-          "default": false
-        },
-        "experimental_enable_passkey_uv_two_factors": {
-          "type": "boolean",
-          "title": "Experimental: Enable User Verified Passkey Second Factor",
-          "description": "This option is experimental and WILL be removed. When true this will consider a Passkey login where the WebAuthn user verification requirement is met as being a single event 2FA login.",
-          "default": false
-        },
-        "experimental_enable_passkey_upgrade": {
-          "type": "boolean",
-          "title": "Experimental: Enable User Verified Passkey Second Factor",
-          "description": "When true this will attempt to automatically upgrade a WebAuthn credential to a Passkey when the browser or authenticator does not report a newly registered WebAuthn credential to be a Passkey.",
-          "default": false
-        },
         "display_name": {
           "type": "string",
           "title": "Display Name",
@@ -4444,10 +4676,54 @@
           "title": "Selection Criteria",
           "description": "WebAuthn Authenticator selection criteria settings."
         },
+        "extensions_unsolicited_output_policy": {
+          "type": "string",
+          "enum": [
+            "reject",
+            "ignore"
+          ],
+          "title": "Extensions Unsolicited Output Policy",
+          "description": "The policy for handling client extension outputs which were not requested by the WebAuthn relying party.",
+          "default": "reject"
+        },
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables the WebAuthn 2FA functionality.",
+          "default": false
+        },
+        "enable_passkey_login": {
+          "type": "boolean",
+          "title": "Enable Passkey Logins",
+          "description": "Allows users to sign in via Passkeys.",
+          "default": false
+        },
+        "experimental_enable_passkey_uv_two_factors": {
+          "type": "boolean",
+          "title": "Experimental: Enable User Verified Passkey Second Factor",
+          "description": "This option is experimental and WILL be removed. When true this will consider a Passkey login where the WebAuthn user verification requirement is met as being a single event 2FA login.",
+          "default": false
+        },
+        "experimental_enable_passkey_upgrade": {
+          "type": "boolean",
+          "title": "Experimental: Enable User Verified Passkey Second Factor",
+          "description": "When true this will attempt to automatically upgrade a WebAuthn credential to a Passkey when the browser or authenticator does not report a newly registered WebAuthn credential to be a Passkey.",
+          "default": false
+        },
         "metadata": {
           "$ref": "#/$defs/WebAuthnMetadata",
           "title": "Metadata",
           "description": "WebAuthn Metadata Service settings."
+        },
+        "relying_parties": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/WebAuthnRelyingParty"
+            }
+          },
+          "type": "object",
+          "title": "Relying Parties",
+          "description": "WebAuthn Relying Parties allows customizing some aspects of each relying party."
         }
       },
       "additionalProperties": false,
@@ -4579,6 +4855,81 @@
       "additionalProperties": false,
       "type": "object",
       "description": "WebAuthnMetadata represents the WebAuthn Metadata Service configuration."
+    },
+    "WebAuthnRelyingParty": {
+      "properties": {
+        "display_name": {
+          "type": "string",
+          "title": "Display Name",
+          "description": "The display name attribute for the WebAuthn relying party.",
+          "default": "Authelia"
+        },
+        "attestation_conveyance_preference": {
+          "type": "string",
+          "enum": [
+            "none",
+            "indirect",
+            "direct"
+          ],
+          "title": "Conveyance Preference",
+          "description": "The default conveyance preference for all WebAuthn credentials.",
+          "default": "indirect"
+        },
+        "timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Timeout",
+          "description": "The default timeout for all WebAuthn ceremonies."
+        },
+        "filtering": {
+          "$ref": "#/$defs/WebAuthnFiltering",
+          "title": "Filtering",
+          "description": "WebAuthn Authenticator filtering settings."
+        },
+        "selection_criteria": {
+          "$ref": "#/$defs/WebAuthnSelectionCriteria",
+          "title": "Selection Criteria",
+          "description": "WebAuthn Authenticator selection criteria settings."
+        },
+        "extensions_unsolicited_output_policy": {
+          "type": "string",
+          "enum": [
+            "reject",
+            "ignore"
+          ],
+          "title": "Extensions Unsolicited Output Policy",
+          "description": "The policy for handling client extension outputs which were not requested by the WebAuthn relying party.",
+          "default": "reject"
+        },
+        "origins": {
+          "items": {
+            "type": "string",
+            "format": "uri"
+          },
+          "type": "array",
+          "title": "Origins",
+          "description": "The list of allowed origins for the WebAuthn relying party."
+        },
+        "opaque_origins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Opaque Origins",
+          "description": "The list of additional allowed origins for the WebAuthn relying party."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "WebAuthnRelyingParty represents the configuration of a single WebAuthn relying party, which is a relying party id and the origins which are permitted to perform ceremonies against it."
     },
     "WebAuthnSelectionCriteria": {
       "properties": {

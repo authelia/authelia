@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -23,6 +27,17 @@ type RodSuite struct {
 	*rod.Page
 
 	RodSuiteCredentialsProvider
+}
+
+// MustClose closes the page when the suite has one. It shadows the method promoted from the embedded
+// page so that a teardown following a setup which failed before the tab was created closes nothing
+// instead of dereferencing a page that was never assigned.
+func (s *RodSuite) MustClose() {
+	if s.Page == nil {
+		return
+	}
+
+	s.Page.MustClose()
 }
 
 // BaseSuite is the base suite which every suite embeds.

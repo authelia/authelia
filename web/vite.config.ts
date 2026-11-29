@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
@@ -6,9 +10,9 @@ import istanbul from "vite-plugin-istanbul";
 import svgr from "vite-plugin-svgr";
 
 export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, process.cwd());
+    const env = loadEnv(mode, ".");
     const allowedHosts = env.VITE_ALLOWED_HOSTS ? env.VITE_ALLOWED_HOSTS.split(",") : [];
-    const isCoverage = process.env.VITE_COVERAGE === "true";
+    const isCoverage = env.VITE_COVERAGE === "true";
     const sourcemap = isCoverage ? "inline" : undefined;
 
     const istanbulPlugin = isCoverage
@@ -87,7 +91,7 @@ export default defineConfig(({ mode }) => {
         plugins: [
             checkerPlugin({
                 eslint: { lintCommand: "eslint . --ext .js,.jsx,.ts,.tsx", useFlatConfig: true },
-                typescript: true,
+                typescript: { typescriptPath: "@typescript/native" },
             }),
             istanbulPlugin,
             react(),
@@ -107,8 +111,9 @@ export default defineConfig(({ mode }) => {
         },
         test: {
             coverage: {
-                include: ["src"],
+                include: ["src/**/*.{js,jsx,ts,tsx}"],
                 provider: "istanbul",
+                reporter: ["text", "html", "clover", "json", "lcovonly"],
             },
             environment: "happy-dom",
             globals: true,

@@ -1,6 +1,10 @@
 ---
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
 title: "Integration Suites"
-description: "Integration Suites."
+description: "A guide to Authelia's integration suites which provide Docker-based virtual environments for manual testing and automated integration tests with go-rod and Chrome CDP."
 summary: "This section covers the build process and how to perform tests in development."
 date: 2024-03-14T06:00:14+11:00
 draft: false
@@ -21,17 +25,17 @@ The following document assumes you've completed all the [prerequisites](environm
 bootstrapped the [Authelia Development Context](environment.md#context).
 {{< /callout >}}
 
-__Authelia__ is a single component in interaction with many others in a complete ecosystem. Consequently, testing the
+**Authelia** is a single component in interaction with many others in a complete ecosystem. Consequently, testing the
 features is not as easy as we might think. In order to solve this problem, Authelia came up with the concept of suite
 which is a kind of virtual environment for Authelia and a set of tests. A suite can setup components such as NGINX,
-Redis or MariaDB in which __Authelia__ can run and be tested.
+Redis or MariaDB in which **Authelia** can run and be tested.
 
 This abstraction allows to prepare an environment for manual testing during development and also to craft and run
 integration tests efficiently.
 
 ## Start a suite
 
-Starting a suite called *Standalone* is done with the following command:
+Starting a suite called _Standalone_ is done with the following command:
 
 ```bash
 authelia-scripts suites setup Standalone
@@ -91,16 +95,17 @@ The suites run several concurrent copies of themselves when the Docker daemon is
 optional and falls back to the value used for a single local run, so leaving them all unset gives the behavior
 described above.
 
-| Variable               | Default         | Purpose                                                                                                                                                                                                                                                                                                                                                                                                  |
-|:-----------------------|:----------------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `SUITE_SLOT`           | *unset*         | Slot number owned by this agent or working tree. When set, `bootstrap.sh` derives `COMPOSE_PROJECT_NAME`, `SUITE_SUBNET`, `LDAP_ADMIN_PORT`, `ENVOY_ADMIN_PORT` and, outside CI, `SUITE_TMP` and `SUITE_TMP_PATH` from it. A slotted shell also leaves `/etc/hosts` alone.                                                                                                                              |
-| `SUITE_SLOT_AUTO`      | *unset*         | Set to `false` to stop `bootstrap.sh` allocating a slot for this working tree. Has no effect in CI, where the slot is supplied by the agent.                                                                                                                                                                                                                                                            |
-| `COMPOSE_PROJECT_NAME` | `authelia`      | Compose project name. Also scopes the Traefik Docker provider so it only discovers its own containers.                                                                                                                                                                                                                                                                                                   |
-| `SUITE_SUBNET`         | `192.168.240`   | First three octets of the suite network.                                                                                                                                                                                                                                                                                                                                                                 |
-| `SUITE_TMP`            | `/tmp`          | Host directory bound into the suite containers, which always see it at `/tmp`. Give each agent or working tree its own directory, because everything at its top level apart from the agent's own working files is removed when a job finishes.                                                                                                                                                          |
-| `SUITE_TMP_PATH`       | `/tmp`          | Path the test process itself reads and writes that same content through. In CI this stays `/tmp` because `SUITE_TMP` is bound there inside the agent; locally it is set to `SUITE_TMP`, since the test process runs on the host.                                                                                                                                                                        |
-| `SUITE_IMAGE`          | `authelia:dist` | Image the backend runs.                                                                                                                                                                                                                                                                                                                                                                                  |
-| `AGENT_CONTAINER`      | *unset*         | Name of the container the tests run in. When set, that container is attached to the suite network on setup and detached on teardown, so Chrome can reach the portal.                                                                                                                                                                                                                                     |
+| Variable                              | Default         | Purpose                                                                                                                                                                                                                                                                    |
+| :------------------------------------ | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUITE_SLOT`                          | _unset_         | Slot number owned by this agent or working tree. When set, `bootstrap.sh` derives `COMPOSE_PROJECT_NAME`, `SUITE_SUBNET`, `LDAP_ADMIN_PORT`, `ENVOY_ADMIN_PORT` and, outside CI, `SUITE_TMP` and `SUITE_TMP_PATH` from it. A slotted shell also leaves `/etc/hosts` alone. |
+| `SUITE_SLOT_AUTO`                     | _unset_         | Set to `false` to stop `bootstrap.sh` allocating a slot for this working tree. Has no effect in CI, where the slot is supplied by the agent.                                                                                                                               |
+| `COMPOSE_PROJECT_NAME`                | `authelia`      | Compose project name. Also scopes the Traefik Docker provider so it only discovers its own containers.                                                                                                                                                                     |
+| `SUITE_SUBNET`                        | `192.168.240`   | First three octets of the suite network.                                                                                                                                                                                                                                   |
+| `SUITE_TMP`                           | `/tmp`          | Host directory bound into the suite containers, which always see it at `/tmp`. Give each agent or working tree its own directory, because everything at its top level apart from the agent's own working files is removed when a job finishes.                             |
+| `SUITE_TMP_PATH`                      | `/tmp`          | Path the test process itself reads and writes that same content through. In CI this stays `/tmp` because `SUITE_TMP` is bound there inside the agent; locally it is set to `SUITE_TMP`, since the test process runs on the host.                                           |
+| `SUITE_IMAGE`                         | `authelia:dist` | Image the backend runs.                                                                                                                                                                                                                                                    |
+| `AGENT_CONTAINER`                     | _unset_         | Name of the container the tests run in. When set, that container is attached to the suite network on setup and detached on teardown, so Chrome can reach the portal.                                                                                                       |
+| `SUITE_OIDC_CONFORMANCE_MONGODB_HOST` | _unset_         | MongoDB host the OIDCConformance suite's conformance server uses. When set, the suite does not run its own MongoDB; the host has to be reachable from the suite network.                                                                                                   |
 
 ## Running Suites Concurrently
 
@@ -162,7 +167,7 @@ authelia-scripts suites test
 
 ### Run tests in headless mode
 
-As you might have noticed, the tests are run using chromedriver and selenium. It means that the tests open an instance
+As you might have noticed, the tests are run using go-rod driving Chrome. It means that the tests open an instance
 of Chrome that might interfere with your other activities. In order to run the tests in headless mode to avoid the
 interference, use the following command:
 
@@ -172,7 +177,7 @@ authelia-scripts suites test --headless
 
 ### Run tests of non-running suite
 
-However, if no suite is running yet and you just want to run the tests of a specific suite like *HighAvailability*, you
+However, if no suite is running yet and you just want to run the tests of a specific suite like _HighAvailability_, you
 can do so with the next command:
 
 ```bash
@@ -181,17 +186,33 @@ authelia-scripts suites test HighAvailability
 
 ## Create a new suite
 
-Creating a suite is as easy. Let's take the example of the __Standalone__ suite:
+Creating a suite is as easy. Let's take the example of the **Standalone** suite:
 
-* [internal/suites/suite_standalone.go](https://github.com/authelia/authelia/blob/master/internal/suites/suite_standalone.go) - It
+- [internal/suites/suite_standalone.go](https://github.com/authelia/authelia/blob/master/internal/suites/suite_standalone.go) - It
   defines the setup and teardown phases. It likely uses docker compose to setup the ecosystem. This file also defines
   the timeouts.
-* [internal/suites/suite_standalone_test.go](https://github.com/authelia/authelia/blob/master/internal/suites/suite_standalone_test.go)
+- [internal/suites/suite_standalone_test.go](https://github.com/authelia/authelia/blob/master/internal/suites/suite_standalone_test.go)
   - It defines the set of tests to run against the suite.
-* [internal/suites/Standalone](https://github.com/authelia/authelia/tree/master/internal/suites/Standalone) directory - It contains
+- [internal/suites/Standalone](https://github.com/authelia/authelia/tree/master/internal/suites/Standalone) directory - It contains
   resources required by the suite and likely mounted in the containers.
 
 A suite can also be much more complex like setting up a complete Kubernetes ecosystem. You can check the Kubernetes
 suite as example.
+
+## Commit Message Toggles
+
+Our continuous integration reads the following options from the commit message. It reads the message of the commit
+being built, which for a pull request is its most recent commit, so an option has to be in that commit's message. An
+option can appear anywhere in the message; placing it in the body or the footer keeps the header within its format.
+
+- `[skip test]` or `[test skip]`: skips linting, the external tests, the coverage image build, and the integration
+  tests. Every other step, including the unit tests, still runs.
+- `[debug test]` or `[test debug]`: runs the integration suites with their opt-in debug output enabled. The OpenID
+  Connect 1.0 conformance suite groups its build log by plan, with each group holding its tests' `=== RUN` lines and
+  opening by itself when one of them fails, and logs a trace of what it did for each module, stamped with the time in
+  UTC, under that module's subtest. Without this option the build log is left as `go test` writes it. The trace is
+  available locally by setting the `SUITE_DEBUG` environment variable to `true` when running a suite.
+
+A commit whose header begins with `docs` also skips vulnerability scanning.
 
 [delve]: https://github.com/go-delve/delve

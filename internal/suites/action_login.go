@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -67,24 +71,32 @@ func (rs *RodSession) doLoginOneFactor(t *testing.T, page *rod.Page, username, p
 func (rs *RodSession) doLoginPasskey(t *testing.T, page *rod.Page, keepMeLoggedIn bool, domain, targetURL string) {
 	rs.doVisitLoginPage(t, page, domain, targetURL)
 
+	rs.ClickElementLocatedByID(t, page, "passkey-sign-in-button")
+
+	rs.doAnswerPasskeyRememberMe(t, page, keepMeLoggedIn)
+}
+
+func (rs *RodSession) doAnswerPasskeyRememberMe(t *testing.T, page *rod.Page, keepMeLoggedIn bool) {
+	id := "dialog-remember-me-no"
+
 	if keepMeLoggedIn {
-		rs.ClickElementLocatedByID(t, page, "remember-checkbox")
+		id = "dialog-remember-me-yes"
 	}
 
-	rs.ClickElementLocatedByID(t, page, "passkey-sign-in-button")
+	rs.ClickElementLocatedByID(t, page, id)
 }
 
 func (rs *RodSession) doLoginSecondFactorTOTP(t *testing.T, page *rod.Page, username, password string, keepMeLoggedIn bool, targetURL string) {
 	rs.doLoginOneFactor(t, page, username, password, keepMeLoggedIn, BaseDomain, targetURL)
 	rs.verifyIsSecondFactorPage(t, page)
 	rs.doValidateTOTP(t, page, username)
-	// timeout when targetURL is not defined to prevent a show stopping redirect when visiting a protected domain.
+	// wait for requests to settle when targetURL is not defined to prevent a show stopping redirect when visiting a protected domain.
 	if targetURL == "" {
-		require.NoError(t, page.WaitStable(time.Second))
+		page.WaitRequestIdle(time.Second, nil, nil, nil)()
 	}
 }
 
-func (rs *RodSession) doLoginAndRegisterTOTP(t *testing.T, page *rod.Page, username, password string, keepMeLoggedIn bool) {
+func (rs *RodSession) doLoginAndRegisterTOTP(t *testing.T, page *rod.Page, username, password string, keepMeLoggedIn bool) { //nolint:unparam
 	rs.doLoginOneFactor(t, page, username, password, keepMeLoggedIn, BaseDomain, "")
 	rs.doOpenSettingsAndRegisterTOTP(t, page, username)
 

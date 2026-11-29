@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package middlewares_test
 
 import (
@@ -270,6 +274,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
+		mock.Ctx.Request.Header.DelAllCookies()
 		mock.Ctx.Request.Header.SetCookie("authelia_session", "aaaaaaaaaaaaaaaaaaaa")
 
 		handler(mock.Ctx)

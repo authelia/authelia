@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package handlers
 
 import (
@@ -8,18 +12,15 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
-)
-
-const (
-	testPasswordOld = "old_password123"
-	testPasswordNew = "new_password456"
 )
 
 func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
@@ -34,7 +35,7 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	oldPassword := testPasswordOld
 	newPassword := testPasswordNew
@@ -71,6 +72,132 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
+func TestChangePasswordPOST_ShouldClearTheAttributeAndDestroyTheHeldSession(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+
+	defer mock.Close()
+
+	mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
+
+	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
+
+	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
+	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.ClearAttribute = "pwd_reset"
+
+	userSession, err := mock.Ctx.GetSession()
+	assert.NoError(t, err)
+
+	userSession.SetPasswordChangeRequired(mock.Clock.Now(), testUsername)
+
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	bodyBytes, err := json.Marshal(changePasswordRequestBody{
+		OldPassword: testPasswordOld,
+		NewPassword: testPasswordNew,
+	})
+
+	assert.NoError(t, err)
+	mock.Ctx.Request.SetBody(bodyBytes)
+
+	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+	gomock.InOrder(
+		mock.UserProviderMock.EXPECT().
+			ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+			Return(nil),
+		mock.UserProviderMock.EXPECT().
+			GetDetailsExtended(testUsername).
+			Return(&authentication.UserDetailsExtended{
+				UserDetails: &authentication.UserDetails{Username: testUsername},
+				Extra:       map[string]any{"pwd_reset": true},
+			}, nil),
+		mock.UserProviderMock.EXPECT().
+			ClearExtraAttribute(testUsername, "pwd_reset").
+			Return(nil),
+		mock.UserProviderMock.EXPECT().
+			GetDetails(testUsername).
+			Return(&authentication.UserDetails{Emails: []string{testEmail}}, nil),
+	)
+
+	mock.NotifierMock.EXPECT().
+		Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
+		Return(nil)
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+	userSession, err = mock.Ctx.GetSession()
+	assert.NoError(t, err)
+	assert.False(t, userSession.IsPasswordChangeRequired())
+	assert.Empty(t, userSession.Username)
+}
+
+func TestChangePasswordPOST_ShouldEndTheHeldSessionWhenTheClearFails(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+
+	defer mock.Close()
+
+	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
+
+	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
+	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.ClearAttribute = "pwd_reset"
+
+	userSession, err := mock.Ctx.GetSession()
+	assert.NoError(t, err)
+
+	userSession.SetPasswordChangeRequired(mock.Clock.Now(), testUsername)
+
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
+	assert.NoError(t, err)
+	mock.Ctx.Request.SetBody(bodyBytes)
+
+	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+	gomock.InOrder(
+		mock.UserProviderMock.EXPECT().
+			ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+			Return(nil),
+		mock.UserProviderMock.EXPECT().
+			GetDetailsExtended(testUsername).
+			Return(&authentication.UserDetailsExtended{
+				UserDetails: &authentication.UserDetails{Username: testUsername},
+				Extra:       map[string]any{"pwd_reset": true},
+			}, nil),
+		mock.UserProviderMock.EXPECT().
+			ClearExtraAttribute(testUsername, "pwd_reset").
+			Return(fmt.Errorf("failed to mock the clear")),
+		mock.UserProviderMock.EXPECT().
+			GetDetails(testUsername).
+			Return(&authentication.UserDetails{Username: testUsername}, nil),
+	)
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+	var entry *logrus.Entry
+
+	for _, e := range mock.Hook.AllEntries() {
+		if e.Level == logrus.ErrorLevel {
+			entry = e
+		}
+	}
+
+	require.NotNil(t, entry)
+	assert.Equal(t, "Error occurred clearing the attribute which requires the user change their password, the password was changed so the user may sign in with it", entry.Message)
+	assert.Equal(t, testUsername, entry.Data["username"])
+	assert.Equal(t, "pwd_reset", entry.Data["attribute"])
+	assert.EqualError(t, entry.Data["error"].(error), "error occurred clearing the 'pwd_reset' attribute which requires the user change their password: failed to mock the clear")
+
+	userSession, err = mock.Ctx.GetSession()
+	assert.NoError(t, err)
+	assert.False(t, userSession.IsPasswordChangeRequired())
+	assert.Empty(t, userSession.Username)
+}
+
 func TestChangePasswordPOST_ShouldFailWhenPasswordPolicyNotMet(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 
@@ -83,7 +210,7 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordPolicyNotMet(t *testing.T) {
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	oldPassword := testPasswordOld
 	newPassword := "weak"
@@ -119,6 +246,7 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordPolicyNotMet(t *testing.T) {
 
 	assert.Equal(t, "KO", errResponse.Status)
 	assert.Equal(t, "Your supplied password does not meet the password policy requirements.", errResponse.Message)
+	assert.Equal(t, messagePasswordWeak.Code, errResponse.Code)
 }
 
 func TestChangePasswordPOST_ShouldFailWhenRequestBodyIsInvalid(t *testing.T) {
@@ -133,7 +261,7 @@ func TestChangePasswordPOST_ShouldFailWhenRequestBodyIsInvalid(t *testing.T) {
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	mock.Ctx.Request.SetBody([]byte(`{invalid json`))
 
@@ -143,7 +271,8 @@ func TestChangePasswordPOST_ShouldFailWhenRequestBodyIsInvalid(t *testing.T) {
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)
-	assert.Equal(t, messageUnableToChangePassword, errResponse.Message)
+	assert.Equal(t, messageUnableToChangePassword.Message, errResponse.Message)
+	assert.Equal(t, messageUnableToChangePassword.Code, errResponse.Code)
 }
 
 func TestChangePasswordPOST_ShouldFailWhenOldPasswordIsIncorrect(t *testing.T) {
@@ -158,7 +287,7 @@ func TestChangePasswordPOST_ShouldFailWhenOldPasswordIsIncorrect(t *testing.T) {
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	oldPassword := testPasswordOld
 	newPassword := testPasswordNew
@@ -187,7 +316,8 @@ func TestChangePasswordPOST_ShouldFailWhenOldPasswordIsIncorrect(t *testing.T) {
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)
-	assert.Equal(t, messageIncorrectPassword, errResponse.Message)
+	assert.Equal(t, messageIncorrectPassword.Message, errResponse.Message)
+	assert.Equal(t, messageIncorrectPassword.Code, errResponse.Code)
 }
 
 func TestChangePasswordPOST_ShouldFailWhenPasswordReuseIsNotAllowed(t *testing.T) {
@@ -202,7 +332,7 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordReuseIsNotAllowed(t *testing.T
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	oldPassword := testPasswordOld
 	newPassword := testPasswordOld
@@ -231,7 +361,8 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordReuseIsNotAllowed(t *testing.T
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)
-	assert.Equal(t, messagePasswordWeak, errResponse.Message)
+	assert.Equal(t, messagePasswordWeak.Message, errResponse.Message)
+	assert.Equal(t, messagePasswordWeak.Code, errResponse.Code)
 }
 
 func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testing.T) {
@@ -245,7 +376,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testin
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	oldPassword := testPasswordOld
 	newPassword := testPasswordNew
@@ -289,7 +420,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenNotificationFails(t *tes
 
 	userSession.Username = testUsername
 
-	assert.NoError(t, mock.Ctx.SaveSession(userSession))
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	oldPassword := testPasswordOld
 	newPassword := testPasswordNew
@@ -325,3 +456,156 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenNotificationFails(t *tes
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
+
+func TestChangePasswordPOST_ShouldFailWhenSessionProviderUnavailable(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+
+	errResponse := mock.GetResponseError(t)
+	assert.Equal(t, "KO", errResponse.Status)
+	assert.Equal(t, messageUnableToChangePassword.Message, errResponse.Message)
+	assert.Equal(t, messageUnableToChangePassword.Code, errResponse.Code)
+
+	mock.AssertLastLogMessage(t, "Unable to change password for user: error occurred retrieving session provider", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
+}
+
+func TestChangePasswordPOST_ShouldFailWhenAuthenticationFails(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession, err := mock.Ctx.GetSession()
+	assert.NoError(t, err)
+
+	userSession.Username = testUsername
+
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
+	assert.NoError(t, err)
+	mock.Ctx.Request.SetBody(bodyBytes)
+
+	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+	mock.UserProviderMock.EXPECT().
+		ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+		Return(authentication.ErrAuthenticationFailed)
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+
+	errResponse := mock.GetResponseError(t)
+	assert.Equal(t, "KO", errResponse.Status)
+	assert.Equal(t, messageOperationFailed.Message, errResponse.Message)
+	assert.Equal(t, messageOperationFailed.Code, errResponse.Code)
+
+	mock.AssertLastLogMessage(t, "Unable to change password for user as authentication failed for the user", "authentication failed")
+}
+
+func TestChangePasswordPOST_ShouldFailWhenChangePasswordErrorIsUnknown(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession, err := mock.Ctx.GetSession()
+	assert.NoError(t, err)
+
+	userSession.Username = testUsername
+
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
+	assert.NoError(t, err)
+	mock.Ctx.Request.SetBody(bodyBytes)
+
+	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+	mock.UserProviderMock.EXPECT().
+		ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+		Return(fmt.Errorf("ldap: connection refused"))
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+
+	errResponse := mock.GetResponseError(t)
+	assert.Equal(t, "KO", errResponse.Status)
+	assert.Equal(t, messageOperationFailed.Message, errResponse.Message)
+	assert.Equal(t, messageOperationFailed.Code, errResponse.Code)
+
+	mock.AssertLastLogMessage(t, "Unable to change password for user for an unknown reason", "ldap: connection refused")
+}
+
+func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserDetailsAreUnavailable(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession, err := mock.Ctx.GetSession()
+	assert.NoError(t, err)
+
+	userSession.Username = testUsername
+
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
+	assert.NoError(t, err)
+	mock.Ctx.Request.SetBody(bodyBytes)
+
+	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+	mock.UserProviderMock.EXPECT().
+		ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+		Return(nil)
+
+	mock.UserProviderMock.EXPECT().
+		GetDetails(testUsername).
+		Return(nil, fmt.Errorf("user not found"))
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+	mock.AssertLastLogMessage(t, "Error occurred retrieving user details", "user not found")
+}
+
+func TestChangePasswordPOST_ShouldFailWhenSessionCannotBeRegenerated(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	repository := setupTestFailingSessionRepository(t, mock)
+
+	userSession, err := mock.Ctx.GetSession()
+	assert.NoError(t, err)
+
+	userSession.Username = testUsername
+
+	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	repository.errChangeID = errTestSessionBackend
+
+	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
+	assert.NoError(t, err)
+	mock.Ctx.Request.SetBody(bodyBytes)
+
+	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+	ChangePasswordPOST(mock.Ctx)
+
+	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+
+	errResponse := mock.GetResponseError(t)
+	assert.Equal(t, "KO", errResponse.Status)
+	assert.Equal(t, messageUnableToChangePassword.Message, errResponse.Message)
+
+	mock.AssertLastLogMessage(t, "Unable to change password for user: failed to regenerate session", "error occurred changing session ID: backend unavailable")
+}
+
+const (
+	testPasswordOld = "old_password123"
+	testPasswordNew = "new_password456"
+)

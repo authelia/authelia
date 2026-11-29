@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package storage
 
 import (
 	"crypto/tls"
 	"crypto/x509"
 	"os"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -256,6 +262,84 @@ func TestNewPostgreSQLProvider(t *testing.T) {
 			provider, _ := NewPostgreSQLProvider(tc.have, x509.NewCertPool())
 
 			assert.NotNil(t, provider)
+		})
+	}
+}
+
+func TestPostgreSQLProviderSessionQueriesShouldUseOrdinalPlaceholders(t *testing.T) {
+	address, err := schema.NewAddress("tcp://localhost:5432")
+	require.NoError(t, err)
+
+	provider, err := NewPostgreSQLProvider(&schema.Configuration{
+		Storage: schema.Storage{
+			EncryptionKey: "testing-key-only",
+			PostgreSQL: &schema.StoragePostgreSQL{
+				StorageSQL: schema.StorageSQL{
+					Address: &schema.AddressTCP{Address: *address},
+				},
+			},
+		},
+	}, x509.NewCertPool())
+	require.NoError(t, err)
+	require.NotNil(t, provider)
+
+	testCases := []struct {
+		name  string
+		query string
+	}{
+		{"ShouldUseOrdinalPlaceholdersForUpsertSession", provider.sqlUpsertSession},
+		{"ShouldUseOrdinalPlaceholdersForSelectSession", provider.sqlSelectSession},
+		{"ShouldUseOrdinalPlaceholdersForSelectSessionLive", provider.sqlSelectSessionLive},
+		{"ShouldUseOrdinalPlaceholdersForSelectSessionByPublicID", provider.sqlSelectSessionByPublicID},
+		{"ShouldUseOrdinalPlaceholdersForSelectSessionSignaturesByUsername", provider.sqlSelectSessionSignaturesByUsername},
+		{"ShouldUseOrdinalPlaceholdersForUpdateSessionData", provider.sqlUpdateSessionData},
+		{"ShouldUseOrdinalPlaceholdersForUpdateSessionDataIfUnchanged", provider.sqlUpdateSessionDataIfUnchanged},
+		{"ShouldUseOrdinalPlaceholdersForUpdateSessionExpiration", provider.sqlUpdateSessionExpiration},
+		{"ShouldUseOrdinalPlaceholdersForUpdateSessionSignature", provider.sqlUpdateSessionSignature},
+		{"ShouldUseOrdinalPlaceholdersForUpdateSessionDestroyed", provider.sqlUpdateSessionDestroyed},
+		{"ShouldUseOrdinalPlaceholdersForDeleteSessionExpired", provider.sqlDeleteSessionExpired},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.NotContains(t, tc.query, "?")
+			assert.Contains(t, tc.query, "$1")
+		})
+	}
+}
+
+func TestPostgreSQLProviderDeviceCodeQueriesShouldUseOrdinalPlaceholders(t *testing.T) {
+	address, err := schema.NewAddress("tcp://localhost:5432")
+	require.NoError(t, err)
+
+	provider, err := NewPostgreSQLProvider(&schema.Configuration{
+		Storage: schema.Storage{
+			EncryptionKey: "testing-key-only",
+			PostgreSQL: &schema.StoragePostgreSQL{
+				StorageSQL: schema.StorageSQL{
+					Address: &schema.AddressTCP{Address: *address},
+				},
+			},
+		},
+	}, x509.NewCertPool())
+	require.NoError(t, err)
+	require.NotNil(t, provider)
+
+	testCases := []struct {
+		name  string
+		query string
+	}{
+		{"ShouldUseOrdinalPlaceholdersForSelectOAuth2DeviceCodeSessionByChallengeID", provider.sqlSelectOAuth2DeviceCodeSessionByChallengeID},
+		{"ShouldUseOrdinalPlaceholdersForClaimOAuth2DeviceCodeSession", provider.sqlClaimOAuth2DeviceCodeSession},
+		{"ShouldUseOrdinalPlaceholdersForDenyOAuth2DeviceCodeSession", provider.sqlDenyOAuth2DeviceCodeSession},
+		{"ShouldUseOrdinalPlaceholdersForDecideOAuth2DeviceCodeSession", provider.sqlDecideOAuth2DeviceCodeSession},
+		{"ShouldUseOrdinalPlaceholdersForUpdateOAuth2DeviceCodeSessionPolling", provider.sqlUpdateOAuth2DeviceCodeSessionPolling},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.NotContains(t, tc.query, "?")
+			assert.Contains(t, tc.query, "$1")
 		})
 	}
 }
@@ -597,5 +681,40 @@ func TestDSNConfigPostgreSQLHostPort(t *testing.T) {
 			assert.Equal(t, tc.hexpected, host)
 			assert.Equal(t, tc.pexpected, port)
 		})
+	}
+}
+
+func TestNewPostgreSQLProviderShouldRebindAllQueries(t *testing.T) {
+	address, err := schema.NewAddress("tcp://localhost:5432")
+	require.NoError(t, err)
+
+	provider, err := NewPostgreSQLProvider(&schema.Configuration{
+		Storage: schema.Storage{
+			EncryptionKey: "testing-key-only",
+			PostgreSQL: &schema.StoragePostgreSQL{
+				StorageSQL: schema.StorageSQL{
+					Address: &schema.AddressTCP{Address: *address},
+				},
+			},
+		},
+	}, x509.NewCertPool())
+
+	require.NoError(t, err)
+	require.NotNil(t, provider)
+
+	value := reflect.ValueOf(provider.SQLProvider)
+	typed := value.Type()
+
+	for i := range typed.NumField() {
+		field := typed.Field(i)
+
+		if field.Type.Kind() != reflect.String || !strings.HasPrefix(field.Name, "sql") {
+			continue
+		}
+
+		query := value.Field(i).String()
+
+		assert.NotEmpty(t, query, "field %s does not have a query assigned to it", field.Name)
+		assert.NotContains(t, query, "?", "field %s contains a '?' placeholder which PostgreSQL does not support, it must either be rebound via (*sqlx.DB).Rebind or assigned a PostgreSQL specific query", field.Name)
 	}
 }

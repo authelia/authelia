@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package model
 
 import (
@@ -29,6 +33,13 @@ var (
 
 const (
 	semverRegexpGroupPreRelease = "PreRelease"
+)
+
+// OAuth 2.0 and OpenID Connect 1.0 form parameters used to bind a consent session to a request.
+const (
+	formParameterNonce      = "nonce"
+	formParameterState      = "state"
+	formParameterRequestURI = "request_uri"
 )
 
 // JSON Schema format strings.

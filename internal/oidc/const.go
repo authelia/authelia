@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package oidc
 
 import (
@@ -84,14 +88,26 @@ const (
 )
 
 const (
-	lifespanTokenDefault                      = time.Hour
-	lifespanRefreshTokenDefault               = time.Hour * 24 * 30
-	lifespanAuthorizeCodeDefault              = time.Minute * 15
-	lifespanJWTSecuredAuthorizationDefault    = time.Minute * 5
-	lifespanPARContextDefault                 = time.Minute * 5
-	lifespanRFC8628CodeDefault                = time.Minute * 10
-	lifespanRFC8628PollingIntervalDefault     = time.Second * 10
+	lifespanTokenDefault                   = time.Hour
+	lifespanRefreshTokenDefault            = time.Hour * 24 * 30
+	lifespanAuthorizeCodeDefault           = time.Minute * 15
+	lifespanJWTSecuredAuthorizationDefault = time.Minute * 5
+	lifespanPARContextDefault              = time.Minute * 5
+	lifespanRFC8628CodeDefault             = time.Minute * 10
+	lifespanRFC8628PollingIntervalDefault  = time.Second * 10
+
+	clientAuthenticationRealm                 = "oauth2"
+	rfc8693MaxActorChainDepth                 = 8
 	lifespanVerifiableCredentialsNonceDefault = time.Hour
+	lifespanRequestObjectMaximumDefault       = time.Hour
+	jwtClockSkewDefault                       = time.Second * 10
+	jwtClockSkewMaximum                       = time.Minute
+	lifespanDPoPProofDefault                  = time.Second * 10
+	lifespanBackChannelLogoutDefault          = time.Minute * 2
+)
+
+const (
+	backChannelLogoutConcurrencyDefault = 10
 )
 
 // Redirect URI prefix strings.
@@ -165,6 +181,13 @@ const (
 	SigningAlgHMACUsingSHA256 = "HS256"
 	SigningAlgHMACUsingSHA384 = "HS384"
 	SigningAlgHMACUsingSHA512 = "HS512"
+
+	SigningAlgEd25519 = "Ed25519"
+	SigningAlgEdDSA   = "EdDSA"
+
+	SigningAlgMLDSA44 = "ML-DSA-44"
+	SigningAlgMLDSA65 = "ML-DSA-65"
+	SigningAlgMLDSA87 = "ML-DSA-87"
 )
 
 // JSON Web Encryption Algorithm strings.
@@ -205,6 +228,8 @@ const (
 	SigningAlgPrefixHMAC   = "HS"
 	SigningAlgPrefixRSAPSS = "PS"
 	SigningAlgPrefixECDSA  = "ES"
+	SigningAlgPrefixEdDSA  = "Ed"
+	SigningAlgPrefixMLDSA  = "ML"
 )
 
 // Key Use strings.
@@ -217,6 +242,16 @@ const (
 const (
 	SubjectTypePublic   = "public"
 	SubjectTypePairwise = "pairwise"
+)
+
+const (
+	schemeHTTPS = "https"
+)
+
+// Application Type strings.
+const (
+	ApplicationTypeWeb    = "web"
+	ApplicationTypeNative = "native"
 )
 
 // Proof Key Code Exchange Challenge Method strings.
@@ -306,6 +341,7 @@ const (
 	EndpointPathRoot = "/api/oidc"
 
 	EndpointPathConsent                    = EndpointPathRoot + "/" + EndpointConsent
+	EndpointPathConsentUserCode            = EndpointPathConsent + "/user-code"
 	EndpointPathAuthorization              = EndpointPathRoot + "/" + EndpointAuthorization
 	EndpointPathToken                      = EndpointPathRoot + "/" + EndpointToken
 	EndpointPathUserinfo                   = EndpointPathRoot + "/" + EndpointUserinfo

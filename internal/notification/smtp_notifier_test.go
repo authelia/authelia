@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package notification
 
 import (
@@ -9,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/mail"
+	"strings"
 	"sync/atomic"
 	"testing"
 	tt "text/template"
@@ -150,6 +155,59 @@ func TestSMTPNotifierClientUsesSOCKS5ProxyFromEnvironment(t *testing.T) {
 
 	assert.Equal(t, int64(1), proxyConnections.Load())
 	assert.Equal(t, int64(0), directSMTPConnections.Load())
+}
+
+func TestStandardSMTPClientFactory_GetClient(t *testing.T) {
+	testCases := []struct {
+		name     string
+		address  *schema.AddressSMTP
+		expected string
+	}{
+		{
+			"ShouldHandleHostname",
+			schema.NewSMTPAddress("submission", "example.com", 587),
+			"example.com:587",
+		},
+		{
+			"ShouldHandleIPv4",
+			schema.NewSMTPAddress("smtp", "127.0.0.1", 1025),
+			"127.0.0.1:1025",
+		},
+		{
+			"ShouldHandleIPv6",
+			schema.NewSMTPAddress("smtp", "[::1]", 1025),
+			"[::1]:1025",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.NotifierSMTP{
+				Address:    tc.address,
+				Identifier: "localhost",
+				Username:   "admin",
+				Password:   "password",
+				Timeout:    time.Second * 5,
+				TLS:        &schema.TLS{},
+			}
+
+			notifier := NewSMTPNotifier(config, nil)
+			require.NotNil(t, notifier)
+
+			client, err := notifier.factory.GetClient()
+			require.NoError(t, err)
+			require.NotNil(t, client)
+
+			assert.Equal(t, tc.expected, client.ServerAddr())
+
+			host := strings.TrimSuffix(client.ServerAddr(), fmt.Sprintf(":%d", tc.address.Port()))
+
+			auth, ok := NewOpportunisticSMTPAuth(config).(*OpportunisticSMTPAuth)
+			require.True(t, ok)
+
+			assert.Equal(t, host, auth.host)
+		})
+	}
 }
 
 func SetupMockTest(t *testing.T) (ctrl *gomock.Controller, factory *MockSMTPClientFactory, client *MockSMTPClient, et *templates.EmailTemplate) {

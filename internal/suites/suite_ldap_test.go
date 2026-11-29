@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package suites
 
 import (
@@ -37,7 +41,7 @@ func (s *LDAPSuite) TestSigninEmailScenario() {
 }
 
 func (s *LDAPSuite) TestChangePasswordScenario() {
-	suite.Run(s.T(), NewChangePasswordScenario())
+	suite.Run(s.T(), NewChangePasswordScenario(NewPasswordChangeRequiredLDAPBackend()))
 }
 
 func TestLDAPSuite(t *testing.T) {
