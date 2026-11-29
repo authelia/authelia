@@ -191,18 +191,14 @@ func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnroll
 	password := "password"
 	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
 
-	// Clean up any TOTP secret already in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 
 	require.NoError(s.T(), provider.DeleteTOTPConfiguration(ctx, username))
 
-	// Visiting a resource that requires 2FA while unauthenticated lands on the login page with rd set; logging in
-	// with only one factor then lands on the second factor page with rd preserved.
 	s.doLoginOneFactor(s.T(), s.Context(ctx), username, password, false, BaseDomain, targetURL)
 	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 
-	// Clicking register navigates to the settings page, preserving rd.
 	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "register-link")
 
 	credential := s.GetOneTimePassword(username)
@@ -243,7 +239,6 @@ func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnroll
 
 	s.doRegisterTOTPFinish(s.T(), s.Context(ctx), username, credential)
 
-	// This was the user's first MFA device while rd was set, so the redirect prompt should appear.
 	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
 	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
 
