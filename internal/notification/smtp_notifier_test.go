@@ -108,6 +108,7 @@ func TestSMTPNotifierClientUsesSOCKS5ProxyFromEnvironment(t *testing.T) {
 
 	t.Setenv("ALL_PROXY", "socks5://"+proxyServer.listener.Addr().String())
 	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
 
 	certificate, pool := newTestSMTPCertificate(t)
 
