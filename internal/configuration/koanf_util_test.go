@@ -368,3 +368,30 @@ scopes:
 		})
 	}
 }
+
+func TestKoanfGetKeysEmptyMappings(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected []string
+	}{
+		{"ShouldOmitEmptyTokenExchange", "identity_providers:\n  oidc:\n    token_exchange: {}\n", []string{}},
+		{"ShouldOmitEmptyTransactionTokens", "identity_providers:\n  oidc:\n    token_exchange:\n      transaction_tokens: {}\n", []string{}},
+		{"ShouldOmitEmptyReplacement", "identity_providers:\n  oidc:\n    token_exchange:\n      transaction_tokens:\n        replacement: {}\n", []string{}},
+		{"ShouldOmitEmptyTopLevelSection", "totp: {}\n", []string{}},
+		{"ShouldKeepEmptyUnknownSection", "identity_providers:\n  oidc:\n    token_exchanges: {}\n", []string{"identity_providers.oidc.token_exchanges"}},
+		{"ShouldKeepEmptyLeafOption", "identity_providers:\n  oidc:\n    token_exchange:\n      max_actor_chain_depth: {}\n", []string{"identity_providers.oidc.token_exchange.max_actor_chain_depth"}},
+		{"ShouldKeepScalarSection", "totp: abc\n", []string{"totp"}},
+		{"ShouldKeepUnknownDescendant", "identity_providers:\n  oidc:\n    token_exchange:\n      unknown: 1\n", []string{"identity_providers.oidc.token_exchange.unknown"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ko := koanf.New(".")
+
+			require.NoError(t, ko.Load(rawbytes.Provider([]byte(tc.have)), yaml.Parser()))
+
+			assert.Equal(t, tc.expected, koanfGetKeys(ko))
+		})
+	}
+}

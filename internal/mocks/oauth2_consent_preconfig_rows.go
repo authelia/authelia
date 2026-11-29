@@ -42,6 +42,23 @@ CREATE TABLE oauth2_consent_preconfiguration (
 func NewConsentPreConfigRows(t *testing.T, configs ...model.OAuth2ConsentPreConfig) (rows *storage.ConsentPreConfigRows, closer func()) {
 	t.Helper()
 
+	return newConsentPreConfigRows(t, "", configs...)
+}
+
+// NewConsentPreConfigRowsFailing behaves like NewConsentPreConfigRows except the iteration fails with an error after the
+// first of the provided consent pre-configurations has been read, which lets consumers exercise their handling of
+// errors encountered while iterating the rows.
+//
+// The returned closer must be called once the rows have been consumed.
+func NewConsentPreConfigRowsFailing(t *testing.T, configs ...model.OAuth2ConsentPreConfig) (rows *storage.ConsentPreConfigRows, closer func()) {
+	t.Helper()
+
+	return newConsentPreConfigRows(t, " WHERE CASE WHEN id = (SELECT MIN(id) FROM oauth2_consent_preconfiguration) THEN 1 ELSE abs(-9223372036854775808) END", configs...)
+}
+
+func newConsentPreConfigRows(t *testing.T, where string, configs ...model.OAuth2ConsentPreConfig) (rows *storage.ConsentPreConfigRows, closer func()) {
+	t.Helper()
+
 	db, err := sqlx.Connect("sqlite3", ":memory:")
 	require.NoError(t, err)
 
@@ -54,7 +71,7 @@ func NewConsentPreConfigRows(t *testing.T, configs ...model.OAuth2ConsentPreConf
 		require.NoError(t, err)
 	}
 
-	r, err := db.Queryx(`SELECT id, client_id, subject, created_at, expires_at, revoked, scopes, audience, requested_claims, signature_claims, granted_claims, dpop_jkt FROM oauth2_consent_preconfiguration ORDER BY id`)
+	r, err := db.Queryx(`SELECT id, client_id, subject, created_at, expires_at, revoked, scopes, audience, requested_claims, signature_claims, granted_claims, dpop_jkt FROM oauth2_consent_preconfiguration` + where + ` ORDER BY id`)
 	require.NoError(t, err)
 
 	return storage.NewConsentPreConfigRows(r), func() {
