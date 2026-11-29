@@ -24,10 +24,12 @@ spec:
         - name: ldap
           image: osixia/openldap:2.6.15
           ports:
-            - containerPort: 3890
-            - containerPort: 6360
+            - containerPort: 389
+            - containerPort: 636
           args: ["--log-level", "debug"]
           env:
+            - name: OPENLDAP_URLS
+              value: ldap://:389 ldaps://:636 ldapi:///
             - name: OPENLDAP_BOOTSTRAP_ORGANIZATION
               value: MyCompany
             - name: OPENLDAP_BOOTSTRAP_SUFFIX
@@ -106,5 +108,5 @@ spec:
   ports:
     - protocol: TCP
       port: 636
-      targetPort: 6360
+      targetPort: 636
 ...

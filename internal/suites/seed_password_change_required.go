@@ -146,7 +146,7 @@ func (b *PasswordChangeRequiredLDAPBackend) modify(t *testing.T, ldif string) {
 		args = append(args, fmt.Sprintf("%s-openldap-1", composeProjectName()))
 	}
 
-	args = append(args, "ldapmodify", "-x", "-H", "ldap://localhost", "-D", passwordChangeRequiredLDAPAdminDN, "-w", "password")
+	args = append(args, "ldapmodify", "-x", "-H", "ldapi:///", "-D", passwordChangeRequiredLDAPAdminDN, "-w", "password")
 
 	cmd := exec.Command("docker", args...)
 
