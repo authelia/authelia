@@ -79,6 +79,35 @@ func (mr *MockStorageMockRecorder) BeginTX(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BeginTX", reflect.TypeOf((*MockStorage)(nil).BeginTX), ctx)
 }
 
+// ClaimOAuth2DeviceCodeSession mocks base method.
+func (m *MockStorage) ClaimOAuth2DeviceCodeSession(ctx context.Context, arg1 *model.OAuth2DeviceCodeSession) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClaimOAuth2DeviceCodeSession", ctx, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ClaimOAuth2DeviceCodeSession indicates an expected call of ClaimOAuth2DeviceCodeSession.
+func (mr *MockStorageMockRecorder) ClaimOAuth2DeviceCodeSession(ctx, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimOAuth2DeviceCodeSession", reflect.TypeOf((*MockStorage)(nil).ClaimOAuth2DeviceCodeSession), ctx, arg1)
+}
+
+// ClearOAuth2ConsentSessionSubject mocks base method.
+func (m *MockStorage) ClearOAuth2ConsentSessionSubject(ctx context.Context, challengeID, subject uuid.UUID) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClearOAuth2ConsentSessionSubject", ctx, challengeID, subject)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ClearOAuth2ConsentSessionSubject indicates an expected call of ClearOAuth2ConsentSessionSubject.
+func (mr *MockStorageMockRecorder) ClearOAuth2ConsentSessionSubject(ctx, challengeID, subject any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearOAuth2ConsentSessionSubject", reflect.TypeOf((*MockStorage)(nil).ClearOAuth2ConsentSessionSubject), ctx, challengeID, subject)
+}
+
 // Close mocks base method.
 func (m *MockStorage) Close() error {
 	m.ctrl.T.Helper()
@@ -135,6 +164,95 @@ func (mr *MockStorageMockRecorder) ConsumeOneTimeCode(ctx, code any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumeOneTimeCode", reflect.TypeOf((*MockStorage)(nil).ConsumeOneTimeCode), ctx, code)
 }
 
+// ConsumeRecoveryCode mocks base method.
+func (m *MockStorage) ConsumeRecoveryCode(ctx context.Context, id int, ip model.NullIP) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ConsumeRecoveryCode", ctx, id, ip)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ConsumeRecoveryCode indicates an expected call of ConsumeRecoveryCode.
+func (mr *MockStorageMockRecorder) ConsumeRecoveryCode(ctx, id, ip any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumeRecoveryCode", reflect.TypeOf((*MockStorage)(nil).ConsumeRecoveryCode), ctx, id, ip)
+}
+
+// CountStaleOAuth2ConsentSessions mocks base method.
+func (m *MockStorage) CountStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountStaleOAuth2ConsentSessions", ctx, before, accessIssuedAfter, refreshIssuedAfter)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountStaleOAuth2ConsentSessions indicates an expected call of CountStaleOAuth2ConsentSessions.
+func (mr *MockStorageMockRecorder) CountStaleOAuth2ConsentSessions(ctx, before, accessIssuedAfter, refreshIssuedAfter any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountStaleOAuth2ConsentSessions", reflect.TypeOf((*MockStorage)(nil).CountStaleOAuth2ConsentSessions), ctx, before, accessIssuedAfter, refreshIssuedAfter)
+}
+
+// CountUnusedRecoveryCodesByUsername mocks base method.
+func (m *MockStorage) CountUnusedRecoveryCodesByUsername(ctx context.Context, username string) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountUnusedRecoveryCodesByUsername", ctx, username)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountUnusedRecoveryCodesByUsername indicates an expected call of CountUnusedRecoveryCodesByUsername.
+func (mr *MockStorageMockRecorder) CountUnusedRecoveryCodesByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUnusedRecoveryCodesByUsername", reflect.TypeOf((*MockStorage)(nil).CountUnusedRecoveryCodesByUsername), ctx, username)
+}
+
+// CountUsersWithDepletedRecoveryCodes mocks base method.
+func (m *MockStorage) CountUsersWithDepletedRecoveryCodes(ctx context.Context) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountUsersWithDepletedRecoveryCodes", ctx)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountUsersWithDepletedRecoveryCodes indicates an expected call of CountUsersWithDepletedRecoveryCodes.
+func (mr *MockStorageMockRecorder) CountUsersWithDepletedRecoveryCodes(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUsersWithDepletedRecoveryCodes", reflect.TypeOf((*MockStorage)(nil).CountUsersWithDepletedRecoveryCodes), ctx)
+}
+
+// CountUsersWithLowRecoveryCodes mocks base method.
+func (m *MockStorage) CountUsersWithLowRecoveryCodes(ctx context.Context) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountUsersWithLowRecoveryCodes", ctx)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountUsersWithLowRecoveryCodes indicates an expected call of CountUsersWithLowRecoveryCodes.
+func (mr *MockStorageMockRecorder) CountUsersWithLowRecoveryCodes(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUsersWithLowRecoveryCodes", reflect.TypeOf((*MockStorage)(nil).CountUsersWithLowRecoveryCodes), ctx)
+}
+
+// CountUsersWithRecoveryCodes mocks base method.
+func (m *MockStorage) CountUsersWithRecoveryCodes(ctx context.Context) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountUsersWithRecoveryCodes", ctx)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountUsersWithRecoveryCodes indicates an expected call of CountUsersWithRecoveryCodes.
+func (mr *MockStorageMockRecorder) CountUsersWithRecoveryCodes(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUsersWithRecoveryCodes", reflect.TypeOf((*MockStorage)(nil).CountUsersWithRecoveryCodes), ctx)
+}
+
 // DeactivateOAuth2DeviceCodeSession mocks base method.
 func (m *MockStorage) DeactivateOAuth2DeviceCodeSession(ctx context.Context, signature string) error {
 	m.ctrl.T.Helper()
@@ -177,6 +295,20 @@ func (mr *MockStorageMockRecorder) DeactivateOAuth2SessionByRequestID(ctx, sessi
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeactivateOAuth2SessionByRequestID", reflect.TypeOf((*MockStorage)(nil).DeactivateOAuth2SessionByRequestID), ctx, sessionType, requestID)
 }
 
+// DecideOAuth2DeviceCodeSession mocks base method.
+func (m *MockStorage) DecideOAuth2DeviceCodeSession(ctx context.Context, arg1 *model.OAuth2DeviceCodeSession) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DecideOAuth2DeviceCodeSession", ctx, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DecideOAuth2DeviceCodeSession indicates an expected call of DecideOAuth2DeviceCodeSession.
+func (mr *MockStorageMockRecorder) DecideOAuth2DeviceCodeSession(ctx, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DecideOAuth2DeviceCodeSession", reflect.TypeOf((*MockStorage)(nil).DecideOAuth2DeviceCodeSession), ctx, arg1)
+}
+
 // DeleteCachedData mocks base method.
 func (m *MockStorage) DeleteCachedData(ctx context.Context, name string) error {
 	m.ctrl.T.Helper()
@@ -191,6 +323,20 @@ func (mr *MockStorageMockRecorder) DeleteCachedData(ctx, name any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCachedData", reflect.TypeOf((*MockStorage)(nil).DeleteCachedData), ctx, name)
 }
 
+// DeleteExternalIdentityLink mocks base method.
+func (m *MockStorage) DeleteExternalIdentityLink(ctx context.Context, username string, id int) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExternalIdentityLink", ctx, username, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExternalIdentityLink indicates an expected call of DeleteExternalIdentityLink.
+func (mr *MockStorageMockRecorder) DeleteExternalIdentityLink(ctx, username, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExternalIdentityLink", reflect.TypeOf((*MockStorage)(nil).DeleteExternalIdentityLink), ctx, username, id)
+}
+
 // DeletePreferredDuoDevice mocks base method.
 func (m *MockStorage) DeletePreferredDuoDevice(ctx context.Context, username string) error {
 	m.ctrl.T.Helper()
@@ -203,6 +349,21 @@ func (m *MockStorage) DeletePreferredDuoDevice(ctx context.Context, username str
 func (mr *MockStorageMockRecorder) DeletePreferredDuoDevice(ctx, username any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePreferredDuoDevice", reflect.TypeOf((*MockStorage)(nil).DeletePreferredDuoDevice), ctx, username)
+}
+
+// DeleteStaleOAuth2ConsentSessions mocks base method.
+func (m *MockStorage) DeleteStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteStaleOAuth2ConsentSessions", ctx, before, accessIssuedAfter, refreshIssuedAfter)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteStaleOAuth2ConsentSessions indicates an expected call of DeleteStaleOAuth2ConsentSessions.
+func (mr *MockStorageMockRecorder) DeleteStaleOAuth2ConsentSessions(ctx, before, accessIssuedAfter, refreshIssuedAfter any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteStaleOAuth2ConsentSessions", reflect.TypeOf((*MockStorage)(nil).DeleteStaleOAuth2ConsentSessions), ctx, before, accessIssuedAfter, refreshIssuedAfter)
 }
 
 // DeleteTOTPConfiguration mocks base method.
@@ -247,6 +408,20 @@ func (mr *MockStorageMockRecorder) DeleteWebAuthnCredentialByUsername(ctx, usern
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebAuthnCredentialByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteWebAuthnCredentialByUsername), ctx, username, description)
 }
 
+// DenyOAuth2DeviceCodeSession mocks base method.
+func (m *MockStorage) DenyOAuth2DeviceCodeSession(ctx context.Context, signature string, challengeID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DenyOAuth2DeviceCodeSession", ctx, signature, challengeID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DenyOAuth2DeviceCodeSession indicates an expected call of DenyOAuth2DeviceCodeSession.
+func (mr *MockStorageMockRecorder) DenyOAuth2DeviceCodeSession(ctx, signature, challengeID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DenyOAuth2DeviceCodeSession", reflect.TypeOf((*MockStorage)(nil).DenyOAuth2DeviceCodeSession), ctx, signature, challengeID)
+}
+
 // ExistsTOTPHistory mocks base method.
 func (m *MockStorage) ExistsTOTPHistory(ctx context.Context, username string, step uint64) (bool, error) {
 	m.ctrl.T.Helper()
@@ -275,6 +450,36 @@ func (m *MockStorage) FindIdentityVerification(ctx context.Context, jti string) 
 func (mr *MockStorageMockRecorder) FindIdentityVerification(ctx, jti any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindIdentityVerification", reflect.TypeOf((*MockStorage)(nil).FindIdentityVerification), ctx, jti)
+}
+
+// GetAuthenticationLogsPrunePreview mocks base method.
+func (m *MockStorage) GetAuthenticationLogsPrunePreview(ctx context.Context, cutoffDuration time.Duration) (*storage.DeleteAuthLogStats, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAuthenticationLogsPrunePreview", ctx, cutoffDuration)
+	ret0, _ := ret[0].(*storage.DeleteAuthLogStats)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAuthenticationLogsPrunePreview indicates an expected call of GetAuthenticationLogsPrunePreview.
+func (mr *MockStorageMockRecorder) GetAuthenticationLogsPrunePreview(ctx, cutoffDuration any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuthenticationLogsPrunePreview", reflect.TypeOf((*MockStorage)(nil).GetAuthenticationLogsPrunePreview), ctx, cutoffDuration)
+}
+
+// GetAuthenticationLogsStats mocks base method.
+func (m *MockStorage) GetAuthenticationLogsStats(ctx context.Context) (*storage.AuthLogStats, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAuthenticationLogsStats", ctx)
+	ret0, _ := ret[0].(*storage.AuthLogStats)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAuthenticationLogsStats indicates an expected call of GetAuthenticationLogsStats.
+func (mr *MockStorageMockRecorder) GetAuthenticationLogsStats(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuthenticationLogsStats", reflect.TypeOf((*MockStorage)(nil).GetAuthenticationLogsStats), ctx)
 }
 
 // LoadBannedIP mocks base method.
@@ -382,6 +587,51 @@ func (mr *MockStorageMockRecorder) LoadCachedData(ctx, name any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadCachedData", reflect.TypeOf((*MockStorage)(nil).LoadCachedData), ctx, name)
 }
 
+// LoadExternalIdentityLinkByID mocks base method.
+func (m *MockStorage) LoadExternalIdentityLinkByID(ctx context.Context, id int) (*model.ExternalIdentityLink, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentityLinkByID", ctx, id)
+	ret0, _ := ret[0].(*model.ExternalIdentityLink)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentityLinkByID indicates an expected call of LoadExternalIdentityLinkByID.
+func (mr *MockStorageMockRecorder) LoadExternalIdentityLinkByID(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLinkByID", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLinkByID), ctx, id)
+}
+
+// LoadExternalIdentityLinkBySubject mocks base method.
+func (m *MockStorage) LoadExternalIdentityLinkBySubject(ctx context.Context, providerType, issuer, subject string) (*model.ExternalIdentityLink, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentityLinkBySubject", ctx, providerType, issuer, subject)
+	ret0, _ := ret[0].(*model.ExternalIdentityLink)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentityLinkBySubject indicates an expected call of LoadExternalIdentityLinkBySubject.
+func (mr *MockStorageMockRecorder) LoadExternalIdentityLinkBySubject(ctx, providerType, issuer, subject any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLinkBySubject", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLinkBySubject), ctx, providerType, issuer, subject)
+}
+
+// LoadExternalIdentityLinksByUsername mocks base method.
+func (m *MockStorage) LoadExternalIdentityLinksByUsername(ctx context.Context, username string) ([]model.ExternalIdentityLink, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentityLinksByUsername", ctx, username)
+	ret0, _ := ret[0].([]model.ExternalIdentityLink)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentityLinksByUsername indicates an expected call of LoadExternalIdentityLinksByUsername.
+func (mr *MockStorageMockRecorder) LoadExternalIdentityLinksByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLinksByUsername", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLinksByUsername), ctx, username)
+}
+
 // LoadHMACKey mocks base method.
 func (m *MockStorage) LoadHMACKey(ctx context.Context, name string, size int) ([]byte, error) {
 	m.ctrl.T.Helper()
@@ -413,18 +663,18 @@ func (mr *MockStorageMockRecorder) LoadIdentityVerification(ctx, jti any) *gomoc
 }
 
 // LoadOAuth2BlacklistedJTI mocks base method.
-func (m *MockStorage) LoadOAuth2BlacklistedJTI(ctx context.Context, signature string) (*model.OAuth2BlacklistedJTI, error) {
+func (m *MockStorage) LoadOAuth2BlacklistedJTI(ctx context.Context, clientID, signature string) (*model.OAuth2BlacklistedJTI, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LoadOAuth2BlacklistedJTI", ctx, signature)
+	ret := m.ctrl.Call(m, "LoadOAuth2BlacklistedJTI", ctx, clientID, signature)
 	ret0, _ := ret[0].(*model.OAuth2BlacklistedJTI)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // LoadOAuth2BlacklistedJTI indicates an expected call of LoadOAuth2BlacklistedJTI.
-func (mr *MockStorageMockRecorder) LoadOAuth2BlacklistedJTI(ctx, signature any) *gomock.Call {
+func (mr *MockStorageMockRecorder) LoadOAuth2BlacklistedJTI(ctx, clientID, signature any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2BlacklistedJTI", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2BlacklistedJTI), ctx, signature)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2BlacklistedJTI", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2BlacklistedJTI), ctx, clientID, signature)
 }
 
 // LoadOAuth2ConsentPreConfigurations mocks base method.
@@ -470,6 +720,21 @@ func (m *MockStorage) LoadOAuth2DeviceCodeSession(ctx context.Context, signature
 func (mr *MockStorageMockRecorder) LoadOAuth2DeviceCodeSession(ctx, signature any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2DeviceCodeSession", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2DeviceCodeSession), ctx, signature)
+}
+
+// LoadOAuth2DeviceCodeSessionByChallengeID mocks base method.
+func (m *MockStorage) LoadOAuth2DeviceCodeSessionByChallengeID(ctx context.Context, challengeID uuid.UUID) (*model.OAuth2DeviceCodeSession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadOAuth2DeviceCodeSessionByChallengeID", ctx, challengeID)
+	ret0, _ := ret[0].(*model.OAuth2DeviceCodeSession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadOAuth2DeviceCodeSessionByChallengeID indicates an expected call of LoadOAuth2DeviceCodeSessionByChallengeID.
+func (mr *MockStorageMockRecorder) LoadOAuth2DeviceCodeSessionByChallengeID(ctx, challengeID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2DeviceCodeSessionByChallengeID", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2DeviceCodeSessionByChallengeID), ctx, challengeID)
 }
 
 // LoadOAuth2DeviceCodeSessionByUserCode mocks base method.
@@ -620,6 +885,50 @@ func (m *MockStorage) LoadPreferredDuoDevice(ctx context.Context, username strin
 func (mr *MockStorageMockRecorder) LoadPreferredDuoDevice(ctx, username any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadPreferredDuoDevice", reflect.TypeOf((*MockStorage)(nil).LoadPreferredDuoDevice), ctx, username)
+}
+
+// LoadRecoveryCode mocks base method.
+func (m *MockStorage) LoadRecoveryCode(ctx context.Context, username, raw string) (*model.RecoveryCode, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadRecoveryCode", ctx, username, raw)
+	ret0, _ := ret[0].(*model.RecoveryCode)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadRecoveryCode indicates an expected call of LoadRecoveryCode.
+func (mr *MockStorageMockRecorder) LoadRecoveryCode(ctx, username, raw any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadRecoveryCode", reflect.TypeOf((*MockStorage)(nil).LoadRecoveryCode), ctx, username, raw)
+}
+
+// LoadRecoveryCodeHMACKey mocks base method.
+func (m *MockStorage) LoadRecoveryCodeHMACKey(ctx context.Context) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadRecoveryCodeHMACKey", ctx)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LoadRecoveryCodeHMACKey indicates an expected call of LoadRecoveryCodeHMACKey.
+func (mr *MockStorageMockRecorder) LoadRecoveryCodeHMACKey(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadRecoveryCodeHMACKey", reflect.TypeOf((*MockStorage)(nil).LoadRecoveryCodeHMACKey), ctx)
+}
+
+// LoadRecoveryCodesByUsername mocks base method.
+func (m *MockStorage) LoadRecoveryCodesByUsername(ctx context.Context, username string) ([]model.RecoveryCode, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadRecoveryCodesByUsername", ctx, username)
+	ret0, _ := ret[0].([]model.RecoveryCode)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadRecoveryCodesByUsername indicates an expected call of LoadRecoveryCodesByUsername.
+func (mr *MockStorageMockRecorder) LoadRecoveryCodesByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadRecoveryCodesByUsername", reflect.TypeOf((*MockStorage)(nil).LoadRecoveryCodesByUsername), ctx, username)
 }
 
 // LoadRegulationRecordsByIP mocks base method.
@@ -832,6 +1141,35 @@ func (mr *MockStorageMockRecorder) LoadWebAuthnUserByUserID(ctx, rpid, userID an
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadWebAuthnUserByUserID", reflect.TypeOf((*MockStorage)(nil).LoadWebAuthnUserByUserID), ctx, rpid, userID)
 }
 
+// PruneAuthenticationLogs mocks base method.
+func (m *MockStorage) PruneAuthenticationLogs(ctx context.Context, cutoffDuration time.Duration, batchSize int) (*storage.DeleteAuthLogResults, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PruneAuthenticationLogs", ctx, cutoffDuration, batchSize)
+	ret0, _ := ret[0].(*storage.DeleteAuthLogResults)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PruneAuthenticationLogs indicates an expected call of PruneAuthenticationLogs.
+func (mr *MockStorageMockRecorder) PruneAuthenticationLogs(ctx, cutoffDuration, batchSize any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PruneAuthenticationLogs", reflect.TypeOf((*MockStorage)(nil).PruneAuthenticationLogs), ctx, cutoffDuration, batchSize)
+}
+
+// ReplaceRecoveryCodesByUsername mocks base method.
+func (m *MockStorage) ReplaceRecoveryCodesByUsername(ctx context.Context, username string, codes []*model.RecoveryCode, ip model.NullIP) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReplaceRecoveryCodesByUsername", ctx, username, codes, ip)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ReplaceRecoveryCodesByUsername indicates an expected call of ReplaceRecoveryCodesByUsername.
+func (mr *MockStorageMockRecorder) ReplaceRecoveryCodesByUsername(ctx, username, codes, ip any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceRecoveryCodesByUsername", reflect.TypeOf((*MockStorage)(nil).ReplaceRecoveryCodesByUsername), ctx, username, codes, ip)
+}
+
 // RevokeBannedIP mocks base method.
 func (m *MockStorage) RevokeBannedIP(ctx context.Context, id int, expired time.Time) error {
 	m.ctrl.T.Helper()
@@ -930,6 +1268,20 @@ func (mr *MockStorageMockRecorder) RevokeOneTimeCode(ctx, id, ip any) *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOneTimeCode", reflect.TypeOf((*MockStorage)(nil).RevokeOneTimeCode), ctx, id, ip)
 }
 
+// RevokeRecoveryCodesByUsername mocks base method.
+func (m *MockStorage) RevokeRecoveryCodesByUsername(ctx context.Context, username string, ip model.NullIP) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeRecoveryCodesByUsername", ctx, username, ip)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeRecoveryCodesByUsername indicates an expected call of RevokeRecoveryCodesByUsername.
+func (mr *MockStorageMockRecorder) RevokeRecoveryCodesByUsername(ctx, username, ip any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeRecoveryCodesByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeRecoveryCodesByUsername), ctx, username, ip)
+}
+
 // Rollback mocks base method.
 func (m *MockStorage) Rollback(ctx context.Context) error {
 	m.ctrl.T.Helper()
@@ -984,6 +1336,20 @@ func (m *MockStorage) SaveCachedData(ctx context.Context, data model.CachedData)
 func (mr *MockStorageMockRecorder) SaveCachedData(ctx, data any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveCachedData", reflect.TypeOf((*MockStorage)(nil).SaveCachedData), ctx, data)
+}
+
+// SaveExternalIdentityLink mocks base method.
+func (m *MockStorage) SaveExternalIdentityLink(ctx context.Context, link model.ExternalIdentityLink) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveExternalIdentityLink", ctx, link)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveExternalIdentityLink indicates an expected call of SaveExternalIdentityLink.
+func (mr *MockStorageMockRecorder) SaveExternalIdentityLink(ctx, link any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveExternalIdentityLink", reflect.TypeOf((*MockStorage)(nil).SaveExternalIdentityLink), ctx, link)
 }
 
 // SaveIdentityVerification mocks base method.
@@ -1043,6 +1409,20 @@ func (mr *MockStorageMockRecorder) SaveOAuth2ConsentSession(ctx, consent any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2ConsentSession", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2ConsentSession), ctx, consent)
 }
 
+// SaveOAuth2ConsentSessionBinding mocks base method.
+func (m *MockStorage) SaveOAuth2ConsentSessionBinding(ctx context.Context, consent *model.OAuth2ConsentSession) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveOAuth2ConsentSessionBinding", ctx, consent)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveOAuth2ConsentSessionBinding indicates an expected call of SaveOAuth2ConsentSessionBinding.
+func (mr *MockStorageMockRecorder) SaveOAuth2ConsentSessionBinding(ctx, consent any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2ConsentSessionBinding", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2ConsentSessionBinding), ctx, consent)
+}
+
 // SaveOAuth2ConsentSessionGranted mocks base method.
 func (m *MockStorage) SaveOAuth2ConsentSessionGranted(ctx context.Context, id int) error {
 	m.ctrl.T.Helper()
@@ -1097,6 +1477,20 @@ func (m *MockStorage) SaveOAuth2PushedAuthorizationSession(ctx context.Context, 
 func (mr *MockStorageMockRecorder) SaveOAuth2PushedAuthorizationSession(ctx, par any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2PushedAuthorizationSession", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2PushedAuthorizationSession), ctx, par)
+}
+
+// SaveOAuth2RequestReplay mocks base method.
+func (m *MockStorage) SaveOAuth2RequestReplay(ctx context.Context, replay model.OAuth2RequestReplay) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveOAuth2RequestReplay", ctx, replay)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveOAuth2RequestReplay indicates an expected call of SaveOAuth2RequestReplay.
+func (mr *MockStorageMockRecorder) SaveOAuth2RequestReplay(ctx, replay any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2RequestReplay", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2RequestReplay), ctx, replay)
 }
 
 // SaveOAuth2Session mocks base method.
@@ -1154,6 +1548,20 @@ func (m *MockStorage) SavePreferredDuoDevice(ctx context.Context, device model.D
 func (mr *MockStorageMockRecorder) SavePreferredDuoDevice(ctx, device any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SavePreferredDuoDevice", reflect.TypeOf((*MockStorage)(nil).SavePreferredDuoDevice), ctx, device)
+}
+
+// SaveRecoveryCode mocks base method.
+func (m *MockStorage) SaveRecoveryCode(ctx context.Context, code *model.RecoveryCode) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveRecoveryCode", ctx, code)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveRecoveryCode indicates an expected call of SaveRecoveryCode.
+func (mr *MockStorageMockRecorder) SaveRecoveryCode(ctx, code any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveRecoveryCode", reflect.TypeOf((*MockStorage)(nil).SaveRecoveryCode), ctx, code)
 }
 
 // SaveTOTPConfiguration mocks base method.
@@ -1489,17 +1897,31 @@ func (mr *MockStorageMockRecorder) SessionSave(ctx, issuer, id, pid, username, e
 }
 
 // SessionSaveData mocks base method.
-func (m *MockStorage) SessionSaveData(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) error {
+func (m *MockStorage) SessionSaveData(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, previous, data []byte) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SessionSaveData", ctx, issuer, id, pid, username, expiration, data)
+	ret := m.ctrl.Call(m, "SessionSaveData", ctx, issuer, id, pid, username, expiration, previous, data)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // SessionSaveData indicates an expected call of SessionSaveData.
-func (mr *MockStorageMockRecorder) SessionSaveData(ctx, issuer, id, pid, username, expiration, data any) *gomock.Call {
+func (mr *MockStorageMockRecorder) SessionSaveData(ctx, issuer, id, pid, username, expiration, previous, data any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SessionSaveData", reflect.TypeOf((*MockStorage)(nil).SessionSaveData), ctx, issuer, id, pid, username, expiration, data)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SessionSaveData", reflect.TypeOf((*MockStorage)(nil).SessionSaveData), ctx, issuer, id, pid, username, expiration, previous, data)
+}
+
+// SessionTouch mocks base method.
+func (m *MockStorage) SessionTouch(ctx context.Context, issuer, id, pid, username string, expiration time.Duration) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SessionTouch", ctx, issuer, id, pid, username, expiration)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SessionTouch indicates an expected call of SessionTouch.
+func (mr *MockStorageMockRecorder) SessionTouch(ctx, issuer, id, pid, username, expiration any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SessionTouch", reflect.TypeOf((*MockStorage)(nil).SessionTouch), ctx, issuer, id, pid, username, expiration)
 }
 
 // StartupCheck mocks base method.
@@ -1514,6 +1936,20 @@ func (m *MockStorage) StartupCheck() error {
 func (mr *MockStorageMockRecorder) StartupCheck() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StartupCheck", reflect.TypeOf((*MockStorage)(nil).StartupCheck))
+}
+
+// UpdateExternalIdentityLinkSignIn mocks base method.
+func (m *MockStorage) UpdateExternalIdentityLinkSignIn(ctx context.Context, id int, lastUsedAt time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateExternalIdentityLinkSignIn", ctx, id, lastUsedAt)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateExternalIdentityLinkSignIn indicates an expected call of UpdateExternalIdentityLinkSignIn.
+func (mr *MockStorageMockRecorder) UpdateExternalIdentityLinkSignIn(ctx, id, lastUsedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateExternalIdentityLinkSignIn", reflect.TypeOf((*MockStorage)(nil).UpdateExternalIdentityLinkSignIn), ctx, id, lastUsedAt)
 }
 
 // UpdateOAuth2DeviceCodeSession mocks base method.
@@ -1544,6 +1980,20 @@ func (mr *MockStorageMockRecorder) UpdateOAuth2DeviceCodeSessionData(ctx, arg1 a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateOAuth2DeviceCodeSessionData", reflect.TypeOf((*MockStorage)(nil).UpdateOAuth2DeviceCodeSessionData), ctx, arg1)
 }
 
+// UpdateOAuth2DeviceCodeSessionPolling mocks base method.
+func (m *MockStorage) UpdateOAuth2DeviceCodeSessionPolling(ctx context.Context, signature string, checked time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateOAuth2DeviceCodeSessionPolling", ctx, signature, checked)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateOAuth2DeviceCodeSessionPolling indicates an expected call of UpdateOAuth2DeviceCodeSessionPolling.
+func (mr *MockStorageMockRecorder) UpdateOAuth2DeviceCodeSessionPolling(ctx, signature, checked any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateOAuth2DeviceCodeSessionPolling", reflect.TypeOf((*MockStorage)(nil).UpdateOAuth2DeviceCodeSessionPolling), ctx, signature, checked)
+}
+
 // UpdateOAuth2PushedAuthorizationSession mocks base method.
 func (m *MockStorage) UpdateOAuth2PushedAuthorizationSession(ctx context.Context, par model.OAuth2PushedAuthorizationSession) error {
 	m.ctrl.T.Helper()
@@ -1556,6 +2006,20 @@ func (m *MockStorage) UpdateOAuth2PushedAuthorizationSession(ctx context.Context
 func (mr *MockStorageMockRecorder) UpdateOAuth2PushedAuthorizationSession(ctx, par any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateOAuth2PushedAuthorizationSession", reflect.TypeOf((*MockStorage)(nil).UpdateOAuth2PushedAuthorizationSession), ctx, par)
+}
+
+// UpdateOAuth2RefreshTokenSessionRequest mocks base method.
+func (m *MockStorage) UpdateOAuth2RefreshTokenSessionRequest(ctx context.Context, arg1 model.OAuth2Session) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateOAuth2RefreshTokenSessionRequest", ctx, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateOAuth2RefreshTokenSessionRequest indicates an expected call of UpdateOAuth2RefreshTokenSessionRequest.
+func (mr *MockStorageMockRecorder) UpdateOAuth2RefreshTokenSessionRequest(ctx, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateOAuth2RefreshTokenSessionRequest", reflect.TypeOf((*MockStorage)(nil).UpdateOAuth2RefreshTokenSessionRequest), ctx, arg1)
 }
 
 // UpdateTOTPConfigurationSignIn mocks base method.

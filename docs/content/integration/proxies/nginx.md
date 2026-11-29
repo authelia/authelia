@@ -433,9 +433,9 @@ proxy_set_header X-Real-IP $remote_addr;
 client_body_buffer_size 128k;
 proxy_next_upstream error timeout invalid_header http_500 http_502 http_503; ## Timeout if the real server is dead.
 proxy_http_version 1.1;
-## Replace authelia_session with the session cookie name if it has been changed.
-proxy_cache_bypass $cookie_authelia_session;
-proxy_no_cache $cookie_authelia_session;
+## Never cache a response to a request which carries cookies, as it may carry an Authelia session cookie.
+proxy_cache_bypass $http_cookie;
+proxy_no_cache $http_cookie;
 proxy_buffers 64 256k;
 
 ## Trusted Proxies Configuration
@@ -508,9 +508,9 @@ location /internal/authelia/authz {
     proxy_pass_request_body off;
     proxy_next_upstream error timeout invalid_header http_500 http_502 http_503; # Timeout if the real server is dead
     proxy_http_version 1.1;
-    ## Replace authelia_session with the session cookie name if it has been changed.
-    proxy_cache_bypass $cookie_authelia_session;
-    proxy_no_cache $cookie_authelia_session;
+    ## Never cache a response to a request which carries cookies, as it may carry an Authelia session cookie.
+    proxy_cache_bypass $http_cookie;
+    proxy_no_cache $http_cookie;
     proxy_buffers 4 32k;
     client_body_buffer_size 128k;
 
@@ -519,6 +519,26 @@ location /internal/authelia/authz {
     proxy_read_timeout 240;
     proxy_send_timeout 240;
     proxy_connect_timeout 240;
+}
+
+## Redirect only when the authz endpoint supplied a location, otherwise keep its status. A client which authenticates
+## with a header gets no location and would otherwise be redirected to an empty URL.
+set $redirection_url "";
+
+location @authelia_unauthorized {
+    if ($redirection_url = "") {
+        return 401;
+    }
+
+    return 302 $redirection_url;
+}
+
+location @authelia_forbidden {
+    if ($redirection_url = "") {
+        return 403;
+    }
+
+    return 302 $redirection_url;
 }
 ```
 
@@ -551,7 +571,11 @@ proxy_set_header Remote-Name $name;
 auth_request_set $redirection_url $upstream_http_location;
 
 ## Modern Method: When there is a 401 response code from the authz endpoint redirect to the $redirection_url.
-error_page 401 =302 $redirection_url;
+error_page 401 = @authelia_unauthorized;
+
+## Modern Method (Optional): When there is a 403 response code from the authz endpoint redirect to the access denied
+## page in the portal instead of responding with the NGINX 403 page.
+# error_page 403 = @authelia_forbidden;
 
 ## Legacy Method: Set $target_url to the original requested URL.
 ## This requires http_set_misc module, replace 'set_escape_uri' with 'set' if you don't have this module.
@@ -621,9 +645,9 @@ location /internal/authelia/authz/basic {
     proxy_pass_request_body off;
     proxy_next_upstream error timeout invalid_header http_500 http_502 http_503; # Timeout if the real server is dead
     proxy_http_version 1.1;
-    ## Replace authelia_session with the session cookie name if it has been changed.
-    proxy_cache_bypass $cookie_authelia_session;
-    proxy_no_cache $cookie_authelia_session;
+    ## Never cache a response to a request which carries cookies, as it may carry an Authelia session cookie.
+    proxy_cache_bypass $http_cookie;
+    proxy_no_cache $http_cookie;
     proxy_buffers 4 32k;
     client_body_buffer_size 128k;
 

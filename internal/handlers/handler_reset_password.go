@@ -187,6 +187,8 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).Error("Error occurred checking the new password against the password policy")
 		ctx.SetJSONError(messagePasswordWeak)
 
+		ctxLogEventPasswordResetFailure(ctx, username, eventEmailReasonPasswordPolicy)
+
 		return
 	}
 
@@ -201,10 +203,14 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 			ctx.SetJSONError(messageUnableToResetPassword)
 		}
 
+		ctxLogEventPasswordResetFailure(ctx, username, passwordResetFailureReason(err))
+
 		return
 	}
 
 	ctx.GetLogger().Debugf("Password of user %s has been reset", username)
+
+	handleClearPasswordChangeRequired(ctx, username)
 
 	userSession.PasswordResetUsername = nil
 

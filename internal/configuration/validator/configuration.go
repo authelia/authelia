@@ -55,6 +55,8 @@ func ValidateConfiguration(config *schema.Configuration, validator *schema.Struc
 
 	ValidateDefinitions(config, validator)
 
+	validateAuthenticationBackendPasswordChange(config, validator)
+
 	ValidateAccessControl(config, validator)
 
 	ValidateRules(config, validator)
@@ -126,6 +128,7 @@ type ValidateCtx struct {
 	tlsconfig *tls.Config
 
 	cacheSectorIdentifierURIs map[string][]string
+	cacheLogoURIProbes        map[string]error
 
 	context.Context
 }

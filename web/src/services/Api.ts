@@ -10,10 +10,13 @@ import { getBasePath } from "@utils/BasePath";
 const basePath = getBasePath();
 
 export const OpenIDConnectConsentPath = basePath + "/api/oidc/consent";
+export const OpenIDConnectConsentUserCodePath = basePath + "/api/oidc/consent/user-code";
 export const OpenIDConnectDeviceAuthorizationPath = basePath + "/api/oidc/device-authorization";
 
 export const FirstFactorPath = basePath + "/api/firstfactor";
 export const FirstFactorPasskeyPath = basePath + "/api/firstfactor/passkey";
+export const FirstFactorExternalIdentityPath = basePath + "/api/firstfactor/external-identity";
+export const FirstFactorPasskeyConditionalPath = basePath + "/api/firstfactor/passkey/conditional";
 export const FirstFactorReauthenticatePath = basePath + "/api/firstfactor/reauthenticate";
 
 export const TOTPRegistrationPath = basePath + "/api/secondfactor/totp/register";
@@ -26,6 +29,10 @@ export const WebAuthnCredentialPath = basePath + "/api/secondfactor/webauthn/cre
 
 export const InitiateDuoDeviceSelectionPath = basePath + "/api/secondfactor/duo_devices";
 export const CompleteDuoDeviceSelectionPath = basePath + "/api/secondfactor/duo_device";
+
+export const RecoveryCodesStatusPath = basePath + "/api/secondfactor/recovery-codes";
+export const RecoveryCodesGeneratePath = basePath + "/api/secondfactor/recovery-codes/generate";
+export const CompleteRecoveryCodeSignInPath = basePath + "/api/secondfactor/recovery-code";
 
 export const CompletePushNotificationSignInPath = basePath + "/api/secondfactor/duo";
 export const CompleteTOTPSignInPath = basePath + "/api/secondfactor/totp";
@@ -44,6 +51,9 @@ export const StatePath = basePath + "/api/state";
 export const UserInfoPath = basePath + "/api/user/info";
 export const UserInfo2FAMethodPath = basePath + "/api/user/info/2fa_method";
 export const UserSessionElevationPath = basePath + "/api/user/session/elevation";
+export const UserExternalIdentityLinksPath = basePath + "/api/user/identity/links";
+export const UserExternalIdentityLinkPath = basePath + "/api/user/identity/link";
+export const UserExternalIdentityLinkPendingPath = basePath + "/api/user/identity/link/pending";
 
 export const ConfigurationPath = basePath + "/api/configuration";
 export const PasswordPolicyConfigurationPath = basePath + "/api/configuration/password-policy";

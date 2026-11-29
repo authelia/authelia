@@ -53,6 +53,10 @@ type ServerEndpointsAuthz struct {
 	Headers map[string]ServerEndpointsAuthzHeader `koanf:"headers" yaml:"headers,omitempty" toml:"headers,omitempty" json:"headers,omitempty" jsonschema:"title=Headers" jsonschema_description:"The specific Authorization headers to use for this endpoint."`
 
 	AuthnStrategies []ServerEndpointsAuthzAuthnStrategy `koanf:"authn_strategies" yaml:"authn_strategies,omitempty" toml:"authn_strategies,omitempty" json:"authn_strategies,omitempty" jsonschema:"title=Authn Strategies" jsonschema_description:"The specific Authorization strategies to use for this endpoint."`
+
+	DisableAccessDeniedRedirect bool `koanf:"disable_access_denied_redirect" yaml:"disable_access_denied_redirect" toml:"disable_access_denied_redirect" json:"disable_access_denied_redirect" jsonschema:"default=false,title=Disable Access Denied Redirect" jsonschema_description:"Disables redirecting users denied by an access control rule to the access denied page, responding with the Forbidden status instead."`
+
+	URIParser string `koanf:"uri_parser" yaml:"uri_parser,omitempty" toml:"uri_parser,omitempty" json:"uri_parser,omitempty" jsonschema:"title=URI Parser" jsonschema_description:"The name of the URI parser definition used for the request URI of this endpoint."`
 }
 
 // ServerEndpointsAuthzHeader is the Authz endpoint response header configuration for the HTTP server.
@@ -95,6 +99,7 @@ type ServerEndpointRateLimits struct {
 	ResetPasswordFinish                     ServerEndpointRateLimit `koanf:"reset_password_finish" yaml:"reset_password_finish,omitempty" toml:"reset_password_finish,omitempty" json:"reset_password_finish,omitempty" jsonschema:"title=Reset Password Finish" jsonschema_description:"Configures the rate limiter which applies to endpoints which consume tokens for the reset password flow."`
 	SecondFactorTOTP                        ServerEndpointRateLimit `koanf:"second_factor_totp" yaml:"second_factor_totp,omitempty" toml:"second_factor_totp,omitempty" json:"second_factor_totp,omitempty" jsonschema:"title=Second Factor TOTP" jsonschema_description:"Configures the rate limiter which applies to the TOTP endpoint code submissions for the second factor flow."`
 	SecondFactorDuo                         ServerEndpointRateLimit `koanf:"second_factor_duo" yaml:"second_factor_duo,omitempty" toml:"second_factor_duo,omitempty" json:"second_factor_duo,omitempty" jsonschema:"title=Second Factor Duo" jsonschema_description:"Configures the rate limiter which applies to the Duo endpoint which initializes the application authorization flow for the second factor flow."`
+	SecondFactorRecoveryCode                ServerEndpointRateLimit `koanf:"second_factor_recovery_code" yaml:"second_factor_recovery_code,omitempty" toml:"second_factor_recovery_code,omitempty" json:"second_factor_recovery_code,omitempty" jsonschema:"title=Second Factor Recovery Code" jsonschema_description:"Configures the rate limiter which applies to the Recovery Code endpoint code submissions for the second factor flow."`
 	SecondFactorPassword                    ServerEndpointRateLimit `koanf:"second_factor_password" yaml:"second_factor_password,omitempty" toml:"second_factor_password,omitempty" json:"second_factor_password,omitempty" jsonschema:"title=Second Factor Password" jsonschema_description:"Configures the rate limiter which applies to the Password endpoint for the second factor flow."`
 	SessionElevationStart                   ServerEndpointRateLimit `koanf:"session_elevation_start" yaml:"session_elevation_start,omitempty" toml:"session_elevation_start,omitempty" json:"session_elevation_start,omitempty" jsonschema:"title=Session Elevation Start" jsonschema_description:"Configures the rate limiter which applies to the Elevated Session endpoint which initializes the code generation and notification for the elevated session flow."`
 	Health                                  ServerEndpointRateLimit `koanf:"health" yaml:"health,omitempty" toml:"health,omitempty" json:"health,omitempty" jsonschema:"title=Health" jsonschema_description:"Configures the rate limiter which applies to the verbose health check endpoint."`
@@ -104,6 +109,9 @@ type ServerEndpointRateLimits struct {
 	OpenIDConnectUserInfo                   ServerEndpointRateLimit `koanf:"openid_connect_userinfo" yaml:"openid_connect_userinfo,omitempty" toml:"openid_connect_userinfo,omitempty" json:"openid_connect_userinfo,omitempty" jsonschema:"title=OpenID Connect UserInfo" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 UserInfo Endpoint."`
 	OpenIDConnectIntrospection              ServerEndpointRateLimit `koanf:"openid_connect_introspection" yaml:"openid_connect_introspection,omitempty" toml:"openid_connect_introspection,omitempty" json:"openid_connect_introspection,omitempty" jsonschema:"title=OpenID Connect Introspection" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Introspection Endpoint."`
 	OpenIDConnectRevocation                 ServerEndpointRateLimit `koanf:"openid_connect_revocation" yaml:"openid_connect_revocation,omitempty" toml:"openid_connect_revocation,omitempty" json:"openid_connect_revocation,omitempty" jsonschema:"title=OpenID Connect Revocation" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Revocation Endpoint."`
+	ExternalIdentityStart                   ServerEndpointRateLimit `koanf:"external_identity_start" yaml:"external_identity_start,omitempty" toml:"external_identity_start,omitempty" json:"external_identity_start,omitempty" jsonschema:"title=External Identity Start" jsonschema_description:"Configures the rate limiter which applies to the endpoint that initializes an external identity login."`
+	ExternalIdentityCallback                ServerEndpointRateLimit `koanf:"external_identity_callback" yaml:"external_identity_callback,omitempty" toml:"external_identity_callback,omitempty" json:"external_identity_callback,omitempty" jsonschema:"title=External Identity Callback" jsonschema_description:"Configures the rate limiter which applies to the redirect URI endpoint for external identity logins."`
+	OpenIDConnectUserCode                   ServerEndpointRateLimit `koanf:"openid_connect_user_code" yaml:"openid_connect_user_code,omitempty" toml:"openid_connect_user_code,omitempty" json:"openid_connect_user_code,omitempty" jsonschema:"title=OpenID Connect User Code" jsonschema_description:"Configures the rate limiter which applies to the endpoint which exchanges a Device Authorization Flow user code for a consent session. Only requests which fail to exchange a user code count towards the limit."`
 }
 
 // Endpoints returns a ServerEndpointRateLimitEndpoint for every configurable rate limiter in field order.
@@ -113,6 +121,7 @@ func (r *ServerEndpointRateLimits) Endpoints() []ServerEndpointRateLimitEndpoint
 		{Name: "reset_password_finish", Config: &r.ResetPasswordFinish},
 		{Name: "second_factor_totp", Config: &r.SecondFactorTOTP},
 		{Name: "second_factor_duo", Config: &r.SecondFactorDuo},
+		{Name: "second_factor_recovery_code", Config: &r.SecondFactorRecoveryCode},
 		{Name: "second_factor_password", Config: &r.SecondFactorPassword},
 		{Name: "session_elevation_start", Config: &r.SessionElevationStart, Weight: weightElevatedSessionCodeLifespan},
 		{Name: "health", Config: &r.Health},
@@ -122,6 +131,9 @@ func (r *ServerEndpointRateLimits) Endpoints() []ServerEndpointRateLimitEndpoint
 		{Name: "openid_connect_userinfo", Config: &r.OpenIDConnectUserInfo},
 		{Name: "openid_connect_introspection", Config: &r.OpenIDConnectIntrospection},
 		{Name: "openid_connect_revocation", Config: &r.OpenIDConnectRevocation},
+		{Name: "external_identity_start", Config: &r.ExternalIdentityStart},
+		{Name: "external_identity_callback", Config: &r.ExternalIdentityCallback},
+		{Name: "openid_connect_user_code", Config: &r.OpenIDConnectUserCode},
 	}
 }
 
@@ -306,6 +318,12 @@ var DefaultServerConfiguration = Server{
 					{Period: 10 * time.Minute, Requests: 50},
 				},
 			},
+			SecondFactorRecoveryCode: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 2 * time.Minute, Requests: 15},
+				},
+			},
 			SecondFactorPassword: ServerEndpointRateLimit{
 				Buckets: []ServerEndpointRateLimitBucket{
 					{Period: 5 * time.Minute, Requests: 30},
@@ -370,6 +388,27 @@ var DefaultServerConfiguration = Server{
 					{Period: 2 * time.Minute, Requests: 40},
 					{Period: 10 * time.Minute, Requests: 50},
 					{Period: time.Hour, Requests: 100},
+				},
+			},
+			ExternalIdentityStart: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 10 * time.Minute, Requests: 30},
+					{Period: time.Hour, Requests: 60},
+				},
+			},
+			ExternalIdentityCallback: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 10 * time.Minute, Requests: 30},
+					{Period: time.Hour, Requests: 60},
+				},
+			},
+			OpenIDConnectUserCode: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 5},
+					{Period: 10 * time.Minute, Requests: 10},
+					{Period: time.Hour, Requests: 20},
 				},
 			},
 		},

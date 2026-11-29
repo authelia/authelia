@@ -5,7 +5,7 @@
 ---
 services:
   openldap:
-    image: 'osixia/openldap:1.5.0'
+    image: 'osixia/openldap:2.6.15'
     cpus: 2
     mem_limit: 1g
     hostname: 'ldap.example.com'
@@ -16,19 +16,34 @@ services:
       retries: 6
       start_period: '120s'
     environment:
-      LDAP_ORGANISATION: 'MyCompany'
-      LDAP_DOMAIN: 'example.com'
-      LDAP_ADMIN_PASSWORD: 'password'
-      LDAP_CONFIG_PASSWORD: 'password'
-      LDAP_ADDITIONAL_MODULES: 'memberof'
-      LDAP_ADDITIONAL_SCHEMAS: 'openldap'
-      LDAP_FORCE_RECONFIGURE: 'true'
-      LDAP_TLS_VERIFY_CLIENT: 'try'
+      OPENLDAP_URLS: 'ldap://:389 ldaps://:636 ldapi:///'
+      OPENLDAP_BOOTSTRAP_ORGANIZATION: 'MyCompany'
+      OPENLDAP_BOOTSTRAP_SUFFIX: 'dc=example,dc=com'
+      OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: '{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0'
+      OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: '{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0'
+      OPENLDAP_BOOTSTRAP_SCHEMAS: 'core.ldif cosine.ldif inetorgperson.ldif nis.ldif openldap.ldif'
+      OPENLDAP_BOOTSTRAP_MEMBEROF: 'true'
+      OPENLDAP_BOOTSTRAP_PPOLICY: 'true'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_POLICY_DN: 'cn=password,ou=policies,dc=example,dc=com'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_MIN_LENGTH: '3'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_IN_HISTORY: '0'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_SAFE_MODIFY: 'false'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_FAILURE_COUNT_INTERVAL: '0'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_LOCKOUT_DURATION: '0'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_MAX_AGE: '0'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_EXPIRE_WARNING: '0'
+      OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_GRACE_AUTH_NLIMIT: '0'
+      OPENLDAP_BOOTSTRAP_TLS: 'true'
+      OPENLDAP_BOOTSTRAP_TLS_CERT: '/pki/public.crt'
+      OPENLDAP_BOOTSTRAP_TLS_CERT_KEY: '/pki/private.pem'
+      OPENLDAP_BOOTSTRAP_TLS_CA_CERT: '/pki/ca/ca.public.crt'
+      OPENLDAP_BOOTSTRAP_TLS_VERIFY_CLIENT: 'try'
     volumes:
-      - './example/compose/ldap/ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom'
+      - './common/pki:/pki:ro'
+      - './example/compose/ldap/ldif/config:/container/services/openldap-bootstrap/assets/ldif/config/custom:ro'
+      - './example/compose/ldap/ldif/data:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro'
     command:
-      - '--copy-service'
-      - '--loglevel'
+      - '--log-level'
       - 'debug'
     networks:
       authelianet: {}

@@ -39,6 +39,7 @@ identity_validation:
     characters: 8
     require_second_factor: false
     skip_second_factor: false
+    experimental_insecure_disable_remote_ip_check: false
 ```
 
 ## Options
@@ -106,3 +107,35 @@ options:
 |  `skip_second_factor` enabled   | One-Time Code _or_ Second Factor Authentication  |            One-Time Code            |
 | `require_second_factor` enabled | Second Factor Authentication _and_ One-Time Code |            One-Time Code            |
 |      both options enabled       |           Second Factor Authentication           |            One-Time Code            |
+
+### experimental_insecure_disable_remote_ip_check
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+{{< callout context="danger" title="Stability and Security Notice" icon="outline/alert-octagon" >}}
+This option is not recommended and is not considered supported:
+
+1. It is experimental and may be removed at any time without notice.
+2. It is insecure. It removes a defense in depth measure which limits what an attacker who obtains the session cookie
+   can do with the elevation. It should only be enabled if your users regularly fail the check because their Remote IP
+   changes during the elevated session.
+{{< /callout >}}
+
+By default the elevation is anchored to the Remote IP of the request which validated the One-Time Code. Any later
+request which uses the elevation from a different Remote IP destroys the elevation and is forbidden. This limits what an
+attacker who obtains the session cookie during the elevation can do from another network.
+
+Some clients legitimately change their Remote IP between requests during a single elevated session. Examples include
+dual-stack clients which open some connections over IPv4 and others over IPv6, and privacy relays such as iCloud
+Private Relay which may use a different egress address for each connection. These users can't complete the credential
+management flows.
+
+Enabling this option ignores the Remote IP check, and logs the mismatch at the `info` level instead. The elevation
+remains bound to the session, still requires the One-Time Code, and still expires after the
+[elevation_lifespan](#elevation_lifespan). Consider reducing the [elevation_lifespan](#elevation_lifespan) if you enable
+this option.
+
+When [skip_second_factor](#skip_second_factor) is enabled, users who have performed second factor authentication don't
+use an elevation at all. Neither the Remote IP check nor the [elevation_lifespan](#elevation_lifespan) applies to these
+users, so this option has no effect on them, and reducing the [elevation_lifespan](#elevation_lifespan) doesn't limit
+them.

@@ -13,9 +13,6 @@
     },
     "UserOpaqueIdentifier": {
       "properties": {
-        "ID": {
-          "type": "integer"
-        },
         "service": {
           "type": "string",
           "title": "Service",
@@ -49,6 +46,12 @@
           "type": "array",
           "title": "Identifiers",
           "description": "The list of opaque identifiers."
+        },
+        "$schema": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Schema",
+          "description": "The JSON Schema which applies to this file."
         }
       },
       "additionalProperties": false,

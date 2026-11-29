@@ -59,6 +59,28 @@ func RequireElevated(next RequestHandler) RequestHandler {
 	}
 }
 
+// RequireElevatedOrPasswordChangeRequired is RequireElevated which additionally admits a session held at sign in
+// pending a required password change.
+//
+// Such a session deliberately holds no authentication level, so RequireElevated alone would refuse it and the user
+// would have no way to perform the change they are being held for. It is applied to the password change endpoint
+// only: it must never guard the credential registration endpoints, where a held session would let somebody with an
+// administrator issued password enroll or remove a second factor without ever completing authentication.
+func RequireElevatedOrPasswordChangeRequired(next RequestHandler) RequestHandler {
+	elevated := RequireElevated(next)
+
+	return func(ctx *AutheliaCtx) {
+		userSession, err := ctx.GetSession()
+		if err == nil && userSession.IsPasswordChangeRequired() {
+			next(ctx)
+
+			return
+		}
+
+		elevated(ctx)
+	}
+}
+
 func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession) (doNext bool) {
 	var err error
 
@@ -117,9 +139,13 @@ func handleRequireElevatedShouldDoNextValidate(ctx *AutheliaCtx, userSession *se
 	}
 
 	if !ctx.RemoteIP().Equal(userSession.Elevations.User.RemoteIP) {
-		invalid = true
+		if ctx.Configuration.IdentityValidation.ElevatedSession.DisableRemoteIPCheck {
+			ctx.Logger.WithFields(map[string]any{"user": userSession.Username, "expected_ip": userSession.Elevations.User.RemoteIP.String()}).Warn("The user session elevation did not have a matching IP. The remote IP check is disabled so it has been ignored.")
+		} else {
+			invalid = true
 
-		ctx.Logger.WithFields(map[string]any{"user": userSession.Username, "expected_ip": userSession.Elevations.User.RemoteIP.String()}).Warn("The user session elevation did not have a matching IP. It will be destroyed and the users access will be forbidden.")
+			ctx.Logger.WithFields(map[string]any{"user": userSession.Username, "expected_ip": userSession.Elevations.User.RemoteIP.String()}).Warn("The user session elevation did not have a matching IP. It will be destroyed and the users access will be forbidden.")
+		}
 	}
 
 	if invalid {

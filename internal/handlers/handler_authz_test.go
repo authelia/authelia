@@ -13,6 +13,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
@@ -22,6 +23,7 @@ import (
 	fjwt "authelia.com/provider/oauth2/token/jwt"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -186,7 +188,7 @@ func (s *AuthzSuite) TestShouldNotBeAbleToParseBasicAuth() {
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpaaaaaaaaaaaaaaaa")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -251,7 +253,7 @@ func (s *AuthzSuite) TestShouldApplyDefaultPolicy() {
 		GetDetailsCached(gomock.Eq("john")).
 		Return(&authentication.UserDetails{Username: "john", Emails: []string{"john@example.com"}, Groups: []string{"dev", "admins"}}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -297,7 +299,7 @@ func (s *AuthzSuite) TestShouldDenyObject() {
 
 			s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
 
-			authz.Handler(mock.Ctx)
+			handleAuthzRequest(authz, mock.Ctx)
 
 			switch s.implementation {
 			case AuthzImplLegacy:
@@ -363,7 +365,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfBypassDomain() {
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -393,7 +395,7 @@ func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicScheme() {
 		GetDetailsCached(gomock.Eq("john")).
 		Return(nil, fmt.Errorf("generic failure"))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -438,7 +440,7 @@ func (s *AuthzSuite) TestShouldMarkAuthenticationAttemptWhenUserNotFoundUsingBas
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attemptUnknownUser(mock, targetURI.String()))).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -479,7 +481,7 @@ func (s *AuthzSuite) TestShouldMarkAuthenticationAttemptWhenUserDetailsNilUsingB
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attemptUnknownUser(mock, targetURI.String()))).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -535,7 +537,7 @@ func (s *AuthzSuite) TestShouldCacheBasicSchemeUsingCanonicalUsername() {
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -567,7 +569,7 @@ func (s *AuthzSuite) TestShouldCacheBasicSchemeUsingCanonicalUsername() {
 		)
 	}
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -595,7 +597,7 @@ func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicSchemeCached()
 		GetDetailsCached(gomock.Eq("john")).
 		Return(nil, fmt.Errorf("generic failure"))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -619,7 +621,7 @@ func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicSchemeCached()
 		GetDetailsCached(gomock.Eq("john")).
 		Return(nil, fmt.Errorf("generic failure"))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -682,7 +684,7 @@ func (s *AuthzSuite) TestShouldVerifyFailureToCheckPasswordUsingBasicSchemeCache
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -721,7 +723,7 @@ func (s *AuthzSuite) TestShouldVerifyFailureToCheckPasswordUsingBasicSchemeCache
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -784,7 +786,7 @@ func (s *AuthzSuite) TestShouldVerifyErrorToCheckPasswordUsingBasicSchemeCached(
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -823,7 +825,7 @@ func (s *AuthzSuite) TestShouldVerifyErrorToCheckPasswordUsingBasicSchemeCached(
 			AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -884,7 +886,7 @@ func (s *AuthzSuite) TestShouldRejectBannedUserUsingBasicScheme() {
 			Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -942,7 +944,7 @@ func (s *AuthzSuite) TestShouldRejectBannedIPUsingBasicScheme() {
 			Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -1003,7 +1005,7 @@ func (s *AuthzSuite) TestShouldRejectBannedCanonicalUserUsingBasicScheme() {
 			Return(nil),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -1045,7 +1047,7 @@ func (s *AuthzSuite) TestShouldHandleBanCheckStorageErrorUsingBasicScheme() {
 			Return(nil, fmt.Errorf("database unreachable")),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -1082,7 +1084,7 @@ func (s *AuthzSuite) TestShouldVerifyBypassWithErrorToGetDetailsUsingBasicScheme
 		EXPECT().
 		GetDetailsCached(gomock.Eq("john")).Return(nil, fmt.Errorf("generic failure"))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -1104,7 +1106,7 @@ func (s *AuthzSuite) TestShouldVerifyBypassWithErrorToGetDetailsUsingBearerSchem
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer am9objpwYXNzd29yZA==")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -1126,7 +1128,7 @@ func (s *AuthzSuite) TestShouldVerifyBypassWithErrorToGetDetailsUsingBearerSchem
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer authelia_at_aaaa.aaaaaa")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -1148,7 +1150,7 @@ func (s *AuthzSuite) TestShouldVerifyOneFactorWithErrorToGetDetailsUsingBearerSc
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer am9objpwYXNzd29yZA==")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplExtAuthz, AuthzImplForwardAuth:
@@ -1175,7 +1177,7 @@ func (s *AuthzSuite) TestShouldVerifyOneFactorWithErrorToGetDetailsUsingBearerSc
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer authelia_at_aaaa.aaaaaa")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplExtAuthz, AuthzImplForwardAuth:
@@ -1270,10 +1272,10 @@ func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeClientCreden
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Eq(mock.Ctx), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
 		Return(oauthSession, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -1365,10 +1367,10 @@ func (s *AuthzSuite) TestShouldRejectBearerSchemeClientCredentialsWithoutBearerA
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Eq(mock.Ctx), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
 		Return(oauthSession, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -1378,7 +1380,7 @@ func (s *AuthzSuite) TestShouldRejectBearerSchemeClientCredentialsWithoutBearerA
 	}
 }
 
-func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target string, audience, resource []string) (statusCode int) {
+func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target, strategy string, permitted, resource []string) (statusCode int) {
 	authz := s.BuilderWithBearerScheme().Build()
 
 	s.ApplyTestDelayer(authz)
@@ -1401,7 +1403,8 @@ func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target string
 				{
 					ID:                  "test-ccs-client",
 					Scopes:              []string{oidc.ScopeAutheliaBearerAuthz},
-					Audience:            audience,
+					Resource:            permitted,
+					ResourceStrategy:    strategy,
 					GrantTypes:          []string{oidc.GrantTypeClientCredentials},
 					AuthorizationPolicy: "one_factor",
 				},
@@ -1457,10 +1460,10 @@ func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target string
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Eq(mock.Ctx), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
 		Return(oauthSession, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	return mock.Ctx.Response.StatusCode()
 }
@@ -1481,6 +1484,7 @@ func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeResourceIndi
 
 	s.Equal(fasthttp.StatusOK, s.bearerSchemeClientCredentialsResourceScenario(
 		"https://one-factor.example.com/api/v1/users",
+		oidc.StrategyPrefix,
 		[]string{"https://one-factor.example.com"},
 		[]string{"https://one-factor.example.com"},
 	))
@@ -1493,6 +1497,46 @@ func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeResourceIndi
 
 	s.Equal(fasthttp.StatusOK, s.bearerSchemeClientCredentialsResourceScenario(
 		"https://one-factor.example.com/api/v1/users",
+		oidc.StrategyPrefix,
+		[]string{"https://one-factor.example.com/api"},
+		[]string{"https://one-factor.example.com/api"},
+	))
+}
+
+func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeResourceIndicatorPrefixWithQuery() {
+	if s.setRequest == nil || s.implementation == AuthzImplLegacy {
+		s.T().Skip()
+	}
+
+	s.Equal(fasthttp.StatusOK, s.bearerSchemeClientCredentialsResourceScenario(
+		"https://one-factor.example.com/api/v1/users?page=2&sort=name",
+		oidc.StrategyPrefix,
+		[]string{"https://one-factor.example.com/api"},
+		[]string{"https://one-factor.example.com/api"},
+	))
+}
+
+func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeResourceIndicatorPrefixWithDotSegments() {
+	if s.setRequest == nil || s.implementation == AuthzImplLegacy {
+		s.T().Skip()
+	}
+
+	s.Equal(fasthttp.StatusOK, s.bearerSchemeClientCredentialsResourceScenario(
+		"https://one-factor.example.com/api/v1/../v2/users",
+		oidc.StrategyPrefix,
+		[]string{"https://one-factor.example.com/api"},
+		[]string{"https://one-factor.example.com/api"},
+	))
+}
+
+func (s *AuthzSuite) TestShouldRejectBearerSchemeResourceIndicatorWithDotSegmentsOutsideGrantedPrefix() {
+	if s.setRequest == nil || s.implementation == AuthzImplLegacy {
+		s.T().Skip()
+	}
+
+	s.Equal(s.ExpectedBearerRejectionStatusCode(), s.bearerSchemeClientCredentialsResourceScenario(
+		"https://one-factor.example.com/api/../admin",
+		oidc.StrategyPrefix,
 		[]string{"https://one-factor.example.com/api"},
 		[]string{"https://one-factor.example.com/api"},
 	))
@@ -1505,6 +1549,7 @@ func (s *AuthzSuite) TestShouldRejectBearerSchemeResourceIndicatorOutsideGranted
 
 	s.Equal(s.ExpectedBearerRejectionStatusCode(), s.bearerSchemeClientCredentialsResourceScenario(
 		"https://one-factor.example.com/admin",
+		oidc.StrategyPrefix,
 		[]string{"https://one-factor.example.com"},
 		[]string{"https://one-factor.example.com/api"},
 	))
@@ -1517,20 +1562,48 @@ func (s *AuthzSuite) TestShouldRejectBearerSchemeResourceIndicatorOnPartialPathS
 
 	s.Equal(s.ExpectedBearerRejectionStatusCode(), s.bearerSchemeClientCredentialsResourceScenario(
 		"https://one-factor.example.com/apiv2",
+		oidc.StrategyPrefix,
 		[]string{"https://one-factor.example.com"},
 		[]string{"https://one-factor.example.com/api"},
 	))
 }
 
-func (s *AuthzSuite) TestShouldRejectBearerSchemeResourceIndicatorNotPermittedByClientAudience() {
+func (s *AuthzSuite) TestShouldRejectBearerSchemeResourceIndicatorNotPermittedByClientResource() {
 	if s.setRequest == nil || s.implementation == AuthzImplLegacy {
 		s.T().Skip()
 	}
 
 	s.Equal(s.ExpectedBearerRejectionStatusCode(), s.bearerSchemeClientCredentialsResourceScenario(
 		"https://one-factor.example.com/admin",
+		oidc.StrategyPrefix,
 		[]string{"https://one-factor.example.com/api"},
 		[]string{"https://one-factor.example.com"},
+	))
+}
+
+func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeResourceIndicatorExactByDefault() {
+	if s.setRequest == nil || s.implementation == AuthzImplLegacy {
+		s.T().Skip()
+	}
+
+	s.Equal(fasthttp.StatusOK, s.bearerSchemeClientCredentialsResourceScenario(
+		"https://one-factor.example.com/api?page=2",
+		"",
+		[]string{"https://one-factor.example.com/api"},
+		[]string{"https://one-factor.example.com/api"},
+	))
+}
+
+func (s *AuthzSuite) TestShouldRejectBearerSchemeResourceIndicatorSubpathByDefault() {
+	if s.setRequest == nil || s.implementation == AuthzImplLegacy {
+		s.T().Skip()
+	}
+
+	s.Equal(s.ExpectedBearerRejectionStatusCode(), s.bearerSchemeClientCredentialsResourceScenario(
+		"https://one-factor.example.com/api/v1/users",
+		"",
+		[]string{"https://one-factor.example.com/api"},
+		[]string{"https://one-factor.example.com/api"},
 	))
 }
 
@@ -1568,7 +1641,7 @@ func (s *AuthzSuite) TestShouldNotFailOnMissingEmail() {
 			Groups:      []string{"abc", "123"},
 		}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal(testUsername, string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
@@ -1626,7 +1699,7 @@ func (s *AuthzSuite) TestShouldSetHeadersFromExtendedUserAttributes() {
 			},
 		}, nil).Times(1)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal(testUsername, string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
@@ -1680,7 +1753,7 @@ func (s *AuthzSuite) TestShouldNotAuthenticateWhenExtendedUserDetailsAreEmpty() 
 				GetDetailsExtendedCached(gomock.Eq(testUsername)).
 				Return(tc.details, nil).Times(1)
 
-			authz.Handler(mock.Ctx)
+			handleAuthzRequest(authz, mock.Ctx)
 
 			s.Equal("", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
 			s.Equal("", string(mock.Ctx.Response.Header.Peek("Remote-Given-Name")))
@@ -1730,7 +1803,7 @@ func (s *AuthzSuite) TestShouldSetDefaultHeadersFromCachedUserDetails() {
 			Emails:      []string{"john@example.com"},
 		}, nil).Times(1)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal(testUsername, string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
@@ -1793,7 +1866,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomain() {
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -1908,7 +1981,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainCached() {
 		)
 	}
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -1921,7 +1994,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainCached() {
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -1993,7 +2066,7 @@ func (s *AuthzSuite) TestShouldHandleAnyCaseSchemeParameter() {
 					Groups:   []string{"dev", "admins"},
 				}, nil)
 
-			authz.Handler(mock.Ctx)
+			handleAuthzRequest(authz, mock.Ctx)
 
 			s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 			s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -2056,7 +2129,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfTwoFactorDomain() {
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -2124,7 +2197,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfDenyDomain() {
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -2204,7 +2277,7 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainWithAuthorizationHead
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
@@ -2239,7 +2312,7 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithoutHeaderNoCookie() {
 
 	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)))
@@ -2276,7 +2349,7 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithEmptyAuthorizationHeader() {
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderAuthorization, "")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)))
@@ -2352,7 +2425,7 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithAuthorizationHeaderInvalidPassword
 		CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).
 		Return(false, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)))
@@ -2385,7 +2458,7 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithIncorrectAuthHeader() {
 
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)))
@@ -2437,7 +2510,7 @@ func (s *AuthzSuite) TestShouldLogSessionUserDetailsFailureAndKeepSession() {
 				GetDetailsCached(gomock.Eq(testUsername)).
 				Return(nil, fmt.Errorf("backend unreachable"))
 
-			authz.Handler(mock.Ctx)
+			handleAuthzRequest(authz, mock.Ctx)
 
 			var entries []*logrus.Entry
 
@@ -2456,54 +2529,6 @@ func (s *AuthzSuite) TestShouldLogSessionUserDetailsFailureAndKeepSession() {
 			s.Equal(testUsername, current.Username)
 		})
 	}
-}
-
-func (s *AuthzSuite) TestShouldDestroySessionWhenInactiveForTooLong() {
-	if s.setRequest == nil {
-		s.T().Skip()
-	}
-
-	builder := s.Builder()
-
-	builder = builder.WithStrategies(
-		NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDuration(testInactivity)),
-	)
-
-	authz := builder.Build()
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	past := mock.Clock.Now().Add(-1 * time.Hour)
-
-	mock.Ctx.Configuration.Session.Cookies[0].Inactivity = testInactivity
-	mock.ResetSessionProvider()
-
-	targetURI := s.RequireParseRequestURI("https://two-factor.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	userSession, err := mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	userSession.Username = testUsername
-	userSession.AuthenticationMethodRefs.WebAuthn = true
-	userSession.AuthenticationMethodRefs.UsernameAndPassword = true
-	userSession.LastActivity = past.Unix()
-
-	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
-
-	authz.Handler(mock.Ctx)
-
-	userSession, err = mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	s.Equal("", userSession.Username)
-	s.Equal(authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
-	s.Equal(int64(0), userSession.LastActivity)
-	s.Empty(mock.Ctx.Request.Header.Cookie(mock.Ctx.Configuration.Session.Cookies[0].Name))
 }
 
 func (s *AuthzSuite) TestShouldNotDestroySessionWhenInactiveForTooLongRememberMe() {
@@ -2548,7 +2573,7 @@ func (s *AuthzSuite) TestShouldNotDestroySessionWhenInactiveForTooLongRememberMe
 		GetDetailsCached(gomock.Eq(testUsername)).
 		Return(&authentication.UserDetails{Username: testUsername}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	userSession, err = mock.Ctx.GetSession()
 	s.Require().NoError(err)
@@ -2601,17 +2626,17 @@ func (s *AuthzSuite) TestShouldNotDestroySessionWhenNotInactiveForTooLong() {
 		GetDetailsCached(gomock.Eq(testUsername)).
 		Return(&authentication.UserDetails{Username: testUsername}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	userSession, err = mock.Ctx.GetSession()
 	s.Require().NoError(err)
 
 	s.Equal(testUsername, userSession.Username)
 	s.Equal(authentication.TwoFactor, userSession.AuthenticationLevel(false))
-	s.Equal(mock.Clock.Now().Unix(), userSession.LastActivity)
+	s.Equal(last.Unix(), userSession.LastActivity)
 }
 
-func (s *AuthzSuite) TestShouldUpdateInactivityTimestampEvenWhenHittingForbiddenResources() {
+func (s *AuthzSuite) TestShouldNotDestroySessionWhenHittingForbiddenResources() {
 	if s.setRequest == nil {
 		s.T().Skip()
 	}
@@ -2654,14 +2679,14 @@ func (s *AuthzSuite) TestShouldUpdateInactivityTimestampEvenWhenHittingForbidden
 		GetDetailsCached(gomock.Eq(testUsername)).
 		Return(&authentication.UserDetails{Username: testUsername}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	userSession, err = mock.Ctx.GetSession()
 	s.Require().NoError(err)
 
 	s.Equal(testUsername, userSession.Username)
 	s.Equal(authentication.TwoFactor, userSession.AuthenticationLevel(false))
-	s.Equal(mock.Clock.Now().Unix(), userSession.LastActivity)
+	s.Equal(last.Unix(), userSession.LastActivity)
 }
 
 func (s *AuthzSuite) TestShouldNotRefreshUserDetailsFromBackendWhenRefreshDisabled() {
@@ -2719,7 +2744,7 @@ func (s *AuthzSuite) TestShouldNotRefreshUserDetailsFromBackendWhenRefreshDisabl
 		Return(user, nil).
 		Times(3)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -2727,7 +2752,7 @@ func (s *AuthzSuite) TestShouldNotRefreshUserDetailsFromBackendWhenRefreshDisabl
 
 	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -2739,7 +2764,7 @@ func (s *AuthzSuite) TestShouldNotRefreshUserDetailsFromBackendWhenRefreshDisabl
 	s.Equal(mock.Clock.Now().Unix(), userSession.LastActivity)
 	s.Equal(utils.RFC3339Zero, userSession.RefreshTTL.Unix())
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -2812,7 +2837,7 @@ func (s *AuthzSuite) TestShouldDestroySessionWhenUserDoesNotExist() {
 			Times(1),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -2825,7 +2850,7 @@ func (s *AuthzSuite) TestShouldDestroySessionWhenUserDoesNotExist() {
 
 	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -2910,15 +2935,20 @@ func (s *AuthzSuite) TestShouldUpdateRemovedUserGroupsFromBackendAndDeny() {
 			Times(1),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
 	mock.Clock.Set(mock.Clock.Now().Add(6 * time.Minute))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
-	s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	switch s.implementation {
+	case AuthzImplAuthRequest, AuthzImplLegacy:
+		s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	default:
+		s.Equal(fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+	}
 }
 
 func (s *AuthzSuite) TestShouldUpdateAddedUserGroupsFromBackendAndDeny() {
@@ -2989,13 +3019,18 @@ func (s *AuthzSuite) TestShouldUpdateAddedUserGroupsFromBackendAndDeny() {
 			Times(1),
 	)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
-	s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	switch s.implementation {
+	case AuthzImplAuthRequest, AuthzImplLegacy:
+		s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	default:
+		s.Equal(fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+	}
 
 	mock.Clock.Set(mock.Clock.Now().Add(6 * time.Minute))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -3042,7 +3077,7 @@ func (s *AuthzSuite) TestShouldCheckValidSessionUsernameHeaderAndReturn200() {
 		GetDetailsCached(gomock.Eq(testUsername)).
 		Return(&authentication.UserDetails{Username: testUsername}, nil)
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -3092,7 +3127,7 @@ func (s *AuthzSuite) TestShouldCheckInvalidSessionUsernameHeaderAndReturn401AndD
 
 	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
@@ -3119,85 +3154,9 @@ func (s *AuthzSuite) TestShouldCheckInvalidSessionUsernameHeaderAndReturn401AndD
 
 	s.Equal("", userSession.Username)
 	s.Equal(authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
+	s.True(userSession.IsAnonymous())
 	s.Equal(int64(0), userSession.LastActivity)
 	s.Empty(mock.Ctx.Request.Header.Cookie(mock.Ctx.Configuration.Session.Cookies[0].Name))
-}
-
-func (s *AuthzSuite) TestShouldNotRedirectRequestsForBypassACLWhenInactiveForTooLong() {
-	if s.setRequest == nil {
-		s.T().Skip()
-	}
-
-	builder := s.Builder()
-
-	builder = builder.WithStrategies(
-		NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDuration(testInactivity)),
-	)
-
-	authz := builder.Build()
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	past := mock.Clock.Now().Add(-24 * time.Hour)
-
-	mock.Ctx.Configuration.Session.Cookies[0].Inactivity = testInactivity
-	mock.ResetSessionProvider()
-
-	targetURI := s.RequireParseRequestURI("https://bypass.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	userSession, err := mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	userSession.Username = testUsername
-	userSession.AuthenticationMethodRefs.UsernameAndPassword = true
-	userSession.AuthenticationMethodRefs.WebAuthn = true
-	userSession.LastActivity = past.Unix()
-
-	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
-
-	authz.Handler(mock.Ctx)
-
-	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-
-	userSession, err = mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	s.Equal("", userSession.Username)
-	s.Equal(authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
-	s.Equal(int64(0), userSession.LastActivity)
-	s.Empty(mock.Ctx.Request.Header.Cookie(mock.Ctx.Configuration.Session.Cookies[0].Name))
-
-	targetURI = s.RequireParseRequestURI("https://two-factor.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	authz.Handler(mock.Ctx)
-
-	switch s.implementation {
-	case AuthzImplAuthRequest, AuthzImplLegacy:
-		s.Equal(fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-	default:
-		s.Equal(fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-		location := s.RequireParseRequestURI(mock.Ctx.Configuration.Session.Cookies[0].AutheliaURL.String())
-
-		if location.Path == "" {
-			location.Path = "/"
-		}
-
-		query := location.Query()
-		query.Set(queryArgRD, targetURI.String())
-		query.Set(queryArgRM, fasthttp.MethodGet)
-
-		location.RawQuery = query.Encode()
-
-		s.Equal(location.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
-	}
 }
 
 func (s *AuthzSuite) TestShouldFailToParsePortalURL() {
@@ -3237,12 +3196,184 @@ func (s *AuthzSuite) TestShouldFailToParsePortalURL() {
 		mock.Ctx.Request.Header.Set("X-Authelia-URL", "JKL$#N%KJ#@$N")
 	}
 
-	authz.Handler(mock.Ctx)
+	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(expected, mock.Ctx.Response.StatusCode())
 	s.Equal(fmt.Sprintf("%d %s", expected, fasthttp.StatusMessage(expected)), string(mock.Ctx.Response.Body()))
 	s.Equal("", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
 	s.Equal("text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderContentType)))
+}
+
+func (s *AuthzSuite) TestShouldHandleForbiddenCookieSession() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	testCases := []struct {
+		name string
+		xhr  bool
+	}{
+		{"ShouldHandleBrowser", false},
+		{"ShouldHandleXHR", true},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			builder := s.Builder()
+
+			builder = builder.WithStrategies(
+				NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDuration(5 * time.Minute)),
+			)
+
+			authz := builder.Build()
+
+			mock := mocks.NewMockAutheliaCtx(s.T())
+
+			defer mock.Close()
+
+			setUpMockClock(mock)
+
+			mock.Ctx.Configuration.Session.Cookies[0].Inactivity = testInactivity
+			mock.ResetSessionProvider()
+
+			targetURI := s.RequireParseRequestURI("https://deny.example.com")
+
+			s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, tc.xhr)
+
+			userSession, err := mock.Ctx.GetSession()
+			s.Require().NoError(err)
+
+			userSession.Username = testUsername
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+			userSession.LastActivity = mock.Clock.Now().Unix()
+			userSession.RefreshTTL = mock.Clock.Now().Add(5 * time.Minute)
+
+			s.Require().NoError(mock.Ctx.SaveSession(&userSession))
+
+			mock.UserProviderMock.EXPECT().
+				GetDetailsCached(gomock.Eq(testUsername)).
+				Return(&authentication.UserDetails{Username: testUsername}, nil).
+				Times(1)
+
+			handleAuthzRequest(authz, mock.Ctx)
+
+			location := s.RequireParseRequestURI(mock.Ctx.Configuration.Session.Cookies[0].AutheliaURL.String())
+
+			if location.Path == "" {
+				location.Path = "/"
+			}
+
+			location = location.JoinPath("error")
+
+			query := location.Query()
+			query.Set("ec", "forbidden")
+			query.Set(queryArgRD, targetURI.String())
+			query.Set(queryArgRM, fasthttp.MethodGet)
+
+			location.RawQuery = query.Encode()
+
+			switch {
+			case s.implementation == AuthzImplLegacy:
+				s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				s.Equal("", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			case s.implementation == AuthzImplAuthRequest:
+				s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				s.Equal(location.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			case tc.xhr:
+				s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				s.Equal("", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			default:
+				s.Equal(fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+				s.Equal(location.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			}
+		})
+	}
+}
+
+func (s *AuthzSuite) TestShouldHandleForbiddenCookieSessionWithAccessDeniedRedirectDisabled() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	builder := s.Builder()
+
+	builder = builder.
+		WithEndpointConfig(schema.ServerEndpointsAuthz{Implementation: s.implementation.String(), DisableAccessDeniedRedirect: true}).
+		WithStrategies(NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDuration(5 * time.Minute)))
+
+	authz := builder.Build()
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	mock.Ctx.Configuration.Session.Cookies[0].Inactivity = testInactivity
+	mock.ResetSessionProvider()
+
+	targetURI := s.RequireParseRequestURI("https://deny.example.com")
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	userSession, err := mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	userSession.Username = testUsername
+	userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+	userSession.LastActivity = mock.Clock.Now().Unix()
+	userSession.RefreshTTL = mock.Clock.Now().Add(5 * time.Minute)
+
+	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
+
+	mock.UserProviderMock.EXPECT().
+		GetDetailsCached(gomock.Eq(testUsername)).
+		Return(&authentication.UserDetails{Username: testUsername}, nil).
+		Times(1)
+
+	handleAuthzRequest(authz, mock.Ctx)
+
+	s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	s.Equal("", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+}
+
+func TestAuthzGetForbiddenRedirectionURL(t *testing.T) {
+	object := authorization.Object{
+		URL:    &url.URL{Scheme: "https", Host: "deny.example.com", Path: "/secret.html"},
+		Method: fasthttp.MethodGet,
+	}
+
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+	}{
+		{"ShouldReturnNilWithoutAutheliaURL", "", ""},
+		{"ShouldJoinRootPath", "https://auth.example.com", "https://auth.example.com/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
+		{"ShouldJoinBasePath", "https://example.com/authelia", "https://example.com/authelia/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
+		{"ShouldJoinBasePathWithTrailingSlash", "https://example.com/authelia/", "https://example.com/authelia/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var autheliaURL *url.URL
+
+			if tc.have != "" {
+				var err error
+
+				autheliaURL, err = url.ParseRequestURI(tc.have)
+				require.NoError(t, err)
+			}
+
+			actual := (&Authz{}).getForbiddenRedirectionURL(&object, autheliaURL)
+
+			if tc.expected == "" {
+				assert.Nil(t, actual)
+			} else {
+				assert.Equal(t, tc.expected, actual.String())
+			}
+		})
+	}
 }
 
 type urlpair struct {
@@ -3276,4 +3407,24 @@ func setRequestXHRValues(ctx *middlewares.AutheliaCtx, accept, xhr bool) {
 func setUpMockClock(mock *mocks.MockAutheliaCtx) {
 	mock.Ctx.Providers.Clock = &mock.Clock
 	mock.Clock.Set(time.Now())
+}
+
+func withAuthzRequest(ctx *middlewares.AutheliaCtx, f func()) {
+	if ctx.IsAuthzEndpointRequest() {
+		f()
+
+		return
+	}
+
+	ctx.SetUserValue(middlewares.UserValueKeyAuthzEndpoint, true)
+
+	defer ctx.RemoveUserValue(middlewares.UserValueKeyAuthzEndpoint)
+
+	f()
+}
+
+func handleAuthzRequest(authz *Authz, ctx *middlewares.AutheliaCtx) {
+	withAuthzRequest(ctx, func() {
+		authz.Handler(ctx)
+	})
 }

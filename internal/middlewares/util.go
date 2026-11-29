@@ -18,6 +18,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/duo"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/notification"
 	"github.com/authelia/authelia/v4/internal/ntp"
@@ -54,11 +55,12 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 		errs = append(errs, err)
 	}
 
-	if providers.MetaDataService, err = webauthn.NewMetaDataProvider(config, providers.StorageProvider); err != nil {
+	if providers.WebAuthnMetaData, err = webauthn.NewMetaDataProvider(config, providers.StorageProvider); err != nil {
 		errs = append(errs, err)
 	}
 
 	providers.Authorizer = authorization.NewAuthorizer(config)
+	providers.ExternalIdentity = identity.NewProviders(config.AuthenticationBackend.ExternalIdentity, caCertPool)
 	providers.NTP = ntp.NewProvider(&config.NTP)
 	providers.PasswordPolicy = NewPasswordPolicyProvider(config.PasswordPolicy)
 	providers.Regulator = regulation.NewRegulator(config.Regulation, providers.StorageProvider, providers.Clock)
@@ -88,8 +90,16 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 	providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, providers.StorageProvider, providers.Templates)
 
 	if config.Telemetry.Metrics.Enabled {
-		if providers.Metrics, err = metrics.NewPrometheus(); err != nil {
+		var prom *metrics.Prometheus
+
+		if prom, err = metrics.NewPrometheus(); err != nil {
 			errs = append(errs, err)
+		} else {
+			if !config.RecoveryCodes.Disable {
+				prom.RegisterRecoveryCodeGauges(providers.StorageProvider)
+			}
+
+			providers.Metrics = prom
 		}
 	}
 

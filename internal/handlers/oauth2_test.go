@@ -59,9 +59,7 @@ var (
 	regexpIntrospectionRequestFailed      = regexp.MustCompile(`^Introspection Request with id '[^']+' failed with error$`)
 )
 
-var regexpErrorInvalidClient = regexp.MustCompile(`^The request could not be authorized\.`)
-
-var regexpIntrospectionIssuerMismatch = regexp.MustCompile(`The original request and the introspection request occurred at endpoints where the origin or effective issuer did not match\.`)
+var regexpErrorInvalidClient = regexp.MustCompile(`^Client authentication failed \(e\.g\., unknown client, no client authentication included, or unsupported authentication method\)\.`)
 
 var (
 	regexpRevocationRequestIssuerError = regexp.MustCompile(`^Revocation Request with id '[^']+' could not be processed: `)
@@ -90,18 +88,19 @@ var (
 )
 
 var (
-	regexpAuthorizationIssuerError          = regexp.MustCompile(`^Authorization Request could not be processed: `)
-	regexpAuthorizationRequestIDIssuerError = regexp.MustCompile(`^Authorization Request with id '[^']*' could not be processed: `)
-	regexpAuthorizationFailed               = regexp.MustCompile(`^Authorization Request .*(failed|could not be processed)`)
-	regexpAuthorizationPromptNoneAnonymous  = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is not logged in$`)
-	regexpAuthorizationMultipartError       = regexp.MustCompile(`^Authorization Request with id '[^']*' had an error parsing a multipart form\.$`)
+	regexpAuthorizationIssuerError           = regexp.MustCompile(`^Authorization Request could not be processed: `)
+	regexpAuthorizationFailed                = regexp.MustCompile(`^Authorization Request .*(failed|could not be processed)`)
+	regexpAuthorizationPromptNoneAnonymous   = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is not logged in$`)
+	regexpAuthorizationPromptNoneLogin       = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to authenticate again$`)
+	regexpAuthorizationPromptNoneConsent     = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to provide consent$`)
+	regexpAuthorizationPromptNoneInteraction = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to perform additional authentication$`)
 )
 
 var regexpConsentMalformedChallengeID = regexp.MustCompile(`error occurred parsing the consent id [(]challenge[)] 'not-a-uuid'`)
 
 var regexpAccessRequestIssuerMismatch = regexp.MustCompile(`^Access Request with id '[^']+' could not be processed: `)
 
-var regexpUserInfoNotAccessToken = regexp.MustCompile(`bearer authorization failed as the token is not an Access Token$`)
+var regexpUserInfoNotAccessToken = regexp.MustCompile(`The credential was of type 'refresh_token' rather than 'access_token'\.$`)
 
 var regexpUnsafeTargetURI = regexp.MustCompile(`^Error occurred determining if the URI '.*' is safe to redirect to as it could not be parsed$`)
 
@@ -203,6 +202,8 @@ func newTestOAuth2Request(t *testing.T, method, uri string, values url.Values) (
 			r.URL.RawQuery = values.Encode()
 		}
 	}
+
+	r.Header.Set(headerSecFetchSite, "same-origin")
 
 	return httptest.NewRecorder(), r
 }
@@ -410,11 +411,26 @@ func setupTestOIDCConsentStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 	mock.StorageMock.EXPECT().
 		SaveOAuth2ConsentSessionResponse(gomock.Any(), gomock.Any(), gomock.Any()).
 		AnyTimes().
-		DoAndReturn(func(_ context.Context, consent *model.OAuth2ConsentSession, rejection bool) (err error) {
+		DoAndReturn(func(_ context.Context, consent *model.OAuth2ConsentSession, authorized bool) (err error) {
 			stored := *consent
-			stored.Authorized = !rejection
+			stored.Authorized = authorized
 
 			consents[consent.ChallengeID] = &stored
+
+			return nil
+		})
+
+	mock.StorageMock.EXPECT().
+		SaveOAuth2ConsentSessionBinding(gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, consent *model.OAuth2ConsentSession) (err error) {
+			stored, ok := consents[consent.ChallengeID]
+
+			if !ok || stored.ID != consent.ID || stored.Binding != "" || stored.Responded() {
+				return storage.ErrNoRowsAffected
+			}
+
+			stored.Binding = consent.Binding
 
 			return nil
 		})
@@ -512,6 +528,8 @@ func newTestOIDCUserDetails() *authentication.UserDetails {
 	}
 }
 
+const testOAuth2UserAgentBindingAnotherUserAgent = "YXV0aGVsaWEtb2F1dGgyLWJpbmRpbmctYW5vdGhlciE"
+
 func setupTestOIDCUserDetails(t *testing.T, mock *mocks.MockAutheliaCtx) {
 	t.Helper()
 
@@ -547,7 +565,7 @@ func setupTestOIDCDeviceCodeStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 
 	sessions := map[string]*model.OAuth2DeviceCodeSession{}
 
-	save := func(_ context.Context, session *model.OAuth2DeviceCodeSession) (err error) {
+	store := func(session *model.OAuth2DeviceCodeSession) {
 		stored := *session
 
 		if stored.ID == 0 {
@@ -555,24 +573,34 @@ func setupTestOIDCDeviceCodeStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		}
 
 		sessions[stored.UserCodeSignature] = &stored
-
-		return nil
 	}
 
 	mock.StorageMock.EXPECT().
 		SaveOAuth2DeviceCodeSession(gomock.Any(), gomock.Any()).
 		AnyTimes().
-		DoAndReturn(save)
+		DoAndReturn(func(_ context.Context, session *model.OAuth2DeviceCodeSession) error {
+			store(session)
+
+			return nil
+		})
 
 	mock.StorageMock.EXPECT().
 		UpdateOAuth2DeviceCodeSession(gomock.Any(), gomock.Any()).
 		AnyTimes().
-		DoAndReturn(save)
+		DoAndReturn(func(_ context.Context, session *model.OAuth2DeviceCodeSession) error {
+			store(session)
+
+			return nil
+		})
 
 	mock.StorageMock.EXPECT().
 		UpdateOAuth2DeviceCodeSessionData(gomock.Any(), gomock.Any()).
 		AnyTimes().
-		DoAndReturn(save)
+		DoAndReturn(func(_ context.Context, session *model.OAuth2DeviceCodeSession) error {
+			store(session)
+
+			return nil
+		})
 
 	mock.StorageMock.EXPECT().
 		LoadOAuth2DeviceCodeSessionByUserCode(gomock.Any(), gomock.Any()).
@@ -585,6 +613,93 @@ func setupTestOIDCDeviceCodeStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 			}
 
 			return nil, sql.ErrNoRows
+		})
+
+	bySignature := func(signature string) *model.OAuth2DeviceCodeSession {
+		for _, stored := range sessions {
+			if stored.Signature == signature {
+				return stored
+			}
+		}
+
+		return nil
+	}
+
+	mock.StorageMock.EXPECT().
+		DecideOAuth2DeviceCodeSession(gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, session *model.OAuth2DeviceCodeSession) (err error) {
+			stored := bySignature(session.Signature)
+
+			if stored == nil || stored.Status != model.OAuth2DeviceCodeStatusClaimed || stored.ChallengeID != session.ChallengeID {
+				return storage.ErrNoRowsAffected
+			}
+
+			store(session)
+
+			return nil
+		})
+
+	mock.StorageMock.EXPECT().
+		ClaimOAuth2DeviceCodeSession(gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, session *model.OAuth2DeviceCodeSession) (err error) {
+			stored := bySignature(session.Signature)
+
+			if stored == nil || stored.Status != model.OAuth2DeviceCodeStatusNew || stored.ChallengeID.Valid || !stored.Active || stored.Revoked {
+				return storage.ErrNoRowsAffected
+			}
+
+			stored.ChallengeID, stored.Status, stored.Active = session.ChallengeID, session.Status, session.Active
+
+			return nil
+		})
+
+	mock.StorageMock.EXPECT().
+		LoadOAuth2DeviceCodeSession(gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, signature string) (session *model.OAuth2DeviceCodeSession, err error) {
+			if stored := bySignature(signature); stored != nil {
+				value := *stored
+
+				return &value, nil
+			}
+
+			return nil, sql.ErrNoRows
+		})
+
+	setupTestOIDCDeviceCodeStoreDecision(mock, sessions, bySignature)
+}
+
+func setupTestOIDCDeviceCodeStoreDecision(mock *mocks.MockAutheliaCtx, sessions map[string]*model.OAuth2DeviceCodeSession, bySignature func(signature string) *model.OAuth2DeviceCodeSession) {
+	mock.StorageMock.EXPECT().
+		LoadOAuth2DeviceCodeSessionByChallengeID(gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, challengeID uuid.UUID) (session *model.OAuth2DeviceCodeSession, err error) {
+			for _, stored := range sessions {
+				if stored.ChallengeID.Valid && stored.ChallengeID.UUID == challengeID && !stored.Revoked {
+					value := *stored
+
+					return &value, nil
+				}
+			}
+
+			return nil, sql.ErrNoRows
+		})
+
+	mock.StorageMock.EXPECT().
+		DenyOAuth2DeviceCodeSession(gomock.Any(), gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, signature string, challengeID uuid.UUID) (err error) {
+			stored := bySignature(signature)
+
+			if stored == nil || stored.Status != model.OAuth2DeviceCodeStatusClaimed || !stored.ChallengeID.Valid || stored.ChallengeID.UUID != challengeID || !stored.Active || stored.Revoked {
+				return storage.ErrNoRowsAffected
+			}
+
+			stored.Status, stored.Active = model.OAuth2DeviceCodeStatusDenied, false
+
+			return nil
 		})
 }
 
@@ -609,6 +724,24 @@ func mustGetTestOIDCUserCode(t *testing.T, mock *mocks.MockAutheliaCtx) (userCod
 	require.NotEmpty(t, userCode)
 
 	return userCode
+}
+
+func mustClaimTestOIDCDeviceCodeSession(t *testing.T, mock *mocks.MockAutheliaCtx, userCode string, consent *model.OAuth2ConsentSession) {
+	t.Helper()
+
+	signature, err := mock.Ctx.Providers.OpenIDConnect.Strategy.Core.RFC8628UserCodeSignature(mock.Ctx, userCode)
+	require.NoError(t, err)
+
+	device, err := mock.Ctx.Providers.StorageProvider.LoadOAuth2DeviceCodeSessionByUserCode(mock.Ctx, signature)
+	require.NoError(t, err)
+
+	device.ChallengeID = uuid.NullUUID{UUID: consent.ChallengeID, Valid: true}
+	device.Status = model.OAuth2DeviceCodeStatusClaimed
+
+	require.NoError(t, mock.Ctx.Providers.StorageProvider.ClaimOAuth2DeviceCodeSession(mock.Ctx, device))
+
+	consent.Authorized = true
+	consent.SetRespondedAt(mock.Ctx.GetClock().Now(), 0)
 }
 
 func mustGetTestOIDCAuthorizationCode(t *testing.T, mock *mocks.MockAutheliaCtx, values url.Values) (code string) {

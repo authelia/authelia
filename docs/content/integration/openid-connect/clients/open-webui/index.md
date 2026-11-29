@@ -63,6 +63,7 @@ identity_providers:
         client_name: 'Open WebUI'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -114,9 +115,9 @@ OAUTH_ROLES_CLAIM=groups
 OAUTH_CODE_CHALLENGE_METHOD=S256
 ```
 
-###### Docker Compose
+##### Docker Compose
 
-```yaml {title="comppse.yml"}
+```yaml {title="compose.yml"}
 services:
   open-webui:
     environment:
