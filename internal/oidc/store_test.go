@@ -882,6 +882,41 @@ func (s *StoreSuite) TestGetRefreshTokenSessionShouldReturnInactiveWhenRevoked()
 	}
 }
 
+func (s *StoreSuite) TestGetConsumedSessionsShouldReturnNotFound() {
+	sessionData, err := json.Marshal(&oidc.Session{ClientID: "hs256"})
+	s.Require().NoError(err)
+
+	testCases := []struct {
+		name    string
+		active  bool
+		revoked bool
+	}{
+		{"ShouldReturnNotFoundWhenInactive", false, false},
+		{"ShouldReturnNotFoundWhenRevoked", true, true},
+		{"ShouldReturnNotFoundWhenInactiveAndRevoked", false, true},
+	}
+
+	for _, tc := range testCases {
+		s.T().Run(tc.name, func(t *testing.T) {
+			s.mock.EXPECT().LoadOAuth2Session(s.ctx, storage.OAuth2SessionTypePKCEChallenge, abc).
+				Return(&model.OAuth2Session{RequestID: abc, ClientID: "hs256", Session: sessionData, Active: tc.active, Revoked: tc.revoked}, nil)
+
+			r, err := s.store.GetPKCERequestSession(s.ctx, abc, &oidc.Session{})
+
+			assert.Nil(t, r)
+			assert.ErrorIs(t, err, oauthelia2.ErrNotFound)
+
+			s.mock.EXPECT().LoadOAuth2Session(s.ctx, storage.OAuth2SessionTypeOpenIDConnect, abc).
+				Return(&model.OAuth2Session{RequestID: abc, ClientID: "hs256", Session: sessionData, Active: tc.active, Revoked: tc.revoked}, nil)
+
+			r, err = s.store.GetOpenIDConnectSession(s.ctx, abc, &oauthelia2.Request{Session: &oidc.Session{}})
+
+			assert.Nil(t, r)
+			assert.ErrorIs(t, err, oauthelia2.ErrNotFound)
+		})
+	}
+}
+
 func (s *StoreSuite) TestGetSessions() {
 	challenge := model.MustNullUUID(model.NewRandomNullUUID())
 	session := &oidc.Session{
