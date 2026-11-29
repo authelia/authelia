@@ -179,6 +179,9 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertOAuth2BlacklistedJTI: fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
 		sqlInsertOAuth2RequestReplay:  fmt.Sprintf(queryFmtInsertOAuth2RequestReplay, tableOAuth2RequestReplay),
 
+		sqlDeleteOAuth2BlacklistedJTIExpired: fmt.Sprintf(queryFmtDeleteOAuth2BlacklistedJTIExpired, tableOAuth2BlacklistedJTI),
+		sqlDeleteOAuth2RequestReplayExpired:  fmt.Sprintf(queryFmtDeleteOAuth2RequestReplayExpired, tableOAuth2RequestReplay),
+
 		sqlUpdateOAuth2RefreshTokenSessionRequest: fmt.Sprintf(queryFmtUpdateOAuth2RefreshTokenSessionRequest, tableOAuth2RefreshTokenSession),
 		sqlDecideOAuth2DeviceCodeSession:          fmt.Sprintf(queryFmtDecideOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
 		sqlClaimOAuth2DeviceCodeSession:           fmt.Sprintf(queryFmtClaimOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
@@ -207,6 +210,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpdateOAuth2ConsentSessionBinding:               fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionBinding, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionSubjectClear:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionSubjectClear, tableOAuth2ConsentSession),
 		sqlSelectOAuth2ConsentSessionByChallengeID:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionByChallengeID, tableOAuth2ConsentSession),
+		sqlSelectOAuth2ConsentSessionLatestGranted:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionLatestGranted, tableOAuth2ConsentSession),
 
 		sqlCountStaleOAuth2ConsentSessions:  fmt.Sprintf(queryFmtCountStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
 		sqlDeleteStaleOAuth2ConsentSessions: fmt.Sprintf(queryFmtDeleteStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
@@ -433,6 +437,7 @@ type SQLProvider struct {
 	sqlUpdateOAuth2ConsentSessionBinding               string
 	sqlUpdateOAuth2ConsentSessionSubjectClear          string
 	sqlSelectOAuth2ConsentSessionByChallengeID         string
+	sqlSelectOAuth2ConsentSessionLatestGranted         string
 
 	sqlCountStaleOAuth2ConsentSessions  string
 	sqlDeleteStaleOAuth2ConsentSessions string
@@ -496,6 +501,9 @@ type SQLProvider struct {
 
 	sqlInsertOAuth2BlacklistedJTI string
 	sqlInsertOAuth2RequestReplay  string
+
+	sqlDeleteOAuth2BlacklistedJTIExpired string
+	sqlDeleteOAuth2RequestReplayExpired  string
 
 	sqlUpdateOAuth2RefreshTokenSessionRequest string
 	sqlDecideOAuth2DeviceCodeSession          string
@@ -1540,6 +1548,18 @@ func (p *SQLProvider) LoadOAuth2ConsentSessionByChallengeID(ctx context.Context,
 	return consent, nil
 }
 
+// LoadOAuth2ConsentSessionLatestGranted returns the most recently responded OAuth2.0 consent session in the storage
+// provider for the client and subject which was granted, i.e. which an authorization was issued for.
+func (p *SQLProvider) LoadOAuth2ConsentSessionLatestGranted(ctx context.Context, clientID string, subject uuid.UUID) (consent *model.OAuth2ConsentSession, err error) {
+	consent = &model.OAuth2ConsentSession{}
+
+	if err = p.conn(ctx).GetContext(ctx, consent, p.sqlSelectOAuth2ConsentSessionLatestGranted, clientID, subject); err != nil {
+		return nil, fmt.Errorf("error selecting latest granted oauth2 consent session for client with id '%s' and subject '%s': %w", clientID, subject, err)
+	}
+
+	return consent, nil
+}
+
 // SaveOAuth2Session saves an OAut2.0 session to the storage provider.
 func (p *SQLProvider) SaveOAuth2Session(ctx context.Context, sessionType OAuth2SessionType, session model.OAuth2Session) (err error) {
 	var query string
@@ -2075,6 +2095,26 @@ func (p *SQLProvider) SaveOAuth2RequestReplay(ctx context.Context, replay model.
 
 	if err = checkInsertResult(result); err != nil {
 		return fmt.Errorf("error inserting oauth2 request replay of type '%s' with signature '%s' for client '%s': %w", replay.Type, replay.Signature, replay.ClientID, err)
+	}
+
+	return nil
+}
+
+// GarbageCollectionFrequency returns how often GarbageCollection should be performed.
+func (p *SQLProvider) GarbageCollectionFrequency(ctx context.Context) (frequency time.Duration) {
+	return time.Hour
+}
+
+// GarbageCollection deletes expired OAuth 2.0 blacklisted JTI and request replay records.
+func (p *SQLProvider) GarbageCollection(ctx context.Context) (err error) {
+	now := time.Now().UTC()
+
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteOAuth2BlacklistedJTIExpired, now); err != nil {
+		return fmt.Errorf("error deleting expired rows from table '%s': %w", tableOAuth2BlacklistedJTI, err)
+	}
+
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteOAuth2RequestReplayExpired, now); err != nil {
+		return fmt.Errorf("error deleting expired rows from table '%s': %w", tableOAuth2RequestReplay, err)
 	}
 
 	return nil

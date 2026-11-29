@@ -295,6 +295,17 @@ func setupTestOIDCSessionStore(t *testing.T, mock *mocks.MockAutheliaCtx) (store
 		})
 
 	mock.StorageMock.EXPECT().
+		LoadOAuth2RefreshTokenSessionAccessSignature(gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, signature string) (accessSignature string, err error) {
+			if s, ok := sessions[storage.OAuth2SessionTypeRefreshToken][signature]; ok {
+				return s.AccessSignature, nil
+			}
+
+			return "", sql.ErrNoRows
+		})
+
+	mock.StorageMock.EXPECT().
 		RevokeOAuth2Session(gomock.Any(), gomock.Any(), gomock.Any()).
 		AnyTimes().
 		DoAndReturn(func(_ context.Context, sessionType storage.OAuth2SessionType, signature string) (err error) {
@@ -436,6 +447,28 @@ func setupTestOIDCConsentStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		})
 
 	mock.StorageMock.EXPECT().
+		LoadOAuth2ConsentSessionLatestGranted(gomock.Any(), gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, clientID string, subject uuid.UUID) (consent *model.OAuth2ConsentSession, err error) {
+			for _, stored := range consents {
+				switch {
+				case stored.ClientID != clientID, !stored.Subject.Valid, stored.Subject.UUID != subject, !stored.Granted, !stored.RespondedAt.Valid:
+					continue
+				case consent == nil, stored.RespondedAt.Time.After(consent.RespondedAt.Time), stored.RespondedAt.Time.Equal(consent.RespondedAt.Time) && stored.ID > consent.ID:
+					value := *stored
+
+					consent = &value
+				}
+			}
+
+			if consent == nil {
+				return nil, sql.ErrNoRows
+			}
+
+			return consent, nil
+		})
+
+	mock.StorageMock.EXPECT().
 		SaveOAuth2ConsentSessionGranted(gomock.Any(), gomock.Any()).
 		AnyTimes().
 		DoAndReturn(func(_ context.Context, id int) (err error) {
@@ -560,7 +593,7 @@ func mustGetTestOIDCSubject(t *testing.T, mock *mocks.MockAutheliaCtx, clientID 
 	return subject
 }
 
-func setupTestOIDCDeviceCodeStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
+func setupTestOIDCDeviceCodeStore(t *testing.T, mock *mocks.MockAutheliaCtx) (stored func() []*model.OAuth2DeviceCodeSession) {
 	t.Helper()
 
 	sessions := map[string]*model.OAuth2DeviceCodeSession{}
@@ -669,6 +702,16 @@ func setupTestOIDCDeviceCodeStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		})
 
 	setupTestOIDCDeviceCodeStoreDecision(mock, sessions, bySignature)
+
+	return func() []*model.OAuth2DeviceCodeSession {
+		values := make([]*model.OAuth2DeviceCodeSession, 0, len(sessions))
+
+		for _, value := range sessions {
+			values = append(values, value)
+		}
+
+		return values
+	}
 }
 
 func setupTestOIDCDeviceCodeStoreDecision(mock *mocks.MockAutheliaCtx, sessions map[string]*model.OAuth2DeviceCodeSession, bySignature func(signature string) *model.OAuth2DeviceCodeSession) {

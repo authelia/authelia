@@ -652,6 +652,14 @@ const (
 		FROM %s
 		WHERE challenge_id = ?;`
 
+	queryFmtSelectOAuth2ConsentSessionLatestGranted = `
+		SELECT id, challenge_id, client_id, subject, binding, authorized, granted, requested_at, expires_at, responded_at,
+		form_data, requested_scopes, granted_scopes, requested_audience, granted_audience, requested_resource, granted_resource, granted_claims, preconfiguration
+		FROM %s
+		WHERE client_id = ? AND subject = ? AND granted = TRUE AND responded_at IS NOT NULL
+		ORDER BY responded_at DESC, id DESC
+		LIMIT 1;`
+
 	queryFmtInsertOAuth2ConsentSession = `
 		INSERT INTO %s (challenge_id, client_id, subject, binding, authorized, granted, requested_at, expires_at, responded_at,
 		form_data, requested_scopes, granted_scopes, requested_audience, granted_audience, requested_resource, granted_resource, granted_claims, preconfiguration)
@@ -963,6 +971,22 @@ const (
 			ON CONFLICT (type, client_id, signature)
 			DO UPDATE SET expires_at = $4
 			WHERE %[1]s.expires_at <= $5;`
+
+	queryFmtDeleteOAuth2BlacklistedJTIExpired = `
+		DELETE FROM %s
+		WHERE expires_at < ?;`
+
+	queryFmtDeleteOAuth2BlacklistedJTIExpiredSQLite = `
+		DELETE FROM %s
+		WHERE julianday(expires_at) < julianday(?);`
+
+	queryFmtDeleteOAuth2RequestReplayExpired = `
+		DELETE FROM %s
+		WHERE expires_at < ?;`
+
+	queryFmtDeleteOAuth2RequestReplayExpiredSQLite = `
+		DELETE FROM %s
+		WHERE julianday(expires_at) < julianday(?);`
 
 	//nolint:gosec // Not a Credential.
 	queryFmtUpdateOAuth2RefreshTokenSessionRequest = `
