@@ -133,9 +133,6 @@ type RegisteredClient struct {
 	IntrospectionEndpointAuthMethod     string
 	IntrospectionEndpointAuthSigningAlg string
 
-	PushedAuthorizationRequestEndpointAuthMethod     string
-	PushedAuthorizationRequestEndpointAuthSigningAlg string
-
 	RefreshFlowIgnoreOriginalGrantedScopes  bool
 	AllowMultipleAuthenticationMethods      bool
 	ClientCredentialsFlowAllowImplicitScope bool
@@ -211,7 +208,7 @@ type Client interface {
 
 	ValidateResponseModePolicy(r oauthelia2.AuthorizeRequester) (err error)
 
-	GetConsentResponseBody(session RequesterFormSession, form url.Values, authTime time.Time, disablePreConf bool) (body ConsentGetResponseBody)
+	GetConsentResponseBody(session RequesterFormSession, form url.Values, authTime, now time.Time, disablePreConf bool) (body ConsentGetResponseBody)
 	GetConsentPolicy() ClientConsentPolicy
 	IsAuthenticationLevelSufficient(level authentication.Level, subject authorization.Subject) (sufficient bool)
 	GetAuthorizationPolicyRequiredLevel(subject authorization.Subject) (level authorization.Level)

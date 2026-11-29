@@ -356,10 +356,11 @@ func (s *Store) DeletePKCERequestSession(ctx context.Context, signature string) 
 	return s.revokeSessionBySignature(ctx, storage.OAuth2SessionTypePKCEChallenge, signature)
 }
 
-// GetPKCERequestSession gets the authorization request for a given PKCE request.
+// GetPKCERequestSession gets the authorization request for a given PKCE request. It returns the oauthelia2.ErrNotFound
+// error when no session exists for the signature, including when the session was deleted or revoked.
 // This implements a portion of pkce.PKCERequestStorage.
 func (s *Store) GetPKCERequestSession(ctx context.Context, signature string, session oauthelia2.Session) (requester oauthelia2.Requester, err error) {
-	return s.loadRequesterBySignature(ctx, storage.OAuth2SessionTypePKCEChallenge, signature, session)
+	return s.loadUnconsumedRequesterBySignature(ctx, storage.OAuth2SessionTypePKCEChallenge, signature, session)
 }
 
 // SetPKCEChallengeUsed atomically records that the client used the 'code_challenge' in an accepted authorization
@@ -393,11 +394,11 @@ func (s *Store) DeleteOpenIDConnectSession(ctx context.Context, authorizeCode st
 
 // GetOpenIDConnectSession returns error:
 // - nil if a session was found,
-// - ErrNoSessionFound if no session was found
+// - ErrNoSessionFound if no session was found, including when the session was deleted or revoked,
 // - or an arbitrary error if an error occurred.
 // This implements a portion of openid.OpenIDConnectRequestStorage.
 func (s *Store) GetOpenIDConnectSession(ctx context.Context, authorizeCode string, request oauthelia2.Requester) (r oauthelia2.Requester, err error) {
-	return s.loadRequesterBySignature(ctx, storage.OAuth2SessionTypeOpenIDConnect, authorizeCode, request.GetSession())
+	return s.loadUnconsumedRequesterBySignature(ctx, storage.OAuth2SessionTypeOpenIDConnect, authorizeCode, request.GetSession())
 }
 
 // CreateDeviceCodeSession implements the oauth2.DeviceCodeStorage interface. It returns the
@@ -593,6 +594,14 @@ func (s *Store) loadRequesterBySignature(ctx context.Context, sessionType storag
 	}
 
 	return r, nil
+}
+
+func (s *Store) loadUnconsumedRequesterBySignature(ctx context.Context, sessionType storage.OAuth2SessionType, signature string, session oauthelia2.Session) (r oauthelia2.Requester, err error) {
+	if r, err = s.loadRequesterBySignature(ctx, sessionType, signature, session); oauthelia2.IsOutermostError(err, oauthelia2.ErrInactiveToken) {
+		return nil, oauthelia2.ErrNotFound
+	}
+
+	return r, err
 }
 
 func (s *Store) saveSession(ctx context.Context, sessionType storage.OAuth2SessionType, signature string, r oauthelia2.Requester) (err error) {

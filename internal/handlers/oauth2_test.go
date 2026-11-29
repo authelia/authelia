@@ -61,8 +61,6 @@ var (
 
 var regexpErrorInvalidClient = regexp.MustCompile(`^Client authentication failed \(e\.g\., unknown client, no client authentication included, or unsupported authentication method\)\.`)
 
-var regexpIntrospectionIssuerMismatch = regexp.MustCompile(`The original request and the introspection request occurred at endpoints where the origin or effective issuer did not match\.`)
-
 var (
 	regexpRevocationRequestIssuerError = regexp.MustCompile(`^Revocation Request with id '[^']+' could not be processed: `)
 	regexpRevocationRequestFailed      = regexp.MustCompile(`^Revocation Request with id '[^']+' failed with error: `)
@@ -90,16 +88,19 @@ var (
 )
 
 var (
-	regexpAuthorizationIssuerError         = regexp.MustCompile(`^Authorization Request could not be processed: `)
-	regexpAuthorizationFailed              = regexp.MustCompile(`^Authorization Request .*(failed|could not be processed)`)
-	regexpAuthorizationPromptNoneAnonymous = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is not logged in$`)
+	regexpAuthorizationIssuerError           = regexp.MustCompile(`^Authorization Request could not be processed: `)
+	regexpAuthorizationFailed                = regexp.MustCompile(`^Authorization Request .*(failed|could not be processed)`)
+	regexpAuthorizationPromptNoneAnonymous   = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is not logged in$`)
+	regexpAuthorizationPromptNoneLogin       = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to authenticate again$`)
+	regexpAuthorizationPromptNoneConsent     = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to provide consent$`)
+	regexpAuthorizationPromptNoneInteraction = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to perform additional authentication$`)
 )
 
 var regexpConsentMalformedChallengeID = regexp.MustCompile(`error occurred parsing the consent id [(]challenge[)] 'not-a-uuid'`)
 
 var regexpAccessRequestIssuerMismatch = regexp.MustCompile(`^Access Request with id '[^']+' could not be processed: `)
 
-var regexpUserInfoNotAccessToken = regexp.MustCompile(`bearer authorization failed as the token is not an Access Token$`)
+var regexpUserInfoNotAccessToken = regexp.MustCompile(`The credential was of type 'refresh_token' rather than 'access_token'\.$`)
 
 var regexpUnsafeTargetURI = regexp.MustCompile(`^Error occurred determining if the URI '.*' is safe to redirect to as it could not be parsed$`)
 

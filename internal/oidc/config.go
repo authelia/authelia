@@ -330,13 +330,19 @@ func (c *Config) LoadHandlers(store *Store) {
 	var statelessJWT any
 
 	if c.JWTAccessToken.Enable && c.JWTAccessToken.EnableStatelessIntrospection {
-		statelessJWT = &oauth2.StatelessJWTValidator{
+		stateless := &oauth2.StatelessJWTValidator{
 			StatelessJWTStrategy: &StatelessJWTStrategy{
 				Strategy:     c.Strategy.JWT,
 				CoreStrategy: c.Strategy.Core,
 			},
 			Config: c,
 		}
+
+		if store != nil {
+			stateless.Clients = store
+		}
+
+		statelessJWT = stateless
 	}
 
 	handlers := []any{
