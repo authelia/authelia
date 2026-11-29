@@ -2148,6 +2148,11 @@ initial issuance from a token which was issued to another client requires [imper
 The `sub` of the Transaction Token is the pairwise subject of the requesting client, so the clients representing the
 workloads of one trust domain should share a [sector_identifier_uri](#sector_identifier_uri).
 
+The scopes of a Transaction Token are limited to those of its `subject_token`. An ID Token carries no scopes, so a
+Transaction Token issued for an ID Token, which requires [own_id_token_exchange_allowed](#own_id_token_exchange_allowed),
+is limited to the scopes of the most recent consent the user granted the client. The request is rejected when no such
+consent exists, for example once it has been removed by the cleanup of stale consent sessions.
+
 ### Notes
 
 - A denial because the owner of the token does not permit the exchange, or because a required `may_act` claim is

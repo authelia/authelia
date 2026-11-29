@@ -1643,6 +1643,60 @@ func TestOAuth2TokenPOSTTokenExchangeTxnToken(t *testing.T) {
 		assert.NotEmpty(t, claims["txn"])
 	})
 
+	ownIDTokenMutator := func(config *schema.IdentityProvidersOpenIDConnect, _, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+		exchange.GrantTypes = append(exchange.GrantTypes, oidc.GrantTypeAuthorizationCode)
+		exchange.ResponseTypes = []string{oidc.ResponseTypeAuthorizationCodeFlow}
+		exchange.RedirectURIs = []string{testOIDCRedirectURI}
+		exchange.ConsentMode = "implicit"
+		exchange.SubjectTokenTypesSupported = []string{oidc.TokenTypeIDToken}
+		exchange.OwnIDTokenExchangeAllowed = true
+	}
+
+	t.Run("ShouldIssueTxnTokenFromOwnIDTokenWithinConsentedScopes", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		setupTestOIDCTokenExchangeFlow(t, mock, txnMutator, ownIDTokenMutator)
+
+		subject, ok := mustGetTestOIDCClientTokenResponse(t, mock, testOIDCTokenExchangeID)["id_token"].(string)
+
+		require.True(t, ok)
+
+		code, response := doTestOIDCTokenExchange(t, mock, newTxnValues(testOIDCTokenExchangeID, subject, oidc.TokenTypeIDToken))
+
+		require.Equal(t, http.StatusOK, code, response)
+		assert.Equal(t, oidc.TokenTypeTxnToken, response[testOIDCFormParameterIssuedTokenType])
+
+		token, ok := response["access_token"].(string)
+
+		require.True(t, ok, response)
+
+		claims := mustDecodeTestJWTClaims(t, token)
+
+		assert.Equal(t, []string{trustDomain}, mustGetTestJWTAudience(t, claims))
+		assert.Equal(t, oidc.ScopeOpenID, claims["scope"])
+		assert.Equal(t, mustDecodeTestJWTClaims(t, subject)[oidc.ClaimSubject], claims[oidc.ClaimSubject])
+	})
+
+	t.Run("ShouldRejectTxnTokenFromOwnIDTokenBeyondConsentedScopes", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		setupTestOIDCTokenExchangeFlow(t, mock, txnMutator, ownIDTokenMutator)
+
+		subject, ok := mustGetTestOIDCClientTokenResponse(t, mock, testOIDCTokenExchangeID)["id_token"].(string)
+
+		require.True(t, ok)
+
+		values := newTxnValues(testOIDCTokenExchangeID, subject, oidc.TokenTypeIDToken)
+		values.Set(oidc.FormParameterScope, oidc.ScopeOpenID+" "+oidc.ScopeProfile)
+
+		code, response := doTestOIDCTokenExchange(t, mock, values)
+
+		assert.Equal(t, http.StatusBadRequest, code, response)
+		assert.Equal(t, "invalid_scope", response["error"], response)
+	})
+
 	t.Run("ShouldRejectTxnTokenWithoutAudience", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
