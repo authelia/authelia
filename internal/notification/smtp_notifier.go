@@ -106,7 +106,6 @@ func NewSMTPNotifier(config *schema.NotifierSMTP, certPool *x509.CertPool) *SMTP
 	}
 }
 
-// newSMTPDialContextFunc implements a custom dialer in order to support connection proxying.
 func newSMTPDialContextFunc(config *schema.NotifierSMTP, configTLS *tls.Config) gomail.DialContextFunc {
 	return func(ctx context.Context, network, address string) (conn net.Conn, err error) {
 		if conn, err = proxy.Dial(ctx, network, address); err != nil {
@@ -117,8 +116,6 @@ func newSMTPDialContextFunc(config *schema.NotifierSMTP, configTLS *tls.Config) 
 			return conn, nil
 		}
 
-		// go-mail only applies implicit TLS itself when using the built-in dialer.
-		// Implement this around the proxied dialer.
 		tlsConn := tls.Client(conn, configTLS)
 
 		if err = tlsConn.HandshakeContext(ctx); err != nil {
