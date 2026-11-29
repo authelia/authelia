@@ -1272,7 +1272,7 @@ func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeClientCreden
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Eq(mock.Ctx), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
 		Return(oauthSession, nil)
 
 	handleAuthzRequest(authz, mock.Ctx)
@@ -1367,7 +1367,7 @@ func (s *AuthzSuite) TestShouldRejectBearerSchemeClientCredentialsWithoutBearerA
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Eq(mock.Ctx), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
 		Return(oauthSession, nil)
 
 	handleAuthzRequest(authz, mock.Ctx)
@@ -1460,7 +1460,7 @@ func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target, strat
 	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
 
 	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Eq(mock.Ctx), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
 		Return(oauthSession, nil)
 
 	handleAuthzRequest(authz, mock.Ctx)

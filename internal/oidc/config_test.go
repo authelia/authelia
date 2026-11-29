@@ -329,6 +329,20 @@ func TestNewConfig(t *testing.T) {
 	config.LoadHandlers(nil)
 
 	assert.Len(t, config.Handlers.TokenIntrospection, 2)
+
+	stateless, ok := config.Handlers.TokenIntrospection[0].(*oauth2.StatelessJWTValidator)
+
+	require.True(t, ok)
+	assert.Nil(t, stateless.Clients)
+
+	store := oidc.NewStore(&schema.Configuration{IdentityProviders: schema.IdentityProviders{OIDC: c}}, nil)
+
+	config.LoadHandlers(store)
+
+	stateless, ok = config.Handlers.TokenIntrospection[0].(*oauth2.StatelessJWTValidator)
+
+	require.True(t, ok)
+	assert.Equal(t, store, stateless.Clients)
 }
 
 func TestConfig_LoadHandlersOrder(t *testing.T) {

@@ -202,6 +202,15 @@ func TestOAuth2DeviceAuthorizationPUTShouldMatchConsentToDevice(t *testing.T) {
 			err: "the consent session belongs to client 'authorization-code' rather than client 'device-code'",
 		},
 		{
+			name: "ShouldRejectConsentSessionForAnotherScope",
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, consent *model.OAuth2ConsentSession) (userCode string) {
+				consent.RequestedScopes = model.StringSlicePipeDelimited{oidc.ScopeOpenID, oidc.ScopeProfile}
+
+				return ""
+			},
+			err: "the consent session requested scope 'openid profile' rather than scope 'openid'",
+		},
+		{
 			name: "ShouldRejectUnauthorizedConsentSession",
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, consent *model.OAuth2ConsentSession) (userCode string) {
 				consent.Authorized = false

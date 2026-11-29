@@ -64,42 +64,40 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		AudienceStrategy:      NewAudienceStrategy(config.AudienceStrategy),
 		ResourceStrategy:      NewResourceStrategy(config.ResourceStrategy),
 
-		AuthorizationSignedResponseAlg:                   config.AuthorizationSignedResponseAlg,
-		AuthorizationSignedResponseKeyID:                 config.AuthorizationSignedResponseKeyID,
-		AuthorizationEncryptedResponseAlg:                config.AuthorizationEncryptedResponseAlg,
-		AuthorizationEncryptedResponseEnc:                config.AuthorizationEncryptedResponseEnc,
-		AuthorizationEncryptedResponseKeyID:              config.AuthorizationEncryptedResponseKeyID,
-		IDTokenSignedResponseAlg:                         config.IDTokenSignedResponseAlg,
-		IDTokenSignedResponseKeyID:                       config.IDTokenSignedResponseKeyID,
-		IDTokenEncryptedResponseAlg:                      config.IDTokenEncryptedResponseAlg,
-		IDTokenEncryptedResponseEnc:                      config.IDTokenEncryptedResponseEnc,
-		IDTokenEncryptedResponseKeyID:                    config.IDTokenEncryptedResponseKeyID,
-		AccessTokenSignedResponseAlg:                     config.AccessTokenSignedResponseAlg,
-		AccessTokenSignedResponseKeyID:                   config.AccessTokenSignedResponseKeyID,
-		AccessTokenEncryptedResponseAlg:                  config.AccessTokenEncryptedResponseAlg,
-		AccessTokenEncryptedResponseEnc:                  config.AccessTokenEncryptedResponseEnc,
-		AccessTokenEncryptedResponseKeyID:                config.AccessTokenEncryptedResponseKeyID,
-		UserinfoSignedResponseAlg:                        config.UserinfoSignedResponseAlg,
-		UserinfoSignedResponseKeyID:                      config.UserinfoSignedResponseKeyID,
-		UserinfoEncryptedResponseAlg:                     config.UserinfoEncryptedResponseAlg,
-		UserinfoEncryptedResponseEnc:                     config.UserinfoEncryptedResponseEnc,
-		UserinfoEncryptedResponseKeyID:                   config.UserinfoEncryptedResponseKeyID,
-		IntrospectionSignedResponseAlg:                   config.IntrospectionSignedResponseAlg,
-		IntrospectionSignedResponseKeyID:                 config.IntrospectionSignedResponseKeyID,
-		IntrospectionEncryptedResponseAlg:                config.IntrospectionEncryptedResponseAlg,
-		IntrospectionEncryptedResponseEnc:                config.IntrospectionEncryptedResponseEnc,
-		IntrospectionEncryptedResponseKeyID:              config.IntrospectionEncryptedResponseKeyID,
-		RequestObjectSigningAlg:                          config.RequestObjectSigningAlg,
-		RequestObjectEncryptionAlg:                       config.RequestObjectEncryptionAlg,
-		RequestObjectEncryptionEnc:                       config.RequestObjectEncryptionEnc,
-		TokenEndpointAuthMethod:                          config.TokenEndpointAuthMethod,
-		TokenEndpointAuthSigningAlg:                      config.TokenEndpointAuthSigningAlg,
-		RevocationEndpointAuthMethod:                     config.RevocationEndpointAuthMethod,
-		RevocationEndpointAuthSigningAlg:                 config.RevocationEndpointAuthSigningAlg,
-		IntrospectionEndpointAuthMethod:                  config.IntrospectionEndpointAuthMethod,
-		IntrospectionEndpointAuthSigningAlg:              config.IntrospectionEndpointAuthSigningAlg,
-		PushedAuthorizationRequestEndpointAuthMethod:     config.PushedAuthorizationRequestEndpointAuthMethod,
-		PushedAuthorizationRequestEndpointAuthSigningAlg: config.PushedAuthorizationRequestAuthSigningAlg,
+		AuthorizationSignedResponseAlg:      config.AuthorizationSignedResponseAlg,
+		AuthorizationSignedResponseKeyID:    config.AuthorizationSignedResponseKeyID,
+		AuthorizationEncryptedResponseAlg:   config.AuthorizationEncryptedResponseAlg,
+		AuthorizationEncryptedResponseEnc:   config.AuthorizationEncryptedResponseEnc,
+		AuthorizationEncryptedResponseKeyID: config.AuthorizationEncryptedResponseKeyID,
+		IDTokenSignedResponseAlg:            config.IDTokenSignedResponseAlg,
+		IDTokenSignedResponseKeyID:          config.IDTokenSignedResponseKeyID,
+		IDTokenEncryptedResponseAlg:         config.IDTokenEncryptedResponseAlg,
+		IDTokenEncryptedResponseEnc:         config.IDTokenEncryptedResponseEnc,
+		IDTokenEncryptedResponseKeyID:       config.IDTokenEncryptedResponseKeyID,
+		AccessTokenSignedResponseAlg:        config.AccessTokenSignedResponseAlg,
+		AccessTokenSignedResponseKeyID:      config.AccessTokenSignedResponseKeyID,
+		AccessTokenEncryptedResponseAlg:     config.AccessTokenEncryptedResponseAlg,
+		AccessTokenEncryptedResponseEnc:     config.AccessTokenEncryptedResponseEnc,
+		AccessTokenEncryptedResponseKeyID:   config.AccessTokenEncryptedResponseKeyID,
+		UserinfoSignedResponseAlg:           config.UserinfoSignedResponseAlg,
+		UserinfoSignedResponseKeyID:         config.UserinfoSignedResponseKeyID,
+		UserinfoEncryptedResponseAlg:        config.UserinfoEncryptedResponseAlg,
+		UserinfoEncryptedResponseEnc:        config.UserinfoEncryptedResponseEnc,
+		UserinfoEncryptedResponseKeyID:      config.UserinfoEncryptedResponseKeyID,
+		IntrospectionSignedResponseAlg:      config.IntrospectionSignedResponseAlg,
+		IntrospectionSignedResponseKeyID:    config.IntrospectionSignedResponseKeyID,
+		IntrospectionEncryptedResponseAlg:   config.IntrospectionEncryptedResponseAlg,
+		IntrospectionEncryptedResponseEnc:   config.IntrospectionEncryptedResponseEnc,
+		IntrospectionEncryptedResponseKeyID: config.IntrospectionEncryptedResponseKeyID,
+		RequestObjectSigningAlg:             config.RequestObjectSigningAlg,
+		RequestObjectEncryptionAlg:          config.RequestObjectEncryptionAlg,
+		RequestObjectEncryptionEnc:          config.RequestObjectEncryptionEnc,
+		TokenEndpointAuthMethod:             config.TokenEndpointAuthMethod,
+		TokenEndpointAuthSigningAlg:         config.TokenEndpointAuthSigningAlg,
+		RevocationEndpointAuthMethod:        config.RevocationEndpointAuthMethod,
+		RevocationEndpointAuthSigningAlg:    config.RevocationEndpointAuthSigningAlg,
+		IntrospectionEndpointAuthMethod:     config.IntrospectionEndpointAuthMethod,
+		IntrospectionEndpointAuthSigningAlg: config.IntrospectionEndpointAuthSigningAlg,
 
 		JSONWebKeysURI: config.JSONWebKeysURI,
 		JSONWebKeys:    NewJSONWebKeySet(config.JSONWebKeys),
@@ -540,24 +538,6 @@ func (c *RegisteredClient) GetIntrospectionEndpointAuthSigningAlg() (alg string)
 	return c.IntrospectionEndpointAuthSigningAlg
 }
 
-// GetPushedAuthorizationRequestEndpointAuthMethod returns the requested Client Authentication Method for the
-// Pushed Authorization Request Endpoint. The options are client_secret_post, client_secret_basic, client_secret_jwt,
-// private_key_jwt, and none.
-func (c *RegisteredClient) GetPushedAuthorizationRequestEndpointAuthMethod() (method string) {
-	if c.Public && c.PushedAuthorizationRequestEndpointAuthMethod == "" {
-		c.PushedAuthorizationRequestEndpointAuthMethod = ClientAuthMethodNone
-	}
-
-	return c.PushedAuthorizationRequestEndpointAuthMethod
-}
-
-// GetPushedAuthorizationRequestEndpointAuthSigningAlg returns the JWS [JWS] alg algorithm [JWA] that MUST be used for
-// signing the JWT [JWT] used to authenticate the Client at the Pushed Authorization Request Endpoint for the
-// private_key_jwt and client_secret_jwt authentication methods.
-func (c *RegisteredClient) GetPushedAuthorizationRequestEndpointAuthSigningAlg() (alg string) {
-	return c.PushedAuthorizationRequestEndpointAuthSigningAlg
-}
-
 // GetEnableJWTProfileOAuthAccessTokens returns true if this client is configured to return the
 // RFC9068 JWT Profile for OAuth 2.0 Access Tokens.
 func (c *RegisteredClient) GetEnableJWTProfileOAuthAccessTokens() (enable bool) {
@@ -591,7 +571,7 @@ func (c *RegisteredClient) GetPKCEChallengeMethod() (method string) {
 }
 
 // GetConsentResponseBody returns the proper consent response body for this session.OIDCWorkflowSession.
-func (c *RegisteredClient) GetConsentResponseBody(session RequesterFormSession, form url.Values, authTime time.Time, disablePreConf bool) ConsentGetResponseBody {
+func (c *RegisteredClient) GetConsentResponseBody(session RequesterFormSession, form url.Values, authTime, now time.Time, disablePreConf bool) ConsentGetResponseBody {
 	body := ConsentGetResponseBody{
 		ClientID:          c.ID,
 		ClientDescription: c.Name,
@@ -623,7 +603,7 @@ func (c *RegisteredClient) GetConsentResponseBody(session RequesterFormSession, 
 				body.Claims, body.EssentialClaims = claims.ToSlices()
 			}
 
-			body.RequireLogin = RequestFormRequiresLogin(form, session.GetRequestedAt(), authTime)
+			body.RequireLogin = RequestFormRequiresLogin(form, session.GetRequestedAt(), authTime, now)
 
 			if body.PreConfiguration && (FormRequiresExplicitConsent(form) || !FormIsClientIdentityAssured(c, form)) {
 				body.PreConfiguration = false
@@ -929,57 +909,4 @@ func (c *RegisteredClient) getGrantTypeLifespan(gt oauthelia2.GrantType) (gtl sc
 	default:
 		return gtl
 	}
-}
-
-// NewUserinfoClient returns a jwt.Client which decorates the given client for the UserInfo endpoint.
-func NewUserinfoClient(client Client) jwt.Client {
-	return &decoratedUserinfoClient{client: client}
-}
-
-type decoratedUserinfoClient struct {
-	client Client
-}
-
-func (d decoratedUserinfoClient) GetSigningKeyID() (kid string) {
-	return d.client.GetUserinfoSignedResponseKeyID()
-}
-
-func (d decoratedUserinfoClient) GetSigningAlg() (alg string) {
-	return d.client.GetUserinfoSignedResponseAlg()
-}
-
-func (d decoratedUserinfoClient) GetEncryptionKeyID() (kid string) {
-	return d.client.GetUserinfoEncryptedResponseKeyID()
-}
-
-func (d decoratedUserinfoClient) GetEncryptionAlg() (alg string) {
-	return d.client.GetUserinfoEncryptedResponseAlg()
-}
-
-func (d decoratedUserinfoClient) GetEncryptionEnc() (enc string) {
-	return d.client.GetUserinfoEncryptedResponseEnc()
-}
-
-func (d decoratedUserinfoClient) IsClientSigned() (is bool) {
-	return false
-}
-
-func (d decoratedUserinfoClient) IsPublic() (public bool) {
-	return d.client.IsPublic()
-}
-
-func (d decoratedUserinfoClient) GetID() string {
-	return d.client.GetID()
-}
-
-func (d decoratedUserinfoClient) GetClientSecretPlainText() (secret []byte, ok bool, err error) {
-	return d.client.GetClientSecretPlainText()
-}
-
-func (d decoratedUserinfoClient) GetJSONWebKeys() (jwks *jose.JSONWebKeySet) {
-	return d.client.GetJSONWebKeys()
-}
-
-func (d decoratedUserinfoClient) GetJSONWebKeysURI() (uri string) {
-	return d.client.GetJSONWebKeysURI()
 }
