@@ -1506,3 +1506,84 @@ func TestStoreGetSubjectForTokenExchangeUnsupported(t *testing.T) {
 	assert.ErrorIs(t, err, oauthelia2.ErrInvalidRequest)
 	assert.Contains(t, oauthelia2.ErrorToRFC6749Error(err).HintField, oidc.TokenTypeJWT)
 }
+
+func (s *StoreSuite) TestGetTxnTokenSubjectScopes() {
+	subject := uuid.Must(uuid.NewRandom())
+
+	client := &oidc.RegisteredClient{ID: "hs256"}
+
+	testCases := []struct {
+		name     string
+		client   oauthelia2.Client
+		subject  string
+		setup    func()
+		expected []string
+		err      string
+	}{
+		{
+			"ShouldReturnLatestGrantedConsentScopes",
+			client,
+			subject.String(),
+			func() {
+				s.mock.EXPECT().LoadOAuth2ConsentSessionLatestGranted(s.ctx, "hs256", subject).
+					Return(&model.OAuth2ConsentSession{GrantedScopes: model.StringSlicePipeDelimited{oidc.ScopeOpenID, oidc.ScopeProfile}}, nil)
+			},
+			[]string{oidc.ScopeOpenID, oidc.ScopeProfile},
+			"",
+		},
+		{
+			"ShouldReturnNoScopesWithoutConsent",
+			client,
+			subject.String(),
+			func() {
+				s.mock.EXPECT().LoadOAuth2ConsentSessionLatestGranted(s.ctx, "hs256", subject).
+					Return(nil, fmt.Errorf("error selecting: %w", sql.ErrNoRows))
+			},
+			nil,
+			"",
+		},
+		{
+			"ShouldReturnStorageError",
+			client,
+			subject.String(),
+			func() {
+				s.mock.EXPECT().LoadOAuth2ConsentSessionLatestGranted(s.ctx, "hs256", subject).
+					Return(nil, fmt.Errorf("bad conn"))
+			},
+			nil,
+			"bad conn",
+		},
+		{
+			"ShouldReturnNoScopesForNonUUIDSubject",
+			client,
+			"john",
+			func() {},
+			nil,
+			"",
+		},
+		{
+			"ShouldReturnNoScopesWithoutClient",
+			nil,
+			subject.String(),
+			func() {},
+			nil,
+			"",
+		},
+	}
+
+	for _, tc := range testCases {
+		s.T().Run(tc.name, func(t *testing.T) {
+			tc.setup()
+
+			scopes, err := s.store.GetTxnTokenSubjectScopes(s.ctx, tc.client, "example.com", oidc.TokenTypeIDToken, tc.subject, nil)
+
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.err)
+			}
+
+			assert.Equal(t, tc.expected, scopes)
+		})
+	}
+}

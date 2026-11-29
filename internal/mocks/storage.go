@@ -835,6 +835,21 @@ func (mr *MockStorageMockRecorder) LoadOAuth2ConsentSessionByChallengeID(ctx, ch
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2ConsentSessionByChallengeID", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2ConsentSessionByChallengeID), ctx, challengeID)
 }
 
+// LoadOAuth2ConsentSessionLatestGranted mocks base method.
+func (m *MockStorage) LoadOAuth2ConsentSessionLatestGranted(ctx context.Context, clientID string, subject uuid.UUID) (*model.OAuth2ConsentSession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadOAuth2ConsentSessionLatestGranted", ctx, clientID, subject)
+	ret0, _ := ret[0].(*model.OAuth2ConsentSession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadOAuth2ConsentSessionLatestGranted indicates an expected call of LoadOAuth2ConsentSessionLatestGranted.
+func (mr *MockStorageMockRecorder) LoadOAuth2ConsentSessionLatestGranted(ctx, clientID, subject any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2ConsentSessionLatestGranted", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2ConsentSessionLatestGranted), ctx, clientID, subject)
+}
+
 // LoadOAuth2DPoPNonce mocks base method.
 func (m *MockStorage) LoadOAuth2DPoPNonce(ctx context.Context, signature string) (*model.OAuth2DPoPNonce, error) {
 	m.ctrl.T.Helper()

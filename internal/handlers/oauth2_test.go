@@ -447,6 +447,28 @@ func setupTestOIDCConsentStore(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		})
 
 	mock.StorageMock.EXPECT().
+		LoadOAuth2ConsentSessionLatestGranted(gomock.Any(), gomock.Any(), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, clientID string, subject uuid.UUID) (consent *model.OAuth2ConsentSession, err error) {
+			for _, stored := range consents {
+				switch {
+				case stored.ClientID != clientID, !stored.Subject.Valid, stored.Subject.UUID != subject, !stored.Granted, !stored.RespondedAt.Valid:
+					continue
+				case consent == nil, stored.RespondedAt.Time.After(consent.RespondedAt.Time), stored.RespondedAt.Time.Equal(consent.RespondedAt.Time) && stored.ID > consent.ID:
+					value := *stored
+
+					consent = &value
+				}
+			}
+
+			if consent == nil {
+				return nil, sql.ErrNoRows
+			}
+
+			return consent, nil
+		})
+
+	mock.StorageMock.EXPECT().
 		SaveOAuth2ConsentSessionGranted(gomock.Any(), gomock.Any()).
 		AnyTimes().
 		DoAndReturn(func(_ context.Context, id int) (err error) {

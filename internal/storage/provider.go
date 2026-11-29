@@ -353,6 +353,10 @@ type Provider interface {
 	// challenge ID.
 	LoadOAuth2ConsentSessionByChallengeID(ctx context.Context, challengeID uuid.UUID) (consent *model.OAuth2ConsentSession, err error)
 
+	// LoadOAuth2ConsentSessionLatestGranted returns the most recently responded OAuth2.0 consent session in the storage
+	// provider for the client and subject which was granted, i.e. which an authorization was issued for.
+	LoadOAuth2ConsentSessionLatestGranted(ctx context.Context, clientID string, subject uuid.UUID) (consent *model.OAuth2ConsentSession, err error)
+
 	/*
 		Implementation for OAuth2.0 General Sessions.
 	*/

@@ -370,7 +370,7 @@ func (c *Config) LoadHandlers(store *Store) {
 	)
 
 	if _, ok := c.RFC8693.TokenTypes[TokenTypeTxnToken]; ok {
-		handlerTxnToken = &rfc8693.TxnTokenTypeHandler{Config: c, Strategy: c.Strategy.JWT}
+		handlerTxnToken = &rfc8693.TxnTokenTypeHandler{Config: c, Strategy: c.Strategy.JWT, Storage: store}
 	}
 
 	if c.DPoP.Enabled {

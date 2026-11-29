@@ -18,6 +18,7 @@ import (
 	"authelia.com/provider/oauth2/handler/openid"
 	"authelia.com/provider/oauth2/handler/pkce"
 	"authelia.com/provider/oauth2/handler/rfc8628"
+	"authelia.com/provider/oauth2/handler/rfc8693"
 	"authelia.com/provider/oauth2/handler/rfc9449"
 	ostorage "authelia.com/provider/oauth2/storage"
 
@@ -604,6 +605,34 @@ func (s *Store) SetTokenExchangeCustomJWTs(ctx context.Context, tokens []oauthel
 	return oauthelia2.ErrInvalidRequest.WithHintf("The token type '%s' is not supported by this authorization server.", TokenTypeJWT)
 }
 
+// GetTxnTokenSubjectScopes implements the rfc8693.TxnTokenStorage interface. It returns the scopes the subject most
+// recently consented to for the client, which are the most a Transaction Token may carry when it's issued for a subject
+// token that carries no scope, such as an ID Token. No scopes are returned when the subject has no such consent, which
+// refuses the request.
+func (s *Store) GetTxnTokenSubjectScopes(ctx context.Context, client oauthelia2.Client, _, _, subject string, _ map[string]any) (scopes []string, err error) {
+	if client == nil {
+		return nil, nil
+	}
+
+	var id uuid.UUID
+
+	if id, err = uuid.Parse(subject); err != nil {
+		return nil, nil
+	}
+
+	var consent *model.OAuth2ConsentSession
+
+	if consent, err = s.provider.LoadOAuth2ConsentSessionLatestGranted(ctx, client.GetID(), id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	return consent.GrantedScopes, nil
+}
+
 // GetSubjectForTokenExchange implements the rfc8693.Storage interface. It is only reached via the
 // rfc8693.CustomJWTTypeHandler, which Authelia does not register as the 'urn:ietf:params:oauth:token-type:jwt' token
 // type is not supported. It is implemented solely to satisfy the interface embedded by the registered type handlers.
@@ -726,4 +755,5 @@ var (
 	_ rfc8628.PollStorage                = (*Store)(nil)
 	_ pkce.Storage                       = (*Store)(nil)
 	_ rfc9449.Storage                    = (*Store)(nil)
+	_ rfc8693.TxnTokenStorage            = (*Store)(nil)
 )

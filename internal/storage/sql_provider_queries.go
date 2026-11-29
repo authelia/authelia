@@ -776,6 +776,14 @@ const (
 		SET expires_at = ?
 		WHERE expires_at > ? AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
 
+	queryFmtSelectOAuth2ConsentSessionLatestGranted = `
+		SELECT id, challenge_id, client_id, subject, binding, authorized, granted, requested_at, expires_at, responded_at,
+		form_data, requested_scopes, granted_scopes, requested_audience, granted_audience, requested_resource, granted_resource, granted_claims, preconfiguration
+		FROM %s
+		WHERE client_id = ? AND subject = ? AND granted = TRUE AND responded_at IS NOT NULL
+		ORDER BY responded_at DESC, id DESC
+		LIMIT 1;`
+
 	queryFmtInsertOAuth2ConsentSession = `
 		INSERT INTO %s (challenge_id, client_id, subject, binding, authorized, granted, requested_at, expires_at, responded_at,
 		form_data, requested_scopes, granted_scopes, requested_audience, granted_audience, requested_resource, granted_resource, granted_claims, preconfiguration)
