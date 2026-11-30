@@ -132,7 +132,7 @@ func deleteQueryArg(r *http.Request, arg string) {
 		return
 	}
 
-	query := r.URL.Query()
+	query := parseQuery(r.URL.RawQuery)
 
 	if _, ok := query[arg]; !ok {
 		return

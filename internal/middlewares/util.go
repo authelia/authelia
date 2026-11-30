@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -289,4 +290,77 @@ func delResponseCookie(h http.Header, name string) {
 	}
 
 	h[http.CanonicalHeaderKey(headers.SetCookie)] = kept
+}
+
+// parseQuery parses a raw query string the way fasthttp did: pairs are separated by '&' only, keys and values are
+// split on the first '=', '+' decodes to a space, and invalid percent escapes are kept literally rather than causing
+// the pair to be dropped.
+func parseQuery(raw string) (values url.Values) {
+	values = url.Values{}
+
+	for len(raw) != 0 {
+		var segment string
+
+		segment, raw, _ = strings.Cut(raw, "&")
+
+		key, value, _ := strings.Cut(segment, "=")
+
+		if key == "" && value == "" {
+			continue
+		}
+
+		key, value = decodeQueryComponent(key), decodeQueryComponent(value)
+
+		values[key] = append(values[key], value)
+	}
+
+	return values
+}
+
+func decodeQueryComponent(s string) string {
+	if !strings.ContainsAny(s, "%+") {
+		return s
+	}
+
+	b := make([]byte, 0, len(s))
+
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '%':
+			if i+2 >= len(s) {
+				return string(append(b, s[i:]...))
+			}
+
+			hi, okHi := unhexQueryByte(s[i+1])
+			lo, okLo := unhexQueryByte(s[i+2])
+
+			if !okHi || !okLo {
+				b = append(b, '%')
+
+				continue
+			}
+
+			b = append(b, hi<<4|lo)
+			i += 2
+		case '+':
+			b = append(b, ' ')
+		default:
+			b = append(b, c)
+		}
+	}
+
+	return string(b)
+}
+
+func unhexQueryByte(c byte) (byte, bool) {
+	switch {
+	case '0' <= c && c <= '9':
+		return c - '0', true
+	case 'a' <= c && c <= 'f':
+		return c - 'a' + 10, true
+	case 'A' <= c && c <= 'F':
+		return c - 'A' + 10, true
+	default:
+		return 0, false
+	}
 }

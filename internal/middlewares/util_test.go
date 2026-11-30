@@ -6,6 +6,7 @@ package middlewares
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -387,4 +388,54 @@ func TestDelRequestCookie(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseQuery(t *testing.T) {
+	testCases := []struct {
+		name     string
+		raw      string
+		expected url.Values
+	}{
+		{"ShouldParseEmpty", "", url.Values{}},
+		{"ShouldParseSimple", "a=1&b=2", url.Values{"a": {"1"}, "b": {"2"}}},
+		{"ShouldKeepOrderOfRepeatedKeys", "a=1&a=2", url.Values{"a": {"1", "2"}}},
+		{"ShouldKeepSemicolonInValue", "rd=https://x.example.com/a;b", url.Values{"rd": {"https://x.example.com/a;b"}}},
+		{"ShouldKeepSemicolonInEncodedValue", "rd=https%3A%2F%2Fx.example.com%2Fa;b", url.Values{"rd": {"https://x.example.com/a;b"}}},
+		{"ShouldKeepSemicolonInKey", "x=1;y=2&rd=a", url.Values{"x": {"1;y=2"}, "rd": {"a"}}},
+		{"ShouldKeepInvalidEscapeLiterally", "rd=a%zzb", url.Values{"rd": {"a%zzb"}}},
+		{"ShouldKeepTrailingPercentLiterally", "rd=a%", url.Values{"rd": {"a%"}}},
+		{"ShouldKeepShortEscapeLiterally", "rd=a%2", url.Values{"rd": {"a%2"}}},
+		{"ShouldKeepInvalidEscapeInKey", "%zz=1&rd=a", url.Values{"%zz": {"1"}, "rd": {"a"}}},
+		{"ShouldDecodePlusAsSpace", "rd=a+b", url.Values{"rd": {"a b"}}},
+		{"ShouldDecodeEncodedPlus", "rd=a%2Bb", url.Values{"rd": {"a+b"}}},
+		{"ShouldDecodeKey", "r%64=a", url.Values{"rd": {"a"}}},
+		{"ShouldParseKeyWithoutValue", "rd", url.Values{"rd": {""}}},
+		{"ShouldParseKeyWithEmptyValue", "rd=", url.Values{"rd": {""}}},
+		{"ShouldSkipEmptySegments", "&&rd=a&&", url.Values{"rd": {"a"}}},
+		{"ShouldParseEmptyKey", "=x&rd=a", url.Values{"": {"x"}, "rd": {"a"}}},
+		{"ShouldSplitOnFirstEquals", "rd=a=b", url.Values{"rd": {"a=b"}}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, parseQuery(tc.raw))
+		})
+	}
+}
+
+func TestDeleteQueryArgShouldKeepLenientValues(t *testing.T) {
+	r := &http.Request{URL: &url.URL{Path: "/api/verify", RawQuery: "x=a;b&rd=https://x.example.com/&y=%zz"}}
+
+	deleteQueryArg(r, "rd")
+
+	assert.Equal(t, url.Values{"x": {"a;b"}, "y": {"%zz"}}, parseQuery(r.URL.RawQuery))
+}
+
+func TestAutheliaCtxQueryArgsShouldBeLenient(t *testing.T) {
+	ctx := &AutheliaCtx{Request: &http.Request{URL: &url.URL{Path: "/api/verify", RawQuery: "rd=https://x.example.com/?x=a;b&authelia_url=https://x.example.com/%zz"}}}
+
+	assert.Equal(t, "https://x.example.com/?x=a;b", ctx.GetRequestQueryArgValue("rd"))
+	assert.Equal(t, []string{"https://x.example.com/%zz"}, ctx.GetRequestQueryArgValues("authelia_url"))
+	assert.Equal(t, "https://x.example.com/?x=a;b", ctx.QueryArgRedirect())
+	assert.Equal(t, "https://x.example.com/%zz", ctx.QueryArgAutheliaURL())
 }

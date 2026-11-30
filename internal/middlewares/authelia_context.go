@@ -138,13 +138,14 @@ func (ctx *AutheliaCtx) RemoteAddr() net.Addr {
 	return requestRemoteAddr(ctx.Request)
 }
 
-// QueryArgs returns the parsed query arguments of the request.
+// QueryArgs returns the parsed query arguments of the request. Unlike [url.ParseQuery], pairs are only separated by '&'
+// and invalid percent escapes are kept literally, so pairs containing a ';' or an invalid escape are not dropped.
 func (ctx *AutheliaCtx) QueryArgs() url.Values {
 	if ctx.Request.URL == nil {
 		return url.Values{}
 	}
 
-	return ctx.Request.URL.Query()
+	return parseQuery(ctx.Request.URL.RawQuery)
 }
 
 // UserValue returns the request scoped value for the key.
