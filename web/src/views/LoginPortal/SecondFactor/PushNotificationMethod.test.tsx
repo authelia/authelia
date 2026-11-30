@@ -58,11 +58,11 @@ vi.mock("@views/LoginPortal/SecondFactor/MethodContainer", () => ({
             data-testid="method-container"
             data-state={props.state}
             data-title={props.title}
-            data-self-enrollment={String(props.duoSelfEnrollment)}
+            data-can-register={String(props.onRegisterClick !== undefined)}
             data-registered={String(props.registered)}
         >
             <button data-testid="method-select" onClick={() => props.onSelectClick()} />
-            <button data-testid="method-register" onClick={() => props.onRegisterClick()} />
+            <button data-testid="method-register" onClick={() => props.onRegisterClick?.()} />
             {props.children}
         </div>
     ),
@@ -271,7 +271,7 @@ describe("sign in", () => {
             ),
         );
         expect(screen.getByTestId("method-container")).toHaveAttribute("data-state", "NOT_REGISTERED");
-        expect(screen.getByTestId("method-container")).toHaveAttribute("data-self-enrollment", "true");
+        expect(screen.getByTestId("method-container")).toHaveAttribute("data-can-register", "true");
     });
 
     it("does not offer self enrollment when it is disabled", async () => {
@@ -282,7 +282,7 @@ describe("sign in", () => {
         await waitFor(() =>
             expect(screen.getByTestId("method-container")).toHaveAttribute("data-state", "NOT_REGISTERED"),
         );
-        expect(screen.getByTestId("method-container")).toHaveAttribute("data-self-enrollment", "false");
+        expect(screen.getByTestId("method-container")).toHaveAttribute("data-can-register", "false");
     });
 
     it("does not offer self enrollment when no enroll url is returned", async () => {
@@ -293,7 +293,7 @@ describe("sign in", () => {
         await waitFor(() =>
             expect(screen.getByTestId("method-container")).toHaveAttribute("data-state", "NOT_REGISTERED"),
         );
-        expect(screen.getByTestId("method-container")).toHaveAttribute("data-self-enrollment", "false");
+        expect(screen.getByTestId("method-container")).toHaveAttribute("data-can-register", "false");
     });
 
     it("fails when the Duo policy denies the device", async () => {
@@ -594,7 +594,7 @@ describe("self enrollment", () => {
         renderMethod({ duoSelfEnrollment: true });
 
         await waitFor(() =>
-            expect(screen.getByTestId("method-container")).toHaveAttribute("data-self-enrollment", "true"),
+            expect(screen.getByTestId("method-container")).toHaveAttribute("data-can-register", "true"),
         );
 
         fireEvent.click(screen.getByTestId("method-register"));
