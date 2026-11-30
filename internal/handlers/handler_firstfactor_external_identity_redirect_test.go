@@ -84,6 +84,36 @@ func TestOIDCRelyingPartyRedirectURI(t *testing.T) {
 	}
 }
 
+func TestOIDCRelyingPartyRedirectURIShouldRejectInvalidForwardedHeaders(t *testing.T) {
+	testCases := []struct {
+		Name  string
+		Proto string
+		Host  string
+		Err   string
+	}{
+		{"ShouldRejectHostUserinfo", "https", "other.example.net@login.example.com", `error determining the redirect uri: invalid X-Forwarded-Host header value "other.example.net@login.example.com"`},
+		{"ShouldRejectHostPath", "https", "other.example.net/login.example.com", `error determining the redirect uri: invalid X-Forwarded-Host header value "other.example.net/login.example.com"`},
+		{"ShouldRejectHostMarkup", "https", `login.example.com"><b>`, `error determining the redirect uri: invalid X-Forwarded-Host header value "login.example.com\"><b>"`},
+		{"ShouldRejectSchemeMarkup", `https"><b>`, "login.example.com", `error determining the redirect uri: invalid X-Forwarded-Proto header value "https\"><b>"`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, tc.Proto)
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.Host)
+
+			uri, err := externalIdentityRedirectURI(mock.Ctx, &stubExternalIdentityProvider{id: "example"})
+
+			assert.EqualError(t, err, tc.Err)
+			assert.Empty(t, uri)
+		})
+	}
+}
+
 func TestOIDCRelyingPartyRedirectShouldNotUseInvalidForwardedRootURL(t *testing.T) {
 	testCases := []struct {
 		Name     string

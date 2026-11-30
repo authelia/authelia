@@ -18,6 +18,14 @@ var (
 	// ErrMissingXForwardedHost is returned on methods which require an X-Forwarded-Host header.
 	ErrMissingXForwardedHost = errors.New("missing required X-Forwarded-Host header")
 
+	// ErrInvalidXForwardedProto is returned on methods which require an X-Forwarded-Proto header with a scheme they
+	// support.
+	ErrInvalidXForwardedProto = errors.New("invalid X-Forwarded-Proto header value")
+
+	// ErrInvalidXForwardedHost is returned on methods which require an X-Forwarded-Host header, or the Host header it
+	// falls back to, which is a valid host.
+	ErrInvalidXForwardedHost = errors.New("invalid X-Forwarded-Host header value")
+
 	// ErrMissingHeaderHost is returned on methods which require an Host header.
 	ErrMissingHeaderHost = errors.New("missing required Host header")
 

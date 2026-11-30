@@ -163,6 +163,34 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 		assert.NotNil(t, userSession.ExternalIdentity, "the flow must not be consumed until the response is relayed")
 	})
 
+	t.Run("ShouldNotRelayToAnInvalidForwardedHost", func(t *testing.T) {
+		mock := newTestOpenIDConnectCallbackMock(t)
+
+		defer mock.Close()
+
+		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
+
+		mock.Ctx.SetUserValue("provider", "example")
+		mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+		mock.Ctx.Request.SetRequestURI("/api/identity/example/callback")
+		mock.Ctx.Request.SetHost("login.example.com:8080")
+		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "other.example.net@login.example.com:8080")
+		mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
+		mock.Ctx.Request.SetBodyString(url.Values{"code": {"the-code"}, "state": {"the-state"}, "iss": {"https://op.example.com"}}.Encode())
+
+		observed := requests.Load()
+
+		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
+
+		location := string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+
+		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, "http://login.example.com:8080/?external_identity_error=true", location)
+		assert.NotContains(t, location, "other.example.net")
+		assert.NotContains(t, string(mock.Ctx.Response.Body()), "the-code", "the authorization response must not be relayed")
+		assert.Equal(t, observed, requests.Load(), "the provider must not be contacted")
+	})
+
 	t.Run("ShouldNotRelayForAnUnknownProvider", func(t *testing.T) {
 		mock := newTestOpenIDConnectCallbackMock(t)
 
