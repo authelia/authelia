@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/sirupsen/logrus"
@@ -709,4 +710,73 @@ func TestHandlerMainShouldLogRequestsAfterTrustedProxiesAndStripPath(t *testing.
 		assert.Equal(t, "/authelia/api/health", entry.Data["path_raw"])
 		assert.Equal(t, "127.0.0.1", entry.Data["remote_ip"])
 	}
+}
+
+type recordRequestFake struct {
+	metrics.Provider
+
+	statusCodes []string
+}
+
+func (r *recordRequestFake) RecordRequest(statusCode, _ string, _ time.Duration) {
+	r.statusCodes = append(r.statusCodes, statusCode)
+}
+
+func TestHandlerMainShouldLogAndRecordRequestEntityTooLarge(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address:   &schema.AddressTCP{Address: schema.NewAddressFromNetworkPathValues(schema.AddressSchemeTCP, "127.0.0.1", 9091, "/authelia")},
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+			Limits:    schema.ServerLimits{RequestBody: 10},
+		},
+	}
+
+	recorder := &recordRequestFake{}
+
+	providers := middlewares.NewProvidersBasic()
+	providers.Random = random.NewMathematical()
+	providers.Templates = provider
+	providers.Metrics = recorder
+
+	handler, err := handlerMain(config, providers)
+	require.NoError(t, err)
+
+	level := logrus.StandardLogger().GetLevel()
+	hooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+
+	t.Cleanup(func() {
+		logrus.StandardLogger().SetLevel(level)
+		logrus.StandardLogger().ReplaceHooks(hooks)
+	})
+
+	logrus.StandardLogger().SetLevel(logrus.TraceLevel)
+
+	hook := test.NewGlobal()
+
+	r := httptest.NewRequest(http.MethodPost, "/authelia/api/firstfactor", strings.NewReader(strings.Repeat("a", 11)))
+	r.RemoteAddr = "127.0.0.1:1234"
+
+	w := httptest.NewRecorder()
+
+	handler.ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+
+	var messages []string
+
+	for _, entry := range hook.AllEntries() {
+		if entry.Message == "Request hit" || strings.HasPrefix(entry.Message, "Replied (status=") {
+			messages = append(messages, entry.Message)
+
+			assert.Equal(t, "/api/firstfactor", entry.Data["path"])
+		}
+	}
+
+	assert.Equal(t, []string{"Request hit", "Replied (status=413)"}, messages)
+	assert.Equal(t, []string{"413"}, recorder.statusCodes)
 }

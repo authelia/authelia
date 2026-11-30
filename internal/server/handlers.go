@@ -63,15 +63,15 @@ func handlerMain(config *schema.Configuration, providers middlewares.Providers) 
 		return nil, err
 	}
 
-	handler = middlewares.LogRequest(redirectTrailingSlash(r)(r))
+	handler = middlewares.LimitRequestBody(int64(config.Server.Limits.RequestBody))(redirectTrailingSlash(r)(r))
+
+	handler = middlewares.LogRequest(handler)
 
 	handler = middlewares.StripPath(config.Server.Address.RouterPath())(handler)
 
 	handler = middlewares.MultiWrap(handler, middlewares.RecoverPanic, middlewares.NewMetricsRequest(providers.Metrics))
 
 	handler = middlewares.NewTrustedProxies(config.Server.Headers.TrustedProxies)(handler)
-
-	handler = middlewares.LimitRequestBody(int64(config.Server.Limits.RequestBody))(handler)
 
 	return middlewares.Buffer(handler), nil
 }
