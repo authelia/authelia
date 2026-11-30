@@ -4849,6 +4849,11 @@
           "title": "Buffers",
           "description": "The server buffers configuration."
         },
+        "limits": {
+          "$ref": "#/$defs/ServerLimits",
+          "title": "Limits",
+          "description": "The server limits configuration."
+        },
         "timeouts": {
           "$ref": "#/$defs/ServerTimeouts",
           "title": "Timeouts",
@@ -4864,13 +4869,13 @@
         "read": {
           "type": "integer",
           "title": "Read",
-          "description": "The read buffer size.",
+          "description": "The maximum size of the request headers in bytes.",
           "default": 4096
         },
         "write": {
           "type": "integer",
           "title": "Write",
-          "description": "The write buffer size.",
+          "description": "Deprecated: this option has no effect and will be removed.",
           "default": 4096
         }
       },
@@ -5276,6 +5281,19 @@
       "additionalProperties": false,
       "type": "object",
       "description": "ServerHeadersTrustedProxies represents the trusted proxies configuration of the http server."
+    },
+    "ServerLimits": {
+      "properties": {
+        "request_body": {
+          "type": "integer",
+          "title": "Request Body",
+          "description": "The maximum size of a request body in bytes.",
+          "default": 4194304
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ServerLimits represents server limit configurations."
     },
     "ServerTLS": {
       "properties": {

@@ -1517,3 +1517,50 @@ func TestValidateServerTrustedProxies(t *testing.T) {
 		})
 	}
 }
+
+func TestShouldSetDefaultRequestBodyLimit(t *testing.T) {
+	validator := schema.NewStructValidator()
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address: &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues(schema.AddressSchemeTCP, "", 9091)},
+		},
+	}
+
+	ValidateServer(config, validator)
+
+	require.Len(t, validator.Errors(), 0)
+
+	assert.Equal(t, 4194304, config.Server.Limits.RequestBody)
+	assert.Equal(t, schema.DefaultServerConfiguration.Limits.RequestBody, config.Server.Limits.RequestBody)
+}
+
+func TestShouldNotOverrideConfiguredRequestBodyLimit(t *testing.T) {
+	validator := schema.NewStructValidator()
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address: &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues(schema.AddressSchemeTCP, "", 9091)},
+			Limits:  schema.ServerLimits{RequestBody: 1024},
+		},
+	}
+
+	ValidateServer(config, validator)
+
+	require.Len(t, validator.Errors(), 0)
+
+	assert.Equal(t, 1024, config.Server.Limits.RequestBody)
+}
+
+func TestShouldRaiseErrorOnNegativeRequestBodyLimit(t *testing.T) {
+	validator := schema.NewStructValidator()
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address: &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues(schema.AddressSchemeTCP, "", 9091)},
+			Limits:  schema.ServerLimits{RequestBody: -1},
+		},
+	}
+
+	ValidateServer(config, validator)
+
+	require.Len(t, validator.Errors(), 1)
+	assert.EqualError(t, validator.Errors()[0], "server: limits: option 'request_body' must be 0 or more but it's configured as '-1'")
+}

@@ -27,6 +27,18 @@ type Deprecation struct {
 }
 
 var deprecations = map[string]Deprecation{
+	"server.buffers.write": {
+		Version: model.SemanticVersion{Major: 4, Minor: 40},
+		Key:     "server.buffers.write",
+		AutoMap: false,
+		ErrFunc: deprecationNoEffect,
+	},
+	"telemetry.metrics.buffers.write": {
+		Version: model.SemanticVersion{Major: 4, Minor: 40},
+		Key:     "telemetry.metrics.buffers.write",
+		AutoMap: false,
+		ErrFunc: deprecationNoEffect,
+	},
 	"logs_level": {
 		Version: model.SemanticVersion{Major: 4, Minor: 7},
 		Key:     "logs_level",
@@ -592,4 +604,8 @@ func deprecationOIDCClientPARAuth(replacement string) func(d Deprecation, keysFi
 
 		val.PushWarning(fmt.Errorf(errFmtOIDCClientPARAuthRemoved, id, key, d.Version, value, replacement, d.Version.NextMajor()))
 	}
+}
+
+func deprecationNoEffect(d Deprecation, keysFinal map[string]any, value any, val *schema.StructValidator) {
+	val.PushWarning(fmt.Errorf(errFmtNoEffectKey, d.Key, d.Version.String(), d.Version.NextMajor().String()))
 }

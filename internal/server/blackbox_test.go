@@ -654,3 +654,52 @@ func TestServerShouldApplyRequestBodyLimits(t *testing.T) {
 		})
 	}
 }
+
+func TestServerShouldApplyConfiguredRequestBodyLimit(t *testing.T) {
+	base := newBlackboxAuthzServer(t, "", func(config *schema.Configuration) {
+		config.Server.Limits.RequestBody = 1024
+	})
+
+	testCases := []struct {
+		name     string
+		size     int
+		rejected bool
+	}{
+		{"ShouldRejectOverConfiguredLimit", 2048, true},
+		{"ShouldAllowUnderConfiguredLimit", 512, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, base+"/api/firstfactor", strings.NewReader(strings.Repeat("0", tc.size)))
+			require.NoError(t, err)
+
+			req.Host = "login.example.com"
+			req.Header.Set("Content-Type", "application/json")
+
+			res, err := newBlackboxClient().Do(req)
+			require.NoError(t, err)
+
+			defer res.Body.Close()
+
+			assert.Equal(t, tc.rejected, res.StatusCode == http.StatusRequestEntityTooLarge)
+		})
+	}
+}
+
+func TestServerShouldAllowDefaultRequestBodyLimitOutsideAPI(t *testing.T) {
+	base := newBlackboxAuthzServer(t, "", nil)
+
+	req, err := http.NewRequest(http.MethodPost, base+"/api/verify", strings.NewReader(strings.Repeat("0", 65537)))
+	require.NoError(t, err)
+
+	req.Host = "login.example.com"
+	req.Header.Set("X-Original-URL", "https://app.example.com/")
+
+	res, err := newBlackboxClient().Do(req)
+	require.NoError(t, err)
+
+	defer res.Body.Close()
+
+	assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+}

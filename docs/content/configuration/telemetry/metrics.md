@@ -26,7 +26,6 @@ telemetry:
     address: 'tcp://:9959/metrics'
     buffers:
       read: 4096
-      write: 4096
     timeouts:
       read: '6s'
       write: '6s'
@@ -54,7 +53,8 @@ the scheme must either be the `unix` scheme or one of the `tcp` schemes.
 
 {{< confkey type="structure" structure="server-buffers" required="no" >}}
 
-Configures the server buffers.
+Configures the server buffers. The `read` buffer determines the maximum size of the request headers. The `write`
+option is deprecated, has no effect, and will be removed in a future release.
 
 ### timeouts
 

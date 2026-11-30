@@ -21,6 +21,7 @@ type Server struct {
 	Endpoints ServerEndpoints `koanf:"endpoints" yaml:"endpoints,omitempty" toml:"endpoints,omitempty" json:"endpoints,omitempty" jsonschema:"title=Endpoints" jsonschema_description:"The server endpoints configuration."`
 
 	Buffers  ServerBuffers  `koanf:"buffers" yaml:"buffers,omitempty" toml:"buffers,omitempty" json:"buffers,omitempty" jsonschema:"title=Buffers" jsonschema_description:"The server buffers configuration."`
+	Limits   ServerLimits   `koanf:"limits" yaml:"limits,omitempty" toml:"limits,omitempty" json:"limits,omitempty" jsonschema:"title=Limits" jsonschema_description:"The server limits configuration."`
 	Timeouts ServerTimeouts `koanf:"timeouts" yaml:"timeouts,omitempty" toml:"timeouts,omitempty" json:"timeouts,omitempty" jsonschema:"title=Timeouts" jsonschema_description:"The server timeouts configuration."`
 }
 
@@ -190,6 +191,9 @@ var DefaultServerConfiguration = Server{
 	Buffers: ServerBuffers{
 		Read:  4096,
 		Write: 4096,
+	},
+	Limits: ServerLimits{
+		RequestBody: 4194304,
 	},
 	Timeouts: ServerTimeouts{
 		Read:  time.Second * 6,

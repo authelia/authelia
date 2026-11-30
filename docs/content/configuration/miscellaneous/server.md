@@ -41,7 +41,8 @@ server:
       walk_x_forwarded_for: false
   buffers:
     read: 4096
-    write: 4096
+  limits:
+    request_body: 4194304
   timeouts:
     read: '6s'
     write: '6s'
@@ -288,7 +289,25 @@ The `X-Forwarded-For` header is replaced with the determined remote IP. The TCP 
 
 {{< confkey type="structure" structure="server-buffers" required="no" >}}
 
-Configures the server buffers.
+Configures the server buffers. The `read` buffer determines the maximum size of the request headers, requests with
+larger headers are rejected with a `431 Request Header Fields Too Large` status. The `write` option is deprecated, has
+no effect, and will be removed in a future release.
+
+### limits
+
+#### request_body
+
+{{< confkey type="integer" default="4194304" required="no" >}}
+
+Configures the maximum size of a request body in bytes. The default is 4 MiB (`4194304`). A value of `0` uses the
+default and negative values are invalid.
+
+Requests exceeding this limit are rejected with a `413 Request Entity Too Large` status. This applies both when the
+`Content-Length` header exceeds the limit, in which case the request is rejected before it reaches the handler, and
+when a chunked body exceeds the limit while it is being read.
+
+The JSON API endpoints additionally enforce a fixed limit of 64 KiB (`65536` bytes) per request body. Where both
+limits apply the smaller one wins, so if this option is configured lower than `65536` it also applies to the API.
 
 ### timeouts
 
@@ -403,9 +422,16 @@ Generally this does not need to be configured for most use cases. See the
 
 ### Buffer Sizes
 
-The read and write buffer sizes generally should be the same. This is because when Authelia verifies
-if the user is authorized to visit a URL, it also sends back nearly the same size response as the request. However,
-you're able to tune these individually depending on your needs.
+The read buffer size is the maximum size of the request headers. The write buffer size is deprecated and has no effect
+as responses are no longer buffered to a fixed size. To limit the size of request bodies see
+[limits](#limits).
+
+### HTTP/2
+
+HTTP/2 is always enabled and is not configurable. When the server is not configured with [TLS](#tls) it accepts
+HTTP/1.1 and HTTP/2 over cleartext (h2c) using prior knowledge, i.e. the client must begin the connection using HTTP/2.
+The HTTP/1.1 `Upgrade: h2c` mechanism is not supported. When the server is configured with [TLS](#tls) it negotiates
+`h2` or `http/1.1` via ALPN.
 
 ### Asset Overrides
 

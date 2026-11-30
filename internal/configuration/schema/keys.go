@@ -623,6 +623,7 @@ var Keys = []string{
 	"server.headers.trusted_proxies.enable",
 	"server.headers.trusted_proxies.networks",
 	"server.headers.trusted_proxies.walk_x_forwarded_for",
+	"server.limits.request_body",
 	"server.timeouts.idle",
 	"server.timeouts.read",
 	"server.timeouts.write",

@@ -29,8 +29,13 @@ type ServerTimeouts struct {
 
 // ServerBuffers represents server buffer configurations.
 type ServerBuffers struct {
-	Read  int `koanf:"read" yaml:"read" toml:"read" json:"read" jsonschema:"default=4096,title=Read" jsonschema_description:"The read buffer size."`
-	Write int `koanf:"write" yaml:"write" toml:"write" json:"write" jsonschema:"default=4096,title=Write" jsonschema_description:"The write buffer size."`
+	Read  int `koanf:"read" yaml:"read" toml:"read" json:"read" jsonschema:"default=4096,title=Read" jsonschema_description:"The maximum size of the request headers in bytes."`
+	Write int `koanf:"write" yaml:"write" toml:"write" json:"write" jsonschema:"default=4096,title=Write" jsonschema_description:"Deprecated: this option has no effect and will be removed."`
+}
+
+// ServerLimits represents server limit configurations.
+type ServerLimits struct {
+	RequestBody int `koanf:"request_body" yaml:"request_body" toml:"request_body" json:"request_body" jsonschema:"default=4194304,title=Request Body" jsonschema_description:"The maximum size of a request body in bytes."`
 }
 
 // JWK represents a JWK.

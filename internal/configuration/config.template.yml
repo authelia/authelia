@@ -85,16 +85,18 @@
   ## Server Buffers configuration.
   # buffers:
 
-    ## Buffers usually should be configured to be the same value.
     ## Explanation at https://www.authelia.com/c/server#buffer-sizes
-    ## Read buffer size adjusts the server's max incoming request size in bytes.
-    ## Write buffer size does the same for outgoing responses.
+    ## Read buffer size adjusts the server's max incoming request header size in bytes.
 
     ## Read buffer.
     # read: 4096
 
-    ## Write buffer.
-    # write: 4096
+  ## Server Limits configuration.
+  # limits:
+
+    ## The maximum size of a request body in bytes. Requests exceeding this are rejected with a 413 status.
+    ## Explanation at https://www.authelia.com/c/server#limits
+    # request_body: 4194304
 
   ## Server Timeouts configuration.
   # timeouts:
@@ -206,11 +208,8 @@
     ## Metrics Server Buffers configuration.
     # buffers:
 
-      ## Read buffer.
+      ## Read buffer. Adjusts the metrics server's max incoming request header size in bytes.
       # read: 4096
-
-      ## Write buffer.
-      # write: 4096
 
     ## Metrics Server Timeouts configuration.
     # timeouts:

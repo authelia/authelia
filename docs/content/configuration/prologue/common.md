@@ -386,20 +386,22 @@ structure.
 ```yaml {title="configuration.yml"}
 buffers:
   read: 4096
-  write: 4096
 ```
 
 #### read
 
 {{< confkey type="integer" default="4096" required="no" >}}
 
-Configures the maximum request size. The default of 4096 is generally sufficient for most use cases.
+Configures the maximum size of the request headers. The default of 4096 is generally sufficient for most use cases.
+Requests with larger headers are rejected with a `431 Request Header Fields Too Large` status.
 
 #### write
 
 {{< confkey type="integer" default="4096" required="no" >}}
 
-Configures the maximum response size. The default of 4096 is generally sufficient for most use cases.
+{{< callout context="caution" title="Deprecated" icon="outline/alert-triangle" >}}
+This option is deprecated in 4.40.0, has no effect, and will be removed in a future release.
+{{< /callout >}}
 
 ### Server Timeouts
 

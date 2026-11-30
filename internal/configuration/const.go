@@ -60,6 +60,7 @@ const (
 	errFmtAutoMapKey               = "configuration key '%s' is deprecated in %s and has been replaced by '%s': " + errFmtSuffixAutoRemappedKey
 	errFmtOIDCClientPARAuthRemoved = "identity_providers: oidc: clients: client '%v': configuration key '%s' is deprecated in %s and has been removed: the value '%v' is ignored and the Pushed Authorization Request Endpoint uses the value of '%s' instead: you should remove this key as it may be an error in %s"
 	errFmtNoAutoMapKeyNoNewKey     = "configuration key '%s' is deprecated in %s and has been removed: you are not required to make any configuration changes right now but you may be required to in %s"
+	errFmtNoEffectKey              = "configuration key '%s' is deprecated in %s and has no effect and will be removed in %s: you are not required to make any configuration changes right now but you should remove this key"
 	errFmtAutoMapKeyExisting       = "configuration key '%s' is deprecated in %s and has been replaced by '%s': this has not been automatically mapped for you because the replacement key also exists and you will need to adjust your configuration to remove this message"
 )
 

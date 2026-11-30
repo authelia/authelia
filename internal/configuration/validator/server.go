@@ -83,6 +83,13 @@ func ValidateServer(config *schema.Configuration, validator *schema.StructValida
 		config.Server.Buffers.Write = schema.DefaultServerConfiguration.Buffers.Write
 	}
 
+	switch {
+	case config.Server.Limits.RequestBody < 0:
+		validator.Push(fmt.Errorf(errFmtServerLimitsRequestBody, config.Server.Limits.RequestBody))
+	case config.Server.Limits.RequestBody == 0:
+		config.Server.Limits.RequestBody = schema.DefaultServerConfiguration.Limits.RequestBody
+	}
+
 	if config.Server.Timeouts.Read <= 0 {
 		config.Server.Timeouts.Read = schema.DefaultServerConfiguration.Timeouts.Read
 	}

@@ -71,7 +71,7 @@ func handlerMain(config *schema.Configuration, providers middlewares.Providers) 
 
 	handler = middlewares.NewTrustedProxies(config.Server.Headers.TrustedProxies)(handler)
 
-	handler = middlewares.LimitRequestBody(middlewares.RequestBodyLimitDefault)(handler)
+	handler = middlewares.LimitRequestBody(int64(config.Server.Limits.RequestBody))(handler)
 
 	return middlewares.Buffer(handler), nil
 }
