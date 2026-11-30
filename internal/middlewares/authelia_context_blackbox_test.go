@@ -169,6 +169,51 @@ func TestAutheliaCtx_AuthzPath(t *testing.T) {
 	}
 }
 
+func TestAutheliaCtx_IsTemplateRootURLValid(t *testing.T) {
+	testCases := []struct {
+		name        string
+		proto, host string
+		expected    bool
+	}{
+		{"ShouldAllowHTTPS", "https", "auth.example.com", true},
+		{"ShouldAllowHTTP", "http", "auth.example.com", true},
+		{"ShouldAllowUpperCaseScheme", "HTTPS", "auth.example.com", true},
+		{"ShouldAllowPort", "https", "auth.example.com:9091", true},
+		{"ShouldAllowIPv6", "https", "[::1]:9091", true},
+		{"ShouldAllowUnderscore", "https", "auth_svc.example.com", true},
+		{"ShouldAllowNoHost", "https", "", true},
+		{"ShouldNotAllowUnknownScheme", "javascript", "auth.example.com", false},
+		{"ShouldNotAllowSchemeMarkup", `https"><x`, "auth.example.com", false},
+		{"ShouldNotAllowHostMarkup", "https", `auth.example.com"><b>`, false},
+		{"ShouldNotAllowHostSingleQuote", "https", "auth.example.com'x", false},
+		{"ShouldNotAllowHostSpace", "https", "auth example.com", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, tc.proto)
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+
+			assert.Equal(t, tc.expected, mock.Ctx.IsTemplateRootURLValid())
+		})
+	}
+}
+
+func TestAutheliaCtx_IsTemplateRootURLValidShouldFallBackToHost(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+	mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	mock.Ctx.Request.SetHost(`auth.example.com"><b>`)
+
+	assert.False(t, mock.Ctx.IsTemplateRootURLValid())
+	assert.Equal(t, "/", mock.Ctx.TemplateRootURL().String())
+}
+
 func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 	testCases := []struct {
 		name              string
@@ -200,6 +245,24 @@ func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 			expected:     "https:///",
 			expectedPath: "/",
 		},
+		{
+			name:  "ShouldBeRelativeWithInvalidHost",
+			proto: "https", host: `auth.example.com"><b>`, base: "",
+			expected:     "/",
+			expectedPath: "/",
+		},
+		{
+			name:  "ShouldBeRelativeWithInvalidHostAndBase",
+			proto: "https", host: "auth.example.com'x", base: "auth",
+			expected:     "auth/",
+			expectedPath: "auth/",
+		},
+		{
+			name:  "ShouldBeRelativeWithInvalidScheme",
+			proto: `https"><meta http-equiv="refresh" content="0;url=https://other.example.net">`, host: "auth.example.com", base: "",
+			expected:     "/",
+			expectedPath: "/",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -219,9 +282,15 @@ func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 			require.NotNil(t, actual)
 
 			assert.Equal(t, tc.expected, actual.String())
-			assert.Equal(t, tc.proto, actual.Scheme)
-			assert.Equal(t, tc.host, actual.Host)
 			assert.Equal(t, tc.expectedPath, actual.Path)
+
+			if mock.Ctx.IsTemplateRootURLValid() {
+				assert.Equal(t, tc.proto, actual.Scheme)
+				assert.Equal(t, tc.host, actual.Host)
+			} else {
+				assert.Empty(t, actual.Scheme)
+				assert.Empty(t, actual.Host)
+			}
 		})
 	}
 }

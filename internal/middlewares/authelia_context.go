@@ -263,12 +263,28 @@ func (ctx *AutheliaCtx) BasePathSlash() string {
 	return strSlash
 }
 
-// TemplateRootURL is the same as RootURL but includes a final slash as well.
+// TemplateRootURL is the same as RootURL but includes a final slash as well. When [AutheliaCtx.IsTemplateRootURLValid]
+// is false it returns a relative URL with only the path, so neither the scheme nor the host reach the output.
 func (ctx *AutheliaCtx) TemplateRootURL() (issuerURL *url.URL) {
+	if !ctx.IsTemplateRootURLValid() {
+		return &url.URL{Path: ctx.BasePathSlash()}
+	}
+
 	return &url.URL{
 		Scheme: string(ctx.XForwardedProto()),
 		Host:   string(ctx.GetXForwardedHost()),
 		Path:   ctx.BasePathSlash(),
+	}
+}
+
+// IsTemplateRootURLValid returns true if the scheme from [AutheliaCtx.XForwardedProto] is http or https and the host
+// from [AutheliaCtx.GetXForwardedHost] is valid per [utils.IsHostHeaderValid].
+func (ctx *AutheliaCtx) IsTemplateRootURLValid() bool {
+	switch strings.ToLower(string(ctx.XForwardedProto())) {
+	case strProtoHTTP, strProtoHTTPS:
+		return utils.IsHostHeaderValid(string(ctx.GetXForwardedHost()))
+	default:
+		return false
 	}
 }
 

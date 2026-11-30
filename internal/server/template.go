@@ -12,7 +12,6 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/valyala/fasthttp"
 
@@ -217,16 +216,11 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 }
 
 func isTemplateRootURLValid(ctx *middlewares.AutheliaCtx) bool {
-	proto, host := ctx.XForwardedProto(), ctx.GetXForwardedHost()
-
-	switch strings.ToLower(string(proto)) {
-	case schemeHTTP, schemeHTTPS:
-		if utils.IsHostHeaderValid(string(host)) {
-			return true
-		}
+	if ctx.IsTemplateRootURLValid() {
+		return true
 	}
 
-	ctx.Logger.Errorf("Error occurred rendering template: the request has an invalid scheme %q or host %q, which usually means the proxy forwards a client supplied X-Forwarded-Proto or X-Forwarded-Host header", proto, host)
+	ctx.Logger.Errorf("Error occurred rendering template: the request has an invalid scheme %q or host %q, which usually means the proxy forwards a client supplied X-Forwarded-Proto or X-Forwarded-Host header", ctx.XForwardedProto(), ctx.GetXForwardedHost())
 	ctx.ReplyBadRequest()
 
 	return false

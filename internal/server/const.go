@@ -62,11 +62,9 @@ var (
 )
 
 const (
-	strFalse    = "false"
-	strTrue     = "true"
-	prefixAPI   = "/api/"
-	schemeHTTP  = "http"
-	schemeHTTPS = "https"
+	strFalse  = "false"
+	strTrue   = "true"
+	prefixAPI = "/api/"
 )
 
 var (

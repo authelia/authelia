@@ -83,3 +83,65 @@ func TestOIDCRelyingPartyRedirectURI(t *testing.T) {
 		})
 	}
 }
+
+func TestOIDCRelyingPartyRedirectShouldNotUseInvalidForwardedRootURL(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Proto    string
+		Host     string
+		Location string
+	}{
+		{"ShouldIgnoreHostMarkup", "https", `other.example.net"><b>`, "/external-identity/error"},
+		{"ShouldIgnoreHostSingleQuote", "https", "other.example.net'x", "/external-identity/error"},
+		{"ShouldIgnoreSchemeMarkup", `https"><b>`, "login.example.com:8080", "/external-identity/error"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Request.SetHost("authelia-backend:9091")
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, tc.Proto)
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.Host)
+
+			externalIdentityRedirect(mock.Ctx, tc.Location)
+
+			location := string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+
+			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, "http://authelia-backend:9091"+tc.Location, location)
+			assert.NotContains(t, location, "other.example.net")
+			assert.NotContains(t, string(mock.Ctx.Response.Body()), "<b>")
+		})
+	}
+}
+
+func TestHandle1FARedirectPortalURI(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Proto    string
+		Host     string
+		Target   string
+		Expected string
+	}{
+		{"ShouldUseTheForwardedRootURL", "https", "login.example.com:8080", "", "https://login.example.com:8080/"},
+		{"ShouldUseTheForwardedRootURLForAnUnsafeTarget", "https", "login.example.com:8080", "https://other.example.net/", "https://login.example.com:8080/"},
+		{"ShouldBeRelativeWithAnInvalidHost", "https", `other.example.net"><b>`, "", "/"},
+		{"ShouldBeRelativeWithAnInvalidScheme", `https"><b>`, "login.example.com:8080", "", "/"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, tc.Proto)
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.Host)
+
+			assert.Equal(t, tc.Expected, handle1FARedirectPortalURI(mock.Ctx, tc.Target, fasthttp.MethodGet))
+		})
+	}
+}
