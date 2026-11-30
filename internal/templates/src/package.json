@@ -13,23 +13,23 @@
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-email": "6.11.3"
+    "react-email": "6.11.17"
   },
   "devDependencies": {
-    "@eslint-react/eslint-plugin": "5.28.6",
+    "@eslint-react/eslint-plugin": "5.30.7",
     "@eslint/js": "10.0.1",
-    "@react-email/ui": "6.11.3",
-    "@types/node": "26.6.5",
-    "@types/react": "19.3.0",
-    "@typescript-eslint/eslint-plugin": "8.71.2",
-    "@typescript-eslint/parser": "8.71.2",
+    "@react-email/ui": "6.11.17",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
     "@typescript/native": "npm:typescript@7.0.2",
-    "eslint": "10.13.0",
-    "eslint-config-prettier": "10.1.8",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
     "eslint-plugin-prettier": "5.5.7",
-    "prettier": "3.9.10",
-    "tailwindcss": "4.3.3",
+    "prettier": "3.10.1",
+    "tailwindcss": "4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vitest": "5.0.5"
+    "vitest": "5.1.2"
   }
 }

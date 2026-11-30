@@ -60,6 +60,7 @@ identity_providers:
         client_name: 'Cloud Identity Engine'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -104,7 +105,7 @@ To configure [Cloud Identity Engine] to utilize Authelia as an [OpenID Connect 1
 
 ## See Also
 
-- [Cloud Identity Engine Configure Unlock Cloud Identity Engine with SSO using OpenID Connect Documentation](https://docs.paloaltonetworks.com/cloud-identity/cloud-identity-engine-getting-started/authenticate-users-with-the-cloud-identity-engine/set-up-oidc-authentication)
+- [Cloud Identity Engine Set Up OIDC Authentication Documentation](https://docs.paloaltonetworks.com/cloud-identity/cloud-identity-engine-getting-started/authenticate-users-with-the-cloud-identity-engine/set-up-oidc-authentication)
 
 [Authelia]: https://www.authelia.com
 [Cloud Identity Engine]: https://docs.paloaltonetworks.com/pan-os/10-1/pan-os-new-features/identity-features/cloud-identity-engine

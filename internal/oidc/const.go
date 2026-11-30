@@ -88,19 +88,22 @@ const (
 )
 
 const (
-	lifespanTokenDefault                      = time.Hour
-	lifespanRefreshTokenDefault               = time.Hour * 24 * 30
-	lifespanAuthorizeCodeDefault              = time.Minute * 15
-	lifespanJWTSecuredAuthorizationDefault    = time.Minute * 5
-	lifespanPARContextDefault                 = time.Minute * 5
-	lifespanRFC8628CodeDefault                = time.Minute * 10
-	lifespanRFC8628PollingIntervalDefault     = time.Second * 10
+	lifespanTokenDefault                   = time.Hour
+	lifespanRefreshTokenDefault            = time.Hour * 24 * 30
+	lifespanAuthorizeCodeDefault           = time.Minute * 15
+	lifespanJWTSecuredAuthorizationDefault = time.Minute * 5
+	lifespanPARContextDefault              = time.Minute * 5
+	lifespanRFC8628CodeDefault             = time.Minute * 10
+	lifespanRFC8628PollingIntervalDefault  = time.Second * 10
+
+	clientAuthenticationRealm                 = "oauth2"
+	rfc8693MaxActorChainDepth                 = 8
 	lifespanVerifiableCredentialsNonceDefault = time.Hour
 	lifespanRequestObjectMaximumDefault       = time.Hour
 	jwtClockSkewDefault                       = time.Second * 10
 	jwtClockSkewMaximum                       = time.Minute
 	lifespanDPoPProofDefault                  = time.Second * 10
-	lifespanBackChannelLogoutDefault          = time.Minute * 5
+	lifespanBackChannelLogoutDefault          = time.Minute * 2
 )
 
 const (
@@ -241,6 +244,16 @@ const (
 	SubjectTypePairwise = "pairwise"
 )
 
+const (
+	schemeHTTPS = "https"
+)
+
+// Application Type strings.
+const (
+	ApplicationTypeWeb    = "web"
+	ApplicationTypeNative = "native"
+)
+
 // Proof Key Code Exchange Challenge Method strings.
 const (
 	PKCEChallengeMethodPlain  = "plain"
@@ -328,6 +341,7 @@ const (
 	EndpointPathRoot = "/api/oidc"
 
 	EndpointPathConsent                    = EndpointPathRoot + "/" + EndpointConsent
+	EndpointPathConsentUserCode            = EndpointPathConsent + "/user-code"
 	EndpointPathAuthorization              = EndpointPathRoot + "/" + EndpointAuthorization
 	EndpointPathToken                      = EndpointPathRoot + "/" + EndpointToken
 	EndpointPathUserinfo                   = EndpointPathRoot + "/" + EndpointUserinfo

@@ -21,6 +21,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
+	"github.com/authelia/authelia/v4/internal/cache"
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
@@ -30,6 +31,26 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
+
+func newMockSessionProvider(config *schema.Configuration, clock clock.Provider, random random.Provider) (provider session.Provider, err error) {
+	return session.NewProvider(config, testSessionHMACKeys, clock, random, cache.NewSessionRepository(cache.NewMemory()))
+}
+
+// NewSessionProvider returns a session.Provider backed by an in-memory repository for use in tests.
+func NewSessionProvider(config *schema.Configuration, clock clock.Provider, random random.Provider) (provider session.Provider, err error) {
+	return newMockSessionProvider(config, clock, random)
+}
+
+// ResetSessionProvider rebuilds the session provider from the current configuration. Tests which mutate the session
+// configuration after the mock is created must call this for the change to take effect.
+func (m *MockAutheliaCtx) ResetSessionProvider() {
+	provider, err := newMockSessionProvider(&m.Ctx.Configuration, m.Ctx.Providers.Clock, m.Ctx.Providers.Random)
+	if err != nil {
+		panic(err)
+	}
+
+	m.Ctx.Providers.Session = provider
+}
 
 // MockAutheliaCtx a mock of AutheliaCtx.
 type MockAutheliaCtx struct {
@@ -44,9 +65,18 @@ type MockAutheliaCtx struct {
 	NotifierMock     *MockNotifier
 	TOTPMock         *MockTOTP
 	RandomMock       *MockRandom
+	DuoMock          *MockDuoProvider
 
 	Clock clock.Fixed
 }
+
+// UserAgentBinding is the value of the user agent binding cookie every request of a MockAutheliaCtx carries,
+// which binds the consent sessions in fixtures to the mock user agent.
+const UserAgentBinding = "YXV0aGVsaWEtb2F1dGgyLWJpbmRpbmctZml4dHVyZSE"
+
+// UserAgentBindingDigest is the digest of UserAgentBinding which is stored with the consent sessions in fixtures
+// bound to the mock user agent.
+const UserAgentBindingDigest = "98891c8676d35235024a91777e7262b096117b93f6647433c1dbfb43666d8d55"
 
 // NewMockAutheliaCtx create an instance of AutheliaCtx mock.
 func NewMockAutheliaCtx(t *testing.T) *MockAutheliaCtx {
@@ -216,9 +246,10 @@ func NewMockAutheliaCtx(t *testing.T) *MockAutheliaCtx {
 
 	providers.UserAttributeResolver = expression.NewUserAttributes(&config)
 
-	providers.SessionProvider = session.NewProvider(config.Session, nil)
-
 	providers.Regulator = regulation.NewRegulator(config.Regulation, providers.StorageProvider, &mockAuthelia.Clock)
+
+	mockAuthelia.DuoMock = NewMockDuoProvider(mockAuthelia.Ctrl)
+	providers.Duo = mockAuthelia.DuoMock
 
 	mockAuthelia.TOTPMock = NewMockTOTP(mockAuthelia.Ctrl)
 	providers.TOTP = mockAuthelia.TOTPMock
@@ -234,10 +265,15 @@ func NewMockAutheliaCtx(t *testing.T) *MockAutheliaCtx {
 		panic(err)
 	}
 
+	if providers.Session, err = newMockSessionProvider(&config, providers.Clock, providers.Random); err != nil {
+		panic(err)
+	}
+
 	request := &fasthttp.RequestCtx{}
 
 	request.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
 	request.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+	request.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), UserAgentBinding)
 
 	ctx := middlewares.NewAutheliaCtx(request, config, providers)
 	mockAuthelia.Ctx = ctx
@@ -255,7 +291,7 @@ func NewMockAutheliaCtxWithUserSession(t *testing.T, userSession session.UserSes
 	t.Helper()
 
 	mock := NewMockAutheliaCtx(t)
-	err := mock.Ctx.SaveSession(userSession)
+	err := mock.Ctx.SaveSession(&userSession)
 	require.NoError(t, err)
 
 	return mock
@@ -294,33 +330,33 @@ func (m *MockAutheliaCtx) LogEntryN(n int) *logrus.Entry {
 }
 
 // AssertKO assert an error response from the service.
-func (m *MockAutheliaCtx) AssertKO(t *testing.T, message string, code int) {
+func (m *MockAutheliaCtx) AssertKO(t *testing.T, message middlewares.ErrorMessage, code int) {
 	assert.Equal(t, code, m.Ctx.Response.StatusCode())
-	assert.Equal(t, fmt.Sprintf("{\"status\":\"KO\",\"message\":\"%s\"}", message), string(m.Ctx.Response.Body()))
+	assert.Equal(t, fmt.Sprintf("{\"status\":\"KO\",\"code\":\"%s\",\"message\":\"%s\"}", message.Code, message.Message), string(m.Ctx.Response.Body()))
 }
 
 // Assert401KO assert an error response from the service.
-func (m *MockAutheliaCtx) Assert401KO(t *testing.T, message string) {
+func (m *MockAutheliaCtx) Assert401KO(t *testing.T, message middlewares.ErrorMessage) {
 	m.AssertKO(t, message, fasthttp.StatusUnauthorized)
 }
 
 // Assert403KO assert an error response from the service.
-func (m *MockAutheliaCtx) Assert403KO(t *testing.T, message string) {
+func (m *MockAutheliaCtx) Assert403KO(t *testing.T, message middlewares.ErrorMessage) {
 	m.AssertKO(t, message, fasthttp.StatusForbidden)
 }
 
 // Assert404KO assert an error response from the service.
-func (m *MockAutheliaCtx) Assert404KO(t *testing.T, message string) {
+func (m *MockAutheliaCtx) Assert404KO(t *testing.T, message middlewares.ErrorMessage) {
 	m.AssertKO(t, message, fasthttp.StatusNotFound)
 }
 
 // Assert500KO assert an error response from the service.
-func (m *MockAutheliaCtx) Assert500KO(t *testing.T, message string) {
+func (m *MockAutheliaCtx) Assert500KO(t *testing.T, message middlewares.ErrorMessage) {
 	m.AssertKO(t, message, fasthttp.StatusInternalServerError)
 }
 
 // Assert200KO assert an error response from the service.
-func (m *MockAutheliaCtx) Assert200KO(t *testing.T, message string) {
+func (m *MockAutheliaCtx) Assert200KO(t *testing.T, message middlewares.ErrorMessage) {
 	m.AssertKO(t, message, fasthttp.StatusOK)
 }
 

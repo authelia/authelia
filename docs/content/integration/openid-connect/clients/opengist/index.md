@@ -47,9 +47,9 @@ Some of the values presented in this guide can automatically be replaced with do
 
 ## Configuration
 
-### Opengist
+### Authelia
 
-The following YAML configuration is an example Opengist [client configuration] for use with [Opengist] which
+The following YAML configuration is an example **Authelia** [client configuration] for use with [Opengist] which
 will operate with the application example:
 
 ```yaml {title="configuration.yml"}
@@ -61,6 +61,7 @@ identity_providers:
       - client_id: 'opengist'
         client_name: 'Opengist'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
+        application_type: 'web'
         authorization_policy: 'two_factor'
         redirect_uris:
           - 'https://opengist.{{< sitevar name="domain" nojs="example.com" >}}/oauth/openid-connect/callback'
@@ -112,7 +113,7 @@ services:
 
 #### Configuration file
 
-```yaml {title="configuration.yml"}
+```yaml {title="config.yml"}
 oidc.provider-name: authelia
 oidc.client-key: opengist
 oidc.secret: insecure_secret

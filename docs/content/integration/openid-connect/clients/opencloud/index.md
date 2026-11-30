@@ -62,6 +62,7 @@ identity_providers:
       - client_id: 'opencloud'
         client_name: 'openCloud'
         public: true
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -86,6 +87,7 @@ identity_providers:
       - client_id: 'opencloud-android'
         client_name: 'openCloud'
         public: true
+        application_type: 'native'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -108,6 +110,7 @@ identity_providers:
       - client_id: 'opencloud-desktop'
         client_name: 'openCloud'
         public: true
+        application_type: 'native'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
@@ -119,7 +122,6 @@ identity_providers:
           - 'email'
         redirect_uris:
           - 'http://127.0.0.1'
-          - 'http://localhost'
         response_types:
           - 'code'
         grant_types:
@@ -131,18 +133,20 @@ identity_providers:
       - client_id: 'opencloud-ios'
         client_name: 'openCloud'
         public: true
+        application_type: 'native'
         authorization_policy: 'two_factor'
         require_pkce: true
         pkce_challenge_method: 'S256'
         redirect_uris:
           - 'oc://ios.opencloud.eu'
-          - 'oc.ios://ios.opencloud.eu'
         scopes:
           - 'openid'
           - 'offline_access'
           - 'groups'
           - 'profile'
           - 'email'
+        response_types:
+          - 'code'
         grant_types:
           - 'authorization_code'
           - 'refresh_token'
@@ -290,7 +294,7 @@ Refer to [csp.yaml](https://github.com/opencloud-eu/opencloud-compose/blob/main/
 When using an external IDP, you need to map groups and roles. Create the following file and save it next to `opencloud.yaml`:
 
 In this example the `opencloud-admins` Authelia group maps to the `admin` role in [openCloud]. This is because of the
-`role_claim` value set to `groups`, and the list of mappings in `role_mappings`. Examples also exist for the
+`role_claim` value set to `groups`, and the list of mappings in `role_mapping`. Examples also exist for the
 `spaceadmin`, `user`, and `user-light` roles in [openCloud].
 
 You should adapt this configuration to your needs.

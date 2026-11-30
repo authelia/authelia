@@ -2,14 +2,25 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { AuthenticationLevel } from "@services/State";
 import DeviceAuthorizationFormView from "@views/ConsentPortal/OpenIDConnect/DeviceAuthorizationFormView";
 
 const mocks = vi.hoisted(() => ({
+    createErrorNotification: vi.fn(),
     navigate: vi.fn(),
+    postConsentUserCode: vi.fn(),
+    redirect: vi.fn(),
     userCode: { current: null as null | string },
+}));
+
+vi.mock("@contexts/NotificationsContext", () => ({
+    useNotifications: () => ({ createErrorNotification: mocks.createErrorNotification }),
+}));
+
+vi.mock("@services/ConsentOpenIDConnect", () => ({
+    postConsentUserCode: mocks.postConsentUserCode,
 }));
 
 vi.mock("react-i18next", () => ({
@@ -18,6 +29,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@hooks/OpenIDConnect", () => ({
     useUserCode: () => mocks.userCode.current,
+}));
+
+vi.mock("@hooks/Redirector", () => ({
+    useRedirector: () => mocks.redirect,
 }));
 
 vi.mock("@hooks/RouterNavigate", () => ({
@@ -50,20 +65,22 @@ vi.mock("@views/LoadingPage/LoadingPage", () => ({
 const renderView = (level: AuthenticationLevel = AuthenticationLevel.OneFactor) =>
     render(<DeviceAuthorizationFormView state={{ authentication_level: level } as any} />);
 
-const expectedQuery = (code: string) => {
+const expectedDecisionURL = (code: string) => {
     const query = new URLSearchParams();
 
+    query.set("flow_id", "flow-1");
     query.set("user_code", code);
     query.set("flow", "openid_connect");
     query.set("subflow", "device_authorization");
 
-    return query;
+    return `/consent/openid/decision?${query.toString()}`;
 };
 
 beforeEach(() => {
     vi.clearAllMocks();
 
     mocks.userCode.current = null;
+    mocks.postConsentUserCode.mockResolvedValue({ flow_id: "flow-1" });
 });
 
 it("renders loading page when unauthenticated", () => {
@@ -107,7 +124,7 @@ it("submits the form with the confirm button so a keyboard return works", () => 
     expect(screen.getByRole("button", { name: /Confirm/ })).toHaveAttribute("type", "submit");
 });
 
-it("navigates to the decision route when the code is submitted", async () => {
+it("loads the decision route when the code is submitted", async () => {
     renderView();
 
     await act(async () => {
@@ -118,13 +135,9 @@ it("navigates to the decision route when the code is submitted", async () => {
         fireEvent.click(screen.getByRole("button", { name: /Confirm/ }));
     });
 
-    expect(mocks.navigate).toHaveBeenCalledWith(
-        "/consent/openid/decision",
-        true,
-        true,
-        true,
-        expectedQuery("BGKMRTVX"),
-    );
+    expect(mocks.postConsentUserCode).toHaveBeenCalledWith("BGKMRTVX");
+    expect(mocks.redirect).toHaveBeenCalledWith(expectedDecisionURL("BGKMRTVX"));
+    expect(mocks.navigate).not.toHaveBeenCalled();
 });
 
 it("uppercases the code as it is typed", async () => {
@@ -179,28 +192,45 @@ it("disables the confirmation until a code is entered", async () => {
     expect(screen.getByRole("button", { name: /Confirm/ })).toBeEnabled();
 });
 
-it("submits a code supplied in the url without waiting for the user", () => {
+it("notifies the user and stays on the page when the code is not accepted", async () => {
+    mocks.postConsentUserCode.mockRejectedValue(new Error("failed"));
+
+    renderView();
+
+    await act(async () => {
+        fireEvent.change(screen.getByLabelText("Code"), { target: { value: "BGKMRTVX" } });
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /Confirm/ }));
+    });
+
+    expect(mocks.createErrorNotification).toHaveBeenCalledWith("Failed to submit the user code");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+});
+
+it("submits a code supplied in the url without waiting for the user", async () => {
     mocks.userCode.current = "BGKMRTVX";
 
     renderView();
 
-    expect(mocks.navigate).toHaveBeenCalledWith(
-        "/consent/openid/decision",
-        true,
-        true,
-        true,
-        expectedQuery("BGKMRTVX"),
-    );
+    await waitFor(() => expect(mocks.redirect).toHaveBeenCalled());
+
+    expect(mocks.postConsentUserCode).toHaveBeenCalledWith("BGKMRTVX");
+    expect(mocks.redirect).toHaveBeenCalledWith(expectedDecisionURL("BGKMRTVX"));
 });
 
-it("submits a code supplied in the url only once", () => {
+it("submits a code supplied in the url only once", async () => {
     mocks.userCode.current = "BGKMRTVX";
 
     const { rerender } = renderView();
 
     rerender(<DeviceAuthorizationFormView state={{ authentication_level: AuthenticationLevel.OneFactor } as any} />);
 
-    expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.redirect).toHaveBeenCalled());
+
+    expect(mocks.postConsentUserCode).toHaveBeenCalledTimes(1);
+    expect(mocks.redirect).toHaveBeenCalledTimes(1);
 });
 
 it("separates the account actions", () => {

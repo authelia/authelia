@@ -30,6 +30,7 @@ vi.mock("@hooks/RouterNavigate", () => ({
 vi.mock("@constants/Routes", () => ({
     IndexRoute: "/",
     SecuritySubRoute: "/security",
+    SettingsExternalIdentitySubRoute: "/external-identity",
     SettingsRoute: "/settings",
     SettingsTwoFactorAuthenticationSubRoute: "/two-factor-authentication",
 }));
@@ -61,10 +62,19 @@ const elevation = (requireSecondFactor: boolean) => ({
 
 const mockFetchElevation = vi.fn();
 
+vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
+    default: () => <div data-testid="openid-connect-view" />,
+}));
+
 beforeEach(() => {
     mockNavigate.mockReset();
     mockFetchElevation.mockReset();
     vi.mocked(useUserSessionElevation).mockReturnValue([elevation(false), mockFetchElevation, false, undefined]);
+    document.body.dataset.externalidentitylogin = "false";
+});
+
+afterEach(() => {
+    document.body.dataset.externalidentitylogin = "false";
 });
 
 const renderSettings = async () => {
@@ -223,4 +233,44 @@ it("two factor state renders the settings without checking the elevation", async
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.getByTestId("settings-view")).toBeInTheDocument();
     expect(screen.getByTestId("settings-layout")).toBeInTheDocument();
+});
+
+it("does not register the linked accounts route when no provider is configured", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 1, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    await act(async () => {
+        render(
+            <MemoryRouter initialEntries={["/external-identity"]}>
+                <SettingsRouter />
+            </MemoryRouter>,
+        );
+    });
+
+    expect(screen.queryByTestId("openid-connect-view")).not.toBeInTheDocument();
+});
+
+it("registers the linked accounts route when a provider is configured", async () => {
+    document.body.dataset.externalidentitylogin = "true";
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useAutheliaState).mockReturnValue([
+        { authentication_level: 1, factor_knowledge: true, username: "test" },
+        vi.fn(),
+        false,
+        undefined,
+    ]);
+    await act(async () => {
+        render(
+            <MemoryRouter initialEntries={["/external-identity"]}>
+                <SettingsRouter />
+            </MemoryRouter>,
+        );
+    });
+
+    expect(screen.getByTestId("openid-connect-view")).toBeInTheDocument();
 });

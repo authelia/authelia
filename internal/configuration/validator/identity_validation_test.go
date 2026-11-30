@@ -51,3 +51,16 @@ func TestShouldErrorOnInvalidCharLen(t *testing.T) {
 	assert.EqualError(t, validator.Errors()[0], "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as 40")
 	assert.EqualError(t, validator.Warnings()[0], "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests")
 }
+
+func TestShouldWarnOnDisableRemoteIPCheck(t *testing.T) {
+	validator := schema.NewStructValidator()
+	config := newDefaultConfig()
+	config.IdentityValidation.ElevatedSession.DisableRemoteIPCheck = true
+
+	ValidateConfiguration(&config, validator)
+	require.Len(t, validator.Errors(), 0)
+	require.Len(t, validator.Warnings(), 2)
+
+	assert.EqualError(t, validator.Warnings()[0], "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time")
+	assert.EqualError(t, validator.Warnings()[1], "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests")
+}

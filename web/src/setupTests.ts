@@ -43,6 +43,7 @@ const localStorageMock: LocalStorageMock = (function () {
 Object.defineProperty(globalThis, "localStorage", { value: localStorageMock });
 
 document.body.dataset.basepath = "";
+document.body.dataset.csrfcookiename = "__Host-authelia_session_csrf";
 document.body.dataset.duoselfenrollment = "true";
 document.body.dataset.rememberme = "true";
 document.body.dataset.resetpassword = "true";
@@ -54,4 +55,5 @@ document.body.dataset.registrationurl = "";
 document.body.dataset.privacypolicyurl = "";
 document.body.dataset.privacypolicyaccept = "false";
 document.body.dataset.passkeylogin = "true";
+document.body.dataset.externalidentitylogin = "false";
 document.body.dataset.theme = "light";

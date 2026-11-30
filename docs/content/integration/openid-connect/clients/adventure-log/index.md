@@ -68,6 +68,7 @@ identity_providers:
         client_name: 'Adventure Log'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''
@@ -97,7 +98,7 @@ To configure [AdventureLog] to utilize Authelia as an [OpenID Connect 1.0] Provi
 
 1. Login to [AdventureLog].
 2. Navigate to the Admin Panel:
-   1. Clicking your profile picture.
+   1. Click your profile picture.
    2. Select Settings.
    3. Click Launch Admin Panel.
 3. Scroll down to Social Accounts.

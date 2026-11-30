@@ -60,6 +60,12 @@
           "type": "array",
           "title": "TOTP Configurations",
           "description": "The list of TOTP configurations."
+        },
+        "$schema": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Schema",
+          "description": "The JSON Schema which applies to this file."
         }
       },
       "additionalProperties": false,

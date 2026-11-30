@@ -62,11 +62,13 @@ identity_providers:
         client_name: 'Envoy Gateway'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''
         redirect_uris:
           - 'https://envoy.{{< sitevar name="domain" nojs="example.com" >}}/authelia/openid_connect/callback'
+          - 'https://envoy-oidc.{{< sitevar name="domain" nojs="example.com" >}}/authelia/openid_connect/callback'
         scopes:
           - 'openid'
           - 'offline_access'
@@ -103,10 +105,10 @@ following instructions:
    - `kubectl create secret generic envoy-oidc-client-secret --from-literal=client-secret=insecure_secret`
 2. Apply the below manifests for the example application.
 
-The following example [HTTPRoute] is a example real application just for the purposes of showcasing this. The important
+The following example [HTTPRoute] is an example application used only to showcase this. The important
 factors are the `name` value being `envoy`.
 
-```yaml {title="httproute.yaml
+```yaml {title="httproute.yaml"}
 ---
 apiVersion: 'gateway.networking.k8s.io/v1'
 kind: 'HTTPRoute'
@@ -176,7 +178,7 @@ following instructions:
 
 The following example [HTTPRoute] is a fake application just for the redirection behavior.
 
-```yaml {title="httproute.yaml
+```yaml {title="httproute.yaml"}
 ---
 apiVersion: 'gateway.networking.k8s.io/v1'
 kind: 'HTTPRoute'

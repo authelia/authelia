@@ -18,16 +18,29 @@ const (
 	ProviderNameNTP              = "ntp"
 	ProviderNameStorage          = "storage"
 	ProviderNameUser             = "user"
-	ProviderNameSession          = "session"
+	ProviderNameCache            = "cache"
 	ProviderNameNotification     = "notification"
 	ProviderNameExpressions      = "expressions"
+	ProviderNameDuo              = "duo"
 	ProviderNameWebAuthnMetaData = "webauthn-metadata"
 )
 
+const (
+	// SessionStorageInternal stores sessions in the storage backend.
+	SessionStorageInternal = "internal"
+
+	// SessionStorageCache stores sessions in the cache backend.
+	SessionStorageCache = "cache"
+)
+
+// DefinitionURIParserDefault is the name of the URI parser definition which always exists and is used by any authz
+// endpoint which doesn't configure a URI parser.
+const DefinitionURIParserDefault = "default"
+
 // ProviderNames are every provider which can be probed by name.
 var ProviderNames = []string{
-	ProviderNameStorage, ProviderNameSession, ProviderNameUser, ProviderNameNotification,
-	ProviderNameNTP, ProviderNameExpressions, ProviderNameWebAuthnMetaData,
+	ProviderNameStorage, ProviderNameCache, ProviderNameUser, ProviderNameNotification,
+	ProviderNameNTP, ProviderNameExpressions, ProviderNameDuo, ProviderNameWebAuthnMetaData,
 }
 
 const (

@@ -5,8 +5,11 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,12 +18,15 @@ import (
 	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
+	oauthelia2 "authelia.com/provider/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
@@ -47,6 +53,37 @@ func TestCookieSessionAuthnStrategyFlags(t *testing.T) {
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
+}
+
+func TestCookieSessionAuthnStrategyShouldReturnErrorWhenUserDetailsFail(t *testing.T) {
+	strategy := NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDurationAlways())
+
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	targetURI := &url.URL{Scheme: "https", Host: "app.example.com"}
+
+	primary, err := mock.Ctx.GetSessionManagerByTargetURI(targetURI)
+	require.NoError(t, err)
+
+	userSession := session.NewUserSession(testUsername)
+	userSession.CookieDomain = "example.com"
+	userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+
+	require.NoError(t, primary.SaveSession(&userSession))
+
+	manager, err := mock.Ctx.GetAuthzSessionManagerByTargetURI(targetURI)
+	require.NoError(t, err)
+
+	mock.UserProviderMock.EXPECT().
+		GetDetailsCached(gomock.Eq(testUsername)).
+		Return(nil, fmt.Errorf("failed to lookup user"))
+
+	withAuthzRequest(mock.Ctx, func() {
+		_, err = strategy.Get(mock.Ctx, manager, nil)
+	})
+
+	assert.EqualError(t, err, "failed to retrieve user details: failed to lookup user")
 }
 
 func TestHandleGetBasicShouldRejectEmptyCredentialsWithDelay(t *testing.T) {
@@ -93,7 +130,7 @@ func TestHandleGetBasicShouldRejectEmptyCredentialsWithDelay(t *testing.T) {
 
 			object := authorization.NewObject(targetURL, fasthttp.MethodGet)
 
-			details, level, err := handleGetBasic(mock.Ctx, delayer, authn, &object, headerProxyAuthorization, DefaultBasicAuthHandler, false)
+			details, level, err := handleGetBasic(mock.Ctx, delayer, authn, &object, headerProxyAuthorization, DefaultBasicAuthHandler, true)
 
 			require.EqualError(t, err, tc.ExpectError)
 			assert.Nil(t, details)
@@ -103,16 +140,6 @@ func TestHandleGetBasicShouldRejectEmptyCredentialsWithDelay(t *testing.T) {
 	}
 }
 
-type testDelayer struct {
-	cached bool
-}
-
-func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, _ *bool) {}
-
-func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, _ *bool) {
-	d.cached = true
-}
-
 func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 	testCases := []struct {
 		Name          string
@@ -120,7 +147,6 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 		ClientID      string
 		CCS           bool
 		Level         authentication.Level
-		Extended      bool
 		Setup         func(mock *mocks.MockAutheliaCtx)
 		ExpectDetails *authentication.UserDetailsExtended
 		ExpectError   string
@@ -132,8 +158,7 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 			CCS:      true,
 			Level:    authentication.OneFactor,
 			Setup: func(mock *mocks.MockAutheliaCtx) {
-				mock.UserProviderMock.EXPECT().GetDetails(gomock.Any()).Times(0)
-				mock.UserProviderMock.EXPECT().GetDetailsExtended(gomock.Any()).Times(0)
+				mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Any()).Times(0)
 			},
 			ExpectDetails: nil,
 		},
@@ -146,25 +171,14 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 			Setup: func(mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetDetailsExtended(gomock.Any()).Times(0)
 				mock.UserProviderMock.EXPECT().
-					GetDetails(gomock.Eq("john")).
-					Return(&authentication.UserDetails{Username: "john"}, nil)
+					GetDetailsExtendedCached(gomock.Eq("john")).
+					Return(&authentication.UserDetailsExtended{
+						UserDetails: &authentication.UserDetails{Username: "john"},
+					}, nil)
 			},
-			ExpectDetails: &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}},
-		},
-		{
-			Name:     "ShouldResolveExtendedDetailsForUserBoundTokenWhenHeadersRequireThem",
-			Username: "john",
-			ClientID: "",
-			CCS:      false,
-			Level:    authentication.OneFactor,
-			Extended: true,
-			Setup: func(mock *mocks.MockAutheliaCtx) {
-				mock.UserProviderMock.EXPECT().GetDetails(gomock.Any()).Times(0)
-				mock.UserProviderMock.EXPECT().
-					GetDetailsExtended(gomock.Eq("john")).
-					Return(&authentication.UserDetailsExtended{GivenName: "John", UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+			ExpectDetails: &authentication.UserDetailsExtended{
+				UserDetails: &authentication.UserDetails{Username: "john"},
 			},
-			ExpectDetails: &authentication.UserDetailsExtended{GivenName: "John", UserDetails: &authentication.UserDetails{Username: "john"}},
 		},
 		{
 			Name:     "ShouldReturnErrorWhenGetDetailsFails",
@@ -174,7 +188,7 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 			Level:    authentication.OneFactor,
 			Setup: func(mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().
-					GetDetails(gomock.Eq("ghost")).
+					GetDetailsExtendedCached(gomock.Eq("ghost")).
 					Return(nil, fmt.Errorf("boom"))
 			},
 			ExpectError: "failed to retrieve user details for user ghost: boom",
@@ -187,7 +201,7 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 			Level:    authentication.OneFactor,
 			Setup: func(mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().
-					GetDetails(gomock.Eq("missing")).
+					GetDetailsExtendedCached(gomock.Eq("missing")).
 					Return(nil, authentication.ErrUserNotFound)
 			},
 			ExpectError: "failed to retrieve user details for user missing: user not found",
@@ -203,7 +217,7 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 				tc.Setup(mock)
 			}
 
-			details, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerResolveUser(mock.Ctx, tc.Username, tc.ClientID, tc.CCS, tc.Level, tc.Extended)
+			details, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerResolveUser(mock.Ctx, tc.Username, tc.ClientID, tc.CCS, tc.Level, true)
 
 			if tc.ExpectError != "" {
 				require.EqualError(t, err, tc.ExpectError)
@@ -224,15 +238,6 @@ func TestHandleVerifyGETAuthorizationBearerResolveUser(t *testing.T) {
 	}
 }
 
-func TestGenerateVerifySessionHasUpToDateProfileTraceLogs(t *testing.T) {
-	mock := mocks.NewMockAutheliaCtx(t)
-
-	generateVerifySessionHasUpToDateProfileTraceLogs(mock.Ctx, &session.UserSession{Username: "john", DisplayName: "example", Groups: []string{"abc"}, Emails: []string{"user@example.com", "test@example.com"}}, &authentication.UserDetails{Username: "john", Groups: []string{"123"}, DisplayName: "notexample", Emails: []string{"notuser@example.com"}})
-	generateVerifySessionHasUpToDateProfileTraceLogs(mock.Ctx, &session.UserSession{Username: "john", DisplayName: "example"}, &authentication.UserDetails{Username: "john", DisplayName: "example"})
-	generateVerifySessionHasUpToDateProfileTraceLogs(mock.Ctx, &session.UserSession{Username: "john", DisplayName: "example", Emails: []string{"abc@example.com"}}, &authentication.UserDetails{Username: "john", DisplayName: "example"})
-	generateVerifySessionHasUpToDateProfileTraceLogs(mock.Ctx, &session.UserSession{Username: "john", DisplayName: "example"}, &authentication.UserDetails{Username: "john", DisplayName: "example", Emails: []string{"abc@example.com"}})
-}
-
 func TestCookieSessionAuthnStrategyGetShouldDestroyCookieWithMismatchedDomain(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
@@ -240,17 +245,20 @@ func TestCookieSessionAuthnStrategyGetShouldDestroyCookieWithMismatchedDomain(t 
 	provider, err := mock.Ctx.GetSessionProvider()
 	require.NoError(t, err)
 
-	userSession, err := provider.GetSession(mock.Ctx.RequestCtx)
-	require.NoError(t, err)
+	userSession := provider.NewDefault()
 
 	userSession.Username = testUsername
 	userSession.CookieDomain = "notexample.com"
 
-	require.NoError(t, provider.SaveSession(mock.Ctx.RequestCtx, userSession))
+	manager := &mismatchedCookieDomainManager{AuthzManager: session.NewEncapsulatedAuthzSession(provider.Authz(), mock.Ctx), userSession: userSession}
 
 	strategy := NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDurationAlways())
 
-	authn, err := strategy.Get(mock.Ctx, session.NewEncapsulatedSession(provider, mock.Ctx.RequestCtx), &authorization.Object{})
+	var authn *Authn
+
+	withAuthzRequest(mock.Ctx, func() {
+		authn, err = strategy.Get(mock.Ctx, manager, &authorization.Object{})
+	})
 
 	require.NoError(t, err)
 	assert.Equal(t, anonymous, authn.Username)
@@ -278,4 +286,472 @@ func TestHandleAuthzUnauthorizedLegacy(t *testing.T) {
 		assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 		assert.Regexp(t, `^Basic realm=`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)))
 	})
+}
+
+func TestCookieSessionAuthnStrategyShouldOnlyHonorTheAuthzCookie(t *testing.T) {
+	testCases := []struct {
+		name     string
+		remove   string
+		expected string
+	}{
+		{"ShouldAuthenticateWithBothCookies", "", testUsername},
+		{"ShouldAuthenticateWithOnlyTheAuthzCookie", "__Host-Http-authelia_session", testUsername},
+		{"ShouldNotAuthenticateWithOnlyThePrimaryCookie", "__Secure-authelia_session_authz", anonymous},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			targetURI := &url.URL{Scheme: "https", Host: "app.example.com"}
+
+			primary, err := mock.Ctx.GetSessionManagerByTargetURI(targetURI)
+			require.NoError(t, err)
+
+			userSession := session.NewUserSession(testUsername)
+			userSession.CookieDomain = "example.com"
+			userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+
+			require.NoError(t, primary.SaveSession(&userSession))
+
+			if tc.remove != "" {
+				mock.Ctx.Request.Header.DelCookie(tc.remove)
+			}
+
+			mock.UserProviderMock.EXPECT().
+				GetDetailsCached(gomock.Eq(testUsername)).
+				Return(&authentication.UserDetails{Username: testUsername}, nil).
+				AnyTimes()
+
+			manager, err := mock.Ctx.GetAuthzSessionManagerByTargetURI(targetURI)
+			require.NoError(t, err)
+
+			var authn *Authn
+
+			withAuthzRequest(mock.Ctx, func() {
+				authn, err = NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDurationAlways()).Get(mock.Ctx, manager, nil)
+			})
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, authn.Username)
+		})
+	}
+}
+
+func TestSessionShouldNotBeResolvedFromTheAuthzCookieByTheAPI(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession := mock.Ctx.NewSession()
+	userSession.Username = testUsername
+	userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+
+	require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	saved, err := mock.Ctx.GetSession()
+
+	require.NoError(t, err)
+	require.Equal(t, testUsername, saved.Username)
+	require.False(t, saved.IsAnonymous())
+
+	authz := mock.Ctx.Request.Header.Cookie("__Secure-authelia_session_authz")
+
+	require.NotEmpty(t, authz)
+
+	other := mocks.NewMockAutheliaCtx(t)
+	defer other.Close()
+
+	other.Ctx.Providers.Session = mock.Ctx.Providers.Session
+	other.Ctx.Request.Header.SetCookieBytesKV([]byte("__Secure-authelia_session_authz"), authz)
+
+	actual, err := other.Ctx.GetSession()
+
+	require.NoError(t, err)
+	assert.Equal(t, "", actual.Username)
+	assert.True(t, actual.IsAnonymous())
+}
+
+func TestSessionShouldRecoverTheAuthzCookieOnTheNextPortalRequest(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession := mock.Ctx.NewSession()
+	userSession.Username = testUsername
+	userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+
+	require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	primary := mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")
+	issued := mock.Ctx.Request.Header.Cookie("__Secure-authelia_session_authz")
+
+	require.NotEmpty(t, primary)
+	require.NotEmpty(t, issued)
+
+	other := mocks.NewMockAutheliaCtx(t)
+	defer other.Close()
+
+	other.Ctx.Providers.Session = mock.Ctx.Providers.Session
+	other.Ctx.Request.Header.SetCookieBytesKV([]byte("__Host-Http-authelia_session"), primary)
+
+	targetURI := &url.URL{Scheme: "https", Host: "app.example.com"}
+
+	manager, err := other.Ctx.GetAuthzSessionManagerByTargetURI(targetURI)
+	require.NoError(t, err)
+
+	var before session.UserSession
+
+	withAuthzRequest(other.Ctx, func() {
+		before, err = manager.GetSession()
+	})
+
+	require.NoError(t, err)
+	require.True(t, before.IsAnonymous())
+
+	actual, err := other.Ctx.GetSession()
+
+	require.NoError(t, err)
+	assert.Equal(t, testUsername, actual.Username)
+	assert.False(t, actual.IsAnonymous())
+
+	healed := other.Ctx.Request.Header.Cookie("__Secure-authelia_session_authz")
+
+	require.NotEmpty(t, healed)
+
+	assert.Equal(t, issued, healed)
+	assert.Equal(t, primary, other.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
+
+	cookie := fasthttp.AcquireCookie()
+	defer fasthttp.ReleaseCookie(cookie)
+
+	cookie.SetKey("__Secure-authelia_session_authz")
+
+	require.True(t, other.Ctx.Response.Header.Cookie(cookie))
+	assert.Equal(t, healed, cookie.Value())
+
+	cookie.Reset()
+	cookie.SetKey("__Host-Http-authelia_session")
+
+	assert.False(t, other.Ctx.Response.Header.Cookie(cookie))
+
+	manager, err = other.Ctx.GetAuthzSessionManagerByTargetURI(targetURI)
+	require.NoError(t, err)
+
+	var resolved session.UserSession
+
+	withAuthzRequest(other.Ctx, func() {
+		resolved, err = manager.GetSession()
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, testUsername, resolved.Username)
+	assert.False(t, resolved.IsAnonymous())
+}
+
+func TestAuthzShouldNotHonorTheSessionCookieAlone(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	userSession := mock.Ctx.NewSession()
+	userSession.Username = testUsername
+	userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+
+	require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+	mock.Ctx.SetUserValue(middlewares.UserValueKeyAuthzEndpoint, true)
+
+	actual, err := mock.Ctx.GetSession()
+
+	require.NoError(t, err)
+	assert.Equal(t, "", actual.Username)
+	assert.True(t, actual.IsAnonymous())
+
+	assert.ErrorIs(t, mock.Ctx.SaveSession(&userSession), session.ErrNotPermittedOnAuthzEndpointRequest)
+
+	mock.Ctx.RemoveUserValue(middlewares.UserValueKeyAuthzEndpoint)
+
+	actual, err = mock.Ctx.GetSession()
+
+	require.NoError(t, err)
+	assert.Equal(t, testUsername, actual.Username)
+}
+
+type testDelayer struct {
+	cached bool
+}
+
+func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, _ *bool) {}
+
+func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, _ *bool) {
+	d.cached = true
+}
+
+type mismatchedCookieDomainManager struct {
+	session.AuthzManager
+
+	userSession session.UserSession
+}
+
+func (m *mismatchedCookieDomainManager) GetSession() (userSession session.UserSession, err error) {
+	return m.userSession, nil
+}
+
+func TestHandleGetUserDetailsShouldOnlyRetrieveExtendedDetailsWhenRequired(t *testing.T) {
+	basic := &authentication.UserDetails{Username: testUsername, Groups: []string{"basic"}}
+	extended := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: testUsername, Groups: []string{"extended"}}}
+
+	testCases := []struct {
+		name     string
+		extended bool
+		setup    func(mock *mocks.MockAutheliaCtx)
+		groups   []string
+		nilValue bool
+		err      string
+	}{
+		{
+			"ShouldUseBasicDetails",
+			false,
+			func(mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsCached(testUsername).Return(basic, nil)
+			},
+			[]string{"basic"}, false, "",
+		},
+		{
+			"ShouldUseExtendedDetails",
+			true,
+			func(mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(testUsername).Return(extended, nil)
+			},
+			[]string{"extended"}, false, "",
+		},
+		{
+			"ShouldHandleNoBasicDetails",
+			false,
+			func(mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsCached(testUsername).Return(nil, nil)
+			},
+			nil, true, "",
+		},
+		{
+			"ShouldReturnBasicError",
+			false,
+			func(mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetDetailsCached(testUsername).Return(nil, fmt.Errorf("backend failure"))
+			},
+			nil, true, "backend failure",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			tc.setup(mock)
+
+			details, err := handleGetUserDetails(mock.Ctx, testUsername, tc.extended)
+
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
+			} else {
+				require.NoError(t, err)
+			}
+
+			if tc.nilValue {
+				assert.Nil(t, details)
+
+				return
+			}
+
+			require.NotNil(t, details)
+			assert.Equal(t, tc.groups, details.GetGroups())
+		})
+	}
+}
+
+func TestHandleGetSessionUserDetailsShouldNotContactBackendForAnonymousSession(t *testing.T) {
+	for _, extended := range []bool{false, true} {
+		mock := mocks.NewMockAutheliaCtx(t)
+
+		details, err := handleGetSessionUserDetails(mock.Ctx, "", extended)
+
+		require.NoError(t, err)
+		assert.Equal(t, "", details.GetUsername())
+
+		mock.Close()
+	}
+}
+
+func TestHandleGetSessionUserDetailsShouldHonorExtendedFlag(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+
+	defer mock.Close()
+
+	gomock.InOrder(
+		mock.UserProviderMock.EXPECT().GetDetailsCached(testUsername).Return(&authentication.UserDetails{Username: testUsername}, nil),
+		mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(testUsername).Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: testUsername}}, nil),
+	)
+
+	details, err := handleGetSessionUserDetails(mock.Ctx, testUsername, false)
+	require.NoError(t, err)
+	assert.Equal(t, testUsername, details.GetUsername())
+
+	details, err = handleGetSessionUserDetails(mock.Ctx, testUsername, true)
+	require.NoError(t, err)
+	assert.Equal(t, testUsername, details.GetUsername())
+}
+
+type testBearerIntrospectionProvider struct {
+	client    oidc.Client
+	requester oauthelia2.AccessRequester
+}
+
+func (p *testBearerIntrospectionProvider) GetAudienceStrategy(_ context.Context) oauthelia2.AudienceStrategy {
+	return nil
+}
+
+func (p *testBearerIntrospectionProvider) GetResourceStrategy(_ context.Context) oauthelia2.ResourceStrategy {
+	return nil
+}
+
+func (p *testBearerIntrospectionProvider) GetRegisteredClient(_ context.Context, _ string) (oidc.Client, error) {
+	return p.client, nil
+}
+
+func (p *testBearerIntrospectionProvider) IntrospectToken(_ context.Context, _ string, _ oauthelia2.TokenUse, _ oauthelia2.Session, _ ...string) (oauthelia2.TokenUse, oauthelia2.AccessRequester, error) {
+	return oauthelia2.AccessToken, p.requester, nil
+}
+
+func TestHandleVerifyGETAuthorizationBearerIntrospectionAudience(t *testing.T) {
+	testCases := []struct {
+		name           string
+		url            string
+		strategy       string
+		grantAudience  []string
+		grantResource  []string
+		clientAudience []string
+		clientResource []string
+		expected       string
+	}{
+		{"ShouldAcceptCanonicalTargetWithoutQuery", "https://A.example.com:443/api/?page=2#frag", "", []string{"https://a.example.com/api/"}, nil, []string{"https://a.example.com/api/"}, nil, ""},
+		{"ShouldAcceptCanonicalTargetWithoutUserInfo", "https://user:pass@a.example.com/api/", "", []string{"https://a.example.com/api/"}, nil, []string{"https://a.example.com/api/"}, nil, ""},
+		{"ShouldAcceptResourceSubpathWithPrefixStrategy", "https://a.example.com/api/v1", oidc.StrategyPrefix, nil, []string{"https://a.example.com/api"}, nil, []string{"https://a.example.com/api"}, ""},
+		{"ShouldRejectResourceSubpathByDefault", "https://a.example.com/api/v1", "", nil, []string{"https://a.example.com/api"}, nil, []string{"https://a.example.com/api"}, "the granted audience and resource does not match the request"},
+		{"ShouldRejectGrantMismatchWithClientMatch", "https://a.example.com/api/a%2Fb", "", []string{"https://a.example.com/api/a/b"}, nil, []string{"https://a.example.com/api/a%2Fb"}, nil, "the granted audience and resource does not match the request"},
+		{"ShouldRejectClientMismatchWithGrantMatch", "https://a.example.com/api/a%2Fb", "", []string{"https://a.example.com/api/a%2Fb"}, nil, []string{"https://a.example.com/api/a/b"}, nil, "is registered but does not permit an audience for the url"},
+		{"ShouldRejectClientResourceMismatchWithGrantMatch", "https://a.example.com/api/v1", oidc.StrategyPrefix, nil, []string{"https://a.example.com/api"}, nil, []string{"https://a.example.com/other"}, "is registered but does not permit an audience for the url"},
+		{"ShouldAcceptResourceForRFC3986Path", "https://a.example.com/public//../admin", oidc.StrategyPrefix, nil, []string{"https://a.example.com/public"}, nil, []string{"https://a.example.com/"}, ""},
+		{"ShouldRejectResourceForMergedPath", "https://a.example.com/public//../admin", oidc.StrategyPrefix, nil, []string{"https://a.example.com/admin"}, nil, []string{"https://a.example.com/"}, "the granted audience and resource does not match the request"},
+		{"ShouldAcceptAudienceForRFC3986Path", "https://a.example.com/public//../admin", "", []string{"https://a.example.com/public/admin"}, nil, []string{"https://a.example.com/public/admin"}, nil, ""},
+		{"ShouldRejectClientResourceForMergedPath", "https://a.example.com/public//../admin", oidc.StrategyPrefix, nil, []string{"https://a.example.com/"}, nil, []string{"https://a.example.com/admin"}, "does not permit an audience for the url"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			target, err := url.ParseRequestURI(tc.url)
+			require.NoError(t, err)
+
+			object := authorization.NewObject(target, "GET")
+
+			session := oidc.NewSession()
+			session.ClientID = "client"
+			session.ClientCredentials = true
+
+			requester := &oauthelia2.AccessRequest{
+				Request: oauthelia2.Request{
+					GrantedAudience: tc.grantAudience,
+					GrantedResource: tc.grantResource,
+					Session:         session,
+				},
+			}
+
+			provider := &testBearerIntrospectionProvider{
+				client: &oidc.RegisteredClient{
+					ID:               "client",
+					Scopes:           []string{oidc.ScopeAutheliaBearerAuthz},
+					Audience:         tc.clientAudience,
+					Resource:         tc.clientResource,
+					ResourceStrategy: oidc.NewResourceStrategy(tc.strategy),
+				},
+				requester: requester,
+			}
+
+			authn := &Authn{Header: HeaderAuthorization{Authorization: &model.Authorization{}}}
+
+			require.NoError(t, authn.Header.Authorization.ParseBearer("abc123"))
+
+			_, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(context.Background(), provider, authn, &object)
+
+			if tc.expected == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, "client", clientID)
+			} else {
+				assert.ErrorContains(t, err, tc.expected)
+			}
+		})
+	}
+}
+
+func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testing.T) {
+	testCases := []struct {
+		name      string
+		stateless bool
+	}{
+		{"ShouldAuthorizeStatefulIntrospection", false},
+		{"ShouldAuthorizeStatelessIntrospection", true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			client := newTestOIDCClientCredentialsClient(t)
+			client.AccessTokenSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
+			client.AccessTokenSignedResponseKeyID = testOIDCKeyID
+			client.Audience = []string{"https://app.example.com/"}
+
+			config := newTestOIDCConfig(t)
+			config.Discovery.JWTResponseAccessTokens = true
+			config.EnableJWTAccessTokenStatelessIntrospection = tc.stateless
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+			setupTestOIDCProvider(t, mock, config)
+			setupTestOIDCSessionStore(t, mock)
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+				testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
+				oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
+				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
+				oidc.FormParameterScope:           []string{testOIDCScopeBearerAuthz},
+				testOIDCFormParameterAudience:     []string{"https://app.example.com/"},
+			})
+
+			OAuth2TokenPOST(mock.Ctx, rw, r)
+
+			require.Equal(t, http.StatusOK, rw.Code)
+
+			token, ok := getTestOAuth2ErrorResponse(t, rw)["access_token"].(string)
+
+			require.True(t, ok)
+			require.True(t, strings.HasPrefix(token, "eyJ"))
+
+			target, err := url.ParseRequestURI("https://app.example.com")
+			require.NoError(t, err)
+
+			object := authorization.NewObject(target, fasthttp.MethodGet)
+
+			authn := &Authn{Header: HeaderAuthorization{Authorization: &model.Authorization{}}}
+
+			require.NoError(t, authn.Header.Authorization.ParseBearer(token))
+
+			_, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object)
+
+			require.NoError(t, err)
+			assert.Equal(t, testOIDCClientCredentialsID, clientID)
+			assert.True(t, ccs)
+			assert.Equal(t, authentication.OneFactor, level)
+		})
+	}
 }

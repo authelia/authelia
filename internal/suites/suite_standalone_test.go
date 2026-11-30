@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,11 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/otp"
+	"github.com/authelia/otp/totp"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -173,6 +179,76 @@ func (s *StandaloneWebDriverSuite) TestShouldCheckUserIsAskedToRegisterDevice() 
 	s.WaitElementLocatedByClassName(s.T(), s.Context(ctx), "state-method")
 }
 
+func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnrollment() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	username := "harry"
+	password := "password"
+	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
+
+	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
+	require.NoError(s.T(), err)
+
+	require.NoError(s.T(), provider.DeleteTOTPConfiguration(ctx, username))
+
+	s.doLoginOneFactor(s.T(), s.Context(ctx), username, password, false, BaseDomain, targetURL)
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "register-link")
+
+	credential := s.GetOneTimePassword(username)
+
+	s.doRegisterTOTPStart(s.T(), s.Context(ctx), username)
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-next")
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "qr-toggle")
+
+	values := s.doWaitSecretURL(s.T(), s.Context(ctx)).Query()
+
+	credential.Secret = values.Get("secret")
+
+	algorithm := otp.AlgorithmSHA1
+
+	switch strings.ToUpper(values.Get("algorithm")) {
+	case SHA1:
+		algorithm = otp.AlgorithmSHA1
+	case SHA256:
+		algorithm = otp.AlgorithmSHA256
+	case SHA512:
+		algorithm = otp.AlgorithmSHA512
+	}
+
+	period, err := strconv.ParseUint(values.Get("period"), 10, 32)
+	require.NoError(s.T(), err)
+
+	digits, err := strconv.ParseInt(values.Get("digits"), 10, 32)
+	require.NoError(s.T(), err)
+
+	credential.ValidationOptions = totp.ValidateOpts{
+		Period:    uint(period),
+		Skew:      1,
+		Digits:    otp.Digits(digits),
+		Algorithm: algorithm,
+	}
+
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-next")
+
+	s.doRegisterTOTPFinish(s.T(), s.Context(ctx), username, credential)
+
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
+
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	s.doValidateTOTP(s.T(), s.Context(ctx), username)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+	s.verifyURLIs(s.T(), s.Context(ctx), targetURL)
+}
+
 type StandaloneSuite struct {
 	*BaseSuite
 }
@@ -209,6 +285,43 @@ func (s *StandaloneSuite) TestShouldRespectMethodsACL() {
 	res, err = client.Do(req)
 	s.Assert().NoError(err)
 	s.Assert().Equal(fasthttp.StatusOK, res.StatusCode)
+}
+
+func (s *StandaloneSuite) TestShouldRespectAccessDeniedRedirectOptOut() {
+	testCases := []struct {
+		name     string
+		endpoint string
+		expected int
+	}{
+		{"ShouldRedirectToTheAccessDeniedPage", "forward-auth", fasthttp.StatusFound},
+		{"ShouldRespondForbiddenWhenDisabled", "forward-auth-no-redirect", fasthttp.StatusForbidden},
+	}
+
+	client := NewHTTPClient()
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s?authelia_url=%s", AutheliaBaseURL, tc.endpoint, url.QueryEscape(GetLoginBaseURL(BaseDomain))), nil)
+			s.Require().NoError(err)
+
+			req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
+			req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+			req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("deny.%s", BaseDomain))
+			req.Header.Set("X-Forwarded-URI", "/secret.html")
+			req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+
+			res, err := client.Do(req)
+			s.Require().NoError(err)
+
+			s.Assert().Equal(tc.expected, res.StatusCode)
+
+			if tc.expected == fasthttp.StatusFound {
+				s.Assert().Contains(res.Header.Get(fasthttp.HeaderLocation), "/error?ec=forbidden")
+			} else {
+				s.Assert().Equal("", res.Header.Get(fasthttp.HeaderLocation))
+			}
+		})
+	}
 }
 
 func (s *StandaloneSuite) TestShouldRespondWithCorrectStatusCode() {
@@ -404,7 +517,7 @@ func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 	s.Assert().Equal("ok", health.Status)
 
 	// the suite configures these three, and each must have genuinely been probed.
-	for _, name := range []string{"storage", "session", "user"} {
+	for _, name := range []string{"storage", "cache", "user"} {
 		s.Require().Contains(health.Providers, name)
 		s.Assert().Equal("ok", health.Providers[name].Status)
 		s.Assert().NotEmpty(health.Providers[name].Took)
@@ -448,6 +561,10 @@ func (s *StandaloneSuite) Test1FAScenario() {
 	suite.Run(s.T(), New1FAScenario())
 }
 
+func (s *StandaloneSuite) TestAccessDeniedScenario() {
+	suite.Run(s.T(), NewAccessDeniedScenario())
+}
+
 func (s *StandaloneSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
 }
@@ -465,7 +582,10 @@ func (s *StandaloneSuite) TestResetPasswordScenario() {
 }
 
 func (s *StandaloneSuite) TestChangePasswordScenario() {
-	suite.Run(s.T(), NewChangePasswordScenario())
+	suite.Run(s.T(), NewChangePasswordScenario(NewPasswordChangeRequiredFileBackend(map[string]expression.ExtraAttribute{
+		"employee_id":                   schema.AuthenticationBackendExtraAttribute{ValueType: "integer"},
+		passwordChangeRequiredAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "boolean"},
+	})))
 }
 
 func (s *StandaloneSuite) TestRequestMethodScenario() {

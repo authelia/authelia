@@ -5,13 +5,17 @@
 package middlewares
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/authelia/authelia/v4/internal/cache"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -35,8 +39,8 @@ func (p *Providers) StartupChecks(ctx ServiceContext, log bool) (err error) {
 	provider, disable = ctx.GetProviders().StorageProvider, false
 	doStartupCheck(ctx, ProviderNameStorage, provider, nil, disable, log, e.errors)
 
-	provider, disable = ctx.GetProviders().SessionProvider, false
-	doStartupCheck(ctx, ProviderNameSession, provider, nil, disable, log, e.errors)
+	provider, disable = ctx.GetProviders().Cache, false
+	doStartupCheck(ctx, ProviderNameCache, provider, nil, disable, log, e.errors)
 
 	provider, disable = ctx.GetProviders().UserProvider, false
 	doStartupCheck(ctx, ProviderNameUser, provider, nil, disable, log, e.errors)
@@ -50,9 +54,13 @@ func (p *Providers) StartupChecks(ctx ServiceContext, log bool) (err error) {
 	provider, disable = ctx.GetProviders().UserAttributeResolver, false
 	doStartupCheck(ctx, ProviderNameExpressions, provider, nil, disable, log, e.errors)
 
-	provider = ctx.GetProviders().MetaDataService
-	disable = !ctx.GetConfiguration().WebAuthn.Metadata.Enabled || ctx.GetProviders().MetaDataService == nil
+	provider = ctx.GetProviders().WebAuthnMetaData
+	disable = !ctx.GetConfiguration().WebAuthn.Metadata.Enabled || provider == nil
 	doStartupCheck(ctx, ProviderNameWebAuthnMetaData, provider, []string{ProviderNameStorage}, disable, log, e.errors)
+
+	provider = ctx.GetProviders().Duo
+	disable = ctx.GetConfiguration().DuoAPI.Disable || provider == nil
+	doStartupCheck(ctx, ProviderNameDuo, provider, nil, disable, log, e.errors)
 
 	var filters []string
 
@@ -61,6 +69,45 @@ func (p *Providers) StartupChecks(ctx ServiceContext, log bool) (err error) {
 	}
 
 	return e.FilterError(filters...)
+}
+
+// Finalize completes the provider construction which depends on other providers, resolving the configured session
+// storage backend and the HMAC keys the session provider signs identifiers with.
+func (p *Providers) Finalize(ctx ServiceContext) (err error) {
+	var (
+		repository session.Repository
+		keys       session.HMACKeys
+	)
+
+	switch name := ctx.GetConfiguration().Session.Storage; name {
+	case schema.SessionStorageInternal, "":
+		repository = storage.NewSessionRepository(p.StorageProvider)
+	case schema.SessionStorageCache:
+		repository = cache.NewSessionRepository(p.Cache)
+	default:
+		return fmt.Errorf("unknown session storage '%s'", name)
+	}
+
+	for _, key := range []struct {
+		name  string
+		value *[]byte
+	}{
+		{session.HMACKeyNameSession, &keys.Session},
+		{session.HMACKeyNameSessionAuthz, &keys.SessionAuthz},
+		{session.HMACKeyNameSessionCSRF, &keys.SessionCSRF},
+	} {
+		if *key.value, err = p.StorageProvider.LoadHMACKey(ctx, key.name, sha256.BlockSize); err != nil {
+			return err
+		}
+	}
+
+	if p.Session, err = session.NewProvider(ctx.GetConfiguration(), keys, p.Clock, p.Random, repository); err != nil {
+		return err
+	}
+
+	p.SessionRepository = repository
+
+	return nil
 }
 
 func doStartupCheck(ctx ServiceContext, name string, provider model.StartupCheck, required []string, disabled, log bool, errors map[string]error) {

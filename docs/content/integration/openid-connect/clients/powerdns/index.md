@@ -63,6 +63,7 @@ identity_providers:
         client_name: 'PowerDNS Admin'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
+        application_type: 'web'
         authorization_policy: 'two_factor'
         require_pkce: false
         pkce_challenge_method: ''
@@ -113,9 +114,9 @@ To configure [PowerDNS Admin] to utilize Authelia as an [OpenID Connect 1.0] Pro
 
 ## See Also
 
-- [Portainer OAuth Documentation](https://docs.portainer.io/admin/settings/authentication/oauth)
+- [PowerDNS Admin OAuth Documentation](https://github.com/PowerDNS-Admin/PowerDNS-Admin/blob/master/docs/oauth.md)
 
 [Authelia]: https://www.authelia.com
-[PowerDNS Admin]: https://github.com/PowerDNS/
+[PowerDNS Admin]: https://github.com/PowerDNS-Admin/PowerDNS-Admin
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md
