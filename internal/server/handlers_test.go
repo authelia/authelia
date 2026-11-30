@@ -6,6 +6,7 @@ package server
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -627,5 +630,70 @@ func TestHandlerMetrics(t *testing.T) {
 			assert.Equal(t, tc.allow, w.Header().Get(headers.Allow))
 			assert.Equal(t, tc.location, w.Header().Get(headers.Location))
 		})
+	}
+}
+
+func TestHandlerMainShouldLogRequestsAfterTrustedProxiesAndStripPath(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	_, network, err := net.ParseCIDR("10.0.0.0/8")
+	require.NoError(t, err)
+
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address:   &schema.AddressTCP{Address: schema.NewAddressFromNetworkPathValues(schema.AddressSchemeTCP, "127.0.0.1", 9091, "/authelia")},
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+			Headers: schema.ServerHeaders{
+				TrustedProxies: schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}},
+			},
+		},
+	}
+
+	providers := middlewares.NewProvidersBasic()
+	providers.Random = random.NewMathematical()
+	providers.Templates = provider
+
+	handler, err := handlerMain(config, providers)
+	require.NoError(t, err)
+
+	level := logrus.StandardLogger().GetLevel()
+	hooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+
+	t.Cleanup(func() {
+		logrus.StandardLogger().SetLevel(level)
+		logrus.StandardLogger().ReplaceHooks(hooks)
+	})
+
+	logrus.StandardLogger().SetLevel(logrus.TraceLevel)
+
+	hook := test.NewGlobal()
+
+	r := httptest.NewRequest(http.MethodGet, "/authelia/api/health", nil)
+	r.RemoteAddr = "127.0.0.1:1234"
+	r.Header.Set(headers.XForwardedFor, "192.0.2.10")
+
+	w := httptest.NewRecorder()
+
+	handler.ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+
+	var entries []*logrus.Entry
+
+	for _, entry := range hook.AllEntries() {
+		if entry.Message == "Request hit" || strings.HasPrefix(entry.Message, "Replied (status=") {
+			entries = append(entries, entry)
+		}
+	}
+
+	require.Len(t, entries, 2)
+
+	for _, entry := range entries {
+		assert.Equal(t, "/api/health", entry.Data["path"])
+		assert.Equal(t, "/authelia/api/health", entry.Data["path_raw"])
+		assert.Equal(t, "127.0.0.1", entry.Data["remote_ip"])
 	}
 }
