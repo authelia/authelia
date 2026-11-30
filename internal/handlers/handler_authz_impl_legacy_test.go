@@ -68,7 +68,7 @@ func TestHandleAuthzGetObjectLegacy(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.SetMethod(tc.Method)
+			mock.Ctx.Request.Method = tc.Method
 			mock.Ctx.Request.Header.Set("X-Original-URL", "https://app.example.com/")
 
 			if tc.ForwardedMethod != "" {
@@ -164,9 +164,9 @@ func TestHandleAuthzGetObjectLegacyFallbacks(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.SetMethod(http.MethodGet)
-			mock.Ctx.Request.SetRequestURI(tc.requestURI)
-			mock.Ctx.Request.SetHost(tc.host)
+			mock.Ctx.Request.Method = http.MethodGet
+			mock.SetRequestURI(tc.requestURI)
+			mock.Ctx.Request.Host = tc.host
 
 			mock.Ctx.Request.Header.Del("X-Forwarded-Host")
 			mock.Ctx.Request.Header.Del("X-Forwarded-URI")
@@ -219,7 +219,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsDeny() {
 
 					defer mock.Close()
 
-					mock.Ctx.RequestCtx.QueryArgs().Set(queryArgRD, pairURI.AutheliaURI.String())
+					setTestQueryArg(mock.Ctx, queryArgRD, pairURI.AutheliaURI.String())
 					mock.Ctx.Request.Header.Set("X-Forwarded-Method", method)
 					mock.Ctx.Request.Header.Set(headers.XForwardedProto, pairURI.TargetURI.Scheme)
 					mock.Ctx.Request.Header.Set(headers.XForwardedHost, pairURI.TargetURI.Host)
@@ -240,7 +240,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsDeny() {
 					query.Set(queryArgRM, method)
 					expected.RawQuery = query.Encode()
 
-					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, expected.String(), mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -265,7 +265,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsOverrideAutheliaURLDeny() {
 
 					defer mock.Close()
 
-					mock.Ctx.RequestCtx.QueryArgs().Set(queryArgRD, pairURI.AutheliaURI.String())
+					setTestQueryArg(mock.Ctx, queryArgRD, pairURI.AutheliaURI.String())
 					mock.Ctx.Request.Header.Set("X-Forwarded-Method", method)
 					mock.Ctx.Request.Header.Set(headers.XForwardedProto, pairURI.TargetURI.Scheme)
 					mock.Ctx.Request.Header.Set(headers.XForwardedHost, pairURI.TargetURI.Host)
@@ -286,7 +286,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsOverrideAutheliaURLDeny() {
 					query.Set(queryArgRM, method)
 					expected.RawQuery = query.Encode()
 
-					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, expected.String(), mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -318,7 +318,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsMissingAutheliaURLBypassSta
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, "", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -350,7 +350,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsMissingAutheliaURLOneFactor
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, "", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -376,7 +376,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsRDAutheliaURLOneFactorStatu
 					mock.Ctx.Request.Header.Set(headers.XForwardedHost, targetURI.Host)
 					mock.Ctx.Request.Header.Set("X-Forwarded-URI", targetURI.Path)
 					mock.Ctx.Request.Header.Set(headers.Accept, "text/html; charset=utf-8")
-					mock.Ctx.Request.SetRequestURI("/api/verify?rd=https%3A%2F%2Fauth.example.com")
+					mock.SetRequestURI("/api/verify?rd=https%3A%2F%2Fauth.example.com")
 
 					handleAuthzRequest(authz, mock.Ctx)
 
@@ -391,7 +391,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsRDAutheliaURLOneFactorStatu
 					query.Set("rd", targetURI.String())
 					query.Set("rm", method)
 
-					assert.Equal(t, fmt.Sprintf("https://auth.example.com/?%s", query.Encode()), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, fmt.Sprintf("https://auth.example.com/?%s", query.Encode()), mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -418,7 +418,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsXHRDeny() {
 
 							defer mock.Close()
 
-							mock.Ctx.RequestCtx.QueryArgs().Set(queryArgRD, pairURI.AutheliaURI.String())
+							setTestQueryArg(mock.Ctx, queryArgRD, pairURI.AutheliaURI.String())
 							mock.Ctx.Request.Header.Set("X-Forwarded-Method", method)
 							mock.Ctx.Request.Header.Set(headers.XForwardedProto, pairURI.TargetURI.Scheme)
 							mock.Ctx.Request.Header.Set(headers.XForwardedHost, pairURI.TargetURI.Host)
@@ -438,7 +438,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsXHRDeny() {
 							query.Set(queryArgRM, method)
 							expected.RawQuery = query.Encode()
 
-							assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+							assert.Equal(t, expected.String(), mock.Ctx.Response.Header().Get(headers.Location))
 						})
 					}
 				})
@@ -474,7 +474,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleInvalidMethodCharsDeny() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -499,7 +499,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleMissingHostDeny() {
 			handleAuthzRequest(authz, mock.Ctx)
 
 			assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+			assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 		})
 	}
 }
@@ -529,7 +529,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsAllow() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -549,13 +549,13 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 					defer mock.Close()
 
 					s.setRequest(mock.Ctx, method, targetURI, true, false)
-					mock.Ctx.RequestCtx.QueryArgs().Set(queryArgRD, "https://auth.example.com")
+					setTestQueryArg(mock.Ctx, queryArgRD, "https://auth.example.com")
 
 					handleAuthzRequest(authz, mock.Ctx)
 
 					if method == methodACL {
 						assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-						assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+						assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 					} else {
 						expected := s.RequireParseRequestURI("https://auth.example.com/")
 
@@ -576,7 +576,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 							assert.Equal(t, fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(expected.String()), http.StatusSeeOther, http.StatusText(http.StatusSeeOther)), string(mock.Ctx.Response.Body()))
 						}
 
-						assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+						assert.Equal(t, expected.String(), mock.Ctx.Response.Header().Get(headers.Location))
 					}
 				})
 			}
@@ -609,7 +609,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsAllowXHR() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -625,7 +625,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleLegacyBasicAuth() {
 
 	setUpMockClock(mock)
 
-	mock.Ctx.QueryArgs().Add("auth", "basic")
+	setTestQueryArg(mock.Ctx, "auth", "basic")
 	mock.Ctx.Request.Header.Set(headers.Authorization, "Basic am9objpwYXNzd29yZA==")
 	mock.Ctx.Request.Header.Set("X-Original-URL", "https://one-factor.example.com")
 
@@ -827,7 +827,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleLegacyBasicAuthFailures() {
 
 			setUpMockClock(mock)
 
-			mock.Ctx.QueryArgs().Add("auth", "basic")
+			setTestQueryArg(mock.Ctx, "auth", "basic")
 			mock.Ctx.Request.Header.Set("X-Original-URL", "https://one-factor.example.com")
 
 			if tc.setup != nil {
@@ -838,7 +838,7 @@ func (s *LegacyAuthzSuite) TestShouldHandleLegacyBasicAuthFailures() {
 
 			assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, "401 Unauthorized", string(mock.Ctx.Response.Body()))
-			assert.Regexp(t, regexp.MustCompile("^Basic realm="), string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
+			assert.Regexp(t, regexp.MustCompile("^Basic realm="), mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
 		})
 	}
 }
@@ -874,15 +874,15 @@ func (s *LegacyAuthzSuite) TestShouldHandleInvalidURLForCVE202132637() {
 					mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&mock.Ctx.Configuration)
 
 					mock.Ctx.Request.Header.Set("X-Forwarded-Method", method)
-					mock.Ctx.Request.Header.SetBytesKV([]byte(headers.XForwardedProto), tc.scheme)
-					mock.Ctx.Request.Header.SetBytesKV([]byte(headers.XForwardedHost), tc.host)
+					mock.Ctx.Request.Header.Set(headers.XForwardedProto, string(tc.scheme))
+					mock.Ctx.Request.Header.Set(headers.XForwardedHost, string(tc.host))
 					mock.Ctx.Request.Header.Set("X-Forwarded-URI", tc.path)
 					mock.Ctx.Request.Header.Set(headers.Accept, "text/html; charset=utf-8")
 
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})

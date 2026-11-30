@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -53,7 +53,7 @@ func TestCookieSessionAuthnStrategyFlags(t *testing.T) {
 	strategy.HandleUnauthorized(mock.Ctx, &Authn{}, nil)
 
 	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-	assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
+	assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
 }
 
 func TestCookieSessionAuthnStrategyShouldReturnErrorWhenUserDetailsFail(t *testing.T) {
@@ -285,7 +285,7 @@ func TestHandleAuthzUnauthorizedLegacy(t *testing.T) {
 		handleAuthzUnauthorizedLegacy(mock.Ctx, authn, nil)
 
 		assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		assert.Regexp(t, `^Basic realm=`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
+		assert.Regexp(t, `^Basic realm=`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
 	})
 }
 
@@ -317,7 +317,7 @@ func TestCookieSessionAuthnStrategyShouldOnlyHonorTheAuthzCookie(t *testing.T) {
 			require.NoError(t, primary.SaveSession(&userSession))
 
 			if tc.remove != "" {
-				mock.Ctx.Request.Header.DelCookie(tc.remove)
+				delTestRequestCookie(mock.Ctx.Request, tc.remove)
 			}
 
 			mock.UserProviderMock.EXPECT().
@@ -356,7 +356,7 @@ func TestSessionShouldNotBeResolvedFromTheAuthzCookieByTheAPI(t *testing.T) {
 	require.Equal(t, testUsername, saved.Username)
 	require.False(t, saved.IsAnonymous())
 
-	authz := mock.Ctx.Request.Header.Cookie("__Secure-authelia_session_authz")
+	authz := testRequestCookieValue(mock.Ctx.Request, "__Secure-authelia_session_authz")
 
 	require.NotEmpty(t, authz)
 
@@ -364,7 +364,7 @@ func TestSessionShouldNotBeResolvedFromTheAuthzCookieByTheAPI(t *testing.T) {
 	defer other.Close()
 
 	other.Ctx.Providers.Session = mock.Ctx.Providers.Session
-	other.Ctx.Request.Header.SetCookieBytesKV([]byte("__Secure-authelia_session_authz"), authz)
+	other.Ctx.Request.Header.Add(headers.Cookie, "__Secure-authelia_session_authz"+"="+authz)
 
 	actual, err := other.Ctx.GetSession()
 
@@ -383,8 +383,8 @@ func TestSessionShouldRecoverTheAuthzCookieOnTheNextPortalRequest(t *testing.T) 
 
 	require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-	primary := mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")
-	issued := mock.Ctx.Request.Header.Cookie("__Secure-authelia_session_authz")
+	primary := testRequestCookieValue(mock.Ctx.Request, "__Host-Http-authelia_session")
+	issued := testRequestCookieValue(mock.Ctx.Request, "__Secure-authelia_session_authz")
 
 	require.NotEmpty(t, primary)
 	require.NotEmpty(t, issued)
@@ -393,7 +393,7 @@ func TestSessionShouldRecoverTheAuthzCookieOnTheNextPortalRequest(t *testing.T) 
 	defer other.Close()
 
 	other.Ctx.Providers.Session = mock.Ctx.Providers.Session
-	other.Ctx.Request.Header.SetCookieBytesKV([]byte("__Host-Http-authelia_session"), primary)
+	other.Ctx.Request.Header.Add(headers.Cookie, "__Host-Http-authelia_session"+"="+primary)
 
 	targetURI := &url.URL{Scheme: "https", Host: "app.example.com"}
 
@@ -415,25 +415,19 @@ func TestSessionShouldRecoverTheAuthzCookieOnTheNextPortalRequest(t *testing.T) 
 	assert.Equal(t, testUsername, actual.Username)
 	assert.False(t, actual.IsAnonymous())
 
-	healed := other.Ctx.Request.Header.Cookie("__Secure-authelia_session_authz")
+	healed := testRequestCookieValue(other.Ctx.Request, "__Secure-authelia_session_authz")
 
 	require.NotEmpty(t, healed)
 
 	assert.Equal(t, issued, healed)
-	assert.Equal(t, primary, other.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
+	assert.Equal(t, primary, testRequestCookieValue(other.Ctx.Request, "__Host-Http-authelia_session"))
 
-	cookie := fasthttp.AcquireCookie()
-	defer fasthttp.ReleaseCookie(cookie)
+	cookie := testResponseCookie(other.Ctx, "__Secure-authelia_session_authz")
 
-	cookie.SetKey("__Secure-authelia_session_authz")
+	require.NotNil(t, cookie)
+	assert.Equal(t, healed, cookie.Value)
 
-	require.True(t, other.Ctx.Response.Header.Cookie(cookie))
-	assert.Equal(t, healed, cookie.Value())
-
-	cookie.Reset()
-	cookie.SetKey("__Host-Http-authelia_session")
-
-	assert.False(t, other.Ctx.Response.Header.Cookie(cookie))
+	assert.Nil(t, testResponseCookie(other.Ctx, "__Host-Http-authelia_session"))
 
 	manager, err = other.Ctx.GetAuthzSessionManagerByTargetURI(targetURI)
 	require.NoError(t, err)
@@ -755,4 +749,61 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 			assert.Equal(t, authentication.OneFactor, level)
 		})
 	}
+}
+
+func setTestQueryArg(ctx *middlewares.AutheliaCtx, key, value string) {
+	query := ctx.Request.URL.Query()
+
+	query.Set(key, value)
+
+	ctx.Request.URL.RawQuery = query.Encode()
+}
+
+func setTestAuthzPath(ctx *middlewares.AutheliaCtx, path string) {
+	rctx := chi.NewRouteContext()
+
+	rctx.URLParams.Add("*", path)
+
+	ctx.Request = ctx.Request.WithContext(context.WithValue(ctx.Request.Context(), chi.RouteCtxKey, rctx))
+}
+
+func testRequestCookieValue(r *http.Request, name string) string {
+	cookie, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+
+	return cookie.Value
+}
+
+func delTestRequestCookie(r *http.Request, name string) {
+	cookies := r.Cookies()
+
+	r.Header.Del(headers.Cookie)
+
+	for _, cookie := range cookies {
+		if cookie.Name != name {
+			r.Header.Add(headers.Cookie, cookie.Name+"="+cookie.Value)
+		}
+	}
+}
+
+func testResponseCookie(ctx *middlewares.AutheliaCtx, name string) *http.Cookie {
+	resp := http.Response{Header: ctx.Response.Header()}
+
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == name {
+			return cookie
+		}
+	}
+
+	return nil
+}
+
+func resetTestRequest(ctx *middlewares.AutheliaCtx) {
+	ctx.Request.Header = http.Header{}
+	ctx.Request.Method = http.MethodGet
+	ctx.Request.Host = ""
+	ctx.Request.RequestURI = "/"
+	ctx.Request.URL = &url.URL{Path: "/"}
 }

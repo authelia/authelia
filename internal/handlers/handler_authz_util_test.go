@@ -24,7 +24,7 @@ import (
 func TestParseAuthzPortalURL(t *testing.T) {
 	testCases := []struct {
 		Name     string
-		Have     []byte
+		Have     []string
 		Expected string
 		Error    string
 	}{
@@ -34,47 +34,52 @@ func TestParseAuthzPortalURL(t *testing.T) {
 		},
 		{
 			Name:  "ShouldReturnErrorForEmptyValue",
-			Have:  []byte(""),
+			Have:  []string{""},
 			Error: "parse \"\": empty url",
 		},
 		{
+			Name:     "ShouldParseFirstOfMultipleValues",
+			Have:     []string{"https://auth.example.com", "https://other.example.com"},
+			Expected: "https://auth.example.com",
+		},
+		{
 			Name:     "ShouldParseAbsoluteURL",
-			Have:     []byte("https://auth.example.com"),
+			Have:     []string{"https://auth.example.com"},
 			Expected: "https://auth.example.com",
 		},
 		{
 			Name:     "ShouldParseAbsoluteURLWithPath",
-			Have:     []byte("https://auth.example.com/path"),
+			Have:     []string{"https://auth.example.com/path"},
 			Expected: "https://auth.example.com/path",
 		},
 		{
 			Name:     "ShouldParseAbsoluteURLWithPort",
-			Have:     []byte("https://auth.example.com:9091/"),
+			Have:     []string{"https://auth.example.com:9091/"},
 			Expected: "https://auth.example.com:9091/",
 		},
 		{
 			Name:     "ShouldParseAbsoluteURLWithQuery",
-			Have:     []byte("https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com"),
+			Have:     []string{"https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com"},
 			Expected: "https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com",
 		},
 		{
 			Name:  "ShouldReturnErrorForUserInfo",
-			Have:  []byte("https://u@auth.example.com/"),
+			Have:  []string{"https://u@auth.example.com/"},
 			Error: "url is ambiguous: url contains userinfo",
 		},
 		{
 			Name:     "ShouldParseAbsolutePath",
-			Have:     []byte("/path"),
+			Have:     []string{"/path"},
 			Expected: "/path",
 		},
 		{
 			Name:  "ShouldReturnErrorForRelativePath",
-			Have:  []byte("path"),
+			Have:  []string{"path"},
 			Error: "parse \"path\": invalid URI for request",
 		},
 		{
 			Name:  "ShouldReturnErrorForInvalidControlCharacter",
-			Have:  []byte("https://auth.example.com/\x7f"),
+			Have:  []string{"https://auth.example.com/\x7f"},
 			Error: "parse \"https://auth.example.com/\\x7f\": net/url: invalid control character in URL",
 		},
 	}
@@ -349,7 +354,7 @@ func TestDoAuthzRedirect(t *testing.T) {
 			doAuthzRedirect(mock.Ctx, authn, redirectionURL, tc.StatusCode)
 
 			assert.Equal(t, tc.Expected, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, redirectionURL.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, redirectionURL.String(), mock.Ctx.Response.Header().Get(headers.Location))
 			assert.Equal(t, tc.ExpectedBody, string(mock.Ctx.Response.Body()))
 		})
 	}
@@ -615,35 +620,35 @@ func TestAuthzHeadersRequireExtendedUserDetails(t *testing.T) {
 		{
 			Name: "ShouldNotRequireExtendedForDefaultHeaders",
 			Have: []AuthzHeader{
-				{Key: []byte(schema.HeaderRemoteUser), Attribute: expression.AttributeUserUsername},
-				{Key: []byte(schema.HeaderRemoteGroups), Attribute: expression.AttributeUserGroups},
-				{Key: []byte(schema.HeaderRemoteName), Attribute: expression.AttributeUserDisplayName},
-				{Key: []byte(schema.HeaderRemoteEmail), Attribute: expression.AttributeUserEmail},
+				{Key: schema.HeaderRemoteUser, Attribute: expression.AttributeUserUsername},
+				{Key: schema.HeaderRemoteGroups, Attribute: expression.AttributeUserGroups},
+				{Key: schema.HeaderRemoteName, Attribute: expression.AttributeUserDisplayName},
+				{Key: schema.HeaderRemoteEmail, Attribute: expression.AttributeUserEmail},
 			},
 			Expected: false,
 		},
 		{
 			Name: "ShouldNotRequireExtendedForOtherSessionAttributes",
 			Have: []AuthzHeader{
-				{Key: []byte("Remote-Emails"), Attribute: expression.AttributeUserEmails},
-				{Key: []byte("Remote-Emails-Extra"), Attribute: expression.AttributeUserEmailsExtra},
-				{Key: []byte("Remote-Email-Verified"), Attribute: expression.AttributeUserEmailVerified},
-				{Key: []byte("Remote-Updated-At"), Attribute: expression.AttributeUserUpdatedAt},
+				{Key: "Remote-Emails", Attribute: expression.AttributeUserEmails},
+				{Key: "Remote-Emails-Extra", Attribute: expression.AttributeUserEmailsExtra},
+				{Key: "Remote-Email-Verified", Attribute: expression.AttributeUserEmailVerified},
+				{Key: "Remote-Updated-At", Attribute: expression.AttributeUserUpdatedAt},
 			},
 			Expected: false,
 		},
 		{
 			Name: "ShouldRequireExtendedForStandardExtendedAttribute",
 			Have: []AuthzHeader{
-				{Key: []byte(schema.HeaderRemoteUser), Attribute: expression.AttributeUserUsername},
-				{Key: []byte("Remote-Given-Name"), Attribute: expression.AttributeUserGivenName},
+				{Key: schema.HeaderRemoteUser, Attribute: expression.AttributeUserUsername},
+				{Key: "Remote-Given-Name", Attribute: expression.AttributeUserGivenName},
 			},
 			Expected: true,
 		},
 		{
 			Name: "ShouldRequireExtendedForCustomAttribute",
 			Have: []AuthzHeader{
-				{Key: []byte("Remote-Teams"), Attribute: "teams"},
+				{Key: "Remote-Teams", Attribute: "teams"},
 			},
 			Expected: true,
 		},

@@ -65,7 +65,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleAllMethodsDeny() {
 					expected.RawQuery = query.Encode()
 
 					assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, expected.String(), mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -95,7 +95,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleInvalidMethodCharsDeny() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -121,7 +121,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleMissingXOriginalMethodDeny() {
 			handleAuthzRequest(authz, mock.Ctx)
 
 			assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+			assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 		})
 	}
 }
@@ -140,7 +140,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleMissingXOriginalURLDeny() {
 			handleAuthzRequest(authz, mock.Ctx)
 
 			assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+			assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 		})
 	}
 }
@@ -165,7 +165,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleAllMethodsAllow() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -189,7 +189,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 
 					if method == methodACL {
 						assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-						assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+						assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 					} else {
 						expected := s.RequireParseRequestURI("https://login.example.com:8080/")
 
@@ -205,7 +205,7 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 							assert.Equal(t, fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(expected.String()), http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized)), string(mock.Ctx.Response.Body()))
 						}
 
-						assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+						assert.Equal(t, expected.String(), mock.Ctx.Response.Header().Get(headers.Location))
 					}
 				})
 			}
@@ -243,12 +243,12 @@ func (s *AuthRequestAuthzSuite) TestShouldHandleInvalidURLForCVE202132637() {
 					mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&mock.Ctx.Configuration)
 
 					mock.Ctx.Request.Header.Set(testXOriginalMethod, method)
-					mock.Ctx.Request.Header.SetBytesKV([]byte(testXOriginalUrl), tc.uri)
+					mock.Ctx.Request.Header.Set(testXOriginalUrl, string(tc.uri))
 
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -275,7 +275,7 @@ func (s *AuthRequestAuthzSuite) TestShouldNotHandleExtAuthzAllMethodsAllow() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -304,7 +304,7 @@ func (s *AuthRequestAuthzSuite) TestShouldNotHandleExtAuthzAllMethodsAllowXHR() 
 							handleAuthzRequest(authz, mock.Ctx)
 
 							assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-							assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+							assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 						})
 					}
 				})
@@ -329,7 +329,7 @@ func (s *AuthRequestAuthzSuite) TestShouldNotHandleExtAuthzAllMethodsWithMethods
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -356,7 +356,7 @@ func (s *AuthRequestAuthzSuite) TestShouldNotHandleForwardAuthAllMethodsAllow() 
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})
@@ -385,7 +385,7 @@ func (s *AuthRequestAuthzSuite) TestShouldNotHandleForwardAuthAllMethodsAllowXHR
 							handleAuthzRequest(authz, mock.Ctx)
 
 							assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-							assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+							assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 						})
 					}
 				})
@@ -410,7 +410,7 @@ func (s *AuthRequestAuthzSuite) TestShouldNotHandleForwardAuthAllMethodsWithMeth
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
+					assert.Equal(t, "", mock.Ctx.Response.Header().Get(headers.Location))
 				})
 			}
 		})

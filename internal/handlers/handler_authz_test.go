@@ -194,12 +194,12 @@ func (s *AuthzSuite) TestShouldNotBeAbleToParseBasicAuth() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -257,8 +257,8 @@ func (s *AuthzSuite) TestShouldApplyDefaultPolicy() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusForbidden, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldDenyObject() {
@@ -369,8 +369,8 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfBypassDomain() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicScheme() {
@@ -401,12 +401,12 @@ func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicScheme() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -542,7 +542,7 @@ func (s *AuthzSuite) TestShouldCacheBasicSchemeUsingCanonicalUsername() {
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
 
-	mock.Ctx.Request.Reset()
+	resetTestRequest(mock.Ctx)
 	mock.Ctx.Response.Reset()
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
@@ -603,15 +603,15 @@ func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicSchemeCached()
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 
-	mock.Ctx.Request.Reset()
+	resetTestRequest(mock.Ctx)
 	mock.Ctx.Response.Reset()
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
@@ -627,12 +627,12 @@ func (s *AuthzSuite) TestShouldVerifyFailureToGetDetailsUsingBasicSchemeCached()
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -690,15 +690,15 @@ func (s *AuthzSuite) TestShouldVerifyFailureToCheckPasswordUsingBasicSchemeCache
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 
-	mock.Ctx.Request.Reset()
+	resetTestRequest(mock.Ctx)
 	mock.Ctx.Response.Reset()
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
@@ -729,12 +729,12 @@ func (s *AuthzSuite) TestShouldVerifyFailureToCheckPasswordUsingBasicSchemeCache
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -792,15 +792,15 @@ func (s *AuthzSuite) TestShouldVerifyErrorToCheckPasswordUsingBasicSchemeCached(
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 
-	mock.Ctx.Request.Reset()
+	resetTestRequest(mock.Ctx)
 	mock.Ctx.Response.Reset()
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
@@ -831,12 +831,12 @@ func (s *AuthzSuite) TestShouldVerifyErrorToCheckPasswordUsingBasicSchemeCached(
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -892,12 +892,12 @@ func (s *AuthzSuite) TestShouldRejectBannedUserUsingBasicScheme() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -950,12 +950,12 @@ func (s *AuthzSuite) TestShouldRejectBannedIPUsingBasicScheme() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -1011,12 +1011,12 @@ func (s *AuthzSuite) TestShouldRejectBannedCanonicalUserUsingBasicScheme() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -1053,12 +1053,12 @@ func (s *AuthzSuite) TestShouldHandleBanCheckStorageErrorUsingBasicScheme() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -1279,8 +1279,8 @@ func (s *AuthzSuite) TestShouldAuthenticateAsClientUsingBearerSchemeClientCreden
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldRejectBearerSchemeClientCredentialsWithoutBearerAuthzScope() {
@@ -1645,9 +1645,9 @@ func (s *AuthzSuite) TestShouldNotFailOnMissingEmail() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal(testUsername, string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
-	s.Equal("John Smith", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteName)))
-	s.Equal("abc,123", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteGroups)))
+	s.Equal(testUsername, mock.Ctx.Response.Header().Get(headerRemoteUser))
+	s.Equal("John Smith", mock.Ctx.Response.Header().Get(headerRemoteName))
+	s.Equal("abc,123", mock.Ctx.Response.Header().Get(headerRemoteGroups))
 }
 
 func (s *AuthzSuite) TestShouldSetHeadersFromExtendedUserAttributes() {
@@ -1703,12 +1703,12 @@ func (s *AuthzSuite) TestShouldSetHeadersFromExtendedUserAttributes() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal(testUsername, string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
-	s.Equal("John", string(mock.Ctx.Response.Header.Peek("Remote-Given-Name")))
-	s.Equal("devs,ops", string(mock.Ctx.Response.Header.Peek("Remote-Teams")))
-	s.Equal("10000000", string(mock.Ctx.Response.Header.Peek("Remote-Employee-Id")))
-	s.Equal("false", string(mock.Ctx.Response.Header.Peek("Remote-Contractor")))
-	s.Equal("", string(mock.Ctx.Response.Header.Peek("Remote-Unknown")))
+	s.Equal(testUsername, mock.Ctx.Response.Header().Get(headerRemoteUser))
+	s.Equal("John", mock.Ctx.Response.Header().Get("Remote-Given-Name"))
+	s.Equal("devs,ops", mock.Ctx.Response.Header().Get("Remote-Teams"))
+	s.Equal("10000000", mock.Ctx.Response.Header().Get("Remote-Employee-Id"))
+	s.Equal("false", mock.Ctx.Response.Header().Get("Remote-Contractor"))
+	s.Equal("", mock.Ctx.Response.Header().Get("Remote-Unknown"))
 }
 
 func (s *AuthzSuite) TestShouldNotAuthenticateWhenExtendedUserDetailsAreEmpty() {
@@ -1756,8 +1756,8 @@ func (s *AuthzSuite) TestShouldNotAuthenticateWhenExtendedUserDetailsAreEmpty() 
 
 			handleAuthzRequest(authz, mock.Ctx)
 
-			s.Equal("", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
-			s.Equal("", string(mock.Ctx.Response.Header.Peek("Remote-Given-Name")))
+			s.Equal("", mock.Ctx.Response.Header().Get(headerRemoteUser))
+			s.Equal("", mock.Ctx.Response.Header().Get("Remote-Given-Name"))
 
 			userSession, err = mock.Ctx.GetSession()
 			s.Require().NoError(err)
@@ -1807,10 +1807,10 @@ func (s *AuthzSuite) TestShouldSetDefaultHeadersFromCachedUserDetails() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal(testUsername, string(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser)))
-	s.Equal("John Smith", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteName)))
-	s.Equal("admins,dev", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteGroups)))
-	s.Equal("john@example.com", string(mock.Ctx.Response.Header.PeekBytes(headerRemoteEmail)))
+	s.Equal(testUsername, mock.Ctx.Response.Header().Get(headerRemoteUser))
+	s.Equal("John Smith", mock.Ctx.Response.Header().Get(headerRemoteName))
+	s.Equal("admins,dev", mock.Ctx.Response.Header().Get(headerRemoteGroups))
+	s.Equal("john@example.com", mock.Ctx.Response.Header().Get(headerRemoteEmail))
 }
 
 func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomain() {
@@ -1870,8 +1870,8 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomain() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainCached() {
@@ -1985,10 +1985,10 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainCached() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 
-	mock.Ctx.Request.Reset()
+	resetTestRequest(mock.Ctx)
 	mock.Ctx.Response.Reset()
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
@@ -1998,8 +1998,8 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainCached() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldHandleAnyCaseSchemeParameter() {
@@ -2070,8 +2070,8 @@ func (s *AuthzSuite) TestShouldHandleAnyCaseSchemeParameter() {
 			handleAuthzRequest(authz, mock.Ctx)
 
 			s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-			s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-			s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+			s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+			s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 		})
 	}
 }
@@ -2135,12 +2135,12 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfTwoFactorDomain() {
 	switch s.implementation {
 	case AuthzImplAuthRequest, AuthzImplLegacy:
 		s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	default:
 		s.Equal(http.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate)))
+		s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+		s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 	}
 }
 
@@ -2201,8 +2201,8 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfDenyDomain() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusForbidden, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainWithAuthorizationHeader() {
@@ -2281,8 +2281,8 @@ func (s *AuthzSuite) TestShouldApplyPolicyOfOneFactorDomainWithAuthorizationHead
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldHandleAuthzWithoutHeaderNoCookie() {
@@ -2316,8 +2316,8 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithoutHeaderNoCookie() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldHandleAuthzWithEmptyAuthorizationHeader() {
@@ -2353,8 +2353,8 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithEmptyAuthorizationHeader() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldHandleAuthzWithAuthorizationHeaderInvalidPassword() {
@@ -2429,8 +2429,8 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithAuthorizationHeaderInvalidPassword
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldHandleAuthzWithIncorrectAuthHeader() {
@@ -2462,8 +2462,8 @@ func (s *AuthzSuite) TestShouldHandleAuthzWithIncorrectAuthHeader() {
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-	s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
-	s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(headers.ProxyAuthenticate))
+	s.Equal(`Basic realm="Authorization Required"`, mock.Ctx.Response.Header().Get(headers.WWWAuthenticate))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.ProxyAuthenticate))
 }
 
 func (s *AuthzSuite) TestShouldLogSessionUserDetailsFailureAndKeepSession() {
@@ -3062,7 +3062,7 @@ func (s *AuthzSuite) TestShouldCheckValidSessionUsernameHeaderAndReturn200() {
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
 
-	mock.Ctx.Request.Header.SetBytesK(headerSessionUsername, testUsername)
+	mock.Ctx.Request.Header.Set(headerSessionUsername, testUsername)
 
 	userSession, err := mock.Ctx.GetSession()
 	s.Require().NoError(err)
@@ -3091,6 +3091,14 @@ func (s *AuthzSuite) TestShouldCheckValidSessionUsernameHeaderAndReturn200() {
 }
 
 func (s *AuthzSuite) TestShouldCheckInvalidSessionUsernameHeaderAndReturn401AndDestroySession() {
+	s.checkInvalidSessionUsernameHeader("root")
+}
+
+func (s *AuthzSuite) TestShouldCheckEmptySessionUsernameHeaderAndReturn401AndDestroySession() {
+	s.checkInvalidSessionUsernameHeader("")
+}
+
+func (s *AuthzSuite) checkInvalidSessionUsernameHeader(value string) {
 	if s.setRequest == nil {
 		s.T().Skip()
 	}
@@ -3116,7 +3124,7 @@ func (s *AuthzSuite) TestShouldCheckInvalidSessionUsernameHeaderAndReturn401AndD
 
 	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
 
-	mock.Ctx.Request.Header.SetBytesK(headerSessionUsername, "root")
+	mock.Ctx.Request.Header.Set(headerSessionUsername, value)
 
 	userSession, err := mock.Ctx.GetSession()
 	s.Require().NoError(err)
@@ -3147,7 +3155,7 @@ func (s *AuthzSuite) TestShouldCheckInvalidSessionUsernameHeaderAndReturn401AndD
 
 		location.RawQuery = query.Encode()
 
-		s.Equal(location.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+		s.Equal(location.String(), mock.Ctx.Response.Header().Get(headers.Location))
 	}
 
 	userSession, err = mock.Ctx.GetSession()
@@ -3157,7 +3165,7 @@ func (s *AuthzSuite) TestShouldCheckInvalidSessionUsernameHeaderAndReturn401AndD
 	s.Equal(authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
 	s.True(userSession.IsAnonymous())
 	s.Equal(int64(0), userSession.LastActivity)
-	s.Empty(mock.Ctx.Request.Header.Cookie(mock.Ctx.Configuration.Session.Cookies[0].Name))
+	s.Empty(testRequestCookieValue(mock.Ctx.Request, mock.Ctx.Configuration.Session.Cookies[0].Name))
 }
 
 func (s *AuthzSuite) TestShouldFailToParsePortalURL() {
@@ -3190,9 +3198,9 @@ func (s *AuthzSuite) TestShouldFailToParsePortalURL() {
 	case AuthzImplLegacy:
 		expected = http.StatusUnauthorized
 
-		mock.Ctx.RequestCtx.QueryArgs().Set(queryArgRD, "JKL$#N%KJ#@$N")
+		setTestQueryArg(mock.Ctx, queryArgRD, "JKL$#N%KJ#@$N")
 	case AuthzImplForwardAuth, AuthzImplAuthRequest:
-		mock.Ctx.RequestCtx.QueryArgs().Set("authelia_url", "JKL$#N%KJ#@$N")
+		setTestQueryArg(mock.Ctx, "authelia_url", "JKL$#N%KJ#@$N")
 	case AuthzImplExtAuthz:
 		mock.Ctx.Request.Header.Set("X-Authelia-URL", "JKL$#N%KJ#@$N")
 	}
@@ -3201,8 +3209,59 @@ func (s *AuthzSuite) TestShouldFailToParsePortalURL() {
 
 	s.Equal(expected, mock.Ctx.Response.StatusCode())
 	s.Equal(fmt.Sprintf("%d %s", expected, http.StatusText(expected)), string(mock.Ctx.Response.Body()))
-	s.Equal("", string(mock.Ctx.Response.Header.Peek(headers.Location)))
-	s.Equal("text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(headers.ContentType)))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.Location))
+	s.Equal("text/plain; charset=utf-8", mock.Ctx.Response.Header().Get(headers.ContentType))
+}
+
+func (s *AuthzSuite) TestShouldFailToParseEmptyPortalURL() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	testCases := []struct {
+		name   string
+		suffix string
+	}{
+		{"ShouldRejectEmptyValue", "="},
+		{"ShouldRejectBareArgument", ""},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			authz := s.Builder().WithStrategies(
+				NewCookieSessionAuthnStrategy(schema.NewRefreshIntervalDuration(testInactivity)),
+			).Build()
+
+			mock := mocks.NewMockAutheliaCtx(s.T())
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.Session.Cookies[0].Inactivity = testInactivity
+			mock.ResetSessionProvider()
+
+			targetURI := s.RequireParseRequestURI("https://bypass.example.com")
+
+			s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
+
+			arg, expected := queryArgAutheliaURL, http.StatusBadRequest
+
+			if s.implementation == AuthzImplLegacy {
+				arg, expected = queryArgRD, http.StatusUnauthorized
+			}
+
+			if s.implementation == AuthzImplExtAuthz {
+				mock.Ctx.Request.Header.Set(headerXAutheliaURL, "")
+			} else {
+				mock.Ctx.Request.URL.RawQuery = arg + tc.suffix
+			}
+
+			handleAuthzRequest(authz, mock.Ctx)
+
+			s.Equal(expected, mock.Ctx.Response.StatusCode())
+			s.Equal(fmt.Sprintf("%d %s", expected, http.StatusText(expected)), string(mock.Ctx.Response.Body()))
+			s.Equal("", mock.Ctx.Response.Header().Get(headers.Location))
+		})
+	}
 }
 
 func (s *AuthzSuite) TestShouldHandleForbiddenCookieSession() {
@@ -3276,16 +3335,16 @@ func (s *AuthzSuite) TestShouldHandleForbiddenCookieSession() {
 			switch {
 			case s.implementation == AuthzImplLegacy:
 				s.Equal(http.StatusForbidden, mock.Ctx.Response.StatusCode())
-				s.Equal("", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+				s.Equal("", mock.Ctx.Response.Header().Get(headers.Location))
 			case s.implementation == AuthzImplAuthRequest:
 				s.Equal(http.StatusForbidden, mock.Ctx.Response.StatusCode())
-				s.Equal(location.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+				s.Equal(location.String(), mock.Ctx.Response.Header().Get(headers.Location))
 			case tc.xhr:
 				s.Equal(http.StatusForbidden, mock.Ctx.Response.StatusCode())
-				s.Equal("", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+				s.Equal("", mock.Ctx.Response.Header().Get(headers.Location))
 			default:
 				s.Equal(http.StatusFound, mock.Ctx.Response.StatusCode())
-				s.Equal(location.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
+				s.Equal(location.String(), mock.Ctx.Response.Header().Get(headers.Location))
 			}
 		})
 	}
@@ -3335,7 +3394,7 @@ func (s *AuthzSuite) TestShouldHandleForbiddenCookieSessionWithAccessDeniedRedir
 	handleAuthzRequest(authz, mock.Ctx)
 
 	s.Equal(http.StatusForbidden, mock.Ctx.Response.StatusCode())
-	s.Equal("", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+	s.Equal("", mock.Ctx.Response.Header().Get(headers.Location))
 }
 
 func TestAuthzGetForbiddenRedirectionURL(t *testing.T) {
