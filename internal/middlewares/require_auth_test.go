@@ -456,6 +456,57 @@ func TestRequireSettingsSecondFactor(t *testing.T) {
 	}
 }
 
+func TestRequireElevatedOrPasswordChangeRequiredShouldRequireSettingsSecondFactor(t *testing.T) {
+	testCases := []struct {
+		name     string
+		held     bool
+		info     *model.UserInfo
+		expected bool
+	}{
+		{"ShouldAdmitASessionHeldPendingAPasswordChange", true, nil, true},
+		{"ShouldAdmitAnElevatedSessionWithoutASecondFactor", false, &model.UserInfo{}, true},
+		{"ShouldRefuseAnElevatedSessionWithASecondFactor", false, &model.UserInfo{HasTOTP: true}, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Configuration.UserSettings.RequireSecondFactor = true
+			mock.Ctx.Providers.Clock = &mock.Clock
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			if tc.held {
+				userSession.SetPasswordChangeRequired(time.Unix(1700000000, 0), john)
+			} else {
+				userSession.Username = john
+				userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+				userSession.Elevations.User = &session.Elevation{
+					ID:       1,
+					Expires:  mock.Clock.Now().Add(time.Minute),
+					RemoteIP: net.ParseIP("127.0.0.1"),
+				}
+			}
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			if tc.info != nil {
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).Return(*tc.info, nil)
+			}
+
+			var reached bool
+
+			middlewares.RequireElevatedOrPasswordChangeRequired(func(ctx *middlewares.AutheliaCtx) { reached = true })(mock.Ctx)
+
+			assert.Equal(t, tc.expected, reached)
+		})
+	}
+}
+
 func NilHandler(ctx *middlewares.AutheliaCtx) {
 	ctx.SetContentTypeTextPlain()
 	ctx.Response.SetBodyString("Example Nil")
