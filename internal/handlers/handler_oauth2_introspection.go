@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"net/http"
 	"net/url"
 
 	"github.com/google/uuid"
@@ -19,7 +18,7 @@ import (
 // OAuth2IntrospectionPOST handles POST requests to the OAuth 2.0 Introspection endpoint.
 //
 // https://datatracker.ietf.org/doc/html/rfc7662
-func OAuth2IntrospectionPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *http.Request) {
+func OAuth2IntrospectionPOST(ctx *middlewares.AutheliaCtx) {
 	var (
 		issuer    *url.URL
 		requestID uuid.UUID
@@ -28,7 +27,7 @@ func OAuth2IntrospectionPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 	)
 
 	if requestID, err = uuid.NewRandom(); err != nil {
-		ctx.Providers.OpenIDConnect.WriteIntrospectionError(ctx, rw, req, oauthelia2.ErrServerError)
+		ctx.Providers.OpenIDConnect.WriteIntrospectionError(ctx, ctx.Response, ctx.Request, oauthelia2.ErrServerError)
 
 		return
 	}
@@ -40,15 +39,15 @@ func OAuth2IntrospectionPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 
 		ctx.GetLogger().WithError(err).Errorf("Introspection Request with id '%s' could not be processed: %s", requestID, oauthelia2.ErrorToDebugRFC6749Error(rfc))
 
-		ctx.Providers.OpenIDConnect.WriteIntrospectionError(ctx, rw, req, rfc)
+		ctx.Providers.OpenIDConnect.WriteIntrospectionError(ctx, ctx.Response, ctx.Request, rfc)
 
 		return
 	}
 
-	if responder, err = ctx.Providers.OpenIDConnect.NewIntrospectionRequest(ctx, req, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now())); err != nil {
+	if responder, err = ctx.Providers.OpenIDConnect.NewIntrospectionRequest(ctx, ctx.Request, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now())); err != nil {
 		ctx.GetLogger().WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).Errorf("Introspection Request with id '%s' failed with error", requestID)
 
-		ctx.Providers.OpenIDConnect.WriteIntrospectionError(ctx, rw, req, err)
+		ctx.Providers.OpenIDConnect.WriteIntrospectionError(ctx, ctx.Response, ctx.Request, err)
 
 		return
 	}
@@ -71,7 +70,7 @@ func OAuth2IntrospectionPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 		ctx.SetUserValue(middlewares.UserValueRateLimitExempt, true)
 	}
 
-	ctx.Providers.OpenIDConnect.WriteIntrospectionResponse(ctx, rw, responder)
+	ctx.Providers.OpenIDConnect.WriteIntrospectionResponse(ctx, ctx.Response, responder)
 }
 
 func handleOAuth2IntrospectionInactive(responder oauthelia2.IntrospectionResponder) (inactive *oauthelia2.IntrospectionResponse) {

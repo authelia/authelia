@@ -38,7 +38,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 			oidc.FormParameterClientID: []string{testOIDCDeviceCodeID},
 		})
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 		assert.Equal(t, "no-store", rw.Header().Get(headers.CacheControl))
@@ -66,7 +66,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 
 		r.SetBasicAuth(testOIDCDeviceCodeID, "not-the-secret")
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
 		assert.NotEmpty(t, rw.Header().Get(headers.WWWAuthenticate))
@@ -89,7 +89,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
 
@@ -111,7 +111,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -142,7 +142,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -217,7 +217,7 @@ func TestOAuth2DeviceAuthorizationPOSTVerificationURIComplete(t *testing.T) {
 				oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 			})
 
-			OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 			require.Equal(t, http.StatusOK, rw.Code)
 
@@ -245,7 +245,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, nil)
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -271,7 +271,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{uuid.Must(uuid.NewRandom()).String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -295,7 +295,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{"not-a-uuid"},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed with error to parse the flow ID during the User Authorization Flow", regexpAnyError)
 	})
@@ -318,7 +318,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{uuid.Must(uuid.NewRandom()).String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed with error to load the consent session during the User Authorization Flow", regexpAnyError)
 		assertTestOAuth2DeviceAuthorizationError(t, rw, "invalid_grant")
@@ -348,7 +348,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed with error to load the consent session during the User Authorization Flow", "the consent session is not bound to the user agent")
 		assertTestOAuth2DeviceAuthorizationError(t, rw, "invalid_grant")
@@ -381,7 +381,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed to match the session to the subject during the User Authorization Flow", nil)
 		assertTestOAuth2DeviceAuthorizationError(t, rw, "access_denied")
@@ -417,7 +417,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed as the user did not satisfy the client authorization policy during the User Authorization Flow", nil)
 	})
@@ -461,7 +461,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 	})
@@ -525,7 +525,7 @@ func TestOAuth2DeviceAuthorizationPUTExtra(t *testing.T) {
 
 		rw, r := newRequest(t, userCode, consent)
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed as an error occurred fetching the user details", regexpAnyError)
 	})
@@ -542,7 +542,7 @@ func TestOAuth2DeviceAuthorizationPUTExtra(t *testing.T) {
 
 		rw, r := newRequest(t, userCode, consent)
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request had an error while saving the session during the User Authorization Flow", regexpAnyError)
 	})
@@ -562,7 +562,7 @@ func TestOAuth2DeviceAuthorizationPUTExtra(t *testing.T) {
 
 		rw, r := newRequest(t, userCode, consent)
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		assert.Equal(t, http.StatusOK, rw.Code)
 	})
@@ -592,7 +592,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -625,7 +625,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed with error to load the consent session during the User Authorization Flow", regexpAnyError)
 		assertTestOAuth2DeviceAuthorizationError(t, rw, "server_error")
@@ -661,7 +661,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed to obtain the user subject value for the user during the User Authorization Flow", regexpAnyError)
 	})
@@ -685,7 +685,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			oidc.FormParameterClaims:          []string{"not json"},
 		})
 
-		OAuth2DeviceAuthorizationPOST(mock.Ctx, rwd, rd)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rwd, rd)
 
 		require.Equal(t, http.StatusOK, rwd.Code)
 
@@ -710,7 +710,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -761,7 +761,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
 
-		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 

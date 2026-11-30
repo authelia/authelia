@@ -40,7 +40,7 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -76,13 +76,13 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, values)
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
 		rw, r = newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, values)
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -109,7 +109,7 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{"https://app.example.com/other"},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -142,7 +142,7 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -182,7 +182,7 @@ func TestOpenIDConnectUserinfoAuthorizationCode(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -194,7 +194,7 @@ func TestOpenIDConnectUserinfoAuthorizationCode(t *testing.T) {
 
 		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
-		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 		require.Equal(t, http.StatusOK, rwu.Code)
 
@@ -227,7 +227,7 @@ func TestOAuth2TokenPOSTIssuerValidation(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -259,7 +259,7 @@ func TestOAuth2TokenPOSTErrors(t *testing.T) {
 			testOIDCFormParameterAudience:     []string{"https://app.example.com"},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -297,7 +297,7 @@ func TestOAuth2TokenPOSTErrors(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 

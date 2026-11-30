@@ -16,24 +16,24 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-func handleOAuth2AuthorizationBounce(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, r *http.Request) (handled bool) {
+func handleOAuth2AuthorizationBounce(ctx *middlewares.AutheliaCtx) (handled bool) {
 	path := ctx.BasePath() + oidc.EndpointPathAuthorization
 
-	if _, err := r.Cookie(cookieNameOAuth2AuthorizationBounce); err == nil && isOAuth2AuthorizationBounceFollowUp(r) {
-		http.SetCookie(rw, newOAuth2AuthorizationBounceCookie(path, -1))
+	if _, err := ctx.Request.Cookie(cookieNameOAuth2AuthorizationBounce); err == nil && isOAuth2AuthorizationBounceFollowUp(ctx.Request) {
+		http.SetCookie(ctx.Response, newOAuth2AuthorizationBounceCookie(path, -1))
 
 		return false
 	}
 
-	if r.Method != http.MethodGet {
+	if ctx.Request.Method != http.MethodGet {
 		return false
 	}
 
-	if !isOAuth2AuthorizationBounceRequired(ctx, r) {
+	if !isOAuth2AuthorizationBounceRequired(ctx) {
 		return false
 	}
 
-	query, err := url.ParseQuery(r.URL.RawQuery)
+	query, err := url.ParseQuery(ctx.Request.URL.RawQuery)
 	if err != nil {
 		return false
 	}
@@ -50,30 +50,30 @@ func handleOAuth2AuthorizationBounce(ctx *middlewares.AutheliaCtx, rw http.Respo
 		return false
 	}
 
-	http.SetCookie(rw, newOAuth2AuthorizationBounceCookie(path, cookieMaxAgeOAuth2AuthorizationBounce))
+	http.SetCookie(ctx.Response, newOAuth2AuthorizationBounceCookie(path, cookieMaxAgeOAuth2AuthorizationBounce))
 
-	rw.Header().Set(headers.ContentType, valueContentTypeTextHTML)
-	rw.Header().Set(headers.CacheControl, middlewares.HeaderCacheControlNotStore)
-	rw.Header().Set(headers.ReferrerPolicy, valueReferrerPolicyNoReferrer)
+	ctx.Response.Header().Set(headers.ContentType, valueContentTypeTextHTML)
+	ctx.Response.Header().Set(headers.CacheControl, middlewares.HeaderCacheControlNotStore)
+	ctx.Response.Header().Set(headers.ReferrerPolicy, valueReferrerPolicyNoReferrer)
 
-	rw.WriteHeader(http.StatusOK)
+	ctx.Response.WriteHeader(http.StatusOK)
 
-	if _, err = rw.Write(page.Bytes()); err != nil {
+	if _, err = ctx.Response.Write(page.Bytes()); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred writing the authorization request bounce page")
 	}
 
 	return true
 }
 
-func isOAuth2AuthorizationBounceRequired(ctx *middlewares.AutheliaCtx, r *http.Request) bool {
-	switch site := r.Header.Get(headerSecFetchSite); {
+func isOAuth2AuthorizationBounceRequired(ctx *middlewares.AutheliaCtx) bool {
+	switch site := ctx.Request.Header.Get(headerSecFetchSite); {
 	case site == "":
-		if r.Referer() == "" {
+		if ctx.Request.Referer() == "" {
 			return false
 		}
 	case !strings.EqualFold(site, valueSecFetchSiteCrossSite),
-		!strings.EqualFold(r.Header.Get(headerSecFetchMode), valueSecFetchModeNavigate),
-		!strings.EqualFold(r.Header.Get(headerSecFetchDest), valueSecFetchDestDocument):
+		!strings.EqualFold(ctx.Request.Header.Get(headerSecFetchMode), valueSecFetchModeNavigate),
+		!strings.EqualFold(ctx.Request.Header.Get(headerSecFetchDest), valueSecFetchDestDocument):
 		return false
 	}
 
@@ -82,7 +82,7 @@ func isOAuth2AuthorizationBounceRequired(ctx *middlewares.AutheliaCtx, r *http.R
 		return false
 	}
 
-	_, err = r.Cookie(session.SessionCookieName(provider.GetConfig().Name))
+	_, err = ctx.Request.Cookie(session.SessionCookieName(provider.GetConfig().Name))
 
 	return err != nil
 }

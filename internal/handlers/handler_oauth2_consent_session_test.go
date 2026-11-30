@@ -163,7 +163,9 @@ func TestHandleOAuth2AuthorizationConsentModeExplicitWithIDShouldRedirect(t *tes
 
 			userSession := session.UserSession{Username: testValue, FirstFactorAuthnTimestamp: 1000000, SecondFactorAuthnTimestamp: 1000000}
 
-			consent, handled := handleOAuth2AuthorizationConsentModeExplicitWithID(mock.Ctx, issuer, clientTest, userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, sub, challenge, rw, httptest.NewRequest("GET", "https://example.com", nil), requester)
+			consent, handled := handleOAuth2AuthorizationConsentModeExplicitWithID(mock.Ctx, issuer, clientTest, userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, sub, challenge, requester)
+
+			flushTestOAuth2Response(mock, rw)
 
 			assert.True(t, handled)
 			assert.Nil(t, consent)
@@ -245,7 +247,7 @@ func TestHandleOAuth2AuthorizationConsentSessionUpdates(t *testing.T) {
 				},
 			}
 
-			handled := handleOAuth2AuthorizationConsentSessionUpdates(mock.Ctx, provider, &userSession, clientTest, oidc.ClientAuthorizationPolicy{Name: "one_factor"}, httptest.NewRecorder(), requester)
+			handled := handleOAuth2AuthorizationConsentSessionUpdates(mock.Ctx, provider, &userSession, clientTest, oidc.ClientAuthorizationPolicy{Name: "one_factor"}, requester)
 
 			assert.Equal(t, tc.handled, handled)
 			assert.Equal(t, tc.anonymous, userSession.IsAnonymous())
@@ -327,7 +329,7 @@ func TestHandleOAuth2AuthorizationConsentSessionUpdatesShouldDistinguishEmptyAnd
 				},
 			}
 
-			handled := handleOAuth2AuthorizationConsentSessionUpdates(mock.Ctx, provider, &userSession, clientTest, oidc.ClientAuthorizationPolicy{Name: "one_factor"}, httptest.NewRecorder(), requester)
+			handled := handleOAuth2AuthorizationConsentSessionUpdates(mock.Ctx, provider, &userSession, clientTest, oidc.ClientAuthorizationPolicy{Name: "one_factor"}, requester)
 
 			assert.Equal(t, tc.handled, handled)
 			assert.Equal(t, tc.anonymous, userSession.IsAnonymous())

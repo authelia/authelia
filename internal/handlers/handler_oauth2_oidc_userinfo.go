@@ -6,7 +6,6 @@ package handlers
 
 import (
 	"errors"
-	"net/http"
 	"net/url"
 
 	"github.com/google/uuid"
@@ -22,7 +21,7 @@ import (
 // OpenIDConnectUserinfo handles GET/POST requests to the OpenID Connect 1.0 UserInfo endpoint.
 //
 // https://openid.net/specs/openid-connect-core-1_0.html#UserInfo
-func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
+func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx) {
 	var (
 		issuer    *url.URL
 		requestID uuid.UUID
@@ -31,7 +30,7 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 	)
 
 	if requestID, err = uuid.NewRandom(); err != nil {
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, nil, oauthelia2.ErrServerError)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, nil, oauthelia2.ErrServerError)
 
 		return
 	}
@@ -43,15 +42,15 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 
 		ctx.GetLogger().WithError(err).Errorf("User Info Request with id '%s' could not be processed: %s", requestID, oauthelia2.ErrorToDebugRFC6749Error(rfc))
 
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, nil, rfc)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, nil, rfc)
 
 		return
 	}
 
-	if requester, err = ctx.Providers.OpenIDConnect.NewUserinfoRequest(ctx, r, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now())); err != nil {
+	if requester, err = ctx.Providers.OpenIDConnect.NewUserinfoRequest(ctx, ctx.Request, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now())); err != nil {
 		ctx.GetLogger().Errorf("User Info Request with id '%s' failed with error: %s", requestID, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -67,7 +66,7 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 
 		ctx.GetLogger().Errorf("User Info Request with id '%s' could not be processed: %s", requestID, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -79,7 +78,7 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 
 		ctx.GetLogger().Errorf("User Info Request with id '%s' on client with id '%s' could not be processed: %s", requestID, client.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -89,7 +88,7 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 
 		ctx.GetLogger().Errorf("User Info Request with id '%s' could not be processed: %s", requestID, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -97,7 +96,7 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 	claims := jwt.MapClaims{}
 
 	if err = openIDConnectUserinfoHydrateClaims(ctx, requestID, client, ar, session, claims); err != nil {
-		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -108,7 +107,7 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 
 	userinfo.FromMap(claims)
 
-	ctx.Providers.OpenIDConnect.WriteUserinfoResponse(ctx, rw, requester, userinfo)
+	ctx.Providers.OpenIDConnect.WriteUserinfoResponse(ctx, ctx.Response, requester, userinfo)
 
 	ctx.GetLogger().Debugf("User Info Request with id '%s' on client with id '%s' was successfully processed", requestID, client.GetID())
 }

@@ -82,7 +82,7 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounce(t *testing.T) {
 
 			r.URL.RawQuery = tc.query
 
-			assert.False(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+			assert.False(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 			assert.Empty(t, rw.Body.String())
 			assert.Empty(t, rw.Header().Get(hdr.ContentSecurityPolicy))
@@ -131,7 +131,7 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounceOtherMethods(t *testing.T
 
 			r.Method = tc.method
 
-			assert.False(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+			assert.False(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 			assert.Empty(t, rw.Body.String())
 			assert.Empty(t, rw.Header())
@@ -155,7 +155,7 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounceWithoutASessionProvider(t
 
 	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
-	assert.False(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+	assert.False(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 	assert.Empty(t, rw.Body.String())
 	assert.Empty(t, rw.Header())
@@ -169,7 +169,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceGET(t *testing.T) {
 
 	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc&prompt=none&state=%3Cscript%3E%22%27&redirect_uri=https%3A%2F%2Fapp.example2.com%2Fcb", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
-	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+	require.True(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 	assert.Equal(t, http.StatusOK, rw.Code)
 	assert.True(t, strings.HasPrefix(rw.Header().Get(hdr.ContentType), "text/html"))
@@ -230,7 +230,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceWithoutFetchMetadata(t *test
 
 			rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc&prompt=none", nil, tc.headers, nil)
 
-			require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+			require.True(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 			assert.Equal(t, http.StatusOK, rw.Code)
 
@@ -247,7 +247,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceCrossSiteWithMarker(t *testi
 
 	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), map[string]string{cookieNameOAuth2AuthorizationBounce: cookieValueOAuth2AuthorizationBounce})
 
-	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+	require.True(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 	assertTestOAuth2AuthorizationBounceCookie(t, rw, "/api/oidc/authorization")
 
@@ -260,7 +260,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceGETWithoutQuery(t *testing.T
 
 	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "", nil, map[string]string{headerSecFetchSite: "Cross-Site", headerSecFetchMode: "Navigate", headerSecFetchDest: "Document"}, map[string]string{"other": "value"})
 
-	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+	require.True(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 	body := rw.Body.String()
 
@@ -276,7 +276,7 @@ func TestHandleOAuth2AuthorizationBounceShouldUseTheBasePath(t *testing.T) {
 
 	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
-	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+	require.True(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 	assertTestOAuth2AuthorizationBounceCookie(t, rw, "/authelia/api/oidc/authorization")
 
@@ -368,7 +368,7 @@ func TestHandleOAuth2AuthorizationBounceShouldEscapeTheTarget(t *testing.T) {
 
 			r.URL.RawQuery = tc.query
 
-			require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
+			require.True(t, runTestOAuth2Request(mock, rw, r, handleOAuth2AuthorizationBounce))
 
 			body := rw.Body.String()
 
@@ -420,7 +420,7 @@ func TestOAuth2AuthorizationShouldBounceBeforeProcessing(t *testing.T) {
 	testCases := []struct {
 		name    string
 		method  string
-		handler middlewares.AutheliaHandlerFunc
+		handler middlewares.RequestHandler
 		bounced bool
 	}{
 		{"ShouldBounceGET", http.MethodGet, OAuth2AuthorizationGET, true},
@@ -444,7 +444,7 @@ func TestOAuth2AuthorizationShouldBounceBeforeProcessing(t *testing.T) {
 
 			rw, r := newTestOAuth2AuthorizationBounceRequest(tc.method, values.Encode(), values, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
-			tc.handler(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, tc.handler, rw, r)
 
 			if !tc.bounced {
 				assert.NotContains(t, rw.Body.String(), "Continue")
@@ -468,7 +468,7 @@ func TestOAuth2AuthorizationShouldBounceBeforeProcessing(t *testing.T) {
 
 			rw, r = newTestOAuth2AuthorizationBounceRequest(tc.method, values.Encode(), values, newTestOAuth2AuthorizationBounceFollowUpHeaders(), map[string]string{cookieNameOAuth2AuthorizationBounce: cookieValueOAuth2AuthorizationBounce})
 
-			tc.handler(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, tc.handler, rw, r)
 
 			assert.NotContains(t, rw.Body.String(), "Continue")
 
@@ -514,7 +514,7 @@ func TestOAuth2AuthorizationBounceShouldSurviveTheServerMiddlewares(t *testing.T
 				WithEnabled(false).
 				Build()
 
-			handler := middlewares.StripPath(tc.base)(policy.Middleware(bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(OAuth2AuthorizationGET))))
+			handler := middlewares.StripPath(tc.base)(policy.Middleware(bridge(OAuth2AuthorizationGET)))
 
 			values := newTestOIDCAuthorizationValues()
 

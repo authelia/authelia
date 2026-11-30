@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"net/http"
 	"net/url"
 
 	"github.com/google/uuid"
@@ -21,7 +20,7 @@ import (
 
 func handleOAuth2AuthorizationConsentModeExplicit(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client,
 	userSession session.UserSession, details *authentication.UserDetailsExtended, subject uuid.UUID,
-	rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
+	requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
 	var (
 		consentID uuid.UUID
 		err       error
@@ -31,23 +30,23 @@ func handleOAuth2AuthorizationConsentModeExplicit(ctx *middlewares.AutheliaCtx, 
 
 	switch len(rawConsentID) {
 	case 0:
-		return handleOAuth2AuthorizationConsentGenerate(ctx, issuer, client, userSession, details, uuid.Nil, rw, r, requester)
+		return handleOAuth2AuthorizationConsentGenerate(ctx, issuer, client, userSession, details, uuid.Nil, requester)
 	default:
 		if consentID, err = uuid.Parse(rawConsentID); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentParseChallengeID, requester.GetID(), client.GetID(), client.GetConsentPolicy(), rawConsentID, err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentMalformedChallengeID)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentMalformedChallengeID)
 
 			return nil, true
 		}
 
-		return handleOAuth2AuthorizationConsentModeExplicitWithID(ctx, issuer, client, userSession, details, subject, consentID, rw, r, requester)
+		return handleOAuth2AuthorizationConsentModeExplicitWithID(ctx, issuer, client, userSession, details, subject, consentID, requester)
 	}
 }
 
 func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client,
 	userSession session.UserSession, details *authentication.UserDetailsExtended, subject uuid.UUID, consentID uuid.UUID,
-	rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
+	requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
 	var (
 		err error
 	)
@@ -55,7 +54,7 @@ func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.Autheli
 	if consentID == uuid.Nil {
 		ctx.GetLogger().Errorf(logFmtErrConsentZeroID, requester.GetID(), client.GetID(), client.GetConsentPolicy())
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return nil, true
 	}
@@ -63,13 +62,13 @@ func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.Autheli
 	if consent, err = handleOAuth2ConsentSessionLoadBound(ctx, consentID); err != nil {
 		ctx.GetLogger().Errorf(logFmtErrConsentLookupLoadingSession, requester.GetID(), client.GetID(), client.GetConsentPolicy(), consentID, err)
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return nil, true
 	}
 
 	if !consent.Subject.Valid && consent.Subject.UUID == uuid.Nil {
-		handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, rw, r, requester)
+		handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, requester)
 
 		return nil, true
 	}
@@ -77,13 +76,13 @@ func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.Autheli
 	if subject != consent.Subject.UUID {
 		ctx.GetLogger().Errorf(logFmtErrConsentSessionSubjectNotAuthorized, requester.GetID(), client.GetID(), client.GetConsentPolicy(), consent.ChallengeID, userSession.Username, subject, consent.Subject.UUID)
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return nil, true
 	}
 
 	if oidc.RequesterRequiresLogin(requester, consent.RequestedAt, userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
-		handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx, issuer, client, userSession, rw, r, requester, consent)
+		handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx, issuer, client, userSession, requester, consent)
 
 		return nil, true
 	}
@@ -91,7 +90,7 @@ func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.Autheli
 	if !consent.CanGrant(ctx.GetClock().Now()) {
 		ctx.GetLogger().Errorf(logFmtErrConsentCantGrant, requester.GetID(), client.GetID(), client.GetConsentPolicy(), consent.ChallengeID, "explicit")
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotPerform)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotPerform)
 
 		return nil, true
 	}
@@ -99,7 +98,7 @@ func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.Autheli
 	if err = consent.MatchesRequester(requester, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)); err != nil {
 		ctx.GetLogger().WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).Errorf(logFmtErrConsentMatchError, requester.GetID(), client.GetID(), client.GetConsentPolicy())
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return nil, true
 	}
@@ -108,12 +107,12 @@ func handleOAuth2AuthorizationConsentModeExplicitWithID(ctx *middlewares.Autheli
 		if consent.Responded() {
 			ctx.GetLogger().Errorf(logFmtErrConsentCantGrantRejected, requester.GetID(), client.GetID(), client.GetConsentPolicy(), consent.ChallengeID)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oauthelia2.ErrAccessDenied)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oauthelia2.ErrAccessDenied)
 
 			return nil, true
 		}
 
-		handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, rw, r, requester)
+		handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, requester)
 
 		return nil, true
 	}

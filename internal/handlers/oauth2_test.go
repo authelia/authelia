@@ -31,6 +31,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/headers"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -175,6 +176,67 @@ func peekTestSetCookie(h http.Header, name string) string {
 	return ""
 }
 
+func runTestOAuth2Handler(mock *mocks.MockAutheliaCtx, handler middlewares.RequestHandler, rw http.ResponseWriter, r *http.Request) {
+	runTestOAuth2Request(mock, rw, r, func(ctx *middlewares.AutheliaCtx) struct{} {
+		handler(ctx)
+
+		return struct{}{}
+	})
+}
+
+func runTestOAuth2Request[T any](mock *mocks.MockAutheliaCtx, rw http.ResponseWriter, r *http.Request, fn func(ctx *middlewares.AutheliaCtx) T) T {
+	original := mock.Ctx.Request
+
+	request := original.Clone(original.Context())
+
+	request.Method = r.Method
+	request.URL = r.URL
+	request.Proto, request.ProtoMajor, request.ProtoMinor = r.Proto, r.ProtoMajor, r.ProtoMinor
+	request.Body = r.Body
+	request.ContentLength = r.ContentLength
+	request.TransferEncoding = r.TransferEncoding
+	request.Form, request.PostForm, request.MultipartForm = nil, nil, nil
+
+	for name, values := range r.Header {
+		if name == headers.Cookie {
+			request.Header[name] = append(append([]string(nil), values...), request.Header[name]...)
+
+			continue
+		}
+
+		request.Header[name] = append([]string(nil), values...)
+	}
+
+	mock.Ctx.Request = request
+	mock.Ctx.Response.Reset()
+
+	defer func() {
+		mock.Ctx.Request = original
+	}()
+
+	result := fn(mock.Ctx)
+
+	flushTestOAuth2Response(mock, rw)
+
+	return result
+}
+
+func flushTestOAuth2Response(mock *mocks.MockAutheliaCtx, rw http.ResponseWriter) {
+	resp := mock.Ctx.Response
+
+	for name, values := range resp.Header() {
+		rw.Header()[name] = append([]string(nil), values...)
+	}
+
+	if len(resp.Header()) == 0 && len(resp.Body()) == 0 && resp.StatusCode() == http.StatusOK {
+		return
+	}
+
+	rw.WriteHeader(resp.StatusCode())
+
+	_, _ = rw.Write(resp.Body())
+}
+
 func clearForwardedHeaders(mock *mocks.MockAutheliaCtx) {
 	mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 	mock.Ctx.Request.Header.Del("X-Forwarded-Host")
@@ -222,6 +284,14 @@ func newTestOAuth2Request(t *testing.T, method, uri string, values url.Values) (
 	r.Header.Set(headerSecFetchSite, "same-origin")
 
 	return httptest.NewRecorder(), r
+}
+
+func setTestOAuth2RequestConsentID(r *http.Request, value string) {
+	query := r.URL.Query()
+
+	query.Set(queryArgConsentID, value)
+
+	r.URL.RawQuery = query.Encode()
 }
 
 func getTestOAuth2ErrorResponse(t *testing.T, rw *httptest.ResponseRecorder) (response map[string]any) {
@@ -376,7 +446,7 @@ func mustGetTestOIDCClientCredentialsToken(t *testing.T, mock *mocks.MockAutheli
 		testOIDCFormParameterAudience:     []string{"https://app.example.com"},
 	})
 
-	OAuth2TokenPOST(mock.Ctx, rw, r)
+	runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 	require.Equal(t, http.StatusOK, rw.Code)
 
@@ -728,7 +798,7 @@ func mustGetTestOIDCUserCode(t *testing.T, mock *mocks.MockAutheliaCtx) (userCod
 		oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 	})
 
-	OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
+	runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rw, r)
 
 	require.Equal(t, http.StatusOK, rw.Code)
 
@@ -765,7 +835,7 @@ func mustGetTestOIDCAuthorizationCode(t *testing.T, mock *mocks.MockAutheliaCtx,
 
 	rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-	OAuth2AuthorizationGET(mock.Ctx, rw, r)
+	runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 	require.Equal(t, http.StatusSeeOther, rw.Code)
 

@@ -32,7 +32,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
-		OAuth2RevocationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2RevocationPOST, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -55,7 +55,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
-		OAuth2RevocationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2RevocationPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -86,7 +86,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 
 		mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
 
-		OAuth2RevocationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2RevocationPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -98,7 +98,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		})
 
-		OAuth2IntrospectionPOST(mock.Ctx, rwi, ri)
+		runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rwi, ri)
 
 		require.Equal(t, http.StatusOK, rwi.Code)
 
@@ -121,7 +121,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		})
 
-		OAuth2RevocationPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2RevocationPOST, rw, r)
 
 		assert.Equal(t, http.StatusOK, rw.Code)
 	})

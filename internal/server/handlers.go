@@ -409,8 +409,8 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 	r.Method(http.MethodOptions, oidc.EndpointPathJWKs, http.HandlerFunc(policyCORSPublicGET.HandleOPTIONS))
 	r.Method(http.MethodGet, oidc.EndpointPathJWKs, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, "jwks"), policyCORSPublicGET.Middleware(middlewareAPI(handlers.OAuth2JSONWebKeySetGET))))
 
-	authorizationGET := middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointAuthorization), bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2AuthorizationGET)))
-	authorizationPOST := bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2AuthorizationPOST))
+	authorizationGET := middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointAuthorization), bridge(handlers.OAuth2AuthorizationGET))
+	authorizationPOST := bridge(handlers.OAuth2AuthorizationPOST)
 
 	r.Method(http.MethodGet, oidc.EndpointPathAuthorization, authorizationGET)
 	r.Method(http.MethodPost, oidc.EndpointPathAuthorization, authorizationPOST)
@@ -422,8 +422,8 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 		Build()
 
 	r.Method(http.MethodOptions, oidc.EndpointPathDeviceAuthorization, http.HandlerFunc(policyCORSDeviceAuthorization.HandleOnlyOPTIONS))
-	r.Method(http.MethodPost, oidc.EndpointPathDeviceAuthorization, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointDeviceAuthorization), policyCORSDeviceAuthorization.Middleware(bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2DeviceAuthorizationPOST)))))
-	r.Method(http.MethodPut, oidc.EndpointPathDeviceAuthorization, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointDeviceAuthorization), middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2DeviceAuthorizationPUT))))))
+	r.Method(http.MethodPost, oidc.EndpointPathDeviceAuthorization, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointDeviceAuthorization), policyCORSDeviceAuthorization.Middleware(bridge(handlers.OAuth2DeviceAuthorizationPOST))))
+	r.Method(http.MethodPut, oidc.EndpointPathDeviceAuthorization, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointDeviceAuthorization), middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(handlers.OAuth2DeviceAuthorizationPUT)))))
 
 	policyCORSPAR := middlewares.NewCORSPolicyBuilder().
 		WithAllowedMethods(http.MethodOptions, http.MethodPost).
@@ -439,7 +439,7 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 	).Middleware()
 
 	r.Method(http.MethodOptions, oidc.EndpointPathPushedAuthorizationRequest, http.HandlerFunc(policyCORSPAR.HandleOnlyOPTIONS))
-	r.Method(http.MethodPost, oidc.EndpointPathPushedAuthorizationRequest, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointPushedAuthorizationRequest), policyCORSPAR.Middleware(bridge(rateLimitPAR(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2PushedAuthorizationRequest))))))
+	r.Method(http.MethodPost, oidc.EndpointPathPushedAuthorizationRequest, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointPushedAuthorizationRequest), policyCORSPAR.Middleware(bridge(rateLimitPAR(handlers.OAuth2PushedAuthorizationRequest)))))
 
 	policyCORSToken := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
@@ -456,7 +456,7 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 	).Middleware()
 
 	r.Method(http.MethodOptions, oidc.EndpointPathToken, http.HandlerFunc(policyCORSToken.HandleOPTIONS))
-	r.Method(http.MethodPost, oidc.EndpointPathToken, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointToken), policyCORSToken.Middleware(bridge(rateLimitToken(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2TokenPOST))))))
+	r.Method(http.MethodPost, oidc.EndpointPathToken, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointToken), policyCORSToken.Middleware(bridge(rateLimitToken(handlers.OAuth2TokenPOST)))))
 
 	policyCORSUserinfo := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
@@ -473,8 +473,8 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 	).Middleware()
 
 	r.Method(http.MethodOptions, oidc.EndpointPathUserinfo, http.HandlerFunc(policyCORSUserinfo.HandleOPTIONS))
-	r.Method(http.MethodGet, oidc.EndpointPathUserinfo, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointUserinfo), policyCORSUserinfo.Middleware(bridge(rateLimitUserInfo(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectUserinfo))))))
-	r.Method(http.MethodPost, oidc.EndpointPathUserinfo, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointUserinfo), policyCORSUserinfo.Middleware(bridge(rateLimitUserInfo(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectUserinfo))))))
+	r.Method(http.MethodGet, oidc.EndpointPathUserinfo, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointUserinfo), policyCORSUserinfo.Middleware(bridge(rateLimitUserInfo(handlers.OpenIDConnectUserinfo)))))
+	r.Method(http.MethodPost, oidc.EndpointPathUserinfo, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointUserinfo), policyCORSUserinfo.Middleware(bridge(rateLimitUserInfo(handlers.OpenIDConnectUserinfo)))))
 
 	policyCORSIntrospection := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
@@ -490,7 +490,7 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 	).Middleware()
 
 	r.Method(http.MethodOptions, oidc.EndpointPathIntrospection, http.HandlerFunc(policyCORSIntrospection.HandleOPTIONS))
-	r.Method(http.MethodPost, oidc.EndpointPathIntrospection, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointIntrospection), policyCORSIntrospection.Middleware(bridge(rateLimitIntrospection(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2IntrospectionPOST))))))
+	r.Method(http.MethodPost, oidc.EndpointPathIntrospection, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointIntrospection), policyCORSIntrospection.Middleware(bridge(rateLimitIntrospection(handlers.OAuth2IntrospectionPOST)))))
 
 	policyCORSRevocation := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
@@ -507,7 +507,7 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 	).Middleware()
 
 	r.Method(http.MethodOptions, oidc.EndpointPathRevocation, http.HandlerFunc(policyCORSRevocation.HandleOPTIONS))
-	r.Method(http.MethodPost, oidc.EndpointPathRevocation, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointRevocation), policyCORSRevocation.Middleware(bridge(rateLimitRevocation(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2RevocationPOST))))))
+	r.Method(http.MethodPost, oidc.EndpointPathRevocation, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointRevocation), policyCORSRevocation.Middleware(bridge(rateLimitRevocation(handlers.OAuth2RevocationPOST)))))
 }
 
 func newPortalAPIBridgeBuilder(config *schema.Configuration, providers middlewares.Providers) *middlewares.BridgeBuilder {

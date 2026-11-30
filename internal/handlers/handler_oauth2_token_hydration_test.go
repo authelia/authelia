@@ -6,7 +6,6 @@ package handlers
 
 import (
 	"fmt"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -467,15 +466,13 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 			client := mocks.NewMockOIDCClient(mock.Ctrl)
 			strategy := mocks.NewMockClaimsStrategy(mock.Ctrl)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock, requester, client, strategy)
 			}
 
 			client.EXPECT().GetAuthorizationPolicy().Return(oidc.ClientAuthorizationPolicy{DefaultPolicy: authorization.OneFactor}).AnyTimes()
 
-			handled := handleOAuth2TokenHydration(mock.Ctx, rw, requester, client, tc.session)
+			handled := handleOAuth2TokenHydration(mock.Ctx, requester, client, tc.session)
 
 			assert.Equal(t, tc.handled, handled)
 

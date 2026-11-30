@@ -43,7 +43,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterRequestURI: []string{requestURI},
 		})
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -74,7 +74,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterRequestURI: []string{requestURI},
 		})
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -104,7 +104,7 @@ func mustPushTestOIDCAuthorizationRequest(t *testing.T, mock *mocks.MockAuthelia
 		oidc.FormParameterState:           []string{"abcdefghijklmnopqrstuvwxyz"},
 	})
 
-	OAuth2PushedAuthorizationRequest(mock.Ctx, rw, r)
+	runTestOAuth2Handler(mock, OAuth2PushedAuthorizationRequest, rw, r)
 
 	require.Equal(t, http.StatusCreated, rw.Code)
 

@@ -32,7 +32,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterClientID: []string{testOIDCAuthorizationCodeID},
 		})
 
-		OAuth2PushedAuthorizationRequest(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2PushedAuthorizationRequest, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -56,7 +56,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterScope:        []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2PushedAuthorizationRequest(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2PushedAuthorizationRequest, rw, r)
 
 		assert.NotEqual(t, http.StatusCreated, rw.Code)
 
@@ -84,7 +84,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2PushedAuthorizationRequest(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2PushedAuthorizationRequest, rw, r)
 
 		assert.NotEqual(t, http.StatusCreated, rw.Code)
 
@@ -117,7 +117,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterState:           []string{"abcdefghijklmnopqrstuvwxyz"},
 		})
 
-		OAuth2PushedAuthorizationRequest(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2PushedAuthorizationRequest, rw, r)
 
 		assert.NotEqual(t, http.StatusCreated, rw.Code)
 
@@ -148,7 +148,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			oidc.FormParameterState:           []string{"abcdefghijklmnopqrstuvwxyz"},
 		})
 
-		OAuth2PushedAuthorizationRequest(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2PushedAuthorizationRequest, rw, r)
 
 		require.Equal(t, http.StatusCreated, rw.Code)
 

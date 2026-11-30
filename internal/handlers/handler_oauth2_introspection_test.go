@@ -34,7 +34,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
-		OAuth2IntrospectionPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -55,7 +55,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
-		OAuth2IntrospectionPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -86,7 +86,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		})
 
-		OAuth2IntrospectionPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -115,7 +115,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		})
 
-		OAuth2IntrospectionPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -149,7 +149,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		})
 
-		OAuth2IntrospectionPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rw, r)
 
 		assert.Equal(t, http.StatusOK, rw.Code)
 
@@ -206,7 +206,7 @@ func TestOAuth2IntrospectionPOSTIntrospectionAudience(t *testing.T) {
 				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			})
 
-			OAuth2IntrospectionPOST(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2IntrospectionPOST, rw, r)
 
 			require.Equal(t, http.StatusOK, rw.Code)
 

@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"net/http"
 	"net/url"
 
 	"github.com/google/uuid"
@@ -34,8 +33,8 @@ func isOAuth2AuthorizationConsentReference(query url.Values) bool {
 	return len(query) == 2 && len(query[oidc.FormParameterClientID]) == 1 && len(query[queryArgConsentID]) == 1
 }
 
-func handleOAuth2AuthorizationConsentReference(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, r *http.Request) (handled bool) {
-	query := r.URL.Query()
+func handleOAuth2AuthorizationConsentReference(ctx *middlewares.AutheliaCtx) (handled bool) {
+	query := ctx.Request.URL.Query()
 
 	if !isOAuth2AuthorizationConsentReference(query) {
 		return false
@@ -53,7 +52,7 @@ func handleOAuth2AuthorizationConsentReference(ctx *middlewares.AutheliaCtx, rw 
 	if challengeID, err = uuid.Parse(query.Get(queryArgConsentID)); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request with id '%s' could not be processed: error occurred parsing the consent session id", requester.GetID())
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentMalformedChallengeID)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentMalformedChallengeID)
 
 		return true
 	}
@@ -61,7 +60,7 @@ func handleOAuth2AuthorizationConsentReference(ctx *middlewares.AutheliaCtx, rw 
 	if consent, err = handleOAuth2ConsentSessionLoadBoundOrClaim(ctx, challengeID); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request with id '%s' could not be processed: error occurred loading the consent session with id '%s'", requester.GetID(), challengeID)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return true
 	}
@@ -69,7 +68,7 @@ func handleOAuth2AuthorizationConsentReference(ctx *middlewares.AutheliaCtx, rw 
 	if consent.ClientID != query.Get(oidc.FormParameterClientID) {
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' could not be processed: the client id '%s' does not match the client id '%s' of the consent session with id '%s'", requester.GetID(), query.Get(oidc.FormParameterClientID), consent.ClientID, challengeID)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return true
 	}
@@ -77,16 +76,15 @@ func handleOAuth2AuthorizationConsentReference(ctx *middlewares.AutheliaCtx, rw 
 	if form, err = consent.GetForm(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request with id '%s' could not be processed: error occurred obtaining the request form of the consent session with id '%s'", requester.GetID(), challengeID)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return true
 	}
 
 	form.Set(queryArgConsentID, challengeID.String())
 
-	r.URL.RawQuery = form.Encode()
-	r.RequestURI = r.URL.RequestURI()
-	r.Form, r.PostForm = nil, nil
+	ctx.Request.URL.RawQuery = form.Encode()
+	ctx.Request.Form, ctx.Request.PostForm = nil, nil
 
 	return false
 }

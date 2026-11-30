@@ -7,7 +7,6 @@ package handlers
 import (
 	"database/sql"
 	"fmt"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"testing"
@@ -240,13 +239,11 @@ func TestHandleOAuth2AuthorizationConsentGenerate(t *testing.T) {
 
 			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentGenerate(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, rw, httptest.NewRequest("GET", "https://example.com", nil), tc.requester)
+			consent, handled := handleOAuth2AuthorizationConsentGenerate(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, tc.requester)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -402,13 +399,11 @@ func TestHandleOIDCAuthorizationConsentNotAuthenticated(t *testing.T) {
 
 			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentNotAuthenticated(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, rw, httptest.NewRequest("GET", "https://example.com", nil), tc.requester)
+			consent, handled := handleOAuth2AuthorizationConsentNotAuthenticated(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, tc.requester)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -749,13 +744,11 @@ func TestHandleOAuth2AuthorizationConsentModeImplicitWithoutID(t *testing.T) {
 
 			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModeImplicitWithoutID(mock.Ctx, tc.issuer, tc.client, tc.userSession, tc.subject, rw, httptest.NewRequest("GET", "https://example.com", nil), tc.requester)
+			consent, handled := handleOAuth2AuthorizationConsentModeImplicitWithoutID(mock.Ctx, tc.issuer, tc.client, tc.userSession, tc.subject, tc.requester)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -1201,13 +1194,11 @@ func TestHandleOAuth2AuthorizationConsentModeImplicitWithID(t *testing.T) {
 
 			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModeImplicitWithID(mock.Ctx, tc.issuer, tc.client, tc.userSession, tc.subject, challenge, rw, httptest.NewRequest("GET", "https://example.com", nil), tc.requester)
+			consent, handled := handleOAuth2AuthorizationConsentModeImplicitWithID(mock.Ctx, tc.issuer, tc.client, tc.userSession, tc.subject, challenge, tc.requester)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -1566,13 +1557,11 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithID(t *testing.T) {
 
 			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, tc.challenge, rw, httptest.NewRequest("GET", "https://example.com", nil), tc.requester)
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, tc.challenge, tc.requester)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -2256,13 +2245,11 @@ func TestHandleOAuth2AuthorizationConsentModeExplicitWithID(t *testing.T) {
 
 			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModeExplicitWithID(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, tc.challenge, rw, httptest.NewRequest("GET", "https://example.com", nil), tc.requester)
+			consent, handled := handleOAuth2AuthorizationConsentModeExplicitWithID(mock.Ctx, tc.issuer, tc.client, tc.userSession, &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, tc.subject, tc.challenge, tc.requester)
 
 			assert.Equal(t, tc.handled, handled)
 

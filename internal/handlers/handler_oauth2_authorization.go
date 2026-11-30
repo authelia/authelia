@@ -25,12 +25,12 @@ import (
 // https://openid.net/specs/openid-connect-core-1_0.html#AuthorizationEndpoint
 //
 //nolint:gocyclo
-func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
-	if handleOAuth2AuthorizationBounce(ctx, rw, r) {
+func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx) {
+	if handleOAuth2AuthorizationBounce(ctx) {
 		return
 	}
 
-	if handleOAuth2AuthorizationConsentReference(ctx, rw, r) {
+	if handleOAuth2AuthorizationConsentReference(ctx) {
 		return
 	}
 
@@ -49,19 +49,19 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request could not be processed: %s", oauthelia2.ErrorToDebugRFC6749Error(rfc))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, rfc)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, rfc)
 
 		return
 	}
 
-	if requester, err = ctx.Providers.OpenIDConnect.NewAuthorizeRequest(ctx, r); requester == nil {
+	if requester, err = ctx.Providers.OpenIDConnect.NewAuthorizeRequest(ctx, ctx.Request); requester == nil {
 		requester = oauthelia2.NewAuthorizeRequest()
 
 		err = oauthelia2.ErrServerError.WithDebug("The requester was nil.")
 
 		ctx.GetLogger().Errorf("Authorization Request failed with error: %s", oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -73,7 +73,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 	if err != nil {
 		ctx.GetLogger().Errorf("Authorization Request failed with error: %s", oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -89,7 +89,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 			ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' could not be processed: failed to find client: %s", requester.GetID(), clientID, oauthelia2.ErrorToDebugRFC6749Error(err))
 		}
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -100,7 +100,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 		if err = client.ValidateResponseModePolicy(requester); err != nil {
 			ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' failed to validate the Response Mode: %s", requester.GetID(), client.GetID(), policy.Name, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-			ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+			ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 			return
 		}
@@ -116,7 +116,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 	if provider, err = ctx.GetSessionProvider(); err != nil {
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: error occurred obtaining session information: %+v", requester.GetID(), client.GetID(), policy.Name, err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oauthelia2.ErrServerError.WithHint("Could not obtain the user session."))
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oauthelia2.ErrServerError.WithHint("Could not obtain the user session."))
 
 		return
 	}
@@ -126,7 +126,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 	if current, err = provider.Get(ctx); err != nil {
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: error occurred obtaining session information: %+v", requester.GetID(), client.GetID(), policy.Name, err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oauthelia2.ErrServerError.WithHint("Could not obtain the user session."))
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oauthelia2.ErrServerError.WithHint("Could not obtain the user session."))
 
 		return
 	}
@@ -139,12 +139,12 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 		if !errors.Is(err, authentication.ErrUserNotFound) {
 			ctx.GetLogger().WithError(err).WithField("username", userSession.Username).Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: error occurred looking up user details", requester.GetID(), client.GetID(), policy.Name)
 
-			ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oauthelia2.ErrServerError.WithHint("Could not obtain the users details."))
+			ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oauthelia2.ErrServerError.WithHint("Could not obtain the users details."))
 
 			return
 		}
 
-		if handled = handleOAuth2AuthorizationUserNotFound(ctx, provider, &userSession, client, policy, rw, requester); handled {
+		if handled = handleOAuth2AuthorizationUserNotFound(ctx, provider, &userSession, client, policy, requester); handled {
 			return
 		}
 
@@ -154,12 +154,12 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 	if requester.GetRequestForm().Get(oidc.FormParameterPrompt) == oidc.PromptNone && userSession.IsAnonymous() {
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: the 'prompt' type of 'none' was requested but the user is not logged in", requester.GetID(), client.GetID(), policy.Name)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oauthelia2.ErrLoginRequired)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oauthelia2.ErrLoginRequired)
 
 		return
 	}
 
-	if consent, handled = handleOAuth2AuthorizationConsent(ctx, issuer, client, policy, provider, userSession, &details, rw, r, requester); handled {
+	if consent, handled = handleOAuth2AuthorizationConsent(ctx, issuer, client, policy, provider, userSession, &details, requester); handled {
 		return
 	}
 
@@ -169,7 +169,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 
 	extra := map[string]any{}
 
-	if requests, handled = handleOAuth2AuthorizationClaims(ctx, rw, r, "Authorization", userSession, &details, client, requester, issuer, consent, extra); handled {
+	if requests, handled = handleOAuth2AuthorizationClaims(ctx, "Authorization", userSession, &details, client, requester, issuer, consent, extra); handled {
 		return
 	}
 
@@ -191,7 +191,7 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 	if err = ctx.Providers.StorageProvider.SaveOAuth2ConsentSessionGranted(ctx, consent.ID); err != nil {
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: error occurred saving consent session: %+v", requester.GetID(), client.GetID(), policy.Name, err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotSave)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotSave)
 
 		return
 	}
@@ -199,15 +199,15 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 	if responder, err = ctx.Providers.OpenIDConnect.NewAuthorizeResponse(ctx, requester, session); err != nil {
 		ctx.GetLogger().Errorf("Authorization Response for Request with id '%s' on client with id '%s' using policy '%s' could not be created: %s", requester.GetID(), clientID, policy.Name, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
 
-	ctx.Providers.OpenIDConnect.WriteAuthorizeResponse(ctx, rw, requester, responder)
+	ctx.Providers.OpenIDConnect.WriteAuthorizeResponse(ctx, ctx.Response, requester, responder)
 }
 
-func handleOAuth2AuthorizationUserNotFound(ctx *middlewares.AutheliaCtx, provider session.Strategy, userSession *session.UserSession, client oidc.Client, policy oidc.ClientAuthorizationPolicy, rw http.ResponseWriter, requester oauthelia2.AuthorizeRequester) (handled bool) {
+func handleOAuth2AuthorizationUserNotFound(ctx *middlewares.AutheliaCtx, provider session.Strategy, userSession *session.UserSession, client oidc.Client, policy oidc.ClientAuthorizationPolicy, requester oauthelia2.AuthorizeRequester) (handled bool) {
 	var err error
 
 	ctx.GetLogger().WithField("username", userSession.Username).Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not use the existing session: the user was not found indicating they were deleted, disabled, or otherwise no longer authorized to login", requester.GetID(), client.GetID(), policy.Name)
@@ -221,7 +221,7 @@ func handleOAuth2AuthorizationUserNotFound(ctx *middlewares.AutheliaCtx, provide
 	if err = provider.Save(ctx, userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' had an error while saving updated session", requester.GetID(), client.GetID(), policy.Name)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrClientAuthorizationUserAccessDenied)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrClientAuthorizationUserAccessDenied)
 
 		return true
 	}
@@ -242,7 +242,7 @@ func handleOAuth2AuthorizationUserNotFound(ctx *middlewares.AutheliaCtx, provide
 // https://openid.net/specs/openid-connect-core-1_0.html#AuthorizationEndpoint
 //
 // https://openid.net/specs/fapi-security-profile-2_0-final.html
-func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
+func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx) {
 	var (
 		issuer    *url.URL
 		client    oidc.Client
@@ -256,21 +256,21 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request could not be processed: %s", oauthelia2.ErrorToDebugRFC6749Error(rfc))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, oauthelia2.NewAuthorizeRequest(), rfc)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, oauthelia2.NewAuthorizeRequest(), rfc)
 
 		return
 	}
 
-	r.Body = http.MaxBytesReader(rw, r.Body, 10<<20)
+	ctx.Request.Body = http.MaxBytesReader(ctx.Response, ctx.Request.Body, 10<<20)
 
-	if requester, err = ctx.Providers.OpenIDConnect.NewAuthorizeRequest(ctx, r); requester == nil {
+	if requester, err = ctx.Providers.OpenIDConnect.NewAuthorizeRequest(ctx, ctx.Request); requester == nil {
 		requester = oauthelia2.NewAuthorizeRequest()
 
 		err = oauthelia2.ErrServerError.WithDebug("The requester was nil.")
 
 		ctx.GetLogger().Errorf("Authorization Request failed with error: %s", oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -282,7 +282,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 	if err != nil {
 		ctx.GetLogger().Errorf("Authorization Request failed with error: %s", oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -292,7 +292,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 	if client, err = ctx.Providers.OpenIDConnect.GetRegisteredClient(ctx, clientID); err != nil {
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' could not be processed: failed to find client: %s", requester.GetID(), clientID, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return
 	}
@@ -303,7 +303,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 		if err = client.ValidateResponseModePolicy(requester); err != nil {
 			ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' failed to validate the Response Mode: %s", requester.GetID(), clientID, client.GetAuthorizationPolicy().Name, oauthelia2.ErrorToDebugRFC6749Error(err))
 
-			ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+			ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, err)
 
 			return
 		}
@@ -312,7 +312,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 	if consent, err = handleOAuth2NewUnboundConsentSession(ctx, uuid.Nil, requester, prefixPAR); err != nil {
 		ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), clientID, client.GetConsentPolicy(), "generating", err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotGenerate)
 
 		return
 	}
@@ -320,7 +320,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 	if err = ctx.Providers.StorageProvider.SaveOAuth2ConsentSession(ctx, consent); err != nil {
 		ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), clientID, client.GetConsentPolicy(), "saving", err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotSave)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotSave)
 
 		return
 	}
@@ -329,5 +329,5 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 
 	ctx.GetLogger().Debugf("Authorization Request with id '%s' on client with id '%s' was stored in the consent session with id '%s' and is being redirected to the Authorization Endpoint", requester.GetID(), clientID, consent.ChallengeID)
 
-	http.Redirect(rw, r, handleOAuth2AuthorizationConsentReferenceURL(issuer, consent).String(), http.StatusSeeOther)
+	http.Redirect(ctx.Response, ctx.Request, handleOAuth2AuthorizationConsentReferenceURL(issuer, consent).String(), http.StatusSeeOther)
 }

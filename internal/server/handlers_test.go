@@ -820,3 +820,52 @@ func TestRegisterOpenIDConnectRoutesShouldLimitConsentRequestBody(t *testing.T) 
 		})
 	}
 }
+
+func TestHandlerMainShouldReplyRequestEntityTooLargeOnChunkedOpenIDConnectTokenOverrun(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address:   schema.DefaultServerConfiguration.Address,
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+			Limits:    schema.DefaultServerConfiguration.Limits,
+		},
+		Session: schema.Session{
+			Cookies: []schema.SessionCookie{{Domain: "example.com"}},
+		},
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{},
+		},
+	}
+
+	providers := middlewares.NewProvidersBasic()
+	providers.Random = random.NewMathematical()
+	providers.Templates = provider
+	providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+	handler, err := handlerMain(config, providers)
+	require.NoError(t, err)
+
+	server := httptest.NewServer(handler)
+
+	defer server.Close()
+
+	req, err := http.NewRequest(http.MethodPost, server.URL+oidc.EndpointPathToken, io.NopCloser(strings.NewReader("grant_type="+strings.Repeat("a", 4194304))))
+	require.NoError(t, err)
+
+	req.ContentLength = -1
+	req.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+	req.Header.Set(headers.Accept, "application/json")
+	req.Header.Set(headers.XForwardedProto, "https")
+	req.Header.Set(headers.XForwardedHost, "login.example.com")
+
+	res, err := server.Client().Do(req)
+	require.NoError(t, err)
+
+	defer res.Body.Close()
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, res.StatusCode)
+}

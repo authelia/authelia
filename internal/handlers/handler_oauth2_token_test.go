@@ -30,7 +30,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			testOIDCFormParameterGrantType: []string{oidc.GrantTypeClientCredentials},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -51,7 +51,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			testOIDCFormParameterGrantType: []string{oidc.GrantTypeClientCredentials},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
 
@@ -74,7 +74,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			testOIDCFormParameterClientSecret: []string{"not-a-secret"},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
 
@@ -105,7 +105,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			testOIDCFormParameterAudience:     []string{"https://app.example.com"},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.Equal(t, http.StatusOK, rw.Code)
 
@@ -137,7 +137,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			oidc.FormParameterScope:           []string{"profile"},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 
@@ -166,7 +166,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			testOIDCFormParameterCode:         []string{"abc"},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		assert.NotEqual(t, http.StatusOK, rw.Code)
 

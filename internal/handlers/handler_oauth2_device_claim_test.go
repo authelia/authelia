@@ -142,7 +142,7 @@ func TestOAuth2DeviceAuthorizationShouldCompleteTheUserCodeFlow(t *testing.T) {
 				oidc.FormParameterFlowID:   []string{flowID.String()},
 			})
 
-			OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 			assert.Equal(t, tc.status, rw.Code)
 
@@ -282,7 +282,7 @@ func TestOAuth2DeviceAuthorizationPUTShouldMatchConsentToDevice(t *testing.T) {
 				oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 			})
 
-			OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rw, r)
 
 			if tc.err == "" {
 				assert.Equal(t, tc.status, rw.Code)

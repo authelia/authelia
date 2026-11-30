@@ -163,11 +163,11 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 					AnyTimes().
 					Return(nil)
 
-				mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
-
 				rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-				OAuth2AuthorizationGET(mock.Ctx, rwa, ra)
+				setTestOAuth2RequestConsentID(ra, consent.ChallengeID.String())
+
+				runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rwa, ra)
 
 				require.Equal(t, http.StatusSeeOther, rwa.Code)
 
@@ -184,7 +184,7 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 					oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 				})
 
-				OAuth2TokenPOST(mock.Ctx, rwc, rc)
+				runTestOAuth2Handler(mock, OAuth2TokenPOST, rwc, rc)
 
 				require.Equal(t, http.StatusOK, rwc.Code)
 
@@ -202,7 +202,7 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 						"refresh_token":                   []string{refreshToken},
 					})
 
-					OAuth2TokenPOST(mock.Ctx, rw, r)
+					runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 					return rw
 				}
@@ -357,7 +357,7 @@ func setupTestOAuth2TokenUserAuthorizationCode(t *testing.T, mock *mocks.MockAut
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		return rw
 	}
@@ -404,11 +404,11 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 		AnyTimes().
 		Return(nil)
 
-	mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
-
 	rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-	OAuth2AuthorizationGET(mock.Ctx, rwa, ra)
+	setTestOAuth2RequestConsentID(ra, consent.ChallengeID.String())
+
+	runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rwa, ra)
 
 	require.Equal(t, http.StatusSeeOther, rwa.Code)
 
@@ -425,7 +425,7 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 		oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 	})
 
-	OAuth2TokenPOST(mock.Ctx, rwc, rc)
+	runTestOAuth2Handler(mock, OAuth2TokenPOST, rwc, rc)
 
 	require.Equal(t, http.StatusOK, rwc.Code)
 
@@ -441,7 +441,7 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 			"refresh_token":                   []string{refreshToken},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		return rw
 	}
@@ -465,7 +465,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 		oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 	})
 
-	OAuth2DeviceAuthorizationPOST(mock.Ctx, rwd, rd)
+	runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPOST, rwd, rd)
 
 	require.Equal(t, http.StatusOK, rwd.Code)
 
@@ -500,7 +500,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 		oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 	})
 
-	OAuth2DeviceAuthorizationPUT(mock.Ctx, rwp, rp)
+	runTestOAuth2Handler(mock, OAuth2DeviceAuthorizationPUT, rwp, rp)
 
 	require.Equal(t, http.StatusOK, rwp.Code)
 
@@ -512,7 +512,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 			"device_code":                     []string{deviceCode},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		return rw
 	}

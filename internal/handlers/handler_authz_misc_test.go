@@ -723,7 +723,7 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 				testOIDCFormParameterAudience:     []string{"https://app.example.com/"},
 			})
 
-			OAuth2TokenPOST(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 			require.Equal(t, http.StatusOK, rw.Code)
 

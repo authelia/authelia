@@ -197,7 +197,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 
 			rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCAuthorizationEndpoint, values)
 
-			OAuth2AuthorizationPOST(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2AuthorizationPOST, rw, r)
 
 			require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -215,7 +215,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 
 			rw, r = newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, reference)
 
-			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 			if tc.expect != nil {
 				tc.expect(t, mock, reference, rw)

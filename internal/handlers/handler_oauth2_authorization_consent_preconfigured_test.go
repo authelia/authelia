@@ -87,13 +87,11 @@ func TestHandleOAuth2AuthorizationConsentModePreConfigured(t *testing.T) {
 				mock.SetRequestURI("/api/oidc/authorization?consent_id=" + tc.consentID)
 			}
 
-			rw := httptest.NewRecorder()
-
 			if tc.setup != nil {
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfigured(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(nil))
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfigured(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, newPreConfRequester(nil))
 
 			assert.Equal(t, tc.handled, handled)
 			assert.Nil(t, consent)
@@ -348,7 +346,9 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithoutID(t *testing.T
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithoutID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(tc.form))
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithoutID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, newPreConfRequester(tc.form))
+
+			flushTestOAuth2Response(mock, rw)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -591,7 +591,9 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredWithIDExtra(t *testing
 				tc.setup(t, mock)
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, preConfChallenge, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(tc.form))
+			consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, preConfChallenge, newPreConfRequester(tc.form))
+
+			flushTestOAuth2Response(mock, rw)
 
 			assert.Equal(t, tc.handled, handled)
 
@@ -641,7 +643,9 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredMisc(t *testing.T) {
 
 		form := url.Values{oidc.FormParameterPrompt: []string{oidc.PromptLogin}}
 
-		consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, preConfChallenge, rw, httptest.NewRequest("GET", "https://auth.example.com", nil), newPreConfRequester(form))
+		consent, handled := handleOAuth2AuthorizationConsentModePreConfiguredWithID(mock.Ctx, preConfIssuer, preConfClient, newPreConfUserSession(), &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}, preConfSubject, preConfChallenge, newPreConfRequester(form))
+
+		flushTestOAuth2Response(mock, rw)
 
 		assert.True(t, handled)
 		assert.Nil(t, consent)

@@ -67,11 +67,11 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 			AnyTimes().
 			Return(nil)
 
-		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
-
 		rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rwa, ra)
+		setTestOAuth2RequestConsentID(ra, consent.ChallengeID.String())
+
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rwa, ra)
 
 		require.Equal(t, http.StatusSeeOther, rwa.Code)
 
@@ -92,7 +92,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -104,7 +104,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		ru.Header.Set(headers.Authorization, "Bearer "+refreshToken)
 
-		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 		assert.Equal(t, http.StatusUnauthorized, rwu.Code)
 		assert.Contains(t, rwu.Header().Get(headers.WWWAuthenticate), `error="invalid_token"`)
@@ -131,7 +131,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -148,7 +148,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
-		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 		assert.NotEqual(t, http.StatusOK, rwu.Code)
 	})
@@ -174,7 +174,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -186,7 +186,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
-		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 		require.Equal(t, http.StatusOK, rwu.Code)
 
@@ -231,7 +231,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -243,7 +243,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
-		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 		require.Equal(t, http.StatusOK, rwu.Code)
 
@@ -267,7 +267,7 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
@@ -387,7 +387,7 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 
 			ru.Header.Set(headers.Authorization, "Bearer "+token)
 
-			OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+			runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 			assert.Equal(t, tc.status, rwu.Code)
 
@@ -434,7 +434,7 @@ func TestOpenIDConnectUserinfoSigningError(t *testing.T) {
 		oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 	})
 
-	OAuth2TokenPOST(mock.Ctx, rw, r)
+	runTestOAuth2Handler(mock, OAuth2TokenPOST, rw, r)
 
 	require.Equal(t, http.StatusOK, rw.Code)
 
@@ -446,7 +446,7 @@ func TestOpenIDConnectUserinfoSigningError(t *testing.T) {
 
 	ru.Header.Set(headers.Authorization, "Bearer "+token)
 
-	OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
+	runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rwu, ru)
 
 	assert.Equal(t, http.StatusInternalServerError, rwu.Code)
 

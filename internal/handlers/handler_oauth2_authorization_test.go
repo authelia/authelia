@@ -49,7 +49,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		require.NotPanics(t, func() {
-			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 		})
 
 		assert.Empty(t, rw.Header().Get(hdr.Location))
@@ -68,7 +68,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -96,7 +96,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -121,7 +121,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -152,7 +152,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -186,7 +186,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
@@ -210,7 +210,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -242,7 +242,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -275,7 +275,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -305,7 +305,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -344,7 +344,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -385,7 +385,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -431,7 +431,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -471,7 +471,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -513,7 +513,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -544,7 +544,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -571,11 +571,11 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCSubjectStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
-		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=not-a-uuid")
-
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		setTestOAuth2RequestConsentID(r, "not-a-uuid")
+
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -619,11 +619,11 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			SaveOAuth2ConsentSessionGranted(gomock.Any(), consent.ID).
 			Return(nil)
 
-		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
-
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		setTestOAuth2RequestConsentID(r, consent.ChallengeID.String())
+
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -670,11 +670,11 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			SaveOAuth2Session(gomock.Any(), gomock.Any(), gomock.Any()).
 			Times(0)
 
-		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
-
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		setTestOAuth2RequestConsentID(r, consent.ChallengeID.String())
+
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
@@ -707,7 +707,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
-		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -840,7 +840,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 				r.Header.Set(name, value)
 			}
 
-			OAuth2AuthorizationPOST(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2AuthorizationPOST, rw, r)
 
 			if tc.code == 0 {
 				assert.Equal(t, http.StatusSeeOther, rw.Code)
@@ -1194,7 +1194,7 @@ func TestOAuth2AuthorizationGETPromptNone(t *testing.T) {
 
 			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 			require.Equal(t, http.StatusSeeOther, rw.Code)
 
@@ -1291,11 +1291,11 @@ func TestOAuth2AuthorizationGETPromptNoneWithConsentID(t *testing.T) {
 				AnyTimes().
 				Return(&storage.ConsentPreConfigRows{}, nil)
 
-			mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
-
 			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
-			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+			setTestOAuth2RequestConsentID(r, consent.ChallengeID.String())
+
+			runTestOAuth2Handler(mock, OAuth2AuthorizationGET, rw, r)
 
 			require.Equal(t, http.StatusSeeOther, rw.Code)
 

@@ -29,7 +29,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		OpenIDConnectUserinfo(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -48,7 +48,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		OpenIDConnectUserinfo(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
 		assert.Equal(t, "Bearer", rw.Header().Get(headers.WWWAuthenticate))
@@ -67,7 +67,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		r.Header.Set(headers.Authorization, "Bearer authelia_at_not-a-real-token")
 
-		OpenIDConnectUserinfo(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
 		assert.Contains(t, rw.Header().Get(headers.WWWAuthenticate), `error="invalid_token"`)
@@ -91,7 +91,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		r.Header.Set(headers.Authorization, "Bearer "+token)
 
-		OpenIDConnectUserinfo(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rw, r)
 
 		assert.Equal(t, http.StatusForbidden, rw.Code)
 
@@ -120,7 +120,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
 		})
 
-		OAuth2TokenPOST(mock.Ctx, rwt, rt)
+		runTestOAuth2Handler(mock, OAuth2TokenPOST, rwt, rt)
 
 		require.Equal(t, http.StatusOK, rwt.Code)
 
@@ -134,7 +134,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		r.Header.Set(headers.Authorization, "Bearer "+token)
 
-		OpenIDConnectUserinfo(mock.Ctx, rw, r)
+		runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
@@ -179,7 +179,7 @@ func TestOpenIDConnectUserinfoAccessTokenURIQueryParameter(t *testing.T) {
 
 			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint+"?access_token="+url.QueryEscape(token), nil)
 
-			OpenIDConnectUserinfo(mock.Ctx, rw, r)
+			runTestOAuth2Handler(mock, OpenIDConnectUserinfo, rw, r)
 
 			assert.Equal(t, tc.status, rw.Code)
 

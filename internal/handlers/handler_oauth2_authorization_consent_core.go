@@ -26,7 +26,7 @@ import (
 
 func handleOAuth2AuthorizationConsent(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client, policy oidc.ClientAuthorizationPolicy,
 	provider session.Strategy, userSession session.UserSession, details *authentication.UserDetailsExtended,
-	rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
+	requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
 	var (
 		subject uuid.UUID
 		err     error
@@ -34,7 +34,7 @@ func handleOAuth2AuthorizationConsent(ctx *middlewares.AutheliaCtx, issuer *url.
 
 	var handler handlerAuthorizationConsent
 
-	if handled = handleOAuth2AuthorizationConsentSessionUpdates(ctx, provider, &userSession, client, policy, rw, requester); handled {
+	if handled = handleOAuth2AuthorizationConsentSessionUpdates(ctx, provider, &userSession, client, policy, requester); handled {
 		return nil, handled
 	}
 
@@ -45,26 +45,26 @@ func handleOAuth2AuthorizationConsent(ctx *middlewares.AutheliaCtx, issuer *url.
 	switch {
 	case userSession.IsAnonymous():
 		if none {
-			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, rw, requester, oauthelia2.ErrLoginRequired, "the user is not logged in")
+			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, requester, oauthelia2.ErrLoginRequired, "the user is not logged in")
 		}
 
 		handler = handleOAuth2AuthorizationConsentNotAuthenticated
 	case authorization.IsAuthLevelSufficient(userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA), level):
 		if none && oidc.RequesterRequiresLogin(requester, requester.GetRequestedAt(), userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
-			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, rw, requester, oauthelia2.ErrLoginRequired, "the user is required to authenticate again")
+			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, requester, oauthelia2.ErrLoginRequired, "the user is required to authenticate again")
 		}
 
 		if subject, err = ctx.Providers.OpenIDConnect.GetSubject(ctx, client.GetSectorIdentifierURI(), userSession.Username); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentCantGetSubject, requester.GetID(), client.GetID(), client.GetConsentPolicy(), userSession.Username, client.GetSectorIdentifierURI(), err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrSubjectCouldNotLookup)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrSubjectCouldNotLookup)
 
 			return nil, true
 		}
 
 		if handleOAuth2AuthorizationConsentRequiresExplicit(ctx, client, policy, requester) {
 			if none {
-				return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, rw, requester, oauthelia2.ErrConsentRequired, "the user is required to provide consent")
+				return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, requester, oauthelia2.ErrConsentRequired, "the user is required to provide consent")
 			}
 
 			handler = handleOAuth2AuthorizationConsentModeExplicit
@@ -80,25 +80,25 @@ func handleOAuth2AuthorizationConsent(ctx *middlewares.AutheliaCtx, issuer *url.
 		default:
 			ctx.GetLogger().Errorf(logFmtErrConsentCantDetermineConsentMode, requester.GetID(), client.GetID())
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oauthelia2.ErrServerError.WithHint("Could not determine the client consent mode."))
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oauthelia2.ErrServerError.WithHint("Could not determine the client consent mode."))
 
 			return nil, true
 		}
 	case level == authorization.Denied:
 		ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: the user '%s' is not authorized to use this client", requester.GetID(), client.GetID(), policy.Name, userSession.Username)
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrClientAuthorizationUserAccessDenied)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrClientAuthorizationUserAccessDenied)
 
 		return nil, true
 	default:
 		if none {
-			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, rw, requester, oauthelia2.ErrInteractionRequired, "the user is required to perform additional authentication")
+			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, requester, oauthelia2.ErrInteractionRequired, "the user is required to perform additional authentication")
 		}
 
-		return handleOAuth2AuthorizationConsentGenerate(ctx, issuer, client, userSession, details, uuid.Nil, rw, r, requester)
+		return handleOAuth2AuthorizationConsentGenerate(ctx, issuer, client, userSession, details, uuid.Nil, requester)
 	}
 
-	return handler(ctx, issuer, client, userSession, details, subject, rw, r, requester)
+	return handler(ctx, issuer, client, userSession, details, subject, requester)
 }
 
 func handleOAuth2AuthorizationConsentRequiresExplicit(ctx *middlewares.AutheliaCtx, client oidc.Client, policy oidc.ClientAuthorizationPolicy, requester oauthelia2.Requester) (required bool) {
@@ -118,15 +118,15 @@ func handleOAuth2AuthorizationConsentRequiresExplicit(ctx *middlewares.AutheliaC
 	}
 }
 
-func handleOAuth2AuthorizationConsentPromptNone(ctx *middlewares.AutheliaCtx, client oidc.Client, policy oidc.ClientAuthorizationPolicy, rw http.ResponseWriter, requester oauthelia2.Requester, rfc *oauthelia2.RFC6749Error, reason string) (handled bool) {
+func handleOAuth2AuthorizationConsentPromptNone(ctx *middlewares.AutheliaCtx, client oidc.Client, policy oidc.ClientAuthorizationPolicy, requester oauthelia2.Requester, rfc *oauthelia2.RFC6749Error, reason string) (handled bool) {
 	ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' could not be processed: the 'prompt' type of 'none' was requested but %s", requester.GetID(), client.GetID(), policy.Name, reason)
 
-	ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, rfc)
+	ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, rfc)
 
 	return true
 }
 
-func handleOAuth2AuthorizationConsentSessionUpdates(ctx *middlewares.AutheliaCtx, provider session.Strategy, userSession *session.UserSession, client oidc.Client, policy oidc.ClientAuthorizationPolicy, rw http.ResponseWriter, requester oauthelia2.Requester) (handled bool) {
+func handleOAuth2AuthorizationConsentSessionUpdates(ctx *middlewares.AutheliaCtx, provider session.Strategy, userSession *session.UserSession, client oidc.Client, policy oidc.ClientAuthorizationPolicy, requester oauthelia2.Requester) (handled bool) {
 	var err error
 
 	if !handleAuthnCookieValidate(ctx, userSession) {
@@ -142,7 +142,7 @@ func handleOAuth2AuthorizationConsentSessionUpdates(ctx *middlewares.AutheliaCtx
 	if err = provider.Save(ctx, userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Authorization Request with id '%s' on client with id '%s' using policy '%s' for user '%s' had an error while saving updated session", requester.GetID(), client.GetID(), policy.Name, userSession.Username)
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrClientAuthorizationUserAccessDenied)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrClientAuthorizationUserAccessDenied)
 
 		return true
 	}
@@ -152,13 +152,13 @@ func handleOAuth2AuthorizationConsentSessionUpdates(ctx *middlewares.AutheliaCtx
 
 func handleOAuth2AuthorizationConsentNotAuthenticated(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client,
 	_ session.UserSession, _ *authentication.UserDetailsExtended, _ uuid.UUID,
-	rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
+	requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
 	var err error
 
 	// An anonymous user restarts the flow with a new consent session when the referenced one can't be used, rather
 	// than being refused, as a stale tab or an expired binding cookie is the usual cause. Restarting only uses the
 	// parameters of this request, so a referenced consent session which belongs to another user agent is never used.
-	if consent, handled = handleOAuth2AuthorizationConsentPending(ctx, client, rw, requester, true); handled {
+	if consent, handled = handleOAuth2AuthorizationConsentPending(ctx, client, requester, true); handled {
 		return nil, true
 	}
 
@@ -166,7 +166,7 @@ func handleOAuth2AuthorizationConsentNotAuthenticated(ctx *middlewares.AutheliaC
 		if consent, err = handleOAuth2NewConsentSession(ctx, uuid.UUID{}, requester, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "generating", err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotGenerate)
 
 			return nil, true
 		}
@@ -174,7 +174,7 @@ func handleOAuth2AuthorizationConsentNotAuthenticated(ctx *middlewares.AutheliaC
 		if err = ctx.Providers.StorageProvider.SaveOAuth2ConsentSession(ctx, consent); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "saving", err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotSave)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotSave)
 
 			return nil, true
 		}
@@ -182,16 +182,16 @@ func handleOAuth2AuthorizationConsentNotAuthenticated(ctx *middlewares.AutheliaC
 
 	redirectionURL := handleOIDCAuthorizationConsentGetRedirectionURL(ctx, issuer, consent)
 
-	handleOAuth2PushedAuthorizeConsent(ctx, requester, r.Form)
+	handleOAuth2PushedAuthorizeConsent(ctx, requester, ctx.Request.Form)
 
-	http.Redirect(rw, r, redirectionURL.String(), http.StatusSeeOther)
+	http.Redirect(ctx.Response, ctx.Request, redirectionURL.String(), http.StatusSeeOther)
 
 	return nil, true
 }
 
 func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client,
 	userSession session.UserSession, details *authentication.UserDetailsExtended, subject uuid.UUID,
-	rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
+	requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
 	var (
 		err error
 	)
@@ -200,7 +200,7 @@ func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issu
 
 	// An authenticated user is refused when the referenced consent session is no longer pending, rather than having the
 	// flow restarted, as a consent session which was already responded to or claimed by a subject can't be reused.
-	if consent, handled = handleOAuth2AuthorizationConsentPending(ctx, client, rw, requester, false); handled {
+	if consent, handled = handleOAuth2AuthorizationConsentPending(ctx, client, requester, false); handled {
 		return nil, true
 	}
 
@@ -208,7 +208,7 @@ func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issu
 		if consent, err = handleOAuth2NewConsentSession(ctx, subject, requester, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "generating", err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotGenerate)
 
 			return nil, true
 		}
@@ -216,26 +216,26 @@ func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issu
 		if err = ctx.Providers.StorageProvider.SaveOAuth2ConsentSession(ctx, consent); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "saving", err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotSave)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotSave)
 
 			return nil, true
 		}
 	}
 
 	if oidc.RequesterRequiresLogin(requester, consent.RequestedAt, userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
-		handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx, issuer, client, userSession, rw, r, requester, consent)
+		handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx, issuer, client, userSession, requester, consent)
 
 		return nil, true
 	} else {
 		ctx.GetLogger().WithFields(map[string]any{"requested_at": consent.RequestedAt, "authenticated_at": userSession.LastAuthenticatedTime(), "prompt": requester.GetRequestForm().Get("prompt")}).Debugf("Authorization Request with id '%s' on client with id '%s' is not being redirected for reauthentication", requester.GetID(), client.GetID())
 	}
 
-	handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, rw, r, requester)
+	handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, requester)
 
 	return consent, true
 }
 
-func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, client oidc.Client, rw http.ResponseWriter, requester oauthelia2.Requester, restart bool) (consent *model.OAuth2ConsentSession, handled bool) {
+func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, client oidc.Client, requester oauthelia2.Requester, restart bool) (consent *model.OAuth2ConsentSession, handled bool) {
 	var (
 		consentID uuid.UUID
 		err       error
@@ -256,7 +256,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 
 		ctx.GetLogger().Errorf(logFmtErrConsentParseChallengeID, requester.GetID(), client.GetID(), client.GetConsentPolicy(), rawConsentID, err)
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentMalformedChallengeID)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentMalformedChallengeID)
 
 		return nil, true
 	}
@@ -270,7 +270,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 
 		ctx.GetLogger().Errorf(logFmtErrConsentLookupLoadingSession, requester.GetID(), client.GetID(), client.GetConsentPolicy(), consentID, err)
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotLookup)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotLookup)
 
 		return nil, true
 	}
@@ -284,7 +284,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 
 		ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "generating", errors.New("the consent session is not pending a response"))
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotPerform)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, oidc.ErrConsentCouldNotPerform)
 
 		return nil, true
 	}
@@ -298,7 +298,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 
 		ctx.GetLogger().WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).Errorf(logFmtErrConsentMatchError, requester.GetID(), client.GetID(), client.GetConsentPolicy())
 
-		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, err)
+		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, ctx.Response, requester, err)
 
 		return nil, true
 	}
@@ -313,14 +313,14 @@ func handleOAuth2AuthorizationConsentPendingRestart(ctx *middlewares.AutheliaCtx
 }
 
 func handleOAuth2AuthorizationConsentRedirect(ctx *middlewares.AutheliaCtx, issuer *url.URL, consent *model.OAuth2ConsentSession, client oidc.Client,
-	userSession session.UserSession, details *authentication.UserDetailsExtended, rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) {
+	userSession session.UserSession, details *authentication.UserDetailsExtended, requester oauthelia2.Requester) {
 	var location *url.URL
 
 	if oidc.ParseSpaceDelimitedFromParameter(requester.GetRequestForm(), oidc.FormParameterPrompt).Has(oidc.PromptNone) {
 		if client.IsAuthenticationLevelSufficient(userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA), authorization.Subject{Username: userSession.Username, Groups: details.Groups, IP: ctx.RemoteIP()}) {
-			handleOAuth2AuthorizationConsentPromptNone(ctx, client, client.GetAuthorizationPolicy(), rw, requester, oauthelia2.ErrConsentRequired, "the user is required to provide consent")
+			handleOAuth2AuthorizationConsentPromptNone(ctx, client, client.GetAuthorizationPolicy(), requester, oauthelia2.ErrConsentRequired, "the user is required to provide consent")
 		} else {
-			handleOAuth2AuthorizationConsentPromptNone(ctx, client, client.GetAuthorizationPolicy(), rw, requester, oauthelia2.ErrInteractionRequired, "the user is required to perform additional authentication")
+			handleOAuth2AuthorizationConsentPromptNone(ctx, client, client.GetAuthorizationPolicy(), requester, oauthelia2.ErrInteractionRequired, "the user is required to perform additional authentication")
 		}
 
 		return
@@ -347,11 +347,11 @@ func handleOAuth2AuthorizationConsentRedirect(ctx *middlewares.AutheliaCtx, issu
 		ctx.GetLogger().Debugf(logFmtDbgConsentAuthenticationSufficiency, requester.GetID(), client.GetID(), client.GetConsentPolicy(), userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA).String(), "insufficient", client.GetAuthorizationPolicyRequiredLevel(authorization.Subject{Username: userSession.Username, Groups: details.Groups, IP: ctx.RemoteIP()}))
 	}
 
-	handleOAuth2PushedAuthorizeConsent(ctx, requester, r.Form)
+	handleOAuth2PushedAuthorizeConsent(ctx, requester, ctx.Request.Form)
 
 	ctx.GetLogger().Debugf(logFmtDbgConsentRedirect, requester.GetID(), client.GetID(), client.GetConsentPolicy(), location)
 
-	http.Redirect(rw, r, location.String(), http.StatusSeeOther)
+	http.Redirect(ctx.Response, ctx.Request, location.String(), http.StatusSeeOther)
 }
 
 func handleOAuth2PushedAuthorizeConsent(ctx *middlewares.AutheliaCtx, requester oauthelia2.Requester, form url.Values) {
@@ -375,10 +375,10 @@ func handleOAuth2PushedAuthorizeConsent(ctx *middlewares.AutheliaCtx, requester 
 	}
 }
 
-func handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client, userSession session.UserSession, rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester, consent *model.OAuth2ConsentSession) {
+func handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client, userSession session.UserSession, requester oauthelia2.Requester, consent *model.OAuth2ConsentSession) {
 	ctx.GetLogger().WithFields(map[string]any{"requested_at": consent.RequestedAt, "authenticated_at": userSession.LastAuthenticatedTime()}).Debugf("Authorization Request with id '%s' on client with id '%s' is being redirected for reauthentication: prompt type login was requested", requester.GetID(), client.GetID())
 
-	handleOAuth2PushedAuthorizeConsent(ctx, requester, r.Form)
+	handleOAuth2PushedAuthorizeConsent(ctx, requester, ctx.Request.Form)
 
 	redirectionURL := issuer.JoinPath(oidc.FrontendEndpointPathConsentDecision)
 
@@ -388,7 +388,7 @@ func handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx *middlewares.Authel
 
 	redirectionURL.RawQuery = query.Encode()
 
-	http.Redirect(rw, r, redirectionURL.String(), http.StatusSeeOther)
+	http.Redirect(ctx.Response, ctx.Request, redirectionURL.String(), http.StatusSeeOther)
 }
 
 func handleOIDCAuthorizationConsentGetRedirectionURL(_ *middlewares.AutheliaCtx, issuer *url.URL, consent *model.OAuth2ConsentSession) (redirectURL *url.URL) {

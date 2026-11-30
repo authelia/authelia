@@ -7,7 +7,6 @@ package handlers
 import (
 	"database/sql"
 	"fmt"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"testing"
@@ -608,7 +607,7 @@ func TestHandleOAuth2AuthorizationConsentPending(t *testing.T) {
 				},
 			}
 
-			consent, handled := handleOAuth2AuthorizationConsentPending(mock.Ctx, client, httptest.NewRecorder(), requester, tc.restart)
+			consent, handled := handleOAuth2AuthorizationConsentPending(mock.Ctx, client, requester, tc.restart)
 
 			assert.Equal(t, tc.handled, handled)
 
