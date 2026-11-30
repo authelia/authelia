@@ -110,7 +110,7 @@ func TestDuoDevicesRegistrationSessionErrors(t *testing.T) {
 			name:    "DuoDevicePOST",
 			handler: DuoDevicePOST,
 			setup: func(mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString(`{"device":"1234567890123456","method":"push"}`)
+				mock.SetRequestBody(t, `{"device":"1234567890123456","method":"push"}`)
 			},
 		},
 		{
@@ -247,7 +247,7 @@ func (s *RegisterDuoDeviceSuite) TestShouldRespondWithDeny() {
 }
 
 func (s *RegisterDuoDeviceSuite) TestShouldRespondOK() {
-	s.mock.Ctx.Request.SetBodyString("{\"device\":\"1234567890123456\", \"method\":\"push\"}")
+	s.mock.SetRequestBody(s.T(), "{\"device\":\"1234567890123456\", \"method\":\"push\"}")
 	s.mock.StorageMock.EXPECT().
 		SavePreferredDuoDevice(gomock.Eq(s.mock.Ctx), gomock.Eq(model.DuoDevice{Username: "john", Device: "1234567890123456", Method: "push"})).
 		Return(nil)
@@ -258,7 +258,7 @@ func (s *RegisterDuoDeviceSuite) TestShouldRespondOK() {
 }
 
 func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnInvalidMethod() {
-	s.mock.Ctx.Request.SetBodyString("{\"device\":\"1234567890123456\", \"method\":\"testfailure\"}")
+	s.mock.SetRequestBody(s.T(), "{\"device\":\"1234567890123456\", \"method\":\"testfailure\"}")
 
 	DuoDevicePOST(s.mock.Ctx)
 
@@ -267,7 +267,7 @@ func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnInvalidMethod() {
 }
 
 func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnEmptyMethod() {
-	s.mock.Ctx.Request.SetBodyString("{\"device\":\"1234567890123456\", \"method\":\"\"}")
+	s.mock.SetRequestBody(s.T(), "{\"device\":\"1234567890123456\", \"method\":\"\"}")
 
 	DuoDevicePOST(s.mock.Ctx)
 
@@ -277,7 +277,7 @@ func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnEmptyMethod() {
 }
 
 func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnEmptyDevice() {
-	s.mock.Ctx.Request.SetBodyString("{\"device\":\"\", \"method\":\"push\"}")
+	s.mock.SetRequestBody(s.T(), "{\"device\":\"\", \"method\":\"push\"}")
 
 	DuoDevicePOST(s.mock.Ctx)
 
@@ -318,7 +318,7 @@ func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnUnknownPreAuthResult() {
 }
 
 func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnSaveError() {
-	s.mock.Ctx.Request.SetBodyString("{\"device\":\"1234567890123456\", \"method\":\"push\"}")
+	s.mock.SetRequestBody(s.T(), "{\"device\":\"1234567890123456\", \"method\":\"push\"}")
 	s.mock.StorageMock.EXPECT().
 		SavePreferredDuoDevice(gomock.Eq(s.mock.Ctx), gomock.Eq(model.DuoDevice{Username: "john", Device: "1234567890123456", Method: "push"})).
 		Return(fmt.Errorf("failed to save"))

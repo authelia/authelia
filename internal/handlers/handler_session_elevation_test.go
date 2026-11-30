@@ -1164,7 +1164,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			mock.Ctx.Providers.Random = mock.RandomMock
 
 			if len(tc.have) != 0 {
-				mock.Ctx.Request.SetBodyString(tc.have)
+				mock.SetRequestBody(t, tc.have)
 			}
 
 			if tc.setup != nil {
@@ -1504,7 +1504,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			mock.Ctx.Providers.Random = mock.RandomMock
 
 			if len(tc.have) != 0 {
-				mock.Ctx.SetUserValue("id", tc.have)
+				mock.SetRouteParams("id", tc.have)
 			}
 
 			if tc.setup != nil {
@@ -1564,14 +1564,14 @@ func TestUserSessionElevationPOSTShouldRegenerateSessionForPreventingSessionFixa
 			Return(nil),
 	)
 
-	before := string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+	before := peekTestSetCookie(mock.Ctx.Response.Header(), "__Host-Http-authelia_session")
 
 	require.NotEmpty(t, before)
 
 	UserSessionElevationPOST(mock.Ctx)
 
 	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+	assert.NotEqual(t, before, peekTestSetCookie(mock.Ctx.Response.Header(), "__Host-Http-authelia_session"))
 }
 
 func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixation(t *testing.T) {
@@ -1619,9 +1619,9 @@ func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixat
 			Return(nil),
 	)
 
-	mock.Ctx.Request.SetBodyString(`{"otc":"ABC123ABC1"}`)
+	mock.SetRequestBody(t, `{"otc":"ABC123ABC1"}`)
 
-	before := string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+	before := peekTestSetCookie(mock.Ctx.Response.Header(), "__Host-Http-authelia_session")
 
 	require.NotEmpty(t, before)
 
@@ -1629,7 +1629,7 @@ func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixat
 
 	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
-	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+	assert.NotEqual(t, before, peekTestSetCookie(mock.Ctx.Response.Header(), "__Host-Http-authelia_session"))
 
 	after, err := mock.Ctx.GetSession()
 
@@ -1680,7 +1680,7 @@ func TestUserSessionElevationPUTShouldFailWithoutConsumingCodeWhenUserDetailsRef
 			Return(nil, fmt.Errorf("backend unavailable")),
 	)
 
-	mock.Ctx.Request.SetBodyString(`{"otc":"ABC123ABC1"}`)
+	mock.SetRequestBody(t, `{"otc":"ABC123ABC1"}`)
 
 	UserSessionElevationPUT(mock.Ctx)
 

@@ -308,7 +308,7 @@ func TestWebAuthnRegistrationPUT(t *testing.T) {
 			}
 
 			if len(tc.have) != 0 {
-				mock.Ctx.Request.SetBodyString(tc.have)
+				mock.SetRequestBody(t, tc.have)
 			}
 
 			if tc.setup != nil {
@@ -1072,7 +1072,7 @@ func TestWebAuthnRegistrationPOST(t *testing.T) {
 			}
 
 			if len(tc.have) != 0 {
-				mock.Ctx.Request.SetBodyString(tc.have)
+				mock.SetRequestBody(t, tc.have)
 			}
 
 			WebAuthnRegistrationPOST(mock.Ctx)

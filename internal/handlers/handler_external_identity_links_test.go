@@ -444,7 +444,7 @@ func TestUserExternalIdentityLinkDELETE(t *testing.T) {
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-			mock.Ctx.SetUserValue("linkID", tc.ID)
+			mock.SetRouteParams("linkID", tc.ID)
 
 			if tc.Setup != nil {
 				tc.Setup(t, mock)
@@ -498,7 +498,7 @@ func TestUserExternalIdentityLinkDELETERequiresElevatedSession(t *testing.T) {
 			mock.Ctx.Providers.Clock = &mock.Clock
 			mock.Ctx.Request.Header.Set(headers.XForwardedFor, "127.0.0.1")
 
-			mock.Ctx.SetUserValue("linkID", "1")
+			mock.SetRouteParams("linkID", "1")
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)

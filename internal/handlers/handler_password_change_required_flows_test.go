@@ -60,10 +60,10 @@ func (s *AuthzSuite) TestShouldNotSendIdentityHeadersForAHeldSessionOnBypass() {
 	authz.Handler(mock.Ctx)
 
 	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteGroups))
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteEmail))
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteName))
+	s.Empty(mock.Ctx.Response.Header().Get(headerRemoteUser))
+	s.Empty(mock.Ctx.Response.Header().Get(headerRemoteGroups))
+	s.Empty(mock.Ctx.Response.Header().Get(headerRemoteEmail))
+	s.Empty(mock.Ctx.Response.Header().Get(headerRemoteName))
 }
 
 func (s *AuthzSuite) TestShouldRefuseBasicAuthorizationForAUserWhoMustChangeTheirPassword() {
@@ -99,7 +99,7 @@ func (s *AuthzSuite) TestShouldRefuseBasicAuthorizationForAUserWhoMustChangeThei
 	authz.Handler(mock.Ctx)
 
 	s.NotEqual(http.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
+	s.Empty(mock.Ctx.Response.Header().Get(headerRemoteUser))
 }
 
 func (s *AuthzSuite) TestShouldAllowBasicAuthorizationForAUserWhoNeedNotChangeTheirPassword() {
@@ -291,7 +291,7 @@ func TestFirstFactorPasskeyPOSTShouldHoldAUserWhoMustChangeTheirPassword(t *test
 			mock.Ctx.Configuration.WebAuthn = schema.DefaultWebAuthnConfiguration
 			mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
 			mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
-			mock.Ctx.Request.SetBodyString(body)
+			mock.SetRequestBody(t, body)
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			us, err := mock.Ctx.GetSession()
@@ -353,9 +353,9 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
 	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
 	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
-	mock.Ctx.SetUserValue("provider", "example")
-	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
-	mock.Ctx.Request.SetHost("login.example.com:8080")
+	mock.SetRouteParams("provider", "example")
+	mock.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+	mock.Ctx.Request.Host = "login.example.com:8080"
 
 	userSession, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -384,7 +384,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
 	assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-	assert.NotEqual(t, "https://app.example.com/", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+	assert.NotEqual(t, "https://app.example.com/", mock.Ctx.Response.Header().Get(headers.Location))
 
 	userSession, err = mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -422,7 +422,7 @@ func TestFirstFactorPasswordPOSTShouldLookUpTheUserOnce(t *testing.T) {
 			mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil)
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
-			mock.Ctx.Request.SetBodyString(`{"username": "test", "password": "hello"}`)
+			mock.SetRequestBody(t, `{"username": "test", "password": "hello"}`)
 
 			FirstFactorPasswordPOST(nil)(mock.Ctx)
 
@@ -474,7 +474,7 @@ func TestChangePasswordPOSTShouldClearTheRequiredAttributeOutsideTheHeldFlow(t *
 	body, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
 	require.NoError(t, err)
 
-	mock.Ctx.Request.SetBody(body)
+	mock.SetRequestBody(t, body)
 
 	gomock.InOrder(
 		mock.UserProviderMock.EXPECT().ChangePassword(testUsername, testPasswordOld, testPasswordNew).Return(nil),
@@ -519,7 +519,7 @@ func TestFirstFactorPasswordPOSTShouldRefuseWhenTheAttributeIsNotABoolean(t *tes
 	mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil)
 	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
-	mock.Ctx.Request.SetBodyString(`{"username": "test", "password": "hello"}`)
+	mock.SetRequestBody(t, `{"username": "test", "password": "hello"}`)
 
 	FirstFactorPasswordPOST(nil)(mock.Ctx)
 

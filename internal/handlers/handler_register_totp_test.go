@@ -274,7 +274,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 			defer mock.Close()
 
 			mock.Ctx.Configuration.TOTP = tc.config
-			mock.Ctx.Request.SetBodyString(tc.have)
+			mock.SetRequestBody(t, tc.have)
 
 			if tc.setup != nil {
 				tc.setup(t, mock)
@@ -907,7 +907,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 			defer mock.Close()
 
 			mock.Ctx.Configuration.TOTP = tc.config
-			mock.Ctx.Request.SetBodyString(tc.have)
+			mock.SetRequestBody(t, tc.have)
 			mock.Clock.Set(time.Unix(1701295903, 0))
 			mock.Ctx.Providers.Clock = &mock.Clock
 

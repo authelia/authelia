@@ -47,7 +47,7 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 
 	bodyBytes, err := json.Marshal(requestBody)
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -97,7 +97,7 @@ func TestChangePasswordPOST_ShouldClearTheAttributeAndDestroyTheHeldSession(t *t
 	})
 
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -152,7 +152,7 @@ func TestChangePasswordPOST_ShouldEndTheHeldSessionWhenTheClearFails(t *testing.
 
 	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -222,7 +222,7 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordPolicyNotMet(t *testing.T) {
 
 	bodyBytes, err := json.Marshal(requestBody)
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	passwordPolicy := middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{
 		Standard: schema.PasswordPolicyStandard{
@@ -263,7 +263,7 @@ func TestChangePasswordPOST_ShouldFailWhenRequestBodyIsInvalid(t *testing.T) {
 
 	assert.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-	mock.Ctx.Request.SetBody([]byte(`{invalid json`))
+	mock.SetRequestBody(t, []byte(`{invalid json`))
 
 	ChangePasswordPOST(mock.Ctx)
 
@@ -299,7 +299,7 @@ func TestChangePasswordPOST_ShouldFailWhenOldPasswordIsIncorrect(t *testing.T) {
 
 	bodyBytes, err := json.Marshal(requestBody)
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -344,7 +344,7 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordReuseIsNotAllowed(t *testing.T
 
 	bodyBytes, err := json.Marshal(requestBody)
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -388,7 +388,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testin
 
 	bodyBytes, err := json.Marshal(requestBody)
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -432,7 +432,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenNotificationFails(t *tes
 
 	bodyBytes, err := json.Marshal(requestBody)
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -488,7 +488,7 @@ func TestChangePasswordPOST_ShouldFailWhenAuthenticationFails(t *testing.T) {
 
 	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -521,7 +521,7 @@ func TestChangePasswordPOST_ShouldFailWhenChangePasswordErrorIsUnknown(t *testin
 
 	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -554,7 +554,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserDetailsAreUnavailabl
 
 	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
@@ -590,7 +590,7 @@ func TestChangePasswordPOST_ShouldFailWhenSessionCannotBeRegenerated(t *testing.
 
 	bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
 	assert.NoError(t, err)
-	mock.Ctx.Request.SetBody(bodyBytes)
+	mock.SetRequestBody(t, bodyBytes)
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 

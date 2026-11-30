@@ -54,7 +54,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 			"ShouldHandleIssuerError",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Request.Header.Del(headers.XForwardedHost)
-				mock.Ctx.Request.SetBodyString(`{"token":"abc"}`)
+				mock.SetRequestBody(t, `{"token":"abc"}`)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			http.StatusOK,
@@ -77,7 +77,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 
 				repository.errChangeID = errTestSessionBackend
 
-				mock.Ctx.Request.SetBodyString(`{"token":"abc"}`)
+				mock.SetRequestBody(t, `{"token":"abc"}`)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			http.StatusOK,
@@ -88,7 +88,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 		{
 			"ShouldHandleMalformedToken",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString(`{"token":"abc"}`)
+				mock.SetRequestBody(t, `{"token":"abc"}`)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			http.StatusOK,
@@ -357,7 +357,7 @@ func TestResetPasswordPOST(t *testing.T) {
 					Standard: schema.PasswordPolicyStandard{Enabled: true, MinLength: 8},
 				})
 
-				mock.Ctx.Request.SetBodyString(`{"password":"abc"}`)
+				mock.SetRequestBody(t, `{"password":"abc"}`)
 
 				gomock.InOrder(
 					mock.UserProviderMock.
@@ -389,7 +389,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -418,7 +418,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -436,7 +436,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -473,7 +473,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -491,7 +491,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				gomock.InOrder(
 					mock.UserProviderMock.
@@ -524,7 +524,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
 				mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.ClearAttribute = "pwd_reset"
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				gomock.InOrder(
 					mock.UserProviderMock.
@@ -554,7 +554,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				gomock.InOrder(
 					mock.UserProviderMock.
@@ -578,7 +578,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				gomock.InOrder(
 					mock.UserProviderMock.
@@ -606,7 +606,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
 
-				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+				mock.SetRequestBody(t, `{"password":"password123"}`)
 
 				gomock.InOrder(
 					mock.UserProviderMock.
@@ -693,7 +693,7 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 		{
 			"ShouldHandleUserProviderError",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString(`{"username":"john"}`)
+				mock.SetRequestBody(t, `{"username":"john"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -706,7 +706,7 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 		{
 			"ShouldHandleUserWithoutEmail",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString(`{"username":"john"}`)
+				mock.SetRequestBody(t, `{"username":"john"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -719,7 +719,7 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 		{
 			"ShouldReturnIdentity",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString(`{"username":"john"}`)
+				mock.SetRequestBody(t, `{"username":"john"}`)
 
 				mock.UserProviderMock.
 					EXPECT().
@@ -810,7 +810,7 @@ func setTestIdentityVerificationTokenBody(t *testing.T, mock *mocks.MockAuthelia
 
 	require.NoError(t, err)
 
-	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"token":"%s"}`, signed))
+	mock.SetRequestBody(t, fmt.Sprintf(`{"token":"%s"}`, signed))
 }
 
 func setTestPasswordResetUsername(t *testing.T, mock *mocks.MockAutheliaCtx) {

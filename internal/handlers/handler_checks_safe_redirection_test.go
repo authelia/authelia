@@ -123,7 +123,7 @@ func TestShouldFailOnInvalidBody(t *testing.T) {
 
 	mock.Ctx.Configuration.Session.Domain = exampleDotCom //nolint:staticcheck
 
-	mock.SetRequestBody(t, "not a valid json")
+	mock.SetRequestBody(t, `"not a valid json"`)
 
 	CheckSafeRedirectionPOST(mock.Ctx)
 	mock.Assert200KO(t, messageOperationFailed)

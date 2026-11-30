@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -79,14 +78,14 @@ func TestLogoutPOST(t *testing.T) {
 
 			require.NoError(t, mock.Ctx.SaveSession(&us))
 
-			mock.Ctx.Request.SetBodyString(tc.have)
+			mock.SetRequestBody(t, tc.have)
 
 			LogoutPOST(mock.Ctx)
 
 			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
 
-			assert.True(t, strings.HasPrefix(string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), "__Host-Http-authelia_session=;"))
+			assert.True(t, strings.HasPrefix(peekTestSetCookie(mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), "__Host-Http-authelia_session=;"))
 
 			if tc.expectedf != nil {
 				tc.expectedf(t, mock)
@@ -101,7 +100,7 @@ func TestLogoutPOSTShouldHandleSessionDestroyError(t *testing.T) {
 	defer mock.Close()
 
 	mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
-	mock.Ctx.Request.SetBodyString(`{}`)
+	mock.SetRequestBody(t, `{}`)
 
 	LogoutPOST(mock.Ctx)
 
@@ -175,40 +174,38 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 
 			require.NoError(t, mock.Ctx.SaveSession(&us))
 
-			mock.Ctx.Request.Header.DelCookie("__Host-Http-authelia_session")
+			delTestRequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session")
 			mock.Ctx.Response.Reset()
 
 			if tc.site != "" {
 				mock.Ctx.Request.Header.Set(headerSecFetchSite, tc.site)
 			}
 
-			mock.Ctx.Request.Header.SetMethod(http.MethodPost)
-			mock.Ctx.Request.SetBodyString(`{}`)
+			mock.SetRequestMethod(http.MethodPost)
+			mock.SetRequestBody(t, `{}`)
 
-			middlewares.CrossSiteRequestForgery(func(_ *fasthttp.RequestCtx) {
+			middlewares.CrossSiteRequestForgery(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 				LogoutPOST(mock.Ctx)
-			})(mock.Ctx.RequestCtx)
+			})).ServeHTTP(mock.Ctx.Response, mock.Ctx.Request)
 
-			cleared := mock.Ctx.Response.Header.PeekCookie("__Secure-authelia_session_authz")
+			cleared := peekTestSetCookie(mock.Ctx.Response.Header(), "__Secure-authelia_session_authz")
 
 			if tc.destroyed {
 				assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
-				assert.True(t, strings.HasPrefix(string(cleared), "__Secure-authelia_session_authz=;"))
+				assert.True(t, strings.HasPrefix(cleared, "__Secure-authelia_session_authz=;"))
 
-				cookie := fasthttp.AcquireCookie()
+				cookie := testResponseCookie(mock.Ctx, "__Secure-authelia_session_authz")
 
-				defer fasthttp.ReleaseCookie(cookie)
-
-				require.NoError(t, cookie.ParseBytes(cleared))
-				assert.False(t, cookie.Expire().IsZero())
-				assert.True(t, cookie.Expire().Before(time.Now()))
+				require.NotNil(t, cookie)
+				assert.False(t, cookie.Expires.IsZero())
+				assert.True(t, cookie.Expires.Before(time.Now()))
 
 				return
 			}
 
 			assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 			assert.Empty(t, cleared)
-			assert.Empty(t, mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+			assert.Empty(t, peekTestSetCookie(mock.Ctx.Response.Header(), "__Host-Http-authelia_session"))
 		})
 	}
 }
@@ -242,9 +239,9 @@ func (s *LogoutSuite) TearDownTest() {
 
 func (s *LogoutSuite) TestShouldDestroySession() {
 	LogoutPOST(s.mock.Ctx)
-	b := s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")
+	b := peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session")
 
-	assert.True(s.T(), strings.HasPrefix(string(b), "__Host-Http-authelia_session=;"))
+	assert.True(s.T(), strings.HasPrefix(b, "__Host-Http-authelia_session=;"))
 }
 
 func TestLogoutPOSTClearConsentSubject(t *testing.T) {
@@ -270,7 +267,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 			ClearOAuth2ConsentSessionSubject(gomock.Any(), consent.ChallengeID, subject).
 			Return(true, nil)
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
 
 		LogoutPOST(mock.Ctx)
 
@@ -296,7 +293,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
 			Return(consent, nil)
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
 
 		LogoutPOST(mock.Ctx)
 
@@ -307,7 +304,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, uuid.Must(uuid.NewRandom())))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"flowID":"%s"}`, uuid.Must(uuid.NewRandom())))
 
 		LogoutPOST(mock.Ctx)
 
@@ -318,7 +315,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString(`{"flowID":"not-a-uuid"}`)
+		mock.SetRequestBody(t, `{"flowID":"not-a-uuid"}`)
 
 		LogoutPOST(mock.Ctx)
 
@@ -347,7 +344,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 			ClearOAuth2ConsentSessionSubject(gomock.Any(), consent.ChallengeID, subject).
 			Return(false, fmt.Errorf("error in db"))
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
 
 		LogoutPOST(mock.Ctx)
 
