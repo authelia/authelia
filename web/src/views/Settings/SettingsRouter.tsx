@@ -14,7 +14,6 @@ import {
 } from "@constants/Routes";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
-import { useUserSessionElevation } from "@hooks/UserSessionElevation";
 import SettingsLayout from "@layouts/SettingsLayout";
 import { AuthenticationLevel } from "@services/State";
 import { getExternalIdentityLogin } from "@utils/Configuration";
@@ -26,13 +25,6 @@ import TwoFactorAuthenticationView from "@views/Settings/TwoFactorAuthentication
 const SettingsRouter = function () {
     const navigate = useRouterNavigate();
     const [state, fetchState, , fetchStateError] = useAutheliaState();
-    const [elevation, fetchElevation, , fetchElevationError] = useUserSessionElevation();
-
-    const oneFactor = state?.authentication_level === AuthenticationLevel.OneFactor;
-    const allowed =
-        state !== undefined &&
-        state.authentication_level >= AuthenticationLevel.OneFactor &&
-        (!oneFactor || (elevation !== undefined && !elevation.require_second_factor));
 
     const externalIdentityLogin = getExternalIdentityLogin();
 
@@ -41,22 +33,10 @@ const SettingsRouter = function () {
     }, [fetchState]);
 
     useEffect(() => {
-        if (oneFactor) {
-            fetchElevation();
-        }
-    }, [oneFactor, fetchElevation]);
-
-    useEffect(() => {
         if (fetchStateError || (state && state.authentication_level < AuthenticationLevel.OneFactor)) {
             navigate(IndexRoute);
-        } else if (oneFactor && (fetchElevationError || elevation?.require_second_factor)) {
-            navigate(IndexRoute);
         }
-    }, [state, fetchStateError, oneFactor, elevation, fetchElevationError, navigate]);
-
-    if (!allowed) {
-        return null;
-    }
+    }, [state, fetchStateError, navigate]);
 
     return (
         <SettingsLayout>
