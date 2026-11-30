@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,19 +202,21 @@ func requestRemoteAddr(r *http.Request) net.Addr {
 		return &net.UnixAddr{Name: addr, Net: "unix"}
 	}
 
-	if host, port, err := net.SplitHostPort(addr); err == nil {
-		if ip := net.ParseIP(host); ip != nil {
-			p, _ := strconv.Atoi(port)
-
-			return &net.TCPAddr{IP: ip, Port: p}
-		}
+	if ap, err := netip.ParseAddrPort(addr); err == nil {
+		return &net.TCPAddr{IP: addrIP(ap.Addr()), Port: int(ap.Port())}
 	}
 
-	if ip := net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(addr, "["), "]")); ip != nil {
-		return &net.TCPAddr{IP: ip}
+	if a, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(addr, "["), "]")); err == nil {
+		return &net.TCPAddr{IP: addrIP(a)}
 	}
 
 	return &net.TCPAddr{IP: net.IPv4zero}
+}
+
+func addrIP(a netip.Addr) net.IP {
+	b := a.WithZone("").As16()
+
+	return net.IP(b[:])
 }
 
 func requestPeerIP(r *http.Request) net.IP {
