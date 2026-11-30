@@ -49,7 +49,7 @@ func TestShouldCommitDevWorkflowIndexTemplateAsJSON(t *testing.T) {
 	env, err := os.ReadFile(filepath.Join(root, "web", ".env.production"))
 	require.NoError(t, err)
 
-	matches := regexp.MustCompile(`\{\{ *\.(\w+) *\}\}`).FindAllStringSubmatch(string(env), -1)
+	matches := regexp.MustCompile(`\{\{ *\.(\w+) *(?:\| *html *)?\}\}`).FindAllStringSubmatch(string(env), -1)
 	require.NotEmpty(t, matches)
 
 	for _, match := range matches {

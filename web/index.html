@@ -5,10 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 -->
 
 <!doctype html>
-<html lang="{{ .Language }}">
+<html lang="{{ .Language | html }}">
     <head>
-        <base href="{{ .BaseURL }}" />
-        <meta property="csp-nonce" content="{{ .CSPNonce }}" />
+        <base href="{{ .BaseURL | html }}" />
+        <meta property="csp-nonce" content="{{ .CSPNonce | html }}" />
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#000000" />

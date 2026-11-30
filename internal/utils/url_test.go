@@ -144,6 +144,42 @@ func TestIsHostnameValid(t *testing.T) {
 	}
 }
 
+func TestIsHostHeaderValid(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Host     string
+		Expected bool
+	}{
+		{"ShouldAllowDomain", "auth.example.com", true},
+		{"ShouldAllowPort", "auth.example.com:9091", true},
+		{"ShouldAllowUnderscore", "auth_svc.example.com", true},
+		{"ShouldAllowTrailingPeriod", "auth.example.com.", true},
+		{"ShouldAllowSingleLabel", "localhost", true},
+		{"ShouldAllowIPv4WithPort", "10.0.0.1:443", true},
+		{"ShouldAllowBracketedIPv6WithPort", "[::1]:9091", true},
+		{"ShouldAllowIPv6Zone", "[fe80::1%25eth0]:9091", true},
+		{"ShouldAllowEmpty", "", true},
+		{"ShouldNotAllowDoubleQuote", `auth.example.com"`, false},
+		{"ShouldNotAllowSingleQuote", "auth.example.com'x", false},
+		{"ShouldNotAllowLessThan", "auth.example.com<b", false},
+		{"ShouldNotAllowGreaterThan", "auth.example.com>", false},
+		{"ShouldNotAllowMarkup", `auth.example.com"><b id=x>`, false},
+		{"ShouldNotAllowSpace", "auth example.com", false},
+		{"ShouldNotAllowTab", "auth\texample.com", false},
+		{"ShouldNotAllowFormFeed", "auth\fexample.com", false},
+		{"ShouldNotAllowNullByte", "auth\x00example.com", false},
+		{"ShouldNotAllowBackslash", "auth\\example.com", false},
+		{"ShouldNotAllowNonASCII", "authé.example.com", false},
+		{"ShouldNotAllowBacktick", "auth`.example.com", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, IsHostHeaderValid(tc.Host))
+		})
+	}
+}
+
 func TestEqualURLs(t *testing.T) {
 	assert.False(t, EqualURLs(MustParseURL(url.Parse("https://google.com/abc#frag")), MustParseURL(url.Parse("https://google.com/abc"))))
 	assert.False(t, EqualURLs(&url.URL{Scheme: "https", Host: "example.com", RawFragment: "example"}, &url.URL{Scheme: "https", Host: "example.com"}))

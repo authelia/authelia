@@ -5,6 +5,7 @@
 package templates
 
 import (
+	"bytes"
 	"fmt"
 	th "html/template"
 	"io/fs"
@@ -49,14 +50,22 @@ func (p *Provider) LoadTemplatedAssets(fs fs.ReadFileFS) (err error) {
 	return nil
 }
 
-func parseTemplatedAsset(fs fs.ReadFileFS, asset string) (t *tt.Template, err error) {
+func parseTemplatedAsset(fs fs.ReadFileFS, asset string) (t Template, err error) {
 	var data []byte
 
 	if data, err = fs.ReadFile(asset); err != nil {
 		return nil, fmt.Errorf("error occurred loading template '%s%s': %w", assetPathPrefix, asset, err)
 	}
 
-	if t, err = tt.New(assetPathPrefix + asset).Funcs(FuncMap()).Parse(string(data)); err != nil {
+	// HTML documents get contextual escaping, other documents such as the JSON dev workflow index and the YAML
+	// specification are not HTML so html/template would corrupt them.
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("<")) {
+		t, err = th.New(assetPathPrefix + asset).Funcs(FuncMap()).Parse(string(data))
+	} else {
+		t, err = tt.New(assetPathPrefix + asset).Funcs(FuncMap()).Parse(string(data))
+	}
+
+	if err != nil {
 		return nil, fmt.Errorf("error occurred loading template '%s%s': %w", assetPathPrefix, asset, err)
 	}
 
