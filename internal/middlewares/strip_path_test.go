@@ -134,6 +134,14 @@ func TestStripPath(t *testing.T) {
 			"/auth/example",
 			"/example",
 		},
+		{
+			"ShouldHandleEncodedSlash",
+			"/authelia",
+			"/authelia/api/a%2Fb",
+			"/authelia",
+			"/authelia/api/a%2Fb",
+			"/api/a%2Fb",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -182,6 +190,39 @@ func TestStripPath(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.expectedURI, requestURI(captured))
+
+			expected := u
+
+			if tc.expected != "" {
+				expected, err = url.ParseRequestURI(tc.expectedURI)
+				require.NoError(t, err)
+			}
+
+			require.NotNil(t, captured.URL)
+
+			assert.Equal(t, expected.Path, captured.URL.Path)
+			assert.Equal(t, expected.RawPath, captured.URL.RawPath)
+			assert.Equal(t, expected.RawQuery, captured.URL.RawQuery)
 		})
 	}
+}
+
+func TestStripPathShouldPreserveEncodedSlashInURL(t *testing.T) {
+	var captured *http.Request
+
+	handler := StripPath("/authelia")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured = r
+	}))
+
+	u, err := url.Parse("/authelia/api/a%2Fb")
+	require.NoError(t, err)
+
+	handler.ServeHTTP(NewResponse(), WithRequestState(&http.Request{Method: http.MethodGet, URL: u, RequestURI: "/authelia/api/a%2Fb", Header: http.Header{}}))
+
+	require.NotNil(t, captured)
+	require.NotNil(t, captured.URL)
+
+	assert.Equal(t, "/api/a/b", captured.URL.Path)
+	assert.Equal(t, "/api/a%2Fb", captured.URL.RawPath)
+	assert.Equal(t, "/api/a%2Fb", captured.URL.EscapedPath())
 }
