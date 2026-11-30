@@ -65,6 +65,22 @@ func TestResponseBodyHelpers(t *testing.T) {
 	assert.Empty(t, resp.Body())
 }
 
+func TestResponseSetBodyShouldNotAliasCallerSlice(t *testing.T) {
+	backing := make([]byte, 3, 16)
+	copy(backing, "abc")
+
+	resp := NewResponse()
+
+	resp.SetBody(backing)
+
+	_, err := resp.Write([]byte("def"))
+	require.NoError(t, err)
+
+	assert.Equal(t, []byte("abcdef"), resp.Body())
+	assert.Equal(t, []byte("abc"), backing)
+	assert.Equal(t, make([]byte, 13), backing[len(backing):cap(backing)])
+}
+
 func TestResponseResetClearsAll(t *testing.T) {
 	resp := NewResponse()
 

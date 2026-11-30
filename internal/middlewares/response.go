@@ -81,10 +81,11 @@ func (r *Response) Body() []byte {
 	return r.body
 }
 
-// SetBody replaces the buffered body, removing any Content-Length header.
+// SetBody replaces the buffered body, removing any Content-Length header. The slice is not copied, but its capacity is
+// clipped so later writes never modify memory beyond its length.
 func (r *Response) SetBody(b []byte) {
 	r.header.Del(headers.ContentLength)
-	r.body = b
+	r.body = b[:len(b):len(b)]
 }
 
 // SetBodyString replaces the buffered body with the string, removing any Content-Length header.
