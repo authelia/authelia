@@ -555,19 +555,22 @@ func (r *router) Any(pattern string, handler http.Handler) {
 	r.wild[pattern] = struct{}{}
 }
 
-// ServeHTTP routes requests with a method which is not known to the router to the handlers registered with Any.
+// ServeHTTP routes requests on the escaped path so route parameters are never decoded, and routes requests with a
+// method which is not known to the router to the handlers registered with Any.
 func (r *router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if !isRouterMethod(req.Method) {
-		if pattern, _ := r.find(req.Method, routePath(req)); pattern != "" {
-			rctx := chi.NewRouteContext()
-			rctx.Routes = r.Mux
-			rctx.RouteMethod = http.MethodGet
+	p := routePath(req)
 
-			req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	rctx := chi.NewRouteContext()
+	rctx.Routes = r.Mux
+	rctx.RoutePath = p
+
+	if !isRouterMethod(req.Method) {
+		if pattern, _ := r.find(req.Method, p); pattern != "" {
+			rctx.RouteMethod = http.MethodGet
 		}
 	}
 
-	r.Mux.ServeHTTP(w, req)
+	r.Mux.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx)))
 }
 
 func (r *router) find(method, p string) (pattern string, rctx *chi.Context) {
@@ -698,7 +701,7 @@ func redirectFixedPath(r *router) middlewares.Middleware {
 				return
 			}
 
-			if fixed := r.findCaseInsensitive(req.Method, normalizePath(req.URL.Path)); fixed != "" {
+			if fixed := r.findCaseInsensitive(req.Method, normalizePath(p)); fixed != "" {
 				code := http.StatusPermanentRedirect
 
 				if req.Method == http.MethodGet {
@@ -757,13 +760,7 @@ func redirectTrailingSlashLocation(req *http.Request, p string) string {
 }
 
 func routePath(req *http.Request) (p string) {
-	if req.URL.RawPath != "" {
-		p = req.URL.RawPath
-	} else {
-		p = req.URL.Path
-	}
-
-	if p == "" {
+	if p = req.URL.EscapedPath(); p == "" {
 		return "/"
 	}
 

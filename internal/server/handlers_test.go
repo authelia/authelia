@@ -450,6 +450,9 @@ func TestRouter(t *testing.T) {
 	r.Method(http.MethodGet, "/d/", handler("d"))
 	r.Any("/any", handler("any"))
 	r.Any("/any/*", handler("any"))
+	r.Method(http.MethodGet, "/n/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test-Route", "n|"+r.Method+"|"+chi.URLParam(r, "id"))
+	}))
 
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -501,6 +504,16 @@ func TestRouter(t *testing.T) {
 		{"ShouldNotRedirectRootDuplicateSlashes", http.MethodGet, "//", http.StatusNotFound, "not found", "", ""},
 		{"ShouldNotRedirectDuplicateTrailingSlashesToRoute", http.MethodGet, "/d//", http.StatusNotFound, "not found", "", ""},
 		{"ShouldNotRouteDuplicateSlashes", http.MethodGet, "/static//x", http.StatusOK, "static|GET|/x", "", ""},
+		{"ShouldNotDecodeCatchAll", http.MethodGet, "/static/x%20y/z", http.StatusOK, "static|GET|x%20y/z", "", ""},
+		{"ShouldNotDecodeCatchAllQuestionMark", http.MethodGet, "/static//public%3F/../../admin", http.StatusOK, "static|GET|/public%3F/../../admin", "", ""},
+		{"ShouldNotDecodeCatchAllHash", http.MethodGet, "/static//public%23/../../admin", http.StatusOK, "static|GET|/public%23/../../admin", "", ""},
+		{"ShouldNotDecodeCatchAllPercent", http.MethodGet, "/static/p%2520q", http.StatusOK, "static|GET|p%2520q", "", ""},
+		{"ShouldNotDecodeAnyCatchAllWithUnknownMethod", "PROPFIND", "/any/x%3Fy", http.StatusOK, "any|PROPFIND|x%3Fy", "", ""},
+		{"ShouldNotDecodeNamedParam", http.MethodGet, "/n/a%20b", http.StatusOK, "n|GET|a%20b", "", ""},
+		{"ShouldNotDecodeNamedParamQuestionMark", http.MethodGet, "/n/a%3Fb", http.StatusOK, "n|GET|a%3Fb", "", ""},
+		{"ShouldNotDecodeNamedParamSlash", http.MethodGet, "/n/a%2Fb", http.StatusOK, "n|GET|a%2Fb", "", ""},
+		{"ShouldRedirectTrailingSlashEscaped", http.MethodGet, "/n/a%20b/", http.StatusMovedPermanently, "", "", "http://example.com/n/a%20b"},
+		{"ShouldReply405Escaped", http.MethodPost, "/n/a%20b", http.StatusMethodNotAllowed, "405 Method Not Allowed", "GET, OPTIONS", ""},
 	}
 
 	for _, tc := range testCases {

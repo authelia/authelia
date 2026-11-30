@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -485,6 +486,66 @@ func TestServerShouldNotNormalizePathsBeforeRouting(t *testing.T) {
 			assert.Empty(t, res.Header.Get("Location"), target)
 		}
 	})
+}
+
+func TestServerShouldNotDecodeAuthzPathBeforeAuthorization(t *testing.T) {
+	for _, routerPath := range blackboxRouterPaths {
+		t.Run("RouterPath"+strings.ReplaceAll(routerPath, "/", ""), func(t *testing.T) {
+			base := newBlackboxAuthzServer(t, routerPath, func(config *schema.Configuration) {
+				config.AccessControl.Rules = []schema.AccessControlRule{
+					{Domains: []string{"app.example.com"}, Resources: []regexp.Regexp{*regexp.MustCompile(`^/public`)}, Policy: "bypass"},
+					{Domains: []string{"app.example.com"}, Resources: []regexp.Regexp{*regexp.MustCompile(`^/admin`)}, Policy: "deny"},
+					{Domains: []string{"app.example.com"}, Resources: []regexp.Regexp{*regexp.MustCompile(`^/p q$`)}, Policy: "bypass"},
+					{Domains: []string{"app.example.com"}, Resources: []regexp.Regexp{*regexp.MustCompile(`^/p%20q$`)}, Policy: "deny"},
+				}
+			})
+
+			testCases := []struct {
+				name   string
+				target string
+				header http.Header
+				status int
+			}{
+				{"ShouldAllowPublic", "/api/authz/ext-authz//public", nil, http.StatusOK},
+				{"ShouldDenyAdmin", "/api/authz/ext-authz//admin", nil, http.StatusForbidden},
+				{"ShouldDenyEncodedQuestionMarkDotSegments", "/api/authz/ext-authz//public%3F/../../admin", nil, http.StatusForbidden},
+				{"ShouldDenyLowerEncodedQuestionMarkDotSegments", "/api/authz/ext-authz//public%3f/../../admin", nil, http.StatusForbidden},
+				{"ShouldDenyEncodedQuestionMarkDotSegmentsWithQuery", "/api/authz/ext-authz//public%3F/../../admin?x=1", nil, http.StatusForbidden},
+				{"ShouldDenyEncodedHashDotSegments", "/api/authz/ext-authz//public%23/../../admin", nil, http.StatusForbidden},
+				{"ShouldDenyDotSegments", "/api/authz/ext-authz//public/../admin", nil, http.StatusForbidden},
+				{"ShouldDecodeSpaceOnce", "/api/authz/ext-authz//p%20q", nil, http.StatusOK},
+				{"ShouldNotDecodePercentTwice", "/api/authz/ext-authz//p%2520q", nil, http.StatusForbidden},
+				{"ShouldIgnoreLegacyPath", "/api/verify//public%3F/../../admin", http.Header{"X-Forwarded-Uri": {"/admin"}}, http.StatusForbidden},
+				{"ShouldIgnoreLegacyPathHash", "/api/verify//public%23/../../admin", http.Header{"X-Forwarded-Uri": {"/admin"}}, http.StatusForbidden},
+			}
+
+			for _, tc := range testCases {
+				t.Run(tc.name, func(t *testing.T) {
+					req, err := http.NewRequest(http.MethodGet, base+tc.target, nil)
+					require.NoError(t, err)
+
+					req.Host = "app.example.com"
+					req.Header.Set("X-Forwarded-Proto", "https")
+					req.Header.Set("X-Forwarded-Host", "app.example.com")
+					req.Header.Set("X-Forwarded-Method", http.MethodGet)
+					req.Header.Set("X-Authelia-URL", "https://auth.example.com/")
+
+					for k, v := range tc.header {
+						req.Header[k] = v
+					}
+
+					assert.Equal(t, routerPath+tc.target, req.URL.RequestURI())
+
+					res, err := newBlackboxClient().Do(req)
+					require.NoError(t, err)
+
+					defer res.Body.Close()
+
+					assert.Equal(t, tc.status, res.StatusCode)
+				})
+			}
+		})
+	}
 }
 
 func TestServerShouldParseQueryArgumentsLeniently(t *testing.T) {
