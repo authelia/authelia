@@ -111,7 +111,7 @@ func TestBridgeShouldApplyMiddlewaresInOrder(t *testing.T) {
 	post := func(name string) AutheliaMiddleware {
 		return func(next RequestHandler) RequestHandler {
 			return func(ctx *AutheliaCtx) {
-				ctx.Response.AppendBodyString(name)
+				_, _ = ctx.Response.Write([]byte(name))
 
 				next(ctx)
 			}
@@ -124,7 +124,7 @@ func TestBridgeShouldApplyMiddlewaresInOrder(t *testing.T) {
 		WithPreMiddlewares(pre("A"), nil, pre("B")).
 		WithPostMiddlewares(post("C"), nil, post("D")).
 		Build()(func(ctx *AutheliaCtx) {
-		ctx.Response.AppendBodyString("E")
+		_, _ = ctx.Response.Write([]byte("E"))
 	}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	assert.Equal(t, "ABCDE", string(w.Body()))

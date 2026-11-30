@@ -254,8 +254,6 @@ func TestTrustedProxiesWalkXForwardedFor(t *testing.T) {
 
 			r := readTestRequest(t, raw+"\r\n", tc.remote)
 
-			assert.Equal(t, tc.expected, TrustedProxiesRemoteIP(r, config).String())
-
 			var called bool
 
 			NewTrustedProxies(config)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -273,27 +271,13 @@ func TestTrustedProxiesWalkXForwardedFor(t *testing.T) {
 	}
 }
 
-func TestTrustedProxiesRemoteIPShouldUseHeaderWhenDisabled(t *testing.T) {
-	r := newTestRequest()
-	r.RemoteAddr = "192.0.2.1:1234"
-	r.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
-
-	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(r, schema.ServerHeadersTrustedProxies{}).String())
-}
-
 func TestTrustedProxiesShouldTrustNonTCPPeer(t *testing.T) {
-	config := schema.ServerHeadersTrustedProxies{Enable: true}
+	config := schema.ServerHeadersTrustedProxies{Enable: true, WalkXForwardedFor: true}
 
 	r := newTestRequest()
 	r.RemoteAddr = "@"
 	r.Header.Set("X-Original-URL", "https://example.com/")
 	r.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
-
-	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(r, config).String())
-
-	config.WalkXForwardedFor = true
-
-	assert.Equal(t, "203.0.113.9", TrustedProxiesRemoteIP(r, config).String())
 
 	var called bool
 

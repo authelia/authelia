@@ -52,9 +52,8 @@ func TestResponseBodyHelpers(t *testing.T) {
 	resp := NewResponse()
 
 	resp.SetBodyString("a")
-	resp.AppendBodyString("b")
 
-	assert.Equal(t, []byte("ab"), resp.Body())
+	assert.Equal(t, []byte("a"), resp.Body())
 
 	resp.SetBody([]byte("z"))
 
@@ -133,7 +132,6 @@ func TestResponseBodyRewriteDropsStaleContentLength(t *testing.T) {
 	}{
 		{"SetBodyString", func(resp *Response) { resp.SetBodyString("x") }, "1"},
 		{"SetBody", func(resp *Response) { resp.SetBody([]byte("xy")) }, "2"},
-		{"AppendBodyString", func(resp *Response) { resp.AppendBodyString("x") }, "1"},
 		{"ResetBody", func(resp *Response) { resp.ResetBody() }, "0"},
 	}
 

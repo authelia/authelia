@@ -3478,7 +3478,7 @@ func withAuthzRequest(ctx *middlewares.AutheliaCtx, f func()) {
 
 	ctx.SetUserValue(middlewares.UserValueKeyAuthzEndpoint, true)
 
-	defer ctx.RemoveUserValue(middlewares.UserValueKeyAuthzEndpoint)
+	defer ctx.SetUserValue(middlewares.UserValueKeyAuthzEndpoint, nil)
 
 	f()
 }

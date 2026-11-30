@@ -91,12 +91,6 @@ type AuthzContext interface {
 	// GetXOriginalURLOrXForwardedURL should return the X-Original-URL header or X-Forwarded-* headers of the request.
 	GetXOriginalURLOrXForwardedURL() (requestURI *url.URL, err error)
 
-	// XAutheliaURL should return the X-Authelia-URL header of the request.
-	XAutheliaURL() (url string)
-
-	// QueryArgAutheliaURL should return the authelia_url query argument from the request.
-	QueryArgAutheliaURL() (url string)
-
 	// IssuerURL should return the issuer URL of the request.
 	IssuerURL() (issuerURL *url.URL, err error)
 

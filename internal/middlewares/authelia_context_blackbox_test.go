@@ -1363,17 +1363,6 @@ func TestAutheliaCtx_AvailableSecondFactorMethodsShouldExcludeWebAuthnWhenOrigin
 	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}, mock.Ctx.ConfiguredSecondFactorMethods())
 }
 
-func TestAutheliaCtx_QueryFuncs(t *testing.T) {
-	mock := mocks.NewMockAutheliaCtx(t)
-	defer mock.Close()
-
-	mock.Ctx.Request.Host = "example.com"
-	mock.SetRequestURI("/?rd=example&authelia_url=example2")
-
-	assert.Equal(t, "example", mock.Ctx.QueryArgRedirect())
-	assert.Equal(t, "example2", mock.Ctx.QueryArgAutheliaURL())
-}
-
 func TestAutheliaCtx_HeaderFuncs(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
@@ -1381,7 +1370,6 @@ func TestAutheliaCtx_HeaderFuncs(t *testing.T) {
 	mock.Ctx.Request.Header.Set("X-Authelia-URL", "abc")
 	mock.Ctx.Request.Header.Set("X-Original-Method", "cheese")
 
-	assert.Equal(t, "abc", mock.Ctx.XAutheliaURL())
 	assert.Equal(t, "cheese", mock.Ctx.XOriginalMethod())
 }
 

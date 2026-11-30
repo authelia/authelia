@@ -94,12 +94,6 @@ func (r *Response) SetBodyString(s string) {
 	r.body = []byte(s)
 }
 
-// AppendBodyString appends the string to the buffered body, removing any Content-Length header.
-func (r *Response) AppendBodyString(s string) {
-	r.header.Del(headers.ContentLength)
-	r.body = append(r.body, s...)
-}
-
 // ResetBody empties the buffered body, removing any Content-Length header.
 func (r *Response) ResetBody() {
 	r.header.Del(headers.ContentLength)

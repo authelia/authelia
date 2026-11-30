@@ -438,8 +438,6 @@ func TestAutheliaCtxQueryArgsShouldBeLenient(t *testing.T) {
 
 	assert.Equal(t, "https://x.example.com/?x=a;b", ctx.GetRequestQueryArgValue("rd"))
 	assert.Equal(t, []string{"https://x.example.com/%zz"}, ctx.GetRequestQueryArgValues("authelia_url"))
-	assert.Equal(t, "https://x.example.com/?x=a;b", ctx.QueryArgRedirect())
-	assert.Equal(t, "https://x.example.com/%zz", ctx.QueryArgAutheliaURL())
 }
 
 func TestAutheliaCtxPostArgs(t *testing.T) {

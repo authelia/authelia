@@ -158,11 +158,6 @@ func (ctx *AutheliaCtx) SetUserValue(key string, value any) {
 	SetUserValue(ctx.Request, key, value)
 }
 
-// RemoveUserValue removes the request scoped value for the key.
-func (ctx *AutheliaCtx) RemoveUserValue(key string) {
-	SetUserValue(ctx.Request, key, nil)
-}
-
 // RouteParam returns the value of the named route parameter.
 func (ctx *AutheliaCtx) RouteParam(name string) string {
 	return chi.URLParam(ctx.Request, name)
@@ -422,22 +417,6 @@ func (ctx *AutheliaCtx) XOriginalMethod() (method string) {
 // XOriginalURL returns the content of the X-Original-URL header.
 func (ctx *AutheliaCtx) XOriginalURL() (uri string) {
 	return ctx.Request.Header.Get(headerXOriginalURL)
-}
-
-// XAutheliaURL returns the content of the X-Authelia-URL header which is used to communicate the location of the
-// portal when using proxies like Envoy.
-func (ctx *AutheliaCtx) XAutheliaURL() string {
-	return ctx.Request.Header.Get(headerXAutheliaURL)
-}
-
-// QueryArgRedirect returns the content of the 'rd' query argument.
-func (ctx *AutheliaCtx) QueryArgRedirect() string {
-	return ctx.QueryArgs().Get(queryArgRedirect)
-}
-
-// QueryArgAutheliaURL returns the content of the 'authelia_url' query argument.
-func (ctx *AutheliaCtx) QueryArgAutheliaURL() string {
-	return ctx.QueryArgs().Get(queryArgAutheliaURL)
 }
 
 // AuthzPath returns the path matched by the wildcard of the authz route including the query string if one is present,

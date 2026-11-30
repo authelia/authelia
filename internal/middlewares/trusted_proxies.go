@@ -69,21 +69,6 @@ func NewTrustedProxiesAuthz(config schema.ServerHeadersTrustedProxies, implement
 	}
 }
 
-// TrustedProxiesRemoteIP returns the remote IP of a request which has not passed through the [NewTrustedProxies]
-// middleware, such as one which failed to be read by the server.
-func TrustedProxiesRemoteIP(r *http.Request, config schema.ServerHeadersTrustedProxies) net.IP {
-	switch {
-	case !config.Enable:
-		return RequestCtxRemoteIP(r)
-	case !isTrustedPeer(r, config.Networks):
-		return requestPeerIP(r)
-	case config.WalkXForwardedFor:
-		return walkXForwardedFor(r, config.Networks)
-	default:
-		return RequestCtxRemoteIP(r)
-	}
-}
-
 func isTrustedPeer(r *http.Request, networks []*net.IPNet) bool {
 	return isTrustedAddr(requestRemoteAddr(r), networks)
 }

@@ -463,7 +463,7 @@ func TestAuthzShouldNotHonorTheSessionCookieAlone(t *testing.T) {
 
 	assert.ErrorIs(t, mock.Ctx.SaveSession(&userSession), session.ErrNotPermittedOnAuthzEndpointRequest)
 
-	mock.Ctx.RemoveUserValue(middlewares.UserValueKeyAuthzEndpoint)
+	mock.Ctx.SetUserValue(middlewares.UserValueKeyAuthzEndpoint, nil)
 
 	actual, err = mock.Ctx.GetSession()
 
