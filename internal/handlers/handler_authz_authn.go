@@ -549,8 +549,8 @@ func handleAuthnCookieValidate(ctx AuthzContext, userSession *session.UserSessio
 		return true
 	}
 
-	if username := ctx.GetRequestHeaderValue(headerSessionUsername); len(username) != 0 && !strings.EqualFold(username, userSession.Username) {
-		ctx.GetLogger().WithField("username", userSession.Username).Warnf("Session for user does not match the Session-Username header with value '%s' which could be a sign of a cookie hijack", username)
+	if values := ctx.GetRequestHeaderValues(headerSessionUsername); values != nil && !strings.EqualFold(values[0], userSession.Username) {
+		ctx.GetLogger().WithField("username", userSession.Username).Warnf("Session for user does not match the Session-Username header with value '%s' which could be a sign of a cookie hijack", values[0])
 
 		return true
 	}

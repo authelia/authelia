@@ -32,6 +32,7 @@ const (
 	headerProxyAuthenticate  = headers.ProxyAuthenticate
 
 	headerSessionUsername = "Session-Username"
+	headerXAutheliaURL    = "X-Authelia-URL"
 	headerRemoteUser      = schema.HeaderRemoteUser
 	headerRemoteGroups    = schema.HeaderRemoteGroups
 	headerRemoteName      = schema.HeaderRemoteName
@@ -47,6 +48,7 @@ const (
 )
 
 const (
+	queryArgAutheliaURL           = "authelia_url"
 	queryArgRD                    = "rd"
 	queryArgRM                    = "rm"
 	queryArgAuth                  = "auth"

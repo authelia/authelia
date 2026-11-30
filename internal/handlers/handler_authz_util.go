@@ -109,14 +109,14 @@ func isAuthzResult(level authentication.Level, required authorization.Level, rul
 	}
 }
 
-func parseAuthzPortalURL(rawURL string, parser *utils.URIParser) (portalURL *url.URL, err error) {
-	if len(rawURL) == 0 {
+func parseAuthzPortalURL(values []string, parser *utils.URIParser) (portalURL *url.URL, err error) {
+	if values == nil {
 		return nil, nil
 	}
 
 	var parsed *utils.ParsedURI
 
-	if parsed, err = parser.Parse(rawURL); err != nil {
+	if parsed, err = parser.Parse(values[0]); err != nil {
 		return nil, err
 	}
 

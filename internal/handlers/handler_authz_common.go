@@ -39,15 +39,15 @@ func handleAuthzPortalURLLegacy(ctx AuthzContext, parser *utils.URIParser) (port
 }
 
 func handleAuthzPortalURLFromHeader(ctx AuthzContext, parser *utils.URIParser) (portalURL *url.URL, err error) {
-	return parseAuthzPortalURL(ctx.XAutheliaURL(), parser)
+	return parseAuthzPortalURL(ctx.GetRequestHeaderValues(headerXAutheliaURL), parser)
 }
 
 func handleAuthzPortalURLFromQuery(ctx AuthzContext, parser *utils.URIParser) (portalURL *url.URL, err error) {
-	return parseAuthzPortalURL(ctx.QueryArgAutheliaURL(), parser)
+	return parseAuthzPortalURL(ctx.GetRequestQueryArgValues(queryArgAutheliaURL), parser)
 }
 
 func handleAuthzPortalURLFromQueryLegacy(ctx AuthzContext, parser *utils.URIParser) (portalURL *url.URL, err error) {
-	return parseAuthzPortalURL(ctx.GetRequestQueryArgValue(queryArgRD), parser)
+	return parseAuthzPortalURL(ctx.GetRequestQueryArgValues(queryArgRD), parser)
 }
 
 func handleAuthzAuthorizedStandard(ctx AuthzContext, headers []AuthzHeader, authn *Authn) {

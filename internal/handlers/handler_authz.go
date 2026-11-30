@@ -109,6 +109,14 @@ type AuthzContext interface {
 	// GetRequestHeaderValue returns the value of the header with the given key.
 	GetRequestHeaderValue(key string) (value string)
 
+	// GetRequestQueryArgValues should return all values of the query argument with the given key, which is nil if it is
+	// absent and contains an empty string if it is present with an empty value.
+	GetRequestQueryArgValues(key string) (values []string)
+
+	// GetRequestHeaderValues should return all values of the header with the given key, which is nil if it is absent
+	// and contains an empty string if it is present with an empty value.
+	GetRequestHeaderValues(key string) (values []string)
+
 	// SetResponseHeaderValue should set the value of the header with the given key.
 	SetResponseHeaderValue(key, value string)
 

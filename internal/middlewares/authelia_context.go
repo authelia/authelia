@@ -739,6 +739,12 @@ func (ctx *AutheliaCtx) GetRequestHeaderValue(key string) (value string) {
 	return ctx.Request.Header.Get(key)
 }
 
+// GetRequestHeaderValues returns the values of the request header with the given key, which is nil if the header is
+// absent and may contain empty strings if the header is present with an empty value.
+func (ctx *AutheliaCtx) GetRequestHeaderValues(key string) (values []string) {
+	return ctx.Request.Header.Values(key)
+}
+
 // SetResponseHeaderValue sets a response header with the specified key and value.
 func (ctx *AutheliaCtx) SetResponseHeaderValue(key, value string) {
 	ctx.Response.Header().Set(key, value)
