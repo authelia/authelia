@@ -91,7 +91,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		setupTestCSPOIDCProvider(t, mock)
 
-		mock.Ctx.Request.SetRequestURI("/?flow_id=" + uuid.NewString())
+		mock.SetRequestURI("/?flow_id=" + uuid.NewString())
 
 		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
 	})
@@ -102,7 +102,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		setupTestCSPOIDCProvider(t, mock)
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision)
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision)
 
 		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
 	})
@@ -113,7 +113,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		setupTestCSPOIDCProvider(t, mock)
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=not-a-uuid")
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=not-a-uuid")
 
 		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
 	})
@@ -126,7 +126,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		flowID := uuid.New()
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
 
 		mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
@@ -139,7 +139,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + uuid.NewString())
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + uuid.NewString())
 
 		assert.Nil(t, mock.Ctx.Providers.OpenIDConnect)
 		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
@@ -153,7 +153,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		flowID := uuid.New()
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
 
 		mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
@@ -170,7 +170,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		flowID := uuid.New()
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
 
 		mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
@@ -187,7 +187,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		flowID := uuid.New()
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
 
 		mock.StorageMock.EXPECT().
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
@@ -207,7 +207,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 				signature, err := mock.Ctx.Providers.OpenIDConnect.Strategy.Core.RFC8628UserCodeSignature(mock.Ctx, "BGKMRTVX")
 				require.NoError(t, err)
 
-				mock.Ctx.Request.SetRequestURI(path + "?flow=openid_connect&subflow=device_authorization&user_code=BGKMRTVX")
+				mock.SetRequestURI(path + "?flow=openid_connect&subflow=device_authorization&user_code=BGKMRTVX")
 
 				mock.StorageMock.EXPECT().
 					LoadOAuth2DeviceCodeSessionByUserCode(gomock.Any(), signature).
@@ -224,7 +224,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		setupTestCSPOIDCProvider(t, mock)
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?user_code=BGKMRTVX")
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?user_code=BGKMRTVX")
 
 		mock.StorageMock.EXPECT().
 			LoadOAuth2DeviceCodeSessionByUserCode(gomock.Any(), gomock.Any()).
@@ -241,7 +241,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		mock.Ctx.Providers.OpenIDConnect.Strategy.Core = &testCSPErrUserCodeStrategy{CoreStrategy: mock.Ctx.Providers.OpenIDConnect.Strategy.Core}
 
-		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?user_code=BGKMRTVX")
+		mock.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?user_code=BGKMRTVX")
 
 		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
 	})
@@ -252,7 +252,7 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 
 		setupTestCSPOIDCProvider(t, mock)
 
-		mock.Ctx.Request.SetRequestURI("/?user_code=BGKMRTVX")
+		mock.SetRequestURI("/?user_code=BGKMRTVX")
 
 		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
 	})

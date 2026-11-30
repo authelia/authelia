@@ -146,12 +146,12 @@ func TestServeTemplatedFile(t *testing.T) {
 
 			handler := ServeTemplatedFile(tmpl.GetAssetIndexTemplate(), opts)
 
-			mock.Ctx.Request.Header.SetMethod(tc.method)
+			mock.SetRequestMethod(tc.method)
 			mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 
 			if tc.language != "" {
-				mock.Ctx.Request.Header.SetCookie("language", tc.language)
+				mock.Ctx.Request.Header.Add(headers.Cookie, "language="+tc.language)
 			}
 
 			handler(mock.Ctx)
@@ -159,11 +159,12 @@ func TestServeTemplatedFile(t *testing.T) {
 			assert.Equal(t, tc.expectedStatusCode, mock.Ctx.Response.StatusCode())
 
 			if !tc.expectBody {
-				assert.True(t, mock.Ctx.Response.SkipBody)
+				assert.Empty(t, mock.Ctx.Response.Body())
+				assert.NotEmpty(t, mock.Ctx.Response.Header().Get(headers.ContentLength))
 			}
 
 			if tc.expectCSP {
-				csp := string(mock.Ctx.Response.Header.Peek(headers.ContentSecurityPolicy))
+				csp := mock.Ctx.Response.Header().Get(headers.ContentSecurityPolicy)
 				assert.NotEmpty(t, csp)
 
 				if tc.cspTemplate == "" {
@@ -203,14 +204,14 @@ func TestServeTemplatedFileShouldServeIdentityWithPerRequestNonce(t *testing.T) 
 
 		require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
-		assert.Empty(t, mock.Ctx.Response.Header.Peek(headers.ContentEncoding))
-		assert.Contains(t, string(mock.Ctx.Response.Header.ContentType()), "text/html")
+		assert.Empty(t, mock.Ctx.Response.Header().Get(headers.ContentEncoding))
+		assert.Contains(t, mock.Ctx.Response.Header().Get(headers.ContentType), "text/html")
 
 		body := string(mock.Ctx.Response.Body())
 
 		assert.Contains(t, body, `data-theme="grey"`)
 
-		matches := reTestCSPNonce.FindStringSubmatch(string(mock.Ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
+		matches := reTestCSPNonce.FindStringSubmatch(mock.Ctx.Response.Header().Get(headers.ContentSecurityPolicy))
 		require.Len(t, matches, 2)
 
 		assert.Contains(t, body, `<meta property="csp-nonce" content="`+matches[1]+`" />`)
@@ -259,31 +260,30 @@ func TestHandlerMainShouldServeTemplatedIndexUncompressed(t *testing.T) {
 			nonces := make([]string, 0, 2)
 
 			for range 2 {
-				ctx := newAssetRequestCtx(tc.method, "/", tc.acceptEncoding)
+				w, r := newAssetRequest(tc.method, "/", tc.acceptEncoding)
 
-				ctx.Request.Header.Set(headers.XForwardedProto, "https")
-				ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
+				r.Header.Set(headers.XForwardedProto, "https")
+				r.Header.Set(headers.XForwardedHost, "auth.example.com")
 
-				handler(ctx)
+				handler.ServeHTTP(w, r)
 
-				require.Equal(t, http.StatusOK, ctx.Response.StatusCode())
+				require.Equal(t, http.StatusOK, w.StatusCode())
 
-				assert.Empty(t, ctx.Response.Header.Peek(headers.ContentEncoding))
-				assert.Contains(t, string(ctx.Response.Header.ContentType()), "text/html")
+				assert.Empty(t, w.Header().Get(headers.ContentEncoding))
+				assert.Contains(t, w.Header().Get(headers.ContentType), "text/html")
 
-				matches := reTestCSPNonce.FindStringSubmatch(string(ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
+				matches := reTestCSPNonce.FindStringSubmatch(w.Header().Get(headers.ContentSecurityPolicy))
 				require.Len(t, matches, 2)
 
 				if tc.method == http.MethodGet {
-					body := string(ctx.Response.Body())
+					body := string(w.Body())
 
 					assert.Contains(t, body, `data-theme="grey"`)
 					assert.Contains(t, body, `<meta property="csp-nonce" content="`+matches[1]+`" />`)
 				} else {
-					assert.True(t, ctx.Response.SkipBody)
-					assert.Empty(t, ctx.Response.Body())
+					assert.Empty(t, w.Body())
 
-					contentLength, err := strconv.Atoi(string(ctx.Response.Header.Peek(headers.ContentLength)))
+					contentLength, err := strconv.Atoi(w.Header().Get(headers.ContentLength))
 
 					require.NoError(t, err)
 					assert.Positive(t, contentLength)
@@ -360,20 +360,20 @@ func TestETagRootURL(t *testing.T) {
 
 				handler(firstMock.Ctx)
 
-				etag := firstMock.Ctx.Response.Header.Peek("ETag")
+				etag := firstMock.Ctx.Response.Header().Get("ETag")
 
 				require.NotEmpty(t, etag)
 
-				mock.Ctx.Request.Header.SetBytesKV([]byte("If-None-Match"), etag)
+				mock.Ctx.Request.Header.Set("If-None-Match", etag)
 			}
 
 			handler(mock.Ctx)
 
 			assert.Equal(t, tc.expectedStatusCode, mock.Ctx.Response.StatusCode())
 
-			etag := mock.Ctx.Response.Header.Peek("ETag")
+			etag := mock.Ctx.Response.Header().Get("ETag")
 			assert.NotEmpty(t, etag)
-			assert.Regexp(t, `^"[0-9a-f]{40}"$`, string(etag), "etag should be a quoted opaque string")
+			assert.Regexp(t, `^"[0-9a-f]{40}"$`, etag, "etag should be a quoted opaque string")
 		})
 	}
 }

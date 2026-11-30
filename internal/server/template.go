@@ -37,10 +37,8 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 
 		lang := "en"
 
-		if c := ctx.Request.Header.Cookie("language"); c != nil {
-			if reValidLanguageCodes.MatchString(string(c)) {
-				lang = string(c)
-			}
+		if c := ctx.GetCookie("language"); reValidLanguageCodes.MatchString(c) {
+			lang = c
 		}
 
 		logoOverride := strFalse
@@ -51,7 +49,7 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 			}
 		}
 
-		middlewares.SetBaseSecurityHeaders(ctx.RequestCtx)
+		middlewares.SetBaseSecurityHeaders(ctx.Response)
 
 		switch ext {
 		case utils.ExtHTML:
@@ -67,11 +65,11 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 
 		switch {
 		case ctx.Configuration.Server.Headers.CSPTemplate != "":
-			ctx.Response.Header.Add(headers.ContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs))
+			ctx.Response.Header().Add(headers.ContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs))
 		case utils.Dev:
-			ctx.Response.Header.Add(headers.ContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs))
+			ctx.Response.Header().Add(headers.ContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs))
 		default:
-			ctx.Response.Header.Add(headers.ContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs))
+			ctx.Response.Header().Add(headers.ContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs))
 		}
 
 		var (
@@ -107,10 +105,9 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		switch {
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
-			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(data.Len()))
+			ctx.SetResponseHeaderValue(headers.ContentLength, strconv.Itoa(data.Len()))
 		default:
-			if _, err = data.WriteTo(ctx.Response.BodyWriter()); err != nil {
+			if _, err = data.WriteTo(ctx.Response); err != nil {
 				ctx.GetLogger().WithError(err).Error("Error occurred writing response body")
 				ctx.Error(errMessageServerGeneric, http.StatusServiceUnavailable)
 
@@ -130,8 +127,8 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 		switch ext {
 		case utils.ExtHTML:
 			nonce = ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
-			ctx.Response.Header.Del(headers.ContentSecurityPolicy)
-			ctx.Response.Header.Add(headers.ContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
+			ctx.Response.Header().Del(headers.ContentSecurityPolicy)
+			ctx.Response.Header().Add(headers.ContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
 			ctx.SetContentTypeTextHTML()
 		case utils.ExtYAML, utils.ExtYML:
 			ctx.SetContentTypeApplicationYAML()
@@ -166,10 +163,9 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 		switch {
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
-			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(data.Len()))
+			ctx.SetResponseHeaderValue(headers.ContentLength, strconv.Itoa(data.Len()))
 		default:
-			if _, err = data.WriteTo(ctx.Response.BodyWriter()); err != nil {
+			if _, err = data.WriteTo(ctx.Response); err != nil {
 				ctx.Error(errMessageServerGeneric, http.StatusServiceUnavailable)
 				ctx.Logger.WithError(err).Errorf("Error occurred writing body")
 
@@ -194,9 +190,9 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 
 		mu.Unlock()
 
-		if ok && bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-			ctx.Response.Header.SetBytesKV(headerETag, etag)
-			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+		if ok && string(etag) == ctx.GetRequestHeaderValue(headers.IfNoneMatch) {
+			ctx.SetResponseHeaderValue(headers.ETag, string(etag))
+			ctx.SetResponseHeaderValue(headers.CacheControl, headerValueCacheControlETaggedAssets)
 
 			ctx.SetStatusCode(http.StatusNotModified)
 
@@ -205,7 +201,7 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 
 		next(ctx)
 
-		if ctx.Response.SkipBody || ctx.Response.StatusCode() != http.StatusOK {
+		if ctx.IsHead() || ctx.Response.StatusCode() != http.StatusOK {
 			// Skip generating the ETag as the response body should be empty.
 			return
 		}
@@ -220,8 +216,8 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 
 		mu.Unlock()
 
-		ctx.Response.Header.SetBytesKV(headerETag, etagNew)
-		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+		ctx.SetResponseHeaderValue(headers.ETag, string(etagNew))
+		ctx.SetResponseHeaderValue(headers.CacheControl, headerValueCacheControlETaggedAssets)
 	}
 }
 

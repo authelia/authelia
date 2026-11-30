@@ -5,19 +5,21 @@
 package server
 
 import (
-	"fmt"
-	"net"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	hdr "github.com/authelia/authelia/v4/internal/headers"
+	"github.com/authelia/authelia/v4/internal/headers"
+	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -25,96 +27,12 @@ import (
 	"github.com/authelia/authelia/v4/internal/templates"
 )
 
-func TestHandleError(t *testing.T) {
-	handler := handleError("server", schema.ServerHeadersTrustedProxies{})
-
-	testCases := []struct {
-		name               string
-		err                error
-		xff                string
-		isTLS              bool
-		expectedStatusCode int
-	}{
-		{
-			"ShouldHandleSmallBufferError",
-			&fasthttp.ErrSmallBuffer{},
-			"",
-			false,
-			http.StatusRequestHeaderFieldsTooLarge,
-		},
-		{
-			"ShouldHandleNetOpErrorTimeout",
-			&net.OpError{Op: "read", Err: &timeoutError{}},
-			"",
-			false,
-			http.StatusRequestTimeout,
-		},
-		{
-			"ShouldHandleNetOpErrorNonTimeout",
-			&net.OpError{Op: "read", Err: fmt.Errorf("connection reset")},
-			"",
-			false,
-			http.StatusBadRequest,
-		},
-		{
-			"ShouldHandleGenericError",
-			fmt.Errorf("some unknown error"),
-			"",
-			false,
-			http.StatusBadRequest,
-		},
-		{
-			"ShouldHandleTLSHandshakeOnPlainText",
-			fmt.Errorf(`error when reading request headers: contents: \x16\x03\x03`),
-			"",
-			false,
-			http.StatusBadRequest,
-		},
-		{
-			"ShouldHandleGenericErrorWithXFF",
-			fmt.Errorf("some error"),
-			"10.0.0.1, 192.168.1.1",
-			false,
-			http.StatusBadRequest,
-		},
-		{
-			"ShouldHandleGenericErrorOnTLS",
-			fmt.Errorf("some error"),
-			"",
-			true,
-			http.StatusBadRequest,
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
-
-			if tc.xff != "" {
-				req.Header.Set(hdr.XForwardedFor, tc.xff)
-			}
-
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
-
-			if tc.isTLS {
-				ctx.Request.SetRequestURI("https://example.com/")
-			}
-
-			handler(&ctx, tc.err)
-
-			assert.Equal(t, tc.expectedStatusCode, ctx.Response.StatusCode())
-		})
-	}
-}
-
 func TestHandleNotFound(t *testing.T) {
-	next := func(ctx *fasthttp.RequestCtx) {
-		ctx.SetStatusCode(http.StatusOK)
-		ctx.SetBodyString("next called")
-	}
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+
+		_, _ = io.WriteString(w, "next called")
+	})
 
 	handler := handleNotFound(next)
 
@@ -135,24 +53,25 @@ func TestHandleNotFound(t *testing.T) {
 		{"ShouldCallNextForRootPath", "/", http.StatusOK, true},
 		{"ShouldCallNextForUnknownPath", "/other", http.StatusOK, true},
 		{"ShouldReturn404ForUppercaseAPI", "/API", http.StatusNotFound, false},
+		{"ShouldReturn404ForUncleanAPIPath", "//api//something", http.StatusNotFound, false},
+		{"ShouldReturn404ForDotSegmentAPIPath", "/x/../api/something", http.StatusNotFound, false},
+		{"ShouldReturn404ForDotSegmentAPIName", "/api/.", http.StatusNotFound, false},
+		{"ShouldCallNextForDotSegmentOutOfAPI", "/api/..", http.StatusOK, true},
+		{"ShouldCallNextForUncleanUnknownPath", "//other/./path", http.StatusOK, true},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
+			w, r := newAssetRequest(http.MethodGet, "/", "")
 
-			req.SetRequestURI(tc.path)
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
+			r.URL.Path = tc.path
 
-			handler(&ctx)
+			handler.ServeHTTP(w, r)
 
-			assert.Equal(t, tc.expectedStatusCode, ctx.Response.StatusCode())
+			assert.Equal(t, tc.expectedStatusCode, w.StatusCode())
 
 			if tc.expectNext {
-				assert.Equal(t, "next called", string(ctx.Response.Body()))
+				assert.Equal(t, "next called", string(w.Body()))
 			}
 		})
 	}
@@ -167,18 +86,13 @@ func TestHandleMethodNotAllowed(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
+			w, r := newAssetRequest(http.MethodDelete, "/", "")
 
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
+			handleMethodNotAllowed(w, r)
 
-			handleMethodNotAllowed(&ctx)
-
-			assert.Equal(t, http.StatusMethodNotAllowed, ctx.Response.StatusCode())
-			assert.Contains(t, string(ctx.Response.Body()), "405")
-			assert.Contains(t, string(ctx.Response.Body()), "Method Not Allowed")
+			assert.Equal(t, http.StatusMethodNotAllowed, w.StatusCode())
+			assert.Equal(t, "405 Method Not Allowed", string(w.Body()))
+			assert.Equal(t, "text/plain; charset=utf-8", w.Header().Get(headers.ContentType))
 		})
 	}
 }
@@ -464,22 +378,254 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			ctx := newAssetRequestCtx(tc.Method, tc.Path, "")
-			ctx.Request.Header.SetHost("login.example.com")
+			w, r := newAssetRequest(tc.Method, tc.Path, "")
+			r.Host = "login.example.com"
 
-			handler(ctx)
+			handler.ServeHTTP(w, r)
 
-			assert.Equal(t, tc.ExpectedStatusCode, ctx.Response.StatusCode())
-			assert.Equal(t, tc.ExpectedContentType, string(ctx.Response.Header.ContentType()))
-			assert.Contains(t, string(ctx.Response.Body()), tc.ExpectedBodyContains)
+			assert.Equal(t, tc.ExpectedStatusCode, w.StatusCode())
+			assert.Equal(t, tc.ExpectedContentType, w.Header().Get(headers.ContentType))
+			assert.Contains(t, string(w.Body()), tc.ExpectedBodyContains)
 		})
 	}
 }
 
-type timeoutError struct{}
+func TestRouterLocalePatterns(t *testing.T) {
+	r := chi.NewRouter()
 
-func (e *timeoutError) Error() string { return "i/o timeout" }
+	r.Get("/locales/{language:[a-z]{1,3}}-{variant:[a-zA-Z0-9-]+}/{namespace:[a-z]+}.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test-Route", chi.URLParam(r, "language")+"|"+chi.URLParam(r, "variant")+"|"+chi.URLParam(r, "namespace"))
+	})
 
-func (e *timeoutError) Timeout() bool { return true }
+	r.Get("/locales/{language:[a-z]{1,3}}/{namespace:[a-z]+}.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test-Route", chi.URLParam(r, "language")+"||"+chi.URLParam(r, "namespace"))
+	})
 
-func (e *timeoutError) Temporary() bool { return true }
+	testCases := []struct {
+		name     string
+		path     string
+		expected int
+		body     string
+	}{
+		{"ShouldMatchLanguage", "/locales/en/portal.json", http.StatusOK, "en||portal"},
+		{"ShouldMatchLanguageAndVariant", "/locales/en-US/portal.json", http.StatusOK, "en|US|portal"},
+		{"ShouldMatchLanguageAndMultipartVariant", "/locales/zh-Hant-TW/portal.json", http.StatusOK, "zh|Hant-TW|portal"},
+		{"ShouldNotMatchUppercaseLanguage", "/locales/EN/portal.json", http.StatusNotFound, ""},
+		{"ShouldNotMatchLongLanguage", "/locales/abcd/portal.json", http.StatusNotFound, ""},
+		{"ShouldNotMatchUppercaseNamespace", "/locales/en/Portal.json", http.StatusNotFound, ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+
+			assert.Equal(t, tc.expected, w.Code)
+
+			assert.Equal(t, tc.body, w.Header().Get("X-Test-Route"))
+		})
+	}
+}
+
+func TestRouter(t *testing.T) {
+	r := newRouter()
+
+	handler := func(name string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Test-Route", name+"|"+r.Method+"|"+chi.URLParam(r, "*"))
+		})
+	}
+
+	r.Method(http.MethodGet, "/a", handler("a"))
+	r.Method(http.MethodHead, "/a", handler("a"))
+	r.Method(http.MethodPost, "/b", handler("b"))
+	r.Method(http.MethodOptions, "/c", handler("c"))
+	r.Method(http.MethodGet, "/c", handler("c"))
+	r.Method(http.MethodGet, "/static/*", handler("static"))
+	r.Method(http.MethodGet, "/", handler("root"))
+	r.Method(http.MethodGet, "/d/", handler("d"))
+	r.Any("/any", handler("any"))
+	r.Any("/any/*", handler("any"))
+
+	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+
+		_, _ = io.WriteString(w, "not found")
+	})
+
+	r.NotFound(notFound)
+	r.MethodNotAllowed(r.handleMethodNotAllowed(notFound, http.HandlerFunc(handleMethodNotAllowed)))
+
+	handler2 := middlewares.Buffer(redirectTrailingSlash(r)(r))
+
+	testCases := []struct {
+		name     string
+		method   string
+		target   string
+		status   int
+		body     string
+		allow    string
+		location string
+	}{
+		{"ShouldRouteGET", http.MethodGet, "/a", http.StatusOK, "a|GET|", "", ""},
+		{"ShouldRouteHEAD", http.MethodHead, "/a", http.StatusOK, "", "", ""},
+		{"ShouldReply405", http.MethodDelete, "/a", http.StatusMethodNotAllowed, "405 Method Not Allowed", "GET, HEAD, OPTIONS", ""},
+		{"ShouldReply405ForUnknownMethod", "PROPFIND", "/a", http.StatusMethodNotAllowed, "405 Method Not Allowed", "GET, HEAD, OPTIONS", ""},
+		{"ShouldReplyOPTIONS", http.MethodOptions, "/a", http.StatusOK, "", "GET, HEAD, OPTIONS", ""},
+		{"ShouldReplyOPTIONSForPOSTRoute", http.MethodOptions, "/b", http.StatusOK, "", "OPTIONS, POST", ""},
+		{"ShouldRouteExplicitOPTIONS", http.MethodOptions, "/c", http.StatusOK, "c|OPTIONS|", "", ""},
+		{"ShouldReplyNotFound", http.MethodGet, "/x", http.StatusNotFound, "not found", "", ""},
+		{"ShouldRedirectMissingSlash", http.MethodGet, "/d", http.StatusMovedPermanently, "", "", "http://example.com/d/"},
+		{"ShouldReplyNotFoundForOPTIONS", http.MethodOptions, "/x", http.StatusNotFound, "not found", "", ""},
+		{"ShouldReplyNotFoundForUnknownMethod", "PROPFIND", "/x", http.StatusNotFound, "not found", "", ""},
+		{"ShouldRouteAny", http.MethodDelete, "/any", http.StatusOK, "any|DELETE|", "", ""},
+		{"ShouldRouteAnyWithUnknownMethod", "PROPFIND", "/any", http.StatusOK, "any|PROPFIND|", "", ""},
+		{"ShouldRouteAnyCatchAllWithUnknownMethod", "PROPFIND", "/any/x/y", http.StatusOK, "any|PROPFIND|x/y", "", ""},
+		{"ShouldRouteCatchAll", http.MethodGet, "/static/x/y", http.StatusOK, "static|GET|x/y", "", ""},
+		{"ShouldRouteEmptyCatchAll", http.MethodGet, "/static/", http.StatusOK, "static|GET|", "", ""},
+		{"ShouldRedirectTrailingSlashGET", http.MethodGet, "/a/?x=1", http.StatusMovedPermanently, "", "", "http://example.com/a?x=1"},
+		{"ShouldRedirectTrailingSlashHEAD", http.MethodHead, "/a/", http.StatusPermanentRedirect, "", "", "http://example.com/a"},
+		{"ShouldRedirectTrailingSlashPOST", http.MethodPost, "/b/", http.StatusPermanentRedirect, "", "", "http://example.com/b"},
+		{"ShouldRedirectMissingSlashToCatchAll", http.MethodGet, "/static", http.StatusMovedPermanently, "", "", "http://example.com/static/"},
+		{"ShouldRedirectEmptyCatchAllToAny", http.MethodGet, "/any/", http.StatusMovedPermanently, "", "", "http://example.com/any"},
+		{"ShouldRedirectEmptyCatchAllToAnyWithUnknownMethod", "PROPFIND", "/any/", http.StatusPermanentRedirect, "", "", "http://example.com/any"},
+		{"ShouldNotRedirectWhenMethodDoesNotMatch", http.MethodPost, "/a/", http.StatusNotFound, "not found", "", ""},
+		{"ShouldNotRedirectUnknownMethodToNonAnyRoute", "PROPFIND", "/a/", http.StatusNotFound, "not found", "", ""},
+		{"ShouldNotRedirectOPTIONSWithoutRoute", http.MethodOptions, "/a/", http.StatusNotFound, "not found", "", ""},
+		{"ShouldNotRedirectDuplicateSlashes", http.MethodGet, "//a/", http.StatusNotFound, "not found", "", ""},
+		{"ShouldNotRedirectDuplicateTrailingSlashes", http.MethodGet, "/static//", http.StatusOK, "static|GET|/", "", ""},
+		{"ShouldNotRedirectRootDuplicateSlashes", http.MethodGet, "//", http.StatusNotFound, "not found", "", ""},
+		{"ShouldNotRedirectDuplicateTrailingSlashesToRoute", http.MethodGet, "/d//", http.StatusNotFound, "not found", "", ""},
+		{"ShouldNotRouteDuplicateSlashes", http.MethodGet, "/static//x", http.StatusOK, "static|GET|/x", "", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+
+			handler2.ServeHTTP(w, httptest.NewRequest(tc.method, tc.target, nil))
+
+			assert.Equal(t, tc.status, w.Code)
+
+			if strings.Contains(tc.body, "|") {
+				assert.Equal(t, tc.body, w.Header().Get("X-Test-Route"))
+				assert.Empty(t, w.Body.String())
+			} else {
+				assert.Equal(t, tc.body, w.Body.String())
+			}
+
+			assert.Equal(t, tc.allow, w.Header().Get(headers.Allow))
+			assert.Equal(t, tc.location, w.Header().Get(headers.Location))
+		})
+	}
+}
+
+func TestRedirectTrailingSlashShouldIncludeBasePath(t *testing.T) {
+	r := newRouter()
+
+	r.Method(http.MethodGet, "/api/health", http.NotFoundHandler())
+
+	handler := middlewares.Buffer(middlewares.StripPath("/authelia")(redirectTrailingSlash(r)(r)))
+
+	testCases := []struct {
+		name     string
+		target   string
+		tls      bool
+		location string
+	}{
+		{"ShouldIncludeBasePath", "/authelia/api/health/", false, "http://example.com/authelia/api/health"},
+		{"ShouldIncludeBasePathAndQuery", "/authelia/api/health/?a=b&c", false, "http://example.com/authelia/api/health?a=b&c"},
+		{"ShouldUseHTTPSForTLS", "/authelia/api/health/", true, "https://example.com/authelia/api/health"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.target, nil)
+
+			if !tc.tls {
+				req.TLS = nil
+			} else {
+				req = httptest.NewRequest(http.MethodGet, "https://example.com"+tc.target, nil)
+			}
+
+			w := httptest.NewRecorder()
+
+			handler.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusMovedPermanently, w.Code)
+			assert.Equal(t, tc.location, w.Header().Get(headers.Location))
+		})
+	}
+}
+
+func TestNormalizePath(t *testing.T) {
+	testCases := []struct {
+		have, expected string
+	}{
+		{"", "/"},
+		{"/", "/"},
+		{"//", "/"},
+		{"/api//health", "/api/health"},
+		{"/api//health/", "/api/health/"},
+		{"/api/./health", "/api/health"},
+		{"/x/../api/health", "/api/health"},
+		{"/../api/health", "/api/health"},
+		{"/api/health/.", "/api/health"},
+		{"/api/health/..", "/api"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.have, func(t *testing.T) {
+			assert.Equal(t, tc.expected, normalizePath(tc.have))
+		})
+	}
+}
+
+func TestHandlerMetrics(t *testing.T) {
+	provider, err := metrics.NewPrometheus()
+	require.NoError(t, err)
+
+	handler := handlerMetrics(provider, "/metrics")
+
+	testCases := []struct {
+		name     string
+		method   string
+		target   string
+		status   int
+		body     string
+		allow    string
+		location string
+	}{
+		{"ShouldReplyMetrics", http.MethodGet, "/metrics", http.StatusOK, "", "", ""},
+		{"ShouldReply405ForHEAD", http.MethodHead, "/metrics", http.StatusMethodNotAllowed, "", "", ""},
+		{"ShouldReply405ForPOST", http.MethodPost, "/metrics", http.StatusMethodNotAllowed, "405 Method Not Allowed", "", ""},
+		{"ShouldReply405ForUnknownMethod", "PROPFIND", "/metrics", http.StatusMethodNotAllowed, "405 Method Not Allowed", "", ""},
+		{"ShouldReplyOPTIONS", http.MethodOptions, "/metrics", http.StatusOK, "", "GET, OPTIONS", ""},
+		{"ShouldReply404", http.MethodGet, "/x", http.StatusNotFound, "404 Not Found", "", ""},
+		{"ShouldRedirectTrailingSlash", http.MethodGet, "/metrics/?a=b", http.StatusMovedPermanently, "", "", "http://example.com/metrics?a=b"},
+		{"ShouldRedirectCase", http.MethodGet, "/Metrics", http.StatusMovedPermanently, "", "", "http://example.com/metrics"},
+		{"ShouldRedirectCaseAndTrailingSlash", http.MethodGet, "/METRICS/", http.StatusMovedPermanently, "", "", "http://example.com/metrics"},
+		{"ShouldRedirectDuplicateSlashes", http.MethodGet, "//metrics", http.StatusMovedPermanently, "", "", "http://example.com/metrics"},
+		{"ShouldRedirectDuplicateTrailingSlashes", http.MethodGet, "/metrics//", http.StatusMovedPermanently, "", "", "http://example.com/metrics"},
+		{"ShouldRedirectDotSegment", http.MethodGet, "/metrics/.", http.StatusMovedPermanently, "", "", "http://example.com/metrics"},
+		{"ShouldNotRedirectCaseForPOST", http.MethodPost, "/Metrics", http.StatusNotFound, "404 Not Found", "", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+
+			handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.target, nil))
+
+			assert.Equal(t, tc.status, w.Code)
+
+			if tc.body != "" {
+				assert.Equal(t, tc.body, w.Body.String())
+			}
+
+			assert.Equal(t, tc.allow, w.Header().Get(headers.Allow))
+			assert.Equal(t, tc.location, w.Header().Get(headers.Location))
+		})
+	}
+}

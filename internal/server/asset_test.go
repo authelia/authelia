@@ -8,19 +8,22 @@ import (
 	"bytes"
 	"embed"
 	"errors"
+	"io"
 	"io/fs"
 	"mime"
-	"net"
 	"net/http"
+	"net/http/httptest"
 	"path"
 	"strconv"
 	"testing"
 
+	"github.com/klauspost/compress/gzip"
+	brotli "github.com/molecule-man/go-brrr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/headers"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
@@ -116,11 +119,11 @@ func TestHFSHandleErr(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var ctx fasthttp.RequestCtx
+			w := middlewares.NewResponse()
 
-			hfsHandleErr(&ctx, tc.err)
+			hfsHandleErr(w, tc.err)
 
-			assert.Equal(t, tc.wantStatus, ctx.Response.StatusCode())
+			assert.Equal(t, tc.wantStatus, w.StatusCode())
 		})
 	}
 }
@@ -144,18 +147,11 @@ func TestNewPublicHTMLEmbeddedHandler(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
+			w, r := newAssetRequest(tc.method, tc.path, "")
 
-			req.Header.SetMethod(tc.method)
-			req.SetRequestURI(tc.path)
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
+			handler.ServeHTTP(w, r)
 
-			handler(&ctx)
-
-			assert.Equal(t, tc.expectedStatusCode, ctx.Response.StatusCode())
+			assert.Equal(t, tc.expectedStatusCode, w.StatusCode())
 		})
 	}
 }
@@ -175,33 +171,22 @@ func TestNewPublicHTMLEmbeddedHandlerETagCaching(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				ctx1 fasthttp.RequestCtx
-				req1 fasthttp.Request
-			)
+			w1, r1 := newAssetRequest(http.MethodGet, tc.path, "")
 
-			req1.SetRequestURI(tc.path)
-			ctx1.Init(&req1, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
+			handler.ServeHTTP(w1, r1)
 
-			handler(&ctx1)
-
-			etag := ctx1.Response.Header.Peek("ETag")
+			etag := w1.Header().Get("ETag")
 
 			if tc.sendETag && len(etag) > 0 {
-				var (
-					ctx2 fasthttp.RequestCtx
-					req2 fasthttp.Request
-				)
+				w2, r2 := newAssetRequest(http.MethodGet, tc.path, "")
 
-				req2.SetRequestURI(tc.path)
-				req2.Header.SetBytesKV([]byte("If-None-Match"), etag)
-				ctx2.Init(&req2, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
+				r2.Header.Set("If-None-Match", etag)
 
-				handler(&ctx2)
+				handler.ServeHTTP(w2, r2)
 
-				assert.Equal(t, tc.expectedStatusCode, ctx2.Response.StatusCode())
+				assert.Equal(t, tc.expectedStatusCode, w2.StatusCode())
 			} else {
-				assert.Equal(t, tc.expectedStatusCode, ctx1.Response.StatusCode())
+				assert.Equal(t, tc.expectedStatusCode, w1.StatusCode())
 			}
 		})
 	}
@@ -310,12 +295,7 @@ func TestNewLocalesPathResolver(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.SetUserValue("language", tc.language)
-			mock.Ctx.SetUserValue("namespace", tc.namespace)
-
-			if tc.variant != "" {
-				mock.Ctx.SetUserValue("variant", tc.variant)
-			}
+			mock.SetRouteParams("language", tc.language, "namespace", tc.namespace, "variant", tc.variant)
 
 			supported, asset, embedded := resolver(mock.Ctx)
 
@@ -399,21 +379,15 @@ func TestNewLocalesEmbeddedHandler(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.SetMethod(tc.method)
-			mock.Ctx.SetUserValue("language", tc.language)
-			mock.Ctx.SetUserValue("namespace", tc.namespace)
-
-			if tc.variant != "" {
-				mock.Ctx.SetUserValue("variant", tc.variant)
-			}
+			mock.SetRequestMethod(tc.method)
+			mock.SetRouteParams("language", tc.language, "namespace", tc.namespace, "variant", tc.variant)
 
 			handler(mock.Ctx)
 
 			assert.Equal(t, tc.expectedStatusCode, mock.Ctx.Response.StatusCode())
 
 			if tc.expectJSON {
-				ct := string(mock.Ctx.Response.Header.ContentType())
-				assert.Contains(t, ct, "application/json")
+				assert.Contains(t, mock.Ctx.Response.Header().Get(headers.ContentType), "application/json")
 			}
 		})
 	}
@@ -436,20 +410,18 @@ func TestNewLocalesEmbeddedHandlerETagCaching(t *testing.T) {
 			mock1 := mocks.NewMockAutheliaCtx(t)
 			defer mock1.Close()
 
-			mock1.Ctx.SetUserValue("language", "en")
-			mock1.Ctx.SetUserValue("namespace", "portal")
+			mock1.SetRouteParams("language", "en", "namespace", "portal")
 
 			handler(mock1.Ctx)
 
-			etag := mock1.Ctx.Response.Header.Peek("ETag")
+			etag := mock1.Ctx.Response.Header().Get("ETag")
 			require.NotEmpty(t, etag)
 
 			mock2 := mocks.NewMockAutheliaCtx(t)
 			defer mock2.Close()
 
-			mock2.Ctx.SetUserValue("language", "en")
-			mock2.Ctx.SetUserValue("namespace", "portal")
-			mock2.Ctx.Request.Header.SetBytesKV([]byte("If-None-Match"), etag)
+			mock2.SetRouteParams("language", "en", "namespace", "portal")
+			mock2.Ctx.Request.Header.Set("If-None-Match", etag)
 
 			handler(mock2.Ctx)
 
@@ -492,18 +464,17 @@ func TestNewLocalesListHandler(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.SetMethod(tc.method)
+			mock.SetRequestMethod(tc.method)
 
 			handler(mock.Ctx)
 
 			assert.Equal(t, tc.expectedStatusCode, mock.Ctx.Response.StatusCode())
 
 			if tc.expectJSON {
-				ct := string(mock.Ctx.Response.Header.ContentType())
-				assert.Contains(t, ct, "application/json")
+				assert.Contains(t, mock.Ctx.Response.Header().Get(headers.ContentType), "application/json")
 			}
 
-			etag := mock.Ctx.Response.Header.Peek("ETag")
+			etag := mock.Ctx.Response.Header().Get("ETag")
 			assert.NotEmpty(t, etag)
 		})
 	}
@@ -528,13 +499,13 @@ func TestNewLocalesListHandlerETagCaching(t *testing.T) {
 
 			handler(mock1.Ctx)
 
-			etag := mock1.Ctx.Response.Header.Peek("ETag")
+			etag := mock1.Ctx.Response.Header().Get("ETag")
 			require.NotEmpty(t, etag)
 
 			mock2 := mocks.NewMockAutheliaCtx(t)
 			defer mock2.Close()
 
-			mock2.Ctx.Request.Header.SetBytesKV([]byte("If-None-Match"), etag)
+			mock2.Ctx.Request.Header.Set("If-None-Match", etag)
 
 			handler(mock2.Ctx)
 
@@ -638,11 +609,11 @@ func TestGetAcceptedCompressedAsset(t *testing.T) {
 	testCases := []struct {
 		name             string
 		acceptEncoding   string
-		expectedEncoding []byte
+		expectedEncoding string
 	}{
-		{"ShouldNotMatchWithoutHeader", "", nil},
-		{"ShouldNotMatchIdentity", "identity", nil},
-		{"ShouldNotMatchUnsupported", "zstd, deflate", nil},
+		{"ShouldNotMatchWithoutHeader", "", ""},
+		{"ShouldNotMatchIdentity", "identity", ""},
+		{"ShouldNotMatchUnsupported", "zstd, deflate", ""},
 		{"ShouldMatchBrotli", "br", encodingBrotli},
 		{"ShouldMatchGzip", "gzip", encodingGzip},
 		{"ShouldPreferBrotli", "gzip, deflate, br", encodingBrotli},
@@ -651,19 +622,21 @@ func TestGetAcceptedCompressedAsset(t *testing.T) {
 		{"ShouldMatchCaseInsensitively", "GZIP", encodingGzip},
 		{"ShouldPreferHigherQuality", "br;q=0.5, gzip;q=1", encodingGzip},
 		{"ShouldFallbackToGzipWhenBrotliRefused", "gzip;q=1, br;q=0", encodingGzip},
-		{"ShouldNotMatchWhenAllRefused", "br;q=0, gzip;q=0", nil},
+		{"ShouldNotMatchWhenAllRefused", "br;q=0, gzip;q=0", ""},
 		{"ShouldMatchWildcard", "*", encodingBrotli},
 		{"ShouldMatchWildcardWithQuality", "identity, *;q=0.5", encodingBrotli},
 		{"ShouldPreferExplicitCodingOverWildcard", "*, br;q=0", encodingGzip},
-		{"ShouldNotMatchRefusedWildcard", "identity, *;q=0", nil},
-		{"ShouldNotMatchMalformedQuality", "br;q=nope, gzip;q=2", nil},
+		{"ShouldNotMatchRefusedWildcard", "identity, *;q=0", ""},
+		{"ShouldNotMatchMalformedQuality", "br;q=nope, gzip;q=2", ""},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			variant := getAcceptedCompressedAsset(newAssetRequestCtx(http.MethodGet, "/", tc.acceptEncoding), variants)
+			_, r := newAssetRequest(http.MethodGet, "/", tc.acceptEncoding)
 
-			if tc.expectedEncoding == nil {
+			variant := getAcceptedCompressedAsset(r, variants)
+
+			if tc.expectedEncoding == "" {
 				assert.Nil(t, variant)
 
 				return
@@ -684,36 +657,36 @@ func TestNewEmbeddedHandlerCompression(t *testing.T) {
 	testCases := []struct {
 		name             string
 		acceptEncoding   string
-		expectedEncoding []byte
+		expectedEncoding string
 	}{
-		{"ShouldServeIdentityWithoutAcceptEncoding", "", nil},
-		{"ShouldServeIdentityForUnsupportedEncoding", "zstd", nil},
+		{"ShouldServeIdentityWithoutAcceptEncoding", "", ""},
+		{"ShouldServeIdentityForUnsupportedEncoding", "zstd", ""},
 		{"ShouldServeBrotli", "br", encodingBrotli},
 		{"ShouldServeGzip", "gzip", encodingGzip},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := newAssetRequestCtx(http.MethodGet, "/en/portal.json", tc.acceptEncoding)
+			w, r := newAssetRequest(http.MethodGet, "/en/portal.json", tc.acceptEncoding)
 
-			handler(ctx)
+			handler.ServeHTTP(w, r)
 
-			assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-			assert.Equal(t, headers.AcceptEncoding, string(ctx.Response.Header.Peek(headers.Vary)))
-			assert.Contains(t, string(ctx.Response.Header.ContentType()), "application/json")
+			assert.Equal(t, http.StatusOK, w.StatusCode())
+			assert.Equal(t, headers.AcceptEncoding, w.Header().Get(headers.Vary))
+			assert.Contains(t, w.Header().Get(headers.ContentType), "application/json")
 
-			encoding := ctx.Response.Header.Peek(headers.ContentEncoding)
+			encoding := w.Header().Get(headers.ContentEncoding)
 
-			if tc.expectedEncoding == nil {
+			if tc.expectedEncoding == "" {
 				assert.Empty(t, encoding)
-				assert.Equal(t, identity, ctx.Response.Body())
+				assert.Equal(t, identity, w.Body())
 
 				return
 			}
 
 			assert.Equal(t, tc.expectedEncoding, encoding)
-			assert.Less(t, len(ctx.Response.Body()), len(identity))
-			assert.Equal(t, identity, decompressAsset(t, encoding, ctx.Response.Body()))
+			assert.Less(t, len(w.Body()), len(identity))
+			assert.Equal(t, identity, decompressAsset(t, encoding, w.Body()))
 		})
 	}
 }
@@ -724,15 +697,15 @@ func TestNewEmbeddedHandlerCompressionHEAD(t *testing.T) {
 	identity, err := locales.ReadFile("locales/en/portal.json")
 	require.NoError(t, err)
 
-	ctx := newAssetRequestCtx(http.MethodHead, "/en/portal.json", "br")
+	w, r := newAssetRequest(http.MethodHead, "/en/portal.json", "br")
 
-	handler(ctx)
+	handler.ServeHTTP(w, r)
 
-	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.True(t, ctx.Response.SkipBody)
-	assert.Equal(t, encodingBrotli, ctx.Response.Header.Peek(headers.ContentEncoding))
+	assert.Equal(t, http.StatusOK, w.StatusCode())
+	assert.Empty(t, w.Body())
+	assert.Equal(t, encodingBrotli, w.Header().Get(headers.ContentEncoding))
 
-	contentLength, err := strconv.Atoi(string(ctx.Response.Header.Peek(headers.ContentLength)))
+	contentLength, err := strconv.Atoi(w.Header().Get(headers.ContentLength))
 	require.NoError(t, err)
 
 	assert.Positive(t, contentLength)
@@ -742,28 +715,28 @@ func TestNewEmbeddedHandlerCompressionHEAD(t *testing.T) {
 func TestNewEmbeddedHandlerCompressionETag(t *testing.T) {
 	handler := newEmbeddedHandler(locales, "locales")
 
-	ctxIdentity := newAssetRequestCtx(http.MethodGet, "/en/portal.json", "")
+	wIdentity, rIdentity := newAssetRequest(http.MethodGet, "/en/portal.json", "")
 
-	handler(ctxIdentity)
+	handler.ServeHTTP(wIdentity, rIdentity)
 
-	ctxBrotli := newAssetRequestCtx(http.MethodGet, "/en/portal.json", "br")
+	wBrotli, rBrotli := newAssetRequest(http.MethodGet, "/en/portal.json", "br")
 
-	handler(ctxBrotli)
+	handler.ServeHTTP(wBrotli, rBrotli)
 
-	etagIdentity := bytes.Clone(ctxIdentity.Response.Header.Peek(headers.ETag))
-	etagBrotli := bytes.Clone(ctxBrotli.Response.Header.Peek(headers.ETag))
+	etagIdentity := wIdentity.Header().Get(headers.ETag)
+	etagBrotli := wBrotli.Header().Get(headers.ETag)
 
 	require.NotEmpty(t, etagIdentity)
 	require.NotEmpty(t, etagBrotli)
 
-	assert.Regexp(t, `^"[0-9a-f]{40}"$`, string(etagIdentity))
-	assert.Regexp(t, `^"[0-9a-f]{40}"$`, string(etagBrotli))
+	assert.Regexp(t, `^"[0-9a-f]{40}"$`, etagIdentity)
+	assert.Regexp(t, `^"[0-9a-f]{40}"$`, etagBrotli)
 	assert.NotEqual(t, etagIdentity, etagBrotli)
 
 	testCases := []struct {
 		name               string
 		acceptEncoding     string
-		ifNoneMatch        []byte
+		ifNoneMatch        string
 		expectedStatusCode int
 	}{
 		{"ShouldReturn304ForMatchingIdentityETag", "", etagIdentity, http.StatusNotModified},
@@ -774,49 +747,47 @@ func TestNewEmbeddedHandlerCompressionETag(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := newAssetRequestCtx(http.MethodGet, "/en/portal.json", tc.acceptEncoding)
+			w, r := newAssetRequest(http.MethodGet, "/en/portal.json", tc.acceptEncoding)
 
-			ctx.Request.Header.SetBytesKV(headerIfNoneMatch, tc.ifNoneMatch)
+			r.Header.Set(headers.IfNoneMatch, tc.ifNoneMatch)
 
-			handler(ctx)
+			handler.ServeHTTP(w, r)
 
-			assert.Equal(t, tc.expectedStatusCode, ctx.Response.StatusCode())
-			assert.Equal(t, headers.AcceptEncoding, string(ctx.Response.Header.Peek(headers.Vary)))
+			assert.Equal(t, tc.expectedStatusCode, w.StatusCode())
+			assert.Equal(t, headers.AcceptEncoding, w.Header().Get(headers.Vary))
 		})
 	}
 }
 
-func newAssetRequestCtx(method, uri, acceptEncoding string) (ctx *fasthttp.RequestCtx) {
-	var req fasthttp.Request
-
-	req.Header.SetMethod(method)
-	req.SetRequestURI(uri)
+func newAssetRequest(method, uri, acceptEncoding string) (w *middlewares.Response, r *http.Request) {
+	r = httptest.NewRequest(method, uri, nil)
 
 	if acceptEncoding != "" {
-		req.Header.Set(headers.AcceptEncoding, acceptEncoding)
+		r.Header.Set(headers.AcceptEncoding, acceptEncoding)
 	}
 
-	ctx = &fasthttp.RequestCtx{}
-
-	ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
-
-	return ctx
+	return middlewares.NewResponse(), middlewares.WithRequestState(r)
 }
 
-func decompressAsset(t *testing.T, encoding, data []byte) (decompressed []byte) {
+func decompressAsset(t *testing.T, encoding string, data []byte) (decompressed []byte) {
 	t.Helper()
 
-	var err error
+	var (
+		reader io.Reader
+		err    error
+	)
 
-	switch {
-	case bytes.Equal(encoding, encodingBrotli):
-		decompressed, err = fasthttp.AppendUnbrotliBytes(nil, data)
-	case bytes.Equal(encoding, encodingGzip):
-		decompressed, err = fasthttp.AppendGunzipBytes(nil, data)
+	switch encoding {
+	case encodingBrotli:
+		reader = brotli.NewReader(bytes.NewReader(data))
+	case encodingGzip:
+		reader, err = gzip.NewReader(bytes.NewReader(data))
+		require.NoError(t, err)
 	default:
 		t.Fatalf("unexpected content encoding '%s'", encoding)
 	}
 
+	decompressed, err = io.ReadAll(reader)
 	require.NoError(t, err)
 
 	return decompressed

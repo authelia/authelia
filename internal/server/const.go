@@ -5,11 +5,10 @@
 package server
 
 import (
+	"net/http"
 	"regexp"
 
-	"github.com/valyala/fasthttp"
-
-	"github.com/authelia/authelia/v4/internal/headers"
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 const (
@@ -23,7 +22,7 @@ const (
 	// returns diminish sharply: brotli level 11 takes roughly 32 times as long as level 6 while only producing output
 	// approximately 7% smaller.
 	compressionLevelBrotli = 6
-	compressionLevelGzip   = fasthttp.CompressDefaultCompression
+	compressionLevelGzip   = 6
 
 	compressionMinSize = 1024
 )
@@ -31,15 +30,19 @@ const (
 const (
 	pathAuthz           = "/api/authz"
 	pathAuthzLegacy     = "/api/verify"
-	pathParamAuthzEnvoy = "{extauthz:*}"
+	pathParamAuthzEnvoy = "*"
 
 	authzExtAuthzMethodMaxLength = 32
+
+	requestBodyLimitMetrics = 4096
 )
 
 var (
 	// Formats which are already compressed such as images and fonts are deliberately excluded as compressing them
 	// again costs CPU and generally increases their size.
 	extsCompressible = []string{".css", ".html", ".js", ".json", ".mjs", ".svg", ".txt", ".xml"}
+
+	routerMethods = []string{http.MethodConnect, http.MethodDelete, http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPatch, http.MethodPost, http.MethodPut, schema.MethodQuery, http.MethodTrace}
 
 	filesRoot    = []string{"manifest.json", "robots.txt"}
 	filesSwagger = []string{
@@ -69,30 +72,18 @@ const (
 	prefixAPI = "/api/"
 )
 
-var (
-	headerETag            = []byte(headers.ETag)
-	headerIfNoneMatch     = []byte(headers.IfNoneMatch)
-	headerCacheControl    = []byte(headers.CacheControl)
-	headerAcceptEncoding  = []byte(headers.AcceptEncoding)
-	headerContentEncoding = []byte(headers.ContentEncoding)
-	headerVary            = []byte(headers.Vary)
+const (
+	headerValueCacheControlETaggedAssets = "public, max-age=0, must-revalidate"
 
-	headerValueCacheControlETaggedAssets = []byte("public, max-age=0, must-revalidate")
-	headerValueVaryAcceptEncoding        = []byte(headers.AcceptEncoding)
+	encodingBrotli   = "br"
+	encodingGzip     = "gzip"
+	encodingWildcard = "*"
 
-	encodingBrotli   = []byte("br")
-	encodingGzip     = []byte("gzip")
-	encodingWildcard = []byte("*")
-
-	paramQuality = []byte("q")
+	paramQuality = "q"
 )
 
 const (
-	errFmtMessageServerReadBuffer  = "Request from client exceeded the server read buffer. The read buffer can be adjusted by modifying the '%s.buffers.read' configuration value."
-	errMessageServerRequestTimeout = "Request timeout occurred while handling request from client."
-	errMessageServerNetwork        = "An unknown network error occurred while handling a request from client."
-	errFmtMessageServerTLSVersion  = "A %s connection handshake occurred on a non-TLS listener."
-	errMessageServerGeneric        = "An unknown error occurred while handling a request from client."
+	errMessageServerGeneric = "An unknown error occurred while handling a request from client."
 )
 
 const (
@@ -100,6 +91,5 @@ const (
 )
 
 var (
-	reTLSRequestOnPlainTextSocketErr = regexp.MustCompile(`contents: \\x16\\x([a-fA-F0-9]{2})\\x([a-fA-F0-9]{2})`)
-	reValidLanguageCodes             = regexp.MustCompile(`^[a-zA-Z0-9-]{1,15}$`)
+	reValidLanguageCodes = regexp.MustCompile(`^[a-zA-Z0-9-]{1,15}$`)
 )

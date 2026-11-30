@@ -14,7 +14,7 @@ import (
 )
 
 func resolveOIDCConsentLogoURI(ctx *middlewares.AutheliaCtx) string {
-	if !isOIDCConsentShellPath(string(ctx.Path())) {
+	if !isOIDCConsentShellPath(normalizePath(ctx.Path())) {
 		return ""
 	}
 
@@ -43,8 +43,8 @@ func resolveOIDCConsentLogoURI(ctx *middlewares.AutheliaCtx) string {
 func resolveOIDCConsentClientID(ctx *middlewares.AutheliaCtx) string {
 	args := ctx.QueryArgs()
 
-	if raw := args.Peek(oidc.FormParameterFlowID); len(raw) != 0 {
-		flowID, err := uuid.ParseBytes(raw)
+	if raw := args.Get(oidc.FormParameterFlowID); len(raw) != 0 {
+		flowID, err := uuid.Parse(raw)
 		if err != nil {
 			return ""
 		}
@@ -57,8 +57,8 @@ func resolveOIDCConsentClientID(ctx *middlewares.AutheliaCtx) string {
 		return consent.ClientID
 	}
 
-	if raw := args.Peek(oidc.FormParameterUserCode); len(raw) != 0 {
-		signature, err := ctx.Providers.OpenIDConnect.Strategy.Core.RFC8628UserCodeSignature(ctx, string(raw))
+	if raw := args.Get(oidc.FormParameterUserCode); len(raw) != 0 {
+		signature, err := ctx.Providers.OpenIDConnect.Strategy.Core.RFC8628UserCodeSignature(ctx, raw)
 		if err != nil {
 			return ""
 		}

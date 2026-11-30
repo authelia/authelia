@@ -20,7 +20,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valyala/fasthttp"
+	"github.com/klauspost/compress/gzip"
+	brotli "github.com/molecule-man/go-brrr"
 
 	"github.com/authelia/authelia/v4/internal/handlers"
 	"github.com/authelia/authelia/v4/internal/headers"
@@ -37,26 +38,26 @@ var (
 	locales embed.FS
 )
 
-func newPublicHTMLEmbeddedHandler() fasthttp.RequestHandler {
+func newPublicHTMLEmbeddedHandler() http.Handler {
 	return newEmbeddedHandler(assets, assetsRoot)
 }
 
-func newEmbeddedHandler(embedFS embed.FS, root string) fasthttp.RequestHandler {
+func newEmbeddedHandler(embedFS embed.FS, root string) http.Handler {
 	etags := map[string][]byte{}
 
 	getEmbedETags(embedFS, root, etags)
 
 	encoded := getEmbedCompressed(embedFS, root)
 
-	return func(ctx *fasthttp.RequestCtx) {
-		p := path.Join(root, string(ctx.Path()))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := path.Join(root, r.URL.Path)
 
 		var variant *compressedAsset
 
 		if variants, ok := encoded[p]; ok {
-			ctx.Response.Header.SetBytesKV(headerVary, headerValueVaryAcceptEncoding)
+			w.Header().Set(headers.Vary, headers.AcceptEncoding)
 
-			variant = getAcceptedCompressedAsset(ctx, variants)
+			variant = getAcceptedCompressedAsset(r, variants)
 		}
 
 		etag, ok := etags[p]
@@ -66,11 +67,11 @@ func newEmbeddedHandler(embedFS embed.FS, root string) fasthttp.RequestHandler {
 		}
 
 		if ok {
-			ctx.Response.Header.SetBytesKV(headerETag, etag)
-			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+			w.Header().Set(headers.ETag, string(etag))
+			w.Header().Set(headers.CacheControl, headerValueCacheControlETaggedAssets)
 
-			if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-				ctx.SetStatusCode(http.StatusNotModified)
+			if string(etag) == r.Header.Get(headers.IfNoneMatch) {
+				w.WriteHeader(http.StatusNotModified)
 
 				return
 			}
@@ -84,34 +85,32 @@ func newEmbeddedHandler(embedFS embed.FS, root string) fasthttp.RequestHandler {
 		if variant != nil {
 			data = variant.data
 		} else if data, err = embedFS.ReadFile(p); err != nil {
-			hfsHandleErr(ctx, err)
+			hfsHandleErr(w, err)
 
 			return
 		}
 
-		middlewares.SetBaseSecurityHeaders(ctx)
-		middlewares.SetSecurityHeadersCSPNone(ctx)
+		middlewares.SetBaseSecurityHeaders(w)
+		middlewares.SetSecurityHeadersCSPNone(w)
 
 		contentType := mime.TypeByExtension(path.Ext(p))
 		if len(contentType) == 0 {
 			contentType = http.DetectContentType(data)
 		}
 
-		ctx.SetContentType(contentType)
+		w.Header().Set(headers.ContentType, contentType)
 
 		if variant != nil {
-			ctx.Response.Header.SetBytesKV(headerContentEncoding, variant.encoding)
+			w.Header().Set(headers.ContentEncoding, variant.encoding)
 		}
 
-		switch {
-		case ctx.IsHead():
-			ctx.Response.ResetBody()
-			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(len(data)))
-		default:
-			ctx.SetBody(data)
+		w.Header().Set(headers.ContentLength, strconv.Itoa(len(data)))
+		w.WriteHeader(http.StatusOK)
+
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(data) //nolint:gosec // The data is an embedded asset rather than data from the request.
 		}
-	}
+	})
 }
 
 //nolint:gocyclo
@@ -180,10 +179,9 @@ func newLocalesPathResolver() (handler func(ctx *middlewares.AutheliaCtx) (suppo
 	return func(ctx *middlewares.AutheliaCtx) (supported bool, asset string, embedded bool) {
 		var language, namespace, variant, locale string
 
-		language, namespace = ctx.UserValue("language").(string), ctx.UserValue("namespace").(string)
+		language, namespace = ctx.RouteParam("language"), ctx.RouteParam("namespace")
 
-		if v := ctx.UserValue("variant"); v != nil {
-			variant = v.(string)
+		if variant = ctx.RouteParam("variant"); variant != "" {
 			locale = fmt.Sprintf("%s-%s", language, variant)
 		} else {
 			locale = language
@@ -230,16 +228,16 @@ func newLocalesEmbeddedHandler() (handler func(ctx *middlewares.AutheliaCtx), er
 		supported, asset, useEmbedded := getAssetName(ctx)
 
 		if !supported {
-			handlers.SetStatusCodeResponse(ctx.RequestCtx, http.StatusNotFound)
+			handlers.SetStatusCodeResponse(ctx.Response, http.StatusNotFound)
 
 			return
 		}
 
 		if etag, ok := etags[asset]; ok {
-			ctx.Response.Header.SetBytesKV(headerETag, etag)
-			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+			ctx.SetResponseHeaderValue(headers.ETag, string(etag))
+			ctx.SetResponseHeaderValue(headers.CacheControl, headerValueCacheControlETaggedAssets)
 
-			if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
+			if string(etag) == ctx.GetRequestHeaderValue(headers.IfNoneMatch) {
 				ctx.SetStatusCode(http.StatusNotModified)
 
 				return
@@ -263,18 +261,11 @@ func newLocalesEmbeddedHandler() (handler func(ctx *middlewares.AutheliaCtx), er
 			}
 		}
 
-		middlewares.SetBaseSecurityHeaders(ctx.RequestCtx)
-		middlewares.SetSecurityHeadersCSPNone(ctx.RequestCtx)
-		middlewares.SetContentTypeApplicationJSON(ctx.RequestCtx)
+		middlewares.SetBaseSecurityHeaders(ctx.Response)
+		middlewares.SetSecurityHeadersCSPNone(ctx.Response)
+		ctx.SetContentTypeApplicationJSON()
 
-		switch {
-		case ctx.IsHead():
-			ctx.Response.ResetBody()
-			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(len(data)))
-		default:
-			ctx.SetBody(data)
-		}
+		setBodyOrContentLength(ctx, data)
 	}, nil
 }
 
@@ -307,7 +298,7 @@ func getEmbedETags(embedFS embed.FS, root string, etags map[string][]byte) {
 }
 
 type compressedAsset struct {
-	encoding []byte
+	encoding string
 	etag     []byte
 	data     []byte
 }
@@ -334,8 +325,8 @@ func getEmbedCompressed(embedFS embed.FS, root string) (encoded map[string][]com
 
 		// Ordered by preference, since the first variant the client accepts is the one served.
 		for _, variant := range []compressedAsset{
-			{encoding: encodingBrotli, data: fasthttp.AppendBrotliBytesLevel(nil, data, compressionLevelBrotli)},
-			{encoding: encodingGzip, data: fasthttp.AppendGzipBytesLevel(nil, data, compressionLevelGzip)},
+			{encoding: encodingBrotli, data: compressBrotli(data)},
+			{encoding: encodingGzip, data: compressGzip(data)},
 		} {
 			if len(variant.data) >= len(data) {
 				continue
@@ -352,8 +343,8 @@ func getEmbedCompressed(embedFS embed.FS, root string) (encoded map[string][]com
 	return encoded
 }
 
-func getAcceptedCompressedAsset(ctx *fasthttp.RequestCtx, variants []compressedAsset) (variant *compressedAsset) {
-	header := ctx.Request.Header.PeekBytes(headerAcceptEncoding)
+func getAcceptedCompressedAsset(r *http.Request, variants []compressedAsset) (variant *compressedAsset) {
+	header := r.Header.Get(headers.AcceptEncoding)
 
 	if len(header) == 0 {
 		return nil
@@ -372,26 +363,22 @@ func getAcceptedCompressedAsset(ctx *fasthttp.RequestCtx, variants []compressedA
 	return variant
 }
 
-func getAcceptEncodingQuality(header, coding []byte) (quality float64) {
-	var element []byte
+func getAcceptEncodingQuality(header, coding string) (quality float64) {
+	var element string
 
 	for len(header) != 0 {
-		if i := bytes.IndexByte(header, ','); i >= 0 {
-			element, header = header[:i], header[i+1:]
-		} else {
-			element, header = header, nil
-		}
+		element, header, _ = strings.Cut(header, ",")
 
 		name, q := element, 1.0
 
-		if i := bytes.IndexByte(element, ';'); i >= 0 {
+		if i := strings.IndexByte(element, ';'); i >= 0 {
 			name, q = element[:i], getAcceptEncodingParamsQuality(element[i+1:])
 		}
 
-		switch name = bytes.TrimSpace(name); {
-		case bytes.EqualFold(name, coding):
+		switch name = strings.TrimSpace(name); {
+		case strings.EqualFold(name, coding):
 			return q
-		case bytes.Equal(name, encodingWildcard):
+		case name == encodingWildcard:
 			// A coding the header names explicitly takes precedence over the wildcard, so the wildcard is only
 			// remembered as a fallback and the scan continues in case the coding is named later on.
 			quality = q
@@ -401,25 +388,21 @@ func getAcceptEncodingQuality(header, coding []byte) (quality float64) {
 	return quality
 }
 
-func getAcceptEncodingParamsQuality(params []byte) float64 {
-	var param []byte
+func getAcceptEncodingParamsQuality(params string) float64 {
+	var param string
 
 	for len(params) != 0 {
-		if i := bytes.IndexByte(params, ';'); i >= 0 {
-			param, params = params[:i], params[i+1:]
-		} else {
-			param, params = params, nil
-		}
+		param, params, _ = strings.Cut(params, ";")
 
-		i := bytes.IndexByte(param, '=')
+		key, value, ok := strings.Cut(param, "=")
 
-		if i < 0 || !bytes.EqualFold(bytes.TrimSpace(param[:i]), paramQuality) {
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), paramQuality) {
 			continue
 		}
 
 		// A malformed or out of range quality is treated as a refusal rather than guessed at, which just means the
 		// identity representation is served.
-		quality, err := strconv.ParseFloat(string(bytes.TrimSpace(param[i+1:])), 64)
+		quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 
 		if err != nil || quality < 0 || quality > 1 {
 			return 0
@@ -431,14 +414,47 @@ func getAcceptEncodingParamsQuality(params []byte) float64 {
 	return 1
 }
 
-func hfsHandleErr(ctx *fasthttp.RequestCtx, err error) {
+func compressBrotli(data []byte) []byte {
+	buf := &bytes.Buffer{}
+
+	w, _ := brotli.NewWriter(buf, compressionLevelBrotli)
+
+	_, _ = w.Write(data)
+	_ = w.Close()
+
+	return buf.Bytes()
+}
+
+func compressGzip(data []byte) []byte {
+	buf := &bytes.Buffer{}
+
+	w, _ := gzip.NewWriterLevel(buf, compressionLevelGzip)
+
+	_, _ = w.Write(data)
+	_ = w.Close()
+
+	return buf.Bytes()
+}
+
+func setBodyOrContentLength(ctx *middlewares.AutheliaCtx, data []byte) {
+	if ctx.IsHead() {
+		ctx.Response.ResetBody()
+		ctx.SetResponseHeaderValue(headers.ContentLength, strconv.Itoa(len(data)))
+
+		return
+	}
+
+	ctx.SetBody(data)
+}
+
+func hfsHandleErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		handlers.SetStatusCodeResponse(ctx, http.StatusNotFound)
+		handlers.SetStatusCodeResponse(w, http.StatusNotFound)
 	case errors.Is(err, fs.ErrPermission):
-		handlers.SetStatusCodeResponse(ctx, http.StatusForbidden)
+		handlers.SetStatusCodeResponse(w, http.StatusForbidden)
 	default:
-		handlers.SetStatusCodeResponse(ctx, http.StatusInternalServerError)
+		handlers.SetStatusCodeResponse(w, http.StatusInternalServerError)
 	}
 }
 
@@ -460,25 +476,18 @@ func newLocalesListHandler() (handler func(ctx *middlewares.AutheliaCtx), err er
 	etag := generateEtag(data)
 
 	return func(ctx *middlewares.AutheliaCtx) {
-		ctx.Response.Header.SetBytesKV(headerETag, etag)
-		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+		ctx.SetResponseHeaderValue(headers.ETag, string(etag))
+		ctx.SetResponseHeaderValue(headers.CacheControl, headerValueCacheControlETaggedAssets)
 
-		if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
+		if string(etag) == ctx.GetRequestHeaderValue(headers.IfNoneMatch) {
 			ctx.SetStatusCode(http.StatusNotModified)
 			return
 		}
 
-		middlewares.SetStandardSecurityHeaders(ctx.RequestCtx)
-		middlewares.SetContentTypeApplicationJSON(ctx.RequestCtx)
+		middlewares.SetStandardSecurityHeaders(ctx.Response)
+		ctx.SetContentTypeApplicationJSON()
 
-		switch {
-		case ctx.IsHead():
-			ctx.Response.ResetBody()
-			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(len(data)))
-		default:
-			ctx.SetBody(data)
-		}
+		setBodyOrContentLength(ctx, data)
 	}, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,7 +23,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/logging"
@@ -410,7 +410,7 @@ func (cc *CertificateContext) Close() {
 }
 
 type TLSServerContext struct {
-	server *fasthttp.Server
+	server *http.Server
 	port   int
 }
 
@@ -426,7 +426,7 @@ func NewTLSServerContext(configuration schema.Configuration) (serverContext *TLS
 		return nil, err
 	}
 
-	s, listener, _, _, err := New(&configuration, providers)
+	s, listener, _, isTLS, err := New(&configuration, providers)
 	if err != nil {
 		return nil, err
 	}
@@ -434,8 +434,15 @@ func NewTLSServerContext(configuration schema.Configuration) (serverContext *TLS
 	serverContext.server = s
 
 	go func() {
-		err := s.Serve(listener)
-		if err != nil {
+		var err error
+
+		if isTLS {
+			err = s.ServeTLS(listener, "", "")
+		} else {
+			err = s.Serve(listener)
+		}
+
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logging.Logger().Fatal(err)
 		}
 	}()
@@ -458,7 +465,7 @@ func (sc *TLSServerContext) Port() int {
 }
 
 func (sc *TLSServerContext) Close() error {
-	return sc.server.Shutdown()
+	return sc.server.Shutdown(context.Background())
 }
 
 func NewTestClient(config *tls.Config) *http.Client {

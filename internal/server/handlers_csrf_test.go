@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -107,28 +107,32 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 
 	var routes []string
 
-	for method, paths := range r.List() {
+	require.NoError(t, chi.Walk(r, func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if _, ok := r.wild[path]; ok {
+			return nil
+		}
+
 		switch method {
-		case http.MethodGet, http.MethodHead, http.MethodOptions, "*":
-			continue
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			return nil
 		}
 
-		for _, path := range paths {
-			if !strings.HasPrefix(path, "/api/") {
-				continue
-			}
-
-			route := method + " " + path
-
-			if exempt[route] {
-				delete(exempt, route)
-
-				continue
-			}
-
-			routes = append(routes, route)
+		if !strings.HasPrefix(path, "/api/") {
+			return nil
 		}
-	}
+
+		route := method + " " + path
+
+		if exempt[route] {
+			delete(exempt, route)
+
+			return nil
+		}
+
+		routes = append(routes, route)
+
+		return nil
+	}))
 
 	assert.Empty(t, exempt)
 
@@ -142,21 +146,21 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 
 			cookies := newTestCSRFRouteSessionCookies(t, config, providers)
 
-			ctx := newAssetRequestCtx(method, regexpTestCSRFRouteParam.ReplaceAllString(path, "example"), "")
-			ctx.Request.Header.SetHost("login.example.com")
-			ctx.Request.Header.Set(headers.XForwardedProto, "https")
-			ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com")
-			ctx.Request.Header.Set("Sec-Fetch-Site", "same-origin")
+			w, req := newAssetRequest(method, regexpTestCSRFRouteParam.ReplaceAllString(path, "example"), "")
+			req.Host = "login.example.com"
+			req.Header.Set(headers.XForwardedProto, "https")
+			req.Header.Set(headers.XForwardedHost, "login.example.com")
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
 
 			for name, value := range cookies {
-				ctx.Request.Header.SetCookie(name, value)
+				req.Header.Add(headers.Cookie, name+"="+value)
 			}
 
 			hook.Reset()
 
-			handler(ctx)
+			handler.ServeHTTP(w, req)
 
-			assert.Equal(t, http.StatusForbidden, ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusForbidden, w.StatusCode())
 
 			rejected := false
 
@@ -176,8 +180,10 @@ var regexpTestCSRFRouteParam = regexp.MustCompile(`\{[^}]+}`)
 func newTestCSRFRouteSessionCookies(t *testing.T, config *schema.Configuration, providers middlewares.Providers) (cookies map[string]string) {
 	t.Helper()
 
-	ctx := middlewares.NewAutheliaCtx(newAssetRequestCtx(http.MethodGet, "/api/state", ""), *config, providers)
-	ctx.Request.Header.SetHost("login.example.com")
+	w, req := newAssetRequest(http.MethodGet, "/api/state", "")
+	req.Host = "login.example.com"
+
+	ctx := middlewares.NewAutheliaCtx(w, req, *config, providers)
 	ctx.Request.Header.Set(headers.XForwardedProto, "https")
 	ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com")
 
@@ -192,13 +198,12 @@ func newTestCSRFRouteSessionCookies(t *testing.T, config *schema.Configuration, 
 
 	cookies = map[string]string{}
 
-	for key, value := range ctx.Response.Header.Cookies() {
-		c := &fasthttp.Cookie{}
+	for _, value := range ctx.Response.Header().Values(headers.SetCookie) {
+		c, err := http.ParseSetCookie(value)
+		require.NoError(t, err)
 
-		require.NoError(t, c.ParseBytes(value))
-
-		if string(key) != session.CSRFCookieName("authelia_session") {
-			cookies[string(key)] = string(c.Value())
+		if c.Name != session.CSRFCookieName("authelia_session") {
+			cookies[c.Name] = c.Value
 		}
 	}
 
