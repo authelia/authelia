@@ -5,19 +5,20 @@
 package middlewares
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 )
 
 func TestAssetOverride(t *testing.T) {
-	var example fasthttp.RequestHandler = func(ctx *fasthttp.RequestCtx) {
-		_, _ = ctx.WriteString("example")
-	}
+	var example http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("example"))
+	})
 
 	dir := t.TempDir()
 
@@ -28,7 +29,7 @@ func TestAssetOverride(t *testing.T) {
 		root     string
 		path     string
 		strip    int
-		next     fasthttp.RequestHandler
+		next     http.Handler
 		expected string
 	}{
 		{
@@ -96,13 +97,13 @@ func TestAssetOverride(t *testing.T) {
 
 			handler := AssetOverride(tc.root, tc.strip, tc.next)
 
-			ctx := &fasthttp.RequestCtx{}
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r.URL.Path = tc.path
+			w := NewResponse()
 
-			ctx.Request.SetRequestURI(tc.path)
+			handler.ServeHTTP(w, r)
 
-			handler(ctx)
-
-			assert.Equal(t, tc.expected, string(ctx.Response.Body()))
+			assert.Equal(t, tc.expected, string(w.Body()))
 		})
 	}
 }

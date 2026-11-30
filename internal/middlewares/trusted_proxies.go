@@ -5,11 +5,10 @@
 package middlewares
 
 import (
-	"bytes"
 	"net"
+	"net/http"
 	"slices"
-
-	"github.com/valyala/fasthttp"
+	"strings"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	hdr "github.com/authelia/authelia/v4/internal/headers"
@@ -18,25 +17,24 @@ import (
 // NewTrustedProxies returns a middleware that removes headers from requests where the client is not trusted as a
 // proxy.
 func NewTrustedProxies(config schema.ServerHeadersTrustedProxies) Middleware {
-	return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
+	return func(next http.Handler) http.Handler {
 		if !config.Enable {
 			return next
 		}
 
-		return func(ctx *fasthttp.RequestCtx) {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch {
-			case !isTrustedPeer(ctx, config.Networks):
-				deleteProxyHeaders(&ctx.Request.Header, ctx.Request.Header.PeekKeys())
-				deleteProxyHeaders(&ctx.Request.Header, ctx.Request.Header.PeekTrailerKeys())
-			case config.WalkXForwardedFor && len(ctx.Request.Header.PeekAll(hdr.XForwardedFor)) != 0:
-				ip := walkXForwardedFor(ctx, config.Networks)
+			case !isTrustedPeer(r, config.Networks):
+				deleteProxyHeaders(r.Header)
+				deleteProxyHeaders(r.Trailer)
+			case config.WalkXForwardedFor && len(r.Header.Values(hdr.XForwardedFor)) != 0:
+				ip := walkXForwardedFor(r, config.Networks)
 
-				ctx.Request.Header.DelBytes(headerXForwardedFor)
-				ctx.Request.Header.SetBytesKV(headerXForwardedFor, []byte(ip.String()))
+				r.Header.Set(hdr.XForwardedFor, ip.String())
 			}
 
-			next(ctx)
-		}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 
@@ -49,45 +47,49 @@ func NewTrustedProxiesAuthz(config schema.ServerHeadersTrustedProxies, implement
 		return nil
 	}
 
-	var arg []byte
+	var arg string
 
 	switch implementation {
 	case schema.AuthzImplementationExtAuthz:
 		return nil
 	case schema.AuthzImplementationForwardAuth, schema.AuthzImplementationAuthRequest:
-		arg = qryArgAutheliaURL
+		arg = queryArgAutheliaURL
 	default:
-		arg = qryArgRedirect
+		arg = queryArgRedirect
 	}
 
-	return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-		return func(ctx *fasthttp.RequestCtx) {
-			if !isTrustedPeer(ctx, config.Networks) {
-				ctx.QueryArgs().DelBytes(arg)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !isTrustedPeer(r, config.Networks) {
+				deleteQueryArg(r, arg)
 			}
 
-			next(ctx)
-		}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 
 // TrustedProxiesRemoteIP returns the remote IP of a request which has not passed through the [NewTrustedProxies]
 // middleware, such as one which failed to be read by the server.
-func TrustedProxiesRemoteIP(ctx *fasthttp.RequestCtx, config schema.ServerHeadersTrustedProxies) net.IP {
+func TrustedProxiesRemoteIP(r *http.Request, config schema.ServerHeadersTrustedProxies) net.IP {
 	switch {
 	case !config.Enable:
-		return RequestCtxRemoteIP(ctx)
-	case !isTrustedPeer(ctx, config.Networks):
-		return ctx.RemoteIP()
+		return RequestCtxRemoteIP(r)
+	case !isTrustedPeer(r, config.Networks):
+		return requestPeerIP(r)
 	case config.WalkXForwardedFor:
-		return walkXForwardedFor(ctx, config.Networks)
+		return walkXForwardedFor(r, config.Networks)
 	default:
-		return RequestCtxRemoteIP(ctx)
+		return RequestCtxRemoteIP(r)
 	}
 }
 
-func isTrustedPeer(ctx *fasthttp.RequestCtx, networks []*net.IPNet) bool {
-	switch addr := ctx.RemoteAddr().(type) {
+func isTrustedPeer(r *http.Request, networks []*net.IPNet) bool {
+	return isTrustedAddr(requestRemoteAddr(r), networks)
+}
+
+func isTrustedAddr(addr net.Addr, networks []*net.IPNet) bool {
+	switch addr := addr.(type) {
 	case *net.UnixAddr:
 		return true
 	case *net.TCPAddr:
@@ -97,19 +99,19 @@ func isTrustedPeer(ctx *fasthttp.RequestCtx, networks []*net.IPNet) bool {
 	}
 }
 
-func walkXForwardedFor(ctx *fasthttp.RequestCtx, networks []*net.IPNet) (client net.IP) {
-	client = ctx.RemoteIP()
+func walkXForwardedFor(r *http.Request, networks []*net.IPNet) (client net.IP) {
+	client = requestPeerIP(r)
 
-	values := ctx.Request.Header.PeekAll(hdr.XForwardedFor)
+	values := r.Header.Values(hdr.XForwardedFor)
 
 	if len(values) == 0 {
 		return client
 	}
 
-	entries := bytes.Split(bytes.Join(values, []byte(",")), []byte(","))
+	entries := strings.Split(strings.Join(values, ","), ",")
 
 	for _, entry := range slices.Backward(entries) {
-		ip := net.ParseIP(string(bytes.TrimSpace(entry)))
+		ip := net.ParseIP(strings.TrimSpace(entry))
 
 		if ip == nil {
 			return client
@@ -125,42 +127,49 @@ func walkXForwardedFor(ctx *fasthttp.RequestCtx, networks []*net.IPNet) (client 
 	return client
 }
 
-func deleteProxyHeaders(header *fasthttp.RequestHeader, keys [][]byte) {
-	for _, key := range keys {
-		if !proxyHeader(key) {
-			continue
-		}
+func deleteQueryArg(r *http.Request, arg string) {
+	if r.URL == nil {
+		return
+	}
 
-		header.DelBytes(key)
+	query := r.URL.Query()
+
+	if _, ok := query[arg]; !ok {
+		return
+	}
+
+	query.Del(arg)
+
+	u := *r.URL
+
+	u.RawQuery = query.Encode()
+
+	r.URL = &u
+}
+
+func deleteProxyHeaders(header http.Header) {
+	for key := range header {
+		if proxyHeader(key) {
+			delete(header, key)
+		}
 	}
 }
 
-func proxyHeader(key []byte) bool {
-	if bytes.HasPrefix(key, headerPrefixXForwarded) {
-		return true
-	}
+func proxyHeader(key string) bool {
+	lower := strings.ToLower(key)
 
-	if bytes.HasPrefix(key, headerPrefixXOriginal) {
+	switch {
+	case strings.HasPrefix(lower, headerPrefixXForwarded),
+		strings.HasPrefix(lower, headerPrefixXOriginal),
+		strings.HasPrefix(lower, headerPrefixXReal):
 		return true
-	}
-
-	if bytes.HasPrefix(key, headerPrefixXReal) {
+	case strings.EqualFold(key, hdr.Forwarded),
+		strings.EqualFold(key, hdr.Via),
+		strings.EqualFold(key, headerXAutheliaURL):
 		return true
+	default:
+		return false
 	}
-
-	if bytes.EqualFold(key, headerForwarded) {
-		return true
-	}
-
-	if bytes.EqualFold(key, headerVia) {
-		return true
-	}
-
-	if bytes.EqualFold(key, headerXAutheliaURL) {
-		return true
-	}
-
-	return false
 }
 
 func containsIP(ip net.IP, networks []*net.IPNet) bool {

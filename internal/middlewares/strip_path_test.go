@@ -5,10 +5,12 @@
 package middlewares
 
 import (
+	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStripPath(t *testing.T) {
@@ -134,26 +136,17 @@ func TestStripPath(t *testing.T) {
 		},
 	}
 
-	nilHandler := func(ctx *fasthttp.RequestCtx) {}
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			header := fasthttp.RequestHeader{}
-
-			header.SetRequestURI(tc.uri)
-
-			ctx := &fasthttp.RequestCtx{
-				Request: fasthttp.Request{
-					Header:                         header, //nolint:govet
-					UseHostHeader:                  false,
-					DisableRedirectPathNormalizing: false,
-				},
-			}
-
-			var next fasthttp.RequestHandler
+			var (
+				next     http.Handler
+				captured *http.Request
+			)
 
 			if tc.path != "" && tc.path != "/" {
-				next = nilHandler
+				next = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					captured = r
+				})
 			}
 
 			handler := StripPath(tc.path)(next)
@@ -164,10 +157,17 @@ func TestStripPath(t *testing.T) {
 				return
 			}
 
-			handler(ctx)
+			u, err := url.Parse(tc.uri)
+			require.NoError(t, err)
 
-			baseURL := ctx.UserValue(UserValueKeyBaseURL)
-			rawURI := ctx.UserValue(UserValueKeyRawURI)
+			r := WithRequestState(&http.Request{Method: http.MethodGet, URL: u, RequestURI: tc.uri, Header: http.Header{}})
+
+			handler.ServeHTTP(NewResponse(), r)
+
+			require.NotNil(t, captured)
+
+			baseURL := UserValue(captured, UserValueKeyBaseURL)
+			rawURI := UserValue(captured, UserValueKeyRawURI)
 
 			if tc.expected == "" {
 				assert.Nil(t, baseURL)
@@ -181,7 +181,7 @@ func TestStripPath(t *testing.T) {
 				assert.Equal(t, tc.expectedRaw, rawURI)
 			}
 
-			assert.Equal(t, tc.expectedURI, string(ctx.RequestURI()))
+			assert.Equal(t, tc.expectedURI, requestURI(captured))
 		})
 	}
 }

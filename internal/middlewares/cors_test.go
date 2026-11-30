@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestNewCORSMiddleware(t *testing.T) {
@@ -181,13 +181,13 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 			requestHeaderACRM:           http.MethodGet,
 			requestHeaderACRH:           "X-Example-Header",
 			expectedStatus:              http.StatusOK,
-			expectedHeaderContentLength: []byte("0"),
-			expectedHeaderVary:          []byte(nil),
-			expectedHeaderACAO:          []byte("*"),
-			expectedHeaderACAM:          []byte("GET, OPTIONS"),
-			expectedHeaderACAH:          []byte("X-Example-Header"),
-			expectedHeaderACAC:          []byte("false"),
-			expectedHeaderACMA:          []byte("100"),
+			expectedHeaderContentLength: "0",
+			expectedHeaderVary:          "",
+			expectedHeaderACAO:          "*",
+			expectedHeaderACAM:          "GET, OPTIONS",
+			expectedHeaderACAH:          "X-Example-Header",
+			expectedHeaderACAC:          "false",
+			expectedHeaderACMA:          "100",
 		},
 		{
 			name:                        "ShouldHandleWildcard",
@@ -203,13 +203,13 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 			requestHeaderACRM:           "",
 			requestHeaderACRH:           "",
 			expectedStatus:              http.StatusOK,
-			expectedHeaderContentLength: []byte("0"),
-			expectedHeaderVary:          []byte(nil),
-			expectedHeaderACAO:          []byte("*"),
-			expectedHeaderACAM:          []byte("GET, OPTIONS"),
-			expectedHeaderACAH:          []byte(nil),
-			expectedHeaderACAC:          []byte("false"),
-			expectedHeaderACMA:          []byte("100"),
+			expectedHeaderContentLength: "0",
+			expectedHeaderVary:          "",
+			expectedHeaderACAO:          "*",
+			expectedHeaderACAM:          "GET, OPTIONS",
+			expectedHeaderACAH:          "",
+			expectedHeaderACAC:          "false",
+			expectedHeaderACMA:          "100",
 		},
 		{
 			name:                        "ShouldHandleNonPreflight",
@@ -225,13 +225,13 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 			requestHeaderACRM:           "",
 			requestHeaderACRH:           "X-Example-Header",
 			expectedStatus:              http.StatusOK,
-			expectedHeaderContentLength: []byte("0"),
-			expectedHeaderVary:          []byte(nil),
-			expectedHeaderACAO:          []byte(nil),
-			expectedHeaderACAM:          []byte(nil),
-			expectedHeaderACAH:          []byte(nil),
-			expectedHeaderACAC:          []byte(nil),
-			expectedHeaderACMA:          []byte(nil),
+			expectedHeaderContentLength: "0",
+			expectedHeaderVary:          "",
+			expectedHeaderACAO:          "",
+			expectedHeaderACAM:          "",
+			expectedHeaderACAH:          "",
+			expectedHeaderACAC:          "",
+			expectedHeaderACMA:          "",
 		},
 		{
 			name:                        "ShouldHandleCORSRequest",
@@ -247,34 +247,34 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 			requestHeaderACRM:           "",
 			requestHeaderACRH:           "X-Example-Header",
 			expectedStatus:              http.StatusOK,
-			expectedHeaderContentLength: []byte("0"),
-			expectedHeaderVary:          []byte(nil),
-			expectedHeaderACAO:          []byte("*"),
-			expectedHeaderACAM:          []byte("GET, OPTIONS"),
-			expectedHeaderACAH:          []byte("X-Example-Header"),
-			expectedHeaderACAC:          []byte("false"),
-			expectedHeaderACMA:          []byte("100"),
+			expectedHeaderContentLength: "0",
+			expectedHeaderVary:          "",
+			expectedHeaderACAO:          "*",
+			expectedHeaderACAM:          "GET, OPTIONS",
+			expectedHeaderACAH:          "X-Example-Header",
+			expectedHeaderACAC:          "false",
+			expectedHeaderACMA:          "100",
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := newFastHTTPRequestCtx()
+			ctx := newTestRequestCtx()
 
 			if len(tc.requestMethod) != 0 {
-				ctx.Request.Header.SetMethod(tc.requestMethod)
+				ctx.Request.Method = tc.requestMethod
 			}
 
 			if len(tc.requestHeaderOrigin) != 0 {
-				ctx.Request.Header.SetBytesK(headerOrigin, tc.requestHeaderOrigin)
+				ctx.Request.Header.Set(headers.Origin, tc.requestHeaderOrigin)
 			}
 
 			if len(tc.requestHeaderACRM) != 0 {
-				ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, tc.requestHeaderACRM)
+				ctx.Request.Header.Set(headers.AccessControlRequestMethod, tc.requestHeaderACRM)
 			}
 
 			if len(tc.requestHeaderACRH) != 0 {
-				ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, tc.requestHeaderACRH)
+				ctx.Request.Header.Set(headers.AccessControlRequestHeaders, tc.requestHeaderACRH)
 			}
 
 			NewCORSPolicyBuilder().
@@ -286,444 +286,444 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 				WithVaryOnly(tc.varyOnly).
 				WithMaxAge(tc.maxage).
 				Build().
-				HandleOPTIONS(ctx)
+				HandleOPTIONS(ctx.Response, ctx.Request)
 
 			assert.Equal(t, tc.expectedStatus, ctx.Response.StatusCode())
-			assert.Equal(t, tc.expectedHeaderContentLength, ctx.Response.Header.PeekBytes(headerContentLength))
-			assert.Equal(t, tc.expectedHeaderVary, ctx.Response.Header.PeekBytes(headerVary))
-			assert.Equal(t, tc.expectedHeaderACAO, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-			assert.Equal(t, tc.expectedHeaderACAC, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-			assert.Equal(t, tc.expectedHeaderACAH, ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-			assert.Equal(t, tc.expectedHeaderACAM, ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-			assert.Equal(t, tc.expectedHeaderACMA, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
+			assert.Equal(t, tc.expectedHeaderContentLength, ctx.Response.Header().Get(headers.ContentLength))
+			assert.Equal(t, tc.expectedHeaderVary, ctx.Response.Header().Get(headers.Vary))
+			assert.Equal(t, tc.expectedHeaderACAO, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+			assert.Equal(t, tc.expectedHeaderACAC, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+			assert.Equal(t, tc.expectedHeaderACAH, ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+			assert.Equal(t, tc.expectedHeaderACAM, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+			assert.Equal(t, tc.expectedHeaderACMA, ctx.Response.Header().Get(headers.AccessControlMaxAge))
 		})
 	}
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONS_TODO_Legacy_Replace(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.Origin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
 
 	cors := NewCORSPolicyBuilder()
 	policy := cors.Build()
 
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	policy = cors.Build()
-	policy.HandleOnlyOPTIONS(ctx)
+	policy.HandleOnlyOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithEnabled(false)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONS_WithoutOrigin(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
 
 	cors := NewCORSPolicyBuilder()
 
 	policy := cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
 
 	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedOrigins(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors := NewCORSPolicyBuilder()
 	cors.WithAllowedOrigins("https://myapp.example.com")
 
 	policy := cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
-	ctx.Request.Header.SetMethod(http.MethodOptions)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx = newTestRequestCtx()
+	ctx.Request.Method = http.MethodOptions
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithAllowedOrigins("https://anotherapp.example.com")
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithAllowedOrigins("*")
 	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, headerValueOriginWildcard, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, headerValueOriginWildcard, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_WithAllowedOrigins_DoesntOverrideVary(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors := NewCORSPolicyBuilder()
 	cors.WithVary("Accept-Encoding", "Origin", "Test")
 	cors.WithAllowedOrigins("*")
 
 	policy := cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("Accept-Encoding, Origin, Test"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, headerValueOriginWildcard, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "Accept-Encoding, Origin, Test", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, headerValueOriginWildcard, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONSWithVaryOnly(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors := NewCORSPolicyBuilder()
 
 	cors.WithVaryOnly(true)
 
 	policy := cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedHeaders(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors := NewCORSPolicyBuilder()
 
 	cors.WithAllowedHeaders("Example", "Test")
 
 	policy := cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("Example, Test"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "Example, Test", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("Example, Test"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "Example, Test", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 
-	ctx = newFastHTTPRequestCtx()
+	ctx = newTestRequestCtx()
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors.WithAllowCredentials(true)
 
 	policy = cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueTrue, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("Example, Test, Cookie, Authorization, Proxy-Authorization"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueTrue, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "Example, Test, Cookie, Authorization, Proxy-Authorization", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONS_ShouldNotAllowWildcardInRequestedHeaders(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "*")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "*")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
 
 	cors := NewCORSPolicyBuilder()
 
 	policy := cors.Build()
-	policy.HandleOPTIONS(ctx)
+	policy.HandleOPTIONS(ctx.Response, ctx.Request)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, headerValueZero, ctx.Response.Header().Get(headers.ContentLength))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func Test_CORSApplyAutomaticAllowAllPolicy_WithoutRequestMethod(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
+	origin := "https://myapp.example.com"
+	ctx.Request.Header.Set(headers.Origin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
 
 	cors := NewCORSPolicyBuilder()
 
 	policy := cors.Build()
-	policy.handle(ctx)
+	policy.handle(ctx.Response, ctx.Request)
 
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func Test_CORSApplyAutomaticAllowAllPolicy_WithRequestMethod(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
 
 	cors := NewCORSPolicyBuilder()
 
 	policy := cors.Build()
-	policy.handle(ctx)
+	policy.handle(ctx.Response, ctx.Request)
 
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, http.MethodGet, ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func Test_CORSApplyAutomaticAllowAllPolicy_ShouldNotModifyFotNonHTTPSRequests(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("http://myapp.example.com")
+	origin := "http://myapp.example.com"
 
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
 
 	cors := NewCORSPolicyBuilder().WithVary()
 
 	policy := cors.Build()
-	policy.handle(ctx)
+	policy.handle(ctx.Response, ctx.Request)
 
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func Test_CORSMiddleware_AsMiddleware(t *testing.T) {
-	ctx := newFastHTTPRequestCtx()
+	ctx := newTestRequestCtx()
 
-	origin := []byte("https://myapp.example.com")
+	origin := "https://myapp.example.com"
 
-	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
+	ctx.Request.Header.Set(headers.Origin, origin)
+	ctx.Request.Header.Set(headers.AccessControlRequestHeaders, "X-Example-Header")
+	ctx.Request.Header.Set(headers.AccessControlRequestMethod, http.MethodGet)
 
 	middleware := NewBridgeBuilder(schema.Configuration{}, Providers{}).Build()
 
@@ -733,22 +733,15 @@ func Test_CORSMiddleware_AsMiddleware(t *testing.T) {
 
 	route := policy.Middleware(middleware(testNilHandler))
 
-	route(ctx)
+	ctx.serve(route)
 
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
-	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
-	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
-	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
-	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, "Accept-Encoding, Origin", ctx.Response.Header().Get(headers.Vary))
+	assert.Equal(t, origin, ctx.Response.Header().Get(headers.AccessControlAllowOrigin))
+	assert.Equal(t, headerValueFalse, ctx.Response.Header().Get(headers.AccessControlAllowCredentials))
+	assert.Equal(t, headerValueMaxAge, ctx.Response.Header().Get(headers.AccessControlMaxAge))
+	assert.Equal(t, "X-Example-Header", ctx.Response.Header().Get(headers.AccessControlAllowHeaders))
+	assert.Equal(t, "GET, OPTIONS", ctx.Response.Header().Get(headers.AccessControlAllowMethods))
 }
 
 func testNilHandler(_ *AutheliaCtx) {}
-
-func newFastHTTPRequestCtx() (ctx *fasthttp.RequestCtx) {
-	return &fasthttp.RequestCtx{
-		Request:  fasthttp.Request{},
-		Response: fasthttp.Response{},
-	}
-}

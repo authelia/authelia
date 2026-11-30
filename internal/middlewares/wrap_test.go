@@ -6,25 +6,26 @@ package middlewares
 
 import (
 	"bufio"
-	"net"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestWrap(t *testing.T) {
 	mw := func(s string) Basic {
-		return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-			return func(ctx *fasthttp.RequestCtx) {
-				ctx.Response.AppendBodyString(s)
-				next(ctx)
-			}
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(s))
+				next.ServeHTTP(w, r)
+			})
 		}
 	}
-	next := func(ctx *fasthttp.RequestCtx) { ctx.Response.AppendBodyString("N") }
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("N")) })
 
 	testCases := []struct {
 		name       string
@@ -39,14 +40,10 @@ func TestWrap(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := Wrap(tc.middleware, next)
 
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
+			ctx := newTestRequestCtx()
+			ctx.Request.RemoteAddr = "127.0.0.1:8080"
 
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
-
-			handler(&ctx)
+			ctx.serve(handler)
 
 			require.Equal(t, tc.expected, string(ctx.Response.Body()))
 		})
@@ -55,14 +52,14 @@ func TestWrap(t *testing.T) {
 
 func TestMultiWrap(t *testing.T) {
 	mw := func(s string) Basic {
-		return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-			return func(ctx *fasthttp.RequestCtx) {
-				ctx.Response.AppendBodyString(s)
-				next(ctx)
-			}
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(s))
+				next.ServeHTTP(w, r)
+			})
 		}
 	}
-	next := func(ctx *fasthttp.RequestCtx) { ctx.Response.AppendBodyString("N") }
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("N")) })
 
 	testCases := []struct {
 		name        string
@@ -78,14 +75,10 @@ func TestMultiWrap(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := MultiWrap(next, tc.middlewares...)
 
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
+			ctx := newTestRequestCtx()
+			ctx.Request.RemoteAddr = "127.0.0.1:8080"
 
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
-
-			handler(&ctx)
+			ctx.serve(handler)
 
 			require.Equal(t, tc.expected, string(ctx.Response.Body()))
 		})
@@ -107,17 +100,14 @@ func TestRequestCtxRemoteIP(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				ctx fasthttp.RequestCtx
-				req fasthttp.Request
-			)
+			r := newTestRequest()
+			r.RemoteAddr = tc.remote + ":12345"
 
 			if tc.xff != "" {
-				req.Header.SetBytesKV(headerXForwardedFor, []byte(tc.xff))
+				r.Header.Set(headers.XForwardedFor, tc.xff)
 			}
 
-			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP(tc.remote), Port: 12345}, nil)
-			ip := RequestCtxRemoteIP(&ctx)
+			ip := RequestCtxRemoteIP(r)
 			require.Equal(t, tc.expected, ip.String())
 		})
 	}
@@ -150,13 +140,12 @@ func TestRequestCtxRemoteIPHeaderLines(t *testing.T) {
 				raw += "X-Forwarded-For: " + value + "\r\n"
 			}
 
-			ctx := &fasthttp.RequestCtx{}
+			r, err := http.ReadRequest(bufio.NewReader(strings.NewReader(raw + "\r\n")))
+			require.NoError(t, err)
 
-			ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP(remote), Port: 1234}, nil)
+			r.RemoteAddr = remote + ":1234"
 
-			require.NoError(t, ctx.Request.Read(bufio.NewReader(strings.NewReader(raw+"\r\n"))))
-
-			assert.Equal(t, tc.expected, RequestCtxRemoteIP(ctx).String())
+			assert.Equal(t, tc.expected, RequestCtxRemoteIP(r).String())
 		})
 	}
 }

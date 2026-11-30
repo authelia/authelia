@@ -5,18 +5,20 @@
 package middlewares
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
 )
 
 // LogRequest provides trace logging for all requests.
-func LogRequest(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		log := NewRequestLogger(ctx)
+func LogRequest(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		withBuffer(w, r, func(resp *Response, r *http.Request) {
+			log := NewRequestLogger(r)
 
-		log.Trace("Request hit")
+			log.Trace("Request hit")
 
-		next(ctx)
+			next.ServeHTTP(resp, r)
 
-		log.Tracef("Replied (status=%d)", ctx.Response.StatusCode())
-	}
+			log.Tracef("Replied (status=%d)", resp.StatusCode())
+		})
+	})
 }

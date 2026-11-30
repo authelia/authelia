@@ -5,14 +5,12 @@
 package middlewares
 
 import (
-	"bytes"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/valyala/fasthttp"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 // The CrossSiteRequestForgery middleware rejects requests using an unsafe method which the browser indicates did not
@@ -22,51 +20,54 @@ import (
 //
 // Unlike the SameSite cookie attribute this rejects requests from other origins which are the same site, such as other
 // subdomains of the session cookie domain.
-func CrossSiteRequestForgery(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		if isSafeMethod(ctx) || isSameOriginRequest(ctx) {
-			next(ctx)
+func CrossSiteRequestForgery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isSafeMethod(r) || isSameOriginRequest(r) {
+			next.ServeHTTP(w, r)
 
 			return
 		}
 
-		ctx.SetStatusCode(http.StatusForbidden)
-		ctx.SetContentTypeBytes(contentTypeTextPlain)
-		ctx.SetBodyString(fmt.Sprintf("%d %s", http.StatusForbidden, http.StatusText(http.StatusForbidden)))
+		writeStatusText(w, http.StatusForbidden)
+	})
+}
+
+func isSafeMethod(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return true
+	default:
+		return false
 	}
 }
 
-func isSafeMethod(ctx *fasthttp.RequestCtx) bool {
-	return ctx.IsGet() || ctx.IsHead() || ctx.IsOptions() || ctx.IsTrace()
-}
-
-func isSameOriginRequest(ctx *fasthttp.RequestCtx) bool {
-	if site := ctx.Request.Header.PeekBytes(headerSecFetchSite); len(site) != 0 {
-		return bytes.Equal(site, headerValueSameOrigin) || bytes.Equal(site, headerValueNone)
+func isSameOriginRequest(r *http.Request) bool {
+	if site := r.Header.Get(headerSecFetchSite); len(site) != 0 {
+		return site == headerValueSameOrigin || site == headerValueNone
 	}
 
-	origin := ctx.Request.Header.PeekBytes(headerOrigin)
+	origin := r.Header.Get(headers.Origin)
 
 	if len(origin) == 0 {
 		return true
 	}
 
-	return isOriginEqual(origin, getXForwardedProto(ctx), getXForwardedHost(ctx))
+	return isOriginEqual(origin, getXForwardedProto(r), getXForwardedHost(r))
 }
 
-func isOriginEqual(origin, proto, host []byte) bool {
-	u, err := url.Parse(string(origin))
+func isOriginEqual(origin, proto, host string) bool {
+	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
 		return false
 	}
 
-	scheme := strings.ToLower(string(proto))
+	scheme := strings.ToLower(proto)
 
 	if !strings.EqualFold(u.Scheme, scheme) {
 		return false
 	}
 
-	return strings.EqualFold(normalizeOriginHost(scheme, u.Host), normalizeOriginHost(scheme, string(host)))
+	return strings.EqualFold(normalizeOriginHost(scheme, u.Host), normalizeOriginHost(scheme, host))
 }
 
 func normalizeOriginHost(scheme, host string) string {

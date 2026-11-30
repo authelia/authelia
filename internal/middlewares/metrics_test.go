@@ -5,7 +5,6 @@
 package middlewares
 
 import (
-	"net"
 	"net/http"
 	"strconv"
 	"testing"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
@@ -49,14 +47,14 @@ func TestNewMetricsRequest(t *testing.T) {
 
 			nextCalled := false
 
-			handler := middleware(func(ctx *fasthttp.RequestCtx) {
+			handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				nextCalled = true
 
-				ctx.Response.SetStatusCode(tc.statusCode)
-			})
+				w.WriteHeader(tc.statusCode)
+			}))
 
-			ctx := newRequestCtx(tc.method, 0)
-			handler(ctx)
+			ctx := newRequestCtx(tc.method)
+			ctx.serve(handler)
 
 			assert.True(t, nextCalled)
 			require.Len(t, recorder.requestCalls, 1)
@@ -93,14 +91,14 @@ func TestNewMetricsRequestOpenIDConnect(t *testing.T) {
 
 			nextCalled := false
 
-			handler := middleware(func(ctx *fasthttp.RequestCtx) {
+			handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				nextCalled = true
 
-				ctx.Response.SetStatusCode(tc.statusCode)
-			})
+				w.WriteHeader(tc.statusCode)
+			}))
 
-			ctx := newRequestCtx(http.MethodPost, 0)
-			handler(ctx)
+			ctx := newRequestCtx(http.MethodPost)
+			ctx.serve(handler)
 
 			assert.True(t, nextCalled)
 			require.Len(t, recorder.oidcCalls, 1)
@@ -134,14 +132,14 @@ func TestNewMetricsAuthzRequest(t *testing.T) {
 
 			nextCalled := false
 
-			handler := middleware(func(ctx *fasthttp.RequestCtx) {
+			handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				nextCalled = true
 
-				ctx.Response.SetStatusCode(tc.statusCode)
-			})
+				w.WriteHeader(tc.statusCode)
+			}))
 
-			ctx := newRequestCtx(http.MethodGet, 0)
-			handler(ctx)
+			ctx := newRequestCtx(http.MethodGet)
+			ctx.serve(handler)
 
 			assert.True(t, nextCalled)
 			require.Len(t, recorder.authzCalls, 1)
@@ -196,17 +194,11 @@ func (m *mockMetricsRecorder) RecordAuthenticationDuration(success bool, elapsed
 
 func (m *mockMetricsRecorder) RecordRecoveryCodesGenerated(_ int) {}
 
-func newRequestCtx(method string, statusCode int) *fasthttp.RequestCtx {
-	var (
-		ctx fasthttp.RequestCtx
-		req fasthttp.Request
-	)
+func newRequestCtx(method string) *testRequestCtx {
+	ctx := newTestRequestCtx()
 
-	req.Header.SetMethod(method)
+	ctx.Request.Method = method
+	ctx.Request.RemoteAddr = "127.0.0.1:8080"
 
-	ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
-
-	ctx.Response.SetStatusCode(statusCode)
-
-	return &ctx
+	return ctx
 }

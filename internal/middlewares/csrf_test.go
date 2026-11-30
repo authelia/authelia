@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestCrossSiteRequestForgery(t *testing.T) {
@@ -185,11 +186,12 @@ func TestCrossSiteRequestForgery(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newTestRequestCtx()
 
-			ctx.Request.Header.SetMethod(tc.method)
-			ctx.Request.Header.SetHost("auth.example.com")
-			ctx.Request.SetRequestURI("/api/firstfactor")
+			ctx.Request.Method = tc.method
+			ctx.Request.Host = "auth.example.com"
+			ctx.Request.URL.Path = "/api/firstfactor"
+			ctx.Request.RequestURI = "/api/firstfactor"
 
 			for key, value := range tc.headers {
 				ctx.Request.Header.Set(key, value)
@@ -197,18 +199,18 @@ func TestCrossSiteRequestForgery(t *testing.T) {
 
 			called := false
 
-			CrossSiteRequestForgery(func(ctx *fasthttp.RequestCtx) {
+			ctx.serve(CrossSiteRequestForgery(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
 
-				ctx.SetStatusCode(http.StatusOK)
-			})(ctx)
+				w.WriteHeader(http.StatusOK)
+			})))
 
 			assert.Equal(t, tc.expected, ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected == http.StatusOK, called)
 
 			if tc.expected == http.StatusForbidden {
 				assert.Equal(t, "403 Forbidden", string(ctx.Response.Body()))
-				assert.Equal(t, "text/plain; charset=utf-8", string(ctx.Response.Header.ContentType()))
+				assert.Equal(t, "text/plain; charset=utf-8", ctx.Response.Header().Get(headers.ContentType))
 			}
 		})
 	}

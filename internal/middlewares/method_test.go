@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 )
 
 func TestNewMethodMaxLength(t *testing.T) {
@@ -57,17 +56,17 @@ func TestNewMethodMaxLength(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newTestRequestCtx()
 
-			ctx.Request.Header.SetMethod(tc.method)
+			ctx.Request.Method = tc.method
 
 			called := false
 
-			handler := NewMethodMaxLength(tc.length)(func(ctx *fasthttp.RequestCtx) {
+			handler := NewMethodMaxLength(tc.length)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
-			})
+			}))
 
-			handler(ctx)
+			ctx.serve(handler)
 
 			assert.Equal(t, tc.expectedNext, called)
 			assert.Equal(t, tc.expected, ctx.Response.StatusCode())

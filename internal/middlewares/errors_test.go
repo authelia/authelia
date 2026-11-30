@@ -12,7 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestRecoverErr(t *testing.T) {
@@ -53,7 +54,7 @@ func TestRecoverErr(t *testing.T) {
 func TestRecoverPanic(t *testing.T) {
 	type testCase struct {
 		name                        string
-		next                        fasthttp.RequestHandler
+		next                        http.HandlerFunc
 		expectedStatus              int
 		expectedBody                string
 		expectedContentTypeContains string
@@ -62,7 +63,7 @@ func TestRecoverPanic(t *testing.T) {
 	testCases := []testCase{
 		{
 			name: "ShouldRecoverFromStringPanic",
-			next: func(ctx *fasthttp.RequestCtx) {
+			next: func(w http.ResponseWriter, r *http.Request) {
 				panic("boom")
 			},
 			expectedStatus:              http.StatusInternalServerError,
@@ -71,7 +72,7 @@ func TestRecoverPanic(t *testing.T) {
 		},
 		{
 			name: "ShouldRecoverFromErrorPanic",
-			next: func(ctx *fasthttp.RequestCtx) {
+			next: func(w http.ResponseWriter, r *http.Request) {
 				panic(errors.New("fail"))
 			},
 			expectedStatus:              http.StatusInternalServerError,
@@ -80,7 +81,7 @@ func TestRecoverPanic(t *testing.T) {
 		},
 		{
 			name: "ShouldRecoverFromUnknownTypePanic",
-			next: func(ctx *fasthttp.RequestCtx) {
+			next: func(w http.ResponseWriter, r *http.Request) {
 				panic(struct{}{})
 			},
 			expectedStatus:              http.StatusInternalServerError,
@@ -89,10 +90,10 @@ func TestRecoverPanic(t *testing.T) {
 		},
 		{
 			name: "ShouldPassThroughWithoutPanic",
-			next: func(ctx *fasthttp.RequestCtx) {
-				ctx.SetStatusCode(http.StatusCreated)
-				ctx.SetContentType("application/json")
-				ctx.SetBodyString("ok")
+			next: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set(headers.ContentType, "application/json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte("ok"))
 			},
 			expectedStatus:              http.StatusCreated,
 			expectedBody:                "ok",
@@ -100,9 +101,10 @@ func TestRecoverPanic(t *testing.T) {
 		},
 		{
 			name: "ShouldResetResponseAfterPanic",
-			next: func(ctx *fasthttp.RequestCtx) {
-				ctx.SetStatusCode(http.StatusOK)
-				ctx.SetBodyString("partial")
+			next: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("partial"))
+
 				panic("oops")
 			},
 			expectedStatus:              http.StatusInternalServerError,
@@ -111,24 +113,12 @@ func TestRecoverPanic(t *testing.T) {
 		},
 	}
 
-	newCtx := func() *fasthttp.RequestCtx {
-		var (
-			ctx fasthttp.RequestCtx
-			req fasthttp.Request
-		)
-
-		req.Header.SetMethod("GET")
-		req.SetRequestURI("http://example.com/")
-		ctx.Init(&req, nil, nil)
-
-		return &ctx
-	}
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := newCtx()
+			ctx := newTestRequestCtx()
+			ctx.Request.Host = "example.com"
 			h := RecoverPanic(tc.next)
-			h(ctx)
+			ctx.serve(h)
 
 			require.Equal(t, tc.expectedStatus, ctx.Response.StatusCode())
 
@@ -137,7 +127,7 @@ func TestRecoverPanic(t *testing.T) {
 			}
 
 			if tc.expectedContentTypeContains != "" {
-				assert.Contains(t, string(ctx.Response.Header.ContentType()), tc.expectedContentTypeContains)
+				assert.Contains(t, ctx.Response.Header().Get(headers.ContentType), tc.expectedContentTypeContains)
 			}
 		})
 	}

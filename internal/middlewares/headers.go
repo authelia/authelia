@@ -5,119 +5,125 @@
 package middlewares
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 // The SecurityHeaders middleware adds several modern recommended security headers with safe values.
-func SecurityHeaders(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		SetStandardSecurityHeaders(ctx)
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetStandardSecurityHeaders(w)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // The SecurityHeadersRelaxed middleware adds several modern recommended security headers with relaxed values.
-func SecurityHeadersRelaxed(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		SetRelaxedSecurityHeaders(ctx)
+func SecurityHeadersRelaxed(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetRelaxedSecurityHeaders(w)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // The SecurityHeadersBase middleware adds several modern recommended security headers with relaxed values.
-func SecurityHeadersBase(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		SetBaseSecurityHeaders(ctx)
+func SecurityHeadersBase(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetBaseSecurityHeaders(w)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // The SetStandardSecurityHeaders function adds several modern recommended security headers with safe values.
-func SetStandardSecurityHeaders(ctx *fasthttp.RequestCtx) {
-	SetBaseSecurityHeaders(ctx)
+func SetStandardSecurityHeaders(w http.ResponseWriter) {
+	SetBaseSecurityHeaders(w)
 
-	ctx.Response.Header.SetBytesKV(headerCrossOriginOpenerPolicy, headerValueSameOrigin)
-	ctx.Response.Header.SetBytesKV(headerCrossOriginEmbedderPolicy, headerValueRequireCORP)
-	ctx.Response.Header.SetBytesKV(headerCrossOriginResourcePolicy, headerValueSameSite)
+	w.Header().Set(headerCrossOriginOpenerPolicy, headerValueSameOrigin)
+	w.Header().Set(headerCrossOriginEmbedderPolicy, headerValueRequireCORP)
+	w.Header().Set(headerCrossOriginResourcePolicy, headerValueSameSite)
 }
 
 // The SetRelaxedSecurityHeaders function adds several modern recommended security headers with relaxed values.
-func SetRelaxedSecurityHeaders(ctx *fasthttp.RequestCtx) {
-	SetBaseSecurityHeaders(ctx)
+func SetRelaxedSecurityHeaders(w http.ResponseWriter) {
+	SetBaseSecurityHeaders(w)
 
-	ctx.Response.Header.SetBytesKV(headerCrossOriginOpenerPolicy, headerValueSameOrigin)
-	ctx.Response.Header.SetBytesKV(headerCrossOriginEmbedderPolicy, headerValueUnsafeNone)
-	ctx.Response.Header.SetBytesKV(headerCrossOriginResourcePolicy, headerValueCrossOrigin)
+	w.Header().Set(headerCrossOriginOpenerPolicy, headerValueSameOrigin)
+	w.Header().Set(headerCrossOriginEmbedderPolicy, headerValueUnsafeNone)
+	w.Header().Set(headerCrossOriginResourcePolicy, headerValueCrossOrigin)
 }
 
 // SetBaseSecurityHeaders sets the security headers applied to every response.
-func SetBaseSecurityHeaders(ctx *fasthttp.RequestCtx) {
-	ctx.Response.Header.SetBytesKV(headerXContentTypeOptions, headerValueNoSniff)
-	ctx.Response.Header.SetBytesKV(headerReferrerPolicy, headerValueStrictOriginCrossOrigin)
-	ctx.Response.Header.SetBytesKV(headerPermissionsPolicy, headerValuePermissionsPolicy)
-	ctx.Response.Header.SetBytesKV(headerXFrameOptions, headerValueDENY)
-	ctx.Response.Header.SetBytesKV(headerXDNSPrefetchControl, headerValueOff)
+func SetBaseSecurityHeaders(w http.ResponseWriter) {
+	w.Header().Set(headers.XContentTypeOptions, headerValueNoSniff)
+	w.Header().Set(headers.ReferrerPolicy, headerValueStrictOriginCrossOrigin)
+	w.Header().Set(headerPermissionsPolicy, headerValuePermissionsPolicy)
+	w.Header().Set(headers.XFrameOptions, headerValueDENY)
+	w.Header().Set(headerXDNSPrefetchControl, headerValueOff)
 }
 
 // SecurityHeadersCSPNone middleware adds the Content-Security-Policy header with the value "default-src 'none';".
-func SecurityHeadersCSPNone(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		SetSecurityHeadersCSPNone(ctx)
+func SecurityHeadersCSPNone(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetSecurityHeadersCSPNone(w)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // SecurityHeadersCSPNoneOpenIDConnect middleware adds the Content-Security-Policy header with the value
 // "default-src 'none'" except in special circumstances.
-func SecurityHeadersCSPNoneOpenIDConnect(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		ctx.SetUserValue(UserValueKeyOpenIDConnectResponseModeFormPost, false)
+func SecurityHeadersCSPNoneOpenIDConnect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		withBuffer(w, r, func(resp *Response, r *http.Request) {
+			SetUserValue(r, UserValueKeyOpenIDConnectResponseModeFormPost, false)
 
-		next(ctx)
+			next.ServeHTTP(resp, r)
 
-		if modeFormPost, ok := ctx.UserValue(UserValueKeyOpenIDConnectResponseModeFormPost).(bool); ok && modeFormPost {
-			ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPNoneFormPost)
-		} else {
-			ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPNone)
-		}
-	}
+			if modeFormPost, ok := UserValue(r, UserValueKeyOpenIDConnectResponseModeFormPost).(bool); ok && modeFormPost {
+				resp.Header().Set(headers.ContentSecurityPolicy, headerValueCSPNoneFormPost)
+			} else {
+				resp.Header().Set(headers.ContentSecurityPolicy, headerValueCSPNone)
+			}
+		})
+	})
 }
 
 // SecurityHeadersCSPSelf middleware adds the Content-Security-Policy header with the value "default-src 'self';".
-func SecurityHeadersCSPSelf(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPSelf)
+func SecurityHeadersCSPSelf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(headers.ContentSecurityPolicy, headerValueCSPSelf)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // SetSecurityHeadersCSPNone function adds the Content-Security-Policy header with the value "default-src 'none';".
-func SetSecurityHeadersCSPNone(ctx *fasthttp.RequestCtx) {
-	ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPNone)
+func SetSecurityHeadersCSPNone(w http.ResponseWriter) {
+	w.Header().Set(headers.ContentSecurityPolicy, headerValueCSPNone)
 }
 
 // SecurityHeadersNoStore middleware adds the Pragma no-cache and Cache-Control no-store headers.
-func SecurityHeadersNoStore(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		ctx.Response.Header.SetBytesKV(headerPragma, headerValueNoCache)
-		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoStore)
+func SecurityHeadersNoStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(headers.Pragma, headerValueNoCache)
+		w.Header().Set(headers.CacheControl, headerValueNoStore)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // SecurityHeadersNoStoreAfter middleware adds the Cache-Control no-store and Pragma no-cache headers after the next
 // handler has been executed, ensuring the header is present even if the next handler resets the response.
-func SecurityHeadersNoStoreAfter(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		next(ctx)
+func SecurityHeadersNoStoreAfter(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		withBuffer(w, r, func(resp *Response, r *http.Request) {
+			next.ServeHTTP(resp, r)
 
-		ctx.Response.Header.SetBytesKV(headerPragma, headerValueNoCache)
-		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoStore)
-	}
+			resp.Header().Set(headers.Pragma, headerValueNoCache)
+			resp.Header().Set(headers.CacheControl, headerValueNoStore)
+		})
+	})
 }

@@ -20,7 +20,7 @@ import (
 // and to the endpoint itself which is expected to reject it if it requires a session.
 func RequireCSRFToken(next RequestHandler) RequestHandler {
 	return func(ctx *AutheliaCtx) {
-		if isSafeMethod(ctx.RequestCtx) {
+		if isSafeMethod(ctx.Request) {
 			next(ctx)
 
 			return
@@ -35,7 +35,7 @@ func RequireCSRFToken(next RequestHandler) RequestHandler {
 			return
 		}
 
-		switch err = provider.VerifyCSRFToken(ctx, string(ctx.Request.Header.PeekBytes(headerXCSRFToken))); {
+		switch err = provider.VerifyCSRFToken(ctx, ctx.Request.Header.Get(headerXCSRFToken)); {
 		case err == nil, errors.Is(err, session.ErrCSRFTokenNoSession):
 			next(ctx)
 		case errors.Is(err, session.ErrCSRFTokenInvalid):

@@ -6,7 +6,9 @@ package middlewares
 
 import (
 	"bufio"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +17,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/headers"
@@ -153,19 +154,28 @@ func TestNewTrustedProxies(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
-
-			ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP(tc.remote), Port: 1234}, nil)
-
-			require.NoError(t, ctx.Request.Read(bufio.NewReader(strings.NewReader(tc.raw))))
+			r := readTestRequest(t, tc.raw, tc.remote)
 
 			var called bool
 
-			NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}})(func(ctx *fasthttp.RequestCtx) {
+			NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
 
-				assert.Equal(t, tc.expected, string(ctx.Request.Header.Peek(tc.header)))
-			})(ctx)
+				_, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+
+				actual := r.Header.Get(tc.header)
+
+				if strings.Contains(tc.name, "Trailer") {
+					assert.Empty(t, actual)
+
+					if tc.remote == trusted {
+						actual = r.Trailer.Get(tc.header)
+					}
+				}
+
+				assert.Equal(t, tc.expected, actual)
+			})).ServeHTTP(NewResponse(), r)
 
 			assert.True(t, called)
 		})
@@ -173,29 +183,27 @@ func TestNewTrustedProxies(t *testing.T) {
 }
 
 func TestNewTrustedProxiesShouldNotStripWhenDisabled(t *testing.T) {
-	ctx := &fasthttp.RequestCtx{}
+	r := newTestRequest()
+	r.RemoteAddr = "192.0.2.1:1234"
+	r.Header.Set("X-Original-URL", "https://example.com/")
 
-	ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1234}, nil)
-	ctx.Request.Header.Set("X-Original-URL", "https://example.com/")
-
-	NewTrustedProxies(schema.ServerHeadersTrustedProxies{})(func(ctx *fasthttp.RequestCtx) {
-		assert.Equal(t, "https://example.com/", string(ctx.Request.Header.Peek("X-Original-URL")))
-	})(ctx)
+	NewTrustedProxies(schema.ServerHeadersTrustedProxies{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "https://example.com/", r.Header.Get("X-Original-URL"))
+	})).ServeHTTP(NewResponse(), r)
 }
 
 func TestNewTrustedProxiesShouldStripWhenEnabledWithoutNetworks(t *testing.T) {
-	ctx := &fasthttp.RequestCtx{}
-
-	ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP("10.0.0.1"), Port: 1234}, nil)
-	ctx.Request.Header.Set("X-Original-URL", "https://example.com/")
+	r := newTestRequest()
+	r.RemoteAddr = "10.0.0.1:1234"
+	r.Header.Set("X-Original-URL", "https://example.com/")
 
 	var called bool
 
-	NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true})(func(ctx *fasthttp.RequestCtx) {
+	NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 
-		assert.Empty(t, ctx.Request.Header.Peek("X-Original-URL"))
-	})(ctx)
+		assert.Empty(t, r.Header.Get("X-Original-URL"))
+	})).ServeHTTP(NewResponse(), r)
 
 	assert.True(t, called)
 }
@@ -244,25 +252,21 @@ func TestTrustedProxiesWalkXForwardedFor(t *testing.T) {
 
 			config := schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}, WalkXForwardedFor: tc.walk}
 
-			ctx := &fasthttp.RequestCtx{}
+			r := readTestRequest(t, raw+"\r\n", tc.remote)
 
-			ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP(tc.remote), Port: 1234}, nil)
-
-			require.NoError(t, ctx.Request.Read(bufio.NewReader(strings.NewReader(raw+"\r\n"))))
-
-			assert.Equal(t, tc.expected, TrustedProxiesRemoteIP(ctx, config).String())
+			assert.Equal(t, tc.expected, TrustedProxiesRemoteIP(r, config).String())
 
 			var called bool
 
-			NewTrustedProxies(config)(func(ctx *fasthttp.RequestCtx) {
+			NewTrustedProxies(config)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
 
-				assert.Equal(t, tc.expected, RequestCtxRemoteIP(ctx).String())
+				assert.Equal(t, tc.expected, RequestCtxRemoteIP(r).String())
 
 				if tc.walk && tc.remote == trusted && tc.values != nil {
-					assert.Equal(t, [][]byte{[]byte(tc.expected)}, ctx.Request.Header.PeekAll(headers.XForwardedFor))
+					assert.Equal(t, []string{tc.expected}, r.Header.Values(headers.XForwardedFor))
 				}
-			})(ctx)
+			})).ServeHTTP(NewResponse(), r)
 
 			assert.True(t, called)
 		})
@@ -270,53 +274,51 @@ func TestTrustedProxiesWalkXForwardedFor(t *testing.T) {
 }
 
 func TestTrustedProxiesRemoteIPShouldUseHeaderWhenDisabled(t *testing.T) {
-	ctx := &fasthttp.RequestCtx{}
+	r := newTestRequest()
+	r.RemoteAddr = "192.0.2.1:1234"
+	r.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
 
-	ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1234}, nil)
-	ctx.Request.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
-
-	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(ctx, schema.ServerHeadersTrustedProxies{}).String())
+	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(r, schema.ServerHeadersTrustedProxies{}).String())
 }
 
 func TestTrustedProxiesShouldTrustNonTCPPeer(t *testing.T) {
 	config := schema.ServerHeadersTrustedProxies{Enable: true}
 
-	ctx := &fasthttp.RequestCtx{}
+	r := newTestRequest()
+	r.RemoteAddr = "@"
+	r.Header.Set("X-Original-URL", "https://example.com/")
+	r.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
 
-	ctx.Init(&fasthttp.Request{}, &net.UnixAddr{Name: "@", Net: "unix"}, nil)
-	ctx.Request.Header.Set("X-Original-URL", "https://example.com/")
-	ctx.Request.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
-
-	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(ctx, config).String())
+	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(r, config).String())
 
 	config.WalkXForwardedFor = true
 
-	assert.Equal(t, "203.0.113.9", TrustedProxiesRemoteIP(ctx, config).String())
+	assert.Equal(t, "203.0.113.9", TrustedProxiesRemoteIP(r, config).String())
 
 	var called bool
 
-	NewTrustedProxies(config)(func(ctx *fasthttp.RequestCtx) {
+	NewTrustedProxies(config)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 
-		assert.Equal(t, "https://example.com/", string(ctx.Request.Header.Peek("X-Original-URL")))
-		assert.Equal(t, "203.0.113.9", RequestCtxRemoteIP(ctx).String())
-	})(ctx)
+		assert.Equal(t, "https://example.com/", r.Header.Get("X-Original-URL"))
+		assert.Equal(t, "203.0.113.9", RequestCtxRemoteIP(r).String())
+	})).ServeHTTP(NewResponse(), r)
 
 	assert.True(t, called)
 }
 
 func TestTrustedProxiesShouldNotTrustUnknownPeer(t *testing.T) {
-	ctx := &fasthttp.RequestCtx{}
+	r := newTestRequest()
 
-	ctx.Request.Header.Set("X-Original-URL", "https://example.com/")
+	r.Header.Set("X-Original-URL", "https://example.com/")
 
 	var called bool
 
-	NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true})(func(ctx *fasthttp.RequestCtx) {
+	NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 
-		assert.Empty(t, ctx.Request.Header.Peek("X-Original-URL"))
-	})(ctx)
+		assert.Empty(t, r.Header.Get("X-Original-URL"))
+	})).ServeHTTP(NewResponse(), r)
 
 	assert.True(t, called)
 }
@@ -338,16 +340,16 @@ func TestTrustedProxiesShouldTrustUnixSocketListener(t *testing.T) {
 
 	config := schema.ServerHeadersTrustedProxies{Enable: true, WalkXForwardedFor: true}
 
-	server := &fasthttp.Server{Handler: NewTrustedProxies(config)(func(ctx *fasthttp.RequestCtx) {
-		results <- result{string(ctx.Request.Header.Peek("X-Original-URL")), RequestCtxRemoteIP(ctx).String()}
-	})}
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: NewTrustedProxies(config)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		results <- result{r.Header.Get("X-Original-URL"), RequestCtxRemoteIP(r).String()}
+	}))}
 
 	go func() {
 		_ = server.Serve(listener)
 	}()
 
 	defer func() {
-		_ = server.Shutdown()
+		_ = server.Close()
 	}()
 
 	conn, err := net.Dial("unix", listener.Addr().String())
@@ -401,11 +403,7 @@ func TestIsTrustedPeer(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
-
-			ctx.Init(&fasthttp.Request{}, tc.addr, nil)
-
-			assert.Equal(t, tc.expected, isTrustedPeer(ctx, tc.networks))
+			assert.Equal(t, tc.expected, isTrustedAddr(tc.addr, tc.networks))
 		})
 	}
 }
@@ -445,24 +443,21 @@ func TestNewTrustedProxiesAuthz(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
-
-			ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP(tc.remote), Port: 1234}, nil)
-			ctx.Request.SetRequestURI(uri)
+			r := readTestRequest(t, "GET "+uri+" HTTP/1.1\r\nHost: example.com\r\n\r\n", tc.remote)
 
 			middleware := NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}}, tc.implementation)
 			require.NotNil(t, middleware)
 
 			var called bool
 
-			middleware(func(ctx *fasthttp.RequestCtx) {
+			middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
 
-				assert.Equal(t, tc.expectAutheliaURL, ctx.QueryArgs().Has(queryArgAutheliaURL))
-				assert.Equal(t, tc.expectRD, ctx.QueryArgs().Has(queryArgRedirect))
-				assert.Equal(t, "abc", string(ctx.QueryArgs().Peek("other")))
-				assert.Equal(t, uri, string(ctx.RequestURI()))
-			})(ctx)
+				assert.Equal(t, tc.expectAutheliaURL, r.URL.Query().Has(queryArgAutheliaURL))
+				assert.Equal(t, tc.expectRD, r.URL.Query().Has(queryArgRedirect))
+				assert.Equal(t, "abc", r.URL.Query().Get("other"))
+				assert.Equal(t, uri, requestURI(r))
+			})).ServeHTTP(NewResponse(), r)
 
 			assert.True(t, called)
 		})
@@ -470,4 +465,41 @@ func TestNewTrustedProxiesAuthz(t *testing.T) {
 
 	assert.Nil(t, NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{Enable: true}, schema.AuthzImplementationExtAuthz))
 	assert.Nil(t, NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{}, schema.AuthzImplementationForwardAuth))
+}
+
+func TestRequestRemoteAddr(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected net.Addr
+	}{
+		{"ShouldParseIPv4WithPort", "192.0.2.1:1234", &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1234}},
+		{"ShouldParseIPv6WithPort", "[2001:db8::1]:1234", &net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 1234}},
+		{"ShouldParseIPv4WithoutPort", "192.0.2.1", &net.TCPAddr{IP: net.ParseIP("192.0.2.1")}},
+		{"ShouldParseIPv6WithoutPort", "2001:db8::1", &net.TCPAddr{IP: net.ParseIP("2001:db8::1")}},
+		{"ShouldParseIPv6BracketsWithoutPort", "[2001:db8::1]", &net.TCPAddr{IP: net.ParseIP("2001:db8::1")}},
+		{"ShouldParseUnixUnnamed", "", &net.UnixAddr{Name: "", Net: "unix"}},
+		{"ShouldParseUnixAbstract", "@", &net.UnixAddr{Name: "@", Net: "unix"}},
+		{"ShouldParseUnixPath", "/var/run/authelia.sock", &net.UnixAddr{Name: "/var/run/authelia.sock", Net: "unix"}},
+		{"ShouldReturnZeroForInvalid", "invalid", &net.TCPAddr{IP: net.IPv4zero}},
+		{"ShouldReturnZeroForHostname", "example.com:1234", &net.TCPAddr{IP: net.IPv4zero}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRequest()
+			r.RemoteAddr = tc.have
+
+			assert.Equal(t, tc.expected, requestRemoteAddr(r))
+		})
+	}
+}
+
+func readTestRequest(t *testing.T, raw, remote string) *http.Request {
+	r, err := http.ReadRequest(bufio.NewReader(strings.NewReader(raw)))
+	require.NoError(t, err)
+
+	r.RemoteAddr = net.JoinHostPort(remote, "1234")
+
+	return r
 }

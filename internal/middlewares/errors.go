@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-
-	"github.com/valyala/fasthttp"
 )
 
 var (
@@ -27,21 +25,21 @@ var (
 )
 
 // RecoverPanic recovers from panics and logs the error.
-func RecoverPanic(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		defer func() {
-			if r := recover(); r != nil {
-				NewRequestLogger(ctx).WithError(recoverErr(r)).Error("Panic (recovered) occurred while handling requests, please report this error")
+func RecoverPanic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		withBuffer(w, r, func(resp *Response, r *http.Request) {
+			defer func() {
+				if rec := recover(); rec != nil {
+					NewRequestLogger(r).WithError(recoverErr(rec)).Error("Panic (recovered) occurred while handling requests, please report this error")
 
-				ctx.Response.Reset()
-				ctx.SetStatusCode(http.StatusInternalServerError)
-				ctx.SetContentTypeBytes(contentTypeTextPlain)
-				ctx.SetBodyString(fmt.Sprintf("%d %s", http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError)))
-			}
-		}()
+					resp.Reset()
+					writeStatusText(resp, http.StatusInternalServerError)
+				}
+			}()
 
-		next(ctx)
-	}
+			next.ServeHTTP(resp, r)
+		})
+	})
 }
 
 func recoverErr(i any) error {

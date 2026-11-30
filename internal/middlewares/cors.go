@@ -5,13 +5,10 @@
 package middlewares
 
 import (
-	"bytes"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/valyala/fasthttp"
 
 	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -53,40 +50,38 @@ func (b *CORSPolicyBuilder) Build() (policy *CORSPolicy) {
 	policy = &CORSPolicy{
 		enabled:     b.enabled,
 		varyOnly:    b.varyOnly,
-		credentials: []byte(strconv.FormatBool(b.credentials)),
+		credentials: strconv.FormatBool(b.credentials),
 		origins:     b.buildOrigins(),
 		headers:     b.buildHeaders(),
 		vary:        b.buildVary(),
 	}
 
 	if len(b.methods) != 0 {
-		policy.methods = []byte(strings.Join(b.methods, ", "))
+		policy.methods = strings.Join(b.methods, ", ")
 	}
 
 	if b.maxAge <= 0 {
 		policy.maxAge = headerValueMaxAge
 	} else {
-		policy.maxAge = []byte(strconv.Itoa(b.maxAge))
+		policy.maxAge = strconv.Itoa(b.maxAge)
 	}
 
 	return policy
 }
 
-func (b CORSPolicyBuilder) buildOrigins() (origins [][]byte) {
+func (b CORSPolicyBuilder) buildOrigins() (origins []string) {
 	if len(b.origins) != 0 {
 		if len(b.origins) == 1 && b.origins[0] == "*" {
-			origins = append(origins, []byte(b.origins[0]))
+			origins = append(origins, b.origins[0])
 		} else {
-			for _, origin := range b.origins {
-				origins = append(origins, []byte(origin))
-			}
+			origins = append(origins, b.origins...)
 		}
 	}
 
 	return origins
 }
 
-func (b CORSPolicyBuilder) buildHeaders() (headers []byte) {
+func (b CORSPolicyBuilder) buildHeaders() (headers string) {
 	if len(b.headers) != 0 {
 		h := b.headers
 
@@ -104,16 +99,16 @@ func (b CORSPolicyBuilder) buildHeaders() (headers []byte) {
 			}
 		}
 
-		headers = utils.JoinAndCanonicalizeHeaders(headerSeparator, h...)
+		headers = string(utils.JoinAndCanonicalizeHeaders([]byte(headerSeparator), h...))
 	}
 
 	return headers
 }
 
-func (b CORSPolicyBuilder) buildVary() (vary []byte) {
+func (b CORSPolicyBuilder) buildVary() (vary string) {
 	if b.varySet {
 		if len(b.vary) != 0 {
-			vary = utils.JoinAndCanonicalizeHeaders(headerSeparator, b.vary...)
+			vary = string(utils.JoinAndCanonicalizeHeaders([]byte(headerSeparator), b.vary...))
 		}
 	} else {
 		if len(b.origins) == 1 && b.origins[0] == "*" {
@@ -193,50 +188,54 @@ func (b *CORSPolicyBuilder) WithMaxAge(age int) (policy *CORSPolicyBuilder) {
 type CORSPolicy struct {
 	enabled     bool
 	varyOnly    bool
-	methods     []byte
-	headers     []byte
-	origins     [][]byte
-	credentials []byte
-	vary        []byte
-	maxAge      []byte
+	methods     string
+	headers     string
+	origins     []string
+	credentials string
+	vary        string
+	maxAge      string
 }
 
 // HandleOPTIONS is an OPTIONS handler that just adds CORS headers, the Allow header, and sets the status code to 200
 // without a body. This handler should generally not be used without using WithAllowedMethods.
-func (p *CORSPolicy) HandleOPTIONS(ctx *fasthttp.RequestCtx) {
-	p.handleOPTIONS(ctx)
-	p.handle(ctx)
+func (p *CORSPolicy) HandleOPTIONS(w http.ResponseWriter, r *http.Request) {
+	withBuffer(w, r, func(resp *Response, r *http.Request) {
+		p.handleOPTIONS(resp, r)
+		p.handle(resp, r)
+	})
 }
 
 // HandleOnlyOPTIONS is an OPTIONS handler that just handles the Allow header, and sets the status code to 200
 // without a body. This handler should generally not be used without using WithAllowedMethods.
-func (p *CORSPolicy) HandleOnlyOPTIONS(ctx *fasthttp.RequestCtx) {
-	p.handleOPTIONS(ctx)
+func (p *CORSPolicy) HandleOnlyOPTIONS(w http.ResponseWriter, r *http.Request) {
+	withBuffer(w, r, func(resp *Response, r *http.Request) {
+		p.handleOPTIONS(resp, r)
+	})
 }
 
 // Middleware provides a middleware that adds the appropriate CORS headers for this CORSPolicyBuilder.
-func (p *CORSPolicy) Middleware(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler) {
-	return func(ctx *fasthttp.RequestCtx) {
-		p.handle(ctx)
+func (p *CORSPolicy) Middleware(next http.Handler) (handler http.Handler) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p.handle(w, r)
 
-		next(ctx)
-	}
+		next.ServeHTTP(w, r)
+	})
 }
 
-func (p *CORSPolicy) handle(ctx *fasthttp.RequestCtx) {
+func (p *CORSPolicy) handle(w http.ResponseWriter, r *http.Request) {
 	if !p.enabled {
 		return
 	}
 
-	p.handleVary(ctx)
+	p.handleVary(w)
 
 	if !p.varyOnly {
-		p.handleCORS(ctx)
+		p.handleCORS(w, r)
 	}
 }
 
-func (p *CORSPolicy) handleOPTIONS(ctx *fasthttp.RequestCtx) {
-	ctx.Response.ResetBody()
+func (p *CORSPolicy) handleOPTIONS(resp *Response, r *http.Request) {
+	resp.ResetBody()
 
 	/* The OPTIONS method should not return a 204 as per the following specifications when read together:
 
@@ -248,62 +247,63 @@ func (p *CORSPolicy) handleOPTIONS(ctx *fasthttp.RequestCtx) {
 		A server MUST NOT send a Content-Length header field in any response with a status code of 1xx (Informational)
 		or 204 (No Content).
 	*/
-	ctx.SetStatusCode(http.StatusOK)
-	ctx.Response.Header.SetBytesKV(headerContentLength, headerValueZero)
+	resp.SetStatusCode(http.StatusOK)
+	resp.Header().Set(hdr.ContentLength, headerValueZero)
 
-	if len(p.methods) == 0 || len(ctx.Request.Header.PeekBytes(headerOrigin)) == 0 || (len(ctx.Request.Header.PeekBytes(headerAccessControlRequestMethod)) == 0 && ctx.Request.Header.IsOptions()) {
+	if len(p.methods) == 0 || len(r.Header.Get(hdr.Origin)) == 0 || (len(r.Header.Get(hdr.AccessControlRequestMethod)) == 0 && r.Method == http.MethodOptions) {
 		return
 	}
 
-	ctx.Response.Header.SetBytesKV(headerAccessControlAllowMethods, p.methods)
+	resp.Header().Set(hdr.AccessControlAllowMethods, p.methods)
 }
 
-func (p *CORSPolicy) handleVary(ctx *fasthttp.RequestCtx) {
+func (p *CORSPolicy) handleVary(w http.ResponseWriter) {
 	if len(p.vary) != 0 {
-		ctx.Response.Header.SetBytesKV(headerVary, p.vary)
+		w.Header().Set(hdr.Vary, p.vary)
 	}
 }
 
 //nolint:gocyclo
-func (p *CORSPolicy) handleCORS(ctx *fasthttp.RequestCtx) {
+func (p *CORSPolicy) handleCORS(w http.ResponseWriter, r *http.Request) {
 	var (
 		originURL *url.URL
 		err       error
 	)
 
-	origin := ctx.Request.Header.PeekBytes(headerOrigin)
-	acrm := ctx.Request.Header.PeekBytes(headerAccessControlRequestMethod)
+	origin := r.Header.Get(hdr.Origin)
+	acrm := r.Header.Get(hdr.AccessControlRequestMethod)
 
 	// This request is NOT a CORS Preflight request.
-	if len(origin) == 0 || (len(acrm) == 0 && ctx.Request.Header.IsOptions()) {
+	if len(origin) == 0 || (len(acrm) == 0 && r.Method == http.MethodOptions) {
 		return
 	}
 
 	if len(origin) != 0 {
 		// Skip processing of any `https` scheme URL that has not expressly been configured.
-		if originURL, err = url.ParseRequestURI(string(origin)); err != nil || (originURL.Scheme != strProtoHTTPS && p.origins == nil) {
+		if originURL, err = url.ParseRequestURI(origin); err != nil || (originURL.Scheme != strProtoHTTPS && p.origins == nil) {
 			return
 		}
 	}
 
-	var allowedOrigin []byte
+	var allowedOrigin string
 
 	switch len(p.origins) {
 	case 0:
 		allowedOrigin = origin
 	case 1:
-		if bytes.Equal(p.origins[0], headerValueOriginWildcard) {
+		switch p.origins[0] {
+		case headerValueOriginWildcard:
 			allowedOrigin = headerValueOriginWildcard
-		} else if bytes.Equal(p.origins[0], origin) {
+		case origin:
 			allowedOrigin = origin
 		}
 	default:
 		for i := 0; i < len(p.origins); i++ {
-			if bytes.Equal(p.origins[i], headerValueOriginWildcard) {
+			if p.origins[i] == headerValueOriginWildcard {
 				allowedOrigin = headerValueOriginWildcard
 
 				break
-			} else if bytes.Equal(p.origins[i], origin) {
+			} else if p.origins[i] == origin {
 				allowedOrigin = origin
 
 				break
@@ -316,39 +316,39 @@ func (p *CORSPolicy) handleCORS(ctx *fasthttp.RequestCtx) {
 	}
 
 	if len(allowedOrigin) != 0 {
-		ctx.Response.Header.SetBytesKV(headerAccessControlAllowOrigin, allowedOrigin)
+		w.Header().Set(hdr.AccessControlAllowOrigin, allowedOrigin)
 	}
 
 	if len(p.credentials) != 0 {
-		ctx.Response.Header.SetBytesKV(headerAccessControlAllowCredentials, p.credentials)
+		w.Header().Set(hdr.AccessControlAllowCredentials, p.credentials)
 	}
 
 	if len(p.maxAge) != 0 {
-		ctx.Response.Header.SetBytesKV(headerAccessControlMaxAge, p.maxAge)
+		w.Header().Set(hdr.AccessControlMaxAge, p.maxAge)
 	}
 
-	p.handleAllowedHeaders(ctx)
-	p.handleAllowedMethods(ctx)
+	p.handleAllowedHeaders(w, r)
+	p.handleAllowedMethods(w, r)
 }
 
-func (p *CORSPolicy) handleAllowedMethods(ctx *fasthttp.RequestCtx) {
+func (p *CORSPolicy) handleAllowedMethods(w http.ResponseWriter, r *http.Request) {
 	switch len(p.methods) {
 	case 0:
 		// TODO: It may be beneficial to be able to control this automatic behavior.
-		if requestMethods := ctx.Request.Header.PeekBytes(headerAccessControlRequestMethod); requestMethods != nil {
-			ctx.Response.Header.SetBytesKV(headerAccessControlAllowMethods, requestMethods)
+		if requestMethods, ok := r.Header[hdr.AccessControlRequestMethod]; ok && len(requestMethods) != 0 {
+			w.Header().Set(hdr.AccessControlAllowMethods, requestMethods[0])
 		}
 	default:
-		ctx.Response.Header.SetBytesKV(headerAccessControlAllowMethods, p.methods)
+		w.Header().Set(hdr.AccessControlAllowMethods, p.methods)
 	}
 }
 
-func (p *CORSPolicy) handleAllowedHeaders(ctx *fasthttp.RequestCtx) {
+func (p *CORSPolicy) handleAllowedHeaders(w http.ResponseWriter, r *http.Request) {
 	switch len(p.headers) {
 	case 0:
 		// TODO: It may be beneficial to be able to control this automatic behavior.
-		if headers := ctx.Request.Header.PeekBytes(headerAccessControlRequestHeaders); headers != nil {
-			requestedHeaders := strings.Split(string(headers), ",")
+		if headers, ok := r.Header[hdr.AccessControlRequestHeaders]; ok && len(headers) != 0 {
+			requestedHeaders := strings.Split(headers[0], ",")
 			allowHeaders := make([]string, 0, len(requestedHeaders))
 
 			for i := 0; i < len(requestedHeaders); i++ {
@@ -358,7 +358,7 @@ func (p *CORSPolicy) handleAllowedHeaders(ctx *fasthttp.RequestCtx) {
 					continue
 				}
 
-				if bytes.Equal(p.credentials, headerValueTrue) ||
+				if p.credentials == headerValueTrue ||
 					(!strings.EqualFold(hdr.Cookie, headerTrimmed) &&
 						!strings.EqualFold(hdr.Authorization, headerTrimmed) &&
 						!strings.EqualFold(hdr.ProxyAuthorization, headerTrimmed)) {
@@ -367,10 +367,10 @@ func (p *CORSPolicy) handleAllowedHeaders(ctx *fasthttp.RequestCtx) {
 			}
 
 			if len(allowHeaders) != 0 {
-				ctx.Response.Header.SetBytesKV(headerAccessControlAllowHeaders, []byte(strings.Join(allowHeaders, ", ")))
+				w.Header().Set(hdr.AccessControlAllowHeaders, strings.Join(allowHeaders, ", "))
 			}
 		}
 	default:
-		ctx.Response.Header.SetBytesKV(headerAccessControlAllowHeaders, p.headers)
+		w.Header().Set(hdr.AccessControlAllowHeaders, p.headers)
 	}
 }

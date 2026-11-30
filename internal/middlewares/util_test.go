@@ -12,16 +12,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/metrics"
 )
 
 func TestSetContentType(t *testing.T) {
 	testCases := []struct {
 		name     string
-		fn       func(*fasthttp.RequestCtx)
+		fn       func(http.ResponseWriter)
 		expected string
 	}{
 		{
@@ -40,11 +40,11 @@ func TestSetContentType(t *testing.T) {
 		t.Run(testCases[i].name, func(t *testing.T) {
 			tc := testCases[i]
 
-			var ctx fasthttp.RequestCtx
+			w := NewResponse()
 
-			tc.fn(&ctx)
+			tc.fn(w)
 
-			require.Equal(t, tc.expected, string(ctx.Response.Header.ContentType()))
+			require.Equal(t, tc.expected, w.Header().Get(headers.ContentType))
 		})
 	}
 }

@@ -19,21 +19,16 @@ import (
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func newTestAutheliaCtx(remoteIP string) *AutheliaCtx {
-	var (
-		reqCtx fasthttp.RequestCtx
-		req    fasthttp.Request
-	)
+	r := newTestRequest()
+	r.RemoteAddr = net.JoinHostPort(remoteIP, "12345")
 
-	reqCtx.Init(&req, &net.TCPAddr{IP: net.ParseIP(remoteIP), Port: 12345}, nil)
-
-	return NewAutheliaCtx(&reqCtx, schema.Configuration{}, NewProvidersBasic())
+	return NewAutheliaCtx(NewResponse(), r, schema.Configuration{}, NewProvidersBasic())
 }
 
 func TestNewRateLimitBucketsConfig(t *testing.T) {
@@ -569,12 +564,12 @@ func TestNewRateLimiterRetryAfterHeader(t *testing.T) {
 	ctx := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx)
 	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
-	assert.Empty(t, ctx.Response.Header.Peek(headers.RetryAfter))
+	assert.Empty(t, ctx.Response.Header().Get(headers.RetryAfter))
 
 	ctx2 := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx2)
 	assert.Equal(t, http.StatusTooManyRequests, ctx2.Response.StatusCode())
-	assert.NotEmpty(t, ctx2.Response.Header.Peek(headers.RetryAfter))
+	assert.NotEmpty(t, ctx2.Response.Header().Get(headers.RetryAfter))
 }
 
 func TestNewRateLimiterLogsOncePerRateLimitedRequest(t *testing.T) {
@@ -986,9 +981,9 @@ func TestHandlerRateLimitAPI(t *testing.T) {
 			HandlerRateLimitAPI(ctx, tc.retryAfter)
 
 			assert.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
-			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek(headers.RetryAfter)))
-			assert.Equal(t, HeaderCacheControlNotStore, string(ctx.Response.Header.Peek(headers.CacheControl)))
-			assert.Equal(t, HeaderPragmaNoCache, string(ctx.Response.Header.Peek(headers.Pragma)))
+			assert.Equal(t, tc.expected, ctx.Response.Header().Get(headers.RetryAfter))
+			assert.Equal(t, HeaderCacheControlNotStore, ctx.Response.Header().Get(headers.CacheControl))
+			assert.Equal(t, HeaderPragmaNoCache, ctx.Response.Header().Get(headers.Pragma))
 			assert.JSONEq(t, `{"status":"KO","code":"rate_limited","message":"Too Many Requests"}`, string(ctx.Response.Body()))
 		})
 	}
@@ -1029,10 +1024,10 @@ func TestHandlerRateLimitOpenIDConnect(t *testing.T) {
 			HandlerRateLimitOpenIDConnect(ctx, tc.retryAfter)
 
 			assert.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
-			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek(headers.RetryAfter)))
-			assert.Equal(t, HeaderCacheControlNotStore, string(ctx.Response.Header.Peek(headers.CacheControl)))
-			assert.Equal(t, HeaderPragmaNoCache, string(ctx.Response.Header.Peek(headers.Pragma)))
-			assert.Equal(t, ContentTypeApplicationJSON, string(ctx.Response.Header.Peek(headers.ContentType)))
+			assert.Equal(t, tc.expected, ctx.Response.Header().Get(headers.RetryAfter))
+			assert.Equal(t, HeaderCacheControlNotStore, ctx.Response.Header().Get(headers.CacheControl))
+			assert.Equal(t, HeaderPragmaNoCache, ctx.Response.Header().Get(headers.Pragma))
+			assert.Equal(t, ContentTypeApplicationJSON, ctx.Response.Header().Get(headers.ContentType))
 			assert.JSONEq(t, `{"error":"temporarily_unavailable","error_description":"Too many requests. The endpoint is temporarily unavailable. Try again later."}`, string(ctx.Response.Body()))
 		})
 	}

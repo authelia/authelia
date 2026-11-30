@@ -5,11 +5,10 @@
 package middlewares
 
 import (
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/metrics"
 )
@@ -20,21 +19,23 @@ func NewMetricsRequest(metrics metrics.Recorder) (middleware Basic) {
 		return nil
 	}
 
-	return func(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler) {
-		return func(ctx *fasthttp.RequestCtx) {
-			started := time.Now()
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			withBuffer(w, r, func(resp *Response, r *http.Request) {
+				started := time.Now()
 
-			next(ctx)
+				next.ServeHTTP(resp, r)
 
-			statusCode := strconv.Itoa(ctx.Response.StatusCode())
-			requestMethod := formatRequestMethod(string(ctx.Method()))
+				statusCode := strconv.Itoa(resp.StatusCode())
+				requestMethod := formatRequestMethod(r.Method)
 
-			if requestMethod == "" {
-				metrics.RecordRequest(statusCode, "UNKNOWN", time.Since(started))
-			} else {
-				metrics.RecordRequest(statusCode, requestMethod, time.Since(started))
-			}
-		}
+				if requestMethod == "" {
+					metrics.RecordRequest(statusCode, "UNKNOWN", time.Since(started))
+				} else {
+					metrics.RecordRequest(statusCode, requestMethod, time.Since(started))
+				}
+			})
+		})
 	}
 }
 
@@ -46,16 +47,18 @@ func NewMetricsRequestOpenIDConnect(metrics metrics.Recorder, endpoint string) (
 
 	endpoint = strings.ReplaceAll(endpoint, "-", "_")
 
-	return func(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler) {
-		return func(ctx *fasthttp.RequestCtx) {
-			started := time.Now()
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			withBuffer(w, r, func(resp *Response, r *http.Request) {
+				started := time.Now()
 
-			next(ctx)
+				next.ServeHTTP(resp, r)
 
-			statusCode := strconv.Itoa(ctx.Response.StatusCode())
+				statusCode := strconv.Itoa(resp.StatusCode())
 
-			metrics.RecordRequestOpenIDConnect(endpoint, statusCode, time.Since(started))
-		}
+				metrics.RecordRequestOpenIDConnect(endpoint, statusCode, time.Since(started))
+			})
+		})
 	}
 }
 
@@ -65,13 +68,15 @@ func NewMetricsAuthzRequest(metrics metrics.Recorder) (middleware Basic) {
 		return nil
 	}
 
-	return func(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler) {
-		return func(ctx *fasthttp.RequestCtx) {
-			next(ctx)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			withBuffer(w, r, func(resp *Response, r *http.Request) {
+				next.ServeHTTP(resp, r)
 
-			statusCode := strconv.Itoa(ctx.Response.StatusCode())
+				statusCode := strconv.Itoa(resp.StatusCode())
 
-			metrics.RecordAuthz(statusCode)
-		}
+				metrics.RecordAuthz(statusCode)
+			})
+		})
 	}
 }

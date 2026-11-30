@@ -5,18 +5,17 @@
 package middlewares
 
 import (
+	"net/http"
 	"time"
-
-	"github.com/valyala/fasthttp"
 )
 
 // ArbitraryDelay returns a middleware which ensures the request takes at least the given duration.
 func ArbitraryDelay(delay time.Duration) Basic {
-	return func(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler) {
-		return func(ctx *fasthttp.RequestCtx) {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			started := time.Now()
 
-			next(ctx)
+			next.ServeHTTP(w, r)
 
 			delta := delay - time.Since(started)
 
@@ -25,6 +24,6 @@ func ArbitraryDelay(delay time.Duration) Basic {
 			}
 
 			time.Sleep(delta)
-		}
+		})
 	}
 }

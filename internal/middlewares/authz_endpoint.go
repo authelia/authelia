@@ -5,17 +5,19 @@
 package middlewares
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
 )
 
 // AuthzEndpoint marks every request handled by next as a request to an authz endpoint, which decides which session
 // cookie is honored for it: the authz cookie is honored only on requests marked this way, and the session cookie only
 // on requests which aren't. It must wrap the handler where the authz endpoint routes are registered so that every
 // middleware which reads the session observes the mark.
-func AuthzEndpoint(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		ctx.SetUserValue(UserValueKeyAuthzEndpoint, true)
+func AuthzEndpoint(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = WithRequestState(r)
 
-		next(ctx)
-	}
+		SetUserValue(r, UserValueKeyAuthzEndpoint, true)
+
+		next.ServeHTTP(w, r)
+	})
 }

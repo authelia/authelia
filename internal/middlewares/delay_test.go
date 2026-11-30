@@ -5,19 +5,18 @@
 package middlewares
 
 import (
+	"net/http"
 	"testing"
 	"time"
-
-	"github.com/valyala/fasthttp"
 )
 
 func TestArbitraryDelay(t *testing.T) {
-	handler := func(ctx *fasthttp.RequestCtx) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(time.Millisecond * 30)
-	}
+	})
 
-	ctx := &fasthttp.RequestCtx{}
+	ctx := newTestRequestCtx()
 
-	ArbitraryDelay(time.Millisecond * 20)(handler)(ctx)
-	ArbitraryDelay(time.Millisecond * 40)(handler)(ctx)
+	ctx.serve(ArbitraryDelay(time.Millisecond * 20)(handler))
+	ctx.serve(ArbitraryDelay(time.Millisecond * 40)(handler))
 }

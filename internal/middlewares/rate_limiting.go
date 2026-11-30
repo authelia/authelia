@@ -18,6 +18,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 // NewRateLimiter takes functional options and crafts a RateLimiter out of it.
@@ -207,9 +208,9 @@ func WithRateLimitCollector(collector *GarbageCollector) RateLimiterOption {
 func HandlerRateLimitAPI(ctx *AutheliaCtx, retryAfter time.Duration) {
 	ctx.SetStatusCode(http.StatusTooManyRequests)
 
-	ctx.Response.Header.SetBytesK(headerRetryAfter, formatRetryAfter(retryAfter))
-	ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoStore)
-	ctx.Response.Header.SetBytesKV(headerPragma, headerValueNoCache)
+	ctx.Response.Header().Set(headers.RetryAfter, formatRetryAfter(retryAfter))
+	ctx.Response.Header().Set(headers.CacheControl, headerValueNoStore)
+	ctx.Response.Header().Set(headers.Pragma, headerValueNoCache)
 
 	ctx.SetJSONError(ErrorMessageRateLimited)
 }
@@ -218,12 +219,12 @@ func HandlerRateLimitAPI(ctx *AutheliaCtx, retryAfter time.Duration) {
 func HandlerRateLimitOpenIDConnect(ctx *AutheliaCtx, retryAfter time.Duration) {
 	ctx.SetStatusCode(http.StatusTooManyRequests)
 
-	ctx.Response.Header.SetBytesK(headerRetryAfter, formatRetryAfter(retryAfter))
-	ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoStore)
-	ctx.Response.Header.SetBytesKV(headerPragma, headerValueNoCache)
-	ctx.Response.Header.SetBytesKV(headerContentType, contentTypeApplicationJSON)
+	ctx.Response.Header().Set(headers.RetryAfter, formatRetryAfter(retryAfter))
+	ctx.Response.Header().Set(headers.CacheControl, headerValueNoStore)
+	ctx.Response.Header().Set(headers.Pragma, headerValueNoCache)
+	ctx.Response.Header().Set(headers.ContentType, contentTypeApplicationJSON)
 
-	ctx.Response.SetBodyRaw(bodyOpenIDConnectRateLimitExceeded)
+	ctx.Response.SetBodyString(bodyOpenIDConnectRateLimitExceeded)
 }
 
 func formatRetryAfter(retryAfter time.Duration) string {
