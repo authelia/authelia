@@ -169,6 +169,51 @@ func TestAutheliaCtx_AuthzPath(t *testing.T) {
 	}
 }
 
+func TestAutheliaCtx_IsTemplateRootURLValid(t *testing.T) {
+	testCases := []struct {
+		name        string
+		proto, host string
+		expected    bool
+	}{
+		{"ShouldAllowHTTPS", "https", "auth.example.com", true},
+		{"ShouldAllowHTTP", "http", "auth.example.com", true},
+		{"ShouldAllowUpperCaseScheme", "HTTPS", "auth.example.com", true},
+		{"ShouldAllowPort", "https", "auth.example.com:9091", true},
+		{"ShouldAllowIPv6", "https", "[::1]:9091", true},
+		{"ShouldAllowUnderscore", "https", "auth_svc.example.com", true},
+		{"ShouldAllowNoHost", "https", "", true},
+		{"ShouldNotAllowUnknownScheme", "javascript", "auth.example.com", false},
+		{"ShouldNotAllowSchemeMarkup", `https"><x`, "auth.example.com", false},
+		{"ShouldNotAllowHostMarkup", "https", `auth.example.com"><b>`, false},
+		{"ShouldNotAllowHostSingleQuote", "https", "auth.example.com'x", false},
+		{"ShouldNotAllowHostSpace", "https", "auth example.com", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, tc.proto)
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+
+			assert.Equal(t, tc.expected, mock.Ctx.IsTemplateRootURLValid())
+		})
+	}
+}
+
+func TestAutheliaCtx_IsTemplateRootURLValidShouldFallBackToHost(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+	mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	mock.Ctx.Request.SetHost(`auth.example.com"><b>`)
+
+	assert.False(t, mock.Ctx.IsTemplateRootURLValid())
+	assert.Equal(t, "/", mock.Ctx.TemplateRootURL().String())
+}
+
 func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 	testCases := []struct {
 		name              string
@@ -200,6 +245,24 @@ func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 			expected:     "https:///",
 			expectedPath: "/",
 		},
+		{
+			name:  "ShouldBeRelativeWithInvalidHost",
+			proto: "https", host: `auth.example.com"><b>`, base: "",
+			expected:     "/",
+			expectedPath: "/",
+		},
+		{
+			name:  "ShouldBeRelativeWithInvalidHostAndBase",
+			proto: "https", host: "auth.example.com'x", base: "auth",
+			expected:     "auth/",
+			expectedPath: "auth/",
+		},
+		{
+			name:  "ShouldBeRelativeWithInvalidScheme",
+			proto: `https"><meta http-equiv="refresh" content="0;url=https://other.example.net">`, host: "auth.example.com", base: "",
+			expected:     "/",
+			expectedPath: "/",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -219,9 +282,15 @@ func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 			require.NotNil(t, actual)
 
 			assert.Equal(t, tc.expected, actual.String())
-			assert.Equal(t, tc.proto, actual.Scheme)
-			assert.Equal(t, tc.host, actual.Host)
 			assert.Equal(t, tc.expectedPath, actual.Path)
+
+			if mock.Ctx.IsTemplateRootURLValid() {
+				assert.Equal(t, tc.proto, actual.Scheme)
+				assert.Equal(t, tc.host, actual.Host)
+			} else {
+				assert.Empty(t, actual.Scheme)
+				assert.Empty(t, actual.Host)
+			}
 		})
 	}
 }
@@ -264,7 +333,7 @@ func TestAutheliaCtx_GetCookieDomain(t *testing.T) {
 				},
 			},
 			"example.com",
-			`unable to retrieve cookie domain: failed to parse X-Forwarded Headers: parse "https://a!@#*(&!@#(*uth.example.com/": invalid character "#" in host name`,
+			`unable to retrieve cookie domain: invalid X-Forwarded-Host header value "a!@#*(&!@#(*uth.example.com"`,
 		},
 		{
 			"ShouldHandleXOriginal",
@@ -356,7 +425,7 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 				fasthttp.HeaderXForwardedHost:  "a!@#*(&!@#(*uth.example.com",
 			},
 			"",
-			`failed to parse X-Forwarded Headers: parse "https://a!@#*(&!@#(*uth.example.com/": invalid character "#" in host name`,
+			`invalid X-Forwarded-Host header value "a!@#*(&!@#(*uth.example.com"`,
 		},
 		{
 			"ShouldHandleXOriginal",
@@ -373,6 +442,104 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 			},
 			"",
 			`failed to parse X-Original-URL header: parse "https://aut@#$*(&@#*($&@h.example.com": net/url: invalid userinfo`,
+		},
+		{
+			"ShouldHandleXOriginalWithPort",
+			map[string]string{
+				"X-Original-URL": `https://auth.example.com:8443/abc`,
+			},
+			"https://auth.example.com:8443/abc",
+			``,
+		},
+		{
+			"ShouldHandleXOriginalUpperCaseScheme",
+			map[string]string{
+				"X-Original-URL": `HTTPS://auth.example.com/`,
+			},
+			"https://auth.example.com/",
+			``,
+		},
+		{
+			"ShouldHandleXOriginalWebSocket",
+			map[string]string{
+				"X-Original-URL": `wss://app.example.com/socket`,
+			},
+			"wss://app.example.com/socket",
+			``,
+		},
+		{
+			"ShouldHandleXOriginalIPv6",
+			map[string]string{
+				"X-Original-URL": `https://[::1]:9091/`,
+			},
+			"https://[::1]:9091/",
+			``,
+		},
+		{
+			"ShouldNotHandleXOriginalUserinfo",
+			map[string]string{
+				"X-Original-URL": `https://other.example.net@auth.example.com/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://other.example.net@auth.example.com/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalUserinfoWithPassword",
+			map[string]string{ //nolint:gosec // The userinfo is the malformed input under test, not a credential.
+				"X-Original-URL": `https://other.example.net:x@auth.example.com/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://other.example.net:x@auth.example.com/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalHostMarkup",
+			map[string]string{
+				"X-Original-URL": `https://auth.example.com"><b>/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://auth.example.com\"><b>/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalHostSingleQuote",
+			map[string]string{
+				"X-Original-URL": `https://auth.example.com'x/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://auth.example.com'x/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalUnknownScheme",
+			map[string]string{
+				"X-Original-URL": `ftp://auth.example.com/`,
+			},
+			"",
+			`invalid X-Original-URL header value "ftp://auth.example.com/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalOpaqueScheme",
+			map[string]string{
+				"X-Original-URL": `javascript:alert(1)`,
+			},
+			"",
+			`invalid X-Original-URL header value "javascript:alert(1)"`,
+		},
+		{
+			"ShouldNotHandleXOriginalRelative",
+			map[string]string{
+				"X-Original-URL": `/abc`,
+			},
+			"",
+			`invalid X-Original-URL header value "/abc"`,
+		},
+		{
+			"ShouldNotFallBackToXForwardedForAnInvalidXOriginal",
+			map[string]string{
+				"X-Original-URL":               `https://other.example.net@auth.example.com/`,
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  "auth.example.com",
+			},
+			"",
+			`invalid X-Original-URL header value "https://other.example.net@auth.example.com/"`,
 		},
 	}
 
@@ -437,7 +604,7 @@ func TestAutheliaCtx_GetOrigin(t *testing.T) {
 				fasthttp.HeaderXForwardedHost:  "a!@#*(&!@#(*uth.example.com",
 			},
 			"",
-			`failed to parse X-Forwarded Headers: parse "https://a!@#*(&!@#(*uth.example.com/": invalid character "#" in host name`,
+			`invalid X-Forwarded-Host header value "a!@#*(&!@#(*uth.example.com"`,
 		},
 		{
 			"ShouldNotHandleXOriginal",
@@ -446,6 +613,30 @@ func TestAutheliaCtx_GetOrigin(t *testing.T) {
 			},
 			"https://auth.example.com",
 			"missing required X-Forwarded-Host header",
+		},
+		{
+			"ShouldHandlePort",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "auth.example.com:8443"},
+			"https://auth.example.com:8443",
+			"",
+		},
+		{
+			"ShouldNotHandleSchemeMarkup",
+			map[string]string{fasthttp.HeaderXForwardedProto: `https"><meta http-equiv="refresh" content="0;url=https://other.example.net">`, fasthttp.HeaderXForwardedHost: "auth.example.com"},
+			"",
+			`invalid X-Forwarded-Proto header value "https\"><meta http-equiv=\"refresh\" content=\"0;url=https://other.example.net\">"`,
+		},
+		{
+			"ShouldNotHandleHostMarkup",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: `auth.example.com"><b>`},
+			"",
+			`invalid X-Forwarded-Host header value "auth.example.com\"><b>"`,
+		},
+		{
+			"ShouldNotHandleHostUserinfo",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "other.example.net@auth.example.com"},
+			"",
+			`invalid X-Forwarded-Host header value "other.example.net@auth.example.com"`,
 		},
 	}
 
@@ -504,6 +695,36 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 			},
 			"",
 			"error occurred discovering the issuer: no session cookie configuration matches url 'https://auth.notexample.com'",
+		},
+		{
+			"ShouldNotHandleHostMarkupWithinTheCookieDomain",
+			nil,
+			map[string]any{
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  `x"><b>.example.com`,
+			},
+			"",
+			`invalid X-Forwarded-Host header value "x\"><b>.example.com"`,
+		},
+		{
+			"ShouldNotHandleHostSingleQuoteWithinTheCookieDomain",
+			nil,
+			map[string]any{
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  "x'.example.com",
+			},
+			"",
+			`invalid X-Forwarded-Host header value "x'.example.com"`,
+		},
+		{
+			"ShouldNotHandleHostUserinfo",
+			nil,
+			map[string]any{
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  "other.example.net@login.example.com:8080",
+			},
+			"",
+			`invalid X-Forwarded-Host header value "other.example.net@login.example.com:8080"`,
 		},
 		{
 			"ShouldHandleXForwardedWithPath",
@@ -718,6 +939,114 @@ func TestAutheliaCtx_GetXForwardedURL(t *testing.T) {
 			},
 			&url.URL{Scheme: "https", Host: "auth.example.com", Path: "/ac"},
 			"",
+		},
+		{
+			"ShouldHandleHTTP",
+			map[string]string{fasthttp.HeaderXForwardedProto: "http", fasthttp.HeaderXForwardedHost: "auth.example.com"},
+			&url.URL{Scheme: "http", Host: "auth.example.com", Path: "/"},
+			"",
+		},
+		{
+			"ShouldHandleWebSocket",
+			map[string]string{fasthttp.HeaderXForwardedProto: "ws", fasthttp.HeaderXForwardedHost: "app.example.com"},
+			&url.URL{Scheme: "ws", Host: "app.example.com", Path: "/"},
+			"",
+		},
+		{
+			"ShouldHandleWebSocketSecure",
+			map[string]string{fasthttp.HeaderXForwardedProto: "wss", fasthttp.HeaderXForwardedHost: "app.example.com"},
+			&url.URL{Scheme: "wss", Host: "app.example.com", Path: "/"},
+			"",
+		},
+		{
+			"ShouldHandleUpperCaseScheme",
+			map[string]string{fasthttp.HeaderXForwardedProto: "HTTPS", fasthttp.HeaderXForwardedHost: "auth.example.com"},
+			&url.URL{Scheme: "https", Host: "auth.example.com", Path: "/"},
+			"",
+		},
+		{
+			"ShouldHandlePortAndUnderscore",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "auth_svc.example.com:8443"},
+			&url.URL{Scheme: "https", Host: "auth_svc.example.com:8443", Path: "/"},
+			"",
+		},
+		{
+			"ShouldHandleIPv6",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "[::1]:9091"},
+			&url.URL{Scheme: "https", Host: "[::1]:9091", Path: "/"},
+			"",
+		},
+		{
+			"ShouldFallBackToTheHostHeader",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderHost: "auth.example.com"},
+			&url.URL{Scheme: "https", Host: "auth.example.com", Path: "/"},
+			"",
+		},
+		{
+			"ShouldNotHandleUnknownScheme",
+			map[string]string{fasthttp.HeaderXForwardedProto: "javascript", fasthttp.HeaderXForwardedHost: "auth.example.com"},
+			nil,
+			`invalid X-Forwarded-Proto header value "javascript"`,
+		},
+		{
+			"ShouldNotHandleSchemeMarkup",
+			map[string]string{fasthttp.HeaderXForwardedProto: `https"><x`, fasthttp.HeaderXForwardedHost: "auth.example.com"},
+			nil,
+			`invalid X-Forwarded-Proto header value "https\"><x"`,
+		},
+		{
+			"ShouldNotHandleHostMarkup",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: `auth.example.com"><b>`},
+			nil,
+			`invalid X-Forwarded-Host header value "auth.example.com\"><b>"`,
+		},
+		{
+			"ShouldNotHandleHostSingleQuote",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "auth.example.com'x"},
+			nil,
+			`invalid X-Forwarded-Host header value "auth.example.com'x"`,
+		},
+		{
+			"ShouldNotHandleHostUserinfo",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "other.example.net@auth.example.com"},
+			nil,
+			`invalid X-Forwarded-Host header value "other.example.net@auth.example.com"`,
+		},
+		{
+			"ShouldNotHandleHostPath",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "other.example.net/auth.example.com"},
+			nil,
+			`invalid X-Forwarded-Host header value "other.example.net/auth.example.com"`,
+		},
+		{
+			"ShouldNotHandleHostQuery",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "other.example.net?auth.example.com"},
+			nil,
+			`invalid X-Forwarded-Host header value "other.example.net?auth.example.com"`,
+		},
+		{
+			"ShouldNotHandleHostFragment",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "other.example.net#auth.example.com"},
+			nil,
+			`invalid X-Forwarded-Host header value "other.example.net#auth.example.com"`,
+		},
+		{
+			"ShouldNotHandleHostSpace",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "auth example.com"},
+			nil,
+			`invalid X-Forwarded-Host header value "auth example.com"`,
+		},
+		{
+			"ShouldNotHandleInvalidHostHeaderFallback",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderHost: `auth.example.com"><b>`},
+			nil,
+			`invalid X-Forwarded-Host header value "auth.example.com\"><b>"`,
+		},
+		{
+			"ShouldNotHandleInvalidURI",
+			map[string]string{fasthttp.HeaderXForwardedProto: "https", fasthttp.HeaderXForwardedHost: "auth.example.com", "X-Forwarded-URI": "/%zz"},
+			nil,
+			`failed to parse X-Forwarded Headers: parse "https://auth.example.com/%zz": invalid URL escape "%zz"`,
 		},
 	}
 
@@ -954,7 +1283,7 @@ func TestAutheliaCtx_GetSessionProvider_Errors(t *testing.T) {
 				},
 			},
 			"example.com",
-			`unable to retrieve session cookie domain: failed to parse X-Forwarded Headers: parse "https://a!@#*(&!@#(*uth.example.com/": invalid character "#" in host name`,
+			`unable to retrieve session cookie domain: invalid X-Forwarded-Host header value "a!@#*(&!@#(*uth.example.com"`,
 		},
 		{
 			"ShouldHandleXOriginalErr",
@@ -970,6 +1299,37 @@ func TestAutheliaCtx_GetSessionProvider_Errors(t *testing.T) {
 			},
 			"",
 			`unable to retrieve session cookie domain: failed to parse X-Original-URL header: parse "https://aut@#$*(&@#*($&@h.example.com": net/url: invalid userinfo`,
+		},
+		{
+			"ShouldHandleXOriginalUserinfo",
+			map[string]string{
+				"X-Original-URL": "https://other.example.net@auth.example.com/",
+			},
+			schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"",
+			`unable to retrieve session cookie domain: invalid X-Original-URL header value "https://other.example.net@auth.example.com/"`,
+		},
+		{
+			"ShouldHandleXForwardedUserinfo",
+			map[string]string{
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  "other.example.net@auth.example.com",
+			},
+			schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"",
+			`unable to retrieve session cookie domain: invalid X-Forwarded-Host header value "other.example.net@auth.example.com"`,
 		},
 	}
 

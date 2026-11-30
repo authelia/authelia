@@ -108,6 +108,8 @@ const (
 	strProtoHTTP2 = "HTTP/2"
 	strProtoHTTPS = "https"
 	strProtoHTTP  = "http"
+	strProtoWSS   = "wss"
+	strProtoWS    = "ws"
 	strSlash      = "/"
 	localhost     = "127.0.0.1"
 

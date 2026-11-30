@@ -12,7 +12,6 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
-	"sync"
 
 	"github.com/valyala/fasthttp"
 
@@ -29,10 +28,16 @@ import (
 // this is utilized to pass information between the backend and frontend
 // and generate a nonce to support a restrictive CSP for the styles the
 // frontend injects at runtime.
+//
+//nolint:gocyclo
 func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middlewares.RequestHandler {
 	ext := path.Ext(t.Name())
 
 	return func(ctx *middlewares.AutheliaCtx) {
+		if !isTemplateRootURLValid(ctx) {
+			return
+		}
+
 		var err error
 
 		lang := "en"
@@ -52,6 +57,9 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		}
 
 		middlewares.SetBaseSecurityHeaders(ctx.RequestCtx)
+
+		// The document is rendered per request with a unique CSP nonce so a stored copy must never be reused.
+		ctx.Response.Header.Set(fasthttp.HeaderCacheControl, middlewares.HeaderCacheControlNotStore)
 
 		switch ext {
 		case utils.ExtHTML:
@@ -125,10 +133,16 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 	ext := path.Ext(t.Name())
 
 	return func(ctx *middlewares.AutheliaCtx) {
+		if !isTemplateRootURLValid(ctx) {
+			return
+		}
+
 		var nonce string
 
 		switch ext {
 		case utils.ExtHTML:
+			ctx.Response.Header.Set(fasthttp.HeaderCacheControl, middlewares.HeaderCacheControlNotStore)
+
 			nonce = ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
 			ctx.Response.Header.Del(fasthttp.HeaderContentSecurityPolicy)
 			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
@@ -181,48 +195,51 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 
 // ETagRootURL dynamically matches the If-None-Match header and adds the ETag header.
 func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
-	etags := map[string][]byte{}
-
-	mu := &sync.Mutex{}
-
 	return func(ctx *middlewares.AutheliaCtx) {
-		k := ctx.TemplateRootURL().String()
+		head := ctx.IsHead()
 
-		mu.Lock()
-
-		etag, ok := etags[k]
-
-		mu.Unlock()
-
-		if ok && bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-			ctx.Response.Header.SetBytesKV(headerETag, etag)
-			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
-
-			ctx.SetStatusCode(fasthttp.StatusNotModified)
-
-			return
+		if head {
+			ctx.Request.Header.SetMethod(fasthttp.MethodGet)
 		}
 
 		next(ctx)
 
-		if ctx.Response.SkipBody || ctx.Response.StatusCode() != fasthttp.StatusOK {
-			// Skip generating the ETag as the response body should be empty.
+		if head {
+			ctx.Request.Header.SetMethod(fasthttp.MethodHead)
+		}
+
+		if ctx.Response.StatusCode() != fasthttp.StatusOK {
 			return
 		}
 
-		etagNew := generateEtag(ctx.Response.Body())
+		etag := generateEtag(ctx.Response.Body())
 
-		mu.Lock()
-
-		if !ok || !bytes.Equal(etag, etagNew) {
-			etags[k] = etagNew
-		}
-
-		mu.Unlock()
-
-		ctx.Response.Header.SetBytesKV(headerETag, etagNew)
+		ctx.Response.Header.SetBytesKV(headerETag, etag)
 		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+
+		switch {
+		case bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)):
+			ctx.Response.ResetBody()
+			ctx.SetStatusCode(fasthttp.StatusNotModified)
+		case head:
+			length := len(ctx.Response.Body())
+
+			ctx.Response.ResetBody()
+			ctx.Response.SkipBody = true
+			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(length))
+		}
 	}
+}
+
+func isTemplateRootURLValid(ctx *middlewares.AutheliaCtx) bool {
+	if ctx.IsTemplateRootURLValid() {
+		return true
+	}
+
+	ctx.Logger.Errorf("Error occurred rendering template: the request has an invalid scheme %q or host %q, which usually means the proxy forwards a client supplied X-Forwarded-Proto or X-Forwarded-Host header", ctx.XForwardedProto(), ctx.GetXForwardedHost())
+	ctx.ReplyBadRequest()
+
+	return false
 }
 
 // NewTemplatedFileOptions returns a new *TemplatedFileOptions.

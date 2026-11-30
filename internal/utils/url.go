@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"path"
 	"strings"
+
+	"golang.org/x/net/http/httpguts"
 )
 
 // URIAccessPath returns a URL path with the query parameters appended (full path) with the path portion parsed
@@ -68,6 +70,14 @@ func HasDomainSuffix(domain, domainSuffix string) bool {
 	}
 
 	return false
+}
+
+// IsHostHeaderValid returns true if the value is a valid HTTP Host header value per [httpguts.ValidHostHeader], the
+// rules [net/http] applies to incoming requests, and does not contain a single quote. The single quote is a valid
+// sub-delimiter for a registered name but is never used in practice and breaks out of single-quoted strings in the
+// templated documents, so it's rejected. An empty value is valid as it is for [httpguts.ValidHostHeader].
+func IsHostHeaderValid(host string) (valid bool) {
+	return httpguts.ValidHostHeader(host) && !strings.Contains(host, "'")
 }
 
 // IsHostnameValid returns true if the hostname is either an IP address or a valid DNS hostname consisting of labels of

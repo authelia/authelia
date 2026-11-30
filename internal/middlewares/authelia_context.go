@@ -263,12 +263,28 @@ func (ctx *AutheliaCtx) BasePathSlash() string {
 	return strSlash
 }
 
-// TemplateRootURL is the same as RootURL but includes a final slash as well.
+// TemplateRootURL is the same as RootURL but includes a final slash as well. When [AutheliaCtx.IsTemplateRootURLValid]
+// is false it returns a relative URL with only the path, so neither the scheme nor the host reach the output.
 func (ctx *AutheliaCtx) TemplateRootURL() (issuerURL *url.URL) {
+	if !ctx.IsTemplateRootURLValid() {
+		return &url.URL{Path: ctx.BasePathSlash()}
+	}
+
 	return &url.URL{
 		Scheme: string(ctx.XForwardedProto()),
 		Host:   string(ctx.GetXForwardedHost()),
 		Path:   ctx.BasePathSlash(),
+	}
+}
+
+// IsTemplateRootURLValid returns true if the scheme from [AutheliaCtx.XForwardedProto] is http or https and the host
+// from [AutheliaCtx.GetXForwardedHost] is valid per [utils.IsHostHeaderValid].
+func (ctx *AutheliaCtx) IsTemplateRootURLValid() bool {
+	switch strings.ToLower(string(ctx.XForwardedProto())) {
+	case strProtoHTTP, strProtoHTTPS:
+		return utils.IsHostHeaderValid(string(ctx.GetXForwardedHost()))
+	default:
+		return false
 	}
 }
 
@@ -558,12 +574,24 @@ func (ctx *AutheliaCtx) RemoteIP() net.IP {
 }
 
 // GetXForwardedURL returns the parsed X-Forwarded-Proto, X-Forwarded-Host, and X-Forwarded-URI request header as a
-// *[url.URL].
+// *[url.URL]. The scheme must be http, https, ws, or wss, and the host must be valid per [utils.IsHostHeaderValid], so
+// a host carrying userinfo, a path, a query, a fragment, or markup is rejected rather than parsed.
 func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	forwardedProto, forwardedHost, forwardedURI := ctx.XForwardedProto(), ctx.GetXForwardedHost(), ctx.GetXForwardedURI()
 
 	if len(forwardedHost) == 0 {
 		return nil, ErrMissingXForwardedHost
+	}
+
+	switch strings.ToLower(string(forwardedProto)) {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedProto, forwardedProto)
+	}
+
+	if !utils.IsHostHeaderValid(string(forwardedHost)) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedHost, forwardedHost)
 	}
 
 	value := utils.BytesJoin(forwardedProto, protoHostSeparator, forwardedHost, forwardedURI)
@@ -575,7 +603,8 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	return requestURI, nil
 }
 
-// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL].
+// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL]. The value must be an absolute http,
+// https, ws, or wss URL without userinfo whose host is valid per [utils.IsHostHeaderValid].
 func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 	value := ctx.XOriginalURL()
 
@@ -585,6 +614,17 @@ func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 
 	if requestURI, err = url.ParseRequestURI(string(value)); err != nil {
 		return nil, fmt.Errorf("failed to parse X-Original-URL header: %w", err)
+	}
+
+	switch requestURI.Scheme {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
+	}
+
+	if requestURI.User != nil || requestURI.Host == "" || !utils.IsHostHeaderValid(requestURI.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
 	}
 
 	return requestURI, nil
@@ -624,6 +664,10 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 
 	if len(issuerURL.Host) == 0 {
 		return nil, ErrMissingXForwardedHost
+	}
+
+	if !utils.IsHostHeaderValid(issuerURL.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedHost, issuerURL.Host)
 	}
 
 	switch issuerURL.Scheme {
