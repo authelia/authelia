@@ -15,8 +15,8 @@ import (
 
 func handleAuthzGetObjectAuthRequest(ctx AuthzContext, parser *utils.URIParser) (object authorization.Object, err error) {
 	var (
-		method          []byte
-		originalURL     []byte
+		method          string
+		originalURL     string
 		requestedObject *authorization.Object
 	)
 
@@ -28,7 +28,7 @@ func handleAuthzGetObjectAuthRequest(ctx AuthzContext, parser *utils.URIParser) 
 		return object, fmt.Errorf("header 'X-Original-URL' is empty")
 	}
 
-	if requestedObject, err = authorization.NewObjectMethodURL(parser, method, originalURL); err != nil {
+	if requestedObject, err = authorization.NewObjectMethodURL(parser, []byte(method), []byte(originalURL)); err != nil {
 		return object, err
 	}
 

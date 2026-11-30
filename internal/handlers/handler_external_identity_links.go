@@ -215,8 +215,8 @@ func UserExternalIdentityLinkDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	value, ok := ctx.UserValue("linkID").(string)
-	if !ok {
+	value := ctx.RouteParam("linkID")
+	if value == "" {
 		ctx.Logger.Error("Error occurred deleting an external identity link: the linkID user value wasn't set")
 
 		ctx.SetJSONError(messageExternalIdentityUnlinkFailed)

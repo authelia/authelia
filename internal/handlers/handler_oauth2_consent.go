@@ -7,7 +7,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -27,10 +26,10 @@ import (
 
 // OAuth2ConsentGET handles requests to provide consent for OpenID Connect.
 func OAuth2ConsentGET(ctx *middlewares.AutheliaCtx) {
-	var raw []byte
+	var raw string
 
-	if raw = ctx.RequestCtx.QueryArgs().PeekBytes(qryArgFlowID); len(raw) != 0 {
-		handleOAuth2ConsentFlowIDGET(ctx, raw, string(ctx.RequestCtx.QueryArgs().PeekBytes(qryArgSubflow)) == flowOpenIDConnectSubFlowNameDeviceAuthorization)
+	if raw = ctx.QueryArgs().Get(queryArgFlowID); len(raw) != 0 {
+		handleOAuth2ConsentFlowIDGET(ctx, raw, ctx.QueryArgs().Get(queryArgSubflow) == flowOpenIDConnectSubFlowNameDeviceAuthorization)
 	} else {
 		ctx.GetLogger().Error("Error determining the type of consent request to handle")
 
@@ -38,15 +37,15 @@ func OAuth2ConsentGET(ctx *middlewares.AutheliaCtx) {
 	}
 }
 
-func handleOAuth2ConsentFlowIDGET(ctx *middlewares.AutheliaCtx, raw []byte, deviceAuthorization bool) {
+func handleOAuth2ConsentFlowIDGET(ctx *middlewares.AutheliaCtx, raw string, deviceAuthorization bool) {
 	var (
 		flowID uuid.UUID
 		err    error
 	)
-	if flowID, err = uuid.ParseBytes(raw); err != nil {
+	if flowID, err = uuid.Parse(raw); err != nil {
 		ctx.GetLogger().
 			WithError(err).
-			WithFields(map[string]any{logging.FieldFlowID: string(raw)}).
+			WithFields(map[string]any{logging.FieldFlowID: raw}).
 			Error("Error occurred parsing flow ID")
 
 		ctx.SetJSONError(messageOperationFailed)
@@ -119,7 +118,7 @@ func OAuth2ConsentPOST(ctx *middlewares.AutheliaCtx) {
 		bodyJSON oidc.ConsentPostRequestBody
 		err      error
 	)
-	if err = json.Unmarshal(ctx.Request.Body(), &bodyJSON); err != nil {
+	if err = unmarshalPostBody(ctx, &bodyJSON); err != nil {
 		ctx.GetLogger().
 			WithError(err).
 			Error("Error occurred unmarshaling consent request body")

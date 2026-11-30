@@ -161,7 +161,7 @@ func (b *AuthzBuilder) Build() (authz *Authz) {
 	}
 
 	for header, config := range b.headers {
-		authz.headers = append(authz.headers, AuthzHeader{Key: []byte(header), Attribute: config.UserAttribute})
+		authz.headers = append(authz.headers, AuthzHeader{Key: header, Attribute: config.UserAttribute})
 	}
 
 	extended := authzHeadersRequireExtendedUserDetails(authz.headers)

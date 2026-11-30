@@ -6,7 +6,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -39,7 +38,7 @@ func OAuth2ConsentUserCodePOST(ctx *middlewares.AutheliaCtx) {
 		err         error
 	)
 
-	if err = json.Unmarshal(ctx.Request.Body(), &bodyJSON); err != nil {
+	if err = unmarshalPostBody(ctx, &bodyJSON); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred unmarshaling the user code request body during the Consent Flow stage of the Device Authorization Flow")
 
 		ctx.SetJSONError(messageOperationFailed)

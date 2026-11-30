@@ -5,12 +5,12 @@
 package handlers
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
 )
 
 // Status handles basic status responses.
-func Status(statusCode int) fasthttp.RequestHandler {
-	return func(ctx *fasthttp.RequestCtx) {
-		SetStatusCodeResponse(ctx, statusCode)
+func Status(statusCode int) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		SetStatusCodeResponse(w, statusCode)
 	}
 }

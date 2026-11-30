@@ -14,7 +14,7 @@ import (
 
 func handleAuthzGetObjectLegacy(ctx AuthzContext, parser *utils.URIParser) (object authorization.Object, err error) {
 	var (
-		method          []byte
+		method          string
 		requestedObject *authorization.Object
 	)
 
@@ -22,7 +22,7 @@ func handleAuthzGetObjectLegacy(ctx AuthzContext, parser *utils.URIParser) (obje
 		method = ctx.Method()
 	}
 
-	if requestedObject, err = authorization.NewObjectMethodURLOrSchemeHostPath(parser, method, ctx.XOriginalURL(), ctx.XForwardedProto(), ctx.GetXForwardedHost(), ctx.GetXForwardedURI()); err != nil {
+	if requestedObject, err = authorization.NewObjectMethodURLOrSchemeHostPath(parser, []byte(method), []byte(ctx.XOriginalURL()), []byte(ctx.XForwardedProto()), []byte(ctx.GetXForwardedHost()), []byte(ctx.GetXForwardedURI())); err != nil {
 		return object, err
 	}
 

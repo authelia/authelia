@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -264,7 +263,7 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 func identityRetrieverFromStorage(ctx *middlewares.AutheliaCtx) (*session.Identity, error) {
 	var requestBody resetPasswordStep1RequestBody
 
-	err := json.Unmarshal(ctx.PostBody(), &requestBody)
+	err := unmarshalPostBody(ctx, &requestBody)
 	if err != nil {
 		return nil, err
 	}

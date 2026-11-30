@@ -24,26 +24,26 @@ const (
 	anonymous = "<anonymous>"
 )
 
-var (
-	headerAuthorization   = []byte(headers.Authorization)
-	headerWWWAuthenticate = []byte(headers.WWWAuthenticate)
+const (
+	headerAuthorization   = headers.Authorization
+	headerWWWAuthenticate = headers.WWWAuthenticate
 
-	headerProxyAuthorization = []byte(headers.ProxyAuthorization)
-	headerProxyAuthenticate  = []byte(headers.ProxyAuthenticate)
+	headerProxyAuthorization = headers.ProxyAuthorization
+	headerProxyAuthenticate  = headers.ProxyAuthenticate
 
-	headerSessionUsername = []byte("Session-Username")
-	headerRemoteUser      = []byte(schema.HeaderRemoteUser)
-	headerRemoteGroups    = []byte(schema.HeaderRemoteGroups)
-	headerRemoteName      = []byte(schema.HeaderRemoteName)
-	headerRemoteEmail     = []byte(schema.HeaderRemoteEmail)
+	headerSessionUsername = "Session-Username"
+	headerRemoteUser      = schema.HeaderRemoteUser
+	headerRemoteGroups    = schema.HeaderRemoteGroups
+	headerRemoteName      = schema.HeaderRemoteName
+	headerRemoteEmail     = schema.HeaderRemoteEmail
 )
 
 const (
 	headerAuthorizationSchemeBasic = "basic"
 )
 
-var (
-	headerValueAuthenticateBasic = []byte(`Basic realm="Authorization Required"`)
+const (
+	headerValueAuthenticateBasic = `Basic realm="Authorization Required"`
 )
 
 const (
@@ -74,18 +74,6 @@ const (
 
 const (
 	formArgExternalIdentityRelay = "external_identity_relay"
-)
-
-var (
-	qryArgRD        = []byte(queryArgRD)
-	qryArgFlowID    = []byte(oidc.FormParameterFlowID)
-	qryArgAuth      = []byte(queryArgAuth)
-	qryArgConsentID = []byte(queryArgConsentID)
-	qryArgSubflow   = []byte(queryArgSubflow)
-)
-
-var (
-	qryValueBasic = []byte("basic")
 )
 
 var (

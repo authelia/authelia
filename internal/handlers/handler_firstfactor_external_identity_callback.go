@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
-	"github.com/valyala/fasthttp"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
@@ -55,9 +54,13 @@ func FirstFactorExternalIdentitySharedCallbackPOST(ctx *middlewares.AutheliaCtx)
 }
 
 func handleExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx, shared bool) {
-	args := ctx.PostArgs()
+	_, _ = ctx.PostBody()
 
-	if len(args.Peek(formArgExternalIdentityRelay)) == 0 && externalIdentityCallbackRelay(ctx, args, shared) {
+	_ = ctx.Request.ParseForm()
+
+	args := ctx.Request.PostForm
+
+	if len(args.Get(formArgExternalIdentityRelay)) == 0 && externalIdentityCallbackRelay(ctx, args, shared) {
 		return
 	}
 
@@ -66,7 +69,7 @@ func handleExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx, shared boo
 
 var externalIdentityCallbackRelayParameters = []string{queryArgCode, queryArgState, queryArgISS, queryArgError, queryArgErrorDescription, queryArgErrorHint}
 
-func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, shared bool) (relayed bool) {
+func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args url.Values, shared bool) (relayed bool) {
 	provider, ok := externalIdentityCallbackRelayProvider(ctx, args, shared)
 	if !ok || provider.ResponseMode() != identity.ResponseModeFormPost || provider.SharedRedirectURI() != shared {
 		return false
@@ -84,8 +87,8 @@ func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.
 	parameters := url.Values{formArgExternalIdentityRelay: []string{"true"}}
 
 	for _, name := range externalIdentityCallbackRelayParameters {
-		if value := args.Peek(name); len(value) != 0 {
-			parameters.Set(name, string(value))
+		if value := args.Get(name); len(value) != 0 {
+			parameters.Set(name, value)
 		}
 	}
 
@@ -93,19 +96,19 @@ func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.
 	ctx.SetContentType("text/html; charset=utf-8")
 	ctx.SetStatusCode(http.StatusOK)
 
-	oauthelia2.DefaultFormPostResponseWriter(ctx, ctx.Providers.Templates.GetOpenIDConnectAuthorizeResponseFormPostTemplate(), redirectURI, parameters)
+	oauthelia2.DefaultFormPostResponseWriter(ctx.Response, ctx.Providers.Templates.GetOpenIDConnectAuthorizeResponseFormPostTemplate(), redirectURI, parameters)
 
 	return true
 }
 
-func externalIdentityCallbackRelayProvider(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, shared bool) (provider identity.Provider, ok bool) {
+func externalIdentityCallbackRelayProvider(ctx *middlewares.AutheliaCtx, args url.Values, shared bool) (provider identity.Provider, ok bool) {
 	if !shared {
-		id, _ := ctx.UserValue("provider").(string)
+		id := ctx.RouteParam("provider")
 
 		return ctx.Providers.ExternalIdentity.Get(id)
 	}
 
-	issuer := string(args.Peek(queryArgISS))
+	issuer := args.Get(queryArgISS)
 
 	if issuer == "" {
 		return nil, false
@@ -129,7 +132,7 @@ func externalIdentityRedirectURIName(shared bool) string {
 }
 
 //nolint:gocyclo // The function is a linear sequence of validations which is clearer than the sum of its parts.
-func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, mode string, shared bool) {
+func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args url.Values, mode string, shared bool) {
 	userSession, err := ctx.GetSession()
 	if err != nil {
 		ctx.Logger.WithError(err).Errorf("%s: %s", logFmtErrExternalIdentityCallback, errStrUserSessionData)
@@ -145,7 +148,7 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 
 	// The shared redirect URI does not identify the provider, so the provider is the one the flow in progress was started
 	// with. The 'iss' parameter which must accompany a response delivered to it is validated against that provider.
-	id, _ := ctx.UserValue("provider").(string)
+	id := ctx.RouteParam("provider")
 
 	if shared && flow != nil {
 		id = flow.Provider
@@ -220,7 +223,7 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		return
 	}
 
-	if subtle.ConstantTimeCompare(args.Peek(queryArgState), []byte(flow.State)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(args.Get(queryArgState)), []byte(flow.State)) != 1 {
 		log.Errorf("%s: the state does not match", logFmtErrExternalIdentityCallback)
 
 		externalIdentityRedirect(ctx, failure)
@@ -229,7 +232,7 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 	}
 
 	// The 'iss' parameter is checked before the 'error' parameter as RFC9207 applies to error responses as well.
-	if issuer := string(args.Peek(queryArgISS)); issuer != "" {
+	if issuer := args.Get(queryArgISS); issuer != "" {
 		if issuer != provider.Issuer() {
 			log.Errorf("%s: the 'iss' parameter does not match the configured issuer", logFmtErrExternalIdentityCallback)
 
@@ -263,14 +266,14 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		}
 	}
 
-	if e := string(args.Peek(queryArgError)); e != "" {
+	if e := args.Get(queryArgError); e != "" {
 		// Every value is supplied by the provider, or by anyone able to direct the browser to the callback, so each is
 		// sanitized before it is logged. None of them is ever rendered.
 		fields := logrus.Fields{queryArgError: identity.SanitizeProviderErrorValue(e)}
 
 		for _, name := range []string{queryArgErrorDescription, queryArgErrorHint} {
-			if value := args.Peek(name); len(value) != 0 {
-				fields[name] = identity.SanitizeProviderErrorValue(string(value))
+			if value := args.Get(name); len(value) != 0 {
+				fields[name] = identity.SanitizeProviderErrorValue(value)
 			}
 		}
 
@@ -281,7 +284,7 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		return
 	}
 
-	code := string(args.Peek(queryArgCode))
+	code := args.Get(queryArgCode)
 
 	if code == "" {
 		log.Errorf("%s: the authorization code is absent", logFmtErrExternalIdentityCallback)

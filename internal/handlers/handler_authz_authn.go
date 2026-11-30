@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -188,8 +187,8 @@ func (s *CookieSessionAuthnStrategy) HandleUnauthorized(_ AuthzContext, _ *Authn
 // HeaderAuthnStrategy is a header AuthnStrategy.
 type HeaderAuthnStrategy struct {
 	authn              AuthnType
-	headerAuthorize    []byte
-	headerAuthenticate []byte
+	headerAuthorize    string
+	headerAuthenticate string
 	handleAuthenticate bool
 	statusAuthenticate int
 	schemes            model.AuthorizationSchemes
@@ -233,7 +232,7 @@ func NewCachedBasicAuthHandler(lifespan time.Duration) BasicAuthHandler {
 
 // Get returns the Authn information for this AuthnStrategy.
 func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, object *authorization.Object) (authn *Authn, err error) {
-	var value []byte
+	var value string
 
 	authn = &Authn{
 		Type:     s.authn,
@@ -248,7 +247,7 @@ func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, obje
 
 	authz := model.NewAuthorization()
 
-	if err = authz.ParseBytes(value); err != nil {
+	if err = authz.Parse(value); err != nil {
 		return authn, fmt.Errorf("failed to parse content of %s header: %w", s.headerAuthorize, err)
 	}
 
@@ -265,7 +264,7 @@ func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, obje
 
 	if !s.schemes.Has(scheme) {
 		ctx.GetLogger().
-			WithFields(map[string]any{"scheme": authn.Header.Authorization.SchemeRaw(), "header": string(s.headerAuthorize)}).
+			WithFields(map[string]any{"scheme": authn.Header.Authorization.SchemeRaw(), "header": s.headerAuthorize}).
 			Debug("Skipping header authorization as the scheme and header combination is unknown to this endpoint configuration")
 
 		return authn, nil
@@ -280,7 +279,7 @@ func (s *HeaderAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, obje
 		details, clientID, ccs, level, err = handleVerifyGETAuthorizationBearer(ctx, authn, object, s.extended)
 	default:
 		ctx.GetLogger().
-			WithFields(map[string]any{"scheme": authn.Header.Authorization.SchemeRaw(), "header": string(s.headerAuthorize)}).
+			WithFields(map[string]any{"scheme": authn.Header.Authorization.SchemeRaw(), "header": s.headerAuthorize}).
 			Debug("Skipping header authorization as the scheme is unknown to this endpoint configuration")
 
 		return authn, nil
@@ -333,8 +332,8 @@ func (s *HeaderAuthnStrategy) HandleUnauthorized(ctx AuthzContext, authn *Authn,
 
 	if authn.Header.Authorization != nil && authn.Header.Authorization.Scheme() == model.AuthorizationSchemeBearer && authn.Header.Error != nil {
 		ctx.SetResponseHeaderValue(s.headerAuthenticate, fmt.Sprintf(`Bearer %s`, oidc.RFC6750Header(authn.Header.Realm, authn.Header.Scope, authn.Header.Error)))
-	} else if s.headerAuthenticate != nil {
-		ctx.SetResponseHeaderValueBytes(s.headerAuthenticate, headerValueAuthenticateBasic)
+	} else if len(s.headerAuthenticate) != 0 {
+		ctx.SetResponseHeaderValue(s.headerAuthenticate, headerValueAuthenticateBasic)
 	}
 }
 
@@ -348,7 +347,7 @@ type HeaderLegacyAuthnStrategy struct {
 // Get returns the Authn information for this AuthnStrategy.
 func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager, object *authorization.Object) (authn *Authn, err error) {
 	var (
-		value, header []byte
+		value, header string
 	)
 
 	authn = &Authn{
@@ -357,7 +356,7 @@ func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager
 		Details:  newAnonymousUserDetails(),
 	}
 
-	if qryValueAuth := ctx.GetRequestQueryArgValue(qryArgAuth); bytes.Equal(qryValueAuth, qryValueBasic) {
+	if qryValueAuth := ctx.GetRequestQueryArgValue(queryArgAuth); qryValueAuth == headerAuthorizationSchemeBasic {
 		authn.Type = AuthnTypeAuthorization
 		header = headerAuthorization
 	} else {
@@ -375,7 +374,7 @@ func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager
 
 	authz := model.NewAuthorization()
 
-	if err = authz.ParseBytes(value); err != nil {
+	if err = authz.Parse(value); err != nil {
 		return authn, fmt.Errorf("failed to parse content of %s header: %w", header, err)
 	}
 
@@ -388,7 +387,7 @@ func (s *HeaderLegacyAuthnStrategy) Get(ctx AuthzContext, _ session.AuthzManager
 		break
 	default:
 		ctx.GetLogger().
-			WithFields(map[string]any{"scheme": authn.Header.Authorization.SchemeRaw(), "header": string(header)}).
+			WithFields(map[string]any{"scheme": authn.Header.Authorization.SchemeRaw(), "header": header}).
 			Debug("Skipping header authorization as the scheme is unknown to this endpoint configuration")
 
 		return authn, fmt.Errorf("header is malformed: unsupported scheme '%s': supported schemes '%s'", scheme, strings.ToTitle(headerAuthorizationSchemeBasic))
@@ -425,7 +424,7 @@ func (s *HeaderLegacyAuthnStrategy) HandleUnauthorized(ctx AuthzContext, authn *
 	handleAuthzUnauthorizedAuthorizationBasic(ctx, authn)
 }
 
-func handleGetBasic(ctx AuthzContext, delayer middlewares.Delayer, authn *Authn, object *authorization.Object, header []byte, validate BasicAuthHandler, extended bool) (details *authentication.UserDetailsExtended, level authentication.Level, err error) {
+func handleGetBasic(ctx AuthzContext, delayer middlewares.Delayer, authn *Authn, object *authorization.Object, header string, validate BasicAuthHandler, extended bool) (details *authentication.UserDetailsExtended, level authentication.Level, err error) {
 	var (
 		ban           regulation.BanType
 		value         string
@@ -550,7 +549,7 @@ func handleAuthnCookieValidate(ctx AuthzContext, userSession *session.UserSessio
 		return true
 	}
 
-	if username := ctx.GetRequestHeaderValue(headerSessionUsername); username != nil && !strings.EqualFold(string(username), userSession.Username) {
+	if username := ctx.GetRequestHeaderValue(headerSessionUsername); len(username) != 0 && !strings.EqualFold(username, userSession.Username) {
 		ctx.GetLogger().WithField("username", userSession.Username).Warnf("Session for user does not match the Session-Username header with value '%s' which could be a sign of a cookie hijack", username)
 
 		return true

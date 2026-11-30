@@ -48,9 +48,9 @@ func WebAuthnWellKnownGET(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	middlewares.SetContentTypeApplicationJSON(ctx.RequestCtx)
+	middlewares.SetContentTypeApplicationJSON(ctx.Response)
 
-	if err = json.NewEncoder(ctx.RequestCtx).Encode(related); err != nil {
+	if err = json.NewEncoder(ctx.Response).Encode(related); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred encoding the response")
 	}
 }

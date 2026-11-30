@@ -42,7 +42,7 @@ type Authz struct {
 
 // AuthzHeader represents a response header which is set from a resolved user attribute.
 type AuthzHeader struct {
-	Key       []byte
+	Key       string
 	Attribute string
 }
 

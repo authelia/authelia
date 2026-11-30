@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -74,7 +73,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
+	if err = unmarshalPostBody(ctx, &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a TOTP registration session for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
 		ctx.SetStatusCode(http.StatusBadRequest)
@@ -165,7 +164,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
+	if err = unmarshalPostBody(ctx, &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
 		ctx.SetStatusCode(http.StatusBadRequest)

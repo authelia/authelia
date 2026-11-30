@@ -28,7 +28,7 @@ func OAuth2JSONWebKeySetGET(ctx *middlewares.AutheliaCtx) {
 
 	ctx.SetContentTypeApplicationJSON()
 
-	if err = json.NewEncoder(ctx).Encode(ctx.Providers.OpenIDConnect.Issuer.GetPublicJSONWebKeys(ctx)); err != nil {
+	if err = json.NewEncoder(ctx.Response).Encode(ctx.Providers.OpenIDConnect.Issuer.GetPublicJSONWebKeys(ctx)); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred encoding JSON web key set")
 	}
 }

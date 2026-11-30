@@ -99,11 +99,6 @@ const (
 	UserValueKeyAuthzEndpoint                     = "authelia.authz_endpoint"
 )
 
-// Router user value keys.
-const (
-	UserValueRouterKeyExtAuthzPath = "extauthz"
-)
-
 // Startup check log messages and provider names.
 const (
 	LogMessageStartupCheckError      = "Error occurred running a startup check"

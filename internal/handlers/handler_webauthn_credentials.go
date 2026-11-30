@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -18,21 +17,17 @@ import (
 )
 
 func getWebAuthnCredentialIDFromContext(ctx *middlewares.AutheliaCtx) (int, error) {
-	value := ctx.UserValue("credentialID")
-
-	switch v := value.(type) {
-	case nil:
+	value := ctx.RouteParam("credentialID")
+	if value == "" {
 		return 0, fmt.Errorf("error occurred retrieving WebAuthn Credential ID from context: the user value wasn't set")
-	case string:
-		credentialID, err := strconv.Atoi(v)
-		if err != nil {
-			return 0, fmt.Errorf("error occurred retrieving WebAuthn Credential ID from context: failed to parse '%s' as an integer: %w", v, err)
-		}
-
-		return credentialID, nil
-	default:
-		return 0, fmt.Errorf("error occurred retrieving WebAuthn Credential ID from context: the type '%T' is not a string", value)
 	}
+
+	credentialID, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("error occurred retrieving WebAuthn Credential ID from context: failed to parse '%s' as an integer: %w", value, err)
+	}
+
+	return credentialID, nil
 }
 
 // WebAuthnCredentialsGET returns all credentials registered for the current user.
@@ -115,7 +110,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
+	if err = unmarshalPostBody(ctx, &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
 		ctx.SetStatusCode(http.StatusBadRequest)

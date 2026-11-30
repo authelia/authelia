@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -43,6 +44,16 @@ const (
 	eventLogCategoryOneTimePassword    = "One-Time Password"
 	eventLogCategoryWebAuthnCredential = "WebAuthn Credential" //nolint:gosec
 )
+
+func unmarshalPostBody(ctx *middlewares.AutheliaCtx, v any) (err error) {
+	var body []byte
+
+	if body, err = ctx.PostBody(); err != nil {
+		return err
+	}
+
+	return json.Unmarshal(body, v)
+}
 
 func passwordResetFailureReason(err error) string {
 	if err == nil {

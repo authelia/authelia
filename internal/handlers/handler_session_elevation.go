@@ -418,7 +418,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 
 // UserSessionElevateDELETE marks a pending elevation session as revoked.
 func UserSessionElevateDELETE(ctx *middlewares.AutheliaCtx) {
-	value := ctx.UserValue("id").(string)
+	value := ctx.RouteParam("id")
 
 	decoded := make([]byte, base64.RawURLEncoding.DecodedLen(len(value)))
 

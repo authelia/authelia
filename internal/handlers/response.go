@@ -15,10 +15,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -520,10 +520,10 @@ func doMarkAuthenticationAttempt(ctx *middlewares.AutheliaCtx, successful bool, 
 		err                       error
 	)
 
-	if referer := ctx.Request.Header.Referer(); referer != nil {
+	if referer := ctx.Request.Header.Get(headers.Referer); len(referer) != 0 {
 		var refererURL *url.URL
 
-		if refererURL, err = url.ParseRequestURI(string(referer)); err == nil {
+		if refererURL, err = url.ParseRequestURI(referer); err == nil {
 			requestURI = refererURL.Query().Get(queryArgRD)
 			requestMethod = refererURL.Query().Get(queryArgRM)
 		}
@@ -556,15 +556,22 @@ func respondUnauthorized(ctx *middlewares.AutheliaCtx, message middlewares.Error
 	ctx.SetJSONError(message)
 }
 
-// SetStatusCodeResponse writes a response status code and an appropriate body on either a
-// *fasthttp.RequestCtx or *middlewares.AutheliaCtx.
-func SetStatusCodeResponse(ctx *fasthttp.RequestCtx, statusCode int) {
-	ctx.Response.Reset()
+// SetStatusCodeResponse writes a response status code and an appropriate body to the [http.ResponseWriter]. Any response
+// previously written to a *middlewares.Response is discarded, and any headers previously set are removed.
+func SetStatusCodeResponse(w http.ResponseWriter, statusCode int) {
+	if resp, ok := middlewares.ResponseFromWriter(w); ok {
+		resp.Reset()
+	} else {
+		for key := range w.Header() {
+			w.Header().Del(key)
+		}
+	}
 
-	middlewares.SetContentTypeTextPlain(ctx)
+	middlewares.SetContentTypeTextPlain(w)
 
-	ctx.SetStatusCode(statusCode)
-	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, http.StatusText(statusCode)))
+	w.WriteHeader(statusCode)
+
+	_, _ = fmt.Fprintf(w, "%d %s", statusCode, http.StatusText(statusCode))
 }
 
 type markContext interface {

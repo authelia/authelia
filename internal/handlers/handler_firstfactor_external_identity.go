@@ -42,7 +42,7 @@ func FirstFactorExternalIdentityPOST(ctx *middlewares.AutheliaCtx) {
 		err         error
 	)
 
-	if id, ok = ctx.UserValue("provider").(string); !ok {
+	if id = ctx.RouteParam("provider"); id == "" {
 		ctx.Logger.Error("Error occurred starting an external identity login: the provider user value wasn't set")
 
 		ctx.SetJSONError(messageExternalIdentityLoginFailed)

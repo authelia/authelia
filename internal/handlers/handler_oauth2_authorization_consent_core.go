@@ -241,20 +241,20 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 		err       error
 	)
 
-	bytesConsentID := ctx.QueryArgs().PeekBytes(qryArgConsentID)
+	rawConsentID := ctx.QueryArgs().Get(queryArgConsentID)
 
-	if len(bytesConsentID) == 0 {
+	if len(rawConsentID) == 0 {
 		return nil, false
 	}
 
-	if consentID, err = uuid.ParseBytes(bytesConsentID); err != nil {
+	if consentID, err = uuid.Parse(rawConsentID); err != nil {
 		if restart {
-			handleOAuth2AuthorizationConsentPendingRestart(ctx, client, requester, bytesConsentID, err)
+			handleOAuth2AuthorizationConsentPendingRestart(ctx, client, requester, rawConsentID, err)
 
 			return nil, false
 		}
 
-		ctx.GetLogger().Errorf(logFmtErrConsentParseChallengeID, requester.GetID(), client.GetID(), client.GetConsentPolicy(), bytesConsentID, err)
+		ctx.GetLogger().Errorf(logFmtErrConsentParseChallengeID, requester.GetID(), client.GetID(), client.GetConsentPolicy(), rawConsentID, err)
 
 		ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentMalformedChallengeID)
 
@@ -263,7 +263,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 
 	if consent, err = handleOAuth2ConsentSessionLoadBound(ctx, consentID); err != nil {
 		if restart && (errors.Is(err, errOAuth2ConsentSessionNotBound) || errors.Is(err, sql.ErrNoRows)) {
-			handleOAuth2AuthorizationConsentPendingRestart(ctx, client, requester, bytesConsentID, err)
+			handleOAuth2AuthorizationConsentPendingRestart(ctx, client, requester, rawConsentID, err)
 
 			return nil, false
 		}
@@ -291,7 +291,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 
 	if err = consent.MatchesRequester(requester, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)); err != nil {
 		if restart {
-			handleOAuth2AuthorizationConsentPendingRestart(ctx, client, requester, bytesConsentID, oauthelia2.ErrorToDebugRFC6749Error(err))
+			handleOAuth2AuthorizationConsentPendingRestart(ctx, client, requester, rawConsentID, oauthelia2.ErrorToDebugRFC6749Error(err))
 
 			return nil, false
 		}
@@ -306,7 +306,7 @@ func handleOAuth2AuthorizationConsentPending(ctx *middlewares.AutheliaCtx, clien
 	return consent, false
 }
 
-func handleOAuth2AuthorizationConsentPendingRestart(ctx *middlewares.AutheliaCtx, client oidc.Client, requester oauthelia2.Requester, consentID []byte, err error) {
+func handleOAuth2AuthorizationConsentPendingRestart(ctx *middlewares.AutheliaCtx, client oidc.Client, requester oauthelia2.Requester, consentID string, err error) {
 	ctx.GetLogger().
 		WithError(err).
 		Warnf("Authorization Request with id '%s' on client with id '%s' is being restarted as the referenced consent session with id '%s' can't be used by this user agent", requester.GetID(), client.GetID(), consentID)

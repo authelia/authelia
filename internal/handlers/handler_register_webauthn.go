@@ -6,7 +6,6 @@ package handlers
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -50,7 +49,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
+	if err = unmarshalPostBody(ctx, &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
 		ctx.SetStatusCode(http.StatusBadRequest)
@@ -254,7 +253,13 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 		}
 	}()
 
-	if response, err = protocol.ParseCredentialCreationResponseBody(bytes.NewReader(ctx.PostBody())); err != nil {
+	var raw []byte
+
+	if raw, err = ctx.PostBody(); err == nil {
+		response, err = protocol.ParseCredentialCreationResponseBody(bytes.NewReader(raw))
+	}
+
+	if err != nil {
 		ctx.Logger.WithError(webauthn.FormatError(err)).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
 		ctx.SetStatusCode(http.StatusBadRequest)

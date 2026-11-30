@@ -13,7 +13,7 @@ import (
 
 func handleAuthzGetObjectForwardAuth(ctx AuthzContext, parser *utils.URIParser) (object authorization.Object, err error) {
 	var (
-		method          []byte
+		method          string
 		requestedObject *authorization.Object
 	)
 
@@ -21,7 +21,7 @@ func handleAuthzGetObjectForwardAuth(ctx AuthzContext, parser *utils.URIParser) 
 		return object, fmt.Errorf("header 'X-Forwarded-Method' is empty")
 	}
 
-	if requestedObject, err = authorization.NewObjectMethodSchemeHostPath(parser, method, ctx.XForwardedProto(), ctx.XForwardedHost(), ctx.XForwardedURI()); err != nil {
+	if requestedObject, err = authorization.NewObjectMethodSchemeHostPath(parser, []byte(method), []byte(ctx.XForwardedProto()), []byte(ctx.XForwardedHost()), []byte(ctx.XForwardedURI())); err != nil {
 		return object, err
 	}
 

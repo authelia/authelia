@@ -47,7 +47,7 @@ func handleAuthzPortalURLFromQuery(ctx AuthzContext, parser *utils.URIParser) (p
 }
 
 func handleAuthzPortalURLFromQueryLegacy(ctx AuthzContext, parser *utils.URIParser) (portalURL *url.URL, err error) {
-	return parseAuthzPortalURL(ctx.GetRequestQueryArgValue(qryArgRD), parser)
+	return parseAuthzPortalURL(ctx.GetRequestQueryArgValue(queryArgRD), parser)
 }
 
 func handleAuthzAuthorizedStandard(ctx AuthzContext, headers []AuthzHeader, authn *Authn) {
@@ -93,5 +93,5 @@ func handleAuthzUnauthorizedAuthorizationBasic(ctx AuthzContext, authn *Authn) {
 
 	ctx.ReplyUnauthorized()
 
-	ctx.SetResponseHeaderValueBytes(headerWWWAuthenticate, headerValueAuthenticateBasic)
+	ctx.SetResponseHeaderValue(headerWWWAuthenticate, headerValueAuthenticateBasic)
 }

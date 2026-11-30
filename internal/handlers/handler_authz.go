@@ -58,44 +58,44 @@ type AuthzContext interface {
 	GetJWTWithTimeFuncOption() (option jwt.ParserOption)
 
 	// Method should return the HTTP method used for the request.
-	Method() (method []byte)
+	Method() (method string)
 
 	// Host should return the Host of the request.
-	Host() (host []byte)
+	Host() (host string)
 
 	// XForwardedMethod should return the X-Forwarded-Method header of the request.
-	XForwardedMethod() (method []byte)
+	XForwardedMethod() (method string)
 
 	// XForwardedProto should return the X-Forwarded-Proto header of the request.
-	XForwardedProto() (proto []byte)
+	XForwardedProto() (proto string)
 
 	// XForwardedHost should return the X-Forwarded-Host header of the request.
-	XForwardedHost() (host []byte)
+	XForwardedHost() (host string)
 
 	// GetXForwardedHost should return the X-Forwarded-Host header of the request falling back to the Host header.
-	GetXForwardedHost() (host []byte)
+	GetXForwardedHost() (host string)
 
 	// XForwardedURI should return the X-Forwarded-URI header of the request.
-	XForwardedURI() (uri []byte)
+	XForwardedURI() (uri string)
 
 	// GetXForwardedURI should return the X-Forwarded-URI header of the request falling back to the start line request
 	// path.
-	GetXForwardedURI() (uri []byte)
+	GetXForwardedURI() (uri string)
 
 	// XOriginalMethod should return the X-Original-Method header of the request.
-	XOriginalMethod() (method []byte)
+	XOriginalMethod() (method string)
 
 	// XOriginalURL should return the X-Original-URL header of the request.
-	XOriginalURL() (url []byte)
+	XOriginalURL() (url string)
 
 	// GetXOriginalURLOrXForwardedURL should return the X-Original-URL header or X-Forwarded-* headers of the request.
 	GetXOriginalURLOrXForwardedURL() (requestURI *url.URL, err error)
 
 	// XAutheliaURL should return the X-Authelia-URL header of the request.
-	XAutheliaURL() (url []byte)
+	XAutheliaURL() (url string)
 
 	// QueryArgAutheliaURL should return the authelia_url query argument from the request.
-	QueryArgAutheliaURL() (url []byte)
+	QueryArgAutheliaURL() (url string)
 
 	// IssuerURL should return the issuer URL of the request.
 	IssuerURL() (issuerURL *url.URL, err error)
@@ -104,19 +104,16 @@ type AuthzContext interface {
 	GetAuthzSessionManagerByTargetURI(targetURL *url.URL) (manager session.AuthzManager, err error)
 
 	// GetRequestQueryArgValue should return the request URI of the request.
-	GetRequestQueryArgValue(key []byte) (value []byte)
+	GetRequestQueryArgValue(key string) (value string)
 
 	// GetRequestHeaderValue returns the value of the header with the given key.
-	GetRequestHeaderValue(key []byte) (value []byte)
+	GetRequestHeaderValue(key string) (value string)
 
 	// SetResponseHeaderValue should set the value of the header with the given key.
-	SetResponseHeaderValue(key []byte, value string)
-
-	// SetResponseHeaderValueBytes should set the value of the header with the given key.
-	SetResponseHeaderValueBytes(key, value []byte)
+	SetResponseHeaderValue(key, value string)
 
 	// AuthzPath should return the path of the authorization request.
-	AuthzPath() (uri []byte)
+	AuthzPath() (uri string)
 
 	// IsNavigation should return true if the request is a top-level browser navigation.
 	IsNavigation() (navigation bool)

@@ -27,12 +27,12 @@ func handleOAuth2AuthorizationConsentModeImplicit(ctx *middlewares.AutheliaCtx, 
 		err       error
 	)
 
-	switch bytesConsentID := ctx.QueryArgs().PeekBytes(qryArgConsentID); len(bytesConsentID) {
+	switch rawConsentID := ctx.QueryArgs().Get(queryArgConsentID); len(rawConsentID) {
 	case 0:
 		return handleOAuth2AuthorizationConsentModeImplicitWithoutID(ctx, issuer, client, userSession, subject, rw, r, requester)
 	default:
-		if consentID, err = uuid.ParseBytes(bytesConsentID); err != nil {
-			ctx.GetLogger().Errorf(logFmtErrConsentParseChallengeID, requester.GetID(), client.GetID(), client.GetConsentPolicy(), bytesConsentID, err)
+		if consentID, err = uuid.Parse(rawConsentID); err != nil {
+			ctx.GetLogger().Errorf(logFmtErrConsentParseChallengeID, requester.GetID(), client.GetID(), client.GetConsentPolicy(), rawConsentID, err)
 
 			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentMalformedChallengeID)
 
