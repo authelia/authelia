@@ -192,3 +192,32 @@ func TestPostBodyShouldCacheError(t *testing.T) {
 	assert.Equal(t, err, again)
 	assert.True(t, ctx.isBodyTooLarge())
 }
+
+func TestBridgeAdaptorShouldReply413OnChunkedOverrunInParseForm(t *testing.T) {
+	var invoked bool
+
+	handler := LimitRequestBody(64)(NewBridgeBuilder(schema.Configuration{}, NewProvidersBasic()).Build()(
+		NewHTTPToAutheliaHandlerAdaptor(func(ctx *AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
+			invoked = true
+
+			if err := r.ParseForm(); err != nil {
+				rw.WriteHeader(http.StatusBadRequest)
+
+				return
+			}
+
+			rw.WriteHeader(http.StatusOK)
+		}),
+	))
+
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("value="+strings.Repeat("a", 1024)))
+	r.ContentLength = -1
+	r.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+
+	w := httptest.NewRecorder()
+
+	handler.ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	assert.False(t, invoked)
+}
