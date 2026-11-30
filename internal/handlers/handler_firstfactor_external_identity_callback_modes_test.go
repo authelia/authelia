@@ -5,14 +5,20 @@
 package handlers
 
 import (
+	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -182,6 +188,149 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 
 		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", mock.Ctx.Response.Header().Get(headers.Location))
+	})
+}
+
+func TestFirstFactorExternalIdentityCallbackPOSTBody(t *testing.T) {
+	key, server, requests := newTestOpenIDConnectUpstream(t)
+
+	defer server.Close()
+
+	t.Run("ShouldNotHandleOverLimitBody", func(t *testing.T) {
+		mock := newTestOpenIDConnectCallbackMock(t)
+
+		defer mock.Close()
+
+		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
+
+		mock.SetRouteParams("provider", "example")
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.SetRequestURI("/api/identity/example/callback")
+		mock.Ctx.Request.Host = "login.example.com:8080"
+		mock.Ctx.Request.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+		mock.SetRequestBody(t, "external_identity_relay=true&state=the-state&code=the-code")
+		mock.Ctx.Request.Body = http.MaxBytesReader(httptest.NewRecorder(), mock.Ctx.Request.Body, 45)
+		mock.Ctx.Request.ContentLength = -1
+
+		setTestExternalIdentityFlow(t, mock)
+
+		observed := requests.Load()
+
+		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
+
+		_, err := mock.Ctx.PostBody()
+
+		var e *http.MaxBytesError
+
+		require.ErrorAs(t, err, &e)
+
+		assert.Empty(t, mock.Ctx.Response.Header().Get(headers.Location))
+		assert.NotEqual(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, observed, requests.Load())
+
+		userSession, err := mock.Ctx.GetSession()
+		require.NoError(t, err)
+
+		assert.NotNil(t, userSession.ExternalIdentity)
+	})
+
+	t.Run("ShouldReplyRequestEntityTooLargeThroughBridge", func(t *testing.T) {
+		handler := middlewares.LimitRequestBody(16)(middlewares.NewBridgeBuilder(schema.Configuration{}, middlewares.Providers{}).Build()(FirstFactorExternalIdentityCallbackPOST))
+
+		r := httptest.NewRequest(http.MethodPost, "/api/identity/example/callback", strings.NewReader("external_identity_relay=true&state=the-state&code=the-code"))
+		r.ContentLength = -1
+		r.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+
+		w := httptest.NewRecorder()
+
+		handler.ServeHTTP(w, r)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+		assert.Empty(t, w.Header().Get(headers.Location))
+	})
+
+	t.Run("ShouldReplyBadRequestOnBodyReadError", func(t *testing.T) {
+		mock := newTestOpenIDConnectCallbackMock(t)
+
+		defer mock.Close()
+
+		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
+
+		mock.SetRouteParams("provider", "example")
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.SetRequestURI("/api/identity/example/callback")
+		mock.Ctx.Request.Host = "login.example.com:8080"
+		mock.Ctx.Request.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+		mock.Ctx.Request.Body = io.NopCloser(iotest.ErrReader(errors.New("read failure")))
+		mock.Ctx.ResetBody()
+
+		setTestExternalIdentityFlow(t, mock)
+
+		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
+
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Empty(t, mock.Ctx.Response.Header().Get(headers.Location))
+
+		userSession, err := mock.Ctx.GetSession()
+		require.NoError(t, err)
+
+		assert.NotNil(t, userSession.ExternalIdentity)
+	})
+
+	t.Run("ShouldParseSemicolonInFormValue", func(t *testing.T) {
+		mock := newTestOpenIDConnectCallbackMock(t)
+
+		defer mock.Close()
+
+		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
+
+		mock.SetRouteParams("provider", "example")
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.SetRequestURI("/api/identity/example/callback")
+		mock.Ctx.Request.Host = "login.example.com:8080"
+		mock.Ctx.Request.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+		mock.SetRequestBody(t, "external_identity_relay=true&code=the-code&state=the;state")
+
+		setTestExternalIdentityFlow(t, mock)
+
+		userSession, err := mock.Ctx.GetSession()
+		require.NoError(t, err)
+
+		userSession.ExternalIdentity.State = "the;state"
+
+		require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+		mock.StorageMock.EXPECT().
+			LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+			Return(nil, storage.ErrNoExternalIdentityLink)
+
+		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
+
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, "https://login.example.com:8080/external-identity/link?link_provider=example", mock.Ctx.Response.Header().Get(headers.Location))
+	})
+
+	t.Run("ShouldIgnoreBodyWithoutFormContentType", func(t *testing.T) {
+		mock := newTestOpenIDConnectCallbackMock(t)
+
+		defer mock.Close()
+
+		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
+
+		mock.SetRouteParams("provider", "example")
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.SetRequestURI("/api/identity/example/callback")
+		mock.Ctx.Request.Host = "login.example.com:8080"
+		mock.Ctx.Request.Header.Set(headers.ContentType, "text/plain")
+		mock.SetRequestBody(t, "external_identity_relay=true&code=the-code&state=the-state")
+
+		setTestExternalIdentityFlow(t, mock)
+
+		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
+
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Contains(t, string(mock.Ctx.Response.Body()), `name="external_identity_relay" value="true"`)
+		assert.NotContains(t, string(mock.Ctx.Response.Body()), `name="code"`)
 	})
 }
 

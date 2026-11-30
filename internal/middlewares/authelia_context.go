@@ -210,6 +210,23 @@ func (ctx *AutheliaCtx) PostBody() (body []byte, err error) {
 	return ctx.body, ctx.bodyErr
 }
 
+// PostArgs returns the arguments of the request body parsed with the same lenient rules as QueryArgs when the
+// Content-Type starts with application/x-www-form-urlencoded, otherwise it returns no arguments. The error is the error
+// which occurred reading the request body, if any.
+func (ctx *AutheliaCtx) PostArgs() (args url.Values, err error) {
+	var body []byte
+
+	if body, err = ctx.PostBody(); err != nil {
+		return url.Values{}, err
+	}
+
+	if !strings.HasPrefix(ctx.Request.Header.Get(headers.ContentType), contentTypeApplicationFormURLEncoded) {
+		return url.Values{}, nil
+	}
+
+	return parseQuery(string(body)), nil
+}
+
 // ResetBody discards the cached request body, error and read state so the next PostBody reads Request.Body again.
 func (ctx *AutheliaCtx) ResetBody() {
 	ctx.body = nil

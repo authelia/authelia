@@ -54,11 +54,18 @@ func FirstFactorExternalIdentitySharedCallbackPOST(ctx *middlewares.AutheliaCtx)
 }
 
 func handleExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx, shared bool) {
-	_, _ = ctx.PostBody()
+	args, err := ctx.PostArgs()
+	if err != nil {
+		var e *http.MaxBytesError
 
-	_ = ctx.Request.ParseForm()
+		if !errors.As(err, &e) {
+			ctx.Logger.WithError(err).Error("Error occurred reading the request body")
+		}
 
-	args := ctx.Request.PostForm
+		ctx.ReplyStatusCode(http.StatusBadRequest)
+
+		return
+	}
 
 	if len(args.Get(formArgExternalIdentityRelay)) == 0 && externalIdentityCallbackRelay(ctx, args, shared) {
 		return

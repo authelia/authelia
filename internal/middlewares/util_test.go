@@ -6,9 +6,11 @@ package middlewares
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -438,4 +440,49 @@ func TestAutheliaCtxQueryArgsShouldBeLenient(t *testing.T) {
 	assert.Equal(t, []string{"https://x.example.com/%zz"}, ctx.GetRequestQueryArgValues("authelia_url"))
 	assert.Equal(t, "https://x.example.com/?x=a;b", ctx.QueryArgRedirect())
 	assert.Equal(t, "https://x.example.com/%zz", ctx.QueryArgAutheliaURL())
+}
+
+func TestAutheliaCtxPostArgs(t *testing.T) {
+	testCases := []struct {
+		name        string
+		contentType string
+		body        string
+		limit       int64
+		expected    url.Values
+		err         bool
+	}{
+		{"ShouldParseLeniently", "application/x-www-form-urlencoded", "a=x;y&b=%zz&c=1+2", 0, url.Values{"a": {"x;y"}, "b": {"%zz"}, "c": {"1 2"}}, false},
+		{"ShouldParseWithCharset", "application/x-www-form-urlencoded; charset=utf-8", "a=1", 0, url.Values{"a": {"1"}}, false},
+		{"ShouldIgnoreOtherContentType", "text/plain", "a=1", 0, url.Values{}, false},
+		{"ShouldIgnoreMissingContentType", "", "a=1", 0, url.Values{}, false},
+		{"ShouldReturnBodyError", "application/x-www-form-urlencoded", "a=1&b=2", 3, url.Values{}, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+
+			if tc.contentType != "" {
+				r.Header.Set(headers.ContentType, tc.contentType)
+			}
+
+			if tc.limit != 0 {
+				r.Body = http.MaxBytesReader(httptest.NewRecorder(), r.Body, tc.limit)
+			}
+
+			ctx := &AutheliaCtx{Request: r}
+
+			args, err := ctx.PostArgs()
+
+			if tc.err {
+				var e *http.MaxBytesError
+
+				assert.ErrorAs(t, err, &e)
+			} else {
+				assert.NoError(t, err)
+			}
+
+			assert.Equal(t, tc.expected, args)
+		})
+	}
 }

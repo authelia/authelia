@@ -129,10 +129,11 @@ const (
 const (
 	headerSeparator = ", "
 
-	contentTypeTextPlain       = "text/plain; charset=utf-8"
-	contentTypeTextHTML        = "text/html; charset=utf-8"
-	contentTypeApplicationJSON = ContentTypeApplicationJSON
-	contentTypeApplicationYAML = "application/yaml; charset=utf-8"
+	contentTypeTextPlain                 = "text/plain; charset=utf-8"
+	contentTypeTextHTML                  = "text/html; charset=utf-8"
+	contentTypeApplicationJSON           = ContentTypeApplicationJSON
+	contentTypeApplicationYAML           = "application/yaml; charset=utf-8"
+	contentTypeApplicationFormURLEncoded = "application/x-www-form-urlencoded"
 )
 
 // bodyOpenIDConnectRateLimitExceeded is the JSON body returned by HandlerRateLimitOpenIDConnect. OAuth 2.0 has no
