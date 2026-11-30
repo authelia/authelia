@@ -6,7 +6,9 @@ package middlewares
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -15,7 +17,9 @@ import (
 
 // LimitRequestBody returns a middleware which rejects requests with a Content-Length larger than limit with a 413
 // Request Entity Too Large response, and limits the number of bytes which can be read from the body of any other
-// request to limit. When applied more than once the smallest limit applies. A limit of zero or less disables it.
+// request to limit. Reading beyond the limit is recorded in the request state regardless of how the body is read, so
+// the Bridge replies with a 413 Request Entity Too Large response once the handler returns. When applied more than
+// once the smallest limit applies. A limit of zero or less disables it.
 func LimitRequestBody(limit int64) Middleware {
 	return func(next http.Handler) http.Handler {
 		if limit <= 0 {
@@ -30,12 +34,34 @@ func LimitRequestBody(limit int64) Middleware {
 			}
 
 			if r.Body != nil && r.Body != http.NoBody {
-				r.Body = http.MaxBytesReader(w, r.Body, limit)
+				r = WithRequestState(r)
+
+				state, _ := requestStateFrom(r)
+
+				r.Body = &limitedBody{ReadCloser: http.MaxBytesReader(w, r.Body, limit), state: state}
 			}
 
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+type limitedBody struct {
+	io.ReadCloser
+
+	state *requestState
+}
+
+func (b *limitedBody) Read(p []byte) (n int, err error) {
+	n, err = b.ReadCloser.Read(p)
+
+	var e *http.MaxBytesError
+
+	if err != nil && errors.As(err, &e) {
+		b.state.setBodyTooLarge()
+	}
+
+	return n, err
 }
 
 func writeRequestEntityTooLarge(w http.ResponseWriter, r *http.Request) {

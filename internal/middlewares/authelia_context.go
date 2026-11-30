@@ -237,12 +237,6 @@ func (ctx *AutheliaCtx) resetBody() {
 	ctx.Request.Body = io.NopCloser(bytes.NewReader(ctx.body))
 }
 
-func (ctx *AutheliaCtx) isBodyTooLarge() bool {
-	var e *http.MaxBytesError
-
-	return errors.As(ctx.bodyErr, &e)
-}
-
 func (ctx *AutheliaCtx) resolveURI(uri string) string {
 	base := &url.URL{Scheme: strProtoHTTP, Host: ctx.Request.Host}
 

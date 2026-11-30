@@ -242,3 +242,56 @@ func TestLimitRequestBodyShouldPassThroughWithoutLimit(t *testing.T) {
 		})
 	}
 }
+
+type testCloseRecorder struct {
+	io.Reader
+
+	closed bool
+}
+
+func (r *testCloseRecorder) Close() error {
+	r.closed = true
+
+	return nil
+}
+
+func TestLimitRequestBodyShouldPreserveCloser(t *testing.T) {
+	body := &testCloseRecorder{Reader: bytes.NewReader(bytes.Repeat([]byte("a"), 5))}
+
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	r.Body = body
+
+	LimitRequestBody(10)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, r.Body.Close())
+	})).ServeHTTP(NewResponse(), r)
+
+	assert.True(t, body.closed)
+}
+
+func TestLimitRequestBodyShouldRecordOverrun(t *testing.T) {
+	testCases := []struct {
+		name     string
+		size     int
+		expected bool
+	}{
+		{"ShouldRecordOverrun", 11, true},
+		{"ShouldNotRecordAtLimit", 10, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var actual bool
+
+			r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(bytes.Repeat([]byte("a"), tc.size)))
+			r.ContentLength = -1
+
+			LimitRequestBody(100)(LimitRequestBody(10)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.ReadAll(r.Body)
+
+				actual = isRequestBodyTooLarge(r)
+			}))).ServeHTTP(NewResponse(), r)
+
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}

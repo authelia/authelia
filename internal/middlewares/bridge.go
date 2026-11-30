@@ -71,7 +71,7 @@ func (b *BridgeBuilder) Build() Bridge {
 
 			next(ctx)
 
-			if ctx.isBodyTooLarge() {
+			if isRequestBodyTooLarge(ctx.Request) {
 				ctx.replyRequestEntityTooLarge()
 			}
 

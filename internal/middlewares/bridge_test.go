@@ -6,11 +6,13 @@ package middlewares
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -190,7 +192,10 @@ func TestPostBodyShouldCacheError(t *testing.T) {
 
 	_, again := ctx.PostBody()
 	assert.Equal(t, err, again)
-	assert.True(t, ctx.isBodyTooLarge())
+
+	var e *http.MaxBytesError
+
+	assert.True(t, errors.As(again, &e))
 }
 
 func TestBridgeAdaptorShouldReply413OnChunkedOverrunInParseForm(t *testing.T) {
@@ -251,15 +256,195 @@ func TestAutheliaCtxResetBodyShouldRereadRequestBody(t *testing.T) {
 
 	_, err = ctx.PostBody()
 	require.Error(t, err)
-	assert.True(t, ctx.isBodyTooLarge())
 
 	ctx.Request.Body = io.NopCloser(strings.NewReader("c"))
 
 	ctx.ResetBody()
 
-	assert.False(t, ctx.isBodyTooLarge())
-
 	body, err = ctx.PostBody()
 	require.NoError(t, err)
 	assert.Equal(t, "c", string(body))
+}
+
+func newTestOverrunForm() *http.Request {
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("value="+strings.Repeat("a", 1024)))
+	r.ContentLength = -1
+	r.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+
+	return r
+}
+
+func TestBridgeShouldReply413OnOverrunOutsidePostBody(t *testing.T) {
+	testCases := []struct {
+		name    string
+		handler RequestHandler
+	}{
+		{
+			"ShouldReply413OnDirectBodyRead",
+			func(ctx *AutheliaCtx) {
+				if _, err := io.ReadAll(ctx.Request.Body); err != nil {
+					ctx.ReplyBadRequest()
+
+					return
+				}
+
+				ctx.ReplyOK()
+			},
+		},
+		{
+			"ShouldReply413OnDirectBodyReadIgnoringError",
+			func(ctx *AutheliaCtx) {
+				_, _ = io.ReadAll(ctx.Request.Body)
+
+				ctx.ReplyOK()
+			},
+		},
+		{
+			"ShouldReply413OnParseForm",
+			func(ctx *AutheliaCtx) {
+				if err := ctx.Request.ParseForm(); err != nil {
+					ctx.ReplyBadRequest()
+
+					return
+				}
+
+				ctx.ReplyOK()
+			},
+		},
+		{
+			"ShouldReply413OnInnerMaxBytesReaderLargerThanOuter",
+			func(ctx *AutheliaCtx) {
+				ctx.Request.Body = http.MaxBytesReader(ctx.Response, ctx.Request.Body, 10<<20)
+
+				if err := ctx.Request.ParseForm(); err != nil {
+					ctx.ReplyBadRequest()
+
+					return
+				}
+
+				ctx.ReplyOK()
+			},
+		},
+		{
+			"ShouldReply413OnPostBody",
+			func(ctx *AutheliaCtx) {
+				if _, err := ctx.PostBody(); err != nil {
+					ctx.ReplyBadRequest()
+
+					return
+				}
+
+				ctx.ReplyOK()
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := LimitRequestBody(64)(NewBridgeBuilder(schema.Configuration{}, NewProvidersBasic()).Build()(tc.handler))
+
+			w := httptest.NewRecorder()
+
+			handler.ServeHTTP(w, newTestOverrunForm())
+
+			assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+			assert.Equal(t, "413 Request Entity Too Large", w.Body.String())
+		})
+	}
+}
+
+func TestBridgeShouldNotReply413OnInnerMaxBytesReaderSmallerThanOuter(t *testing.T) {
+	handler := LimitRequestBody(4096)(NewBridgeBuilder(schema.Configuration{}, NewProvidersBasic()).Build()(func(ctx *AutheliaCtx) {
+		ctx.Request.Body = http.MaxBytesReader(ctx.Response, ctx.Request.Body, 64)
+
+		if err := ctx.Request.ParseForm(); err != nil {
+			ctx.ReplyBadRequest()
+
+			return
+		}
+
+		ctx.ReplyOK()
+	}))
+
+	w := httptest.NewRecorder()
+
+	handler.ServeHTTP(w, newTestOverrunForm())
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestBridgeShouldNotReply413OnOtherReadError(t *testing.T) {
+	handler := LimitRequestBody(64)(NewBridgeBuilder(schema.Configuration{}, NewProvidersBasic()).Build()(func(ctx *AutheliaCtx) {
+		if _, err := io.ReadAll(ctx.Request.Body); err != nil {
+			ctx.ReplyBadRequest()
+
+			return
+		}
+
+		ctx.ReplyOK()
+	}))
+
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	r.Body = io.NopCloser(iotest.ErrReader(errors.New("read failure")))
+	r.ContentLength = -1
+
+	w := httptest.NewRecorder()
+
+	handler.ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestBridgeShouldReply413AndCloseConnectionOnServerOverrun(t *testing.T) {
+	server := httptest.NewServer(LimitRequestBody(64)(NewBridgeBuilder(schema.Configuration{}, NewProvidersBasic()).Build()(func(ctx *AutheliaCtx) {
+		_, _ = io.ReadAll(ctx.Request.Body)
+
+		ctx.ReplyOK()
+	})))
+
+	defer server.Close()
+
+	r, err := http.NewRequest(http.MethodPost, server.URL, io.NopCloser(strings.NewReader(strings.Repeat("a", 4096))))
+	require.NoError(t, err)
+
+	r.ContentLength = -1
+
+	resp, err := server.Client().Do(r)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
+	assert.True(t, resp.Close)
+}
+
+func TestBridgeShouldPassRequest(t *testing.T) {
+	var (
+		request *http.Request
+		body    []byte
+		err     error
+	)
+
+	handler := NewBridgeBuilder(schema.Configuration{}, NewProvidersBasic()).Build()(func(ctx *AutheliaCtx) {
+		request = ctx.Request
+
+		body, err = io.ReadAll(ctx.Request.Body)
+	})
+
+	r := httptest.NewRequest(http.MethodPost, "http://auth.example.com/api/oidc/token?example=abc", strings.NewReader("grant_type=authorization_code"))
+	r.RemoteAddr = "192.168.1.5:41234"
+
+	handler.ServeHTTP(NewResponse(), r)
+
+	require.NotNil(t, request)
+	require.NoError(t, err)
+
+	assert.Equal(t, "grant_type=authorization_code", string(body))
+	assert.Equal(t, http.MethodPost, request.Method)
+	assert.Equal(t, "auth.example.com", request.Host)
+	assert.Equal(t, "192.168.1.5:41234", request.RemoteAddr)
+	assert.Equal(t, int64(29), request.ContentLength)
+	assert.Equal(t, "/api/oidc/token", request.URL.Path)
+	assert.Equal(t, "example=abc", request.URL.RawQuery)
+	assert.Equal(t, "abc", request.URL.Query().Get("example"))
 }

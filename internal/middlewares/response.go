@@ -16,8 +16,35 @@ import (
 type requestStateKey struct{}
 
 type requestState struct {
-	mu     sync.RWMutex
-	values map[string]any
+	mu           sync.RWMutex
+	values       map[string]any
+	bodyTooLarge bool
+}
+
+func requestStateFrom(r *http.Request) (state *requestState, ok bool) {
+	state, ok = r.Context().Value(requestStateKey{}).(*requestState)
+
+	return state, ok
+}
+
+func (s *requestState) setBodyTooLarge() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.bodyTooLarge = true
+}
+
+func (s *requestState) isBodyTooLarge() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.bodyTooLarge
+}
+
+func isRequestBodyTooLarge(r *http.Request) bool {
+	state, ok := requestStateFrom(r)
+
+	return ok && state.isBodyTooLarge()
 }
 
 var hopByHopHeaders = []string{
@@ -154,7 +181,7 @@ func ResponseFromWriter(w http.ResponseWriter) (resp *Response, ok bool) {
 
 // WithRequestState returns r with a mutable user value store attached to its context if it does not already have one.
 func WithRequestState(r *http.Request) *http.Request {
-	if _, ok := r.Context().Value(requestStateKey{}).(*requestState); ok {
+	if _, ok := requestStateFrom(r); ok {
 		return r
 	}
 
@@ -163,7 +190,7 @@ func WithRequestState(r *http.Request) *http.Request {
 
 // UserValue returns the request scoped value for the key, or nil if it is not set or the request has no state.
 func UserValue(r *http.Request, key string) any {
-	state, ok := r.Context().Value(requestStateKey{}).(*requestState)
+	state, ok := requestStateFrom(r)
 	if !ok {
 		return nil
 	}
@@ -176,7 +203,7 @@ func UserValue(r *http.Request, key string) any {
 
 // SetUserValue sets a request scoped value. It is a no-op if the request has no state.
 func SetUserValue(r *http.Request, key string, value any) {
-	state, ok := r.Context().Value(requestStateKey{}).(*requestState)
+	state, ok := requestStateFrom(r)
 	if !ok {
 		return
 	}
