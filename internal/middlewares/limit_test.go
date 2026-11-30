@@ -7,6 +7,7 @@ package middlewares
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -149,4 +150,95 @@ func TestLimitRequestBodyShouldHandleNoBody(t *testing.T) {
 	handler.ServeHTTP(NewResponse(), r)
 
 	assert.True(t, called)
+}
+
+func TestLimitRequestBodyShouldMatchBridgeResponse(t *testing.T) {
+	testCases := []struct {
+		name   string
+		accept string
+	}{
+		{"ShouldReplyJSON", "application/json"},
+		{"ShouldReplyJSONWhenFirstAcceptsAny", "*/*"},
+		{"ShouldReplyJSONWithParameters", "text/html, application/json;q=0.9"},
+		{"ShouldReplyText", "text/html"},
+		{"ShouldReplyTextWithoutAccept", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			responses := make([]*httptest.ResponseRecorder, 0, 2)
+
+			for _, contentLength := range []int64{70002, -1} {
+				r := httptest.NewRequest(http.MethodPost, "/", newTestOverrunBody())
+				r.ContentLength = contentLength
+
+				if tc.accept != "" {
+					r.Header.Set(headers.Accept, tc.accept)
+				}
+
+				w := httptest.NewRecorder()
+
+				newTestBridgeParseBody().ServeHTTP(w, r)
+
+				assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+
+				responses = append(responses, w)
+			}
+
+			assert.Equal(t, responses[1].Body.String(), responses[0].Body.String())
+			assert.Equal(t, responses[1].Header().Get(headers.ContentType), responses[0].Header().Get(headers.ContentType))
+		})
+	}
+}
+
+func TestLimitRequestBodyShouldReplyJSONOnContentLength(t *testing.T) {
+	for _, w := range []http.ResponseWriter{httptest.NewRecorder(), NewResponse()} {
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(bytes.Repeat([]byte("a"), 11)))
+		r.Header.Set(headers.Accept, "application/json")
+
+		LimitRequestBody(10)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Fail()
+		})).ServeHTTP(w, r)
+
+		switch resp := w.(type) {
+		case *httptest.ResponseRecorder:
+			assert.Equal(t, http.StatusRequestEntityTooLarge, resp.Code)
+			assert.JSONEq(t, `{"status":"KO","message":"Request Entity Too Large"}`, resp.Body.String())
+			assert.Equal(t, ContentTypeApplicationJSON, resp.Header().Get(headers.ContentType))
+		case *Response:
+			assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode())
+			assert.JSONEq(t, `{"status":"KO","message":"Request Entity Too Large"}`, string(resp.Body()))
+			assert.Equal(t, ContentTypeApplicationJSON, resp.Header().Get(headers.ContentType))
+		}
+	}
+}
+
+func TestLimitRequestBodyShouldPassThroughWithoutLimit(t *testing.T) {
+	for _, limit := range []int64{0, -1} {
+		t.Run(fmt.Sprintf("Limit%d", limit), func(t *testing.T) {
+			body := bytes.NewReader(bytes.Repeat([]byte("a"), 100))
+
+			var (
+				called bool
+				data   []byte
+				err    error
+			)
+
+			r := httptest.NewRequest(http.MethodPost, "/", body)
+
+			reader := r.Body
+
+			LimitRequestBody(limit)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				called = true
+
+				assert.Equal(t, reader, r.Body)
+
+				data, err = io.ReadAll(r.Body)
+			})).ServeHTTP(NewResponse(), r)
+
+			assert.True(t, called)
+			require.NoError(t, err)
+			assert.Len(t, data, 100)
+		})
+	}
 }

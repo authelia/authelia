@@ -877,7 +877,11 @@ func (ctx *AutheliaCtx) IsXHR() (xhr bool) {
 
 // AcceptsMIME takes a mime type and returns true if the request accepts that type or the wildcard type.
 func (ctx *AutheliaCtx) AcceptsMIME(mime string) (acceptsMime bool) {
-	accepts := strings.Split(ctx.Request.Header.Get(headers.Accept), ",")
+	return acceptsMIME(ctx.Request, mime)
+}
+
+func acceptsMIME(r *http.Request, mime string) bool {
+	accepts := strings.Split(r.Header.Get(headers.Accept), ",")
 
 	for i, accept := range accepts {
 		mimeType := strings.Trim(strings.SplitN(accept, ";", 2)[0], " ")

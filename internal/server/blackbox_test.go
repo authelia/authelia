@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -141,7 +142,7 @@ func TestServerShouldServeIndexGETAndHEAD(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, get.StatusCode)
 		assert.Contains(t, get.Header.Get("Content-Type"), "text/html")
-		assert.NotEmpty(t, getBody)
+		assert.Equal(t, strconv.Itoa(len(getBody)), get.Header.Get("Content-Length"))
 
 		head, headBody := blackboxDo(t, http.MethodHead, base+"/", nil)
 

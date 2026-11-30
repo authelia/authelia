@@ -91,13 +91,5 @@ func (b *BridgeBuilder) Build() Bridge {
 func (ctx *AutheliaCtx) replyRequestEntityTooLarge() {
 	ctx.Response.Reset()
 
-	if !ctx.AcceptsMIME("application/json") {
-		ctx.ReplyStatusCode(http.StatusRequestEntityTooLarge)
-
-		return
-	}
-
-	if err := ctx.ReplyJSON(ErrorResponse{Status: "KO", Message: http.StatusText(http.StatusRequestEntityTooLarge)}, http.StatusRequestEntityTooLarge); err != nil {
-		ctx.Logger.Error(err)
-	}
+	writeRequestEntityTooLarge(ctx.Response, ctx.Request)
 }
