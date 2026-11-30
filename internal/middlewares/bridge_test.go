@@ -221,3 +221,45 @@ func TestBridgeAdaptorShouldReply413OnChunkedOverrunInParseForm(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.False(t, invoked)
 }
+
+func TestAutheliaCtxResetBodyShouldRereadRequestBody(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("a"))
+
+	ctx := NewAutheliaCtx(NewResponse(), r, schema.Configuration{}, NewProvidersBasic())
+
+	body, err := ctx.PostBody()
+	require.NoError(t, err)
+	assert.Equal(t, "a", string(body))
+
+	ctx.Request.Body = io.NopCloser(strings.NewReader("b"))
+
+	body, err = ctx.PostBody()
+	require.NoError(t, err)
+	assert.Equal(t, "a", string(body))
+
+	ctx.Request.Body = io.NopCloser(strings.NewReader("b"))
+
+	ctx.ResetBody()
+
+	body, err = ctx.PostBody()
+	require.NoError(t, err)
+	assert.Equal(t, "b", string(body))
+
+	ctx.Request.Body = http.MaxBytesReader(NewResponse(), io.NopCloser(bytes.NewReader(bytes.Repeat([]byte("a"), 20))), 10)
+
+	ctx.ResetBody()
+
+	_, err = ctx.PostBody()
+	require.Error(t, err)
+	assert.True(t, ctx.isBodyTooLarge())
+
+	ctx.Request.Body = io.NopCloser(strings.NewReader("c"))
+
+	ctx.ResetBody()
+
+	assert.False(t, ctx.isBodyTooLarge())
+
+	body, err = ctx.PostBody()
+	require.NoError(t, err)
+	assert.Equal(t, "c", string(body))
+}

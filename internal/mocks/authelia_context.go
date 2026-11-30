@@ -341,6 +341,7 @@ func (m *MockAutheliaCtx) SetRequestBody(t *testing.T, body any) {
 
 	m.Ctx.Request.Body = io.NopCloser(bytes.NewReader(data))
 	m.Ctx.Request.ContentLength = int64(len(data))
+	m.Ctx.ResetBody()
 }
 
 // SetRequestMethod sets the request method.

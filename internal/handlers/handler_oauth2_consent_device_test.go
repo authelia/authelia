@@ -123,7 +123,7 @@ func TestOAuth2ConsentUserCodePOST(t *testing.T) {
 			}
 
 			mock.Ctx.Response.Reset()
-			setTestOAuth2RequestBody(t, mock, body)
+			mock.SetRequestBody(t, body)
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -146,7 +146,7 @@ func TestOAuth2ConsentUserCodePOSTShouldHandleInsufficientAuthenticationLevel(t 
 	userCode := mustGetTestOIDCUserCode(t, mock)
 
 	mock.Ctx.Response.Reset()
-	setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+	mock.SetRequestBody(t, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 	OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -257,7 +257,7 @@ func TestOAuth2ConsentUserCodePOSTShouldResumeExchangeForTheSameUserAgent(t *tes
 				tc.setup(t, mock, flowID)
 			}
 
-			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+			mock.SetRequestBody(t, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -331,7 +331,7 @@ func TestOAuth2ConsentUserCodePOSTShouldRollBackWhenTheClaimFails(t *testing.T) 
 			userCode := mustGetTestOIDCUserCode(t, mock)
 
 			mock.Ctx.Response.Reset()
-			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+			mock.SetRequestBody(t, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -364,7 +364,7 @@ func TestOAuth2ConsentUserCodePOSTShouldCompleteEveryFlowOfTheUserAgent(t *testi
 		expectTestOIDCDeviceCodeConsentTX(mock, true)
 
 		mock.Ctx.Response.Reset()
-		setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":true}`, flowID, testOIDCDeviceCodeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":true}`, flowID, testOIDCDeviceCodeID))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -535,7 +535,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorization(t *testing.T) {
 				body = tc.body(flowID)
 			}
 
-			setTestOAuth2RequestBody(t, mock, body)
+			mock.SetRequestBody(t, body)
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -564,7 +564,7 @@ func TestOAuth2ConsentPOSTShouldRejectDeviceAuthorizationConsentSessionWithoutSu
 
 			flowID := mustExchangeTestOIDCUserCode(t, mock, userCode)
 
-			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{%s"flow_id":"%s","client_id":"%s","consent":true}`, tc.subflow, flowID, testOIDCDeviceCodeID))
+			mock.SetRequestBody(t, fmt.Sprintf(`{%s"flow_id":"%s","client_id":"%s","consent":true}`, tc.subflow, flowID, testOIDCDeviceCodeID))
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -608,7 +608,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorizationDecision(t *testing.T) {
 
 			expectTestOIDCDeviceCodeConsentTX(mock, true)
 
-			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
+			mock.SetRequestBody(t, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -687,7 +687,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorizationShouldRollBack(t *testing.T) {
 
 			flowID := mustExchangeTestOIDCUserCodeWithoutTX(t, mock, userCode)
 
-			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
+			mock.SetRequestBody(t, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -738,7 +738,7 @@ func mustExchangeTestOIDCUserCodeWithoutTX(t *testing.T, mock *mocks.MockAutheli
 	t.Helper()
 
 	mock.Ctx.Response.Reset()
-	setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+	mock.SetRequestBody(t, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 	OAuth2ConsentUserCodePOST(mock.Ctx)
 

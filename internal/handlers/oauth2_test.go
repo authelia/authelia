@@ -31,7 +31,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/headers"
-	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -164,17 +163,6 @@ func setTestOAuth2RequestCookie(r *http.Request, name, value string) {
 	delTestRequestCookie(r, name)
 
 	r.AddCookie(&http.Cookie{Name: name, Value: value, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-}
-
-func setTestOAuth2RequestBody(t *testing.T, mock *mocks.MockAutheliaCtx, body any) {
-	t.Helper()
-
-	logger := mock.Ctx.Logger
-
-	mock.Ctx = middlewares.NewAutheliaCtx(mock.Ctx.Response, mock.Ctx.Request, mock.Ctx.Configuration, mock.Ctx.Providers)
-	mock.Ctx.Logger = logger
-
-	mock.SetRequestBody(t, body)
 }
 
 func peekTestSetCookie(h http.Header, name string) string {

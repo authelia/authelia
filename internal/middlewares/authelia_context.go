@@ -209,6 +209,13 @@ func (ctx *AutheliaCtx) PostBody() (body []byte, err error) {
 	return ctx.body, ctx.bodyErr
 }
 
+// ResetBody discards the cached request body, error and read state so the next PostBody reads Request.Body again.
+func (ctx *AutheliaCtx) ResetBody() {
+	ctx.body = nil
+	ctx.bodyErr = nil
+	ctx.bodyRead = false
+}
+
 func (ctx *AutheliaCtx) resetBody() {
 	if !ctx.bodyRead {
 		return
