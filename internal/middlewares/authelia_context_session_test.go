@@ -138,11 +138,9 @@ func TestAutheliaCtxClearCookieShouldExpireTheCookie(t *testing.T) {
 	assert.True(t, cookie.HttpOnly)
 	assert.True(t, cookie.Expires.Before(time.Now()))
 
-	for _, requestCookie := range mock.Ctx.Request.Cookies() {
-		if requestCookie.Name == "test" {
-			assert.Empty(t, requestCookie.Value)
-		}
-	}
+	_, err := mock.Ctx.Request.Cookie("test")
+
+	assert.Error(t, err)
 }
 
 func TestAutheliaCtxShouldTreatAnInvalidSessionCookieAsANewAnonymousSession(t *testing.T) {

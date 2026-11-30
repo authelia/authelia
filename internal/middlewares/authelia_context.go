@@ -1038,6 +1038,10 @@ func (ctx *AutheliaCtx) IsAuthzEndpointRequest() bool {
 func (ctx *AutheliaCtx) SetCookie(cookie *http.Cookie) {
 	setRequestCookie(ctx.Request, cookie.Name, cookie.Value)
 
+	ctx.setResponseCookie(cookie)
+}
+
+func (ctx *AutheliaCtx) setResponseCookie(cookie *http.Cookie) {
 	h := ctx.Response.Header()
 
 	delResponseCookie(h, cookie.Name)
@@ -1059,7 +1063,7 @@ func (ctx *AutheliaCtx) ClearCookie(cookie *http.Cookie) {
 
 	deletion.Value = ""
 
-	ctx.SetCookie(&deletion)
+	ctx.setResponseCookie(&deletion)
 }
 
 // CachedSession returns the session retained for the given cookie domain during this request, if there is one. It
