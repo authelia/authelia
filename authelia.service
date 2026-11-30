@@ -37,7 +37,6 @@ NoNewPrivileges=yes
 PrivateDevices=yes
 PrivateTmp=yes
 PrivateUsers=yes
-ProcSubset=pid
 ProtectClock=yes
 ProtectControlGroups=yes
 ProtectHome=yes
