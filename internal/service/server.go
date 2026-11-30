@@ -6,12 +6,13 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/sirupsen/logrus"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/server"
 )
@@ -19,7 +20,7 @@ import (
 // ProvisionServer returns a Provider which runs the main server.
 func ProvisionServer(ctx Context) (service Provider, err error) {
 	var (
-		s        *fasthttp.Server
+		s        *http.Server
 		listener net.Listener
 		paths    []string
 		isTLS    bool
@@ -40,7 +41,7 @@ func ProvisionServer(ctx Context) (service Provider, err error) {
 // ProvisionServerMetrics returns a Provider which runs the metrics server.
 func ProvisionServerMetrics(ctx Context) (service Provider, err error) {
 	var (
-		s        *fasthttp.Server
+		s        *http.Server
 		listener net.Listener
 		paths    []string
 		isTLS    bool
@@ -59,7 +60,7 @@ func ProvisionServerMetrics(ctx Context) (service Provider, err error) {
 }
 
 // NewBaseServer creates a new Server with the appropriate logger etc.
-func NewBaseServer(name string, server *fasthttp.Server, listener net.Listener, paths []string, isTLS bool, log *logrus.Entry) (service *Server) {
+func NewBaseServer(name string, server *http.Server, listener net.Listener, paths []string, isTLS bool, log *logrus.Entry) (service *Server) {
 	return &Server{
 		name:     name,
 		server:   server,
@@ -73,7 +74,7 @@ func NewBaseServer(name string, server *fasthttp.Server, listener net.Listener, 
 // Server is a Provider which runs a web server.
 type Server struct {
 	name     string
-	server   *fasthttp.Server
+	server   *http.Server
 	paths    []string
 	isTLS    bool
 	listener net.Listener
@@ -100,7 +101,13 @@ func (service *Server) Run() (err error) {
 
 	service.log.Infof(fmtLogServerListening, connectionType(service.isTLS), service.listener.Addr().String(), strings.Join(service.paths, "' and '"))
 
-	if err = service.server.Serve(service.listener); err != nil {
+	if service.isTLS {
+		err = service.server.ServeTLS(service.listener, "", "")
+	} else {
+		err = service.server.Serve(service.listener)
+	}
+
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		service.log.WithError(err).Error("Error returned attempting to serve requests")
 
 		return err
@@ -115,7 +122,7 @@ func (service *Server) Shutdown() {
 
 	defer cancel()
 
-	if err := service.server.ShutdownWithContext(ctx); err != nil {
+	if err := service.server.Shutdown(ctx); err != nil {
 		service.log.WithError(err).Error("Error occurred during shutdown")
 	}
 }
