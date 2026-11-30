@@ -603,7 +603,8 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	return requestURI, nil
 }
 
-// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL].
+// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL]. The value must be an absolute http,
+// https, ws, or wss URL without userinfo whose host is valid per [utils.IsHostHeaderValid].
 func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 	value := ctx.XOriginalURL()
 
@@ -613,6 +614,17 @@ func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 
 	if requestURI, err = url.ParseRequestURI(string(value)); err != nil {
 		return nil, fmt.Errorf("failed to parse X-Original-URL header: %w", err)
+	}
+
+	switch requestURI.Scheme {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
+	}
+
+	if requestURI.User != nil || requestURI.Host == "" || !utils.IsHostHeaderValid(requestURI.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
 	}
 
 	return requestURI, nil

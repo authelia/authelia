@@ -26,6 +26,10 @@ var (
 	// falls back to, which is a valid host.
 	ErrInvalidXForwardedHost = errors.New("invalid X-Forwarded-Host header value")
 
+	// ErrInvalidXOriginalURL is returned on methods which require an X-Original-URL header with an absolute http,
+	// https, ws, or wss URL without userinfo and with a valid host.
+	ErrInvalidXOriginalURL = errors.New("invalid X-Original-URL header value")
+
 	// ErrMissingHeaderHost is returned on methods which require an Host header.
 	ErrMissingHeaderHost = errors.New("missing required Host header")
 

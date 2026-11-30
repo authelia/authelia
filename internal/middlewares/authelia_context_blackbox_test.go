@@ -443,6 +443,104 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 			"",
 			`failed to parse X-Original-URL header: parse "https://aut@#$*(&@#*($&@h.example.com": net/url: invalid userinfo`,
 		},
+		{
+			"ShouldHandleXOriginalWithPort",
+			map[string]string{
+				"X-Original-URL": `https://auth.example.com:8443/abc`,
+			},
+			"https://auth.example.com:8443/abc",
+			``,
+		},
+		{
+			"ShouldHandleXOriginalUpperCaseScheme",
+			map[string]string{
+				"X-Original-URL": `HTTPS://auth.example.com/`,
+			},
+			"https://auth.example.com/",
+			``,
+		},
+		{
+			"ShouldHandleXOriginalWebSocket",
+			map[string]string{
+				"X-Original-URL": `wss://app.example.com/socket`,
+			},
+			"wss://app.example.com/socket",
+			``,
+		},
+		{
+			"ShouldHandleXOriginalIPv6",
+			map[string]string{
+				"X-Original-URL": `https://[::1]:9091/`,
+			},
+			"https://[::1]:9091/",
+			``,
+		},
+		{
+			"ShouldNotHandleXOriginalUserinfo",
+			map[string]string{
+				"X-Original-URL": `https://other.example.net@auth.example.com/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://other.example.net@auth.example.com/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalUserinfoWithPassword",
+			map[string]string{ //nolint:gosec // The userinfo is the malformed input under test, not a credential.
+				"X-Original-URL": `https://other.example.net:x@auth.example.com/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://other.example.net:x@auth.example.com/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalHostMarkup",
+			map[string]string{
+				"X-Original-URL": `https://auth.example.com"><b>/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://auth.example.com\"><b>/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalHostSingleQuote",
+			map[string]string{
+				"X-Original-URL": `https://auth.example.com'x/`,
+			},
+			"",
+			`invalid X-Original-URL header value "https://auth.example.com'x/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalUnknownScheme",
+			map[string]string{
+				"X-Original-URL": `ftp://auth.example.com/`,
+			},
+			"",
+			`invalid X-Original-URL header value "ftp://auth.example.com/"`,
+		},
+		{
+			"ShouldNotHandleXOriginalOpaqueScheme",
+			map[string]string{
+				"X-Original-URL": `javascript:alert(1)`,
+			},
+			"",
+			`invalid X-Original-URL header value "javascript:alert(1)"`,
+		},
+		{
+			"ShouldNotHandleXOriginalRelative",
+			map[string]string{
+				"X-Original-URL": `/abc`,
+			},
+			"",
+			`invalid X-Original-URL header value "/abc"`,
+		},
+		{
+			"ShouldNotFallBackToXForwardedForAnInvalidXOriginal",
+			map[string]string{
+				"X-Original-URL":               `https://other.example.net@auth.example.com/`,
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  "auth.example.com",
+			},
+			"",
+			`invalid X-Original-URL header value "https://other.example.net@auth.example.com/"`,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -1201,6 +1299,37 @@ func TestAutheliaCtx_GetSessionProvider_Errors(t *testing.T) {
 			},
 			"",
 			`unable to retrieve session cookie domain: failed to parse X-Original-URL header: parse "https://aut@#$*(&@#*($&@h.example.com": net/url: invalid userinfo`,
+		},
+		{
+			"ShouldHandleXOriginalUserinfo",
+			map[string]string{
+				"X-Original-URL": "https://other.example.net@auth.example.com/",
+			},
+			schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"",
+			`unable to retrieve session cookie domain: invalid X-Original-URL header value "https://other.example.net@auth.example.com/"`,
+		},
+		{
+			"ShouldHandleXForwardedUserinfo",
+			map[string]string{
+				fasthttp.HeaderXForwardedProto: "https",
+				fasthttp.HeaderXForwardedHost:  "other.example.net@auth.example.com",
+			},
+			schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			},
+			"",
+			`unable to retrieve session cookie domain: invalid X-Forwarded-Host header value "other.example.net@auth.example.com"`,
 		},
 	}
 
