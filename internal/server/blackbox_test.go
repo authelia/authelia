@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,10 +34,12 @@ func serve(t *testing.T, srv any, ln net.Listener) {
 	s, ok := srv.(*fasthttp.Server)
 	require.True(t, ok)
 
-	done := make(chan error, 1)
+	done := make(chan struct{})
 
 	go func() {
-		done <- s.Serve(ln)
+		defer close(done)
+
+		_ = s.Serve(ln)
 	}()
 
 	t.Cleanup(func() {
@@ -114,7 +117,7 @@ func forEachBlackboxRouterPath(t *testing.T, f func(t *testing.T, routerPath, ba
 }
 
 func TestServerShouldServeIndexGETAndHEAD(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		get, getBody := blackboxDo(t, http.MethodGet, base+"/", nil)
 
 		assert.Equal(t, http.StatusOK, get.StatusCode)
@@ -131,7 +134,7 @@ func TestServerShouldServeIndexGETAndHEAD(t *testing.T) {
 }
 
 func TestServerShouldRedirectTrailingSlash(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		res, _ := blackboxDo(t, http.MethodGet, base+"/api/health/", nil)
 
 		assert.Equal(t, http.StatusMovedPermanently, res.StatusCode)
@@ -145,7 +148,7 @@ func TestServerShouldRedirectTrailingSlash(t *testing.T) {
 }
 
 func TestServerShouldAnswerAutomaticOPTIONS(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		res, _ := blackboxDo(t, http.MethodOptions, base+"/api/health", nil)
 
 		assert.Equal(t, http.StatusOK, res.StatusCode)
@@ -155,7 +158,7 @@ func TestServerShouldAnswerAutomaticOPTIONS(t *testing.T) {
 }
 
 func TestServerShouldReply405(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		res, body := blackboxDo(t, http.MethodDelete, base+"/api/health", nil)
 
 		assert.Equal(t, http.StatusMethodNotAllowed, res.StatusCode)
@@ -165,7 +168,7 @@ func TestServerShouldReply405(t *testing.T) {
 }
 
 func TestServerShouldFallbackNotFoundToIndex(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		_, indexBody := blackboxDo(t, http.MethodGet, base+"/", nil)
 
 		res, body := blackboxDo(t, http.MethodGet, base+"/some/spa/route", nil)
@@ -181,7 +184,7 @@ func TestServerShouldFallbackNotFoundToIndex(t *testing.T) {
 }
 
 func TestServerShouldServeLocales(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		for path, status := range map[string]int{
 			"/locales/en/portal.json":    http.StatusOK,
 			"/locales/en-US/portal.json": http.StatusOK,
@@ -200,7 +203,7 @@ func TestServerShouldServeLocales(t *testing.T) {
 }
 
 func TestServerShouldServeStaticCatchAll(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		res, _ := blackboxDo(t, http.MethodGet, base+"/static/js/missing.js", nil)
 
 		assert.Equal(t, http.StatusNotFound, res.StatusCode)
@@ -216,7 +219,7 @@ func TestServerShouldServeStaticCatchAll(t *testing.T) {
 }
 
 func TestServerShouldReply431OnLargeHeaders(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		res, _ := blackboxDo(t, http.MethodGet, base+"/", http.Header{"X-Large": {strings.Repeat("a", 16*1024)}})
 
 		assert.Equal(t, http.StatusRequestHeaderFieldsTooLarge, res.StatusCode)
@@ -224,7 +227,7 @@ func TestServerShouldReply431OnLargeHeaders(t *testing.T) {
 }
 
 func TestServerShouldReply413OnLargeBody(t *testing.T) {
-	forEachBlackboxRouterPath(t, func(t *testing.T, routerPath, base string) {
+	forEachBlackboxRouterPath(t, func(t *testing.T, _, base string) {
 		u, err := url.Parse(base)
 		require.NoError(t, err)
 
@@ -232,6 +235,8 @@ func TestServerShouldReply413OnLargeBody(t *testing.T) {
 		require.NoError(t, err)
 
 		defer conn.Close()
+
+		require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 		_, err = fmt.Fprintf(conn, "POST %s/api/firstfactor HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: 4194305\r\n\r\n", u.Path, u.Host)
 		require.NoError(t, err)
