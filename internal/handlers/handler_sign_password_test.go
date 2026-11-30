@@ -27,7 +27,7 @@ func TestSecondFactorPasswordPOSTShouldErrorSessionProviderUnavailable(t *testin
 	defer mock.Close()
 
 	mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
-	mock.Ctx.Request.SetBody([]byte(`{"password":"123456"}`))
+	mock.SetRequestBody(t, []byte(`{"password":"123456"}`))
 
 	SecondFactorPasswordPOST(nil)(mock.Ctx)
 
@@ -101,7 +101,7 @@ func (s *HandlerSignPasswordSuite) TestShouldRedirectUserToDefaultURL() {
 	})
 
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -141,7 +141,7 @@ func (s *HandlerSignPasswordSuite) TestShouldHandleOpenIDConnect() {
 		FlowID:   "abc",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -178,7 +178,7 @@ func (s *HandlerSignPasswordSuite) TestShouldRedirectUserToDefaultURLDelayFunc()
 		Password: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(middlewares.NewTimingAttackDelay(10, time.Millisecond))(s.mock.Ctx)
 
@@ -216,7 +216,7 @@ func (s *HandlerSignPasswordSuite) TestShouldErrorMarkAttempt() {
 		Password: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -249,7 +249,7 @@ func (s *HandlerSignPasswordSuite) TestShouldHandleBadPassword() {
 		Password: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -282,7 +282,7 @@ func (s *HandlerSignPasswordSuite) TestShouldHandleBadPasswordMarkAttemptError()
 		Password: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -315,7 +315,7 @@ func (s *HandlerSignPasswordSuite) TestShouldHandleBadPasswordWithError() {
 		Password: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -326,7 +326,7 @@ func (s *HandlerSignPasswordSuite) TestShouldHandleBadPasswordWithError() {
 func (s *HandlerSignPasswordSuite) TestShouldErrorBadRequestBody() {
 	s.mock.Ctx.Configuration.Session.Cookies[0].DefaultRedirectionURL = testRedirectionURL
 
-	s.mock.Ctx.Request.SetBody([]byte(`{"password":`))
+	s.mock.SetRequestBody(s.T(), []byte(`{"password":`))
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
@@ -355,7 +355,7 @@ func (s *HandlerSignPasswordSuite) TestShouldHandleUserDetailsError() {
 		Password: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 

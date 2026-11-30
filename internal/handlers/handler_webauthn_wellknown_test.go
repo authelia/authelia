@@ -149,7 +149,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 			}
 
 			if tc.expectedContentType != "" {
-				assert.Equal(t, tc.expectedContentType, string(mock.Ctx.Response.Header.ContentType()))
+				assert.Equal(t, tc.expectedContentType, mock.Ctx.Response.Header().Get(headers.ContentType))
 			}
 		})
 	}

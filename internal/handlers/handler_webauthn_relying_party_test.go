@@ -285,7 +285,7 @@ func TestWebAuthnRelyingPartyRegistrationPUT(t *testing.T) {
 			mock.Ctx.Configuration.WebAuthn = *tc.config
 
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
-			mock.Ctx.Request.SetBodyString(`{"description":"test"}`)
+			mock.SetRequestBody(t, `{"description":"test"}`)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, nil)
 
@@ -509,7 +509,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 			mock.Ctx.Configuration.WebAuthn = *tc.config
 
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
-			mock.Ctx.Request.SetBodyString(tc.have)
+			mock.SetRequestBody(t, tc.have)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, &session.WebAuthn{
 				Description: "test",
@@ -721,7 +721,7 @@ func TestWebAuthnRelyingPartyAssertionPOST(t *testing.T) {
 			mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost)
 
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
-			mock.Ctx.Request.SetBodyString(tc.have)
+			mock.SetRequestBody(t, tc.have)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, &session.WebAuthn{
 				SessionData: &webauthn.SessionData{
@@ -842,8 +842,8 @@ func TestWebAuthnRelyingPartyCredentialPUT(t *testing.T) {
 			mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost)
 
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
-			mock.Ctx.SetUserValue("credentialID", "1")
-			mock.Ctx.Request.SetBodyString(`{"description":"abc"}`)
+			mock.SetRouteParams("credentialID", "1")
+			mock.SetRequestBody(t, `{"description":"abc"}`)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, nil)
 
@@ -921,7 +921,7 @@ func TestWebAuthnRelyingPartyFirstFactorPasskeyPOST(t *testing.T) {
 	mock.Ctx.Configuration.WebAuthn.EnablePasskeyLogin = true
 
 	mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
-	mock.Ctx.Request.SetBodyString(authenticator.Assertion(t, tRelyingPartyID, tRelatedOrigin, tRelyingPartyChallenge, []byte(tRelyingPartyUserID)))
+	mock.SetRequestBody(t, authenticator.Assertion(t, tRelyingPartyID, tRelatedOrigin, tRelyingPartyChallenge, []byte(tRelyingPartyUserID)))
 
 	us, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -1025,7 +1025,7 @@ func TestWebAuthnRelyingPartyMethodPreferencePOSTShouldAcceptWebAuthnOnUnlistedO
 	mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost)
 
 	mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
-	mock.Ctx.Request.SetBodyString(`{"method":"webauthn"}`)
+	mock.SetRequestBody(t, `{"method":"webauthn"}`)
 
 	tSetupWebAuthnRelyingPartyUser(t, mock, nil)
 

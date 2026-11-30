@@ -19,6 +19,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -191,7 +192,7 @@ func TestDoMarkAuthenticationAttempt(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.SetReferer("https://login.example.com:8080/?rd=https%3A%2F%2Fapp.example.com%2Fpath&rm=POST")
+		mock.Ctx.Request.Header.Set(headers.Referer, "https://login.example.com:8080/?rd=https%3A%2F%2Fapp.example.com%2Fpath&rm=POST")
 
 		mock.StorageMock.EXPECT().
 			AppendAuthenticationLog(gomock.Any(), gomock.Eq(model.AuthenticationAttempt{
@@ -213,7 +214,7 @@ func TestDoMarkAuthenticationAttempt(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.SetReferer("not a url")
+		mock.Ctx.Request.Header.Set(headers.Referer, "not a url")
 
 		mock.StorageMock.EXPECT().
 			AppendAuthenticationLog(gomock.Any(), gomock.Eq(model.AuthenticationAttempt{

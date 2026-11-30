@@ -1023,7 +1023,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			}
 
 			if len(tc.have) != 0 {
-				mock.Ctx.Request.SetBodyString(tc.have)
+				mock.SetRequestBody(t, tc.have)
 			}
 
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")

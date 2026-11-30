@@ -140,7 +140,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldEnroll() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -202,7 +202,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldAutoSelect() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{TargetURL: "https://target.example.com"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
@@ -229,7 +229,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldDenyAutoSelect() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -247,7 +247,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldFailAutoSelect() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{TargetURL: "https://target.example.com"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -274,7 +274,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldDeleteOldDeviceAndEnroll() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -306,7 +306,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldDeleteOldDeviceAndCallPreauthAPIWit
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -342,7 +342,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldUseOldDeviceAndSelect() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), DuoDevicesResponse{Result: auth, Devices: apiDevices})
@@ -401,7 +401,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldUseInvalidMethodAndAutoSelect() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{TargetURL: "https://target.example.com"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
@@ -426,7 +426,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldCallDuoPreauthAPIAndAllowAccess() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{TargetURL: "https://target.example.com"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -454,7 +454,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldCallDuoPreauthAPIAndDenyAccess() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -470,7 +470,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldCallDuoPreauthAPIAndFail() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -524,7 +524,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldCallDuoAPIAndDenyAccess() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -557,7 +557,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldCallDuoAPIAndFail() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -608,7 +608,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldRedirectUserToDefaultURL() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), redirectResponse{
@@ -658,7 +658,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldNotReturnRedirectURL() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), &redirectResponse{Redirect: "https://www.example.com"})
@@ -716,7 +716,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldRedirectUserToSafeTargetURL() {
 		TargetURL: "https://example.com",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), redirectResponse{
@@ -768,7 +768,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldNotRedirectToUnsafeURL() {
 		TargetURL: "http://example.com",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), nil)
@@ -818,17 +818,17 @@ func (s *SecondFactorDuoPostSuite) TestShouldRegenerateSessionForPreventingSessi
 		TargetURL: "http://example.com",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	DuoPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), nil)
 
 	s.NotEqual(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 }
 
 func (s *SecondFactorDuoPostSuite) TestShouldFailWhenUserDetailsFailOnAllow() {
@@ -850,7 +850,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldFailWhenUserDetailsFailOnAllow() {
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{TargetURL: "https://target.example.com"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 
@@ -882,7 +882,7 @@ func (s *SecondFactorDuoPostSuite) TestShouldFailWhenUserDetailsFailOnAuthCall()
 
 	bodyBytes, err := json.Marshal(bodySignDuoRequest{})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	DuoPOST(s.mock.Ctx)
 

@@ -7,12 +7,13 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/headers"
+	"github.com/authelia/authelia/v4/internal/mocks"
 )
 
 func TestStatus(t *testing.T) {
@@ -28,13 +29,13 @@ func TestStatus(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			w := httptest.NewRecorder()
 
-			Status(tc.code)(ctx)
+			Status(tc.code)(w, httptest.NewRequest(http.MethodGet, "/", nil))
 
-			assert.Equal(t, tc.code, ctx.Response.StatusCode())
-			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, http.StatusText(tc.code)), string(ctx.Response.Body()))
-			assert.Equal(t, "text/plain; charset=utf-8", string(ctx.Response.Header.ContentType()))
+			assert.Equal(t, tc.code, w.Code)
+			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, http.StatusText(tc.code)), w.Body.String())
+			assert.Equal(t, "text/plain; charset=utf-8", w.Header().Get(headers.ContentType))
 		})
 	}
 }
@@ -52,17 +53,19 @@ func TestSetStatusCodeResponse(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			mock := mocks.NewMockAutheliaCtx(t)
 
-			ctx.Response.Header.Set(headers.Location, "https://example.com")
-			ctx.SetBodyString("this should be discarded")
+			defer mock.Close()
 
-			SetStatusCodeResponse(ctx, tc.code)
+			mock.Ctx.Response.Header().Set(headers.Location, "https://example.com")
+			mock.Ctx.SetBodyString("this should be discarded")
 
-			assert.Equal(t, tc.code, ctx.Response.StatusCode())
-			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, http.StatusText(tc.code)), string(ctx.Response.Body()))
-			assert.Equal(t, "text/plain; charset=utf-8", string(ctx.Response.Header.ContentType()))
-			assert.Equal(t, "", string(ctx.Response.Header.Peek(headers.Location)))
+			SetStatusCodeResponse(mock.Ctx.Response, tc.code)
+
+			assert.Equal(t, tc.code, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, http.StatusText(tc.code)), string(mock.Ctx.Response.Body()))
+			assert.Equal(t, "text/plain; charset=utf-8", mock.Ctx.Response.Header().Get(headers.ContentType))
+			assert.NotContains(t, mock.Ctx.Response.Header(), headers.Location)
 		})
 	}
 }

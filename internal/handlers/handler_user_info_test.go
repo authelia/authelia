@@ -563,7 +563,7 @@ func (s *SaveSuite) TearDownTest() {
 }
 
 func (s *SaveSuite) TestShouldReturnError500WhenNoBodyProvided() {
-	s.mock.Ctx.Request.SetBody(nil)
+	s.mock.SetRequestBody(s.T(), []byte(nil))
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
@@ -572,7 +572,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenNoBodyProvided() {
 }
 
 func (s *SaveSuite) TestShouldReturnError500WhenMalformedBodyProvided() {
-	s.mock.Ctx.Request.SetBody([]byte("{\"method\":\"abc\""))
+	s.mock.SetRequestBody(s.T(), []byte("{\"method\":\"abc\""))
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
@@ -581,7 +581,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenMalformedBodyProvided() {
 }
 
 func (s *SaveSuite) TestShouldReturnError500WhenBadBodyProvided() {
-	s.mock.Ctx.Request.SetBody([]byte("{\"weird_key\":\"abc\"}"))
+	s.mock.SetRequestBody(s.T(), []byte("{\"weird_key\":\"abc\"}"))
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
@@ -590,7 +590,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenBadBodyProvided() {
 }
 
 func (s *SaveSuite) TestShouldReturnError500WhenBadMethodProvided() {
-	s.mock.Ctx.Request.SetBody([]byte("{\"method\":\"abc\"}"))
+	s.mock.SetRequestBody(s.T(), []byte("{\"method\":\"abc\"}"))
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
@@ -599,7 +599,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenBadMethodProvided() {
 }
 
 func (s *SaveSuite) TestShouldReturnError500WhenDatabaseFailsToSave() {
-	s.mock.Ctx.Request.SetBody([]byte("{\"method\":\"webauthn\"}"))
+	s.mock.SetRequestBody(s.T(), []byte("{\"method\":\"webauthn\"}"))
 	s.mock.StorageMock.EXPECT().
 		SavePreferred2FAMethod(s.mock.Ctx, gomock.Eq("john"), gomock.Eq("webauthn")).
 		Return(fmt.Errorf("Failure"))
@@ -612,7 +612,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenDatabaseFailsToSave() {
 }
 
 func (s *SaveSuite) TestShouldReturn200WhenMethodIsSuccessfullySaved() {
-	s.mock.Ctx.Request.SetBody([]byte("{\"method\":\"webauthn\"}"))
+	s.mock.SetRequestBody(s.T(), []byte("{\"method\":\"webauthn\"}"))
 	s.mock.StorageMock.EXPECT().
 		SavePreferred2FAMethod(s.mock.Ctx, gomock.Eq("john"), gomock.Eq("webauthn")).
 		Return(nil)

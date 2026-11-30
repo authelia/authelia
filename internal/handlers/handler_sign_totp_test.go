@@ -149,7 +149,7 @@ func (s *HandlerSignTOTPSuite) TestShouldRedirectUserToDefaultURL() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), redirectResponse{
@@ -203,7 +203,7 @@ func (s *HandlerSignTOTPSuite) TestShouldFailWhenTOTPSignInInfoFailsToUpdate() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
@@ -254,7 +254,7 @@ func (s *HandlerSignTOTPSuite) TestShouldNotReturnRedirectURL() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), &redirectResponse{Redirect: "https://www.example.com"})
@@ -315,7 +315,7 @@ func (s *HandlerSignTOTPSuite) TestShouldRedirectUserToSafeTargetURL() {
 	})
 
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), redirectResponse{
@@ -380,7 +380,7 @@ func (s *HandlerSignTOTPSuite) TestShouldRedirectUserToSafeTargetURLDisableReuse
 	})
 
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), redirectResponse{
@@ -432,7 +432,7 @@ func (s *HandlerSignTOTPSuite) TestShouldNotRedirectToUnsafeURL() {
 	})
 
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), nil)
@@ -483,17 +483,17 @@ func (s *HandlerSignTOTPSuite) TestShouldRegenerateSessionForPreventingSessionFi
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), &redirectResponse{Redirect: "https://www.example.com"})
 
 	s.NotEqual(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 }
 
 func (s *HandlerSignTOTPSuite) TestShouldHandleErrorSaveHistory() {
@@ -526,7 +526,7 @@ func (s *HandlerSignTOTPSuite) TestShouldHandleErrorSaveHistory() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
@@ -560,7 +560,7 @@ func (s *HandlerSignTOTPSuite) TestShouldNotSaveHistoryWhenUserDetailsFail() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
@@ -590,7 +590,7 @@ func (s *HandlerSignTOTPSuite) TestShouldHandleErrorExistsHistory() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
@@ -620,7 +620,7 @@ func (s *HandlerSignTOTPSuite) TestShouldHandleExistsHistory() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
@@ -641,7 +641,7 @@ func (s *HandlerSignTOTPSuite) TestShouldHandleAnonymous() {
 		Token: "abc",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
@@ -712,17 +712,17 @@ func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidValue() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
 
-	s.NotEqual(
+	s.Equal(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), s.mock.Hook.LastEntry(), "Error occurred validating a TOTP authentication for user 'john': error occurred validating the user input", "invalid")
 }
@@ -756,17 +756,17 @@ func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidBoolean() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
 
-	s.NotEqual(
+	s.Equal(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), MustGetLogLastSeq(s.T(), s.mock.Hook, 1), "Error occurred validating a TOTP authentication for user 'john': error occurred validating the user input", "the user input wasn't valid")
 }
@@ -797,33 +797,33 @@ func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidBooleanMarkErr() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
 
-	s.NotEqual(
+	s.Equal(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), s.mock.Hook.LastEntry(), "Unsuccessful TOTP authentication attempt by user 'john'", "")
 }
 
 func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidJSON() {
-	s.mock.Ctx.Request.SetBody([]byte(`{"token:"1234"}`))
+	s.mock.SetRequestBody(s.T(), []byte(`{"token:"1234"}`))
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
 
-	s.NotEqual(
+	s.Equal(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), s.mock.Hook.LastEntry(), "Error occurred validating a TOTP authentication for user 'john': error parsing the request body", "unable to parse body: invalid character '1' after object key")
 }
@@ -871,10 +871,10 @@ func (s *HandlerSignTOTPSuite) TestShouldNotReturnErrorOnInvalidBooleanMarkErrSu
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert200OK(s.T(), redirectResponse{
@@ -883,7 +883,7 @@ func (s *HandlerSignTOTPSuite) TestShouldNotReturnErrorOnInvalidBooleanMarkErrSu
 
 	s.NotEqual(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), s.mock.Hook.LastEntry(), "Failed to record TOTP authentication attempt", "failed to insert")
 }
@@ -899,17 +899,17 @@ func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidConfig() {
 		Token: "123456",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.Assert403KO(s.T(), messageMFAValidationFailed)
 
-	s.NotEqual(
+	s.Equal(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), s.mock.Hook.LastEntry(), "Error occurred validating a TOTP authentication for user 'john': error occurred retrieving the configuration from the storage backend", "not found")
 }
@@ -919,17 +919,17 @@ func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidTokenLength() {
 		Token: "123",
 	})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
-	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); path=")
-	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
+	r := regexp.MustCompile("^__Host-Http-authelia_session=(.*); Path=")
+	res := r.FindAllStringSubmatch(peekTestSetCookie(s.mock.Ctx.Response.Header(), "__Host-Http-authelia_session"), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 	s.mock.AssertKO(s.T(), messageMFAValidationFailed, http.StatusBadRequest)
 
-	s.NotEqual(
+	s.Equal(
 		res[0][1],
-		string(s.mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session")))
+		testRequestCookieValue(s.mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 	AssertLogEntryMessageAndError(s.T(), s.mock.Hook.LastEntry(), "Error occurred validating a TOTP authentication for user 'john': expected code length is 6 or 8 but the user provided code was 3 characters in length", "")
 }
@@ -975,7 +975,7 @@ func (s *HandlerSignTOTPSuite) TestShouldHandleExistsHistoryWithDisableReusePoli
 
 	bodyBytes, err := json.Marshal(bodySignTOTPRequest{Token: "123456"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 
@@ -1027,7 +1027,7 @@ func (s *HandlerSignTOTPSuite) TestShouldHandleFlow() {
 
 	bodyBytes, err := json.Marshal(bodySignTOTPRequest{Token: "123456", Flow: "not-a-flow"})
 	s.Require().NoError(err)
-	s.mock.Ctx.Request.SetBody(bodyBytes)
+	s.mock.SetRequestBody(s.T(), bodyBytes)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
 

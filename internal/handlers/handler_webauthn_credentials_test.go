@@ -24,7 +24,7 @@ import (
 func TestGetWebAuthnCredentialIDFromContext(t *testing.T) {
 	testCases := []struct {
 		name     string
-		have     any
+		have     string
 		expected int
 		err      string
 	}{
@@ -35,12 +35,6 @@ func TestGetWebAuthnCredentialIDFromContext(t *testing.T) {
 			"",
 		},
 		{
-			"ShouldNotParseInt",
-			5,
-			0,
-			"error occurred retrieving WebAuthn Credential ID from context: the type 'int' is not a string",
-		},
-		{
 			"ShouldNotParseAlpha",
 			"abc",
 			0,
@@ -48,7 +42,7 @@ func TestGetWebAuthnCredentialIDFromContext(t *testing.T) {
 		},
 		{
 			"ShouldHandleMissingCredentialID",
-			nil,
+			"",
 			0,
 			"error occurred retrieving WebAuthn Credential ID from context: the user value wasn't set",
 		},
@@ -60,8 +54,8 @@ func TestGetWebAuthnCredentialIDFromContext(t *testing.T) {
 
 			defer mock.Close()
 
-			if tc.have != nil {
-				mock.Ctx.SetUserValue("credentialID", tc.have)
+			if tc.have != "" {
+				mock.SetRouteParams("credentialID", tc.have)
 			}
 
 			actual, theErr := getWebAuthnCredentialIDFromContext(mock.Ctx)
@@ -533,7 +527,7 @@ func TestWebAuthnCredentialsPUT(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				mock.Ctx.SetUserValue("credentialID", "a")
+				mock.SetRouteParams("credentialID", "a")
 			},
 			`{"description":"abc"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
@@ -562,8 +556,8 @@ func TestWebAuthnCredentialsPUT(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.SetUserValue("credentialID", "1")
-			mock.Ctx.Request.SetBodyString(tc.have)
+			mock.SetRouteParams("credentialID", "1")
+			mock.SetRequestBody(t, tc.have)
 
 			if tc.setup != nil {
 				tc.setup(t, mock)
@@ -770,7 +764,7 @@ func TestWebAuthnCredentialsDELETE(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				mock.Ctx.SetUserValue("credentialID", "a")
+				mock.SetRouteParams("credentialID", "a")
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			http.StatusBadRequest,
@@ -806,7 +800,7 @@ func TestWebAuthnCredentialsDELETE(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.SetUserValue("credentialID", "1")
+			mock.SetRouteParams("credentialID", "1")
 
 			if tc.setup != nil {
 				tc.setup(t, mock)

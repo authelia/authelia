@@ -26,7 +26,7 @@ func TestDuoPOST(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString("not json")
+		mock.SetRequestBody(t, "not json")
 
 		DuoPOST(mock.Ctx)
 
@@ -210,7 +210,7 @@ func TestDuoPOSTMisc(t *testing.T) {
 		defer mock.Close()
 
 		mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
-		mock.Ctx.Request.SetBodyString(`{}`)
+		mock.SetRequestBody(t, `{}`)
 
 		DuoPOST(mock.Ctx)
 

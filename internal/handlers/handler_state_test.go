@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/headers"
@@ -66,7 +65,7 @@ func (s *StateGetSuite) TestShouldReturnUsernameFromSession() {
 	err = json.Unmarshal(s.mock.Ctx.Response.Body(), &actualBody)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
-	assert.Equal(s.T(), []byte("application/json; charset=utf-8"), s.mock.Ctx.Response.Header.ContentType())
+	assert.Equal(s.T(), "application/json; charset=utf-8", s.mock.Ctx.Response.Header().Get(headers.ContentType))
 	assert.Equal(s.T(), expectedBody, actualBody)
 }
 
@@ -100,7 +99,7 @@ func (s *StateGetSuite) TestShouldReturnAuthenticationLevelFromSession() {
 	err = json.Unmarshal(s.mock.Ctx.Response.Body(), &actualBody)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
-	assert.Equal(s.T(), []byte("application/json; charset=utf-8"), s.mock.Ctx.Response.Header.ContentType())
+	assert.Equal(s.T(), "application/json; charset=utf-8", s.mock.Ctx.Response.Header().Get(headers.ContentType))
 	assert.Equal(s.T(), expectedBody, actualBody)
 }
 
@@ -141,28 +140,24 @@ func (s *StateGetSuite) TestShouldDeliverCSRFTokenForExistingSession() {
 	userSession.Username = "john"
 	s.Require().NoError(s.mock.Ctx.SaveSession(&userSession))
 
-	s.mock.Ctx.Response.Header.DelAllCookies()
+	s.mock.Ctx.Response.Header().Del(headers.SetCookie)
 
 	StateGET(s.mock.Ctx)
 
 	provider, err := s.mock.Ctx.GetSessionProvider()
 	s.Require().NoError(err)
 
-	cookie := &fasthttp.Cookie{}
-	cookie.SetKey(session.CSRFCookieName("authelia_session"))
+	cookie := testResponseCookie(s.mock.Ctx, session.CSRFCookieName("authelia_session"))
 
-	s.Require().True(s.mock.Ctx.Response.Header.Cookie(cookie))
-	s.Assert().NotEmpty(string(cookie.Value()))
-	s.Assert().False(cookie.HTTPOnly())
-	s.Assert().NoError(provider.VerifyCSRFToken(s.mock.Ctx, string(cookie.Value())))
+	s.Require().NotNil(cookie)
+	s.Assert().NotEmpty(cookie.Value)
+	s.Assert().False(cookie.HttpOnly)
+	s.Assert().NoError(provider.VerifyCSRFToken(s.mock.Ctx, cookie.Value))
 }
 
 func (s *StateGetSuite) TestShouldNotDeliverCSRFTokenForAnonymousRequest() {
 	StateGET(s.mock.Ctx)
 
-	cookie := &fasthttp.Cookie{}
-	cookie.SetKey(session.CSRFCookieName("authelia_session"))
-
 	s.Assert().Equal(http.StatusOK, s.mock.Ctx.Response.StatusCode())
-	s.Assert().False(s.mock.Ctx.Response.Header.Cookie(cookie))
+	s.Assert().Nil(testResponseCookie(s.mock.Ctx, session.CSRFCookieName("authelia_session")))
 }

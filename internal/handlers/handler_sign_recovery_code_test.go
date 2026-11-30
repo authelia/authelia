@@ -82,7 +82,7 @@ func TestRecoveryCodePOST_SuccessBumpsTwoFactor_NotElevation(t *testing.T) {
 		AnyTimes().
 		Return(nil)
 
-	mock.Ctx.Request.SetBody([]byte(`{"code":"XYZ-1234"}`))
+	mock.SetRequestBody(t, []byte(`{"code":"XYZ-1234"}`))
 
 	RecoveryCodePOST(mock.Ctx)
 
@@ -119,7 +119,7 @@ func TestRecoveryCodePOST_RejectsAlreadyConsumedCode(t *testing.T) {
 		AnyTimes().
 		Return(nil)
 
-	mock.Ctx.Request.SetBody([]byte(`{"code":"XYZ-1234"}`))
+	mock.SetRequestBody(t, []byte(`{"code":"XYZ-1234"}`))
 
 	RecoveryCodePOST(mock.Ctx)
 
@@ -130,7 +130,7 @@ func TestRecoveryCodePOST_RejectsAnonymous(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	mock.Ctx.Request.SetBody([]byte(`{"code":"XYZ-1234"}`))
+	mock.SetRequestBody(t, []byte(`{"code":"XYZ-1234"}`))
 
 	RecoveryCodePOST(mock.Ctx)
 
@@ -150,7 +150,7 @@ func TestRecoveryCodePOST_RejectsWithoutKnowledgeFactor(t *testing.T) {
 	us.FirstFactorAuthnTimestamp = time.Now().Unix()
 	require.NoError(t, mock.Ctx.SaveSession(&us))
 
-	mock.Ctx.Request.SetBody([]byte(`{"code":"XYZ-1234"}`))
+	mock.SetRequestBody(t, []byte(`{"code":"XYZ-1234"}`))
 
 	RecoveryCodePOST(mock.Ctx)
 
@@ -184,7 +184,7 @@ func TestRecoveryCodePOST_RejectsWhenConsumeFails(t *testing.T) {
 		ConsumeRecoveryCode(gomock.Any(), gomock.Eq(42), gomock.Any()).
 		Return(storage.ErrRecoveryCodeNotActive)
 
-	mock.Ctx.Request.SetBody([]byte(`{"code":"XYZ-1234"}`))
+	mock.SetRequestBody(t, []byte(`{"code":"XYZ-1234"}`))
 
 	RecoveryCodePOST(mock.Ctx)
 
@@ -234,7 +234,7 @@ func TestRecoveryCodePOST(t *testing.T) {
 				repository := setupTestFailingSessionRepository(t, mock)
 				repository.errGet = errTestSessionBackend
 
-				mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", newTestSessionCookie("an-identifier-which-cannot-be-retrieved"))
+				setTestOAuth2RequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session", newTestSessionCookie("an-identifier-which-cannot-be-retrieved"))
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert403KO(t, messageMFAValidationFailed)
@@ -459,7 +459,7 @@ func TestRecoveryCodePOST(t *testing.T) {
 				tc.setup(t, mock)
 			}
 
-			mock.Ctx.Request.SetBodyString(tc.body)
+			mock.SetRequestBody(t, tc.body)
 
 			RecoveryCodePOST(mock.Ctx)
 
