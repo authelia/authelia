@@ -196,10 +196,19 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 // ETagRootURL dynamically matches the If-None-Match header and adds the ETag header.
 func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 	return func(ctx *middlewares.AutheliaCtx) {
+		head := ctx.IsHead()
+
+		if head {
+			ctx.Request.Header.SetMethod(fasthttp.MethodGet)
+		}
+
 		next(ctx)
 
-		if ctx.Response.SkipBody || ctx.Response.StatusCode() != fasthttp.StatusOK {
-			// Skip generating the ETag as the response body should be empty.
+		if head {
+			ctx.Request.Header.SetMethod(fasthttp.MethodHead)
+		}
+
+		if ctx.Response.StatusCode() != fasthttp.StatusOK {
 			return
 		}
 
@@ -208,9 +217,16 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 		ctx.Response.Header.SetBytesKV(headerETag, etag)
 		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
 
-		if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
+		switch {
+		case bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)):
 			ctx.Response.ResetBody()
 			ctx.SetStatusCode(fasthttp.StatusNotModified)
+		case head:
+			length := len(ctx.Response.Body())
+
+			ctx.Response.ResetBody()
+			ctx.Response.SkipBody = true
+			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(length))
 		}
 	}
 }

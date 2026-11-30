@@ -225,6 +225,77 @@ func TestETagRootURLShouldMatchPerRootURL(t *testing.T) {
 	assert.Contains(t, string(other.Ctx.Response.Body()), "https://other.example.com")
 }
 
+func TestETagRootURLShouldHandleHEAD(t *testing.T) {
+	provider := loadProductionIndex(t)
+
+	handler := ETagRootURL(ServeTemplatedOpenAPI(provider.GetAssetOpenAPISpecTemplate(), NewTemplatedFileOptions(&schema.Configuration{Server: schema.DefaultServerConfiguration})))
+
+	serve := func(method, host string, etag []byte) *mocks.MockAutheliaCtx {
+		mock := mocks.NewMockAutheliaCtx(t)
+
+		mock.Ctx.Configuration.Server = schema.DefaultServerConfiguration
+
+		mock.Ctx.Request.Header.SetMethod(method)
+		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, host)
+
+		if etag != nil {
+			mock.Ctx.Request.Header.SetBytesKV(headerIfNoneMatch, etag)
+		}
+
+		handler(mock.Ctx)
+
+		return mock
+	}
+
+	get := serve(fasthttp.MethodGet, "auth.example.com", nil)
+	defer get.Close()
+
+	require.Equal(t, fasthttp.StatusOK, get.Ctx.Response.StatusCode())
+
+	body := append([]byte(nil), get.Ctx.Response.Body()...)
+	etag := append([]byte(nil), get.Ctx.Response.Header.PeekBytes(headerETag)...)
+
+	require.NotEmpty(t, body)
+	require.NotEmpty(t, etag)
+
+	testCases := []struct {
+		name     string
+		host     string
+		etag     []byte
+		expected int
+	}{
+		{"ShouldReturnTheETagOfTheGETRequest", "auth.example.com", nil, fasthttp.StatusOK},
+		{"ShouldReturnNotModifiedWithAMatchingETag", "auth.example.com", etag, fasthttp.StatusNotModified},
+		{"ShouldReturnTheETagWithAnotherETag", "auth.example.com", []byte(`"other"`), fasthttp.StatusOK},
+		{"ShouldNotReturnAnETagForAnInvalidHost", `auth.example.com"><b>`, etag, fasthttp.StatusBadRequest},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := serve(fasthttp.MethodHead, tc.host, tc.etag)
+			defer mock.Close()
+
+			assert.True(t, mock.Ctx.IsHead(), "the request method must be restored")
+			assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
+
+			switch tc.expected {
+			case fasthttp.StatusBadRequest:
+				assert.Empty(t, mock.Ctx.Response.Header.PeekBytes(headerETag))
+			default:
+				assert.Equal(t, etag, mock.Ctx.Response.Header.PeekBytes(headerETag))
+				assert.Equal(t, string(headerValueCacheControlETaggedAssets), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+				assert.Empty(t, mock.Ctx.Response.Body())
+			}
+
+			if tc.expected == fasthttp.StatusOK {
+				assert.True(t, mock.Ctx.Response.SkipBody)
+				assert.Equal(t, len(body), mock.Ctx.Response.Header.ContentLength())
+			}
+		})
+	}
+}
+
 func newProductionIndexMock(t *testing.T) *mocks.MockAutheliaCtx {
 	mock := mocks.NewMockAutheliaCtx(t)
 
