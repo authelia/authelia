@@ -59,7 +59,7 @@ func (s *FirstFactorSuite) TestShouldFailIfBodyIsNil() {
 }
 
 func (s *FirstFactorSuite) TestShouldFailIfBodyIsInBadFormat() {
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test"
 	}`)
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
@@ -100,7 +100,7 @@ func (s *FirstFactorSuite) TestShouldFailIfUserProviderCheckPasswordFail() {
 			LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq("test")).Return(nil, nil),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -140,7 +140,7 @@ func (s *FirstFactorSuite) TestShouldCheckAuthenticationIsNotMarkedWhenProviderC
 			})),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -186,7 +186,7 @@ func (s *FirstFactorSuite) TestShouldCheckAuthenticationIsMarkedWhenInvalidCrede
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq("test")).Return(nil, nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -212,7 +212,7 @@ func (s *FirstFactorSuite) TestShouldFailIfUserProviderGetDetailsFail() {
 			Return(nil),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -241,7 +241,7 @@ func (s *FirstFactorSuite) TestShouldFailIfUserProviderGetDetailsFailAndGetIPFai
 			Return(nil),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -281,7 +281,7 @@ func (s *FirstFactorSuite) TestShouldFailIfUserProviderGetDetailsFailAndGetIPBan
 			Return(nil),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -319,7 +319,7 @@ func (s *FirstFactorSuite) TestShouldNotFailIfAuthenticationMarkFail() {
 			Return(fmt.Errorf("failed")),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -358,7 +358,7 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeChecked() {
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -404,7 +404,7 @@ func (s *FirstFactorSuite) TestShouldHoldUserWhenTheBackendRequiresAPasswordChan
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -438,7 +438,7 @@ func (s *FirstFactorSuite) TestShouldFailWhenThePasswordChangeRequirementCannotB
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -485,7 +485,7 @@ func (s *FirstFactorSuite) TestShouldNotHoldUserWhenPasswordChangeIsDisabled() {
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -528,7 +528,7 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeUnchecked() {
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -575,7 +575,7 @@ func (s *FirstFactorSuite) TestShouldSaveUsernameFromAuthenticationBackendInSess
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -624,7 +624,7 @@ func (s *FirstFactorSuite) TestShouldFailIfUserIsBanned() {
 			Return(nil),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -646,7 +646,7 @@ func (s *FirstFactorSuite) TestShouldFailIfBanCheckFails() {
 			Return(nil, fmt.Errorf("failed to load banned ip")),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -675,7 +675,7 @@ func (s *FirstFactorSuite) TestShouldSkipRegulationOnPoolDeadlineError() {
 			Return(false, authentication.NewPoolCtxErr(context.DeadlineExceeded)),
 	)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -716,7 +716,7 @@ func (s *FirstFactorSuite) TestShouldFailIfSessionProviderUnavailableWithDelayer
 	)
 
 	s.mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello"
 	}`)
@@ -778,7 +778,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldRedirectToDefaultURLWhenNoTarget
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -798,7 +798,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldRedirectToDefaultURLWhenURLIsUns
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -825,7 +825,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReply200WhenNoTargetURLProvidedA
 			DefaultPolicy: "two_factor",
 		},
 	})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -860,7 +860,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReply200WhenUnsafeTargetURLProvi
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -887,7 +887,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyWhenBadTargetURL() {
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -923,7 +923,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyTwoFactorOK() {
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -961,7 +961,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyTwoTwoFactorUnsafe() {
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -999,7 +999,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyTwoTwoFactorSafe() {
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1038,7 +1038,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectCantParseUUID(
 			},
 		}})
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1077,7 +1077,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectCantGetConsent
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1119,7 +1119,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectConsentSession
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1164,7 +1164,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectCantGetClient(
 
 	s.mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(&schema.Configuration{IdentityProviders: schema.IdentityProviders{OIDC: &schema.IdentityProvidersOpenIDConnect{}}}, s.mock.StorageMock, s.mock.Ctx.Providers.Templates)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1221,7 +1221,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectFormRequiresLo
 
 	s.mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, s.mock.StorageMock, s.mock.Ctx.Providers.Templates)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1281,7 +1281,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectFormRequiresLo
 
 	s.mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, s.mock.StorageMock, s.mock.Ctx.Providers.Templates)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1339,7 +1339,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectNeeds2FA() {
 
 	s.mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, s.mock.StorageMock, s.mock.Ctx.Providers.Templates)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1397,7 +1397,7 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectNeeds1FA() {
 
 	s.mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, s.mock.StorageMock, s.mock.Ctx.Providers.Templates)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"requestMethod": "GET",
@@ -1467,7 +1467,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBodyIsNil() {
 }
 
 func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBodyIsInBadFormat() {
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test"
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
@@ -1495,7 +1495,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldFailIfUserProviderCheckPasswo
 			RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
 		}))
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
@@ -1524,7 +1524,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldCheckAuthenticationIsNotMarke
 			RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
 		}))
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 
@@ -1536,7 +1536,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldCheckUserNotBanned() {
 
 	s.ExpectNoBans()
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -1567,7 +1567,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldCheckBannedUser() {
 
 	expires := s.mock.Clock.Now().Add(time.Hour)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"username": "test",
 		"password": "hello",
 		"keepMeLoggedIn": true
@@ -1617,7 +1617,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldCheckAuthenticationIsMarkedWh
 			RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
 		}))
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 
@@ -1642,7 +1642,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldFailIfUserProviderGetDetailsF
 		GetDetails(gomock.Eq(testValue)).
 		Return(nil, fmt.Errorf("failed"))
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
@@ -1673,7 +1673,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldNotFailIfAuthenticationMarkFa
 			Groups:   []string{"dev", "admins"},
 		}, nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
@@ -1705,7 +1705,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldSaveUsernameFromAuthenticatio
 		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
 		Return(nil)
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
@@ -1727,7 +1727,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBanCheckFails() {
 		LoadBannedIP(gomock.Eq(s.mock.Ctx), gomock.Eq(model.NewIP(s.mock.Ctx.RemoteIP()))).
 		Return(nil, fmt.Errorf("failed to load banned ip"))
 
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 
@@ -1801,7 +1801,7 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TearDownTest() {
 }
 
 func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldRedirectToDefaultURLWhenNoTargetURLProvidedAndTwoFactorDisabled() {
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
@@ -1810,7 +1810,7 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldRedirectToDefaultU
 }
 
 func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldRedirectToDefaultURLWhenURLIsUnsafeAndTwoFactorDisabled() {
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello",
 		"targetURL": "http://notsafe.local"
 	}`)
@@ -1826,7 +1826,7 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldReply200WhenNoTarg
 			DefaultPolicy: "two_factor",
 		},
 	})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 
@@ -1850,7 +1850,7 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldReply200WhenUnsafe
 				},
 			},
 		}})
-	s.mock.Ctx.Request.SetBodyString(`{
+	s.mock.SetRequestBody(s.T(), `{
 		"password": "hello"
 	}`)
 

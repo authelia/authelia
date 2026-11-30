@@ -649,7 +649,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			}
 
 			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+tokenPath, key, tc.Trust)
-			mock.Ctx.SetUserValue("provider", tc.Provider)
+			mock.SetRouteParams("provider", tc.Provider)
 
 			query := url.Values{}
 
@@ -657,8 +657,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				query.Set(k, v)
 			}
 
-			mock.Ctx.Request.SetRequestURI("/api/identity/" + tc.Provider + "/callback?" + query.Encode())
-			mock.Ctx.Request.SetHost("login.example.com:8080")
+			mock.SetRequestURI("/api/identity/" + tc.Provider + "/callback?" + query.Encode())
+			mock.Ctx.Request.Host = "login.example.com:8080"
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -690,7 +690,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
 			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, tc.Location, mock.Ctx.Response.Header().Get(headers.Location))
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)
@@ -709,9 +709,9 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 	defer mock.Close()
 
 	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
-	mock.Ctx.SetUserValue("provider", "example")
-	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
-	mock.Ctx.Request.SetHost("login.example.com:8080")
+	mock.SetRouteParams("provider", "example")
+	mock.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+	mock.Ctx.Request.Host = "login.example.com:8080"
 
 	userSession, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -734,7 +734,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 
 	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
-	assert.Equal(t, "https://login.example.com:8080/external-identity/link?link_provider=example", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+	assert.Equal(t, "https://login.example.com:8080/external-identity/link?link_provider=example", mock.Ctx.Response.Header().Get(headers.Location))
 
 	userSession, err = mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -746,7 +746,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
 	assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-	assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+	assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", mock.Ctx.Response.Header().Get(headers.Location))
 
 	userSession, err = mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -764,9 +764,9 @@ func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *tes
 	defer mock.Close()
 
 	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
-	mock.Ctx.SetUserValue("provider", "example")
-	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
-	mock.Ctx.Request.SetHost("login.example.com:8080")
+	mock.SetRouteParams("provider", "example")
+	mock.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+	mock.Ctx.Request.Host = "login.example.com:8080"
 
 	userSession, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -783,7 +783,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *tes
 
 	require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-	before := string(mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session")))
+	before := peekTestSetCookie(mock.Ctx.Response.Header(), session.SessionCookieName("authelia_session"))
 
 	require.NotEmpty(t, before)
 
@@ -791,7 +791,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *tes
 
 	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
-	after := string(mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session")))
+	after := peekTestSetCookie(mock.Ctx.Response.Header(), session.SessionCookieName("authelia_session"))
 
 	require.NotEmpty(t, after)
 
@@ -853,9 +853,9 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 			}
 
 			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
-			mock.Ctx.SetUserValue("provider", "example")
-			mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
-			mock.Ctx.Request.SetHost("login.example.com:8080")
+			mock.SetRouteParams("provider", "example")
+			mock.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+			mock.Ctx.Request.Host = "login.example.com:8080"
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -877,7 +877,7 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
-			assert.Equal(t, "https://app.example.com/", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, "https://app.example.com/", mock.Ctx.Response.Header().Get(headers.Location))
 
 			userSession, err = mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -889,11 +889,7 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 }
 
 func newTestOpenIDConnectCallbackMock(t *testing.T) *mocks.MockAutheliaCtx {
-	mock := mocks.NewMockAutheliaCtx(t)
-
-	mock.Ctx.Init2(nil, nil, true)
-
-	return mock
+	return mocks.NewMockAutheliaCtx(t)
 }
 
 func setupTestOpenIDConnectCallbackLinked(mock *mocks.MockAutheliaCtx) {

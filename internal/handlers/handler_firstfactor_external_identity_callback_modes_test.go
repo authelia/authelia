@@ -79,14 +79,14 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 
 			mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, tc.Mode)
 
-			mock.Ctx.SetUserValue("provider", "example")
-			mock.Ctx.Request.Header.SetMethod(tc.Method)
-			mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?" + tc.Query.Encode())
-			mock.Ctx.Request.SetHost("login.example.com:8080")
+			mock.SetRouteParams("provider", "example")
+			mock.Ctx.Request.Method = tc.Method
+			mock.SetRequestURI("/api/identity/example/callback?" + tc.Query.Encode())
+			mock.Ctx.Request.Host = "login.example.com:8080"
 
 			if tc.Form != nil {
-				mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
-				mock.Ctx.Request.SetBodyString(tc.Form.Encode())
+				mock.Ctx.Request.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+				mock.SetRequestBody(t, tc.Form.Encode())
 			}
 
 			setTestExternalIdentityFlow(t, mock)
@@ -102,7 +102,7 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 			}
 
 			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, tc.Location, mock.Ctx.Response.Header().Get(headers.Location))
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -125,12 +125,12 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 
 		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
 
-		mock.Ctx.SetUserValue("provider", "example")
-		mock.Ctx.Request.Header.SetMethod(http.MethodPost)
-		mock.Ctx.Request.SetRequestURI("/api/identity/example/callback")
-		mock.Ctx.Request.SetHost("login.example.com:8080")
-		mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
-		mock.Ctx.Request.SetBodyString(url.Values{
+		mock.SetRouteParams("provider", "example")
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.SetRequestURI("/api/identity/example/callback")
+		mock.Ctx.Request.Host = "login.example.com:8080"
+		mock.Ctx.Request.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+		mock.SetRequestBody(t, url.Values{
 			"code":       {"the-code"},
 			"state":      {`the-state"><script>alert(1)</script>`},
 			"iss":        {"https://op.example.com"},
@@ -144,7 +144,7 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
 
 		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "text/html; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
+		assert.Equal(t, "text/html; charset=utf-8", mock.Ctx.Response.Header().Get(headers.ContentType))
 		assert.Equal(t, true, mock.Ctx.UserValue(middlewares.UserValueKeyOpenIDConnectResponseModeFormPost))
 
 		body := string(mock.Ctx.Response.Body())
@@ -171,17 +171,17 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 
 		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
 
-		mock.Ctx.SetUserValue("provider", "missing")
-		mock.Ctx.Request.Header.SetMethod(http.MethodPost)
-		mock.Ctx.Request.SetRequestURI("/api/identity/missing/callback")
-		mock.Ctx.Request.SetHost("login.example.com:8080")
-		mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
-		mock.Ctx.Request.SetBodyString(url.Values{"code": {"the-code"}, "state": {"the-state"}}.Encode())
+		mock.SetRouteParams("provider", "missing")
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.SetRequestURI("/api/identity/missing/callback")
+		mock.Ctx.Request.Host = "login.example.com:8080"
+		mock.Ctx.Request.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
+		mock.SetRequestBody(t, url.Values{"code": {"the-code"}, "state": {"the-state"}}.Encode())
 
 		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
 
 		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+		assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", mock.Ctx.Response.Header().Get(headers.Location))
 	})
 }
 
@@ -232,9 +232,9 @@ func TestFirstFactorExternalIdentityCallbackUserInfo(t *testing.T) {
 			defer mock.Close()
 
 			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstreamUserInfo(server.URL+"/token", server.URL+tc.Path, key, false)
-			mock.Ctx.SetUserValue("provider", "example")
-			mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
-			mock.Ctx.Request.SetHost("login.example.com:8080")
+			mock.SetRouteParams("provider", "example")
+			mock.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+			mock.Ctx.Request.Host = "login.example.com:8080"
 
 			setTestExternalIdentityFlow(t, mock)
 
@@ -248,7 +248,7 @@ func TestFirstFactorExternalIdentityCallbackUserInfo(t *testing.T) {
 
 			assert.Equal(t, int64(2), requests.Load()-before, "the token and userinfo endpoints must each be requested once")
 			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, tc.Location, mock.Ctx.Response.Header().Get(headers.Location))
 
 			tc.Assert(t, mock)
 		})

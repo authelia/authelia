@@ -38,7 +38,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx, repository *failingSessionRepository) {
 				fixated = newTestSessionCookie("an-identifier-which-was-never-saved")
 
-				mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", fixated)
+				setTestOAuth2RequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session", fixated)
 
 				repository.errDelete = errTestSessionBackend
 			},
@@ -46,7 +46,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 
-				cookie := string(mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
+				cookie := testRequestCookieValue(mock.Ctx.Request, "__Host-Http-authelia_session")
 
 				assert.NotEmpty(t, cookie)
 				assert.NotEqual(t, fixated, cookie)
@@ -121,7 +121,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 				AppendAuthenticationLog(mock.Ctx, gomock.Any()).
 				Return(nil)
 
-			mock.Ctx.Request.SetBodyString(`{"username":"test","password":"hello","requestMethod":"GET","keepMeLoggedIn":false}`)
+			mock.SetRequestBody(t, `{"username":"test","password":"hello","requestMethod":"GET","keepMeLoggedIn":false}`)
 
 			tc.setup(t, mock, repository)
 
@@ -175,7 +175,7 @@ func TestFirstFactorReauthenticatePOSTShouldHandleFlow(t *testing.T) {
 		GetDetails(gomock.Eq(testUsername)).
 		Return(&authentication.UserDetails{Username: testUsername, Emails: []string{testEmail}}, nil)
 
-	mock.Ctx.Request.SetBodyString(`{"password":"hello","flow":"not-a-flow"}`)
+	mock.SetRequestBody(t, `{"password":"hello","flow":"not-a-flow"}`)
 
 	FirstFactorReauthenticatePOST(nil)(mock.Ctx)
 
@@ -193,7 +193,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 		repository := setupTestFailingSessionRepository(t, mock)
 		repository.errGet = errTestSessionBackend
 
-		mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", newTestSessionCookie("an-identifier-which-cannot-be-retrieved"))
+		setTestOAuth2RequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session", newTestSessionCookie("an-identifier-which-cannot-be-retrieved"))
 
 		FirstFactorPasskeyPOST(mock.Ctx)
 
@@ -226,7 +226,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 			AppendAuthenticationLog(mock.Ctx, gomock.Any()).
 			Return(nil)
 
-		mock.Ctx.Request.SetBodyString(`{`)
+		mock.SetRequestBody(t, `{`)
 
 		FirstFactorPasskeyPOST(mock.Ctx)
 
@@ -259,13 +259,13 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 			AppendAuthenticationLog(mock.Ctx, gomock.Any()).
 			Return(nil)
 
-		mock.Ctx.Request.SetBodyString(`{`)
+		mock.SetRequestBody(t, `{`)
 
 		FirstFactorPasskeyPOST(mock.Ctx)
 
 		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 		assert.Empty(t, repository.saved)
-		assert.Empty(t, mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
+		assert.Empty(t, testRequestCookieValue(mock.Ctx.Request, "__Host-Http-authelia_session"))
 
 		actual, err := mock.Ctx.GetSession()
 

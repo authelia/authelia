@@ -37,7 +37,7 @@ func TestOIDCRelyingPartyRedirect(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Request.SetHost("authelia-backend:9091")
+			mock.Ctx.Request.Host = "authelia-backend:9091"
 
 			if tc.BasePath != "" {
 				mock.Ctx.SetUserValue(middlewares.UserValueKeyBaseURL, tc.BasePath)
@@ -46,7 +46,7 @@ func TestOIDCRelyingPartyRedirect(t *testing.T) {
 			externalIdentityRedirect(mock.Ctx, tc.Location)
 
 			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Expected, string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, tc.Expected, mock.Ctx.Response.Header().Get(headers.Location))
 		})
 	}
 }
@@ -71,7 +71,7 @@ func TestOIDCRelyingPartyRedirectURI(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Request.SetHost("authelia-backend:9091")
+			mock.Ctx.Request.Host = "authelia-backend:9091"
 
 			if tc.BasePath != "" {
 				mock.Ctx.SetUserValue(middlewares.UserValueKeyBaseURL, tc.BasePath)

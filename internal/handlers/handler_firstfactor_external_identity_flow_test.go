@@ -28,7 +28,7 @@ func TestHandleExternalIdentityFlowRedirect(t *testing.T) {
 
 		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 
-		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(headers.Location)))
+		location, err := url.Parse(mock.Ctx.Response.Header().Get(headers.Location))
 		require.NoError(t, err)
 
 		root := mock.Ctx.TemplateRootURL()
@@ -52,7 +52,7 @@ func TestHandleExternalIdentityFlowRedirect(t *testing.T) {
 
 		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 
-		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(headers.Location)))
+		location, err := url.Parse(mock.Ctx.Response.Header().Get(headers.Location))
 		require.NoError(t, err)
 
 		assert.Equal(t, oidc.FrontendEndpointPathConsentDeviceAuthorization, location.Path)
@@ -71,7 +71,7 @@ func TestHandleExternalIdentityFlowRedirect(t *testing.T) {
 
 		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 
-		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(headers.Location)))
+		location, err := url.Parse(mock.Ctx.Response.Header().Get(headers.Location))
 		require.NoError(t, err)
 
 		assert.Equal(t, "true", location.Query().Get(queryArgExternalIdentityError))

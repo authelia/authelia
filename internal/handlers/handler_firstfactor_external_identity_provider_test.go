@@ -140,9 +140,9 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			provider := &stubExternalIdentityProvider{id: "discord", issuer: "https://discord.com", amr: tc.AMR, complete: tc.Complete}
 
 			mock.Ctx.Providers.ExternalIdentity = identity.NewProvidersWith(provider)
-			mock.Ctx.SetUserValue("provider", "discord")
-			mock.Ctx.Request.SetRequestURI("/api/identity/discord/callback?code=the-code&state=the-state")
-			mock.Ctx.Request.SetHost("login.example.com:8080")
+			mock.SetRouteParams("provider", "discord")
+			mock.SetRequestURI("/api/identity/discord/callback?code=the-code&state=the-state")
+			mock.Ctx.Request.Host = "login.example.com:8080"
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -166,7 +166,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
 			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, tc.Location, mock.Ctx.Response.Header().Get(headers.Location))
 
 			require.Len(t, provider.requests, 1)
 
@@ -247,9 +247,9 @@ func TestFirstFactorExternalIdentityCallbackAuthorizationResponseIssuer(t *testi
 			}
 
 			mock.Ctx.Providers.ExternalIdentity = identity.NewProvidersWith(provider)
-			mock.Ctx.SetUserValue("provider", "discord")
-			mock.Ctx.Request.SetRequestURI("/api/identity/discord/callback?" + tc.Query)
-			mock.Ctx.Request.SetHost("login.example.com:8080")
+			mock.SetRouteParams("provider", "discord")
+			mock.SetRequestURI("/api/identity/discord/callback?" + tc.Query)
+			mock.Ctx.Request.Host = "login.example.com:8080"
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -274,7 +274,7 @@ func TestFirstFactorExternalIdentityCallbackAuthorizationResponseIssuer(t *testi
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
 			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
+			assert.Equal(t, tc.Location, mock.Ctx.Response.Header().Get(headers.Location))
 
 			if tc.Completed {
 				assert.Len(t, provider.requests, 1)

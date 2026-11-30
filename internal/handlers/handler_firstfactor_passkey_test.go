@@ -806,7 +806,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				fixated = string(mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
+				fixated = testRequestCookieValue(mock.Ctx.Request, "__Host-Http-authelia_session")
 
 				require.NotEmpty(t, fixated)
 
@@ -879,7 +879,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				assert.Nil(t, us.WebAuthn)
 				assert.Equal(t, testUsername, us.Username)
 
-				cookie := string(mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
+				cookie := testRequestCookieValue(mock.Ctx.Request, "__Host-Http-authelia_session")
 
 				assert.NotEmpty(t, cookie)
 				assert.NotEqual(t, fixated, cookie)
@@ -2506,7 +2506,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 			}
 
 			if len(tc.have) != 0 {
-				mock.Ctx.Request.SetBodyString(tc.have)
+				mock.SetRequestBody(t, tc.have)
 			}
 
 			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")

@@ -201,14 +201,14 @@ func TestFirstFactorExternalIdentityPOST(t *testing.T) {
 			defer mock.Close()
 
 			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
-			mock.Ctx.SetUserValue("provider", tc.Provider)
+			mock.SetRouteParams("provider", tc.Provider)
 			body := tc.Body
 
 			if body == "" {
 				body = `{"targetURL":"https://app.example.com","requestMethod":"GET","keepMeLoggedIn":false,"language":"fr-CA"}`
 			}
 
-			mock.Ctx.Request.SetBodyString(body)
+			mock.SetRequestBody(t, body)
 
 			FirstFactorExternalIdentityPOST(mock.Ctx)
 
