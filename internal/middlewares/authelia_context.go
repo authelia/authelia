@@ -243,7 +243,13 @@ func (ctx *AutheliaCtx) resolveURI(uri string) string {
 		return uri
 	}
 
-	return base.ResolveReference(ref).String()
+	resolved := base.ResolveReference(ref)
+
+	if resolved.Host != "" && resolved.Path == "" && resolved.Opaque == "" {
+		resolved.Path = strSlash
+	}
+
+	return resolved.String()
 }
 
 // ConfiguredSecondFactorMethods returns the 2FA methods which are enabled by the configuration regardless of the origin
