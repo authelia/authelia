@@ -278,7 +278,7 @@ func TestRequireElevated(t *testing.T) {
 			assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
 
 			if tc.expected == http.StatusOK {
-				assert.Equal(t, "text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(headers.ContentType)))
+				assert.Equal(t, "text/plain; charset=utf-8", mock.Ctx.Response.Header().Get(headers.ContentType))
 				assert.Equal(t, "Example Nil", string(mock.Ctx.Response.Body()))
 			} else {
 				data := &response{}

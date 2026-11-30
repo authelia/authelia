@@ -9,13 +9,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/cache"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -34,7 +34,7 @@ func TestAutheliaCtxShouldFallBackToADefaultSessionWhenTheSessionCannotBeOpened(
 
 	mock.Ctx.Providers.Session = provider
 
-	mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", newTestSessionCookie("a-session-which-cannot-be-opened"))
+	setTestRequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session", newTestSessionCookie("a-session-which-cannot-be-opened"))
 
 	userSession, err := mock.Ctx.GetSession()
 
@@ -68,7 +68,7 @@ func TestAutheliaCtxShouldResolveTheSessionFromTheRequestDomain(t *testing.T) {
 }
 
 func TestAutheliaCtxShouldReturnDefaultsWhenTheSessionProviderIsUnavailable(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.NewProvidersBasic())
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), httptest.NewRequest(http.MethodGet, "/", nil), schema.Configuration{}, middlewares.NewProvidersBasic())
 
 	userSession := ctx.NewSession()
 
@@ -85,13 +85,13 @@ func TestAutheliaCtxSetCookieShouldApplySameSite(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     http.SameSite
-		expected fasthttp.CookieSameSite
+		expected http.SameSite
 	}{
-		{"ShouldNotApplyWhenUnset", 0, fasthttp.CookieSameSiteDisabled},
-		{"ShouldApplyDefault", http.SameSiteDefaultMode, fasthttp.CookieSameSiteDefaultMode},
-		{"ShouldApplyLax", http.SameSiteLaxMode, fasthttp.CookieSameSiteLaxMode},
-		{"ShouldApplyStrict", http.SameSiteStrictMode, fasthttp.CookieSameSiteStrictMode},
-		{"ShouldApplyNone", http.SameSiteNoneMode, fasthttp.CookieSameSiteNoneMode},
+		{"ShouldNotApplyWhenUnset", 0, 0},
+		{"ShouldApplyDefault", http.SameSiteDefaultMode, 0},
+		{"ShouldApplyLax", http.SameSiteLaxMode, http.SameSiteLaxMode},
+		{"ShouldApplyStrict", http.SameSiteStrictMode, http.SameSiteStrictMode},
+		{"ShouldApplyNone", http.SameSiteNoneMode, http.SameSiteNoneMode},
 	}
 
 	for _, tc := range testCases {
@@ -103,17 +103,17 @@ func TestAutheliaCtxSetCookieShouldApplySameSite(t *testing.T) {
 			//nolint:gosec // The SameSite attribute is deliberately varied, including insecure values, to observe how each is applied.
 			mock.Ctx.SetCookie(&http.Cookie{Name: "test", Value: "value", Domain: "example.com", Path: "/", Secure: true, HttpOnly: true, SameSite: tc.have})
 
-			cookie := fasthttp.AcquireCookie()
+			cookie := responseCookie(mock.Ctx.Response, "test")
 
-			defer fasthttp.ReleaseCookie(cookie)
+			require.NotNil(t, cookie)
 
-			cookie.SetKey("test")
+			assert.Equal(t, tc.expected, cookie.SameSite)
+			assert.Equal(t, "value", cookie.Value)
 
-			require.True(t, mock.Ctx.Response.Header.Cookie(cookie))
+			requestCookie, err := mock.Ctx.Request.Cookie("test")
 
-			assert.Equal(t, tc.expected, cookie.SameSite())
-			assert.Equal(t, "value", string(cookie.Value()))
-			assert.Equal(t, "value", string(mock.Ctx.Request.Header.Cookie("test")))
+			require.NoError(t, err)
+			assert.Equal(t, "value", requestCookie.Value)
 		})
 	}
 }
@@ -127,21 +127,22 @@ func TestAutheliaCtxClearCookieShouldExpireTheCookie(t *testing.T) {
 
 	mock.Ctx.ClearCookie(&http.Cookie{Name: "test", Value: "value", Domain: "example.com", Path: "/", Expires: time.Unix(0, 0), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 
-	cookie := fasthttp.AcquireCookie()
+	cookie := responseCookie(mock.Ctx.Response, "test")
 
-	defer fasthttp.ReleaseCookie(cookie)
+	require.NotNil(t, cookie)
 
-	cookie.SetKey("test")
+	assert.Empty(t, cookie.Value)
+	assert.Equal(t, "example.com", cookie.Domain)
+	assert.Equal(t, "/", cookie.Path)
+	assert.True(t, cookie.Secure)
+	assert.True(t, cookie.HttpOnly)
+	assert.True(t, cookie.Expires.Before(time.Now()))
 
-	require.True(t, mock.Ctx.Response.Header.Cookie(cookie))
-
-	assert.Empty(t, cookie.Value())
-	assert.Equal(t, "example.com", string(cookie.Domain()))
-	assert.Equal(t, "/", string(cookie.Path()))
-	assert.True(t, cookie.Secure())
-	assert.True(t, cookie.HTTPOnly())
-	assert.True(t, cookie.Expire().Before(time.Now()))
-	assert.Empty(t, mock.Ctx.Request.Header.Cookie("test"))
+	for _, requestCookie := range mock.Ctx.Request.Cookies() {
+		if requestCookie.Name == "test" {
+			assert.Empty(t, requestCookie.Value)
+		}
+	}
 }
 
 func TestAutheliaCtxShouldTreatAnInvalidSessionCookieAsANewAnonymousSession(t *testing.T) {
@@ -162,7 +163,7 @@ func TestAutheliaCtxShouldTreatAnInvalidSessionCookieAsANewAnonymousSession(t *t
 
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", tc.cookie)
+			setTestRequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session", tc.cookie)
 
 			userSession, err := mock.Ctx.GetSession()
 
@@ -176,14 +177,11 @@ func TestAutheliaCtxShouldTreatAnInvalidSessionCookieAsANewAnonymousSession(t *t
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
-			cookie := fasthttp.AcquireCookie()
-			defer fasthttp.ReleaseCookie(cookie)
+			cookie := responseCookie(mock.Ctx.Response, "__Host-Http-authelia_session")
 
-			cookie.SetKey("__Host-Http-authelia_session")
+			require.NotNil(t, cookie)
 
-			require.True(t, mock.Ctx.Response.Header.Cookie(cookie))
-
-			value := string(cookie.Value())
+			value := cookie.Value
 
 			assert.NotEqual(t, tc.cookie, value)
 
@@ -218,19 +216,19 @@ func TestAutheliaCtx_IsAuthzEndpointRequest(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Request.SetRequestURI(tc.have)
+			mock.SetRequestURI(tc.have)
 
 			var actual bool
 
-			handler := func(_ *fasthttp.RequestCtx) {
+			var handler http.Handler = http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 				actual = mock.Ctx.IsAuthzEndpointRequest()
-			}
+			})
 
 			if tc.marked {
 				handler = middlewares.AuthzEndpoint(handler)
 			}
 
-			handler(mock.Ctx.RequestCtx)
+			handler.ServeHTTP(mock.Ctx.Response, mock.Ctx.Request)
 
 			assert.Equal(t, tc.expected, actual)
 		})
@@ -258,13 +256,13 @@ func TestAuthzEndpointShouldMarkTheRequestBehindStripPath(t *testing.T) {
 
 	var actual bool
 
-	handler := middlewares.AuthzEndpoint(middlewares.StripPath("/authelia")(func(_ *fasthttp.RequestCtx) {
+	handler := middlewares.AuthzEndpoint(middlewares.StripPath("/authelia")(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		actual = mock.Ctx.IsAuthzEndpointRequest()
-	}))
+	})))
 
-	mock.Ctx.Request.SetRequestURI("/authelia/api/verify")
+	mock.SetRequestURI("/authelia/api/verify")
 
-	handler(mock.Ctx.RequestCtx)
+	handler.ServeHTTP(mock.Ctx.Response, mock.Ctx.Request)
 
 	assert.True(t, actual)
 }

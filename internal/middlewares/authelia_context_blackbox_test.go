@@ -5,9 +5,12 @@
 package middlewares_test
 
 import (
+	"bytes"
+	"io"
 	"math"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -15,12 +18,10 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
-	"github.com/authelia/authelia/v4/internal/handlers"
 	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -31,9 +32,9 @@ import (
 )
 
 func TestNewRequestLogger(t *testing.T) {
-	ctx := &fasthttp.RequestCtx{}
+	ctx := newZeroRequest()
 
-	ctx.SetUserValue(middlewares.UserValueKeyRawURI, "abc")
+	middlewares.SetUserValue(ctx, middlewares.UserValueKeyRawURI, "abc")
 
 	_ = middlewares.NewRequestLogger(ctx)
 }
@@ -58,10 +59,10 @@ func TestAutheliaCtx_RemoteIP(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.SetRemoteAddr(&net.TCPAddr{Port: 80, IP: net.ParseIP("127.0.0.127")})
+			mock.Ctx.Request.RemoteAddr = "127.0.0.127:80"
 
 			if tc.have != nil {
-				mock.Ctx.Request.Header.SetBytesV(hdr.XForwardedFor, tc.have)
+				mock.Ctx.Request.Header.Set(hdr.XForwardedFor, string(tc.have))
 			}
 
 			assert.Equal(t, tc.expected, mock.Ctx.RemoteIP())
@@ -120,7 +121,7 @@ func TestContentTypes(t *testing.T) {
 
 			assert.NoError(t, tc.setup(mock.Ctx))
 
-			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Header.ContentType()))
+			assert.Equal(t, tc.expected, mock.Ctx.Response.Header().Get(hdr.ContentType))
 		})
 	}
 }
@@ -130,31 +131,31 @@ func TestAutheliaCtx_AuthzPath(t *testing.T) {
 		name     string
 		have     any
 		query    string
-		expected []byte
+		expected string
 	}{
 		{
 			"ShouldReturnValue",
 			"exy",
 			"",
-			[]byte("exy"),
+			"exy",
 		},
 		{
 			"ShouldReturnValueWithQuery",
 			"/exy",
 			"abc=123&xyz=%20",
-			[]byte("/exy?abc=123&xyz=%20"),
+			"/exy?abc=123&xyz=%20",
 		},
 		{
 			"ShouldReturnNil",
 			nil,
 			"",
-			[]byte(nil),
+			"",
 		},
 		{
 			"ShouldReturnNilWithQuery",
 			nil,
 			"abc=123",
-			[]byte(nil),
+			"",
 		},
 	}
 
@@ -163,8 +164,11 @@ func TestAutheliaCtx_AuthzPath(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.Request.URI().SetQueryString(tc.query)
-			mock.Ctx.SetUserValue(middlewares.UserValueRouterKeyExtAuthzPath, tc.have)
+			mock.Ctx.Request.URL.RawQuery = tc.query
+
+			if tc.have != nil {
+				mock.SetRouteParams("*", tc.have.(string))
+			}
 
 			assert.Equal(t, tc.expected, mock.Ctx.AuthzPath())
 		})
@@ -302,16 +306,16 @@ func TestAutheliaCtx_GetCookieDomain(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{
 				Session: tc.config,
 			}
 
 			for k, v := range tc.headers {
-				ctx.Request.Header.Set(k, v)
+				ctx.Header.Set(k, v)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, middlewares.NewProvidersBasic())
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, middlewares.NewProvidersBasic())
 
 			actual, err := middleware.GetCookieDomain()
 
@@ -380,15 +384,15 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
 			for k, v := range tc.headers {
-				ctx.Request.Header.Set(k, v)
+				ctx.Header.Set(k, v)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			actual, err := middleware.GetXOriginalURLOrXForwardedURL()
 
@@ -453,15 +457,15 @@ func TestAutheliaCtx_GetOrigin(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
 			for k, v := range tc.headers {
-				ctx.Request.Header.Set(k, v)
+				ctx.Header.Set(k, v)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			actual, err := middleware.GetOrigin()
 
@@ -674,15 +678,15 @@ func TestAutheliaCtx_AcceptsMIME(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
 			for k, v := range tc.headers {
-				ctx.Request.Header.Set(k, v)
+				ctx.Header.Set(k, v)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			assert.Equal(t, tc.expected, middleware.AcceptsMIME(tc.mime))
 		})
@@ -725,15 +729,15 @@ func TestAutheliaCtx_GetXForwardedURL(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
 			for k, v := range tc.headers {
-				ctx.Request.Header.Set(k, v)
+				ctx.Header.Set(k, v)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			actual, err := middleware.GetXForwardedURL()
 			assert.Equal(t, tc.expected, actual)
@@ -792,23 +796,24 @@ func TestAutheliaCtx_SetSpecialRedirect(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
+			resp := middlewares.NewResponse()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(resp, ctx, config, providers)
 
 			middleware.SpecialRedirectNoBody(tc.have, tc.status)
 
-			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek("Location")))
-			assert.Equal(t, "", string(ctx.Response.Body()))
-			assert.Equal(t, tc.expectedStatus, ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, resp.Header().Get("Location"))
+			assert.Equal(t, "", string(resp.Body()))
+			assert.Equal(t, tc.expectedStatus, resp.StatusCode())
 
 			middleware.SpecialRedirect(tc.have, tc.status)
 
-			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek("Location")))
-			assert.Equal(t, tc.body, string(ctx.Response.Body()))
-			assert.Equal(t, tc.expectedStatus, ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, resp.Header().Get("Location"))
+			assert.Equal(t, tc.body, string(resp.Body()))
+			assert.Equal(t, tc.expectedStatus, resp.StatusCode())
 		})
 	}
 }
@@ -834,13 +839,13 @@ func TestAutheliaCtx_GetRandom(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
 			providers.Random = tc.have
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			if tc.have == nil {
 				assert.Equal(t, random.New(), middleware.GetRandom())
@@ -914,13 +919,13 @@ func TestAutheliaCtx_ParseBody(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
-			middleware.Request.SetBody(tc.have)
+			middleware.Request.Body = io.NopCloser(bytes.NewReader(tc.have))
 
 			err := middleware.ParseBody(tc.destination)
 
@@ -977,16 +982,16 @@ func TestAutheliaCtx_GetSessionProvider_Errors(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{
 				Session: tc.config,
 			}
 
 			for k, v := range tc.headers {
-				ctx.Request.Header.Set(k, v)
+				ctx.Header.Set(k, v)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, middlewares.NewProvidersBasic())
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, middlewares.NewProvidersBasic())
 
 			actual, err := middleware.GetSessionProvider()
 
@@ -1035,7 +1040,7 @@ func TestAutheliaCtx_GetCookieDomainSessionProvider(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
@@ -1046,7 +1051,7 @@ func TestAutheliaCtx_GetCookieDomainSessionProvider(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			actual, err := middleware.GetCookieDomainSessionProvider(tc.domain)
 
@@ -1113,7 +1118,7 @@ func TestAutheliaCtx_GetSessionProviderByTargetURI(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &fasthttp.RequestCtx{}
+			ctx := newZeroRequest()
 			config := schema.Configuration{}
 			providers := middlewares.NewProvidersBasic()
 
@@ -1134,7 +1139,7 @@ func TestAutheliaCtx_GetSessionProviderByTargetURI(t *testing.T) {
 				}
 			}
 
-			middleware := middlewares.NewAutheliaCtx(ctx, config, providers)
+			middleware := middlewares.NewAutheliaCtx(middlewares.NewResponse(), ctx, config, providers)
 
 			target, err := url.ParseRequestURI(tc.target)
 			require.NoError(t, err)
@@ -1156,7 +1161,7 @@ func TestShouldCallNextWithAutheliaCtx(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	ctx := &fasthttp.RequestCtx{}
+	ctx := newZeroRequest()
 	configuration := schema.Configuration{}
 	providers := middlewares.NewProvidersBasic()
 
@@ -1171,10 +1176,10 @@ func TestShouldCallNextWithAutheliaCtx(t *testing.T) {
 	middleware := middlewares.NewBridgeBuilder(configuration, providers).Build()
 
 	middleware(func(actx *middlewares.AutheliaCtx) {
-		assert.Equal(t, ctx, actx.RequestCtx)
+		assert.Equal(t, ctx.Header, actx.Request.Header)
 
 		nextCalled = true
-	})(ctx)
+	}).ServeHTTP(httptest.NewRecorder(), ctx)
 
 	assert.True(t, nextCalled)
 }
@@ -1186,12 +1191,12 @@ func TestShouldFallbackToNonXForwardedHeaders(t *testing.T) {
 
 	defer mock.Close()
 
-	mock.Ctx.Request.SetRequestURI("/2fa/one-time-password")
-	mock.Ctx.Request.SetHost("auth.example.com:1234")
+	mock.SetRequestURI("/2fa/one-time-password")
+	mock.Ctx.Request.Host = "auth.example.com:1234"
 
-	assert.Equal(t, []byte("http"), mock.Ctx.XForwardedProto())
-	assert.Equal(t, []byte("auth.example.com:1234"), mock.Ctx.GetXForwardedHost())
-	assert.Equal(t, []byte("/2fa/one-time-password"), mock.Ctx.GetXForwardedURI())
+	assert.Equal(t, "http", mock.Ctx.XForwardedProto())
+	assert.Equal(t, "auth.example.com:1234", mock.Ctx.GetXForwardedHost())
+	assert.Equal(t, "/2fa/one-time-password", mock.Ctx.GetXForwardedURI())
 }
 
 func TestShouldOnlyFallbackToNonXForwardedHeadersWhenNil(t *testing.T) {
@@ -1200,17 +1205,17 @@ func TestShouldOnlyFallbackToNonXForwardedHeadersWhenNil(t *testing.T) {
 
 	mock.Ctx.Request.Header.Del(hdr.XForwardedHost)
 
-	mock.Ctx.Request.SetRequestURI("/2fa/one-time-password")
-	mock.Ctx.Request.SetHost("localhost")
+	mock.SetRequestURI("/2fa/one-time-password")
+	mock.Ctx.Request.Host = "localhost"
 	mock.Ctx.Request.Header.Set(hdr.XForwardedHost, "auth.example.com:1234")
 	mock.Ctx.Request.Header.Set("X-Forwarded-URI", "/base/2fa/one-time-password")
 	mock.Ctx.Request.Header.Set(hdr.XForwardedProto, "https")
 	mock.Ctx.Request.Header.Set("X-Forwarded-Method", http.MethodGet)
 
-	assert.Equal(t, []byte("https"), mock.Ctx.XForwardedProto())
-	assert.Equal(t, []byte("auth.example.com:1234"), mock.Ctx.GetXForwardedHost())
-	assert.Equal(t, []byte("/base/2fa/one-time-password"), mock.Ctx.GetXForwardedURI())
-	assert.Equal(t, []byte(http.MethodGet), mock.Ctx.XForwardedMethod())
+	assert.Equal(t, "https", mock.Ctx.XForwardedProto())
+	assert.Equal(t, "auth.example.com:1234", mock.Ctx.GetXForwardedHost())
+	assert.Equal(t, "/base/2fa/one-time-password", mock.Ctx.GetXForwardedURI())
+	assert.Equal(t, http.MethodGet, mock.Ctx.XForwardedMethod())
 }
 
 func TestShouldDetectXHR(t *testing.T) {
@@ -1265,7 +1270,7 @@ func TestAutheliaCtx_IsNavigation(t *testing.T) {
 }
 
 func TestAutheliaCtxMisc(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.NewProvidersBasic())
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{}, middlewares.NewProvidersBasic())
 
 	assert.NotNil(t, ctx.GetConfiguration())
 	assert.NotNil(t, ctx.GetProviders())
@@ -1345,11 +1350,11 @@ func TestAutheliaCtx_QueryFuncs(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	mock.Ctx.Request.SetHost("example.com")
-	mock.Ctx.Request.SetRequestURI("/?rd=example&authelia_url=example2")
+	mock.Ctx.Request.Host = "example.com"
+	mock.SetRequestURI("/?rd=example&authelia_url=example2")
 
-	assert.Equal(t, []byte("example"), mock.Ctx.QueryArgRedirect())
-	assert.Equal(t, []byte("example2"), mock.Ctx.QueryArgAutheliaURL())
+	assert.Equal(t, "example", mock.Ctx.QueryArgRedirect())
+	assert.Equal(t, "example2", mock.Ctx.QueryArgAutheliaURL())
 }
 
 func TestAutheliaCtx_HeaderFuncs(t *testing.T) {
@@ -1359,8 +1364,8 @@ func TestAutheliaCtx_HeaderFuncs(t *testing.T) {
 	mock.Ctx.Request.Header.Set("X-Authelia-URL", "abc")
 	mock.Ctx.Request.Header.Set("X-Original-Method", "cheese")
 
-	assert.Equal(t, []byte("abc"), mock.Ctx.XAutheliaURL())
-	assert.Equal(t, []byte("cheese"), mock.Ctx.XOriginalMethod())
+	assert.Equal(t, "abc", mock.Ctx.XAutheliaURL())
+	assert.Equal(t, "cheese", mock.Ctx.XOriginalMethod())
 }
 
 func TestAutheliaCtx_SetStatusCodes(t *testing.T) {
@@ -1596,7 +1601,7 @@ func TestAutheliaCtx_SetJSONBody(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	err := mock.Ctx.SetJSONBody(&handlers.StateResponse{
+	err := mock.Ctx.SetJSONBody(&stateResponse{
 		Username:              "",
 		AuthenticationLevel:   0,
 		FactorKnowledge:       false,
@@ -1604,12 +1609,12 @@ func TestAutheliaCtx_SetJSONBody(t *testing.T) {
 	})
 
 	assert.NoError(t, err)
-	assert.Equal(t, []byte(middlewares.ContentTypeApplicationJSON), mock.Ctx.Response.Header.ContentType())
+	assert.Equal(t, middlewares.ContentTypeApplicationJSON, mock.Ctx.Response.Header().Get(hdr.ContentType))
 	assert.Equal(t, []byte(`{"status":"OK","data":{"username":"","authentication_level":0,"factor_knowledge":false}}`), mock.Ctx.Response.Body())
 }
 
 func TestAutheliaCtx_Session(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.NewProvidersBasic())
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{}, middlewares.NewProvidersBasic())
 
 	assert.EqualError(t, ctx.RegenerateSession(), "unable to regenerate user session: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
 	assert.EqualError(t, ctx.DestroySession(), "unable to destroy user session: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
@@ -1621,7 +1626,7 @@ func TestAutheliaCtx_Session(t *testing.T) {
 }
 
 func TestAutheliaCtx_GetClockGetRandomGetUserAttributeResolver(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.Providers{})
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{}, middlewares.Providers{})
 
 	assert.Nil(t, ctx.Providers.Clock)
 	assert.Nil(t, ctx.Providers.Random)
@@ -1642,20 +1647,20 @@ func TestAutheliaCtx_GetClockGetRandomGetUserAttributeResolver(t *testing.T) {
 }
 
 func TestAutheliaCtx_Value(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.Providers{})
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{}, middlewares.Providers{})
 
 	assert.Equal(t, ctx, ctx.Value(model.CtxKeyAutheliaCtx))
 	assert.Nil(t, ctx.Value("test"))
 }
 
 func TestAutheliaCtx_GetWebAuthnProvider(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{WebAuthn: schema.WebAuthn{Disable: true}}, middlewares.Providers{})
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{WebAuthn: schema.WebAuthn{Disable: true}}, middlewares.Providers{})
 
 	provider, err := ctx.GetWebAuthnProvider()
 	assert.Nil(t, provider)
 	assert.EqualError(t, err, "webauthn is disabled")
 
-	ctx = middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.Providers{})
+	ctx = middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{}, middlewares.Providers{})
 
 	provider, err = ctx.GetWebAuthnProvider()
 	assert.Nil(t, provider)
@@ -1742,7 +1747,7 @@ func TestAutheliaCtx_GetWebAuthnProviderWithRelatedOrigins(t *testing.T) {
 }
 
 func TestAutheliaCtx_RecordAuthn(t *testing.T) {
-	ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, schema.Configuration{}, middlewares.Providers{})
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), newZeroRequest(), schema.Configuration{}, middlewares.Providers{})
 
 	assert.NotPanics(t, func() {
 		ctx.RecordAuthn(true, true, "password")
@@ -1757,4 +1762,13 @@ func TestAutheliaCtx_RecordAuthn(t *testing.T) {
 	assert.NotPanics(t, func() {
 		ctx.RecordAuthn(true, true, "password")
 	})
+}
+
+type stateResponse struct {
+	Username              string `json:"username"`
+	AuthenticationLevel   int    `json:"authentication_level"`
+	FactorKnowledge       bool   `json:"factor_knowledge"`
+	DefaultRedirectionURL string `json:"default_redirection_url,omitempty"`
+
+	PasswordChangeRequired bool `json:"password_change_required,omitempty"`
 }

@@ -166,7 +166,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfJSONBodyIsMalformed(
 }
 
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsNotProvided() {
-	s.mock.Ctx.Request.SetBodyString("{}")
+	s.mock.SetRequestBody(s.T(), "{}")
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), middlewares.ErrorMessageOperationFailed)
@@ -177,7 +177,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsNotFoundInDB(
 	token, verification := createToken(s.T(), s.mock, "john", "Login",
 		time.Now().Add(1*time.Minute))
 
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -190,7 +190,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsNotFoundInDB(
 }
 
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsInvalid() {
-	s.mock.Ctx.Request.SetBodyString("{\"token\":\"abc\"}")
+	s.mock.SetRequestBody(s.T(), "{\"token\":\"abc\"}")
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -202,7 +202,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenExpired() {
 	args := newArgs(defaultRetriever)
 	token, _ := createToken(s.T(), s.mock, "john", args.ActionClaim,
 		time.Now().Add(-1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -213,7 +213,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenExpired() {
 func (s *IdentityVerificationFinishProcess) TestShouldFailForWrongAction() {
 	token, verification := createToken(s.T(), s.mock, "", "",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -228,7 +228,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailForWrongAction() {
 func (s *IdentityVerificationFinishProcess) TestShouldFailForWrongUser() {
 	token, verification := createToken(s.T(), s.mock, "harry", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -245,7 +245,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailForWrongUser() {
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenCannotBeRemovedFromDB() {
 	token, verification := createToken(s.T(), s.mock, "john", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -263,7 +263,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenCannotBeRemoved
 
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfIssuerCannotBeDetermined() {
 	s.mock.Ctx.Request.Header.Del(headers.XForwardedHost)
-	s.mock.Ctx.Request.SetBodyString("{\"token\":\"abc\"}")
+	s.mock.SetRequestBody(s.T(), "{\"token\":\"abc\"}")
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -274,7 +274,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfIssuerCannotBeDeterm
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfSessionCannotBeRegenerated() {
 	token, verification := createToken(s.T(), s.mock, "john", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 
@@ -296,21 +296,21 @@ func (s *IdentityVerificationFinishProcess) TestShouldNotRegenerateSessionBefore
 		{
 			"ShouldNotRegenerateOnMalformedToken",
 			func(t *testing.T) {
-				s.mock.Ctx.Request.SetBodyString("{\"token\":\"abc\"}")
+				s.mock.SetRequestBody(s.T(), "{\"token\":\"abc\"}")
 			},
 		},
 		{
 			"ShouldNotRegenerateOnExpiredToken",
 			func(t *testing.T) {
 				token, _ := createToken(s.T(), s.mock, "john", "EXP_ACTION", time.Now().Add(-1*time.Minute))
-				s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+				s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 			},
 		},
 		{
 			"ShouldNotRegenerateOnInvalidSignature",
 			func(t *testing.T) {
 				claims := createClaims(s.T(), s.mock, uuid.New(), time.Now().Add(1*time.Minute))
-				s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, "not-the-configured-secret")))
+				s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, "not-the-configured-secret")))
 			},
 		},
 	}
@@ -325,7 +325,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldNotRegenerateSessionBefore
 
 			require.NoError(t, s.mock.Ctx.SaveSession(&userSession))
 
-			before := string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+			before := sessionSetCookie(s.mock.Ctx.Response)
 
 			require.NotEmpty(t, before)
 
@@ -333,7 +333,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldNotRegenerateSessionBefore
 
 			middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
-			assert.Equal(t, before, string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+			assert.Equal(t, before, sessionSetCookie(s.mock.Ctx.Response))
 		})
 	}
 }
@@ -341,7 +341,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldNotRegenerateSessionBefore
 func (s *IdentityVerificationFinishProcess) TestShouldRegenerateSessionBeforeConsumingToken() {
 	token, verification := createToken(s.T(), s.mock, "john", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -355,20 +355,20 @@ func (s *IdentityVerificationFinishProcess) TestShouldRegenerateSessionBeforeCon
 
 	require.NoError(s.T(), s.mock.Ctx.SaveSession(&userSession))
 
-	before := string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+	before := sessionSetCookie(s.mock.Ctx.Response)
 
 	require.NotEmpty(s.T(), before)
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), middlewares.ErrorMessageOperationFailed)
-	assert.NotEqual(s.T(), before, string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+	assert.NotEqual(s.T(), before, sessionSetCookie(s.mock.Ctx.Response))
 }
 
 func (s *IdentityVerificationFinishProcess) TestShouldRegenerateSessionForPreventingSessionFixation() {
 	token, verification := createToken(s.T(), s.mock, "john", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -382,21 +382,21 @@ func (s *IdentityVerificationFinishProcess) TestShouldRegenerateSessionForPreven
 
 	require.NoError(s.T(), s.mock.Ctx.SaveSession(&userSession))
 
-	before := string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+	before := sessionSetCookie(s.mock.Ctx.Response)
 
 	require.NotEmpty(s.T(), before)
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
 	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
-	assert.NotEqual(s.T(), before, string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+	assert.NotEqual(s.T(), before, sessionSetCookie(s.mock.Ctx.Response))
 }
 
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsNotValidYet() {
 	claims := createClaims(s.T(), s.mock, uuid.New(), time.Now().Add(1*time.Minute))
 	claims.NotBefore = jwt.NewNumericDate(time.Now().Add(1 * time.Minute))
 
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, testJWTSecret)))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, testJWTSecret)))
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -407,7 +407,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsNotValidYet()
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenSignatureIsInvalid() {
 	claims := createClaims(s.T(), s.mock, uuid.New(), time.Now().Add(1*time.Minute))
 
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, "not-the-configured-secret")))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, "not-the-configured-secret")))
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -418,7 +418,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenSignatureIsInva
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenSigningAlgorithmIsNotConfigured() {
 	claims := createClaims(s.T(), s.mock, uuid.New(), time.Now().Add(1*time.Minute))
 
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS512, testJWTSecret)))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS512, testJWTSecret)))
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -430,7 +430,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIssuerIsInvalid
 	claims := createClaims(s.T(), s.mock, uuid.New(), time.Now().Add(1*time.Minute))
 	claims.Issuer = "https://auth.notexample.com"
 
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, testJWTSecret)))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, testJWTSecret)))
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -442,7 +442,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenClaimsAreMalfor
 	claims := createClaims(s.T(), s.mock, uuid.New(), time.Now().Add(1*time.Minute))
 	claims.ID = "not-a-uuid"
 
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, testJWTSecret)))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", createTokenFromClaims(s.T(), claims, jwt.SigningMethodHS256, testJWTSecret)))
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
@@ -453,7 +453,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenClaimsAreMalfor
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfLookupErrors() {
 	token, verification := createToken(s.T(), s.mock, "john", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).
@@ -468,7 +468,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfLookupErrors() {
 func (s *IdentityVerificationFinishProcess) TestShouldReturn200OnFinishComplete() {
 	token, verification := createToken(s.T(), s.mock, "john", "EXP_ACTION",
 		time.Now().Add(1*time.Minute))
-	s.mock.Ctx.Request.SetBodyString(fmt.Sprintf("{\"token\":\"%s\"}", token))
+	s.mock.SetRequestBody(s.T(), fmt.Sprintf("{\"token\":\"%s\"}", token))
 
 	s.mock.StorageMock.EXPECT().
 		FindIdentityVerification(s.mock.Ctx, gomock.Eq(verification.JTI.String())).

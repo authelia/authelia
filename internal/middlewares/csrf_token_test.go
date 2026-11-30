@@ -13,7 +13,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/cache"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -23,13 +22,12 @@ import (
 
 func TestRequireCSRFToken(t *testing.T) {
 	validToken := func(t *testing.T, mock *mocks.MockAutheliaCtx) string {
-		cookie := &fasthttp.Cookie{}
-		cookie.SetKey(session.CSRFCookieName("authelia_session"))
+		cookie := responseCookie(mock.Ctx.Response, session.CSRFCookieName("authelia_session"))
 
-		require.True(t, mock.Ctx.Response.Header.Cookie(cookie))
-		require.NotEmpty(t, cookie.Value())
+		require.NotNil(t, cookie)
+		require.NotEmpty(t, cookie.Value)
 
-		return string(cookie.Value())
+		return cookie.Value
 	}
 
 	testCases := []struct {
@@ -101,7 +99,7 @@ func TestRequireCSRFToken(t *testing.T) {
 			http.MethodPost,
 			false,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) string {
-				mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", "an-unknown-session-cookie-value")
+				setTestRequestCookie(mock.Ctx.Request, "__Host-Http-authelia_session", "an-unknown-session-cookie-value")
 
 				return ""
 			},
@@ -115,7 +113,7 @@ func TestRequireCSRFToken(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.SetMethod(tc.method)
+			mock.Ctx.Request.Method = tc.method
 
 			if tc.session {
 				userSession, err := mock.Ctx.GetSession()
@@ -147,7 +145,7 @@ func TestRequireCSRFTokenShouldRejectWhenSessionProviderIsUnavailable(t *testing
 
 	defer mock.Close()
 
-	mock.Ctx.Request.Header.SetMethod(http.MethodPost)
+	mock.Ctx.Request.Method = http.MethodPost
 	mock.Ctx.Providers.Session = nil
 
 	called := false
@@ -181,17 +179,16 @@ func TestRequireCSRFTokenShouldRejectWhenTheSessionCannotBeRetrieved(t *testing.
 
 	require.NoError(t, saved.Ctx.SaveSession(&userSession))
 
-	cookie := &fasthttp.Cookie{}
-	cookie.SetKey(session.SessionCookieName("authelia_session"))
-	require.True(t, saved.Ctx.Response.Header.Cookie(cookie))
+	cookie := responseCookie(saved.Ctx.Response, session.SessionCookieName("authelia_session"))
+	require.NotNil(t, cookie)
 
 	mock := mocks.NewMockAutheliaCtx(t)
 
 	defer mock.Close()
 
 	mock.Ctx.Providers.Session = provider
-	mock.Ctx.Request.Header.SetMethod(http.MethodPost)
-	mock.Ctx.Request.Header.SetCookieBytesKV(cookie.Key(), cookie.Value())
+	mock.Ctx.Request.Method = http.MethodPost
+	setTestRequestCookie(mock.Ctx.Request, cookie.Name, cookie.Value)
 	mock.Ctx.Request.Header.Set("X-CSRF-Token", "any")
 
 	repository.fail = true

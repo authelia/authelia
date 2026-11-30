@@ -7,7 +7,6 @@ package middlewares_test
 import (
 	"crypto/tls"
 	"io"
-	"net"
 	"net/http"
 	"testing"
 
@@ -34,33 +33,8 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		handler(mock.Ctx)
 
 		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "application/json", string(mock.Ctx.Response.Header.ContentType()))
+		assert.Equal(t, "application/json", mock.Ctx.Response.Header().Get(headers.ContentType))
 		assert.Equal(t, "Hello World", string(mock.Ctx.Response.Body()))
-	})
-
-	t.Run("ShouldHandleBadRequestURI", func(t *testing.T) {
-		invoked := false
-
-		handler := NewHTTPToAutheliaHandlerAdaptor(func(ctx *AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
-			invoked = true
-
-			_, _ = rw.Write([]byte("Hello World"))
-			rw.WriteHeader(http.StatusOK)
-			rw.Header().Set(headers.ContentType, "application/json")
-		})
-
-		mock := mocks.NewMockAutheliaCtx(t)
-
-		defer mock.Close()
-
-		mock.Ctx.Request.SetRequestURI("!@&*#(^TY!@&*#!^Y@$")
-
-		handler(mock.Ctx)
-
-		assert.False(t, invoked)
-		assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "Internal Server Error", string(mock.Ctx.Response.Body()))
-		mock.AssertLastLogMessage(t, `Cannot parse requestURI "!@&*#(^TY!@&*#!^Y@$": parse "!@&*#(^TY!@&*#!^Y@$": invalid URI for request`, "")
 	})
 
 	t.Run("ShouldHandleDefaultStatusCode", func(t *testing.T) {
@@ -130,11 +104,11 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.SetMethod(http.MethodPost)
-		mock.Ctx.Request.Header.SetHost("auth.example.com")
-		mock.Ctx.Request.SetRequestURI("/api/oidc/token?example=abc")
-		mock.Ctx.Request.SetBodyString("grant_type=authorization_code")
-		mock.Ctx.SetRemoteAddr(&net.TCPAddr{IP: net.IPv4(192, 168, 1, 5), Port: 41234})
+		mock.Ctx.Request.Method = http.MethodPost
+		mock.Ctx.Request.Host = "auth.example.com"
+		mock.SetRequestURI("/api/oidc/token?example=abc")
+		mock.SetRequestBody(t, "grant_type=authorization_code")
+		mock.Ctx.Request.RemoteAddr = "192.168.1.5:41234"
 
 		handler(mock.Ctx)
 
@@ -187,7 +161,9 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.SetProtocol("HTTP/2")
+		mock.Ctx.Request.Proto = "HTTP/2"
+		mock.Ctx.Request.ProtoMajor = 2
+		mock.Ctx.Request.ProtoMinor = 0
 
 		handler(mock.Ctx)
 
@@ -208,7 +184,8 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Init2(&testTLSConn{state: tls.ConnectionState{Version: tls.VersionTLS13, ServerName: "auth.example.com", NegotiatedProtocol: "h2"}}, nil, true)
+		mock.Ctx.Request.TLS = &tls.ConnectionState{Version: tls.VersionTLS13, ServerName: "auth.example.com", NegotiatedProtocol: "h2"}
+		mock.Ctx.Request.RemoteAddr = "10.0.0.1:41234"
 
 		handler(mock.Ctx)
 
@@ -232,8 +209,9 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString("example")
-		mock.Ctx.Request.Header.SetContentLength(-1)
+		mock.SetRequestBody(t, "example")
+		mock.Ctx.Request.TransferEncoding = []string{"chunked"}
+		mock.Ctx.Request.ContentLength = -1
 
 		handler(mock.Ctx)
 
@@ -274,16 +252,16 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.DelAllCookies()
-		mock.Ctx.Request.Header.SetCookie("authelia_session", "aaaaaaaaaaaaaaaaaaaa")
+		mock.Ctx.Request.Header.Del(headers.Cookie)
+		setTestRequestCookie(mock.Ctx.Request, "authelia_session", "aaaaaaaaaaaaaaaaaaaa")
 
 		handler(mock.Ctx)
 
 		assert.Equal(t, "authelia_session=aaaaaaaaaaaaaaaaaaaa", cookie)
 
-		mock.Ctx.Request.Header.SetCookie("authelia_session", "bbbbbbbbbbbbbbbbbbbb")
+		setTestRequestCookie(mock.Ctx.Request, "authelia_session", "bbbbbbbbbbbbbbbbbbbb")
 
-		for range mock.Ctx.Request.Header.All() {
+		for range mock.Ctx.Request.Header {
 			continue
 		}
 
@@ -308,7 +286,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString("example")
+		mock.SetRequestBody(t, "example")
 
 		handler(mock.Ctx)
 
@@ -356,13 +334,9 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		handler(mock.Ctx)
 
 		assert.Equal(t, http.StatusCreated, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "no-store", string(mock.Ctx.Response.Header.Peek(headers.CacheControl)))
+		assert.Equal(t, "no-store", mock.Ctx.Response.Header().Get(headers.CacheControl))
 
-		values := mock.Ctx.Response.Header.PeekAll("X-Example")
-
-		require.Len(t, values, 2)
-		assert.Equal(t, "value-one", string(values[0]))
-		assert.Equal(t, "value-two", string(values[1]))
+		assert.Equal(t, []string{"value-one", "value-two"}, mock.Ctx.Response.Header().Values("X-Example"))
 	})
 
 	t.Run("ShouldNotWriteResponseHeadersWhenNoneSet", func(t *testing.T) {
@@ -377,26 +351,4 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Empty(t, mock.Ctx.Response.Body())
 	})
-}
-
-type testTLSConn struct {
-	net.Conn
-
-	state tls.ConnectionState
-}
-
-func (c *testTLSConn) Handshake() (err error) {
-	return nil
-}
-
-func (c *testTLSConn) ConnectionState() tls.ConnectionState {
-	return c.state
-}
-
-func (c *testTLSConn) LocalAddr() net.Addr {
-	return &net.TCPAddr{IP: net.IPv4(10, 0, 0, 2), Port: 443}
-}
-
-func (c *testTLSConn) RemoteAddr() net.Addr {
-	return &net.TCPAddr{IP: net.IPv4(10, 0, 0, 1), Port: 41234}
 }
