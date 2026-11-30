@@ -389,12 +389,14 @@ func RegisterOpenIDConnectRoutes(r chi.Router, config *schema.Configuration, pro
 		middlewares.SecurityHeadersBase, middlewares.SecurityHeadersCSPNoneOpenIDConnect, middlewares.SecurityHeadersNoStore,
 	).Build()
 
+	limitAPI := middlewares.LimitRequestBody(middlewares.RequestBodyLimitAPI)
+
 	r.Method(http.MethodGet, oidc.EndpointPathConsent, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointConsent), bridge(handlers.OAuth2ConsentGET)))
-	r.Method(http.MethodPost, oidc.EndpointPathConsent, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointConsent), middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(handlers.OAuth2ConsentPOST)))))
+	r.Method(http.MethodPost, oidc.EndpointPathConsent, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointConsent), limitAPI(middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(handlers.OAuth2ConsentPOST))))))
 
 	rateLimitUserCode := middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectUserCode), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()
 
-	r.Method(http.MethodPost, oidc.EndpointPathConsentUserCode, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointConsent), middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(rateLimitUserCode(handlers.OAuth2ConsentUserCodePOST))))))
+	r.Method(http.MethodPost, oidc.EndpointPathConsentUserCode, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointConsent), limitAPI(middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(rateLimitUserCode(handlers.OAuth2ConsentUserCodePOST)))))))
 
 	allowedOrigins := utils.StringSliceFromURLs(config.IdentityProviders.OIDC.CORS.AllowedOrigins)
 

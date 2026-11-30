@@ -780,3 +780,43 @@ func TestHandlerMainShouldLogAndRecordRequestEntityTooLarge(t *testing.T) {
 	assert.Equal(t, []string{"Request hit", "Replied (status=413)"}, messages)
 	assert.Equal(t, []string{"413"}, recorder.statusCodes)
 }
+
+func TestRegisterOpenIDConnectRoutesShouldLimitConsentRequestBody(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address:   schema.DefaultServerConfiguration.Address,
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+		},
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{},
+		},
+	}
+
+	providers := middlewares.NewProvidersBasic()
+	providers.Random = random.NewMathematical()
+	providers.Templates = provider
+	providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+	r := chi.NewRouter()
+
+	RegisterOpenIDConnectRoutes(r, config, providers)
+
+	for _, target := range []string{oidc.EndpointPathConsent, oidc.EndpointPathConsentUserCode} {
+		t.Run(target, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(strings.Repeat("a", 70000)))
+			req.Header.Set(headers.ContentType, "application/json")
+			req.Header.Set(headers.Accept, "application/json")
+
+			w := httptest.NewRecorder()
+
+			middlewares.Buffer(r).ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+		})
+	}
+}
