@@ -100,7 +100,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			name:          "ShouldClaimReferenceWithANewBindingWhenAbsent",
 			authenticated: true,
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values) {
-				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
+				delTestRequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"))
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusSeeOther, rw.Code)
@@ -117,7 +117,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values) {
 				claimTestOAuth2ConsentReference(t, mock, reference)
 
-				mock.Ctx.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), newTestSessionCookie("another-user-agent"))
+				setTestOAuth2RequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"), newTestSessionCookie("another-user-agent"))
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				assertTestOAuth2AuthorizationConsentReferenceRejected(t, mock, rw, "the consent session is not bound to the user agent")
@@ -129,7 +129,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values) {
 				claimTestOAuth2ConsentReference(t, mock, reference)
 
-				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
+				delTestRequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"))
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				assertTestOAuth2AuthorizationConsentReferenceRejected(t, mock, rw, "the consent session is not bound to the user agent")
@@ -211,7 +211,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 				tc.setup(t, mock, reference)
 			}
 
-			mock.Ctx.Request.SetRequestURI(oidc.EndpointPathAuthorization + "?" + reference.Encode())
+			mock.SetRequestURI(oidc.EndpointPathAuthorization + "?" + reference.Encode())
 
 			rw, r = newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, reference)
 

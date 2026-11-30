@@ -84,7 +84,7 @@ func TestHandleOAuth2AuthorizationConsentModePreConfigured(t *testing.T) {
 			setupTestOIDCProvider(t, mock, nil)
 
 			if tc.consentID != "" {
-				mock.Ctx.Request.SetRequestURI("/api/oidc/authorization?consent_id=" + tc.consentID)
+				mock.SetRequestURI("/api/oidc/authorization?consent_id=" + tc.consentID)
 			}
 
 			rw := httptest.NewRecorder()

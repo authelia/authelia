@@ -41,7 +41,7 @@ func TestHandleOAuth2ConsentSessionBind(t *testing.T) {
 		{
 			name: "ShouldBindToANewBindingWhenTheUserAgentHasNone",
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
+				delTestRequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"))
 			},
 		},
 		{
@@ -66,7 +66,7 @@ func TestHandleOAuth2ConsentSessionBind(t *testing.T) {
 
 			binding, err := handleOAuth2ConsentSessionBind(mock.Ctx, consent)
 
-			assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+			assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 
 			switch {
 			case tc.err != "":
@@ -104,7 +104,7 @@ func TestHandleOAuth2ConsentSessionIssueBinding(t *testing.T) {
 		clearForwardedHeaders(mock)
 
 		assert.EqualError(t, handleOAuth2ConsentSessionIssueBinding(mock.Ctx, mocks.UserAgentBinding), "error occurred obtaining the session provider to issue the consent session binding: unable to retrieve session cookie domain: missing required X-Forwarded-Host header")
-		assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+		assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 	})
 }
 
@@ -122,7 +122,7 @@ func TestHandleOAuth2ConsentSessionRenewBinding(t *testing.T) {
 		{
 			name: "ShouldIssueANewBindingWhenTheUserAgentHasNone",
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
+				delTestRequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"))
 			},
 		},
 		{
@@ -147,7 +147,7 @@ func TestHandleOAuth2ConsentSessionRenewBinding(t *testing.T) {
 
 			if tc.err != "" {
 				assert.EqualError(t, err, tc.err)
-				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+				assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 
 				return
 			}
@@ -285,7 +285,7 @@ func TestHandleOAuth2ConsentSessionLoadBoundOrClaim(t *testing.T) {
 		{
 			name: "ShouldClaimUnboundConsentSessionWithANewBinding",
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
+				delTestRequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"))
 
 				gomock.InOrder(
 					mock.StorageMock.EXPECT().
@@ -344,7 +344,7 @@ func TestHandleOAuth2ConsentSessionLoadBoundOrClaim(t *testing.T) {
 			if tc.err != "" {
 				assert.EqualError(t, err, tc.err)
 				assert.Nil(t, consent)
-				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+				assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 
 				return
 			}
@@ -354,7 +354,7 @@ func TestHandleOAuth2ConsentSessionLoadBoundOrClaim(t *testing.T) {
 
 			if !tc.issued {
 				assert.Equal(t, tc.binding, consent.Binding)
-				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+				assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 
 				return
 			}
@@ -593,7 +593,7 @@ func TestHandleOAuth2AuthorizationConsentPending(t *testing.T) {
 			setupTestOIDCProvider(t, mock, nil)
 
 			if tc.consentID != "" {
-				mock.Ctx.Request.SetRequestURI(oidc.EndpointPathAuthorization + "?" + url.Values{queryArgConsentID: []string{tc.consentID}}.Encode())
+				mock.SetRequestURI(oidc.EndpointPathAuthorization + "?" + url.Values{queryArgConsentID: []string{tc.consentID}}.Encode())
 			}
 
 			if tc.setup != nil {

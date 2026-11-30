@@ -71,7 +71,7 @@ func TestOAuth2ConsentShouldHandleUserDetailsErrors(t *testing.T) {
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
 			Return(consent, nil)
 
-		mock.Ctx.Request.SetRequestURI(fmt.Sprintf("/api/oidc/consent?flow_id=%s", consent.ChallengeID))
+		mock.SetRequestURI(fmt.Sprintf("/api/oidc/consent?flow_id=%s", consent.ChallengeID))
 
 		OAuth2ConsentGET(mock.Ctx)
 
@@ -84,7 +84,7 @@ func TestOAuth2ConsentShouldHandleUserDetailsErrors(t *testing.T) {
 		mock, userCode := setupDevice(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 		OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -234,10 +234,92 @@ func TestHandleOAuth2AuthorizationConsentSessionUpdates(t *testing.T) {
 			userSession.SetOneFactorPassword(mock.Clock.Now(), false)
 
 			if tc.username != "" {
-				mock.Ctx.Request.Header.SetBytesK(headerSessionUsername, tc.username)
+				mock.Ctx.Request.Header.Set(headerSessionUsername, tc.username)
 			}
 
 			repository.errSave = tc.errSave
+
+			requester := &oauthelia2.AuthorizeRequest{
+				Request: oauthelia2.Request{
+					Client: clientTest,
+				},
+			}
+
+			handled := handleOAuth2AuthorizationConsentSessionUpdates(mock.Ctx, provider, &userSession, clientTest, oidc.ClientAuthorizationPolicy{Name: "one_factor"}, httptest.NewRecorder(), requester)
+
+			assert.Equal(t, tc.handled, handled)
+			assert.Equal(t, tc.anonymous, userSession.IsAnonymous())
+
+			if tc.expected != nil {
+				assert.Regexp(t, tc.expected, mock.Hook.LastEntry().Message)
+			}
+		})
+	}
+}
+
+func TestHandleOAuth2AuthorizationConsentSessionUpdatesShouldDistinguishEmptyAndAbsentSessionUsername(t *testing.T) {
+	clientTest := &oidc.RegisteredClient{
+		ID: testValue,
+	}
+
+	testCases := []struct {
+		name      string
+		present   bool
+		handled   bool
+		anonymous bool
+		expected  *regexp.Regexp
+	}{
+		{"ShouldNotInvalidateSessionWhenHeaderAbsent", false, false, false, nil},
+		{"ShouldInvalidateSessionWhenHeaderPresentButEmpty", true, false, true, regexp.MustCompile(`could be a sign of a cookie hijack$`)},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Providers.Clock = &mock.Clock
+			mock.Clock.Set(time.Unix(1000000, 0))
+
+			mock.Ctx.Configuration.Session.Cookies[0].Inactivity = time.Minute * 5
+
+			setupTestFailingSessionRepository(t, mock)
+
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{
+							{
+								ID: "abc",
+							},
+						},
+					},
+				},
+			}
+
+			mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, mock.StorageMock, mock.Ctx.Providers.Templates)
+
+			provider, err := mock.Ctx.GetSessionProvider()
+
+			require.NoError(t, err)
+
+			userSession := session.NewUserSession(testUsername)
+			userSession.CookieDomain = "example.com"
+			userSession.SetOneFactorPassword(mock.Clock.Now(), false)
+
+			if tc.present {
+				mock.Ctx.Request.Header.Set(headerSessionUsername, "")
+
+				values, ok := mock.Ctx.Request.Header[http.CanonicalHeaderKey(headerSessionUsername)]
+
+				require.True(t, ok)
+				require.Equal(t, []string{""}, values)
+			} else {
+				_, ok := mock.Ctx.Request.Header[http.CanonicalHeaderKey(headerSessionUsername)]
+
+				require.False(t, ok)
+			}
 
 			requester := &oauthelia2.AuthorizeRequest{
 				Request: oauthelia2.Request{

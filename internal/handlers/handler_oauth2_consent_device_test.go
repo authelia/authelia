@@ -123,7 +123,7 @@ func TestOAuth2ConsentUserCodePOST(t *testing.T) {
 			}
 
 			mock.Ctx.Response.Reset()
-			mock.Ctx.Request.SetBodyString(body)
+			setTestOAuth2RequestBody(t, mock, body)
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -146,7 +146,7 @@ func TestOAuth2ConsentUserCodePOSTShouldHandleInsufficientAuthenticationLevel(t 
 	userCode := mustGetTestOIDCUserCode(t, mock)
 
 	mock.Ctx.Response.Reset()
-	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+	setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 	OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -250,14 +250,14 @@ func TestOAuth2ConsentUserCodePOSTShouldResumeExchangeForTheSameUserAgent(t *tes
 			flowID := mustExchangeTestOIDCUserCode(t, mock, userCode)
 
 			if !tc.binding {
-				mock.Ctx.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), testOAuth2UserAgentBindingAnotherUserAgent)
+				setTestOAuth2RequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"), testOAuth2UserAgentBindingAnotherUserAgent)
 			}
 
 			if tc.setup != nil {
 				tc.setup(t, mock, flowID)
 			}
 
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -331,14 +331,14 @@ func TestOAuth2ConsentUserCodePOSTShouldRollBackWhenTheClaimFails(t *testing.T) 
 			userCode := mustGetTestOIDCUserCode(t, mock)
 
 			mock.Ctx.Response.Reset()
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
 			mock.Assert200KO(t, messageOperationFailed)
 
 			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred exchanging the user code for a consent session during the Consent Flow stage of the Device Authorization Flow", tc.err)
-			assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+			assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 
 			device := mustLoadTestOIDCDeviceCodeSession(t, mock, userCode)
 
@@ -364,7 +364,7 @@ func TestOAuth2ConsentUserCodePOSTShouldCompleteEveryFlowOfTheUserAgent(t *testi
 		expectTestOIDCDeviceCodeConsentTX(mock, true)
 
 		mock.Ctx.Response.Reset()
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":true}`, flowID, testOIDCDeviceCodeID))
+		setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":true}`, flowID, testOIDCDeviceCodeID))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -443,7 +443,7 @@ func TestOAuth2ConsentGETDeviceAuthorization(t *testing.T) {
 				uri += "&subflow=" + tc.subflow
 			}
 
-			mock.Ctx.Request.SetRequestURI(uri)
+			mock.SetRequestURI(uri)
 
 			OAuth2ConsentGET(mock.Ctx)
 
@@ -509,7 +509,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorization(t *testing.T) {
 		{
 			name: "ShouldHandleConsentSessionBoundToAnotherUserAgent",
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, _ string, _ uuid.UUID) {
-				mock.Ctx.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), testOAuth2UserAgentBindingAnotherUserAgent)
+				setTestOAuth2RequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"), testOAuth2UserAgentBindingAnotherUserAgent)
 			},
 			msg: "Error occurred fetching consent session during the Consent Flow stage of the Authorization Flow",
 			err: "the consent session is not bound to the user agent",
@@ -535,7 +535,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorization(t *testing.T) {
 				body = tc.body(flowID)
 			}
 
-			mock.Ctx.Request.SetBodyString(body)
+			setTestOAuth2RequestBody(t, mock, body)
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -564,7 +564,7 @@ func TestOAuth2ConsentPOSTShouldRejectDeviceAuthorizationConsentSessionWithoutSu
 
 			flowID := mustExchangeTestOIDCUserCode(t, mock, userCode)
 
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{%s"flow_id":"%s","client_id":"%s","consent":true}`, tc.subflow, flowID, testOIDCDeviceCodeID))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{%s"flow_id":"%s","client_id":"%s","consent":true}`, tc.subflow, flowID, testOIDCDeviceCodeID))
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -608,7 +608,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorizationDecision(t *testing.T) {
 
 			expectTestOIDCDeviceCodeConsentTX(mock, true)
 
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -687,7 +687,7 @@ func TestOAuth2ConsentPOSTDeviceAuthorizationShouldRollBack(t *testing.T) {
 
 			flowID := mustExchangeTestOIDCUserCodeWithoutTX(t, mock, userCode)
 
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
 
 			OAuth2ConsentPOST(mock.Ctx)
 
@@ -738,7 +738,7 @@ func mustExchangeTestOIDCUserCodeWithoutTX(t *testing.T, mock *mocks.MockAutheli
 	t.Helper()
 
 	mock.Ctx.Response.Reset()
-	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+	setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 	OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -749,7 +749,7 @@ func mustExchangeTestOIDCUserCodeWithoutTX(t *testing.T, mock *mocks.MockAutheli
 
 	flowID = uuid.MustParse(body.FlowID)
 
-	mock.Ctx.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), assertTestOAuth2UserAgentBindingCookie(t, mock))
+	setTestOAuth2RequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"), assertTestOAuth2UserAgentBindingCookie(t, mock))
 	mock.Ctx.Response.Reset()
 
 	return flowID

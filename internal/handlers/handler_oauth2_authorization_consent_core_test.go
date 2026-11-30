@@ -93,7 +93,7 @@ func TestHandleOAuth2AuthorizationConsentGenerate(t *testing.T) {
 			expected: (*model.OAuth2ConsentSession)(nil),
 			handled:  true,
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.QueryArgs().Add(queryArgConsentID, "abc")
+				setTestQueryArg(mock.Ctx, queryArgConsentID, "abc")
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertLastLogMessageRegexp(t, regexp.MustCompile(`^Authorization Request with id '[a-zA-Z0-9]{8}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{12}' on client with id 'test' using consent mode 'explicit' could not be processed: error occurred parsing the consent id \(challenge\) 'abc': invalid UUID length: 3$`), nil)

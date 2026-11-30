@@ -67,7 +67,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 			AnyTimes().
 			Return(nil)
 
-		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
+		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
 		rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 

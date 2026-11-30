@@ -25,7 +25,7 @@ func TestOAuth2JSONWebKeySetGET(t *testing.T) {
 		OAuth2JSONWebKeySetGET(mock.Ctx)
 
 		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "application/json; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
+		assert.Equal(t, "application/json; charset=utf-8", mock.Ctx.Response.Header().Get("Content-Type"))
 
 		out := struct {
 			Keys []map[string]any `json:"keys"`

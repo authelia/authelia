@@ -72,7 +72,7 @@ func TestOAuth2ConsentDeviceAuthorizationUserCodeEntry(t *testing.T) {
 			}
 
 			mock.Ctx.Response.Reset()
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 			OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -96,8 +96,8 @@ func TestOAuth2ConsentUserCodePOSTShouldOnlyAcceptUserCodeOnce(t *testing.T) {
 	assert.Equal(t, model.OAuth2DeviceCodeStatusClaimed, device.Status)
 	assert.Equal(t, flowID, device.ChallengeID.UUID)
 
-	mock.Ctx.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), testOAuth2UserAgentBindingAnotherUserAgent)
-	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"user_code":"%s"}`, userCode))
+	setTestOAuth2RequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"), testOAuth2UserAgentBindingAnotherUserAgent)
+	setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"user_code":"%s"}`, userCode))
 
 	OAuth2ConsentUserCodePOST(mock.Ctx)
 
@@ -127,7 +127,7 @@ func TestOAuth2DeviceAuthorizationShouldCompleteTheUserCodeFlow(t *testing.T) {
 
 			expectTestOIDCDeviceCodeConsentTX(mock, true)
 
-			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
+			setTestOAuth2RequestBody(t, mock, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":%t}`, flowID, testOIDCDeviceCodeID, tc.consent))
 
 			OAuth2ConsentPOST(mock.Ctx)
 

@@ -32,7 +32,7 @@ func TestHandleOAuth2ConsentFlowIDGETExtra(t *testing.T) {
 
 		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "unknown.example.org")
 
-		handleOAuth2ConsentFlowIDGET(mock.Ctx, []byte(uuid.Must(uuid.NewRandom()).String()), false)
+		handleOAuth2ConsentFlowIDGET(mock.Ctx, uuid.Must(uuid.NewRandom()).String(), false)
 
 		mock.Assert200KO(t, messageOperationFailed)
 
@@ -53,7 +53,7 @@ func TestHandleOAuth2ConsentFlowIDGETExtra(t *testing.T) {
 
 		consent.Subject.UUID = mustGetTestOIDCSubject(t, mock, testOIDCAuthorizationCodeID)
 
-		handleOAuth2ConsentFlowIDGET(mock.Ctx, []byte(consent.ChallengeID.String()), false)
+		handleOAuth2ConsentFlowIDGET(mock.Ctx, consent.ChallengeID.String(), false)
 
 		mock.Assert200KO(t, messageOperationFailed)
 
@@ -84,7 +84,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			LoadOAuth2DeviceCodeSessionByChallengeID(gomock.Any(), consent.ChallengeID).
 			Return(nil, sql.ErrNoRows)
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -111,7 +111,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			LoadUserOpaqueIdentifierBySignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 			Return(nil, fmt.Errorf("error in db"))
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -148,7 +148,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			LoadOAuth2PushedAuthorizationSession(gomock.Any(), gomock.Any()).
 			Return(nil, fmt.Errorf("error in db"))
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -183,7 +183,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			LoadOAuth2DeviceCodeSessionByChallengeID(gomock.Any(), consent.ChallengeID).
 			Return(nil, sql.ErrNoRows)
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -223,7 +223,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			SaveOAuth2ConsentSessionResponse(gomock.Any(), gomock.Any(), true).
 			Return(nil)
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -269,7 +269,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			SaveOAuth2ConsentSessionResponse(gomock.Any(), gomock.Any(), true).
 			Return(nil)
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, true))
+		mock.SetRequestBody(t, newBody(consent, true, true))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -303,7 +303,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 			SaveOAuth2ConsentSessionResponse(gomock.Any(), gomock.Any(), true).
 			Return(fmt.Errorf("error in db"))
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -337,7 +337,7 @@ func TestHandleOAuth2ConsentFlowIDPOSTExtra(t *testing.T) {
 				return nil
 			})
 
-		mock.Ctx.Request.SetBodyString(newBody(consent, true, false))
+		mock.SetRequestBody(t, newBody(consent, true, false))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -450,7 +450,7 @@ func TestHandleOAuth2ConsentSessionProviderErrors(t *testing.T) {
 		mock := newMockWithoutSessionProvider(t)
 		defer mock.Close()
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":true}`, uuid.Must(uuid.NewRandom()), testOIDCDeviceCodeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"subflow":"device_authorization","flow_id":"%s","client_id":"%s","consent":true}`, uuid.Must(uuid.NewRandom()), testOIDCDeviceCodeID))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -568,7 +568,7 @@ func TestOAuth2ConsentPOSTSubflowDispatch(t *testing.T) {
 			SaveOAuth2ConsentSessionResponse(gomock.Any(), gomock.Any(), true).
 			Return(nil)
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"subflow":"not-a-subflow","flow_id":"%s","client_id":"%s","consent":true}`, consent.ChallengeID, testOIDCAuthorizationCodeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"subflow":"not-a-subflow","flow_id":"%s","client_id":"%s","consent":true}`, consent.ChallengeID, testOIDCAuthorizationCodeID))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -593,7 +593,7 @@ func TestOAuth2ConsentPOSTSubflowDispatch(t *testing.T) {
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
 			Return(nil, fmt.Errorf("error in db"))
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flow_id":"%s","client_id":"%s","consent":true}`, flowID, testOIDCAuthorizationCodeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"flow_id":"%s","client_id":"%s","consent":true}`, flowID, testOIDCAuthorizationCodeID))
 
 		OAuth2ConsentPOST(mock.Ctx)
 
@@ -621,7 +621,7 @@ func TestOAuth2ConsentPOSTSubflowDispatch(t *testing.T) {
 			SaveOAuth2ConsentSessionResponse(gomock.Any(), gomock.Any(), true).
 			Return(nil)
 
-		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flow_id":"%s","client_id":"%s","consent":true}`, consent.ChallengeID, testOIDCAuthorizationCodeID))
+		mock.SetRequestBody(t, fmt.Sprintf(`{"flow_id":"%s","client_id":"%s","consent":true}`, consent.ChallengeID, testOIDCAuthorizationCodeID))
 
 		OAuth2ConsentPOST(mock.Ctx)
 

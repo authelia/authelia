@@ -23,7 +23,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"authelia.com/provider/jose"
@@ -572,7 +571,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCSubjectStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
-		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=not-a-uuid")
+		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=not-a-uuid")
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
@@ -620,7 +619,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			SaveOAuth2ConsentSessionGranted(gomock.Any(), consent.ID).
 			Return(nil)
 
-		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
+		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
@@ -671,7 +670,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			SaveOAuth2Session(gomock.Any(), gomock.Any(), gomock.Any()).
 			Times(0)
 
-		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
+		mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
 		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
@@ -754,7 +753,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 				consent := assertTestOAuth2AuthorizationConsentReference(t, mock, rw)
 
 				assert.Empty(t, consent.Binding)
-				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+				assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 			},
 		},
 		{
@@ -762,7 +761,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 			values:  newTestOIDCAuthorizationValues(),
 			headers: newTestOAuth2AuthorizationBounceHeaders(),
 			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.Header.DelCookie(session.UserAgentBindingCookieName("authelia_session"))
+				delTestRequestCookie(mock.Ctx.Request, session.UserAgentBindingCookieName("authelia_session"))
 
 				setupTestOIDCConsentStore(t, mock)
 			},
@@ -770,7 +769,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 				consent := assertTestOAuth2AuthorizationConsentReference(t, mock, rw)
 
 				assert.Empty(t, consent.Binding)
-				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+				assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 			},
 		},
 		{
@@ -781,7 +780,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 
 				assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
 				assert.Equal(t, "invalid_client", location.Query().Get("error"))
-				assert.Nil(t, mock.Ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
+				assert.Nil(t, testResponseCookie(mock.Ctx, session.UserAgentBindingCookieName("authelia_session")))
 			},
 		},
 		{
@@ -902,24 +901,19 @@ func assertTestOAuth2UserAgentBindingCookie(t *testing.T, mock *mocks.MockAuthel
 
 	name := session.UserAgentBindingCookieName("authelia_session")
 
-	raw := mock.Ctx.Response.Header.PeekCookie(name)
-	require.NotNil(t, raw)
+	cookie := testResponseCookie(mock.Ctx, name)
+	require.NotNil(t, cookie)
 
-	cookie := fasthttp.AcquireCookie()
-	defer fasthttp.ReleaseCookie(cookie)
+	assert.Equal(t, "__Host-Http-authelia_session_ua", cookie.Name)
+	assert.Len(t, cookie.Value, 43)
+	assert.Equal(t, "/", cookie.Path)
+	assert.Empty(t, cookie.Domain)
+	assert.Equal(t, 3600, cookie.MaxAge)
+	assert.True(t, cookie.Secure)
+	assert.True(t, cookie.HttpOnly)
+	assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
 
-	require.NoError(t, cookie.ParseBytes(raw))
-
-	assert.Equal(t, "__Host-Http-authelia_session_ua", string(cookie.Key()))
-	assert.Len(t, cookie.Value(), 43)
-	assert.Equal(t, "/", string(cookie.Path()))
-	assert.Empty(t, cookie.Domain())
-	assert.Equal(t, 3600, cookie.MaxAge())
-	assert.True(t, cookie.Secure())
-	assert.True(t, cookie.HTTPOnly())
-	assert.Equal(t, fasthttp.CookieSameSiteLaxMode, cookie.SameSite())
-
-	return string(cookie.Value())
+	return cookie.Value
 }
 
 const testOIDCAuthorizationEndpoint = "https://login.example.com:8080/api/oidc/authorization"
@@ -1297,7 +1291,7 @@ func TestOAuth2AuthorizationGETPromptNoneWithConsentID(t *testing.T) {
 				AnyTimes().
 				Return(&storage.ConsentPreConfigRows{}, nil)
 
-			mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
+			mock.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
 			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
