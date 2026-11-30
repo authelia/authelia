@@ -329,6 +329,23 @@ func TestAutheliaCtx_GetCookieDomain(t *testing.T) {
 	}
 }
 
+func TestAutheliaCtx_GetXOriginalURLShouldTreatEmptyAsMissing(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	mock.Ctx.Request.Header.Set("X-Original-URL", "")
+
+	actual, err := mock.Ctx.GetXOriginalURL()
+
+	assert.Nil(t, actual)
+	assert.Equal(t, middlewares.ErrMissingXOriginalURL, err)
+
+	actual, err = mock.Ctx.GetXOriginalURLOrXForwardedURL()
+
+	assert.NoError(t, err)
+	assert.Equal(t, "https://login.example.com:8080/", actual.String())
+}
+
 func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 	testCases := []struct {
 		name     string

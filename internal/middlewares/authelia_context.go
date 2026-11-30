@@ -768,7 +768,7 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 // GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL].
 func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 	values, ok := ctx.Request.Header[http.CanonicalHeaderKey(headerXOriginalURL)]
-	if !ok || len(values) == 0 {
+	if !ok || len(values) == 0 || len(values[0]) == 0 {
 		return nil, ErrMissingXOriginalURL
 	}
 
