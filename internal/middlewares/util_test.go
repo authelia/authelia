@@ -326,3 +326,65 @@ func TestFormatRequestMethod(t *testing.T) {
 		})
 	}
 }
+
+func TestSetRequestCookie(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		set      string
+		value    string
+		expected string
+	}{
+		{"ShouldAppendWhenEmpty", "", "a", "1", "a=1"},
+		{"ShouldPreserveQuotedValues", `q="quoted value"; other=2`, "a", "1", `q="quoted value"; other=2; a=1`},
+		{"ShouldPreserveCookiesNetHTTPRejects", `bad name=1; ok=2`, "a", "1", `bad name=1; ok=2; a=1`},
+		{"ShouldReplaceExisting", `a=0; ok="2"`, "a", "1", `ok="2"; a=1`},
+		{"ShouldReplaceExistingWithSpacing", `ok="2" ;  a=0`, "a", "1", `ok="2"; a=1`},
+		{"ShouldNotMatchPrefixedNames", `ab=0; ok=2`, "a", "1", `ab=0; ok=2; a=1`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRequest()
+
+			if tc.have != "" {
+				r.Header.Set(headers.Cookie, tc.have)
+			}
+
+			setRequestCookie(r, tc.set, tc.value)
+
+			assert.Equal(t, tc.expected, r.Header.Get(headers.Cookie))
+		})
+	}
+}
+
+func TestDelRequestCookie(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		del      string
+		expected string
+		removed  bool
+	}{
+		{"ShouldRemoveHeaderWhenOnlyCookie", "a=1", "a", "", true},
+		{"ShouldPreserveQuotedValues", `a=1; q="quoted value"; other=2`, "a", `q="quoted value"; other=2`, false},
+		{"ShouldPreserveCookiesNetHTTPRejects", `bad name=1; a=1; ok=2`, "a", `bad name=1; ok=2`, false},
+		{"ShouldNotMatchPrefixedNames", `ab=0; a=1`, "a", `ab=0`, false},
+		{"ShouldIgnoreMissing", `q="x"; other=2`, "a", `q="x"; other=2`, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRequest()
+			r.Header.Set(headers.Cookie, tc.have)
+
+			delRequestCookie(r, tc.del)
+
+			if tc.removed {
+				assert.Empty(t, r.Header.Values(headers.Cookie))
+			} else {
+				assert.Equal(t, tc.expected, r.Header.Get(headers.Cookie))
+			}
+		})
+	}
+}

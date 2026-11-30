@@ -224,32 +224,34 @@ func requestPeerIP(r *http.Request) net.IP {
 	return net.IPv4zero
 }
 
-func setRequestCookie(r *http.Request, name, value string) {
-	cookies := make([]string, 0, 4)
+func requestCookieSegments(r *http.Request, name string) (kept []string) {
+	for _, line := range r.Header.Values(headers.Cookie) {
+		for _, segment := range strings.Split(line, ";") {
+			segment = strings.TrimSpace(segment)
 
-	for _, cookie := range r.Cookies() {
-		if cookie.Name == name {
-			continue
+			if segment == "" {
+				continue
+			}
+
+			if n, _, _ := strings.Cut(segment, "="); strings.TrimSpace(n) == name {
+				continue
+			}
+
+			kept = append(kept, segment)
 		}
-
-		cookies = append(cookies, cookie.Name+"="+cookie.Value)
 	}
 
-	cookies = append(cookies, name+"="+value)
+	return kept
+}
+
+func setRequestCookie(r *http.Request, name, value string) {
+	cookies := append(requestCookieSegments(r, name), name+"="+value)
 
 	r.Header.Set(headers.Cookie, strings.Join(cookies, "; "))
 }
 
 func delRequestCookie(r *http.Request, name string) {
-	cookies := make([]string, 0, 4)
-
-	for _, cookie := range r.Cookies() {
-		if cookie.Name == name {
-			continue
-		}
-
-		cookies = append(cookies, cookie.Name+"="+cookie.Value)
-	}
+	cookies := requestCookieSegments(r, name)
 
 	if len(cookies) == 0 {
 		r.Header.Del(headers.Cookie)
