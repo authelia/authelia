@@ -5,10 +5,13 @@
 package mocks
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"testing"
@@ -16,11 +19,11 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/headers"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -272,13 +275,17 @@ func NewMockAutheliaCtx(t *testing.T) *MockAutheliaCtx {
 		panic(err)
 	}
 
-	request := &fasthttp.RequestCtx{}
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Host = ""
+	request.RemoteAddr = "0.0.0.0:0"
+	request.TLS = nil
+	request.RequestURI = "/"
 
-	request.Request.Header.Set(headers.XForwardedProto, "https")
-	request.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
-	request.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), UserAgentBinding)
+	request.Header.Set(headers.XForwardedProto, "https")
+	request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
+	request.AddCookie(&http.Cookie{Name: session.UserAgentBindingCookieName("authelia_session"), Value: UserAgentBinding})
 
-	ctx := middlewares.NewAutheliaCtx(request, config, providers)
+	ctx := middlewares.NewAutheliaCtx(middlewares.NewResponse(), middlewares.WithRequestState(request), config, providers)
 	mockAuthelia.Ctx = ctx
 
 	logger, hook := test.NewNullLogger()
@@ -315,11 +322,52 @@ func (m *MockAutheliaCtx) SetLogLevel(level logrus.Level) {
 	m.Ctx.Logger = logrus.NewEntry(logger)
 }
 
-// SetRequestBody set the request body from a struct with json tags.
-func (m *MockAutheliaCtx) SetRequestBody(t *testing.T, body interface{}) {
-	bodyBytes, err := json.Marshal(body)
-	require.NoError(t, err)
-	m.Ctx.Request.SetBody(bodyBytes)
+// SetRequestBody sets the request body. A []byte or string is used as is, anything else is marshaled as JSON.
+func (m *MockAutheliaCtx) SetRequestBody(t *testing.T, body any) {
+	var (
+		data []byte
+		err  error
+	)
+
+	switch v := body.(type) {
+	case []byte:
+		data = v
+	case string:
+		data = []byte(v)
+	default:
+		data, err = json.Marshal(body)
+		require.NoError(t, err)
+	}
+
+	m.Ctx.Request.Body = io.NopCloser(bytes.NewReader(data))
+	m.Ctx.Request.ContentLength = int64(len(data))
+}
+
+// SetRequestMethod sets the request method.
+func (m *MockAutheliaCtx) SetRequestMethod(method string) {
+	m.Ctx.Request.Method = method
+}
+
+// SetRequestURI sets the request URI and the URL of the request to match it.
+func (m *MockAutheliaCtx) SetRequestURI(uri string) {
+	u, err := url.ParseRequestURI(uri)
+	if err != nil {
+		u = &url.URL{Path: uri}
+	}
+
+	m.Ctx.Request.RequestURI = uri
+	m.Ctx.Request.URL = u
+}
+
+// SetRouteParams installs a chi route context on the request with the given name and value pairs.
+func (m *MockAutheliaCtx) SetRouteParams(kv ...string) {
+	rctx := chi.NewRouteContext()
+
+	for i := 0; i+1 < len(kv); i += 2 {
+		rctx.URLParams.Add(kv[i], kv[i+1])
+	}
+
+	m.Ctx.Request = m.Ctx.Request.WithContext(context.WithValue(m.Ctx.Request.Context(), chi.RouteCtxKey, rctx))
 }
 
 func (m *MockAutheliaCtx) LogEntryN(n int) *logrus.Entry {
