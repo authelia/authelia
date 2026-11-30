@@ -5,24 +5,28 @@
 package middlewares
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/asaskevich/govalidator/v12"
+	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -33,29 +37,213 @@ import (
 )
 
 // NewRequestLogger create a new request logger for the given request.
-func NewRequestLogger(ctx *fasthttp.RequestCtx) (entry *logrus.Entry) {
+func NewRequestLogger(r *http.Request) (entry *logrus.Entry) {
 	fields := logrus.Fields{
-		logging.FieldMethod:   string(ctx.Method()),
-		logging.FieldRemoteIP: RequestCtxRemoteIP(ctx).String(),
-		logging.FieldPath:     string(ctx.Path()),
+		logging.FieldMethod:   r.Method,
+		logging.FieldRemoteIP: RequestCtxRemoteIP(r).String(),
+		logging.FieldPath:     requestPath(r),
 	}
 
-	if uri, ok := ctx.UserValue(UserValueKeyRawURI).(string); ok {
+	if uri, ok := UserValue(r, UserValueKeyRawURI).(string); ok {
 		fields[logging.FieldPathRaw] = uri
 	}
 
 	return logging.Logger().WithFields(fields)
 }
 
-// NewAutheliaCtx instantiate an AutheliaCtx out of a RequestCtx.
-func NewAutheliaCtx(requestCTX *fasthttp.RequestCtx, configuration schema.Configuration, providers Providers) (ctx *AutheliaCtx) {
+// NewAutheliaCtx instantiates an AutheliaCtx for the given request. When w is a *Response it is used as the response
+// directly, otherwise a new *Response is used which the caller is responsible for flushing to w.
+func NewAutheliaCtx(w http.ResponseWriter, r *http.Request, configuration schema.Configuration, providers Providers) (ctx *AutheliaCtx) {
 	ctx = new(AutheliaCtx)
-	ctx.RequestCtx = requestCTX
+	ctx.Request = WithRequestState(r)
+
+	if ctx.Response, ctx.buffered = ResponseFromWriter(w); !ctx.buffered {
+		ctx.Response = NewResponse()
+	}
+
 	ctx.Providers = providers
 	ctx.Configuration = configuration
-	ctx.Logger = NewRequestLogger(ctx.RequestCtx)
+	ctx.Logger = NewRequestLogger(ctx.Request)
 
 	return ctx
+}
+
+// Deadline implements [context.Context] by delegating to the context of the request.
+func (ctx *AutheliaCtx) Deadline() (deadline time.Time, ok bool) {
+	return ctx.Request.Context().Deadline()
+}
+
+// Done implements [context.Context] by delegating to the context of the request.
+func (ctx *AutheliaCtx) Done() <-chan struct{} {
+	return ctx.Request.Context().Done()
+}
+
+// Err implements [context.Context] by delegating to the context of the request.
+func (ctx *AutheliaCtx) Err() error {
+	return ctx.Request.Context().Err()
+}
+
+// SetStatusCode sets the response status code.
+func (ctx *AutheliaCtx) SetStatusCode(statusCode int) {
+	ctx.Response.SetStatusCode(statusCode)
+}
+
+// SetBody replaces the response body.
+func (ctx *AutheliaCtx) SetBody(body []byte) {
+	ctx.Response.SetBody(body)
+}
+
+// SetBodyString replaces the response body with the given string.
+func (ctx *AutheliaCtx) SetBodyString(body string) {
+	ctx.Response.SetBodyString(body)
+}
+
+// SetContentType sets the Content-Type response header.
+func (ctx *AutheliaCtx) SetContentType(contentType string) {
+	ctx.Response.Header().Set(headers.ContentType, contentType)
+}
+
+// Method returns the request method.
+func (ctx *AutheliaCtx) Method() string {
+	return ctx.Request.Method
+}
+
+// Path returns the decoded request path.
+func (ctx *AutheliaCtx) Path() string {
+	return requestPath(ctx.Request)
+}
+
+// RequestURI returns the request URI in origin form, i.e. the path and query.
+func (ctx *AutheliaCtx) RequestURI() string {
+	return requestURI(ctx.Request)
+}
+
+// Host returns the request host.
+func (ctx *AutheliaCtx) Host() string {
+	return ctx.Request.Host
+}
+
+// IsTLS returns true if the request was received over TLS.
+func (ctx *AutheliaCtx) IsTLS() bool {
+	return ctx.Request.TLS != nil
+}
+
+// IsHead returns true if the request method is HEAD.
+func (ctx *AutheliaCtx) IsHead() bool {
+	return ctx.Request.Method == http.MethodHead
+}
+
+// RemoteAddr returns the address of the peer which sent the request.
+func (ctx *AutheliaCtx) RemoteAddr() net.Addr {
+	return requestRemoteAddr(ctx.Request)
+}
+
+// QueryArgs returns the parsed query arguments of the request.
+func (ctx *AutheliaCtx) QueryArgs() url.Values {
+	if ctx.Request.URL == nil {
+		return url.Values{}
+	}
+
+	return ctx.Request.URL.Query()
+}
+
+// UserValue returns the request scoped value for the key.
+func (ctx *AutheliaCtx) UserValue(key string) any {
+	return UserValue(ctx.Request, key)
+}
+
+// SetUserValue sets the request scoped value for the key.
+func (ctx *AutheliaCtx) SetUserValue(key string, value any) {
+	SetUserValue(ctx.Request, key, value)
+}
+
+// RemoveUserValue removes the request scoped value for the key.
+func (ctx *AutheliaCtx) RemoveUserValue(key string) {
+	SetUserValue(ctx.Request, key, nil)
+}
+
+// RouteParam returns the value of the named route parameter.
+func (ctx *AutheliaCtx) RouteParam(name string) string {
+	return chi.URLParam(ctx.Request, name)
+}
+
+// Error resets the response and replies with the given message as a text/plain body and the given status code.
+func (ctx *AutheliaCtx) Error(msg string, statusCode int) {
+	ctx.Response.Reset()
+	ctx.SetStatusCode(statusCode)
+	ctx.SetContentTypeTextPlain()
+	ctx.SetBodyString(msg)
+}
+
+// Redirect sets the Location header to the uri resolved against the request URL and sets the status code, which is
+// changed to 302 Found if it's not a redirect status code.
+func (ctx *AutheliaCtx) Redirect(uri string, statusCode int) {
+	switch statusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		break
+	default:
+		statusCode = http.StatusFound
+	}
+
+	ctx.Response.Header().Set(headers.Location, ctx.resolveURI(uri))
+	ctx.SetStatusCode(statusCode)
+}
+
+// PostBody reads the request body once, caching the bytes and any error, and replaces the request body with a reader
+// of the cached bytes so it can be read again.
+func (ctx *AutheliaCtx) PostBody() (body []byte, err error) {
+	if !ctx.bodyRead {
+		ctx.bodyRead = true
+
+		if ctx.Request.Body != nil && ctx.Request.Body != http.NoBody {
+			ctx.body, ctx.bodyErr = io.ReadAll(ctx.Request.Body)
+		}
+
+		if ctx.bodyErr == nil {
+			ctx.Request.ContentLength = int64(len(ctx.body))
+		}
+	}
+
+	ctx.resetBody()
+
+	return ctx.body, ctx.bodyErr
+}
+
+func (ctx *AutheliaCtx) resetBody() {
+	if !ctx.bodyRead {
+		return
+	}
+
+	ctx.Request.Body = io.NopCloser(bytes.NewReader(ctx.body))
+}
+
+func (ctx *AutheliaCtx) isBodyTooLarge() bool {
+	var e *http.MaxBytesError
+
+	return errors.As(ctx.bodyErr, &e)
+}
+
+func (ctx *AutheliaCtx) resolveURI(uri string) string {
+	base := &url.URL{Scheme: strProtoHTTP, Host: ctx.Request.Host}
+
+	if ctx.IsTLS() {
+		base.Scheme = strProtoHTTPS
+	}
+
+	if ctx.Request.URL != nil {
+		base.Path, base.RawPath, base.RawQuery = ctx.Request.URL.Path, ctx.Request.URL.RawPath, ctx.Request.URL.RawQuery
+	}
+
+	if base.Path == "" {
+		base.Path = strSlash
+	}
+
+	ref, err := url.Parse(uri)
+	if err != nil {
+		return uri
+	}
+
+	return base.ResolveReference(ref).String()
 }
 
 // ConfiguredSecondFactorMethods returns the 2FA methods which are enabled by the configuration regardless of the origin
@@ -142,59 +330,53 @@ func (ctx *AutheliaCtx) ReplyBadRequest() {
 }
 
 // XForwardedMethod returns the content of the X-Forwarded-Method header.
-func (ctx *AutheliaCtx) XForwardedMethod() (method []byte) {
-	return ctx.Request.Header.PeekBytes(headerXForwardedMethod)
+func (ctx *AutheliaCtx) XForwardedMethod() (method string) {
+	return ctx.Request.Header.Get(headerXForwardedMethod)
 }
 
 // XForwardedProto returns the content of the X-Forwarded-Proto header.
-func (ctx *AutheliaCtx) XForwardedProto() (proto []byte) {
-	return getXForwardedProto(ctx.RequestCtx)
+func (ctx *AutheliaCtx) XForwardedProto() (proto string) {
+	return getXForwardedProto(ctx.Request)
 }
 
-func getXForwardedProto(ctx *fasthttp.RequestCtx) (proto []byte) {
-	proto = ctx.Request.Header.PeekBytes(headerXForwardedProto)
-
-	if len(proto) == 0 {
-		if ctx.IsTLS() {
-			return protoHTTPS
+func getXForwardedProto(r *http.Request) (proto string) {
+	if proto = r.Header.Get(headers.XForwardedProto); len(proto) == 0 {
+		if r.TLS != nil {
+			return strProtoHTTPS
 		}
 
-		return protoHTTP
+		return strProtoHTTP
 	}
 
 	return proto
 }
 
 // XForwardedHost returns the content of the X-Forwarded-Host header.
-func (ctx *AutheliaCtx) XForwardedHost() (host []byte) {
-	return ctx.Request.Header.PeekBytes(headerXForwardedHost)
+func (ctx *AutheliaCtx) XForwardedHost() (host string) {
+	return ctx.Request.Header.Get(headers.XForwardedHost)
 }
 
 // GetXForwardedHost returns the content of the X-Forwarded-Host header falling back to the Host header.
-func (ctx *AutheliaCtx) GetXForwardedHost() (host []byte) {
-	return getXForwardedHost(ctx.RequestCtx)
+func (ctx *AutheliaCtx) GetXForwardedHost() (host string) {
+	return getXForwardedHost(ctx.Request)
 }
 
-func getXForwardedHost(ctx *fasthttp.RequestCtx) (host []byte) {
-	host = ctx.Request.Header.PeekBytes(headerXForwardedHost)
-
-	if len(host) == 0 {
-		return ctx.Host()
+func getXForwardedHost(r *http.Request) (host string) {
+	if host = r.Header.Get(headers.XForwardedHost); len(host) == 0 {
+		return r.Host
 	}
 
 	return host
 }
 
 // XForwardedURI returns the content of the X-Forwarded-URI header.
-func (ctx *AutheliaCtx) XForwardedURI() (uri []byte) {
-	return ctx.Request.Header.PeekBytes(headerXForwardedURI)
+func (ctx *AutheliaCtx) XForwardedURI() (uri string) {
+	return ctx.Request.Header.Get(headerXForwardedURI)
 }
 
 // GetXForwardedURI returns the content of the X-Forwarded-URI header, falling back to the start-line request path.
-func (ctx *AutheliaCtx) GetXForwardedURI() (uri []byte) {
-	uri = ctx.XForwardedURI()
-
-	if len(uri) == 0 {
+func (ctx *AutheliaCtx) GetXForwardedURI() (uri string) {
+	if uri = ctx.XForwardedURI(); len(uri) == 0 {
 		return ctx.RequestURI()
 	}
 
@@ -202,43 +384,46 @@ func (ctx *AutheliaCtx) GetXForwardedURI() (uri []byte) {
 }
 
 // XOriginalMethod returns the content of the X-Original-Method header.
-func (ctx *AutheliaCtx) XOriginalMethod() (method []byte) {
-	return ctx.Request.Header.PeekBytes(headerXOriginalMethod)
+func (ctx *AutheliaCtx) XOriginalMethod() (method string) {
+	return ctx.Request.Header.Get(headerXOriginalMethod)
 }
 
 // XOriginalURL returns the content of the X-Original-URL header.
-func (ctx *AutheliaCtx) XOriginalURL() (uri []byte) {
-	return ctx.Request.Header.PeekBytes(headerXOriginalURL)
+func (ctx *AutheliaCtx) XOriginalURL() (uri string) {
+	return ctx.Request.Header.Get(headerXOriginalURL)
 }
 
 // XAutheliaURL returns the content of the X-Authelia-URL header which is used to communicate the location of the
 // portal when using proxies like Envoy.
-func (ctx *AutheliaCtx) XAutheliaURL() []byte {
-	return ctx.Request.Header.PeekBytes(headerXAutheliaURL)
+func (ctx *AutheliaCtx) XAutheliaURL() string {
+	return ctx.Request.Header.Get(headerXAutheliaURL)
 }
 
 // QueryArgRedirect returns the content of the 'rd' query argument.
-func (ctx *AutheliaCtx) QueryArgRedirect() []byte {
-	return ctx.QueryArgs().PeekBytes(qryArgRedirect)
+func (ctx *AutheliaCtx) QueryArgRedirect() string {
+	return ctx.QueryArgs().Get(queryArgRedirect)
 }
 
 // QueryArgAutheliaURL returns the content of the 'authelia_url' query argument.
-func (ctx *AutheliaCtx) QueryArgAutheliaURL() []byte {
-	return ctx.QueryArgs().PeekBytes(qryArgAutheliaURL)
+func (ctx *AutheliaCtx) QueryArgAutheliaURL() string {
+	return ctx.QueryArgs().Get(queryArgAutheliaURL)
 }
 
-// AuthzPath returns the 'authz_path' value including the query string if one is present.
-func (ctx *AutheliaCtx) AuthzPath() (uri []byte) {
-	uv := ctx.UserValue(UserValueRouterKeyExtAuthzPath)
-	if uv == nil {
-		return nil
+// AuthzPath returns the path matched by the wildcard of the authz route including the query string if one is present,
+// or an empty string if the route has no wildcard.
+func (ctx *AutheliaCtx) AuthzPath() (uri string) {
+	rctx := chi.RouteContext(ctx.Request.Context())
+	if rctx == nil || !slices.Contains(rctx.URLParams.Keys, "*") {
+		return ""
 	}
 
-	if query := ctx.URI().QueryString(); len(query) != 0 {
-		return utils.BytesJoin([]byte(uv.(string)), []byte("?"), query)
+	uri = rctx.URLParam("*")
+
+	if ctx.Request.URL != nil && len(ctx.Request.URL.RawQuery) != 0 {
+		return uri + "?" + ctx.Request.URL.RawQuery
 	}
 
-	return []byte(uv.(string))
+	return uri
 }
 
 // BasePath returns the base_url as per the path visited by the client.
@@ -266,8 +451,8 @@ func (ctx *AutheliaCtx) BasePathSlash() string {
 // TemplateRootURL is the same as RootURL but includes a final slash as well.
 func (ctx *AutheliaCtx) TemplateRootURL() (issuerURL *url.URL) {
 	return &url.URL{
-		Scheme: string(ctx.XForwardedProto()),
-		Host:   string(ctx.GetXForwardedHost()),
+		Scheme: ctx.XForwardedProto(),
+		Host:   ctx.GetXForwardedHost(),
 		Path:   ctx.BasePathSlash(),
 	}
 }
@@ -486,12 +671,18 @@ func (ctx *AutheliaCtx) GetDefaultRedirectionURL() *url.URL {
 // ReplyOK is a helper method to reply ok.
 func (ctx *AutheliaCtx) ReplyOK() {
 	ctx.SetContentTypeApplicationJSON()
-	ctx.SetBody(okMessageBytes)
+	ctx.SetBodyString(okMessage)
 }
 
 // ParseBody parse the request body into the type of value.
 func (ctx *AutheliaCtx) ParseBody(value any) (err error) {
-	if err = json.Unmarshal(ctx.PostBody(), &value); err != nil {
+	var body []byte
+
+	if body, err = ctx.PostBody(); err != nil {
+		return fmt.Errorf("unable to read body: %w", err)
+	}
+
+	if err = json.Unmarshal(body, &value); err != nil {
 		return fmt.Errorf("unable to parse body: %w", err)
 	}
 
@@ -504,22 +695,22 @@ func (ctx *AutheliaCtx) ParseBody(value any) (err error) {
 
 // SetContentTypeApplicationJSON sets the Content-Type header to 'application/json; charset=utf-8'.
 func (ctx *AutheliaCtx) SetContentTypeApplicationJSON() {
-	ctx.SetContentTypeBytes(contentTypeApplicationJSON)
+	ctx.SetContentType(contentTypeApplicationJSON)
 }
 
 // SetContentTypeTextPlain efficiently sets the Content-Type header to 'text/plain; charset=utf-8'.
 func (ctx *AutheliaCtx) SetContentTypeTextPlain() {
-	ctx.SetContentTypeBytes(contentTypeTextPlain)
+	ctx.SetContentType(contentTypeTextPlain)
 }
 
 // SetContentTypeTextHTML efficiently sets the Content-Type header to 'text/html; charset=utf-8'.
 func (ctx *AutheliaCtx) SetContentTypeTextHTML() {
-	ctx.SetContentTypeBytes(contentTypeTextHTML)
+	ctx.SetContentType(contentTypeTextHTML)
 }
 
 // SetContentTypeApplicationYAML efficiently sets the Content-Type header to 'application/yaml; charset=utf-8'.
 func (ctx *AutheliaCtx) SetContentTypeApplicationYAML() {
-	ctx.SetContentTypeBytes(contentTypeApplicationYAML)
+	ctx.SetContentType(contentTypeApplicationYAML)
 }
 
 // SetJSONBody Set json body.
@@ -528,33 +719,28 @@ func (ctx *AutheliaCtx) SetJSONBody(value any) error {
 }
 
 // GetRequestQueryArgValue returns the value of the query argument with the given key.
-func (ctx *AutheliaCtx) GetRequestQueryArgValue(key []byte) (value []byte) {
-	return ctx.QueryArgs().PeekBytes(key)
+func (ctx *AutheliaCtx) GetRequestQueryArgValue(key string) (value string) {
+	return ctx.QueryArgs().Get(key)
 }
 
 // GetRequestQueryArgValues returns the values of the query argument with the given key.
-func (ctx *AutheliaCtx) GetRequestQueryArgValues(key []byte) (values [][]byte) {
-	return ctx.QueryArgs().PeekMultiBytes(key)
+func (ctx *AutheliaCtx) GetRequestQueryArgValues(key string) (values []string) {
+	return ctx.QueryArgs()[key]
 }
 
 // GetRequestHeaderValue returns the value of the header with the given key.
-func (ctx *AutheliaCtx) GetRequestHeaderValue(key []byte) (value []byte) {
-	return ctx.Request.Header.PeekBytes(key)
+func (ctx *AutheliaCtx) GetRequestHeaderValue(key string) (value string) {
+	return ctx.Request.Header.Get(key)
 }
 
 // SetResponseHeaderValue sets a response header with the specified key and value.
-func (ctx *AutheliaCtx) SetResponseHeaderValue(key []byte, value string) {
-	ctx.Response.Header.SetBytesK(key, value)
-}
-
-// SetResponseHeaderValueBytes sets a response header with the specified key and value as byte slices.
-func (ctx *AutheliaCtx) SetResponseHeaderValueBytes(key, value []byte) {
-	ctx.Response.Header.SetBytesKV(key, value)
+func (ctx *AutheliaCtx) SetResponseHeaderValue(key, value string) {
+	ctx.Response.Header().Set(key, value)
 }
 
 // RemoteIP return the remote IP taking X-Forwarded-For header into account if provided.
 func (ctx *AutheliaCtx) RemoteIP() net.IP {
-	return RequestCtxRemoteIP(ctx.RequestCtx)
+	return RequestCtxRemoteIP(ctx.Request)
 }
 
 // GetXForwardedURL returns the parsed X-Forwarded-Proto, X-Forwarded-Host, and X-Forwarded-URI request header as a
@@ -566,9 +752,7 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 		return nil, ErrMissingXForwardedHost
 	}
 
-	value := utils.BytesJoin(forwardedProto, protoHostSeparator, forwardedHost, forwardedURI)
-
-	if requestURI, err = url.ParseRequestURI(string(value)); err != nil {
+	if requestURI, err = url.ParseRequestURI(forwardedProto + "://" + forwardedHost + forwardedURI); err != nil {
 		return nil, fmt.Errorf("failed to parse X-Forwarded Headers: %w", err)
 	}
 
@@ -577,13 +761,12 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 
 // GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL].
 func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
-	value := ctx.XOriginalURL()
-
-	if value == nil {
+	values, ok := ctx.Request.Header[http.CanonicalHeaderKey(headerXOriginalURL)]
+	if !ok || len(values) == 0 {
 		return nil, ErrMissingXOriginalURL
 	}
 
-	if requestURI, err = url.ParseRequestURI(string(value)); err != nil {
+	if requestURI, err = url.ParseRequestURI(values[0]); err != nil {
 		return nil, fmt.Errorf("failed to parse X-Original-URL header: %w", err)
 	}
 
@@ -617,8 +800,8 @@ func (ctx *AutheliaCtx) GetOrigin() (origin *url.URL, err error) {
 // IssuerURL returns the expected Issuer.
 func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 	issuerURL = &url.URL{
-		Scheme: strings.ToLower(string(ctx.XForwardedProto())),
-		Host:   strings.ToLower(string(ctx.GetXForwardedHost())),
+		Scheme: strings.ToLower(ctx.XForwardedProto()),
+		Host:   strings.ToLower(ctx.GetXForwardedHost()),
 		Path:   ctx.BasePath(),
 	}
 
@@ -654,14 +837,14 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 // used when present, otherwise this falls back to the X-Requested-With and Accept headers. Navigations of nested
 // browsing contexts such as iframes are not considered top-level navigations.
 func (ctx *AutheliaCtx) IsNavigation() (navigation bool) {
-	if mode := ctx.Request.Header.PeekBytes(headerSecFetchMode); len(mode) != 0 {
-		if !strings.EqualFold(string(mode), headerValueSecFetchModeNavigate) {
+	if mode := ctx.Request.Header.Get(headerSecFetchMode); len(mode) != 0 {
+		if !strings.EqualFold(mode, headerValueSecFetchModeNavigate) {
 			return false
 		}
 
-		dest := ctx.Request.Header.PeekBytes(headerSecFetchDest)
+		dest := ctx.Request.Header.Get(headerSecFetchDest)
 
-		return len(dest) == 0 || strings.EqualFold(string(dest), headerValueSecFetchDestDocument)
+		return len(dest) == 0 || strings.EqualFold(dest, headerValueSecFetchDestDocument)
 	}
 
 	return !ctx.IsXHR() && ctx.AcceptsMIME("text/html")
@@ -669,7 +852,7 @@ func (ctx *AutheliaCtx) IsNavigation() (navigation bool) {
 
 // IsXHR returns true if the request is a XMLHttpRequest.
 func (ctx *AutheliaCtx) IsXHR() (xhr bool) {
-	if requestedWith := ctx.Request.Header.PeekBytes(headerXRequestedWith); requestedWith != nil && strings.EqualFold(string(requestedWith), headerValueXRequestedWithXHR) {
+	if requestedWith := ctx.Request.Header.Get(headers.XRequestedWith); strings.EqualFold(requestedWith, headerValueXRequestedWithXHR) {
 		return true
 	}
 
@@ -678,7 +861,7 @@ func (ctx *AutheliaCtx) IsXHR() (xhr bool) {
 
 // AcceptsMIME takes a mime type and returns true if the request accepts that type or the wildcard type.
 func (ctx *AutheliaCtx) AcceptsMIME(mime string) (acceptsMime bool) {
-	accepts := strings.Split(string(ctx.Request.Header.PeekBytes(headerAccept)), ",")
+	accepts := strings.Split(ctx.Request.Header.Get(headers.Accept), ",")
 
 	for i, accept := range accepts {
 		mimeType := strings.Trim(strings.SplitN(accept, ";", 2)[0], " ")
@@ -690,40 +873,33 @@ func (ctx *AutheliaCtx) AcceptsMIME(mime string) (acceptsMime bool) {
 	return false
 }
 
-// SpecialRedirect performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and 403 and
+// SpecialRedirect performs a redirect similar to Redirect except it allows statusCode 401 and 403 and
 // includes body content in the form of a link to the location if the request method was not head.
 func (ctx *AutheliaCtx) SpecialRedirect(uri string, statusCode int) {
-	var u []byte
+	var u string
 
 	u, statusCode = ctx.setSpecialRedirect(uri, statusCode)
 
 	ctx.SetContentTypeTextHTML()
-	ctx.SetBodyString(fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(string(u)), statusCode, http.StatusText(statusCode)))
+	ctx.SetBodyString(fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(u), statusCode, http.StatusText(statusCode)))
 }
 
-// SpecialRedirectNoBody performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and 403 and
+// SpecialRedirectNoBody performs a redirect similar to Redirect except it allows statusCode 401 and 403 and
 // includes no body.
 func (ctx *AutheliaCtx) SpecialRedirectNoBody(uri string, statusCode int) {
 	_, _ = ctx.setSpecialRedirect(uri, statusCode)
 }
 
-func (ctx *AutheliaCtx) setSpecialRedirect(uri string, statusCode int) ([]byte, int) {
+func (ctx *AutheliaCtx) setSpecialRedirect(uri string, statusCode int) (string, int) {
 	if statusCode < http.StatusMovedPermanently || (statusCode > http.StatusSeeOther && statusCode != http.StatusTemporaryRedirect && statusCode != http.StatusPermanentRedirect && statusCode != http.StatusUnauthorized && statusCode != http.StatusForbidden) {
 		statusCode = http.StatusFound
 	}
 
 	ctx.SetStatusCode(statusCode)
 
-	u := fasthttp.AcquireURI()
+	raw := ctx.resolveURI(uri)
 
-	ctx.URI().CopyTo(u)
-	u.Update(uri)
-
-	raw := u.FullURI()
-
-	ctx.Response.Header.SetBytesKV(headerLocation, raw)
-
-	fasthttp.ReleaseURI(u)
+	ctx.Response.Header().Set(headers.Location, raw)
 
 	return raw, statusCode
 }
@@ -817,19 +993,30 @@ func (ctx *AutheliaCtx) RecordAuthenticationDuration(success bool, elapsed time.
 	}
 }
 
-// Value is a shaded method of [context.Context] which returns the AutheliaCtx struct if the key is the internal key
-// otherwise it returns the shaded value.
+// Value is a shaded method of [context.Context] which returns the AutheliaCtx struct if the key is the internal key,
+// the request scoped value if the key is a string with a value, otherwise the value from the context of the request.
 func (ctx *AutheliaCtx) Value(key any) any {
 	if key == model.CtxKeyAutheliaCtx {
 		return ctx
 	}
 
-	return ctx.RequestCtx.Value(key)
+	if k, ok := key.(string); ok {
+		if value := UserValue(ctx.Request, k); value != nil {
+			return value
+		}
+	}
+
+	return ctx.Request.Context().Value(key)
 }
 
 // GetCookie returns the value of the request cookie with the given name.
 func (ctx *AutheliaCtx) GetCookie(name string) string {
-	return string(ctx.Request.Header.Cookie(name))
+	cookie, err := ctx.Request.Cookie(name)
+	if err != nil {
+		return ""
+	}
+
+	return cookie.Value
 }
 
 // IsAuthzEndpointRequest returns true when the request is being handled by an authz endpoint, which is the case when
@@ -840,43 +1027,26 @@ func (ctx *AutheliaCtx) IsAuthzEndpointRequest() bool {
 	return ok && value
 }
 
-// SetCookie sets the given cookie on the response.
+// SetCookie sets the given cookie on the response, replacing any cookie with the same name already set on it. The
+// cookie is also applied to the request so the remainder of the request observes it.
 func (ctx *AutheliaCtx) SetCookie(cookie *http.Cookie) {
-	setCookie := fasthttp.AcquireCookie()
+	setRequestCookie(ctx.Request, cookie.Name, cookie.Value)
 
-	setCookie.SetKey(cookie.Name)
-	setCookie.SetValue(cookie.Value)
-	setCookie.SetDomain(cookie.Domain)
-	setCookie.SetPath(cookie.Path)
-	setCookie.SetSecure(cookie.Secure)
-	setCookie.SetHTTPOnly(cookie.HttpOnly)
-	setCookie.SetPartitioned(cookie.Partitioned)
-	setCookie.SetMaxAge(cookie.MaxAge)
-	setCookie.SetExpire(cookie.Expires)
+	h := ctx.Response.Header()
 
-	switch cookie.SameSite {
-	case http.SameSiteDefaultMode:
-		setCookie.SetSameSite(fasthttp.CookieSameSiteDefaultMode)
-	case http.SameSiteLaxMode:
-		setCookie.SetSameSite(fasthttp.CookieSameSiteLaxMode)
-	case http.SameSiteStrictMode:
-		setCookie.SetSameSite(fasthttp.CookieSameSiteStrictMode)
-	case http.SameSiteNoneMode:
-		setCookie.SetSameSite(fasthttp.CookieSameSiteNoneMode)
+	delResponseCookie(h, cookie.Name)
+
+	if value := cookie.String(); value != "" {
+		h.Add(headers.SetCookie, value)
 	}
-
-	ctx.Request.Header.SetCookieBytesKV(setCookie.Key(), setCookie.Value())
-	ctx.Response.Header.SetCookie(setCookie)
-
-	fasthttp.ReleaseCookie(setCookie)
 }
 
 // ClearCookie expires the given cookie with the user agent. The cookie is expected to already be expired, and must
 // carry the same name, domain, and path as the cookie being cleared, as user agents key cookies on all three and would
 // otherwise retain the original alongside the expired one.
 func (ctx *AutheliaCtx) ClearCookie(cookie *http.Cookie) {
-	ctx.Request.Header.DelCookie(cookie.Name)
-	ctx.Response.Header.DelCookie(cookie.Name)
+	delRequestCookie(ctx.Request, cookie.Name)
+	delResponseCookie(ctx.Response.Header(), cookie.Name)
 
 	//nolint:gosec // The security attributes are carried over from the cookie being cleared, which must match it for the user agent to discard the original.
 	deletion := *cookie

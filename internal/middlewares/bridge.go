@@ -5,7 +5,7 @@
 package middlewares
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
@@ -61,19 +61,43 @@ func (b *BridgeBuilder) WithPostMiddlewares(middlewares ...AutheliaMiddleware) *
 
 // Build and return the Bridge configured by this BridgeBuilder.
 func (b *BridgeBuilder) Build() Bridge {
-	return func(next RequestHandler) fasthttp.RequestHandler {
+	return func(next RequestHandler) http.Handler {
 		for i := len(b.postMiddlewares) - 1; i >= 0; i-- {
 			next = b.postMiddlewares[i](next)
 		}
 
-		bridge := func(requestCtx *fasthttp.RequestCtx) {
-			next(NewAutheliaCtx(requestCtx, b.config, b.providers))
-		}
+		var bridge http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := NewAutheliaCtx(w, r, b.config, b.providers)
+
+			next(ctx)
+
+			if ctx.isBodyTooLarge() {
+				ctx.replyRequestEntityTooLarge()
+			}
+
+			if !ctx.buffered {
+				_ = ctx.Response.Flush(w, ctx.IsHead())
+			}
+		})
 
 		for i := len(b.preMiddlewares) - 1; i >= 0; i-- {
 			bridge = b.preMiddlewares[i](bridge)
 		}
 
 		return bridge
+	}
+}
+
+func (ctx *AutheliaCtx) replyRequestEntityTooLarge() {
+	ctx.Response.Reset()
+
+	if !ctx.AcceptsMIME("application/json") {
+		ctx.ReplyStatusCode(http.StatusRequestEntityTooLarge)
+
+		return
+	}
+
+	if err := ctx.ReplyJSON(ErrorResponse{Status: "KO", Message: http.StatusText(http.StatusRequestEntityTooLarge)}, http.StatusRequestEntityTooLarge); err != nil {
+		ctx.Logger.Error(err)
 	}
 }

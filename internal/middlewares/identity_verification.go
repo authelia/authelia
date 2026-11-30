@@ -165,9 +165,11 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 	return func(ctx *AutheliaCtx) {
 		var finishBody IdentityVerificationFinishBody
 
-		b := ctx.PostBody()
+		b, err := ctx.PostBody()
+		if err == nil {
+			err = json.Unmarshal(b, &finishBody)
+		}
 
-		err := json.Unmarshal(b, &finishBody)
 		if err != nil {
 			ctx.GetLogger().WithError(err).Error("Error occurred parsing the identity verification request")
 			ctx.SetJSONError(messageOperationFailed)

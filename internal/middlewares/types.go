@@ -7,9 +7,9 @@ package middlewares
 import (
 	"context"
 	"net"
+	"net/http"
 
 	"github.com/sirupsen/logrus"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -34,7 +34,8 @@ import (
 
 // AutheliaCtx contains all server variables related to Authelia.
 type AutheliaCtx struct {
-	*fasthttp.RequestCtx
+	Request  *http.Request
+	Response *Response
 
 	Logger        *logrus.Entry
 	Providers     Providers
@@ -43,6 +44,11 @@ type AutheliaCtx struct {
 	session session.Strategy
 
 	sessions map[string]*session.UserSession
+
+	buffered bool
+	bodyRead bool
+	body     []byte
+	bodyErr  error
 }
 
 // Providers contain all provider provided to Authelia.
@@ -101,12 +107,12 @@ type RequestHandler = func(*AutheliaCtx)
 // AutheliaMiddleware represent an Authelia middleware.
 type AutheliaMiddleware = func(next RequestHandler) RequestHandler
 
-// Middleware represents a fasthttp middleware.
-type Middleware = func(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler)
+// Middleware represents a [net/http] middleware.
+type Middleware = func(next http.Handler) http.Handler
 
-// Bridge represents the func signature that returns a fasthttp.RequestHandler given a RequestHandler allowing it to
-// bridge between the two handlers.
-type Bridge = func(RequestHandler) fasthttp.RequestHandler
+// Bridge represents the func signature that returns a [http.Handler] given a RequestHandler allowing it to bridge
+// between the two handlers.
+type Bridge = func(RequestHandler) http.Handler
 
 // BridgeBuilder is used to build a Bridge.
 type BridgeBuilder struct {
@@ -116,8 +122,8 @@ type BridgeBuilder struct {
 	postMiddlewares []AutheliaMiddleware
 }
 
-// Basic represents a middleware applied to a fasthttp.RequestHandler.
-type Basic func(next fasthttp.RequestHandler) (handler fasthttp.RequestHandler)
+// Basic represents a middleware applied to a [http.Handler].
+type Basic = Middleware
 
 // IdentityVerificationStartArgs represent the arguments used to customize the starting phase
 // of the identity verification process.

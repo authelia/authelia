@@ -6,10 +6,12 @@ package middlewares
 
 import (
 	"crypto/x509"
+	"fmt"
+	"net"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -18,6 +20,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/duo"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/notification"
@@ -32,13 +35,13 @@ import (
 )
 
 // SetContentTypeApplicationJSON sets the Content-Type header to `application/json; charset=utf-8`.
-func SetContentTypeApplicationJSON(ctx *fasthttp.RequestCtx) {
-	ctx.SetContentTypeBytes(contentTypeApplicationJSON)
+func SetContentTypeApplicationJSON(w http.ResponseWriter) {
+	w.Header().Set(headers.ContentType, contentTypeApplicationJSON)
 }
 
 // SetContentTypeTextPlain sets the Content-Type header to `text/plain; charset=utf-8`.
-func SetContentTypeTextPlain(ctx *fasthttp.RequestCtx) {
-	ctx.SetContentTypeBytes(contentTypeTextPlain)
+func SetContentTypeTextPlain(w http.ResponseWriter) {
+	w.Header().Set(headers.ContentType, contentTypeTextPlain)
 }
 
 // NewProviders provisions all providers based on the configuration provided.
@@ -137,4 +140,148 @@ func formatRequestMethod(method string) string {
 	}
 
 	return ""
+}
+
+func withBuffer(w http.ResponseWriter, r *http.Request, handler func(resp *Response, r *http.Request)) {
+	if resp, ok := ResponseFromWriter(w); ok {
+		handler(resp, WithRequestState(r))
+
+		return
+	}
+
+	resp := NewResponse()
+
+	handler(resp, WithRequestState(r))
+
+	_ = resp.Flush(w, r.Method == http.MethodHead)
+}
+
+func writeStatusText(w http.ResponseWriter, statusCode int) {
+	body := fmt.Sprintf("%d %s", statusCode, http.StatusText(statusCode))
+
+	SetContentTypeTextPlain(w)
+
+	if resp, ok := ResponseFromWriter(w); ok {
+		resp.SetStatusCode(statusCode)
+		resp.SetBodyString(body)
+
+		return
+	}
+
+	w.Header().Set(headers.ContentLength, strconv.Itoa(len(body)))
+	w.WriteHeader(statusCode)
+
+	_, _ = w.Write([]byte(body))
+}
+
+func requestPath(r *http.Request) string {
+	if r.URL == nil || r.URL.Path == "" {
+		return strSlash
+	}
+
+	return r.URL.Path
+}
+
+func requestURI(r *http.Request) string {
+	if len(r.RequestURI) != 0 && r.RequestURI[0] == '/' {
+		return r.RequestURI
+	}
+
+	if r.URL == nil {
+		return strSlash
+	}
+
+	return r.URL.RequestURI()
+}
+
+func requestRemoteAddr(r *http.Request) net.Addr {
+	addr := r.RemoteAddr
+
+	if addr == "" || addr[0] == '@' || addr[0] == '/' {
+		return &net.UnixAddr{Name: addr, Net: "unix"}
+	}
+
+	if host, port, err := net.SplitHostPort(addr); err == nil {
+		if ip := net.ParseIP(host); ip != nil {
+			p, _ := strconv.Atoi(port)
+
+			return &net.TCPAddr{IP: ip, Port: p}
+		}
+	}
+
+	if ip := net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(addr, "["), "]")); ip != nil {
+		return &net.TCPAddr{IP: ip}
+	}
+
+	return &net.TCPAddr{IP: net.IPv4zero}
+}
+
+func requestPeerIP(r *http.Request) net.IP {
+	if addr, ok := requestRemoteAddr(r).(*net.TCPAddr); ok {
+		return addr.IP
+	}
+
+	return net.IPv4zero
+}
+
+func setRequestCookie(r *http.Request, name, value string) {
+	cookies := make([]string, 0, 4)
+
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == name {
+			continue
+		}
+
+		cookies = append(cookies, cookie.Name+"="+cookie.Value)
+	}
+
+	cookies = append(cookies, name+"="+value)
+
+	r.Header.Set(headers.Cookie, strings.Join(cookies, "; "))
+}
+
+func delRequestCookie(r *http.Request, name string) {
+	cookies := make([]string, 0, 4)
+
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == name {
+			continue
+		}
+
+		cookies = append(cookies, cookie.Name+"="+cookie.Value)
+	}
+
+	if len(cookies) == 0 {
+		r.Header.Del(headers.Cookie)
+
+		return
+	}
+
+	r.Header.Set(headers.Cookie, strings.Join(cookies, "; "))
+}
+
+func delResponseCookie(h http.Header, name string) {
+	values := h.Values(headers.SetCookie)
+
+	if len(values) == 0 {
+		return
+	}
+
+	kept := make([]string, 0, len(values))
+
+	for _, value := range values {
+		if n, _, _ := strings.Cut(value, "="); strings.TrimSpace(n) == name {
+			continue
+		}
+
+		kept = append(kept, value)
+	}
+
+	if len(kept) == 0 {
+		h.Del(headers.SetCookie)
+
+		return
+	}
+
+	h[http.CanonicalHeaderKey(headers.SetCookie)] = kept
 }
