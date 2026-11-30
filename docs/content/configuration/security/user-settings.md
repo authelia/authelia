@@ -42,6 +42,8 @@ This section describes the individual configuration options.
 Requires users who have a second factor method configured to perform second factor authentication before they can
 access the user settings. Until then the portal doesn't link to the user settings and redirects away from them, and the
 API endpoints which list or manage credentials, recovery codes or linked accounts, or change the password are refused.
+A user held at sign in for a [required password change](../first-factor/introduction.md#required_attribute) is the
+exception, and can still change their password, as that change is the only way to complete the sign in.
 
 This option only affects users who have at least one second factor method configured. Users without one can access the
 user settings as normal, which is how they register their first method.
