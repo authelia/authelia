@@ -9,9 +9,8 @@ import (
 	"html/template"
 	"time"
 
-	"github.com/valyala/fasthttp"
-
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
@@ -26,11 +25,11 @@ const (
 )
 
 var (
-	headerAuthorization   = []byte(fasthttp.HeaderAuthorization)
-	headerWWWAuthenticate = []byte(fasthttp.HeaderWWWAuthenticate)
+	headerAuthorization   = []byte(headers.Authorization)
+	headerWWWAuthenticate = []byte(headers.WWWAuthenticate)
 
-	headerProxyAuthorization = []byte(fasthttp.HeaderProxyAuthorization)
-	headerProxyAuthenticate  = []byte(fasthttp.HeaderProxyAuthenticate)
+	headerProxyAuthorization = []byte(headers.ProxyAuthorization)
+	headerProxyAuthenticate  = []byte(headers.ProxyAuthenticate)
 
 	headerSessionUsername = []byte("Session-Username")
 	headerRemoteUser      = []byte(schema.HeaderRemoteUser)

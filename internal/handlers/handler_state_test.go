@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +15,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/session"
 )
@@ -63,7 +65,7 @@ func (s *StateGetSuite) TestShouldReturnUsernameFromSession() {
 
 	err = json.Unmarshal(s.mock.Ctx.Response.Body(), &actualBody)
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), []byte("application/json; charset=utf-8"), s.mock.Ctx.Response.Header.ContentType())
 	assert.Equal(s.T(), expectedBody, actualBody)
 }
@@ -97,17 +99,17 @@ func (s *StateGetSuite) TestShouldReturnAuthenticationLevelFromSession() {
 
 	err = json.Unmarshal(s.mock.Ctx.Response.Body(), &actualBody)
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), []byte("application/json; charset=utf-8"), s.mock.Ctx.Response.Header.ContentType())
 	assert.Equal(s.T(), expectedBody, actualBody)
 }
 
 func (s *StateGetSuite) TestShouldReturnForbiddenWhenSessionProviderUnavailable() {
-	s.mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "unknown.example.org")
+	s.mock.Ctx.Request.Header.Set(headers.XForwardedHost, "unknown.example.org")
 
 	StateGET(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusForbidden, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusForbidden, s.mock.Ctx.Response.StatusCode())
 
 	require.NotNil(s.T(), s.mock.Hook.LastEntry())
 	assert.Equal(s.T(), "Error occurred retrieving user session", s.mock.Hook.LastEntry().Message)
@@ -128,7 +130,7 @@ func (s *StateGetSuite) TestShouldOmitDefaultRedirectionURLWhenNotConfigured() {
 
 	require.NoError(s.T(), json.Unmarshal(s.mock.Ctx.Response.Body(), &actualBody))
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), "", actualBody.Data.DefaultRedirectionURL)
 }
 
@@ -161,6 +163,6 @@ func (s *StateGetSuite) TestShouldNotDeliverCSRFTokenForAnonymousRequest() {
 	cookie := &fasthttp.Cookie{}
 	cookie.SetKey(session.CSRFCookieName("authelia_session"))
 
-	s.Assert().Equal(fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	s.Assert().Equal(http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	s.Assert().False(s.mock.Ctx.Response.Header.Cookie(cookie))
 }

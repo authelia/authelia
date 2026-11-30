@@ -12,10 +12,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -30,7 +30,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
@@ -51,7 +51,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
@@ -80,7 +80,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 			AnyTimes().
 			Return(nil, sql.ErrNoRows)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
 			testOIDCFormParameterToken:        []string{"authelia_at_not-a-real-token"},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -109,7 +109,7 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 
 		token := mustGetTestOIDCClientCredentialsToken(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
 			testOIDCFormParameterToken:        []string{token},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -141,9 +141,9 @@ func TestOAuth2IntrospectionPOST(t *testing.T) {
 
 		token := mustGetTestOIDCClientCredentialsToken(t, mock)
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example2.com")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example2.com")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, "https://auth.example2.com/api/oidc/introspection", url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, "https://auth.example2.com/api/oidc/introspection", url.Values{
 			testOIDCFormParameterToken:        []string{token},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -200,7 +200,7 @@ func TestOAuth2IntrospectionPOSTIntrospectionAudience(t *testing.T) {
 
 			token := mustGetTestOIDCClientCredentialsToken(t, mock)
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
+			rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
 				testOIDCFormParameterToken:        []string{token},
 				oidc.FormParameterClientID:        []string{resourceServer.ID},
 				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},

@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	. "github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
@@ -24,7 +24,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		handler := NewHTTPToAutheliaHandlerAdaptor(func(ctx *AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
 			_, _ = rw.Write([]byte("Hello World"))
 			rw.WriteHeader(http.StatusOK)
-			rw.Header().Set(fasthttp.HeaderContentType, "application/json")
+			rw.Header().Set(headers.ContentType, "application/json")
 		})
 
 		mock := mocks.NewMockAutheliaCtx(t)
@@ -33,7 +33,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, "application/json", string(mock.Ctx.Response.Header.ContentType()))
 		assert.Equal(t, "Hello World", string(mock.Ctx.Response.Body()))
 	})
@@ -46,7 +46,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 			_, _ = rw.Write([]byte("Hello World"))
 			rw.WriteHeader(http.StatusOK)
-			rw.Header().Set(fasthttp.HeaderContentType, "application/json")
+			rw.Header().Set(headers.ContentType, "application/json")
 		})
 
 		mock := mocks.NewMockAutheliaCtx(t)
@@ -58,7 +58,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		handler(mock.Ctx)
 
 		assert.False(t, invoked)
-		assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, "Internal Server Error", string(mock.Ctx.Response.Body()))
 		mock.AssertLastLogMessage(t, `Cannot parse requestURI "!@&*#(^TY!@&*#!^Y@$": parse "!@&*#(^TY!@&*#!^Y@$": invalid URI for request`, "")
 	})
@@ -74,7 +74,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, "Hello World", string(mock.Ctx.Response.Body()))
 	})
 
@@ -89,7 +89,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusNoContent, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusNoContent, mock.Ctx.Response.StatusCode())
 		assert.Empty(t, mock.Ctx.Response.Body())
 	})
 
@@ -130,7 +130,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+		mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 		mock.Ctx.Request.Header.SetHost("auth.example.com")
 		mock.Ctx.Request.SetRequestURI("/api/oidc/token?example=abc")
 		mock.Ctx.Request.SetBodyString("grant_type=authorization_code")
@@ -140,7 +140,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		require.NotNil(t, request)
 
-		assert.Equal(t, fasthttp.MethodPost, request.Method)
+		assert.Equal(t, http.MethodPost, request.Method)
 		assert.Equal(t, "auth.example.com", request.Host)
 		assert.Equal(t, "/api/oidc/token?example=abc", request.RequestURI)
 		assert.Equal(t, "192.168.1.5:41234", request.RemoteAddr)
@@ -240,7 +240,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		require.NotNil(t, request)
 
 		assert.Equal(t, []string{"chunked"}, request.TransferEncoding)
-		assert.Empty(t, request.Header.Values(fasthttp.HeaderTransferEncoding))
+		assert.Empty(t, request.Header.Values(headers.TransferEncoding))
 		assert.Equal(t, int64(7), request.ContentLength)
 	})
 
@@ -267,7 +267,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		var cookie string
 
 		handler := NewHTTPToAutheliaHandlerAdaptor(func(ctx *AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
-			cookie = r.Header.Get(fasthttp.HeaderCookie)
+			cookie = r.Header.Get(headers.Cookie)
 		})
 
 		mock := mocks.NewMockAutheliaCtx(t)
@@ -345,7 +345,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 		handler := NewHTTPToAutheliaHandlerAdaptor(func(ctx *AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
 			rw.Header().Add("X-Example", "value-one")
 			rw.Header().Add("X-Example", "value-two")
-			rw.Header().Set(fasthttp.HeaderCacheControl, "no-store")
+			rw.Header().Set(headers.CacheControl, "no-store")
 			rw.WriteHeader(http.StatusCreated)
 		})
 
@@ -355,8 +355,8 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "no-store", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+		assert.Equal(t, http.StatusCreated, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, "no-store", string(mock.Ctx.Response.Header.Peek(headers.CacheControl)))
 
 		values := mock.Ctx.Response.Header.PeekAll("X-Example")
 
@@ -374,7 +374,7 @@ func TestNewHTTPToAutheliaHandlerAdaptor(t *testing.T) {
 
 		handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Empty(t, mock.Ctx.Response.Body())
 	})
 }

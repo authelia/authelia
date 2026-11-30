@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net"
+	"net/http"
 	"net/mail"
 	"testing"
 	"time"
@@ -17,10 +18,10 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -57,7 +58,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				}, nil)
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -83,7 +84,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				}, nil)
 			},
 			`{"status":"OK","data":{"require_second_factor":true,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -109,7 +110,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				}, nil)
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -135,7 +136,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				}, nil)
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":true,"factor_knowledge":true,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -152,7 +153,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -171,14 +172,14 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":true,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
 			"ShouldHandleAnonymous",
 			nil,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving user session elevation state", "user is anonymous")
 			},
@@ -189,7 +190,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving user session elevation state: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -215,7 +216,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":true,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -237,7 +238,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -259,7 +260,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -291,7 +292,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -323,7 +324,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":-60}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -413,7 +414,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK","data":{"delete_id":"AQIDBAUGRyKJEBESExQVAA"}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -442,7 +443,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge for user 'john': error occurred retrieving the user details", "failed to lookup user")
 			},
@@ -473,7 +474,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge for user 'john': error occurred retrieving the user details", "no email address was found for user")
 			},
@@ -525,7 +526,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge for user 'john': error occurred sending the user the notification", "rejected")
 			},
@@ -568,7 +569,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge for user 'john': error occurred saving the challenge to the storage backend", "failed to insert")
 			},
@@ -596,7 +597,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge for user 'john': error occurred generating the challenge", "failed to generate random bytes: deadlock")
 			},
@@ -620,7 +621,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge for user 'john': error occurred generating the challenge", "failed to generate public id: random unavailable")
 			},
@@ -629,7 +630,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 			"ShouldHandleAnonymous",
 			nil,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge", "user is anonymous")
 			},
@@ -640,7 +641,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred creating user session elevation One-Time Code challenge: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -657,10 +658,10 @@ func TestUserSessionElevationPOST(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+				mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining issuer", "missing required X-Forwarded-Host header")
 			},
@@ -746,7 +747,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -790,7 +791,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1   "}`,
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -798,7 +799,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			nil,
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge", "user is anonymous")
 			},
@@ -810,7 +811,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -848,7 +849,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john'", "the code does not match the code stored in the challenge")
 			},
@@ -868,7 +869,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': error parsing the request body", "unable to parse body: invalid character 'A' looking for beginning of value")
 			},
@@ -888,7 +889,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': expected maximum code length is 20 but the user provided code was 360 characters in length", "")
 			},
@@ -934,7 +935,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': error occurred saving the consumption of the code to storage", "failed to consume")
 			},
@@ -973,7 +974,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john'", "the code challenge has already been consumed")
 			},
@@ -1012,7 +1013,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john'", "the code challenge has been revoked")
 			},
@@ -1050,7 +1051,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john'", "the code challenge has expired")
 			},
@@ -1088,7 +1089,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john'", "the code challenge has the 'abc' intent but the 'use' intent is required")
 			},
@@ -1115,7 +1116,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': error occurred retrieving the code challenge from the storage backend", "the code didn't match any recorded code challenges")
 			},
@@ -1142,7 +1143,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			},
 			`{"otc":"ABC123ABC1"}`,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': error occurred retrieving the code challenge from the storage backend", "not found")
 			},
@@ -1232,7 +1233,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -1272,7 +1273,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge: error occurred saving the revocation to the storage backend", "failed to update")
 			},
@@ -1299,7 +1300,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge: error occurred retrieving the code challenge from the storage backend", "the provided one-time code public id '01020304-0506-4722-8910-111213141500' does not appear to exist")
 			},
@@ -1337,7 +1338,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge", "the code challenge has the 'abc' intent but the 'use' intent is required")
 			},
@@ -1376,7 +1377,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge", "the code challenge has already been consumed")
 			},
@@ -1415,7 +1416,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge", "the code challenge has already been revoked")
 			},
@@ -1442,7 +1443,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			eid,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge: error occurred retrieving the code challenge from the storage backend", "invalid user")
 			},
@@ -1462,7 +1463,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			base64.RawURLEncoding.EncodeToString([]byte("abc")),
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge: error occurred parsing the identifier", "invalid UUID (got 3 bytes)")
 			},
@@ -1482,7 +1483,7 @@ func TestUserSessionElevationDELETE(t *testing.T) {
 			},
 			"=====123123",
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking user session elevation One-Time Code challenge: error occurred decoding the identifier", "illegal base64 data at input byte 0")
 			},
@@ -1569,7 +1570,7 @@ func TestUserSessionElevationPOSTShouldRegenerateSessionForPreventingSessionFixa
 
 	UserSessionElevationPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
 }
 
@@ -1626,7 +1627,7 @@ func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixat
 
 	UserSessionElevationPUT(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
 
@@ -1683,5 +1684,5 @@ func TestUserSessionElevationPUTShouldFailWithoutConsumingCodeWhenUserDetailsRef
 
 	UserSessionElevationPUT(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 }

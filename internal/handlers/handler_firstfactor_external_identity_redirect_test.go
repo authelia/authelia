@@ -5,12 +5,13 @@
 package handlers
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
@@ -44,8 +45,8 @@ func TestOIDCRelyingPartyRedirect(t *testing.T) {
 
 			externalIdentityRedirect(mock.Ctx, tc.Location)
 
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Expected, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Expected, string(mock.Ctx.Response.Header.Peek(headers.Location)))
 		})
 	}
 }

@@ -6,14 +6,15 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/regulation"
@@ -41,7 +42,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 
 				repository.errDelete = errTestSessionBackend
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 
@@ -68,7 +69,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 
 				failing = repository
 			},
-			fasthttp.StatusUnauthorized,
+			http.StatusUnauthorized,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), fmt.Sprintf(logFmtErrSessionRegenerate, regulation.AuthType1FA, testValue), "error occurred changing session ID: backend unavailable")
 
@@ -80,7 +81,7 @@ func TestFirstFactorPasswordPOSTSessionErrors(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx, repository *failingSessionRepository) {
 				repository.errSave = []error{errTestSessionBackend}
 			},
-			fasthttp.StatusUnauthorized,
+			http.StatusUnauthorized,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), fmt.Sprintf(logFmtErrSessionSave, "updated profile", regulation.AuthType1FA, logFmtActionAuthentication, testValue), "error occurred saving session authz index: backend unavailable")
 			},
@@ -178,7 +179,7 @@ func TestFirstFactorReauthenticatePOSTShouldHandleFlow(t *testing.T) {
 
 	FirstFactorReauthenticatePOST(nil)(mock.Ctx)
 
-	assert.NotEqual(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+	assert.NotEqual(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 }
 
 func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
@@ -187,7 +188,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 		repository := setupTestFailingSessionRepository(t, mock)
 		repository.errGet = errTestSessionBackend
@@ -196,7 +197,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 
 		FirstFactorPasskeyPOST(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), fmt.Sprintf(logFmtErrPasskeyAuthenticationChallengeValidate, errStrUserSessionData), "error occurred getting session from backend: backend unavailable")
 	})
@@ -206,7 +207,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 		repository := setupTestFailingSessionRepository(t, mock)
 
@@ -229,7 +230,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 
 		FirstFactorPasskeyPOST(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), fmt.Sprintf(logFmtErrPasskeyAuthenticationChallengeValidateUser, "", errStrUserSessionDataSave), "error occurred deleting session from backend: backend unavailable")
 	})
@@ -239,7 +240,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 
 		defer mock.Close()
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 		repository := setupTestFailingSessionRepository(t, mock)
 
@@ -262,7 +263,7 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 
 		FirstFactorPasskeyPOST(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 		assert.Empty(t, repository.saved)
 		assert.Empty(t, mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
 

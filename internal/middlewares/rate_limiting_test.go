@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func newTestAutheliaCtx(remoteIP string) *AutheliaCtx {
@@ -104,7 +106,7 @@ func TestWithRateLimitConfig(t *testing.T) {
 					{Period: time.Second, Requests: 1},
 				},
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldPassThroughWhenNoBuckets",
@@ -112,7 +114,7 @@ func TestWithRateLimitConfig(t *testing.T) {
 				Enable:  true,
 				Buckets: nil,
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldWrapWhenEnabled",
@@ -122,7 +124,7 @@ func TestWithRateLimitConfig(t *testing.T) {
 					{Period: time.Minute, Requests: 1},
 				},
 			},
-			fasthttp.StatusTooManyRequests,
+			http.StatusTooManyRequests,
 		},
 	}
 
@@ -132,7 +134,7 @@ func TestWithRateLimitConfig(t *testing.T) {
 			require.NotNil(t, middleware)
 
 			handler := middleware(func(ctx *AutheliaCtx) {
-				ctx.SetStatusCode(fasthttp.StatusOK)
+				ctx.SetStatusCode(http.StatusOK)
 			})
 
 			var last *AutheliaCtx
@@ -356,20 +358,20 @@ func TestNewRateLimiterIPv6MaskFromConfig(t *testing.T) {
 	})).Middleware()
 
 	handler := middleware(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	first := newTestAutheliaCtx("2001:db8:0:1::1")
 	handler(first)
-	assert.Equal(t, fasthttp.StatusOK, first.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, first.Response.StatusCode())
 
 	second := newTestAutheliaCtx("2001:db8:0:2::1")
 	handler(second)
-	assert.Equal(t, fasthttp.StatusTooManyRequests, second.Response.StatusCode())
+	assert.Equal(t, http.StatusTooManyRequests, second.Response.StatusCode())
 
 	third := newTestAutheliaCtx("2001:db8:1::1")
 	handler(third)
-	assert.Equal(t, fasthttp.StatusOK, third.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, third.Response.StatusCode())
 }
 
 func TestIPRateLimitBucketGC(t *testing.T) {
@@ -515,14 +517,14 @@ func TestNewRateLimiterMiddleware(t *testing.T) {
 			"ShouldAllowWithinLimit",
 			[]RateLimitBucketConfig{{Period: time.Second, Requests: 10}},
 			1,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 		},
 		{
 			"ShouldBlockExceedingLimit",
 			[]RateLimitBucketConfig{{Period: time.Minute, Requests: 2}},
 			3,
-			fasthttp.StatusTooManyRequests,
+			http.StatusTooManyRequests,
 			false,
 		},
 	}
@@ -536,7 +538,7 @@ func TestNewRateLimiterMiddleware(t *testing.T) {
 			handler := middleware(func(ctx *AutheliaCtx) {
 				nextCalled = true
 
-				ctx.SetStatusCode(fasthttp.StatusOK)
+				ctx.SetStatusCode(http.StatusOK)
 			})
 
 			var lastCtx *AutheliaCtx
@@ -561,18 +563,18 @@ func TestNewRateLimiterRetryAfterHeader(t *testing.T) {
 	})).Middleware()
 
 	handler := middleware(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	ctx := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx)
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
-	assert.Empty(t, ctx.Response.Header.Peek(fasthttp.HeaderRetryAfter))
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
+	assert.Empty(t, ctx.Response.Header.Peek(headers.RetryAfter))
 
 	ctx2 := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx2)
-	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx2.Response.StatusCode())
-	assert.NotEmpty(t, ctx2.Response.Header.Peek(fasthttp.HeaderRetryAfter))
+	assert.Equal(t, http.StatusTooManyRequests, ctx2.Response.StatusCode())
+	assert.NotEmpty(t, ctx2.Response.Header.Peek(headers.RetryAfter))
 }
 
 func TestNewRateLimiterLogsOncePerRateLimitedRequest(t *testing.T) {
@@ -628,7 +630,7 @@ func TestNewRateLimiterLogsOncePerRateLimitedRequest(t *testing.T) {
 			middleware := NewRateLimiter(WithRateLimitBuckets(tc.Buckets...)).Middleware()
 
 			handler := middleware(func(ctx *AutheliaCtx) {
-				ctx.SetStatusCode(fasthttp.StatusOK)
+				ctx.SetStatusCode(http.StatusOK)
 			})
 
 			logger, hook := test.NewNullLogger()
@@ -663,16 +665,16 @@ func TestNewRateLimiterDifferentIPs(t *testing.T) {
 	})).Middleware()
 
 	handler := middleware(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	ctx1 := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx1)
-	assert.Equal(t, fasthttp.StatusOK, ctx1.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx1.Response.StatusCode())
 
 	ctx2 := newTestAutheliaCtx("10.0.0.2")
 	handler(ctx2)
-	assert.Equal(t, fasthttp.StatusOK, ctx2.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx2.Response.StatusCode())
 }
 
 func TestNewRateLimiterMultipleBuckets(t *testing.T) {
@@ -682,18 +684,18 @@ func TestNewRateLimiterMultipleBuckets(t *testing.T) {
 	)).Middleware()
 
 	handler := middleware(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	for i := 0; i < 2; i++ {
 		ctx := newTestAutheliaCtx("10.0.0.1")
 		handler(ctx)
-		assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	}
 
 	ctx := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx)
-	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
 }
 
 func TestNewRateLimiterNilHandler(t *testing.T) {
@@ -703,7 +705,7 @@ func TestNewRateLimiterNilHandler(t *testing.T) {
 	})).Middleware()
 
 	handler := middleware(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	ctx := newTestAutheliaCtx("10.0.0.1")
@@ -711,7 +713,7 @@ func TestNewRateLimiterNilHandler(t *testing.T) {
 
 	ctx2 := newTestAutheliaCtx("10.0.0.1")
 	handler(ctx2)
-	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx2.Response.StatusCode())
+	assert.Equal(t, http.StatusTooManyRequests, ctx2.Response.StatusCode())
 
 	body := string(ctx2.Response.Body())
 	assert.Contains(t, body, "Too Many Requests")
@@ -725,7 +727,7 @@ func TestNewRateLimiterCustomHandler(t *testing.T) {
 		WithRateLimitErrorHandler(func(ctx *AutheliaCtx, _ time.Duration) {
 			customHandlerCalled = true
 
-			ctx.SetStatusCode(fasthttp.StatusTooManyRequests)
+			ctx.SetStatusCode(http.StatusTooManyRequests)
 			ctx.SetBodyString("custom rate limit response")
 		}),
 		WithRateLimitBuckets(RateLimitBucketConfig{
@@ -735,7 +737,7 @@ func TestNewRateLimiterCustomHandler(t *testing.T) {
 	).Middleware()
 
 	handler := middleware(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	ctx := newTestAutheliaCtx("10.0.0.1")
@@ -745,7 +747,7 @@ func TestNewRateLimiterCustomHandler(t *testing.T) {
 	handler(ctx2)
 
 	assert.True(t, customHandlerCalled)
-	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx2.Response.StatusCode())
+	assert.Equal(t, http.StatusTooManyRequests, ctx2.Response.StatusCode())
 	assert.Contains(t, string(ctx2.Response.Body()), "custom rate limit response")
 }
 
@@ -759,31 +761,31 @@ func TestNewRateLimiterExemptStatusCodes(t *testing.T) {
 	}{
 		{
 			Name:             "ShouldNotConsumeTokensForExemptStatuses",
-			ExemptStatuses:   []int{fasthttp.StatusOK},
+			ExemptStatuses:   []int{http.StatusOK},
 			BucketRequests:   2,
-			Sequence:         []int{fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK},
-			ExpectedStatuses: []int{fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK},
+			Sequence:         []int{http.StatusOK, http.StatusOK, http.StatusOK, http.StatusOK},
+			ExpectedStatuses: []int{http.StatusOK, http.StatusOK, http.StatusOK, http.StatusOK},
 		},
 		{
 			Name:             "ShouldConsumeTokensForNonExemptStatuses",
-			ExemptStatuses:   []int{fasthttp.StatusOK},
+			ExemptStatuses:   []int{http.StatusOK},
 			BucketRequests:   2,
-			Sequence:         []int{fasthttp.StatusUnauthorized, fasthttp.StatusUnauthorized, fasthttp.StatusUnauthorized},
-			ExpectedStatuses: []int{fasthttp.StatusUnauthorized, fasthttp.StatusUnauthorized, fasthttp.StatusTooManyRequests},
+			Sequence:         []int{http.StatusUnauthorized, http.StatusUnauthorized, http.StatusUnauthorized},
+			ExpectedStatuses: []int{http.StatusUnauthorized, http.StatusUnauthorized, http.StatusTooManyRequests},
 		},
 		{
 			Name:             "ShouldEnforceLimitForExemptStatusWhenBucketAlreadyFull",
-			ExemptStatuses:   []int{fasthttp.StatusOK},
+			ExemptStatuses:   []int{http.StatusOK},
 			BucketRequests:   1,
-			Sequence:         []int{fasthttp.StatusUnauthorized, fasthttp.StatusOK},
-			ExpectedStatuses: []int{fasthttp.StatusUnauthorized, fasthttp.StatusTooManyRequests},
+			Sequence:         []int{http.StatusUnauthorized, http.StatusOK},
+			ExpectedStatuses: []int{http.StatusUnauthorized, http.StatusTooManyRequests},
 		},
 		{
 			Name:             "ShouldMixExemptAndNonExempt",
-			ExemptStatuses:   []int{fasthttp.StatusOK},
+			ExemptStatuses:   []int{http.StatusOK},
 			BucketRequests:   2,
-			Sequence:         []int{fasthttp.StatusOK, fasthttp.StatusUnauthorized, fasthttp.StatusOK, fasthttp.StatusUnauthorized, fasthttp.StatusUnauthorized},
-			ExpectedStatuses: []int{fasthttp.StatusOK, fasthttp.StatusUnauthorized, fasthttp.StatusOK, fasthttp.StatusUnauthorized, fasthttp.StatusTooManyRequests},
+			Sequence:         []int{http.StatusOK, http.StatusUnauthorized, http.StatusOK, http.StatusUnauthorized, http.StatusUnauthorized},
+			ExpectedStatuses: []int{http.StatusOK, http.StatusUnauthorized, http.StatusOK, http.StatusUnauthorized, http.StatusTooManyRequests},
 		},
 	}
 
@@ -826,28 +828,28 @@ func TestNewRateLimiterUserValueExempt(t *testing.T) {
 			ExemptStatuses:   nil,
 			BucketRequests:   2,
 			ExemptRequests:   []bool{true, true, true, true},
-			ExpectedStatuses: []int{fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK},
+			ExpectedStatuses: []int{http.StatusOK, http.StatusOK, http.StatusOK, http.StatusOK},
 		},
 		{
 			Name:             "ShouldConsumeTokensForNonExemptUserValueWithoutExemptStatusCodes",
 			ExemptStatuses:   nil,
 			BucketRequests:   2,
 			ExemptRequests:   []bool{false, false, false},
-			ExpectedStatuses: []int{fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusTooManyRequests},
+			ExpectedStatuses: []int{http.StatusOK, http.StatusOK, http.StatusTooManyRequests},
 		},
 		{
 			Name:             "ShouldMixExemptAndNonExemptUserValues",
 			ExemptStatuses:   nil,
 			BucketRequests:   2,
 			ExemptRequests:   []bool{true, false, true, false, false},
-			ExpectedStatuses: []int{fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusOK, fasthttp.StatusTooManyRequests},
+			ExpectedStatuses: []int{http.StatusOK, http.StatusOK, http.StatusOK, http.StatusOK, http.StatusTooManyRequests},
 		},
 		{
 			Name:             "ShouldEnforceLimitForExemptUserValueWhenBucketAlreadyFull",
 			ExemptStatuses:   nil,
 			BucketRequests:   1,
 			ExemptRequests:   []bool{false, true},
-			ExpectedStatuses: []int{fasthttp.StatusOK, fasthttp.StatusTooManyRequests},
+			ExpectedStatuses: []int{http.StatusOK, http.StatusTooManyRequests},
 		},
 	}
 
@@ -864,7 +866,7 @@ func TestNewRateLimiterUserValueExempt(t *testing.T) {
 			).Middleware()
 
 			handler := middleware(func(ctx *AutheliaCtx) {
-				ctx.SetStatusCode(fasthttp.StatusOK)
+				ctx.SetStatusCode(http.StatusOK)
 
 				if exempt {
 					ctx.SetUserValue(UserValueRateLimitExempt, true)
@@ -891,44 +893,44 @@ func TestNewIsRateLimitExempt(t *testing.T) {
 	}{
 		{
 			Name:              "ShouldReturnFalseWhenNoUserValueAndStatusNotExempt",
-			ExemptStatusCodes: []int{fasthttp.StatusOK},
+			ExemptStatusCodes: []int{http.StatusOK},
 			UserValue:         nil,
-			StatusCode:        fasthttp.StatusUnauthorized,
+			StatusCode:        http.StatusUnauthorized,
 			Expected:          false,
 		},
 		{
 			Name:              "ShouldReturnTrueWhenStatusExempt",
-			ExemptStatusCodes: []int{fasthttp.StatusOK},
+			ExemptStatusCodes: []int{http.StatusOK},
 			UserValue:         nil,
-			StatusCode:        fasthttp.StatusOK,
+			StatusCode:        http.StatusOK,
 			Expected:          true,
 		},
 		{
 			Name:              "ShouldReturnTrueWhenUserValueTrue",
 			ExemptStatusCodes: nil,
 			UserValue:         true,
-			StatusCode:        fasthttp.StatusUnauthorized,
+			StatusCode:        http.StatusUnauthorized,
 			Expected:          true,
 		},
 		{
 			Name:              "ShouldReturnFalseWhenUserValueFalse",
 			ExemptStatusCodes: nil,
 			UserValue:         false,
-			StatusCode:        fasthttp.StatusUnauthorized,
+			StatusCode:        http.StatusUnauthorized,
 			Expected:          false,
 		},
 		{
 			Name:              "ShouldIgnoreNonBoolUserValue",
 			ExemptStatusCodes: nil,
 			UserValue:         "true",
-			StatusCode:        fasthttp.StatusUnauthorized,
+			StatusCode:        http.StatusUnauthorized,
 			Expected:          false,
 		},
 		{
 			Name:              "ShouldReturnTrueWhenUserValueTrueAndStatusExempt",
-			ExemptStatusCodes: []int{fasthttp.StatusOK},
+			ExemptStatusCodes: []int{http.StatusOK},
 			UserValue:         true,
-			StatusCode:        fasthttp.StatusOK,
+			StatusCode:        http.StatusOK,
 			Expected:          true,
 		},
 	}
@@ -983,10 +985,10 @@ func TestHandlerRateLimitAPI(t *testing.T) {
 
 			HandlerRateLimitAPI(ctx, tc.retryAfter)
 
-			assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
-			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek(fasthttp.HeaderRetryAfter)))
-			assert.Equal(t, HeaderCacheControlNotStore, string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
-			assert.Equal(t, HeaderPragmaNoCache, string(ctx.Response.Header.Peek(fasthttp.HeaderPragma)))
+			assert.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek(headers.RetryAfter)))
+			assert.Equal(t, HeaderCacheControlNotStore, string(ctx.Response.Header.Peek(headers.CacheControl)))
+			assert.Equal(t, HeaderPragmaNoCache, string(ctx.Response.Header.Peek(headers.Pragma)))
 			assert.JSONEq(t, `{"status":"KO","code":"rate_limited","message":"Too Many Requests"}`, string(ctx.Response.Body()))
 		})
 	}
@@ -1026,11 +1028,11 @@ func TestHandlerRateLimitOpenIDConnect(t *testing.T) {
 
 			HandlerRateLimitOpenIDConnect(ctx, tc.retryAfter)
 
-			assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
-			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek(fasthttp.HeaderRetryAfter)))
-			assert.Equal(t, HeaderCacheControlNotStore, string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
-			assert.Equal(t, HeaderPragmaNoCache, string(ctx.Response.Header.Peek(fasthttp.HeaderPragma)))
-			assert.Equal(t, ContentTypeApplicationJSON, string(ctx.Response.Header.Peek(fasthttp.HeaderContentType)))
+			assert.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, string(ctx.Response.Header.Peek(headers.RetryAfter)))
+			assert.Equal(t, HeaderCacheControlNotStore, string(ctx.Response.Header.Peek(headers.CacheControl)))
+			assert.Equal(t, HeaderPragmaNoCache, string(ctx.Response.Header.Peek(headers.Pragma)))
+			assert.Equal(t, ContentTypeApplicationJSON, string(ctx.Response.Header.Peek(headers.ContentType)))
 			assert.JSONEq(t, `{"error":"temporarily_unavailable","error_description":"Too many requests. The endpoint is temporarily unavailable. Try again later."}`, string(ctx.Response.Body()))
 		})
 	}
@@ -1328,7 +1330,7 @@ func TestRateLimiterGarbageCollectionDoesNotResetLimits(t *testing.T) {
 	limiter := NewRateLimiter(WithRateLimitBuckets(RateLimitBucketConfig{Period: time.Minute, Requests: 2}))
 
 	handler := limiter.Middleware()(func(ctx *AutheliaCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 	})
 
 	for range 2 {
@@ -1336,14 +1338,14 @@ func TestRateLimiterGarbageCollectionDoesNotResetLimits(t *testing.T) {
 
 		handler(ctx)
 
-		require.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+		require.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	}
 
 	ctx := newTestAutheliaCtx("10.0.0.1")
 
 	handler(ctx)
 
-	require.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+	require.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
 
 	bucket := limiter.buckets[0].(*IPRateLimitBucket)
 
@@ -1359,5 +1361,5 @@ func TestRateLimiterGarbageCollectionDoesNotResetLimits(t *testing.T) {
 
 	handler(ctx)
 
-	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusTooManyRequests, ctx.Response.StatusCode())
 }

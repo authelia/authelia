@@ -6,11 +6,10 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -184,12 +183,12 @@ func externalIdentityRedirect(ctx *middlewares.AutheliaCtx, location string) {
 	reference, err := url.Parse(strings.TrimPrefix(location, "/"))
 
 	if err != nil || root.Host == "" {
-		ctx.SpecialRedirect(location, fasthttp.StatusFound)
+		ctx.SpecialRedirect(location, http.StatusFound)
 
 		return
 	}
 
-	ctx.SpecialRedirect(root.ResolveReference(reference).String(), fasthttp.StatusFound)
+	ctx.SpecialRedirect(root.ResolveReference(reference).String(), http.StatusFound)
 }
 
 func externalIdentityLinkingErrorLocation(id string) string {

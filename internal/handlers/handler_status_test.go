@@ -6,10 +6,13 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestStatus(t *testing.T) {
@@ -17,10 +20,10 @@ func TestStatus(t *testing.T) {
 		name string
 		code int
 	}{
-		{"ShouldHandleOK", fasthttp.StatusOK},
-		{"ShouldHandleNotFound", fasthttp.StatusNotFound},
-		{"ShouldHandleMethodNotAllowed", fasthttp.StatusMethodNotAllowed},
-		{"ShouldHandleBadGateway", fasthttp.StatusBadGateway},
+		{"ShouldHandleOK", http.StatusOK},
+		{"ShouldHandleNotFound", http.StatusNotFound},
+		{"ShouldHandleMethodNotAllowed", http.StatusMethodNotAllowed},
+		{"ShouldHandleBadGateway", http.StatusBadGateway},
 	}
 
 	for _, tc := range testCases {
@@ -30,7 +33,7 @@ func TestStatus(t *testing.T) {
 			Status(tc.code)(ctx)
 
 			assert.Equal(t, tc.code, ctx.Response.StatusCode())
-			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, fasthttp.StatusMessage(tc.code)), string(ctx.Response.Body()))
+			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, http.StatusText(tc.code)), string(ctx.Response.Body()))
 			assert.Equal(t, "text/plain; charset=utf-8", string(ctx.Response.Header.ContentType()))
 		})
 	}
@@ -41,25 +44,25 @@ func TestSetStatusCodeResponse(t *testing.T) {
 		name string
 		code int
 	}{
-		{"ShouldHandleOK", fasthttp.StatusOK},
-		{"ShouldHandleForbidden", fasthttp.StatusForbidden},
-		{"ShouldHandleUnauthorized", fasthttp.StatusUnauthorized},
-		{"ShouldHandleInternalServerError", fasthttp.StatusInternalServerError},
+		{"ShouldHandleOK", http.StatusOK},
+		{"ShouldHandleForbidden", http.StatusForbidden},
+		{"ShouldHandleUnauthorized", http.StatusUnauthorized},
+		{"ShouldHandleInternalServerError", http.StatusInternalServerError},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := &fasthttp.RequestCtx{}
 
-			ctx.Response.Header.Set(fasthttp.HeaderLocation, "https://example.com")
+			ctx.Response.Header.Set(headers.Location, "https://example.com")
 			ctx.SetBodyString("this should be discarded")
 
 			SetStatusCodeResponse(ctx, tc.code)
 
 			assert.Equal(t, tc.code, ctx.Response.StatusCode())
-			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, fasthttp.StatusMessage(tc.code)), string(ctx.Response.Body()))
+			assert.Equal(t, fmt.Sprintf("%d %s", tc.code, http.StatusText(tc.code)), string(ctx.Response.Body()))
 			assert.Equal(t, "text/plain; charset=utf-8", string(ctx.Response.Header.ContentType()))
-			assert.Equal(t, "", string(ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, "", string(ctx.Response.Header.Peek(headers.Location)))
 		})
 	}
 }

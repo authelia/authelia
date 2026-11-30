@@ -6,9 +6,9 @@ package handlers
 
 import (
 	"encoding/json"
+	"net/http"
 
 	"github.com/go-webauthn/webauthn/protocol"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/webauthn"
@@ -21,7 +21,7 @@ func WebAuthnWellKnownGET(ctx *middlewares.AutheliaCtx) {
 	if err != nil || origin == nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving the origin for the request")
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 
 		return
 	}
@@ -34,7 +34,7 @@ func WebAuthnWellKnownGET(ctx *middlewares.AutheliaCtx) {
 	if config.Disable || relyingParty == nil {
 		ctx.GetLogger().Debugf("Hostname '%s' does not match any configured WebAuthn relying party id", origin.Hostname())
 
-		ctx.SetStatusCode(fasthttp.StatusNotFound)
+		ctx.SetStatusCode(http.StatusNotFound)
 
 		return
 	}
@@ -43,7 +43,7 @@ func WebAuthnWellKnownGET(ctx *middlewares.AutheliaCtx) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving the related origins for the request")
 
-		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetStatusCode(http.StatusInternalServerError)
 
 		return
 	}

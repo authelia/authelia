@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
@@ -16,7 +17,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -365,7 +365,7 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeChecked() {
 	}`)
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), []byte("{\"status\":\"OK\"}"), s.mock.Ctx.Response.Body())
 
 	userSession, err := s.mock.Ctx.GetSession()
@@ -411,7 +411,7 @@ func (s *FirstFactorSuite) TestShouldHoldUserWhenTheBackendRequiresAPasswordChan
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 
 	userSession, err := s.mock.Ctx.GetSession()
 	s.Assert().NoError(err)
@@ -492,7 +492,7 @@ func (s *FirstFactorSuite) TestShouldNotHoldUserWhenPasswordChangeIsDisabled() {
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusUnauthorized, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusUnauthorized, s.mock.Ctx.Response.StatusCode())
 
 	userSession, err := s.mock.Ctx.GetSession()
 	s.Assert().NoError(err)
@@ -536,7 +536,7 @@ func (s *FirstFactorSuite) TestShouldAuthenticateUserWithRememberMeUnchecked() {
 	}`)
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), []byte("{\"status\":\"OK\"}"), s.mock.Ctx.Response.Body())
 
 	userSession, err := s.mock.Ctx.GetSession()
@@ -584,7 +584,7 @@ func (s *FirstFactorSuite) TestShouldSaveUsernameFromAuthenticationBackendInSess
 
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), []byte("{\"status\":\"OK\"}"), s.mock.Ctx.Response.Body())
 
 	userSession, err := s.mock.Ctx.GetSession()
@@ -1710,7 +1710,7 @@ func (s *FirstFactorReauthenticateSuite) TestShouldSaveUsernameFromAuthenticatio
 	}`)
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.Equal(s.T(), []byte("{\"status\":\"OK\"}"), s.mock.Ctx.Response.Body())
 
 	userSession, err := s.mock.Ctx.GetSession()

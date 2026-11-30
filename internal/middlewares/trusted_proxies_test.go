@@ -18,6 +18,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestNewTrustedProxies(t *testing.T) {
@@ -259,7 +260,7 @@ func TestTrustedProxiesWalkXForwardedFor(t *testing.T) {
 				assert.Equal(t, tc.expected, RequestCtxRemoteIP(ctx).String())
 
 				if tc.walk && tc.remote == trusted && tc.values != nil {
-					assert.Equal(t, [][]byte{[]byte(tc.expected)}, ctx.Request.Header.PeekAll(fasthttp.HeaderXForwardedFor))
+					assert.Equal(t, [][]byte{[]byte(tc.expected)}, ctx.Request.Header.PeekAll(headers.XForwardedFor))
 				}
 			})(ctx)
 
@@ -272,7 +273,7 @@ func TestTrustedProxiesRemoteIPShouldUseHeaderWhenDisabled(t *testing.T) {
 	ctx := &fasthttp.RequestCtx{}
 
 	ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1234}, nil)
-	ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "1.1.1.1, 203.0.113.9")
+	ctx.Request.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
 
 	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(ctx, schema.ServerHeadersTrustedProxies{}).String())
 }
@@ -284,7 +285,7 @@ func TestTrustedProxiesShouldTrustNonTCPPeer(t *testing.T) {
 
 	ctx.Init(&fasthttp.Request{}, &net.UnixAddr{Name: "@", Net: "unix"}, nil)
 	ctx.Request.Header.Set("X-Original-URL", "https://example.com/")
-	ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "1.1.1.1, 203.0.113.9")
+	ctx.Request.Header.Set(headers.XForwardedFor, "1.1.1.1, 203.0.113.9")
 
 	assert.Equal(t, "1.1.1.1", TrustedProxiesRemoteIP(ctx, config).String())
 

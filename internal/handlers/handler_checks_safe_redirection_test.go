@@ -5,10 +5,10 @@
 package handlers
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -27,63 +27,63 @@ func TestCheckSafeRedirection(t *testing.T) {
 			"ShouldReturnUnauthorized",
 			session.UserSession{CookieDomain: "example.com"},
 			"http://myapp.example.com",
-			fasthttp.StatusUnauthorized,
+			http.StatusUnauthorized,
 			false,
 		},
 		{
 			"ShouldReturnTrueOnGoodDomain",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"https://myapp.example.com",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 		},
 		{
 			"ShouldReturnFalseOnGoodDomainWithBadScheme",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"http://myapp.example.com",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
 			"ShouldReturnFalseOnBadDomainWithGoodScheme",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"https://myapp.notgood.com",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
 			"ShouldReturnFalseOnBadDomainWithBadScheme",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"http://myapp.notgood.com",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
 			"ShouldReturnFalseOnHostnameWithFullwidthSolidus",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"https://evil.com\uFF0F.example.com/",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
 			"ShouldReturnFalseOnHostnameWithEncodedFullwidthSolidus",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"https://evil.com%EF%BC%8F.example.com/",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
 			"ShouldReturnFalseOnHostnameWithEmptyLabel",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"https://.example.com/",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
 			"ShouldReturnFalseOnHostnameWithUnderscore",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"https://my_app.example.com/",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 	}
@@ -101,7 +101,7 @@ func TestCheckSafeRedirection(t *testing.T) {
 
 			assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
 
-			if tc.expected == fasthttp.StatusOK {
+			if tc.expected == http.StatusOK {
 				mock.Assert200OK(t, checkURIWithinDomainResponseBody{
 					OK: tc.ok,
 				})
@@ -139,7 +139,7 @@ func TestShouldFailOnGetSessionError(t *testing.T) {
 
 	CheckSafeRedirectionPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 }
 
 func TestShouldFailOnInvalidURL(t *testing.T) {

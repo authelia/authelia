@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,165 +21,165 @@ func TestCrossSiteRequestForgery(t *testing.T) {
 	}{
 		{
 			"ShouldAllowSafeMethodCrossSite",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example.org"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowHeadMethodCrossSite",
-			fasthttp.MethodHead,
+			http.MethodHead,
 			map[string]string{"Sec-Fetch-Site": "cross-site"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowOptionsMethodCrossSite",
-			fasthttp.MethodOptions,
+			http.MethodOptions,
 			map[string]string{"Sec-Fetch-Site": "cross-site"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodSameOrigin",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Sec-Fetch-Site": "same-origin"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodUserInitiated",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Sec-Fetch-Site": "none"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldRejectUnsafeMethodSameSite",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Sec-Fetch-Site": "same-site"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodCrossSite",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Sec-Fetch-Site": "cross-site"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectPutMethodCrossSite",
-			fasthttp.MethodPut,
+			http.MethodPut,
 			map[string]string{"Sec-Fetch-Site": "cross-site"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectDeleteMethodCrossSite",
-			fasthttp.MethodDelete,
+			http.MethodDelete,
 			map[string]string{"Sec-Fetch-Site": "cross-site"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectPatchMethodSameSite",
-			fasthttp.MethodPatch,
+			http.MethodPatch,
 			map[string]string{"Sec-Fetch-Site": "same-site"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldPreferSecFetchSiteOverMatchingOrigin",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "http://auth.example.com"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldAllowUnsafeMethodWithoutBrowserHeaders",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingOrigin",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://auth.example.com"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingOriginCaseInsensitive",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "HTTP://Auth.Example.com"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingForwardedOrigin",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "https://login.example.com", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "login.example.com"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldRejectUnsafeMethodMultipleForwardedOrigins",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "https://login.example.com", "X-Forwarded-Proto": "https, http", "X-Forwarded-Host": "login.example.com ,auth.internal"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingForwardedOriginWithDefaultPort",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "https://login.example.com", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "login.example.com:443"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingOriginWithDefaultPort",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://auth.example.com:80"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingForwardedOriginWithNonDefaultPort",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "https://login.example.com:8443", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "login.example.com:8443"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodMatchingIPv6OriginWithDefaultPort",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "https://[::1]", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "[::1]:443"},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldRejectUnsafeMethodOriginDefaultPortOfOtherScheme",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "https://login.example.com", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "login.example.com:80"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodOriginWithPath",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://auth.example.com/path"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodOriginMatchingLaterForwardedOrigin",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://auth.internal", "X-Forwarded-Proto": "https, http", "X-Forwarded-Host": "login.example.com, auth.internal"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodOriginSiblingSubdomain",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://app.example.com"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodOriginSchemeMismatch",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://login.example.com", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "login.example.com"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodOriginPortMismatch",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "http://auth.example.com:8080"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodNullOrigin",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			map[string]string{"Origin": "null"},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 	}
 
@@ -199,13 +200,13 @@ func TestCrossSiteRequestForgery(t *testing.T) {
 			CrossSiteRequestForgery(func(ctx *fasthttp.RequestCtx) {
 				called = true
 
-				ctx.SetStatusCode(fasthttp.StatusOK)
+				ctx.SetStatusCode(http.StatusOK)
 			})(ctx)
 
 			assert.Equal(t, tc.expected, ctx.Response.StatusCode())
-			assert.Equal(t, tc.expected == fasthttp.StatusOK, called)
+			assert.Equal(t, tc.expected == http.StatusOK, called)
 
-			if tc.expected == fasthttp.StatusForbidden {
+			if tc.expected == http.StatusForbidden {
 				assert.Equal(t, "403 Forbidden", string(ctx.Response.Body()))
 				assert.Equal(t, "text/plain; charset=utf-8", string(ctx.Response.Header.ContentType()))
 			}

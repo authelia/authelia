@@ -7,8 +7,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
-
-	"github.com/valyala/fasthttp"
+	"net/http"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -33,7 +32,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a recovery code authentication: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -42,7 +41,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred validating a recovery code authentication")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -51,7 +50,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if !userSession.AuthenticationMethodRefs.FactorKnowledge() {
 		ctx.GetLogger().Errorf("Error occurred validating a recovery code authentication for user '%s': the user has not authenticated with a knowledge based factor", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -60,7 +59,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.ParseBody(&bodyJSON); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a recovery code authentication for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -69,7 +68,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if model.NormalizeRecoveryCode(bodyJSON.Code) == "" {
 		ctx.GetLogger().Errorf("Error occurred validating a recovery code authentication for user '%s': empty code after normalization", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -79,7 +78,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a recovery code authentication for user '%s': error occurred retrieving the recovery code from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -101,7 +100,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 
 		doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeRecoveryCode, nil)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -111,7 +110,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if details, err = ctx.GetUserProvider().GetDetails(userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a recovery code authentication for user '%s': error occurred fetching user details for user", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -120,7 +119,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.ConsumeRecoveryCode(ctx, code.ID, model.NewNullIP(ctx.RemoteIP())); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a recovery code authentication for user '%s': error occurred consuming the recovery code", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -131,7 +130,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.RegenerateSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a recovery code authentication for user '%s': error regenerating the user session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -142,7 +141,7 @@ func RecoveryCodePOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a recovery code authentication for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return

@@ -5,13 +5,14 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
@@ -25,9 +26,9 @@ func TestHandleExternalIdentityFlowRedirect(t *testing.T) {
 
 		handleExternalIdentityFlowRedirect(mock.Ctx, &userSession, newTestOIDCUserDetails(), "abc", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
-		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 
-		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(headers.Location)))
 		require.NoError(t, err)
 
 		root := mock.Ctx.TemplateRootURL()
@@ -49,9 +50,9 @@ func TestHandleExternalIdentityFlowRedirect(t *testing.T) {
 
 		handleExternalIdentityFlowRedirect(mock.Ctx, &userSession, newTestOIDCUserDetails(), "abc", flowNameOpenIDConnect, flowOpenIDConnectSubFlowNameDeviceAuthorization, "")
 
-		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 
-		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(headers.Location)))
 		require.NoError(t, err)
 
 		assert.Equal(t, oidc.FrontendEndpointPathConsentDeviceAuthorization, location.Path)
@@ -68,9 +69,9 @@ func TestHandleExternalIdentityFlowRedirect(t *testing.T) {
 
 		handleExternalIdentityFlowRedirect(mock.Ctx, &userSession, newTestOIDCUserDetails(), "", "not-a-flow", "", "")
 
-		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 
-		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		location, err := url.Parse(string(mock.Ctx.Response.Header.Peek(headers.Location)))
 		require.NoError(t, err)
 
 		assert.Equal(t, "true", location.Query().Get(queryArgExternalIdentityError))

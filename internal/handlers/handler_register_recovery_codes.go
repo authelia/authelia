@@ -6,9 +6,8 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -27,7 +26,7 @@ func RecoveryCodesGenerationPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred generating recovery codes: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -36,7 +35,7 @@ func RecoveryCodesGenerationPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred generating recovery codes")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -53,7 +52,7 @@ func RecoveryCodesGenerationPOST(ctx *middlewares.AutheliaCtx) {
 		if code, err = model.NewRecoveryCode(ctx, userSession.Username); err != nil {
 			ctx.GetLogger().WithError(err).Errorf("Error occurred generating recovery codes for user '%s': error generating code %d", userSession.Username, i)
 
-			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+			ctx.SetStatusCode(http.StatusInternalServerError)
 			ctx.SetJSONError(messageOperationFailed)
 
 			return
@@ -68,7 +67,7 @@ func RecoveryCodesGenerationPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.ReplaceRecoveryCodesByUsername(ctx, userSession.Username, codes, model.NewNullIP(ctx.RemoteIP())); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred generating recovery codes for user '%s': error replacing existing codes", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetStatusCode(http.StatusInternalServerError)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -111,7 +110,7 @@ func RecoveryCodesStatusGET(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving recovery codes status: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -120,7 +119,7 @@ func RecoveryCodesStatusGET(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred retrieving recovery codes status")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -130,7 +129,7 @@ func RecoveryCodesStatusGET(ctx *middlewares.AutheliaCtx) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving recovery codes for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetStatusCode(http.StatusInternalServerError)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return

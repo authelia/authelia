@@ -6,12 +6,14 @@ package middlewares
 
 import (
 	"bytes"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/valyala/fasthttp"
 
+	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -89,16 +91,16 @@ func (b CORSPolicyBuilder) buildHeaders() (headers []byte) {
 		h := b.headers
 
 		if b.credentials {
-			if !utils.IsStringInSliceFold(fasthttp.HeaderCookie, h) {
-				h = append(h, fasthttp.HeaderCookie)
+			if !utils.IsStringInSliceFold(hdr.Cookie, h) {
+				h = append(h, hdr.Cookie)
 			}
 
-			if !utils.IsStringInSliceFold(fasthttp.HeaderAuthorization, h) {
-				h = append(h, fasthttp.HeaderAuthorization)
+			if !utils.IsStringInSliceFold(hdr.Authorization, h) {
+				h = append(h, hdr.Authorization)
 			}
 
-			if !utils.IsStringInSliceFold(fasthttp.HeaderProxyAuthorization, h) {
-				h = append(h, fasthttp.HeaderProxyAuthorization)
+			if !utils.IsStringInSliceFold(hdr.ProxyAuthorization, h) {
+				h = append(h, hdr.ProxyAuthorization)
 			}
 		}
 
@@ -246,7 +248,7 @@ func (p *CORSPolicy) handleOPTIONS(ctx *fasthttp.RequestCtx) {
 		A server MUST NOT send a Content-Length header field in any response with a status code of 1xx (Informational)
 		or 204 (No Content).
 	*/
-	ctx.SetStatusCode(fasthttp.StatusOK)
+	ctx.SetStatusCode(http.StatusOK)
 	ctx.Response.Header.SetBytesKV(headerContentLength, headerValueZero)
 
 	if len(p.methods) == 0 || len(ctx.Request.Header.PeekBytes(headerOrigin)) == 0 || (len(ctx.Request.Header.PeekBytes(headerAccessControlRequestMethod)) == 0 && ctx.Request.Header.IsOptions()) {
@@ -357,9 +359,9 @@ func (p *CORSPolicy) handleAllowedHeaders(ctx *fasthttp.RequestCtx) {
 				}
 
 				if bytes.Equal(p.credentials, headerValueTrue) ||
-					(!strings.EqualFold(fasthttp.HeaderCookie, headerTrimmed) &&
-						!strings.EqualFold(fasthttp.HeaderAuthorization, headerTrimmed) &&
-						!strings.EqualFold(fasthttp.HeaderProxyAuthorization, headerTrimmed)) {
+					(!strings.EqualFold(hdr.Cookie, headerTrimmed) &&
+						!strings.EqualFold(hdr.Authorization, headerTrimmed) &&
+						!strings.EqualFold(hdr.ProxyAuthorization, headerTrimmed)) {
 					allowHeaders = append(allowHeaders, headerTrimmed)
 				}
 			}

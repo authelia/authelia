@@ -6,12 +6,11 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -126,14 +125,14 @@ func parseAuthzPortalURL(rawURL []byte, parser *utils.URIParser) (portalURL *url
 
 func getAuthzRedirectStatusCode(ctx AuthzContext, method string) (statusCode int) {
 	if !ctx.IsNavigation() {
-		return fasthttp.StatusUnauthorized
+		return http.StatusUnauthorized
 	}
 
 	switch method {
-	case fasthttp.MethodGet, fasthttp.MethodOptions, fasthttp.MethodHead, "":
-		return fasthttp.StatusFound
+	case http.MethodGet, http.MethodOptions, http.MethodHead, "":
+		return http.StatusFound
 	default:
-		return fasthttp.StatusSeeOther
+		return http.StatusSeeOther
 	}
 }
 
@@ -151,7 +150,7 @@ func doAuthzForbiddenRedirect(ctx AuthzContext, authn *Authn, redirectionURL *ur
 
 func doAuthzSpecialRedirect(ctx AuthzContext, authn *Authn, redirectionURL *url.URL, statusCode int) {
 	switch authn.Object.Method {
-	case fasthttp.MethodHead:
+	case http.MethodHead:
 		ctx.SpecialRedirectNoBody(redirectionURL.String(), statusCode)
 	default:
 		ctx.SpecialRedirect(redirectionURL.String(), statusCode)

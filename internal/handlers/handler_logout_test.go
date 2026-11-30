@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func TestLogoutPOST(t *testing.T) {
 
 			LogoutPOST(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
 
 			assert.True(t, strings.HasPrefix(string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), "__Host-Http-authelia_session=;"))
@@ -181,7 +182,7 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 				mock.Ctx.Request.Header.Set(headerSecFetchSite, tc.site)
 			}
 
-			mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+			mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 			mock.Ctx.Request.SetBodyString(`{}`)
 
 			middlewares.CrossSiteRequestForgery(func(_ *fasthttp.RequestCtx) {
@@ -205,7 +206,7 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 				return
 			}
 
-			assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 			assert.Empty(t, cleared)
 			assert.Empty(t, mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
 		})

@@ -7,10 +7,9 @@ package handlers
 import (
 	"database/sql"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -25,7 +24,7 @@ func UserExternalIdentityLinksGET(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).Errorf("Error occurred loading external identity links: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -110,7 +109,7 @@ func UserExternalIdentityLinkPUT(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).Errorf("Error occurred linking an external identity account: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -176,7 +175,7 @@ func UserExternalIdentityLinkPendingDELETE(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).Errorf("Error occurred declining an external identity account: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -203,7 +202,7 @@ func UserExternalIdentityLinkDELETE(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting an external identity link: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}

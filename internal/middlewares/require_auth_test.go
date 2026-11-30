@@ -8,15 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -56,7 +57,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			false,
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 			false,
 			false,
@@ -68,7 +69,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			false,
 			nil,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			false,
 			true,
@@ -82,7 +83,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			false,
 			nil,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			false,
 			true,
@@ -96,7 +97,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			false,
 			nil,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			false,
 			true,
@@ -112,7 +113,7 @@ func TestRequireElevated(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Configuration.IdentityValidation.ElevatedSession.DisableRemoteIPCheck = true
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 			false,
 			false,
@@ -128,7 +129,7 @@ func TestRequireElevated(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Configuration.IdentityValidation.ElevatedSession.DisableRemoteIPCheck = true
 			},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			false,
 			true,
@@ -145,7 +146,7 @@ func TestRequireElevated(t *testing.T) {
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).
 					Return(model.UserInfo{HasWebAuthn: true}, nil)
 			},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			true,
 			false,
@@ -162,7 +163,7 @@ func TestRequireElevated(t *testing.T) {
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).
 					Return(model.UserInfo{}, nil)
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 			false,
 			false,
@@ -179,7 +180,7 @@ func TestRequireElevated(t *testing.T) {
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).
 					Return(model.UserInfo{}, errors.New("example"))
 			},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			true,
 			false,
@@ -191,7 +192,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			true,
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 			false,
 			false,
@@ -203,7 +204,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			true,
 			nil,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			false,
 			false,
 			true,
@@ -215,7 +216,7 @@ func TestRequireElevated(t *testing.T) {
 			false,
 			true,
 			nil,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			true,
 			false,
 			false,
@@ -237,7 +238,7 @@ func TestRequireElevated(t *testing.T) {
 			}
 
 			mock.Ctx.Providers.Clock = &mock.Clock
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+			mock.Ctx.Request.Header.Set(headers.XForwardedFor, "127.0.0.1")
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -276,8 +277,8 @@ func TestRequireElevated(t *testing.T) {
 
 			assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
 
-			if tc.expected == fasthttp.StatusOK {
-				assert.Equal(t, "text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderContentType)))
+			if tc.expected == http.StatusOK {
+				assert.Equal(t, "text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(headers.ContentType)))
 				assert.Equal(t, "Example Nil", string(mock.Ctx.Response.Body()))
 			} else {
 				data := &response{}

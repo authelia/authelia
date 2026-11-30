@@ -5,10 +5,9 @@
 package handlers
 
 import (
+	"net/http"
 	"sync"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -84,7 +83,7 @@ func healthVerboseProbe(ctx *middlewares.AutheliaCtx, config schema.ServerEndpoi
 		Providers: make(map[string]HealthVerboseCheck, len(checks)),
 	}
 
-	status = fasthttp.StatusOK
+	status = http.StatusOK
 
 	failed := 0
 
@@ -110,9 +109,9 @@ func healthVerboseProbe(ctx *middlewares.AutheliaCtx, config schema.ServerEndpoi
 	switch {
 	case failed == 0:
 	case failed == len(checks):
-		response.Status, status = "error", fasthttp.StatusServiceUnavailable
+		response.Status, status = "error", http.StatusServiceUnavailable
 	default:
-		response.Status, status = "degraded", fasthttp.StatusServiceUnavailable
+		response.Status, status = "degraded", http.StatusServiceUnavailable
 	}
 
 	return response, status

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
+	"net/http"
 	"net/mail"
 	"net/url"
 	"testing"
@@ -17,12 +18,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -44,7 +45,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 			"ShouldHandleBodyParseError",
 			nil,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing reset password delete body", "unable to parse body: unexpected end of JSON input")
 			},
@@ -52,11 +53,11 @@ func TestResetPasswordDELETE(t *testing.T) {
 		{
 			"ShouldHandleIssuerError",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+				mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 				mock.Ctx.Request.SetBodyString(`{"token":"abc"}`)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining the issuer", "missing required X-Forwarded-Host header")
 			},
@@ -79,7 +80,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				mock.Ctx.Request.SetBodyString(`{"token":"abc"}`)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred regenerating user session", "error occurred changing session ID: backend unavailable")
 			},
@@ -90,7 +91,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				mock.Ctx.Request.SetBodyString(`{"token":"abc"}`)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token as it appears to be malformed, this potentially can occur if you've not copied the full link", "token is malformed: token contains an invalid number of segments")
 			},
@@ -104,7 +105,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS256, testJWTSecret)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token validity period as it appears to be expired", "token has invalid claims: token is expired")
 			},
@@ -118,7 +119,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS256, testJWTSecret)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token validity period as it appears to only be valid in the future", "token has invalid claims: token is not valid yet")
 			},
@@ -131,7 +132,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS256, "not-the-configured-secret")
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token signature", "token signature is invalid: signature is invalid")
 			},
@@ -144,7 +145,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS512, testJWTSecret)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token signature", "token signature is invalid: signing method HS512 is invalid")
 			},
@@ -158,7 +159,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS256, testJWTSecret)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token", "token has invalid claims: token has invalid issuer")
 			},
@@ -172,7 +173,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS256, testJWTSecret)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating the identity verification token claims as they appear to be malformed", "invalid UUID length: 10")
 			},
@@ -185,7 +186,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				setTestIdentityVerificationTokenBody(t, mock, claims, jwt.SigningMethodHS256, testJWTSecret)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking the identity verification token, the token action 'OtherAction' does not match the endpoint action 'ResetPassword' which is not allowed", nil)
 			},
@@ -203,7 +204,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 					Return(nil, fmt.Errorf("failed to load"))
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred looking up identity verification during the revocation phase", "failed to load")
 			},
@@ -226,7 +227,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 					}, nil)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking identity verification token as it's already revoked", nil)
 			},
@@ -250,7 +251,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking identity verification when attempting to save the revocation status to the database", "failed to revoke")
 			},
@@ -274,7 +275,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 	}
@@ -322,7 +323,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				repository.errChangeID = errTestSessionBackend
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred regenerating user session", "error occurred changing session ID: backend unavailable")
 			},
@@ -331,7 +332,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			"ShouldHandleNoIdentityVerification",
 			nil,
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred resetting the password as no identity verification process has been initiated", nil)
 			},
@@ -342,7 +343,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				setTestPasswordResetUsername(t, mock)
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: unexpected end of JSON input")
 			},
@@ -378,7 +379,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred checking the new password against the password policy", "the supplied password does not met the security policy")
 			},
@@ -407,7 +408,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"password_backend_complexity","message":"0000052D."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password as it does not meet the complexity requirements of the backend", "LDAP Result Code 19 \"Constraint Violation\": Password fails quality checking policy")
 			},
@@ -425,7 +426,7 @@ func TestResetPasswordPOST(t *testing.T) {
 					Return(fmt.Errorf("failed to update"))
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "failed to update")
 			},
@@ -462,7 +463,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "LDAP Result Code 19 \"Constraint Violation\": Password is not being changed from existing value")
 			},
@@ -480,7 +481,7 @@ func TestResetPasswordPOST(t *testing.T) {
 					Return(fmt.Errorf("LDAP Result Code 200 \"Network Error\": dial tcp 10.0.0.1:389: connect: connection refused"))
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "LDAP Result Code 200 \"Network Error\": dial tcp 10.0.0.1:389: connect: connection refused")
 			},
@@ -504,7 +505,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving user details", "failed to get details")
 
@@ -545,7 +546,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -567,7 +568,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving user details: user has no email address configured", nil)
 			},
@@ -595,7 +596,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "failed to notify", nil)
 			},
@@ -631,7 +632,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				)
 			},
 			``,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -645,7 +646,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), errStrUserSessionData, "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -760,7 +761,7 @@ func TestResetPasswordIdentityVerificationFinish(t *testing.T) {
 
 	resetPasswordIdentityVerificationFinish(mock.Ctx, testUsername)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 
 	us, err := mock.Ctx.GetSession()
@@ -779,7 +780,7 @@ func TestResetPasswordIdentityVerificationFinishShouldHandleGetSessionError(t *t
 
 	resetPasswordIdentityVerificationFinish(mock.Ctx, testUsername)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Unable to get session to enable password reset in session for user ''", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")

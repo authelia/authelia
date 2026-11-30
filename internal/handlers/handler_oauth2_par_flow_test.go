@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
@@ -38,7 +38,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 
 		requestURI := mustPushTestOIDCAuthorizationRequest(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:   []string{testOIDCAuthorizationCodeID},
 			oidc.FormParameterRequestURI: []string{requestURI},
 		})
@@ -47,7 +47,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(headers.Location))
 
 		require.NoError(t, err)
 
@@ -69,7 +69,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 
 		requestURI := mustPushTestOIDCAuthorizationRequest(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:   []string{testOIDCAuthorizationCodeID},
 			oidc.FormParameterRequestURI: []string{requestURI},
 		})
@@ -78,7 +78,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(headers.Location))
 
 		require.NoError(t, err)
 
@@ -95,7 +95,7 @@ func TestOAuth2AuthorizationGETPushedAuthorizationRequest(t *testing.T) {
 func mustPushTestOIDCAuthorizationRequest(t *testing.T, mock *mocks.MockAutheliaCtx) (requestURI string) {
 	t.Helper()
 
-	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCPAREndpoint, url.Values{
+	rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCPAREndpoint, url.Values{
 		oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		oidc.FormParameterResponseType:    []string{oidc.ResponseTypeAuthorizationCodeFlow},

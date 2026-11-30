@@ -8,12 +8,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -38,7 +38,7 @@ func TestRecoveryCodesGenerationPOST_SurfacesSMTPFailure(t *testing.T) {
 
 	RecoveryCodesGenerationPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	var resp struct {
 		Status string `json:"status"`
@@ -61,7 +61,7 @@ func TestRecoveryCodesGenerationPOST_RejectsAnonymous(t *testing.T) {
 
 	RecoveryCodesGenerationPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 }
 
 func TestRecoveryCodesGenerationPOST_ReplaceFailureReturnsNoCodes(t *testing.T) {
@@ -76,7 +76,7 @@ func TestRecoveryCodesGenerationPOST_ReplaceFailureReturnsNoCodes(t *testing.T) 
 
 	RecoveryCodesGenerationPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 	assert.NotContains(t, string(mock.Ctx.Response.Body()), `"codes"`)
 }
 
@@ -145,7 +145,7 @@ func TestRecoveryCodesGenerationPOST(t *testing.T) {
 					Return(nil)
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 				var resp struct {
 					Codes            []string `json:"codes"`
@@ -202,7 +202,7 @@ func TestRecoveryCodesGenerationPOST(t *testing.T) {
 					Return(nil)
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 				var resp struct {
 					Codes            []string `json:"codes"`
@@ -236,7 +236,7 @@ func TestRecoveryCodesGenerationPOST(t *testing.T) {
 					Return(nil)
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 				var resp struct {
 					NotificationSent bool `json:"notification_sent"`
@@ -324,7 +324,7 @@ func TestRecoveryCodesStatusGET(t *testing.T) {
 					Return(nil, nil)
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.JSONEq(t, `{"status":"OK","data":{"codes_remaining":0,"codes_total":0}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
@@ -342,7 +342,7 @@ func TestRecoveryCodesStatusGET(t *testing.T) {
 					}, nil)
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.JSONEq(t, `{"status":"OK","data":{"codes_remaining":2,"codes_total":3,"generated_at":"2023-11-14T22:13:20Z","last_used_at":"2023-11-14T23:36:40Z"}}`, string(mock.Ctx.Response.Body()))
 			},
 		},

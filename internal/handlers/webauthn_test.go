@@ -13,9 +13,9 @@ import (
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -434,7 +434,7 @@ func TestWebAuthnGetUserWithErr(t *testing.T) {
 
 func TestWebAuthnNewWebAuthnShouldReturnErrWhenHeadersNotAvailable(t *testing.T) {
 	ctx := mocks.NewMockAutheliaCtx(t)
-	ctx.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	ctx.Ctx.Request.Header.Del(headers.XForwardedHost)
 
 	w, err := ctx.Ctx.GetWebAuthnProvider()
 

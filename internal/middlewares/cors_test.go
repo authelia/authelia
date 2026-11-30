@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,13 +61,13 @@ func TestCORSPolicyBuilder_WithAllowedMethods(t *testing.T) {
 
 	assert.Nil(t, cors.methods)
 
-	cors.WithAllowedMethods(fasthttp.MethodGet)
+	cors.WithAllowedMethods(http.MethodGet)
 
-	assert.Equal(t, []string{fasthttp.MethodGet}, cors.methods)
+	assert.Equal(t, []string{http.MethodGet}, cors.methods)
 
-	cors.WithAllowedMethods(fasthttp.MethodPost, fasthttp.MethodPatch)
+	cors.WithAllowedMethods(http.MethodPost, http.MethodPatch)
 
-	assert.Equal(t, []string{fasthttp.MethodPost, fasthttp.MethodPatch}, cors.methods)
+	assert.Equal(t, []string{http.MethodPost, http.MethodPatch}, cors.methods)
 
 	cors.WithAllowedMethods()
 
@@ -169,17 +170,17 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 		{
 			name:                        "ShouldHandleWildcardPreflight",
 			enabled:                     true,
-			methods:                     []string{fasthttp.MethodGet, fasthttp.MethodOptions},
+			methods:                     []string{http.MethodGet, http.MethodOptions},
 			headers:                     nil,
 			origins:                     []string{"*"},
 			vary:                        nil,
 			varyOnly:                    false,
 			maxage:                      0,
-			requestMethod:               fasthttp.MethodOptions,
+			requestMethod:               http.MethodOptions,
 			requestHeaderOrigin:         "https://myapp.example.com",
-			requestHeaderACRM:           fasthttp.MethodGet,
+			requestHeaderACRM:           http.MethodGet,
 			requestHeaderACRH:           "X-Example-Header",
-			expectedStatus:              fasthttp.StatusOK,
+			expectedStatus:              http.StatusOK,
 			expectedHeaderContentLength: []byte("0"),
 			expectedHeaderVary:          []byte(nil),
 			expectedHeaderACAO:          []byte("*"),
@@ -191,17 +192,17 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 		{
 			name:                        "ShouldHandleWildcard",
 			enabled:                     true,
-			methods:                     []string{fasthttp.MethodGet, fasthttp.MethodOptions},
+			methods:                     []string{http.MethodGet, http.MethodOptions},
 			headers:                     nil,
 			origins:                     []string{"*"},
 			vary:                        nil,
 			varyOnly:                    false,
 			maxage:                      0,
-			requestMethod:               fasthttp.MethodGet,
+			requestMethod:               http.MethodGet,
 			requestHeaderOrigin:         "https://myapp.example.com",
 			requestHeaderACRM:           "",
 			requestHeaderACRH:           "",
-			expectedStatus:              fasthttp.StatusOK,
+			expectedStatus:              http.StatusOK,
 			expectedHeaderContentLength: []byte("0"),
 			expectedHeaderVary:          []byte(nil),
 			expectedHeaderACAO:          []byte("*"),
@@ -213,17 +214,17 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 		{
 			name:                        "ShouldHandleNonPreflight",
 			enabled:                     true,
-			methods:                     []string{fasthttp.MethodGet, fasthttp.MethodOptions},
+			methods:                     []string{http.MethodGet, http.MethodOptions},
 			headers:                     nil,
 			origins:                     []string{"*"},
 			vary:                        nil,
 			varyOnly:                    false,
 			maxage:                      0,
-			requestMethod:               fasthttp.MethodOptions,
+			requestMethod:               http.MethodOptions,
 			requestHeaderOrigin:         "",
 			requestHeaderACRM:           "",
 			requestHeaderACRH:           "X-Example-Header",
-			expectedStatus:              fasthttp.StatusOK,
+			expectedStatus:              http.StatusOK,
 			expectedHeaderContentLength: []byte("0"),
 			expectedHeaderVary:          []byte(nil),
 			expectedHeaderACAO:          []byte(nil),
@@ -235,17 +236,17 @@ func TestCORSPolicyBuilder_HandleOPTIONS(t *testing.T) {
 		{
 			name:                        "ShouldHandleCORSRequest",
 			enabled:                     true,
-			methods:                     []string{fasthttp.MethodGet, fasthttp.MethodOptions},
+			methods:                     []string{http.MethodGet, http.MethodOptions},
 			headers:                     nil,
 			origins:                     []string{"*"},
 			vary:                        nil,
 			varyOnly:                    false,
 			maxage:                      0,
-			requestMethod:               fasthttp.MethodGet,
+			requestMethod:               http.MethodGet,
 			requestHeaderOrigin:         "https://app.example.com",
 			requestHeaderACRM:           "",
 			requestHeaderACRH:           "X-Example-Header",
-			expectedStatus:              fasthttp.StatusOK,
+			expectedStatus:              http.StatusOK,
 			expectedHeaderContentLength: []byte("0"),
 			expectedHeaderVary:          []byte(nil),
 			expectedHeaderACAO:          []byte("*"),
@@ -305,7 +306,7 @@ func TestCORSPolicyBuilder_HandleOPTIONS_TODO_Legacy_Replace(t *testing.T) {
 	origin := []byte("https://myapp.example.com")
 
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
 
 	cors := NewCORSPolicyBuilder()
@@ -313,28 +314,28 @@ func TestCORSPolicyBuilder_HandleOPTIONS_TODO_Legacy_Replace(t *testing.T) {
 
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 
 	ctx = newFastHTTPRequestCtx()
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
-	cors.WithAllowedMethods(fasthttp.MethodGet, fasthttp.MethodOptions)
+	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
@@ -352,7 +353,7 @@ func TestCORSPolicyBuilder_HandleOPTIONS_TODO_Legacy_Replace(t *testing.T) {
 	policy = cors.Build()
 	policy.HandleOnlyOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
@@ -371,7 +372,7 @@ func TestCORSPolicyBuilder_HandleOPTIONS_TODO_Legacy_Replace(t *testing.T) {
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
@@ -391,7 +392,7 @@ func TestCORSPolicyBuilder_HandleOPTIONS_WithoutOrigin(t *testing.T) {
 	policy := cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
@@ -405,12 +406,12 @@ func TestCORSPolicyBuilder_HandleOPTIONS_WithoutOrigin(t *testing.T) {
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
 
-	cors.WithAllowedMethods(fasthttp.MethodGet, fasthttp.MethodOptions)
+	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
@@ -426,7 +427,7 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedOrigins(t *testing.T) {
 	origin := []byte("https://myapp.example.com")
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
 	cors := NewCORSPolicyBuilder()
@@ -435,17 +436,17 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedOrigins(t *testing.T) {
 	policy := cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 
 	ctx = newFastHTTPRequestCtx()
-	ctx.Request.Header.SetMethod(fasthttp.MethodOptions)
+	ctx.Request.Header.SetMethod(http.MethodOptions)
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
@@ -454,7 +455,7 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedOrigins(t *testing.T) {
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
@@ -467,16 +468,16 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedOrigins(t *testing.T) {
 	ctx = newFastHTTPRequestCtx()
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
 	cors.WithAllowedOrigins("*")
-	cors.WithAllowedMethods(fasthttp.MethodGet, fasthttp.MethodOptions)
+	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding"), ctx.Response.Header.PeekBytes(headerVary))
@@ -493,7 +494,7 @@ func TestCORSPolicyBuilder_WithAllowedOrigins_DoesntOverrideVary(t *testing.T) {
 	origin := []byte("https://myapp.example.com")
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
 	cors := NewCORSPolicyBuilder()
@@ -503,14 +504,14 @@ func TestCORSPolicyBuilder_WithAllowedOrigins_DoesntOverrideVary(t *testing.T) {
 	policy := cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("Accept-Encoding, Origin, Test"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, headerValueOriginWildcard, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 }
 
 func TestCORSPolicyBuilder_HandleOPTIONSWithVaryOnly(t *testing.T) {
@@ -528,7 +529,7 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithVaryOnly(t *testing.T) {
 	policy := cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
@@ -543,12 +544,12 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithVaryOnly(t *testing.T) {
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
-	cors.WithAllowedMethods(fasthttp.MethodGet, fasthttp.MethodOptions)
+	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
@@ -564,7 +565,7 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedHeaders(t *testing.T) {
 	origin := []byte("https://myapp.example.com")
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
 	cors := NewCORSPolicyBuilder()
@@ -574,27 +575,27 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedHeaders(t *testing.T) {
 	policy := cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte("Example, Test"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 
 	ctx = newFastHTTPRequestCtx()
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
-	cors.WithAllowedMethods(fasthttp.MethodGet, fasthttp.MethodOptions)
+	cors.WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
@@ -607,7 +608,7 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedHeaders(t *testing.T) {
 	ctx = newFastHTTPRequestCtx()
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
 	cors.WithAllowCredentials(true)
@@ -615,7 +616,7 @@ func TestCORSPolicyBuilder_HandleOPTIONSWithAllowedHeaders(t *testing.T) {
 	policy = cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("GET, OPTIONS"), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
@@ -632,7 +633,7 @@ func TestCORSPolicyBuilder_HandleOPTIONS_ShouldNotAllowWildcardInRequestedHeader
 	origin := []byte("https://myapp.example.com")
 
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "*")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 
 	cors := NewCORSPolicyBuilder()
@@ -640,14 +641,14 @@ func TestCORSPolicyBuilder_HandleOPTIONS_ShouldNotAllowWildcardInRequestedHeader
 	policy := cors.Build()
 	policy.HandleOPTIONS(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, headerValueZero, ctx.Response.Header.PeekBytes(headerContentLength))
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte(nil), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 }
 
 func Test_CORSApplyAutomaticAllowAllPolicy_WithoutRequestMethod(t *testing.T) {
@@ -656,7 +657,7 @@ func Test_CORSApplyAutomaticAllowAllPolicy_WithoutRequestMethod(t *testing.T) {
 	origin := []byte("https://myapp.example.com")
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 
 	cors := NewCORSPolicyBuilder()
 
@@ -668,7 +669,7 @@ func Test_CORSApplyAutomaticAllowAllPolicy_WithoutRequestMethod(t *testing.T) {
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 }
 
 func Test_CORSApplyAutomaticAllowAllPolicy_WithRequestMethod(t *testing.T) {
@@ -678,7 +679,7 @@ func Test_CORSApplyAutomaticAllowAllPolicy_WithRequestMethod(t *testing.T) {
 
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 
 	cors := NewCORSPolicyBuilder()
 
@@ -690,7 +691,7 @@ func Test_CORSApplyAutomaticAllowAllPolicy_WithRequestMethod(t *testing.T) {
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))
 	assert.Equal(t, headerValueMaxAge, ctx.Response.Header.PeekBytes(headerAccessControlMaxAge))
 	assert.Equal(t, []byte("X-Example-Header"), ctx.Response.Header.PeekBytes(headerAccessControlAllowHeaders))
-	assert.Equal(t, []byte(fasthttp.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
+	assert.Equal(t, []byte(http.MethodGet), ctx.Response.Header.PeekBytes(headerAccessControlAllowMethods))
 }
 
 func Test_CORSApplyAutomaticAllowAllPolicy_ShouldNotModifyFotNonHTTPSRequests(t *testing.T) {
@@ -700,7 +701,7 @@ func Test_CORSApplyAutomaticAllowAllPolicy_ShouldNotModifyFotNonHTTPSRequests(t 
 
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 
 	cors := NewCORSPolicyBuilder().WithVary()
 
@@ -722,11 +723,11 @@ func Test_CORSMiddleware_AsMiddleware(t *testing.T) {
 
 	ctx.Request.Header.SetBytesKV(headerOrigin, origin)
 	ctx.Request.Header.SetBytesK(headerAccessControlRequestHeaders, "X-Example-Header")
-	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, fasthttp.MethodGet)
+	ctx.Request.Header.SetBytesK(headerAccessControlRequestMethod, http.MethodGet)
 
 	middleware := NewBridgeBuilder(schema.Configuration{}, Providers{}).Build()
 
-	cors := NewCORSPolicyBuilder().WithAllowedMethods(fasthttp.MethodGet, fasthttp.MethodOptions)
+	cors := NewCORSPolicyBuilder().WithAllowedMethods(http.MethodGet, http.MethodOptions)
 
 	policy := cors.Build()
 
@@ -734,7 +735,7 @@ func Test_CORSMiddleware_AsMiddleware(t *testing.T) {
 
 	route(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.Equal(t, []byte("Accept-Encoding, Origin"), ctx.Response.Header.PeekBytes(headerVary))
 	assert.Equal(t, origin, ctx.Response.Header.PeekBytes(headerAccessControlAllowOrigin))
 	assert.Equal(t, headerValueFalse, ctx.Response.Header.PeekBytes(headerAccessControlAllowCredentials))

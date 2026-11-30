@@ -5,10 +5,9 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -52,7 +51,7 @@ func handleAuthzPortalURLFromQueryLegacy(ctx AuthzContext, parser *utils.URIPars
 }
 
 func handleAuthzAuthorizedStandard(ctx AuthzContext, headers []AuthzHeader, authn *Authn) {
-	ctx.ReplyStatusCode(fasthttp.StatusOK)
+	ctx.ReplyStatusCode(http.StatusOK)
 
 	if authn.Details.GetUsername() == "" {
 		return
@@ -73,7 +72,7 @@ func handleAuthzAuthorizedStandard(ctx AuthzContext, headers []AuthzHeader, auth
 }
 
 func handleAuthzAuthorizedLegacy(ctx AuthzContext, _ []AuthzHeader, authn *Authn) {
-	ctx.ReplyStatusCode(fasthttp.StatusOK)
+	ctx.ReplyStatusCode(http.StatusOK)
 
 	if authn.Details.GetUsername() != "" {
 		ctx.SetResponseHeaderValue(headerRemoteUser, authn.Details.GetUsername())

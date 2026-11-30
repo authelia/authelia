@@ -6,15 +6,16 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -59,10 +60,10 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsDeny() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					switch method {
-					case fasthttp.MethodGet, fasthttp.MethodOptions, fasthttp.MethodHead:
-						assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+					case http.MethodGet, http.MethodOptions, http.MethodHead:
+						assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 					default:
-						assert.Equal(t, fasthttp.StatusSeeOther, mock.Ctx.Response.StatusCode())
+						assert.Equal(t, http.StatusSeeOther, mock.Ctx.Response.StatusCode())
 					}
 
 					query := expected.Query()
@@ -70,7 +71,7 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsDeny() {
 					query.Set(queryArgRM, method)
 					expected.RawQuery = query.Encode()
 
-					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
 				})
 			}
 		})
@@ -100,10 +101,10 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsOverrideAutheliaURLDen
 					handleAuthzRequest(authz, mock.Ctx)
 
 					switch method {
-					case fasthttp.MethodGet, fasthttp.MethodOptions, fasthttp.MethodHead:
-						assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+					case http.MethodGet, http.MethodOptions, http.MethodHead:
+						assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 					default:
-						assert.Equal(t, fasthttp.StatusSeeOther, mock.Ctx.Response.StatusCode())
+						assert.Equal(t, http.StatusSeeOther, mock.Ctx.Response.StatusCode())
 					}
 
 					query := expected.Query()
@@ -111,7 +112,7 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsOverrideAutheliaURLDen
 					query.Set(queryArgRM, method)
 					expected.RawQuery = query.Encode()
 
-					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+					assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
 				})
 			}
 		})
@@ -139,10 +140,10 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsMissingAutheliaURLDeny
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, fmt.Sprintf("%d %s", fasthttp.StatusBadRequest, fasthttp.StatusMessage(fasthttp.StatusBadRequest)), string(mock.Ctx.Response.Body()))
-					assert.Equal(t, "", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
-					assert.Equal(t, "text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderContentType)))
+					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, fmt.Sprintf("%d %s", http.StatusBadRequest, http.StatusText(http.StatusBadRequest)), string(mock.Ctx.Response.Body()))
+					assert.Equal(t, "", string(mock.Ctx.Response.Header.Peek(headers.Location)))
+					assert.Equal(t, "text/plain; charset=utf-8", string(mock.Ctx.Response.Header.Peek(headers.ContentType)))
 				})
 			}
 		})
@@ -172,14 +173,14 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsXHRDeny() {
 
 							handleAuthzRequest(authz, mock.Ctx)
 
-							assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+							assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 
 							query := expected.Query()
 							query.Set(queryArgRD, pairURI.TargetURI.String())
 							query.Set(queryArgRM, method)
 							expected.RawQuery = query.Encode()
 
-							assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+							assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
 						})
 					}
 				})
@@ -209,8 +210,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleInvalidMethodCharsDeny() {
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -226,15 +227,15 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleMissingHostDeny() {
 			defer mock.Close()
 
 			mock.Ctx.Request.Header.Set("X-Forwarded-Method", method)
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-			mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+			mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+			mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 			mock.Ctx.Request.Header.Set("X-Forwarded-URI", "/")
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf-8")
+			mock.Ctx.Request.Header.Set(headers.Accept, "text/html; charset=utf-8")
 
 			handleAuthzRequest(authz, mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+			assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 		})
 	}
 }
@@ -258,8 +259,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsAllow() {
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -283,8 +284,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 					handleAuthzRequest(authz, mock.Ctx)
 
 					if method == methodACL {
-						assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-						assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+						assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
+						assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 					} else {
 						expected := s.RequireParseRequestURI("https://login.example.com:8080/")
 
@@ -294,18 +295,18 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsWithMethodsACL() {
 						expected.RawQuery = query.Encode()
 
 						switch method {
-						case fasthttp.MethodHead:
-							assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
+						case http.MethodHead:
+							assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
 							assert.Nil(t, mock.Ctx.Response.Body())
-						case fasthttp.MethodGet, fasthttp.MethodOptions:
-							assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-							assert.Equal(t, fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(expected.String()), fasthttp.StatusFound, fasthttp.StatusMessage(fasthttp.StatusFound)), string(mock.Ctx.Response.Body()))
+						case http.MethodGet, http.MethodOptions:
+							assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+							assert.Equal(t, fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(expected.String()), http.StatusFound, http.StatusText(http.StatusFound)), string(mock.Ctx.Response.Body()))
 						default:
-							assert.Equal(t, fasthttp.StatusSeeOther, mock.Ctx.Response.StatusCode())
-							assert.Equal(t, fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(expected.String()), fasthttp.StatusSeeOther, fasthttp.StatusMessage(fasthttp.StatusSeeOther)), string(mock.Ctx.Response.Body()))
+							assert.Equal(t, http.StatusSeeOther, mock.Ctx.Response.StatusCode())
+							assert.Equal(t, fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(expected.String()), http.StatusSeeOther, http.StatusText(http.StatusSeeOther)), string(mock.Ctx.Response.Body()))
 						}
 
-						assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+						assert.Equal(t, expected.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
 					}
 				})
 			}
@@ -333,8 +334,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleAllMethodsAllowXHR() {
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -350,11 +351,11 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleInvalidURLForCVE202132637() {
 	}{
 		{"Should401UnauthorizedWithNullByte",
 			[]byte("https"), []byte{0, 110, 111, 116, 45, 111, 110, 101, 45, 102, 97, 99, 116, 111, 114, 46, 101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109}, "/path-example",
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 		},
 		{"Should200OkWithoutNullByte",
 			[]byte("https"), []byte{110, 111, 116, 45, 111, 110, 101, 45, 102, 97, 99, 116, 111, 114, 46, 101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109}, "/path-example",
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 	}
 
@@ -372,15 +373,15 @@ func (s *ForwardAuthAuthzSuite) TestShouldHandleInvalidURLForCVE202132637() {
 					mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&mock.Ctx.Configuration)
 
 					mock.Ctx.Request.Header.Set("X-Forwarded-Method", method)
-					mock.Ctx.Request.Header.SetBytesKV([]byte(fasthttp.HeaderXForwardedProto), tc.scheme)
-					mock.Ctx.Request.Header.SetBytesKV([]byte(fasthttp.HeaderXForwardedHost), tc.host)
+					mock.Ctx.Request.Header.SetBytesKV([]byte(headers.XForwardedProto), tc.scheme)
+					mock.Ctx.Request.Header.SetBytesKV([]byte(headers.XForwardedHost), tc.host)
 					mock.Ctx.Request.Header.Set("X-Forwarded-URI", tc.path)
-					mock.Ctx.Request.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf-8")
+					mock.Ctx.Request.Header.Set(headers.Accept, "text/html; charset=utf-8")
 
 					handleAuthzRequest(authz, mock.Ctx)
 
 					assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -407,8 +408,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldNotHandleAuthRequestAllMethodsAllow() 
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -431,8 +432,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldNotHandleAuthRequestAllMethodsWithMeth
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -459,8 +460,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldNotHandleExtAuthzAllMethodsAllow() {
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -489,8 +490,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldNotHandleExtAuthzAllMethodsAllowXHR() 
 
 							handleAuthzRequest(authz, mock.Ctx)
 
-							assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-							assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+							assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+							assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 						})
 					}
 				})
@@ -515,8 +516,8 @@ func (s *ForwardAuthAuthzSuite) TestShouldNotHandleExtAuthzAllMethodsWithMethods
 
 					handleAuthzRequest(authz, mock.Ctx)
 
-					assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.Location))
 				})
 			}
 		})
@@ -529,8 +530,8 @@ func setRequestForwardAuth(ctx *middlewares.AutheliaCtx, method string, targetUR
 	}
 
 	if targetURI != nil {
-		ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, targetURI.Scheme)
-		ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, targetURI.Host)
+		ctx.Request.Header.Set(headers.XForwardedProto, targetURI.Scheme)
+		ctx.Request.Header.Set(headers.XForwardedHost, targetURI.Host)
 		ctx.Request.Header.Set("X-Forwarded-URI", targetURI.Path)
 	}
 
@@ -546,14 +547,14 @@ func TestHandleAuthzGetObjectForwardAuth(t *testing.T) {
 	}{
 		{
 			"ShouldUseForwardedMethod",
-			fasthttp.MethodPost,
-			fasthttp.MethodPost,
+			http.MethodPost,
+			http.MethodPost,
 			"",
 		},
 		{
 			"ShouldNormalizeLowercaseForwardedMethod",
 			"post",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			"",
 		},
 		{

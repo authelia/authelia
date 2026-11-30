@@ -11,7 +11,6 @@ import (
 	"net/url"
 
 	duoapi "github.com/duosecurity/duo_api_golang"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -95,15 +94,15 @@ func (d *Production) call(ctx Context, userSession *session.UserSession, values 
 func (d *Production) StartupCheck() (err error) {
 	var response *http.Response
 
-	if response, _, err = d.Call(fasthttp.MethodGet, "/auth/v2/ping", nil); err != nil {
+	if response, _, err = d.Call(http.MethodGet, "/auth/v2/ping", nil); err != nil {
 		return fmt.Errorf("error occurred performing duo ping request: %w", err)
-	} else if response.StatusCode != fasthttp.StatusOK {
+	} else if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("error occurred performing duo ping request: status code %d", response.StatusCode)
 	}
 
-	if response, _, err = d.SignedCall(fasthttp.MethodGet, "/auth/v2/check", nil); err != nil {
+	if response, _, err = d.SignedCall(http.MethodGet, "/auth/v2/check", nil); err != nil {
 		return fmt.Errorf("error occurred performing duo check request: %w", err)
-	} else if response.StatusCode != fasthttp.StatusOK {
+	} else if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("error occurred performing duo check request: status code %d", response.StatusCode)
 	}
 
@@ -114,7 +113,7 @@ func (d *Production) StartupCheck() (err error) {
 func (d *Production) PreAuthCall(ctx Context, userSession *session.UserSession, values url.Values) (r *PreAuthResponse, err error) {
 	var preAuthResponse PreAuthResponse
 
-	response, err := d.call(ctx, userSession, values, fasthttp.MethodPost, "/auth/v2/preauth")
+	response, err := d.call(ctx, userSession, values, http.MethodPost, "/auth/v2/preauth")
 	if err != nil {
 		return nil, fmt.Errorf("error occurred making the preauth call to the duo api: %w", err)
 	}
@@ -130,7 +129,7 @@ func (d *Production) PreAuthCall(ctx Context, userSession *session.UserSession, 
 func (d *Production) AuthCall(ctx Context, userSession *session.UserSession, values url.Values) (r *AuthResponse, err error) {
 	var authResponse AuthResponse
 
-	response, err := d.call(ctx, userSession, values, fasthttp.MethodPost, "/auth/v2/auth")
+	response, err := d.call(ctx, userSession, values, http.MethodPost, "/auth/v2/auth")
 	if err != nil {
 		return nil, fmt.Errorf("error occurred making the auth call to the duo api: %w", err)
 	}

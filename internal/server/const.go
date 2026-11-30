@@ -8,6 +8,8 @@ import (
 	"regexp"
 
 	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 const (
@@ -68,15 +70,15 @@ const (
 )
 
 var (
-	headerETag            = []byte(fasthttp.HeaderETag)
-	headerIfNoneMatch     = []byte(fasthttp.HeaderIfNoneMatch)
-	headerCacheControl    = []byte(fasthttp.HeaderCacheControl)
-	headerAcceptEncoding  = []byte(fasthttp.HeaderAcceptEncoding)
-	headerContentEncoding = []byte(fasthttp.HeaderContentEncoding)
-	headerVary            = []byte(fasthttp.HeaderVary)
+	headerETag            = []byte(headers.ETag)
+	headerIfNoneMatch     = []byte(headers.IfNoneMatch)
+	headerCacheControl    = []byte(headers.CacheControl)
+	headerAcceptEncoding  = []byte(headers.AcceptEncoding)
+	headerContentEncoding = []byte(headers.ContentEncoding)
+	headerVary            = []byte(headers.Vary)
 
 	headerValueCacheControlETaggedAssets = []byte("public, max-age=0, must-revalidate")
-	headerValueVaryAcceptEncoding        = []byte(fasthttp.HeaderAcceptEncoding)
+	headerValueVaryAcceptEncoding        = []byte(headers.AcceptEncoding)
 
 	encodingBrotli   = []byte("br")
 	encodingGzip     = []byte("gzip")

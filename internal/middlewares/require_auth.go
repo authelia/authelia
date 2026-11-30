@@ -5,7 +5,7 @@
 package middlewares
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -34,7 +34,7 @@ func RequireElevated(next RequestHandler) RequestHandler {
 		if userSession, err = ctx.GetSession(); err != nil {
 			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user session during an elevation check.")
 
-			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{FirstFactor: true}}, fasthttp.StatusForbidden); err != nil {
+			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{FirstFactor: true}}, http.StatusForbidden); err != nil {
 				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
 			}
 
@@ -44,7 +44,7 @@ func RequireElevated(next RequestHandler) RequestHandler {
 		if userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA) < authentication.OneFactor {
 			ctx.Logger.Warn("An anonymous user attempted to access an elevated protected endpoint.")
 
-			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{FirstFactor: true}}, fasthttp.StatusForbidden); err != nil {
+			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{FirstFactor: true}}, http.StatusForbidden); err != nil {
 				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
 			}
 
@@ -98,7 +98,7 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 		if info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username); err != nil {
 			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user information during a elevation check.")
 
-			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {
+			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, http.StatusForbidden); err != nil {
 				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
 			}
 
@@ -108,7 +108,7 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 		if info.HasTOTP || info.HasWebAuthn || info.HasDuo {
 			ctx.Logger.WithFields(map[string]any{"user": userSession.Username}).Info("The user session elevation was not checked as the user must have also performed second factor authentication.")
 
-			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {
+			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, http.StatusForbidden); err != nil {
 				ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
 			}
 
@@ -117,7 +117,7 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 	}
 
 	if userSession.Elevations.User == nil {
-		if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{Elevation: true}}, fasthttp.StatusForbidden); err != nil {
+		if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{Elevation: true}}, http.StatusForbidden); err != nil {
 			ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
 		}
 
@@ -155,7 +155,7 @@ func handleRequireElevatedShouldDoNextValidate(ctx *AutheliaCtx, userSession *se
 			ctx.Logger.WithError(err).Error("Error occurred trying to save the user session after a policy constraint violation occurred.")
 		}
 
-		if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{Elevation: true}}, fasthttp.StatusForbidden); err != nil {
+		if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{Elevation: true}}, http.StatusForbidden); err != nil {
 			ctx.Logger.WithError(err).Error("Error occurred encoding JSON response during an elevation check.")
 		}
 

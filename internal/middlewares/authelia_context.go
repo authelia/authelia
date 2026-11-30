@@ -103,7 +103,7 @@ func (ctx *AutheliaCtx) ReplyStatusCode(statusCode int) {
 	ctx.Response.Reset()
 	ctx.SetStatusCode(statusCode)
 	ctx.SetContentTypeTextPlain()
-	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, fasthttp.StatusMessage(statusCode)))
+	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, http.StatusText(statusCode)))
 }
 
 // ReplyJSON writes a JSON response.
@@ -128,17 +128,17 @@ func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int) (err error) {
 
 // ReplyUnauthorized response sent when user is unauthorized.
 func (ctx *AutheliaCtx) ReplyUnauthorized() {
-	ctx.ReplyStatusCode(fasthttp.StatusUnauthorized)
+	ctx.ReplyStatusCode(http.StatusUnauthorized)
 }
 
 // ReplyForbidden response sent when access is forbidden to user.
 func (ctx *AutheliaCtx) ReplyForbidden() {
-	ctx.ReplyStatusCode(fasthttp.StatusForbidden)
+	ctx.ReplyStatusCode(http.StatusForbidden)
 }
 
 // ReplyBadRequest response sent when bad request has been sent.
 func (ctx *AutheliaCtx) ReplyBadRequest() {
-	ctx.ReplyStatusCode(fasthttp.StatusBadRequest)
+	ctx.ReplyStatusCode(http.StatusBadRequest)
 }
 
 // XForwardedMethod returns the content of the X-Forwarded-Method header.
@@ -698,7 +698,7 @@ func (ctx *AutheliaCtx) SpecialRedirect(uri string, statusCode int) {
 	u, statusCode = ctx.setSpecialRedirect(uri, statusCode)
 
 	ctx.SetContentTypeTextHTML()
-	ctx.SetBodyString(fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(string(u)), statusCode, fasthttp.StatusMessage(statusCode)))
+	ctx.SetBodyString(fmt.Sprintf(`<a href="%s">%d %s</a>`, utils.StringHTMLEscape(string(u)), statusCode, http.StatusText(statusCode)))
 }
 
 // SpecialRedirectNoBody performs a redirect similar to fasthttp.RequestCtx except it allows statusCode 401 and 403 and
@@ -708,8 +708,8 @@ func (ctx *AutheliaCtx) SpecialRedirectNoBody(uri string, statusCode int) {
 }
 
 func (ctx *AutheliaCtx) setSpecialRedirect(uri string, statusCode int) ([]byte, int) {
-	if statusCode < fasthttp.StatusMovedPermanently || (statusCode > fasthttp.StatusSeeOther && statusCode != fasthttp.StatusTemporaryRedirect && statusCode != fasthttp.StatusPermanentRedirect && statusCode != fasthttp.StatusUnauthorized && statusCode != fasthttp.StatusForbidden) {
-		statusCode = fasthttp.StatusFound
+	if statusCode < http.StatusMovedPermanently || (statusCode > http.StatusSeeOther && statusCode != http.StatusTemporaryRedirect && statusCode != http.StatusPermanentRedirect && statusCode != http.StatusUnauthorized && statusCode != http.StatusForbidden) {
+		statusCode = http.StatusFound
 	}
 
 	ctx.SetStatusCode(statusCode)

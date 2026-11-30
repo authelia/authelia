@@ -6,9 +6,8 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -37,7 +36,7 @@ func handleAuthzGetObjectAuthRequest(ctx AuthzContext, parser *utils.URIParser) 
 }
 
 func handleAuthzUnauthorizedAuthRequest(ctx AuthzContext, authn *Authn, redirectionURL *url.URL) {
-	doAuthzRedirect(ctx, authn, redirectionURL, fasthttp.StatusUnauthorized)
+	doAuthzRedirect(ctx, authn, redirectionURL, http.StatusUnauthorized)
 }
 
 func handleAuthzForbiddenAuthRequest(ctx AuthzContext, authn *Authn, redirectionURL *url.URL) {
@@ -47,5 +46,5 @@ func handleAuthzForbiddenAuthRequest(ctx AuthzContext, authn *Authn, redirection
 		return
 	}
 
-	doAuthzForbiddenRedirect(ctx, authn, redirectionURL, fasthttp.StatusForbidden)
+	doAuthzForbiddenRedirect(ctx, authn, redirectionURL, http.StatusForbidden)
 }

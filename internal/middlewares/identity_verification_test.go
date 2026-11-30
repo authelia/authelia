@@ -6,6 +6,7 @@ package middlewares_test
 
 import (
 	"fmt"
+	"net/http"
 	"net/mail"
 	"testing"
 	"time"
@@ -15,9 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -40,7 +41,7 @@ func TestShouldFailStartingProcessIfUserHasNoEmailAddress(t *testing.T) {
 
 	middlewares.IdentityVerificationStart(newArgs(retriever), nil)(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, "User does not have any email", mock.Hook.LastEntry().Message)
 }
 
@@ -58,7 +59,7 @@ func TestShouldFailIfJWTCannotBeSaved(t *testing.T) {
 	args := newArgs(defaultRetriever)
 	middlewares.IdentityVerificationStart(args, middlewares.NewTimingAttackDelay(10, time.Millisecond*10))(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	mock.AssertLastLogMessage(t, "Error occurred saving the identity verification", "cannot save")
 }
 
@@ -68,8 +69,8 @@ func TestShouldFailSendingAnEmail(t *testing.T) {
 
 	mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
 	mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTAlgorithm = "HS512"
-	mock.Ctx.Request.Header.Add(fasthttp.HeaderXForwardedProto, "http")
-	mock.Ctx.Request.Header.Add(fasthttp.HeaderXForwardedHost, "host")
+	mock.Ctx.Request.Header.Add(headers.XForwardedProto, "http")
+	mock.Ctx.Request.Header.Add(headers.XForwardedHost, "host")
 
 	mock.StorageMock.EXPECT().
 		SaveIdentityVerification(mock.Ctx, gomock.Any()).
@@ -82,7 +83,7 @@ func TestShouldFailSendingAnEmail(t *testing.T) {
 	args := newArgs(defaultRetriever)
 	middlewares.IdentityVerificationStart(args, nil)(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	mock.AssertLastLogMessage(t, "Error occurred sending the identity verification email", "no notif")
 }
 
@@ -91,8 +92,8 @@ func TestShouldSucceedIdentityVerificationStartProcess(t *testing.T) {
 
 	mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
 	mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTAlgorithm = "HS384"
-	mock.Ctx.Request.Header.Add(fasthttp.HeaderXForwardedProto, "http")
-	mock.Ctx.Request.Header.Add(fasthttp.HeaderXForwardedHost, "host")
+	mock.Ctx.Request.Header.Add(headers.XForwardedProto, "http")
+	mock.Ctx.Request.Header.Add(headers.XForwardedHost, "host")
 
 	mock.StorageMock.EXPECT().
 		SaveIdentityVerification(mock.Ctx, gomock.Any()).
@@ -105,7 +106,7 @@ func TestShouldSucceedIdentityVerificationStartProcess(t *testing.T) {
 	args := newArgs(defaultRetriever)
 	middlewares.IdentityVerificationStart(args, nil)(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	defer mock.Close()
 }
@@ -115,8 +116,8 @@ func TestShouldSucceedIdentityVerificationStartProcessHS256(t *testing.T) {
 
 	mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
 	mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTAlgorithm = "HS256"
-	mock.Ctx.Request.Header.Add(fasthttp.HeaderXForwardedProto, "http")
-	mock.Ctx.Request.Header.Add(fasthttp.HeaderXForwardedHost, "host")
+	mock.Ctx.Request.Header.Add(headers.XForwardedProto, "http")
+	mock.Ctx.Request.Header.Add(headers.XForwardedHost, "host")
 
 	mock.StorageMock.EXPECT().
 		SaveIdentityVerification(mock.Ctx, gomock.Any()).
@@ -129,7 +130,7 @@ func TestShouldSucceedIdentityVerificationStartProcessHS256(t *testing.T) {
 	args := newArgs(defaultRetriever)
 	middlewares.IdentityVerificationStart(args, nil)(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	defer mock.Close()
 }
@@ -261,7 +262,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenCannotBeRemoved
 }
 
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfIssuerCannotBeDetermined() {
-	s.mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	s.mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 	s.mock.Ctx.Request.SetBodyString("{\"token\":\"abc\"}")
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
@@ -387,7 +388,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldRegenerateSessionForPreven
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 	assert.NotEqual(s.T(), before, string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
 }
 
@@ -479,7 +480,7 @@ func (s *IdentityVerificationFinishProcess) TestShouldReturn200OnFinishComplete(
 
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 }
 
 func newArgs(retriever func(ctx *middlewares.AutheliaCtx) (*session.Identity, error)) middlewares.IdentityVerificationStartArgs {

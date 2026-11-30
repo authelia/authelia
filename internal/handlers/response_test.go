@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"regexp"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -44,7 +44,7 @@ func TestHandle1FAResponse(t *testing.T) {
 		{
 			"ShouldRedirectWithUppercaseRequestMethod",
 			"https://app.example.com/",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK","data":{"redirect":"https://app.example.com/"}}`,
 			nil,
 		},
@@ -58,35 +58,35 @@ func TestHandle1FAResponse(t *testing.T) {
 		{
 			"ShouldPreserveFragment",
 			"https://app.example.com/#/dashboard",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK","data":{"redirect":"https://app.example.com/#/dashboard"}}`,
 			nil,
 		},
 		{
 			"ShouldPreserveQuery",
 			"https://app.example.com/?a=1&b=2",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK","data":{"redirect":"https://app.example.com/?a=1\u0026b=2"}}`,
 			nil,
 		},
 		{
 			"ShouldNotRedirectToUnsafeTargetURI",
 			"https://evil.example.org/",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK"}`,
 			nil,
 		},
 		{
 			"ShouldNotRedirectToTargetURIRequiringTwoFactor",
 			"https://two-factor.example.com/",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK"}`,
 			nil,
 		},
 		{
 			"ShouldNotRedirectWithoutTargetURI",
 			"",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK"}`,
 			nil,
 		},
@@ -102,7 +102,7 @@ func TestHandle1FAResponse(t *testing.T) {
 		{
 			"ShouldRedactPasswordInUnparsableTargetURI",
 			"https://user:secret@app.example.com/%zz",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"KO","code":"authentication_failed","message":"Authentication failed. Check your credentials."}`,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the target URL 'https://app.example.com/%zz'", "error occurred parsing object url: parse \"https://app.example.com/%zz\": invalid url")
@@ -111,7 +111,7 @@ func TestHandle1FAResponse(t *testing.T) {
 		{
 			"ShouldRedactPasswordInUnparsableSchemeRelativeTargetURI",
 			"//user:secret@app.example.com/%zz",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"KO","code":"authentication_failed","message":"Authentication failed. Check your credentials."}`,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the target URL '//app.example.com/%zz'", "error occurred parsing object url: parse \"//app.example.com/%zz\": invalid url")
@@ -120,14 +120,14 @@ func TestHandle1FAResponse(t *testing.T) {
 		{
 			"ShouldRedirectAmbiguousTargetURI",
 			"https://app.example.com/a;jsessionid=1",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"OK","data":{"redirect":"https://app.example.com/a;jsessionid=1"}}`,
 			nil,
 		},
 		{
 			"ShouldHandleInvalidTargetURI",
 			"notaurl",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			`{"status":"KO","code":"authentication_failed","message":"Authentication failed. Check your credentials."}`,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the target URL 'notaurl'", "error occurred parsing object url: parse \"notaurl\": invalid URI for request")
@@ -143,7 +143,7 @@ func TestHandle1FAResponse(t *testing.T) {
 
 			Handle1FAResponse(mock.Ctx, tc.targetURI, tc.method, testUsername, nil)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
 
 			if tc.expectedf != nil {
@@ -158,7 +158,7 @@ func TestHandlePasskeyResponse(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		HandlePasskeyResponse(mock.Ctx, testRedirectionURLString, fasthttp.MethodGet, testUsername, nil, true)
+		HandlePasskeyResponse(mock.Ctx, testRedirectionURLString, http.MethodGet, testUsername, nil, true)
 
 		mock.Assert200OK(t, redirectResponse{Redirect: testRedirectionURLString})
 	})
@@ -171,7 +171,7 @@ func TestHandlePasskeyResponse(t *testing.T) {
 			AccessControl: schema.AccessControl{DefaultPolicy: "one_factor"},
 		})
 
-		HandlePasskeyResponse(mock.Ctx, testRedirectionURLString, fasthttp.MethodGet, testUsername, nil, false)
+		HandlePasskeyResponse(mock.Ctx, testRedirectionURLString, http.MethodGet, testUsername, nil, false)
 
 		mock.Assert200OK(t, redirectResponse{Redirect: testRedirectionURLString})
 	})
@@ -180,7 +180,7 @@ func TestHandlePasskeyResponse(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
-		HandlePasskeyResponse(mock.Ctx, "", fasthttp.MethodGet, testUsername, nil, true)
+		HandlePasskeyResponse(mock.Ctx, "", http.MethodGet, testUsername, nil, true)
 
 		mock.Assert200OK(t, redirectResponse{Redirect: testRedirectionURLString})
 	})
@@ -202,7 +202,7 @@ func TestDoMarkAuthenticationAttempt(t *testing.T) {
 				Type:          regulation.AuthType1FA,
 				RemoteIP:      model.NewNullIPFromString("0.0.0.0"),
 				RequestURI:    "https://app.example.com/path",
-				RequestMethod: fasthttp.MethodPost,
+				RequestMethod: http.MethodPost,
 			})).
 			Return(nil)
 
@@ -521,9 +521,9 @@ func TestHandle1FAResponseShouldIgnoreFragmentForRequiredLevel(t *testing.T) {
 		},
 	})
 
-	Handle1FAResponse(mock.Ctx, "https://app.example.com/admin#x", fasthttp.MethodGet, testUsername, nil)
+	Handle1FAResponse(mock.Ctx, "https://app.example.com/admin#x", http.MethodGet, testUsername, nil)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.NotContains(t, string(mock.Ctx.Response.Body()), "redirect")
 	assert.Equal(t, "https://app.example.com/admin requires 2FA, cannot be redirected yet", mock.Hook.LastEntry().Message)
 }

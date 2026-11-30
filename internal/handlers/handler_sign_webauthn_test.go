@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,11 +18,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -87,7 +88,7 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 				)
 			},
 			regexp.MustCompile(`^\{"status":"OK","data":\{"publicKey":\{"challenge":"[a-zA-Z0-9/_-]+={0,2}","timeout":60000,"rpId":"login.example.com","allowCredentials":\[\{"type":"public-key","id":"rwOwV8WCh1hrE0M6mvaoRGpGHidqK6IlhkDJ2xERhPU","transports":\["usb"]}]}}}$`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -129,7 +130,7 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 				)
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -159,7 +160,7 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 					Return(nil, fmt.Errorf("failed to lookup user"))
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn authentication challenge for user 'john': error occurred loading user details", "failed to lookup user")
 			},
@@ -169,7 +170,7 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 			&schema.DefaultWebAuthnConfiguration,
 			nil,
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn authentication challenge", "user is anonymous")
 			},
@@ -178,10 +179,10 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 			"ShouldHandleBadCookieDomain",
 			&schema.DefaultWebAuthnConfiguration,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.notexample.com")
+				mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.notexample.com")
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn authentication challenge: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com/'")
 			},
@@ -199,10 +200,10 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "!@NJK#N!@#IKJ!@NJK")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "!@NJK#N!@#IKJ!@NJK")
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -261,7 +262,7 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 				)
 			},
 			regexp.MustCompile(`"extensions":\{"appid":"https://login.example.com:8080"}`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 	}
@@ -276,7 +277,7 @@ func TestWebAuthnAssertionGET(t *testing.T) {
 				mock.Ctx.Configuration.WebAuthn = *tc.config
 			}
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			if tc.setup != nil {
 				tc.setup(t, mock)
@@ -383,7 +384,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -456,7 +457,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -531,7 +532,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -612,7 +613,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to record WebAuthn authentication attempt", "bad record")
 			},
@@ -683,7 +684,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqBadRPIDHash,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Unsuccessful WebAuthn authentication attempt by user 'john'", "Error validating origin (verification_error): Expected Values: [https://login.example.com:8080], Received: http://example.com")
 			},
@@ -716,7 +717,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge for user 'john': error occurred loading user details", "failed to lookup user")
 			},
@@ -746,7 +747,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			`{"response":{"id":true,"rawId":"rwOwV8WCh1hrE0M6mvaoRGpGHidqK6IlhkDJ2xERhPU","response":{"authenticatorData":"DGygg5w6VoNVeDP2GKJVZmXfKgiJZHh9U4ULStTTvtwFAAAAAw","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaW4xY0wtb1dmU2pTZDd1dXdVdnYybmRPQW1SWGIwY09BYlVvVHRBcXZHRSIsIm9yaWdpbiI6Imh0dHBzOi8vbG9naW4uZXhhbXBsZS5jb206ODA4MCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEQCIBlJ2Fxf6ZwLNTCQglz0AW0pD4HlU8W5Yk696jjfxVxhAiAhAMkLh8iKyhW6zSmzwfQDjMF2nKjVHzEs7jLHRPDZ2A"},"type":"public-key","clientExtensionResults":{},"authenticatorAttachment":"cross-platform"},"targetURL":null}`,
 			"",
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(),
 					"Error occurred validating a WebAuthn authentication challenge for user 'john': error parsing the request body", regexp.MustCompile(`^Parse error for Assertion \(invalid_request\): json: cannot unmarshal bool into Go struct field CredentialAssertionResponse(\.PublicKeyCredential\.Credential)?\.id of type string$`))
@@ -777,7 +778,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			`{"response:{"id":true,"rawId":"rwOwV8WCh1hrE0M6mvaoRGpGHidqK6IlhkDJ2xERhPU","response":{"authenticatorData":"DGygg5w6VoNVeDP2GKJVZmXfKgiJZHh9U4ULStTTvtwFAAAAAw","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaW4xY0wtb1dmU2pTZDd1dXdVdnYybmRPQW1SWGIwY09BYlVvVHRBcXZHRSIsIm9yaWdpbiI6Imh0dHBzOi8vbG9naW4uZXhhbXBsZS5jb206ODA4MCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEQCIBlJ2Fxf6ZwLNTCQglz0AW0pD4HlU8W5Yk696jjfxVxhAiAhAMkLh8iKyhW6zSmzwfQDjMF2nKjVHzEs7jLHRPDZ2A"},"type":"public-key","clientExtensionResults":{},"authenticatorAttachment":"cross-platform"},"targetURL":null}`,
 			"",
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge for user 'john': error parsing the request body", "unable to parse body: invalid character 'i' after object key")
 			},
@@ -805,11 +806,11 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 
 				mock.Clock.Set(mock.Clock.Now().Add(2 * time.Minute))
 
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "!@#*(&jklqnwdkjqwe")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "!@#*(&jklqnwdkjqwe")
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge for user 'john': error occurred provisioning the configuration", "error occurred determining the origin for the request: failed to parse X-Forwarded Headers: parse \"!@#*(&jklqnwdkjqwe://login.example.com:8080/\": invalid URI for request")
 			},
@@ -829,7 +830,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge for user 'john': error occurred retrieving the user session data", "challenge session data is not present")
 			},
@@ -840,7 +841,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			nil,
 			`{"response:{"id":true,"rawId":"rwOwV8WCh1hrE0M6mvaoRGpGHidqK6IlhkDJ2xERhPU","response":{"authenticatorData":"DGygg5w6VoNVeDP2GKJVZmXfKgiJZHh9U4ULStTTvtwFAAAAAw","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaW4xY0wtb1dmU2pTZDd1dXdVdnYybmRPQW1SWGIwY09BYlVvVHRBcXZHRSIsIm9yaWdpbiI6Imh0dHBzOi8vbG9naW4uZXhhbXBsZS5jb206ODA4MCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEQCIBlJ2Fxf6ZwLNTCQglz0AW0pD4HlU8W5Yk696jjfxVxhAiAhAMkLh8iKyhW6zSmzwfQDjMF2nKjVHzEs7jLHRPDZ2A"},"type":"public-key","clientExtensionResults":{},"authenticatorAttachment":"cross-platform"},"targetURL":null}`,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge", "user is anonymous")
 			},
@@ -853,7 +854,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			`{"response:{"id":true,"rawId":"rwOwV8WCh1hrE0M6mvaoRGpGHidqK6IlhkDJ2xERhPU","response":{"authenticatorData":"DGygg5w6VoNVeDP2GKJVZmXfKgiJZHh9U4ULStTTvtwFAAAAAw","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaW4xY0wtb1dmU2pTZDd1dXdVdnYybmRPQW1SWGIwY09BYlVvVHRBcXZHRSIsIm9yaWdpbiI6Imh0dHBzOi8vbG9naW4uZXhhbXBsZS5jb206ODA4MCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEQCIBlJ2Fxf6ZwLNTCQglz0AW0pD4HlU8W5Yk696jjfxVxhAiAhAMkLh8iKyhW6zSmzwfQDjMF2nKjVHzEs7jLHRPDZ2A"},"type":"public-key","clientExtensionResults":{},"authenticatorAttachment":"cross-platform"},"targetURL":null}`,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -896,7 +897,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge for user 'john': error occurred retrieving the WebAuthn user configuration from the storage backend", "failed to load credentials")
 			},
@@ -935,7 +936,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn authentication challenge for user 'john': error occurred retrieving the WebAuthn user configuration from the storage backend", "failed load user")
 			},
@@ -1004,7 +1005,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 			},
 			dataReqGoodFlow,
 			`{"status":"KO","code":"authentication_failed","message":"Authentication failed. Check your credentials."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to find flow handler for the given flow parameters", nil)
 			},
@@ -1025,7 +1026,7 @@ func TestWebAuthnAssertionPOST(t *testing.T) {
 				mock.Ctx.Request.SetBodyString(tc.have)
 			}
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			if tc.setup != nil {
 				tc.setup(t, mock)

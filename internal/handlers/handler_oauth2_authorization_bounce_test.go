@@ -18,6 +18,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -78,15 +79,15 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounce(t *testing.T) {
 				headers[headerSecFetchDest] = tc.dest
 			}
 
-			rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "", nil, headers, tc.cookies)
+			rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "", nil, headers, tc.cookies)
 
 			r.URL.RawQuery = tc.query
 
 			assert.False(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
 			assert.Empty(t, rw.Body.String())
-			assert.Empty(t, rw.Header().Get(fasthttp.HeaderContentSecurityPolicy))
-			assert.Empty(t, rw.Header().Get(fasthttp.HeaderContentType))
+			assert.Empty(t, rw.Header().Get(hdr.ContentSecurityPolicy))
+			assert.Empty(t, rw.Header().Get(hdr.ContentType))
 			assert.Equal(t, tc.query, r.URL.RawQuery)
 
 			cookies := rw.Result().Cookies()
@@ -103,7 +104,7 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounce(t *testing.T) {
 			assert.Equal(t, cookieNameOAuth2AuthorizationBounce, cookies[0].Name)
 			assert.Equal(t, oidc.EndpointPathAuthorization, cookies[0].Path)
 			assert.Equal(t, -1, cookies[0].MaxAge)
-			assert.Contains(t, rw.Header().Get(fasthttp.HeaderSetCookie), "Max-Age=0")
+			assert.Contains(t, rw.Header().Get(hdr.SetCookie), "Max-Age=0")
 		})
 	}
 }
@@ -113,10 +114,10 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounceOtherMethods(t *testing.T
 		name   string
 		method string
 	}{
-		{"ShouldHandlePOST", fasthttp.MethodPost},
-		{"ShouldHandlePUT", fasthttp.MethodPut},
-		{"ShouldHandleHEAD", fasthttp.MethodHead},
-		{"ShouldHandleDELETE", fasthttp.MethodDelete},
+		{"ShouldHandlePOST", http.MethodPost},
+		{"ShouldHandlePUT", http.MethodPut},
+		{"ShouldHandleHEAD", http.MethodHead},
+		{"ShouldHandleDELETE", http.MethodDelete},
 		{"ShouldHandleLowerCaseGET", "get"},
 	}
 
@@ -127,7 +128,7 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounceOtherMethods(t *testing.T
 
 			form := url.Values{oidc.FormParameterClientID: []string{"abc"}}
 
-			rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodPost, "client_id=abc", form, newTestOAuth2AuthorizationBounceHeaders(), nil)
+			rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodPost, "client_id=abc", form, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
 			r.Method = tc.method
 
@@ -153,7 +154,7 @@ func TestHandleOAuth2AuthorizationBounceShouldNotBounceWithoutASessionProvider(t
 
 	require.EqualError(t, err, "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 
-	rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
+	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
 	assert.False(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
@@ -167,15 +168,15 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceGET(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "client_id=abc&prompt=none&state=%3Cscript%3E%22%27&redirect_uri=https%3A%2F%2Fapp.example2.com%2Fcb", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
+	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc&prompt=none&state=%3Cscript%3E%22%27&redirect_uri=https%3A%2F%2Fapp.example2.com%2Fcb", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
 	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
 	assert.Equal(t, http.StatusOK, rw.Code)
-	assert.True(t, strings.HasPrefix(rw.Header().Get(fasthttp.HeaderContentType), "text/html"))
-	assert.Equal(t, "no-store", rw.Header().Get(fasthttp.HeaderCacheControl))
-	assert.Equal(t, "no-referrer", rw.Header().Get(fasthttp.HeaderReferrerPolicy))
-	assert.Empty(t, rw.Header().Get(fasthttp.HeaderContentSecurityPolicy))
+	assert.True(t, strings.HasPrefix(rw.Header().Get(hdr.ContentType), "text/html"))
+	assert.Equal(t, "no-store", rw.Header().Get(hdr.CacheControl))
+	assert.Equal(t, "no-referrer", rw.Header().Get(hdr.ReferrerPolicy))
+	assert.Empty(t, rw.Header().Get(hdr.ContentSecurityPolicy))
 
 	assertTestOAuth2AuthorizationBounceCookie(t, rw, "/api/oidc/authorization")
 
@@ -218,9 +219,9 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceWithoutFetchMetadata(t *test
 		name    string
 		headers map[string]string
 	}{
-		{"ShouldHandleNoHeaders", map[string]string{fasthttp.HeaderReferer: "https://app.example2.com/"}},
-		{"ShouldHandleNoSite", map[string]string{fasthttp.HeaderReferer: "https://app.example2.com/", headerSecFetchMode: valueSecFetchModeNavigate, headerSecFetchDest: valueSecFetchDestDocument}},
-		{"ShouldHandleNoSiteWithOtherModeAndDest", map[string]string{fasthttp.HeaderReferer: "https://app.example2.com/", headerSecFetchMode: "cors", headerSecFetchDest: "empty"}},
+		{"ShouldHandleNoHeaders", map[string]string{hdr.Referer: "https://app.example2.com/"}},
+		{"ShouldHandleNoSite", map[string]string{hdr.Referer: "https://app.example2.com/", headerSecFetchMode: valueSecFetchModeNavigate, headerSecFetchDest: valueSecFetchDestDocument}},
+		{"ShouldHandleNoSiteWithOtherModeAndDest", map[string]string{hdr.Referer: "https://app.example2.com/", headerSecFetchMode: "cors", headerSecFetchDest: "empty"}},
 	}
 
 	for _, tc := range testCases {
@@ -228,7 +229,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceWithoutFetchMetadata(t *test
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "client_id=abc&prompt=none", nil, tc.headers, nil)
+			rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc&prompt=none", nil, tc.headers, nil)
 
 			require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
@@ -245,7 +246,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceCrossSiteWithMarker(t *testi
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), map[string]string{cookieNameOAuth2AuthorizationBounce: cookieValueOAuth2AuthorizationBounce})
+	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), map[string]string{cookieNameOAuth2AuthorizationBounce: cookieValueOAuth2AuthorizationBounce})
 
 	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
@@ -258,7 +259,7 @@ func TestHandleOAuth2AuthorizationBounceShouldBounceGETWithoutQuery(t *testing.T
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "", nil, map[string]string{headerSecFetchSite: "Cross-Site", headerSecFetchMode: "Navigate", headerSecFetchDest: "Document"}, map[string]string{"other": "value"})
+	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "", nil, map[string]string{headerSecFetchSite: "Cross-Site", headerSecFetchMode: "Navigate", headerSecFetchDest: "Document"}, map[string]string{"other": "value"})
 
 	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
@@ -274,7 +275,7 @@ func TestHandleOAuth2AuthorizationBounceShouldUseTheBasePath(t *testing.T) {
 
 	mock.Ctx.SetUserValue(middlewares.UserValueKeyBaseURL, testOAuth2AuthorizationBounceBasePath)
 
-	rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
+	rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "client_id=abc", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
 	require.True(t, handleOAuth2AuthorizationBounce(mock.Ctx, rw, r))
 
@@ -364,7 +365,7 @@ func TestHandleOAuth2AuthorizationBounceShouldEscapeTheTarget(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			rw, r := newTestOAuth2AuthorizationBounceRequest(fasthttp.MethodGet, "", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
+			rw, r := newTestOAuth2AuthorizationBounceRequest(http.MethodGet, "", nil, newTestOAuth2AuthorizationBounceHeaders(), nil)
 
 			r.URL.RawQuery = tc.query
 
@@ -423,8 +424,8 @@ func TestOAuth2AuthorizationShouldBounceBeforeProcessing(t *testing.T) {
 		handler middlewares.AutheliaHandlerFunc
 		bounced bool
 	}{
-		{"ShouldBounceGET", fasthttp.MethodGet, OAuth2AuthorizationGET, true},
-		{"ShouldNotBouncePOST", fasthttp.MethodPost, OAuth2AuthorizationPOST, false},
+		{"ShouldBounceGET", http.MethodGet, OAuth2AuthorizationGET, true},
+		{"ShouldNotBouncePOST", http.MethodPost, OAuth2AuthorizationPOST, false},
 	}
 
 	for _, tc := range testCases {
@@ -434,7 +435,7 @@ func TestOAuth2AuthorizationShouldBounceBeforeProcessing(t *testing.T) {
 
 			setupTestOIDCProvider(t, mock, nil)
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "http")
+			mock.Ctx.Request.Header.Set(hdr.XForwardedProto, "http")
 
 			_, err := mock.Ctx.IssuerURL()
 
@@ -459,7 +460,7 @@ func TestOAuth2AuthorizationShouldBounceBeforeProcessing(t *testing.T) {
 			}
 
 			assert.Equal(t, http.StatusOK, rw.Code)
-			assert.Empty(t, rw.Header().Get(fasthttp.HeaderLocation))
+			assert.Empty(t, rw.Header().Get(hdr.Location))
 			assert.Contains(t, rw.Body.String(), `/api/oidc/authorization?`)
 			assert.Contains(t, rw.Body.String(), "Continue")
 			assert.Nil(t, mock.Hook.LastEntry())
@@ -510,7 +511,7 @@ func TestOAuth2AuthorizationBounceShouldSurviveTheServerMiddlewares(t *testing.T
 			).Build()
 
 			policy := middlewares.NewCORSPolicyBuilder().
-				WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodGet, fasthttp.MethodPost).
+				WithAllowedMethods(http.MethodOptions, http.MethodGet, http.MethodPost).
 				WithEnabled(false).
 				Build()
 
@@ -524,19 +525,19 @@ func TestOAuth2AuthorizationBounceShouldSurviveTheServerMiddlewares(t *testing.T
 
 			handler(ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 
-			for _, name := range []string{fasthttp.HeaderContentSecurityPolicy, fasthttp.HeaderXFrameOptions, fasthttp.HeaderCacheControl, fasthttp.HeaderReferrerPolicy, fasthttp.HeaderContentType} {
+			for _, name := range []string{hdr.ContentSecurityPolicy, hdr.XFrameOptions, hdr.CacheControl, hdr.ReferrerPolicy, hdr.ContentType} {
 				assert.Len(t, ctx.Response.Header.PeekAll(name), 1, name)
 			}
 
-			assert.Equal(t, [][]byte{[]byte("default-src 'none'")}, ctx.Response.Header.PeekAll(fasthttp.HeaderContentSecurityPolicy))
-			assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions)))
-			assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
-			assert.Equal(t, "no-referrer", string(ctx.Response.Header.Peek(fasthttp.HeaderReferrerPolicy)))
-			assert.Equal(t, "text/html; charset=utf-8", string(ctx.Response.Header.Peek(fasthttp.HeaderContentType)))
+			assert.Equal(t, [][]byte{[]byte("default-src 'none'")}, ctx.Response.Header.PeekAll(hdr.ContentSecurityPolicy))
+			assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(hdr.XFrameOptions)))
+			assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(hdr.CacheControl)))
+			assert.Equal(t, "no-referrer", string(ctx.Response.Header.Peek(hdr.ReferrerPolicy)))
+			assert.Equal(t, "text/html; charset=utf-8", string(ctx.Response.Header.Peek(hdr.ContentType)))
 
-			cookies := ctx.Response.Header.PeekAll(fasthttp.HeaderSetCookie)
+			cookies := ctx.Response.Header.PeekAll(hdr.SetCookie)
 
 			require.Len(t, cookies, 1)
 
@@ -558,9 +559,9 @@ func TestOAuth2AuthorizationBounceShouldSurviveTheServerMiddlewares(t *testing.T
 
 			handler(ctx)
 
-			assert.Equal(t, fasthttp.StatusSeeOther, ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusSeeOther, ctx.Response.StatusCode())
 			assert.NotContains(t, string(ctx.Response.Body()), "Continue")
-			assert.Equal(t, [][]byte{[]byte("default-src 'none'")}, ctx.Response.Header.PeekAll(fasthttp.HeaderContentSecurityPolicy))
+			assert.Equal(t, [][]byte{[]byte("default-src 'none'")}, ctx.Response.Header.PeekAll(hdr.ContentSecurityPolicy))
 
 			assert.Equal(t, "authelia_authorization_bounce=1; Path="+path+"; Max-Age=0; HttpOnly; Secure; SameSite=Lax", string(ctx.Response.Header.PeekCookie(cookieNameOAuth2AuthorizationBounce)))
 			assert.NotNil(t, ctx.Response.Header.PeekCookie(session.UserAgentBindingCookieName("authelia_session")))
@@ -571,7 +572,7 @@ func TestOAuth2AuthorizationBounceShouldSurviveTheServerMiddlewares(t *testing.T
 func newTestOAuth2AuthorizationBounceRequest(method, query string, form url.Values, headers, cookies map[string]string) (rw *httptest.ResponseRecorder, r *http.Request) {
 	var body io.Reader
 
-	if method == fasthttp.MethodPost && form != nil {
+	if method == http.MethodPost && form != nil {
 		body = strings.NewReader(form.Encode())
 	}
 
@@ -584,7 +585,7 @@ func newTestOAuth2AuthorizationBounceRequest(method, query string, form url.Valu
 	r = httptest.NewRequest(method, uri, body)
 
 	if body != nil {
-		r.Header.Set(fasthttp.HeaderContentType, "application/x-www-form-urlencoded")
+		r.Header.Set(hdr.ContentType, "application/x-www-form-urlencoded")
 	}
 
 	for name, value := range headers {
@@ -598,7 +599,7 @@ func newTestOAuth2AuthorizationBounceRequest(method, query string, form url.Valu
 	}
 
 	if len(pairs) != 0 {
-		r.Header.Set(fasthttp.HeaderCookie, strings.Join(pairs, "; "))
+		r.Header.Set(hdr.Cookie, strings.Join(pairs, "; "))
 	}
 
 	return httptest.NewRecorder(), r
@@ -607,16 +608,16 @@ func newTestOAuth2AuthorizationBounceRequest(method, query string, form url.Valu
 func newTestOAuth2AuthorizationBounceRequestCtx(path string, values url.Values, cookie string) (ctx *fasthttp.RequestCtx) {
 	ctx = &fasthttp.RequestCtx{}
 
-	ctx.Request.Header.SetMethod(fasthttp.MethodGet)
-	ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+	ctx.Request.Header.SetMethod(http.MethodGet)
+	ctx.Request.Header.Set(hdr.XForwardedProto, "https")
+	ctx.Request.Header.Set(hdr.XForwardedHost, "login.example.com:8080")
 	ctx.Request.Header.Set(headerSecFetchSite, valueSecFetchSiteCrossSite)
 	ctx.Request.Header.Set(headerSecFetchMode, valueSecFetchModeNavigate)
 	ctx.Request.Header.Set(headerSecFetchDest, valueSecFetchDestDocument)
 
 	if cookie != "" {
 		ctx.Request.Header.Set(headerSecFetchSite, "same-origin")
-		ctx.Request.Header.Set(fasthttp.HeaderCookie, cookie)
+		ctx.Request.Header.Set(hdr.Cookie, cookie)
 	}
 
 	ctx.Request.SetRequestURI(path + "?" + values.Encode())

@@ -7,6 +7,7 @@ package handlers
 import (
 	"database/sql"
 	"errors"
+	"net/http"
 	"regexp"
 	"testing"
 	"time"
@@ -14,10 +15,10 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/storage"
@@ -85,7 +86,7 @@ func TestRecoveryCodePOST_SuccessBumpsTwoFactor_NotElevation(t *testing.T) {
 
 	RecoveryCodePOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	us, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -122,7 +123,7 @@ func TestRecoveryCodePOST_RejectsAlreadyConsumedCode(t *testing.T) {
 
 	RecoveryCodePOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 }
 
 func TestRecoveryCodePOST_RejectsAnonymous(t *testing.T) {
@@ -133,7 +134,7 @@ func TestRecoveryCodePOST_RejectsAnonymous(t *testing.T) {
 
 	RecoveryCodePOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 }
 
 func TestRecoveryCodePOST_RejectsWithoutKnowledgeFactor(t *testing.T) {
@@ -153,7 +154,7 @@ func TestRecoveryCodePOST_RejectsWithoutKnowledgeFactor(t *testing.T) {
 
 	RecoveryCodePOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 
 	us, err = mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -187,7 +188,7 @@ func TestRecoveryCodePOST_RejectsWhenConsumeFails(t *testing.T) {
 
 	RecoveryCodePOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 
 	us, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -256,7 +257,7 @@ func TestRecoveryCodePOST(t *testing.T) {
 			`{"code":" - _ "}`,
 			newRecoveryCodeUserCtx,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertKO(t, messageMFAValidationFailed, fasthttp.StatusBadRequest)
+				mock.AssertKO(t, messageMFAValidationFailed, http.StatusBadRequest)
 
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a recovery code authentication for user 'john': empty code after normalization", "")
 			},
@@ -404,7 +405,7 @@ func TestRecoveryCodePOST(t *testing.T) {
 					Return(nil)
 			},
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.WarnLevel, "User has signed in with a recovery code and is running low on remaining codes", map[string]any{"username": testUsername, "remaining": regexp.MustCompile(`^2$`)})
 
@@ -452,7 +453,7 @@ func TestRecoveryCodePOST(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			if tc.setup != nil {
 				tc.setup(t, mock)

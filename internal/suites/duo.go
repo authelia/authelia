@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/duo"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 // DuoPolicy a type of policy.
@@ -36,13 +36,13 @@ func ConfigureDuo(t *testing.T, allowDeny DuoPolicy) {
 		url = fmt.Sprintf("%s/deny", DuoBaseURL)
 	}
 
-	req, err := http.NewRequest(fasthttp.MethodPost, url, nil)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
 	require.NoError(t, err)
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	require.NoError(t, err)
-	require.Equal(t, fasthttp.StatusOK, res.StatusCode)
+	require.Equal(t, http.StatusOK, res.StatusCode)
 }
 
 // ConfigureDuoPreAuth configure duo api to respond with available devices or enrollment Url.
@@ -54,12 +54,12 @@ func ConfigureDuoPreAuth(t *testing.T, response duo.PreAuthResponse) {
 	body, err := json.Marshal(response)
 	require.NoError(t, err)
 
-	req, err := http.NewRequest(fasthttp.MethodPost, url, bytes.NewReader(body))
-	req.Header.Set(fasthttp.HeaderContentType, "application/json; charset=utf-8")
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	req.Header.Set(headers.ContentType, "application/json; charset=utf-8")
 	require.NoError(t, err)
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	require.NoError(t, err)
-	require.Equal(t, fasthttp.StatusOK, res.StatusCode)
+	require.Equal(t, http.StatusOK, res.StatusCode)
 }

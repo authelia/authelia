@@ -6,12 +6,12 @@ package regulation
 
 import (
 	"database/sql"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
@@ -22,11 +22,11 @@ func TestSanitizeRequestMethod(t *testing.T) {
 		have     string
 		expected string
 	}{
-		{"ShouldAllowRFC7231Method", fasthttp.MethodGet, fasthttp.MethodGet},
+		{"ShouldAllowRFC7231Method", http.MethodGet, http.MethodGet},
 		{"ShouldAllowRFC4918Method", schema.MethodPropFind, schema.MethodPropFind},
 		{"ShouldAllowIANAMethod", schema.MethodVersionControl, schema.MethodVersionControl},
 		{"ShouldReturnEmptyForEmptyMethod", "", ""},
-		{"ShouldUppercaseLowerCaseMethod", "get", fasthttp.MethodGet},
+		{"ShouldUppercaseLowerCaseMethod", "get", http.MethodGet},
 		{"ShouldReturnEmptyForUnknownMethod", "HOP", ""},
 		{"ShouldReturnEmptyForOverLengthMethod", "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFG", ""},
 	}

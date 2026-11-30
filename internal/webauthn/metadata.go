@@ -19,9 +19,9 @@ import (
 	"github.com/go-webauthn/webauthn/metadata/providers/memory"
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/storage"
@@ -387,7 +387,7 @@ func (h *productionMDS3Provider) FetchMDS3(ctx context.Context, current int) (da
 	}
 
 	if current > 0 {
-		req.Header.Set(fasthttp.HeaderIfNoneMatch, fmt.Sprintf("%d", current))
+		req.Header.Set(headers.IfNoneMatch, fmt.Sprintf("%d", current))
 	}
 
 	if resp, err = h.client.Do(req); err != nil {

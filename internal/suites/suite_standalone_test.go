@@ -19,13 +19,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/otp"
 	"github.com/authelia/otp/totp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -262,29 +262,29 @@ func NewStandaloneSuite() *StandaloneSuite {
 }
 
 func (s *StandaloneSuite) TestShouldRespectMethodsACL() {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
 	s.Assert().NoError(err)
-	req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("secure.%s", BaseDomain))
+	req.Header.Set("X-Forwarded-Method", http.MethodGet)
+	req.Header.Set(headers.XForwardedProto, "https")
+	req.Header.Set(headers.XForwardedHost, fmt.Sprintf("secure.%s", BaseDomain))
 	req.Header.Set("X-Forwarded-URI", "/")
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+	req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusFound, res.StatusCode)
+	s.Assert().Equal(http.StatusFound, res.StatusCode)
 	body, err := io.ReadAll(res.Body)
 	s.Assert().NoError(err)
 
 	urlEncodedAdminURL := url.QueryEscape(SecureBaseURL + "/")
 	s.Assert().Equal(fmt.Sprintf("<a href=\"%s\">302 Found</a>", utils.StringHTMLEscape(fmt.Sprintf("%s/?rd=%s&rm=GET", GetLoginBaseURL(BaseDomain), urlEncodedAdminURL))), string(body))
 
-	req.Header.Set("X-Forwarded-Method", fasthttp.MethodOptions)
+	req.Header.Set("X-Forwarded-Method", http.MethodOptions)
 
 	res, err = client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusOK, res.StatusCode)
+	s.Assert().Equal(http.StatusOK, res.StatusCode)
 }
 
 func (s *StandaloneSuite) TestShouldRespectAccessDeniedRedirectOptOut() {
@@ -293,61 +293,61 @@ func (s *StandaloneSuite) TestShouldRespectAccessDeniedRedirectOptOut() {
 		endpoint string
 		expected int
 	}{
-		{"ShouldRedirectToTheAccessDeniedPage", "forward-auth", fasthttp.StatusFound},
-		{"ShouldRespondForbiddenWhenDisabled", "forward-auth-no-redirect", fasthttp.StatusForbidden},
+		{"ShouldRedirectToTheAccessDeniedPage", "forward-auth", http.StatusFound},
+		{"ShouldRespondForbiddenWhenDisabled", "forward-auth-no-redirect", http.StatusForbidden},
 	}
 
 	client := NewHTTPClient()
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
-			req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s?authelia_url=%s", AutheliaBaseURL, tc.endpoint, url.QueryEscape(GetLoginBaseURL(BaseDomain))), nil)
+			req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/authz/%s?authelia_url=%s", AutheliaBaseURL, tc.endpoint, url.QueryEscape(GetLoginBaseURL(BaseDomain))), nil)
 			s.Require().NoError(err)
 
-			req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
-			req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-			req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("deny.%s", BaseDomain))
+			req.Header.Set("X-Forwarded-Method", http.MethodGet)
+			req.Header.Set(headers.XForwardedProto, "https")
+			req.Header.Set(headers.XForwardedHost, fmt.Sprintf("deny.%s", BaseDomain))
 			req.Header.Set("X-Forwarded-URI", "/secret.html")
-			req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+			req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 			res, err := client.Do(req)
 			s.Require().NoError(err)
 
 			s.Assert().Equal(tc.expected, res.StatusCode)
 
-			if tc.expected == fasthttp.StatusFound {
-				s.Assert().Contains(res.Header.Get(fasthttp.HeaderLocation), "/error?ec=forbidden")
+			if tc.expected == http.StatusFound {
+				s.Assert().Contains(res.Header.Get(headers.Location), "/error?ec=forbidden")
 			} else {
-				s.Assert().Equal("", res.Header.Get(fasthttp.HeaderLocation))
+				s.Assert().Equal("", res.Header.Get(headers.Location))
 			}
 		})
 	}
 }
 
 func (s *StandaloneSuite) TestShouldRespondWithCorrectStatusCode() {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
 	s.Assert().NoError(err)
-	req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("secure.%s", BaseDomain))
+	req.Header.Set("X-Forwarded-Method", http.MethodGet)
+	req.Header.Set(headers.XForwardedProto, "https")
+	req.Header.Set(headers.XForwardedHost, fmt.Sprintf("secure.%s", BaseDomain))
 	req.Header.Set("X-Forwarded-URI", "/")
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+	req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusFound, res.StatusCode)
+	s.Assert().Equal(http.StatusFound, res.StatusCode)
 	body, err := io.ReadAll(res.Body)
 	s.Assert().NoError(err)
 
 	urlEncodedAdminURL := url.QueryEscape(SecureBaseURL + "/")
 	s.Assert().Equal(fmt.Sprintf("<a href=\"%s\">302 Found</a>", utils.StringHTMLEscape(fmt.Sprintf("%s/?rd=%s&rm=GET", GetLoginBaseURL(BaseDomain), urlEncodedAdminURL))), string(body))
 
-	req.Header.Set("X-Forwarded-Method", fasthttp.MethodPost)
+	req.Header.Set("X-Forwarded-Method", http.MethodPost)
 
 	res, err = client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusSeeOther, res.StatusCode)
+	s.Assert().Equal(http.StatusSeeOther, res.StatusCode)
 	body, err = io.ReadAll(res.Body)
 	s.Assert().NoError(err)
 
@@ -357,16 +357,16 @@ func (s *StandaloneSuite) TestShouldRespondWithCorrectStatusCode() {
 
 // Standard case using nginx.
 func (s *StandaloneSuite) TestShouldVerifyAPIVerifyUnauthorized() {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify", AutheliaBaseURL), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/verify", AutheliaBaseURL), nil)
 	s.Assert().NoError(err)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+	req.Header.Set(headers.XForwardedProto, "https")
 	req.Header.Set("X-Original-URL", AdminBaseURL)
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+	req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusUnauthorized, res.StatusCode)
+	s.Assert().Equal(http.StatusUnauthorized, res.StatusCode)
 	body, err := io.ReadAll(res.Body)
 	s.Assert().NoError(err)
 	s.Assert().Equal("401 Unauthorized", string(body))
@@ -374,16 +374,16 @@ func (s *StandaloneSuite) TestShouldVerifyAPIVerifyUnauthorized() {
 
 // Standard case using Kubernetes.
 func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalURL() {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
 	s.Assert().NoError(err)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+	req.Header.Set(headers.XForwardedProto, "https")
 	req.Header.Set("X-Original-URL", AdminBaseURL)
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+	req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusFound, res.StatusCode)
+	s.Assert().Equal(http.StatusFound, res.StatusCode)
 	body, err := io.ReadAll(res.Body)
 	s.Assert().NoError(err)
 
@@ -392,17 +392,17 @@ func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalURL() {
 }
 
 func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalHostURI() {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
 	s.Assert().NoError(err)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	req.Header.Set(fasthttp.HeaderXForwardedHost, "secure.example.com:8080")
+	req.Header.Set(headers.XForwardedProto, "https")
+	req.Header.Set(headers.XForwardedHost, "secure.example.com:8080")
 	req.Header.Set("X-Forwarded-URI", "/")
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+	req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 	client := NewHTTPClient()
 	res, err := client.Do(req)
 	s.Assert().NoError(err)
-	s.Assert().Equal(fasthttp.StatusFound, res.StatusCode)
+	s.Assert().Equal(http.StatusFound, res.StatusCode)
 	body, err := io.ReadAll(res.Body)
 	s.Assert().NoError(err)
 
@@ -411,14 +411,14 @@ func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalHostURI(
 }
 
 func (s *StandaloneSuite) doAuthzBasicRequest(endpoint, username, password string) *http.Response {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s", AutheliaBaseURL, endpoint), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/authz/%s", AutheliaBaseURL, endpoint), nil)
 	s.Require().NoError(err)
 
-	req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("singlefactor.%s", BaseDomain))
+	req.Header.Set("X-Forwarded-Method", http.MethodGet)
+	req.Header.Set(headers.XForwardedProto, "https")
+	req.Header.Set(headers.XForwardedHost, fmt.Sprintf("singlefactor.%s", BaseDomain))
 	req.Header.Set("X-Forwarded-URI", "/")
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+	req.Header.Set(headers.Accept, "text/html; charset=utf8")
 
 	if username != "" {
 		req.SetBasicAuth(username, password)
@@ -437,7 +437,7 @@ func (s *StandaloneSuite) doAuthzBasicRequest(endpoint, username, password strin
 func (s *StandaloneSuite) TestShouldRespondWithDefaultAuthzHeaders() {
 	res := s.doAuthzBasicRequest("forward-auth", "john", "password")
 
-	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
+	s.Require().Equal(http.StatusOK, res.StatusCode)
 
 	s.Assert().Equal("john", res.Header.Get("Remote-User"))
 	s.Assert().ElementsMatch([]string{"admins", "dev"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
@@ -452,7 +452,7 @@ func (s *StandaloneSuite) TestShouldRespondWithDefaultAuthzHeaders() {
 func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeaders() {
 	res := s.doAuthzBasicRequest("forward-auth-attributes", "john", "password")
 
-	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
+	s.Require().Equal(http.StatusOK, res.StatusCode)
 
 	s.Assert().Equal("john", res.Header.Get("Remote-User"))
 	s.Assert().ElementsMatch([]string{"admins", "dev"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
@@ -467,7 +467,7 @@ func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeaders() {
 func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeadersForUserWithoutAttributes() {
 	res := s.doAuthzBasicRequest("forward-auth-attributes", "harry", "password")
 
-	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
+	s.Require().Equal(http.StatusOK, res.StatusCode)
 
 	s.Assert().Equal("harry", res.Header.Get("Remote-User"))
 	s.Assert().Equal("", res.Header.Get("Remote-Groups"))
@@ -479,7 +479,7 @@ func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeadersForUserWith
 func (s *StandaloneSuite) TestShouldNotRespondWithConfiguredAuthzHeadersWhenUnauthenticated() {
 	res := s.doAuthzBasicRequest("forward-auth-attributes", "", "")
 
-	s.Assert().Equal(fasthttp.StatusFound, res.StatusCode)
+	s.Assert().Equal(http.StatusFound, res.StatusCode)
 
 	for _, header := range []string{"Remote-User", "Remote-Groups", "Remote-Given-Name", "Remote-Employee-Id", "Remote-Is-Admin"} {
 		s.Assert().Empty(res.Header.Values(header), header)
@@ -489,7 +489,7 @@ func (s *StandaloneSuite) TestShouldNotRespondWithConfiguredAuthzHeadersWhenUnau
 func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 	client := NewHTTPClient()
 
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/health/verbose", LoginBaseURL), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/health/verbose", LoginBaseURL), nil)
 	s.Require().NoError(err)
 
 	res, err := client.Do(req)
@@ -497,7 +497,7 @@ func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 
 	defer res.Body.Close()
 
-	s.Assert().Equal(fasthttp.StatusOK, res.StatusCode)
+	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	body, err := io.ReadAll(res.Body)
 	s.Require().NoError(err)
@@ -530,19 +530,19 @@ func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 func (s *StandaloneSuite) TestShouldRecordMetrics() {
 	client := NewHTTPClient()
 
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/health", LoginBaseURL), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/health", LoginBaseURL), nil)
 	s.Require().NoError(err)
 
 	res, err := client.Do(req)
 	s.Require().NoError(err)
-	s.Assert().Equal(fasthttp.StatusOK, fasthttp.StatusOK, res.StatusCode)
+	s.Assert().Equal(http.StatusOK, http.StatusOK, res.StatusCode)
 
-	req, err = http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/metrics", LoginBaseURL), nil)
+	req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("%s/metrics", LoginBaseURL), nil)
 	s.Require().NoError(err)
 
 	res, err = client.Do(req)
 	s.Require().NoError(err)
-	s.Assert().Equal(fasthttp.StatusOK, res.StatusCode)
+	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	body, err := io.ReadAll(res.Body)
 	s.Require().NoError(err)

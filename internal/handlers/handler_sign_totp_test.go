@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"testing"
 	"time"
@@ -15,11 +16,11 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -61,11 +62,11 @@ func TestSignTOTPHandleGetSessionError(t *testing.T) {
 			mock.Ctx.Providers.Clock = &mock.Clock
 			mock.Ctx.Configuration.TOTP = schema.DefaultTOTPConfiguration
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.notexample.com")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.notexample.com")
 
 			tc.handler(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, fmt.Sprintf(`{"status":"KO","code":"%s","message":"%s"}`, tc.message.Code, tc.message.Message), string(mock.Ctx.Response.Body()))
 
 			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), tc.expected, "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com/'")
@@ -924,7 +925,7 @@ func (s *HandlerSignTOTPSuite) TestShouldReturnErrorOnInvalidTokenLength() {
 	res := r.FindAllStringSubmatch(string(s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), -1)
 
 	TimeBasedOneTimePasswordPOST(s.mock.Ctx)
-	s.mock.AssertKO(s.T(), messageMFAValidationFailed, fasthttp.StatusBadRequest)
+	s.mock.AssertKO(s.T(), messageMFAValidationFailed, http.StatusBadRequest)
 
 	s.NotEqual(
 		res[0][1],

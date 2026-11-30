@@ -6,13 +6,13 @@ package validator
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
@@ -156,7 +156,7 @@ func (suite *AccessControl) TestShouldRaiseErrorInvalidMethod() {
 		{
 			Domains: []string{"public.example.com"},
 			Policy:  "bypass",
-			Methods: []string{fasthttp.MethodGet, "HOP"},
+			Methods: []string{http.MethodGet, "HOP"},
 		},
 	}
 
@@ -173,7 +173,7 @@ func (suite *AccessControl) TestShouldRaiseErrorDuplicateMethod() {
 		{
 			Domains: []string{"public.example.com"},
 			Policy:  "bypass",
-			Methods: []string{fasthttp.MethodGet, fasthttp.MethodGet},
+			Methods: []string{http.MethodGet, http.MethodGet},
 		},
 	}
 

@@ -5,13 +5,14 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
 
@@ -28,9 +29,9 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				t.Helper()
 
-				mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+				mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 			},
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			"",
 			"",
 		},
@@ -41,7 +42,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 
 				mock.Ctx.Configuration.WebAuthn.RelyingParties = nil
 			},
-			fasthttp.StatusNotFound,
+			http.StatusNotFound,
 			"",
 			"",
 		},
@@ -52,7 +53,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 
 				mock.Ctx.Configuration.WebAuthn.RelyingParties = map[string]schema.WebAuthnRelyingParty{}
 			},
-			fasthttp.StatusNotFound,
+			http.StatusNotFound,
 			"",
 			"",
 		},
@@ -69,7 +70,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 					},
 				}
 			},
-			fasthttp.StatusNotFound,
+			http.StatusNotFound,
 			"",
 			"",
 		},
@@ -87,7 +88,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 					},
 				}
 			},
-			fasthttp.StatusNotFound,
+			http.StatusNotFound,
 			"",
 			"",
 		},
@@ -105,7 +106,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 					},
 				}
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 			"{\"origins\":[\"https://login.example.com\",\"https://auth.example.com\"]}\n",
 			"application/json; charset=utf-8",
 		},
@@ -114,7 +115,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				t.Helper()
 
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "example.com")
+				mock.Ctx.Request.Header.Set(headers.XForwardedHost, "example.com")
 
 				mock.Ctx.Configuration.WebAuthn.RelyingParties = map[string]schema.WebAuthnRelyingParty{
 					"example.com": {
@@ -124,7 +125,7 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 					},
 				}
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 			"{\"origins\":[\"https://login.example.com\"]}\n",
 			"application/json; charset=utf-8",
 		},

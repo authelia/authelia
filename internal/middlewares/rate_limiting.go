@@ -8,13 +8,13 @@ import (
 	"context"
 	"math"
 	"net"
+	"net/http"
 	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/valyala/fasthttp"
 	"golang.org/x/time/rate"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -205,7 +205,7 @@ func WithRateLimitCollector(collector *GarbageCollector) RateLimiterOption {
 
 // HandlerRateLimitAPI handles general API responses for rate limiting.
 func HandlerRateLimitAPI(ctx *AutheliaCtx, retryAfter time.Duration) {
-	ctx.SetStatusCode(fasthttp.StatusTooManyRequests)
+	ctx.SetStatusCode(http.StatusTooManyRequests)
 
 	ctx.Response.Header.SetBytesK(headerRetryAfter, formatRetryAfter(retryAfter))
 	ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoStore)
@@ -216,7 +216,7 @@ func HandlerRateLimitAPI(ctx *AutheliaCtx, retryAfter time.Duration) {
 
 // HandlerRateLimitOpenIDConnect handles responses for the OpenID Connect 1.0 endpoints.
 func HandlerRateLimitOpenIDConnect(ctx *AutheliaCtx, retryAfter time.Duration) {
-	ctx.SetStatusCode(fasthttp.StatusTooManyRequests)
+	ctx.SetStatusCode(http.StatusTooManyRequests)
 
 	ctx.Response.Header.SetBytesK(headerRetryAfter, formatRetryAfter(retryAfter))
 	ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoStore)

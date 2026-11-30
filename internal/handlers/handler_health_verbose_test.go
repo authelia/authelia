@@ -7,12 +7,12 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -45,7 +45,7 @@ func TestHealthVerboseGET(t *testing.T) {
 			"ShouldReportOKWhenTheProviderPasses",
 			schema.ServerEndpointHealth{Providers: []string{schema.ProviderNameStorage}},
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			"ok",
 			false,
 		},
@@ -53,7 +53,7 @@ func TestHealthVerboseGET(t *testing.T) {
 			"ShouldReportServiceUnavailableWhenTheProviderFails",
 			schema.ServerEndpointHealth{Providers: []string{schema.ProviderNameStorage}},
 			errors.New("connection refused"),
-			fasthttp.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
 			"error",
 			false,
 		},
@@ -61,7 +61,7 @@ func TestHealthVerboseGET(t *testing.T) {
 			"ShouldWithholdTheErrorMessageByDefault",
 			schema.ServerEndpointHealth{Providers: []string{schema.ProviderNameStorage}},
 			errors.New("connection refused to postgres://user@db.internal:5432"),
-			fasthttp.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
 			"error",
 			false,
 		},
@@ -69,7 +69,7 @@ func TestHealthVerboseGET(t *testing.T) {
 			"ShouldIncludeTheErrorMessageWhenDetailedIsEnabled",
 			schema.ServerEndpointHealth{Providers: []string{schema.ProviderNameStorage}, Detailed: true},
 			errors.New("connection refused to postgres://user@db.internal:5432"),
-			fasthttp.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
 			"error",
 			true,
 		},
@@ -114,21 +114,21 @@ func TestHealthVerboseGETShouldReportTheOverallStatus(t *testing.T) {
 			"ShouldReportOKWhenAllProvidersPass",
 			[]string{schema.ProviderNameStorage},
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			"ok",
 		},
 		{
 			"ShouldReportDegradedWhenSomeProvidersFail",
 			[]string{schema.ProviderNameStorage, "nonexistent"},
 			nil,
-			fasthttp.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
 			"degraded",
 		},
 		{
 			"ShouldReportErrorWhenAllProvidersFail",
 			[]string{schema.ProviderNameStorage, "nonexistent"},
 			errors.New("connection refused"),
-			fasthttp.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
 			"error",
 		},
 	}
@@ -181,7 +181,7 @@ func TestHealthVerboseGETShouldReuseTheCachedResult(t *testing.T) {
 	second := HealthVerboseResponse{}
 	require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &second))
 	assert.True(t, second.Cached)
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
 func TestHealthVerboseGETShouldNotCacheWhenDisabled(t *testing.T) {

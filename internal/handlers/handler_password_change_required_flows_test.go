@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
@@ -18,12 +19,12 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -45,7 +46,7 @@ func (s *AuthzSuite) TestShouldNotSendIdentityHeadersForAHeldSessionOnBypass() {
 
 	targetURI := s.RequireParseRequestURI("https://bypass.example.com")
 
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
 
 	userSession, err := mock.Ctx.GetSession()
 	s.Require().NoError(err)
@@ -58,7 +59,7 @@ func (s *AuthzSuite) TestShouldNotSendIdentityHeadersForAHeldSessionOnBypass() {
 
 	authz.Handler(mock.Ctx)
 
-	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
 	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteGroups))
 	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteEmail))
@@ -83,9 +84,9 @@ func (s *AuthzSuite) TestShouldRefuseBasicAuthorizationForAUserWhoMustChangeThei
 
 	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
 
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
+	mock.Ctx.Request.Header.Set(headers.ProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
 
 	mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil).AnyTimes()
 	mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).Return(true, nil).AnyTimes()
@@ -97,7 +98,7 @@ func (s *AuthzSuite) TestShouldRefuseBasicAuthorizationForAUserWhoMustChangeThei
 
 	authz.Handler(mock.Ctx)
 
-	s.NotEqual(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	s.NotEqual(http.StatusOK, mock.Ctx.Response.StatusCode())
 	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
 }
 
@@ -119,9 +120,9 @@ func (s *AuthzSuite) TestShouldAllowBasicAuthorizationForAUserWhoNeedNotChangeTh
 
 	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
 
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+	s.setRequest(mock.Ctx, http.MethodGet, targetURI, true, false)
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
+	mock.Ctx.Request.Header.Set(headers.ProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
 
 	mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil).AnyTimes()
 	mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).Return(true, nil).AnyTimes()
@@ -133,7 +134,7 @@ func (s *AuthzSuite) TestShouldAllowBasicAuthorizationForAUserWhoNeedNotChangeTh
 
 	authz.Handler(mock.Ctx)
 
-	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	s.Equal(http.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
 func TestCookieSessionAuthnStrategyPasswordChangeRequiredOnRefresh(t *testing.T) {
@@ -291,7 +292,7 @@ func TestFirstFactorPasskeyPOSTShouldHoldAUserWhoMustChangeTheirPassword(t *test
 			mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
 			mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
 			mock.Ctx.Request.SetBodyString(body)
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			us, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -321,7 +322,7 @@ func TestFirstFactorPasskeyPOSTShouldHoldAUserWhoMustChangeTheirPassword(t *test
 
 			FirstFactorPasskeyPOST(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			us, err = mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -365,7 +366,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 		Nonce:         "the-nonce",
 		CodeVerifier:  "the-verifier",
 		TargetURL:     "https://app.example.com",
-		RequestMethod: fasthttp.MethodGet,
+		RequestMethod: http.MethodGet,
 		Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
 	}
 
@@ -382,8 +383,8 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 
 	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-	assert.NotEqual(t, "https://app.example.com/", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+	assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+	assert.NotEqual(t, "https://app.example.com/", string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 	userSession, err = mock.Ctx.GetSession()
 	require.NoError(t, err)
@@ -425,7 +426,7 @@ func TestFirstFactorPasswordPOSTShouldLookUpTheUserOnce(t *testing.T) {
 
 			FirstFactorPasswordPOST(nil)(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -485,7 +486,7 @@ func TestChangePasswordPOSTShouldClearTheRequiredAttributeOutsideTheHeldFlow(t *
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	var found bool
 

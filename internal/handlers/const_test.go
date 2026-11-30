@@ -6,18 +6,17 @@ package handlers
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"regexp"
 	"time"
-
-	"github.com/valyala/fasthttp"
 )
 
 var (
 	testRequestMethods = []string{
-		fasthttp.MethodOptions, fasthttp.MethodHead, fasthttp.MethodGet,
-		fasthttp.MethodDelete, fasthttp.MethodPatch, fasthttp.MethodPost,
-		fasthttp.MethodPut, fasthttp.MethodConnect, fasthttp.MethodTrace,
+		http.MethodOptions, http.MethodHead, http.MethodGet,
+		http.MethodDelete, http.MethodPatch, http.MethodPost,
+		http.MethodPut, http.MethodConnect, http.MethodTrace,
 	}
 
 	testXHR = map[string]bool{

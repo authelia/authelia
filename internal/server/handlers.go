@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"path"
 	"strings"
 	"time"
@@ -45,18 +46,18 @@ func handleError(cpath string, trustedProxies schema.ServerHeadersTrustedProxies
 
 		switch {
 		case errors.As(err, &fsbErr):
-			statusCode = fasthttp.StatusRequestHeaderFieldsTooLarge
+			statusCode = http.StatusRequestHeaderFieldsTooLarge
 			message = fmt.Sprintf(errFmtMessageServerReadBuffer, cpath)
 		case errors.As(err, &noErr):
 			if noErr.Timeout() {
-				statusCode = fasthttp.StatusRequestTimeout
+				statusCode = http.StatusRequestTimeout
 				message = errMessageServerRequestTimeout
 			} else {
-				statusCode = fasthttp.StatusBadRequest
+				statusCode = http.StatusBadRequest
 				message = errMessageServerNetwork
 			}
 		default:
-			statusCode = fasthttp.StatusBadRequest
+			statusCode = http.StatusBadRequest
 			message = errMessageServerGeneric
 
 			if ctx.IsTLS() {
@@ -66,7 +67,7 @@ func handleError(cpath string, trustedProxies schema.ServerHeadersTrustedProxies
 
 			if matches := reTLSRequestOnPlainTextSocketErr.FindStringSubmatch(err.Error()); len(matches) == 3 {
 				if version, verr := utils.TLSVersionFromBytesString(matches[1] + matches[2]); verr == nil && version != -1 {
-					statusCode = fasthttp.StatusBadRequest
+					statusCode = http.StatusBadRequest
 					message = fmt.Sprintf(errFmtMessageServerTLSVersion, tls.VersionName(uint16(version))) //nolint:gosec // This conversion is safe as the only versions potentially returned are from the crypto/tls pkg.
 				}
 			}
@@ -89,7 +90,7 @@ func handleNotFound(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 
 		for i := 0; i < len(dirsHTTPServer); i++ {
 			if uri == dirsHTTPServer[i].name || strings.HasPrefix(uri, dirsHTTPServer[i].prefix) {
-				handlers.SetStatusCodeResponse(ctx, fasthttp.StatusNotFound)
+				handlers.SetStatusCodeResponse(ctx, http.StatusNotFound)
 
 				return
 			}
@@ -102,8 +103,8 @@ func handleNotFound(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 func handleMethodNotAllowed(ctx *fasthttp.RequestCtx) {
 	middlewares.SetContentTypeTextPlain(ctx)
 
-	ctx.SetStatusCode(fasthttp.StatusMethodNotAllowed)
-	ctx.SetBodyString(fmt.Sprintf("%d %s", fasthttp.StatusMethodNotAllowed, fasthttp.StatusMessage(fasthttp.StatusMethodNotAllowed)))
+	ctx.SetStatusCode(http.StatusMethodNotAllowed)
+	ctx.SetBodyString(fmt.Sprintf("%d %s", http.StatusMethodNotAllowed, http.StatusText(http.StatusMethodNotAllowed)))
 }
 
 // RegisterRoutesBridgedFunc is a function which registers routes that require the middleware bridge.
@@ -156,7 +157,7 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 		WithPreMiddlewares(middlewares.SecurityHeadersRelaxed, middlewares.SecurityHeadersCSPSelf).Build()
 
 	policyCORSPublicGET := middlewares.NewCORSPolicyBuilder().
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodGet).
+		WithAllowedMethods(http.MethodOptions, http.MethodGet).
 		WithAllowedOrigins("*").
 		Build()
 
@@ -427,7 +428,7 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 		Build()
 
 	policyCORSPublicGET := middlewares.NewCORSPolicyBuilder().
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodGet).
+		WithAllowedMethods(http.MethodOptions, http.MethodGet).
 		WithAllowedOrigins("*").
 		Build()
 
@@ -460,7 +461,7 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 	r.POST(oidc.EndpointPathAuthorization, authorizationPOST)
 
 	policyCORSDeviceAuthorization := middlewares.NewCORSPolicyBuilder().
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodPost).
+		WithAllowedMethods(http.MethodOptions, http.MethodPost).
 		WithAllowedOrigins(allowedOrigins...).
 		WithEnabled(utils.IsStringInSlice(oidc.EndpointDeviceAuthorization, config.IdentityProviders.OIDC.CORS.Endpoints)).
 		Build()
@@ -470,14 +471,14 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 	r.PUT(oidc.EndpointPathDeviceAuthorization, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointDeviceAuthorization), middlewares.CrossSiteRequestForgery(bridge(middlewares.RequireCSRFToken(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2DeviceAuthorizationPUT))))))
 
 	policyCORSPAR := middlewares.NewCORSPolicyBuilder().
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodPost).
+		WithAllowedMethods(http.MethodOptions, http.MethodPost).
 		WithAllowedOrigins(allowedOrigins...).
 		WithEnabled(utils.IsStringInSliceFold(oidc.EndpointPushedAuthorizationRequest, config.IdentityProviders.OIDC.CORS.Endpoints)).
 		Build()
 
 	rateLimitPAR := middlewares.NewRateLimiter(
 		middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectPushedAuthorizationRequest),
-		middlewares.WithRateLimitExemptStatusCodes(fasthttp.StatusCreated),
+		middlewares.WithRateLimitExemptStatusCodes(http.StatusCreated),
 		middlewares.WithRateLimitErrorHandler(middlewares.HandlerRateLimitOpenIDConnect),
 		middlewares.WithRateLimitCollector(providers.GarbageCollector),
 	).Middleware()
@@ -487,14 +488,14 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 
 	policyCORSToken := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodPost).
+		WithAllowedMethods(http.MethodOptions, http.MethodPost).
 		WithAllowedOrigins(allowedOrigins...).
 		WithEnabled(utils.IsStringInSlice(oidc.EndpointToken, config.IdentityProviders.OIDC.CORS.Endpoints)).
 		Build()
 
 	rateLimitToken := middlewares.NewRateLimiter(
 		middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectToken),
-		middlewares.WithRateLimitExemptStatusCodes(fasthttp.StatusOK),
+		middlewares.WithRateLimitExemptStatusCodes(http.StatusOK),
 		middlewares.WithRateLimitErrorHandler(middlewares.HandlerRateLimitOpenIDConnect),
 		middlewares.WithRateLimitCollector(providers.GarbageCollector),
 	).Middleware()
@@ -504,14 +505,14 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 
 	policyCORSUserinfo := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodGet, fasthttp.MethodPost).
+		WithAllowedMethods(http.MethodOptions, http.MethodGet, http.MethodPost).
 		WithAllowedOrigins(allowedOrigins...).
 		WithEnabled(utils.IsStringInSlice(oidc.EndpointUserinfo, config.IdentityProviders.OIDC.CORS.Endpoints)).
 		Build()
 
 	rateLimitUserInfo := middlewares.NewRateLimiter(
 		middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectUserInfo),
-		middlewares.WithRateLimitExemptStatusCodes(fasthttp.StatusOK),
+		middlewares.WithRateLimitExemptStatusCodes(http.StatusOK),
 		middlewares.WithRateLimitErrorHandler(middlewares.HandlerRateLimitOpenIDConnect),
 		middlewares.WithRateLimitCollector(providers.GarbageCollector),
 	).Middleware()
@@ -522,7 +523,7 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 
 	policyCORSIntrospection := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodPost).
+		WithAllowedMethods(http.MethodOptions, http.MethodPost).
 		WithAllowedOrigins(allowedOrigins...).
 		WithEnabled(utils.IsStringInSlice(oidc.EndpointIntrospection, config.IdentityProviders.OIDC.CORS.Endpoints)).
 		Build()
@@ -538,14 +539,14 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 
 	policyCORSRevocation := middlewares.NewCORSPolicyBuilder().
 		WithAllowCredentials(true).
-		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodPost).
+		WithAllowedMethods(http.MethodOptions, http.MethodPost).
 		WithAllowedOrigins(allowedOrigins...).
 		WithEnabled(utils.IsStringInSlice(oidc.EndpointRevocation, config.IdentityProviders.OIDC.CORS.Endpoints)).
 		Build()
 
 	rateLimitRevocation := middlewares.NewRateLimiter(
 		middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectRevocation),
-		middlewares.WithRateLimitExemptStatusCodes(fasthttp.StatusOK),
+		middlewares.WithRateLimitExemptStatusCodes(http.StatusOK),
 		middlewares.WithRateLimitErrorHandler(middlewares.HandlerRateLimitOpenIDConnect),
 		middlewares.WithRateLimitCollector(providers.GarbageCollector),
 	).Middleware()
@@ -571,8 +572,8 @@ func handlerMetrics(provider metrics.Provider, path string) fasthttp.RequestHand
 	r.GET(path, fasthttpadaptor.NewFastHTTPHandler(promhttp.InstrumentMetricHandler(registerer, handler)))
 
 	r.HandleMethodNotAllowed = true
-	r.MethodNotAllowed = handlers.Status(fasthttp.StatusMethodNotAllowed)
-	r.NotFound = handlers.Status(fasthttp.StatusNotFound)
+	r.MethodNotAllowed = handlers.Status(http.StatusMethodNotAllowed)
+	r.NotFound = handlers.Status(http.StatusNotFound)
 
 	return r.Handler
 }

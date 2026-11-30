@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -19,9 +20,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
@@ -76,12 +77,12 @@ func TestShouldServeDevWorkflowIndexTemplateAsJSONWithQuotedPolicyURL(t *testing
 	mock.Ctx.Configuration.Server = schema.DefaultServerConfiguration
 	mock.Ctx.Configuration.PrivacyPolicy = schema.PrivacyPolicy{Enabled: true, PolicyURL: policy}
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+	mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+	mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 
 	ServeTemplatedFile(tmpl.GetAssetIndexTemplate(), NewTemplatedFileOptions(&mock.Ctx.Configuration))(mock.Ctx)
 
-	require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	var info map[string]string
 

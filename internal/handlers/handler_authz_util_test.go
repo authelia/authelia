@@ -5,17 +5,18 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -110,152 +111,152 @@ func TestGetAuthzRedirectStatusCode(t *testing.T) {
 	}{
 		{
 			Name:     "ShouldReturnFoundForGet",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "text/html",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnFoundForOptions",
-			Method:   fasthttp.MethodOptions,
+			Method:   http.MethodOptions,
 			Accept:   "text/html",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnFoundForHead",
-			Method:   fasthttp.MethodHead,
+			Method:   http.MethodHead,
 			Accept:   "text/html",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnFoundForEmptyMethod",
 			Method:   "",
 			Accept:   "text/html",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnSeeOtherForPost",
-			Method:   fasthttp.MethodPost,
+			Method:   http.MethodPost,
 			Accept:   "text/html",
-			Expected: fasthttp.StatusSeeOther,
+			Expected: http.StatusSeeOther,
 		},
 		{
 			Name:     "ShouldReturnSeeOtherForPut",
-			Method:   fasthttp.MethodPut,
+			Method:   http.MethodPut,
 			Accept:   "text/html",
-			Expected: fasthttp.StatusSeeOther,
+			Expected: http.StatusSeeOther,
 		},
 		{
 			Name:     "ShouldReturnSeeOtherForDelete",
-			Method:   fasthttp.MethodDelete,
+			Method:   http.MethodDelete,
 			Accept:   "text/html",
-			Expected: fasthttp.StatusSeeOther,
+			Expected: http.StatusSeeOther,
 		},
 		{
 			Name:     "ShouldReturnFoundForAcceptWildcard",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "*/*",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnFoundForAcceptListIncludingHTML",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "application/json, text/html;q=0.9",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForXHR",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "text/html",
 			XHR:      true,
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForXHRWithPost",
-			Method:   fasthttp.MethodPost,
+			Method:   http.MethodPost,
 			Accept:   "text/html",
 			XHR:      true,
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedWhenHTMLNotAccepted",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "application/json",
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedWhenAcceptEmpty",
-			Method:   fasthttp.MethodGet,
-			Expected: fasthttp.StatusUnauthorized,
+			Method:   http.MethodGet,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnFoundForNavigate",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "text/html",
 			Mode:     "navigate",
 			Dest:     "document",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnSeeOtherForNavigateWithPost",
-			Method:   fasthttp.MethodPost,
+			Method:   http.MethodPost,
 			Accept:   "text/html",
 			Mode:     "navigate",
 			Dest:     "document",
-			Expected: fasthttp.StatusSeeOther,
+			Expected: http.StatusSeeOther,
 		},
 		{
 			Name:     "ShouldReturnFoundForNavigateWithoutDest",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Mode:     "navigate",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnFoundForNavigateWhenHTMLNotAccepted",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "application/json",
 			Mode:     "navigate",
 			Dest:     "document",
-			Expected: fasthttp.StatusFound,
+			Expected: http.StatusFound,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForFetchWithAcceptWildcard",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "*/*",
 			Mode:     "cors",
 			Dest:     "empty",
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForSameOriginFetch",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "text/html",
 			Mode:     "same-origin",
 			Dest:     "empty",
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForScript",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "*/*",
 			Mode:     "no-cors",
 			Dest:     "script",
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForWebSocket",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "*/*",
 			Mode:     "websocket",
 			Dest:     "websocket",
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 		{
 			Name:     "ShouldReturnUnauthorizedForIFrameNavigate",
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Accept:   "text/html",
 			Mode:     "navigate",
 			Dest:     "iframe",
-			Expected: fasthttp.StatusUnauthorized,
+			Expected: http.StatusUnauthorized,
 		},
 	}
 
@@ -265,7 +266,7 @@ func TestGetAuthzRedirectStatusCode(t *testing.T) {
 			defer mock.Close()
 
 			if tc.Accept != "" {
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderAccept, tc.Accept)
+				mock.Ctx.Request.Header.Set(headers.Accept, tc.Accept)
 			}
 
 			if tc.XHR {
@@ -295,35 +296,35 @@ func TestDoAuthzRedirect(t *testing.T) {
 	}{
 		{
 			Name:         "ShouldRedirectWithBodyForGet",
-			Method:       fasthttp.MethodGet,
-			StatusCode:   fasthttp.StatusFound,
-			Expected:     fasthttp.StatusFound,
+			Method:       http.MethodGet,
+			StatusCode:   http.StatusFound,
+			Expected:     http.StatusFound,
 			ExpectedBody: "<a href=\"https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com\">302 Found</a>",
 		},
 		{
 			Name:         "ShouldRedirectWithBodyForPost",
-			Method:       fasthttp.MethodPost,
-			StatusCode:   fasthttp.StatusSeeOther,
-			Expected:     fasthttp.StatusSeeOther,
+			Method:       http.MethodPost,
+			StatusCode:   http.StatusSeeOther,
+			Expected:     http.StatusSeeOther,
 			ExpectedBody: "<a href=\"https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com\">303 See Other</a>",
 		},
 		{
 			Name:       "ShouldRedirectWithoutBodyForHead",
-			Method:     fasthttp.MethodHead,
-			StatusCode: fasthttp.StatusFound,
-			Expected:   fasthttp.StatusFound,
+			Method:     http.MethodHead,
+			StatusCode: http.StatusFound,
+			Expected:   http.StatusFound,
 		},
 		{
 			Name:       "ShouldRedirectWithoutBodyForHeadWithUnauthorized",
-			Method:     fasthttp.MethodHead,
-			StatusCode: fasthttp.StatusUnauthorized,
-			Expected:   fasthttp.StatusUnauthorized,
+			Method:     http.MethodHead,
+			StatusCode: http.StatusUnauthorized,
+			Expected:   http.StatusUnauthorized,
 		},
 		{
 			Name:         "ShouldRedirectWithBodyForUnauthorized",
-			Method:       fasthttp.MethodGet,
-			StatusCode:   fasthttp.StatusUnauthorized,
-			Expected:     fasthttp.StatusUnauthorized,
+			Method:       http.MethodGet,
+			StatusCode:   http.StatusUnauthorized,
+			Expected:     http.StatusUnauthorized,
 			ExpectedBody: "<a href=\"https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com\">401 Unauthorized</a>",
 		},
 	}
@@ -348,7 +349,7 @@ func TestDoAuthzRedirect(t *testing.T) {
 			doAuthzRedirect(mock.Ctx, authn, redirectionURL, tc.StatusCode)
 
 			assert.Equal(t, tc.Expected, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, redirectionURL.String(), string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, redirectionURL.String(), string(mock.Ctx.Response.Header.Peek(headers.Location)))
 			assert.Equal(t, tc.ExpectedBody, string(mock.Ctx.Response.Body()))
 		})
 	}

@@ -6,11 +6,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
@@ -24,7 +24,7 @@ func TestOAuth2JSONWebKeySetGET(t *testing.T) {
 
 		OAuth2JSONWebKeySetGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, "application/json; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
 
 		out := struct {
@@ -51,7 +51,7 @@ func TestOAuth2JSONWebKeySetGET(t *testing.T) {
 
 		OAuth2JSONWebKeySetGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpJSONWebKeySetIssuerError, "missing required X-Forwarded-Host header")
 	})

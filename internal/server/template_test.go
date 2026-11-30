@@ -6,6 +6,7 @@ package server
 
 import (
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -14,9 +15,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -47,13 +48,13 @@ func TestShouldTemplateOpenAPI(t *testing.T) {
 
 	handler := ServeTemplatedOpenAPI(provider.GetAssetOpenAPISpecTemplate(), opts)
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+	mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+	mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 	mock.Ctx.Request.Header.Set("X-Forwarded-URI", "/api/openapi.yml")
 
 	handler(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	body := string(mock.Ctx.Response.Body())
 
@@ -81,46 +82,46 @@ func TestServeTemplatedFile(t *testing.T) {
 	}{
 		{
 			"ShouldServeIndexWithDefaultLanguage",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 			true,
 		},
 		{
 			"ShouldServeIndexWithCustomLanguage",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"fr",
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 			true,
 		},
 		{
 			"ShouldServeIndexWithInvalidLanguageFallback",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"<script>alert(1)</script>",
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 			true,
 		},
 		{
 			"ShouldHandleHEADRequest",
-			fasthttp.MethodHead,
+			http.MethodHead,
 			"",
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 			true,
 		},
 		{
 			"ShouldUseCustomCSPTemplate",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
 			"default-src 'self'; script-src 'nonce-${NONCE}'",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 			true,
 		},
@@ -146,8 +147,8 @@ func TestServeTemplatedFile(t *testing.T) {
 			handler := ServeTemplatedFile(tmpl.GetAssetIndexTemplate(), opts)
 
 			mock.Ctx.Request.Header.SetMethod(tc.method)
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+			mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 
 			if tc.language != "" {
 				mock.Ctx.Request.Header.SetCookie("language", tc.language)
@@ -162,7 +163,7 @@ func TestServeTemplatedFile(t *testing.T) {
 			}
 
 			if tc.expectCSP {
-				csp := string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy))
+				csp := string(mock.Ctx.Response.Header.Peek(headers.ContentSecurityPolicy))
 				assert.NotEmpty(t, csp)
 
 				if tc.cspTemplate == "" {
@@ -194,22 +195,22 @@ func TestServeTemplatedFileShouldServeIdentityWithPerRequestNonce(t *testing.T) 
 
 		mock.Ctx.Configuration.Server = schema.DefaultServerConfiguration
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderAcceptEncoding, "br, gzip, deflate")
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+		mock.Ctx.Request.Header.Set(headers.AcceptEncoding, "br, gzip, deflate")
+		mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 
 		handler(mock.Ctx)
 
-		require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
-		assert.Empty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderContentEncoding))
+		assert.Empty(t, mock.Ctx.Response.Header.Peek(headers.ContentEncoding))
 		assert.Contains(t, string(mock.Ctx.Response.Header.ContentType()), "text/html")
 
 		body := string(mock.Ctx.Response.Body())
 
 		assert.Contains(t, body, `data-theme="grey"`)
 
-		matches := reTestCSPNonce.FindStringSubmatch(string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+		matches := reTestCSPNonce.FindStringSubmatch(string(mock.Ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
 		require.Len(t, matches, 2)
 
 		assert.Contains(t, body, `<meta property="csp-nonce" content="`+matches[1]+`" />`)
@@ -248,9 +249,9 @@ func TestHandlerMainShouldServeTemplatedIndexUncompressed(t *testing.T) {
 		method         string
 		acceptEncoding string
 	}{
-		{"ShouldServeIdentityToBrotliGET", fasthttp.MethodGet, "br"},
-		{"ShouldServeIdentityToGzipGET", fasthttp.MethodGet, "gzip"},
-		{"ShouldServeIdentityToBrotliHEAD", fasthttp.MethodHead, "br"},
+		{"ShouldServeIdentityToBrotliGET", http.MethodGet, "br"},
+		{"ShouldServeIdentityToGzipGET", http.MethodGet, "gzip"},
+		{"ShouldServeIdentityToBrotliHEAD", http.MethodHead, "br"},
 	}
 
 	for _, tc := range testCases {
@@ -260,20 +261,20 @@ func TestHandlerMainShouldServeTemplatedIndexUncompressed(t *testing.T) {
 			for range 2 {
 				ctx := newAssetRequestCtx(tc.method, "/", tc.acceptEncoding)
 
-				ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-				ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+				ctx.Request.Header.Set(headers.XForwardedProto, "https")
+				ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 
 				handler(ctx)
 
-				require.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+				require.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 
-				assert.Empty(t, ctx.Response.Header.Peek(fasthttp.HeaderContentEncoding))
+				assert.Empty(t, ctx.Response.Header.Peek(headers.ContentEncoding))
 				assert.Contains(t, string(ctx.Response.Header.ContentType()), "text/html")
 
-				matches := reTestCSPNonce.FindStringSubmatch(string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				matches := reTestCSPNonce.FindStringSubmatch(string(ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
 				require.Len(t, matches, 2)
 
-				if tc.method == fasthttp.MethodGet {
+				if tc.method == http.MethodGet {
 					body := string(ctx.Response.Body())
 
 					assert.Contains(t, body, `data-theme="grey"`)
@@ -282,7 +283,7 @@ func TestHandlerMainShouldServeTemplatedIndexUncompressed(t *testing.T) {
 					assert.True(t, ctx.Response.SkipBody)
 					assert.Empty(t, ctx.Response.Body())
 
-					contentLength, err := strconv.Atoi(string(ctx.Response.Header.Peek(fasthttp.HeaderContentLength)))
+					contentLength, err := strconv.Atoi(string(ctx.Response.Header.Peek(headers.ContentLength)))
 
 					require.NoError(t, err)
 					assert.Positive(t, contentLength)
@@ -312,12 +313,12 @@ func TestETagRootURL(t *testing.T) {
 		{
 			"ShouldReturn200OnFirstRequest",
 			false,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldReturn304WithMatchingETag",
 			true,
-			fasthttp.StatusNotModified,
+			http.StatusNotModified,
 		},
 	}
 
@@ -342,8 +343,8 @@ func TestETagRootURL(t *testing.T) {
 
 			mock.ResetSessionProvider()
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+			mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 			mock.Ctx.Request.Header.Set("X-Forwarded-URI", "/api/openapi.yml")
 
 			if tc.sendETag {
@@ -353,8 +354,8 @@ func TestETagRootURL(t *testing.T) {
 				firstMock.Ctx.Configuration.Server = schema.DefaultServerConfiguration
 				firstMock.Ctx.Configuration.Session = mock.Ctx.Configuration.Session
 				firstMock.ResetSessionProvider()
-				firstMock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-				firstMock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+				firstMock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+				firstMock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example.com")
 				firstMock.Ctx.Request.Header.Set("X-Forwarded-URI", "/api/openapi.yml")
 
 				handler(firstMock.Ctx)
@@ -652,12 +653,12 @@ func TestServeTemplatedFileShouldServePasskeyLoginPerOrigin(t *testing.T) {
 
 			handler := ServeTemplatedFile(tmpl.GetAssetIndexTemplate(), NewTemplatedFileOptions(&mock.Ctx.Configuration))
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedProto, "https")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 
 			handler(mock.Ctx)
 
-			require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Contains(t, string(mock.Ctx.Response.Body()), `data-passkeylogin="`+tc.expected+`"`)
 		})
 	}

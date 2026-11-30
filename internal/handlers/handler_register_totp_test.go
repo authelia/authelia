@@ -6,13 +6,13 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"net/mail"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -48,7 +48,7 @@ func TestShouldReturnTOTPRegisterOptions(t *testing.T) {
 				mock.TOTPMock.EXPECT().Options().Return(*totp.NewTOTPOptionsFromSchema(mock.Ctx.Configuration.TOTP))
 			},
 			`{"status":"OK","data":{"algorithm":"SHA1","algorithms":["SHA1"],"length":6,"lengths":[6],"period":30,"periods":[30]}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -67,7 +67,7 @@ func TestShouldReturnTOTPRegisterOptions(t *testing.T) {
 				mock.TOTPMock.EXPECT().Options().Return(*totp.NewTOTPOptionsFromSchema(mock.Ctx.Configuration.TOTP))
 			},
 			`{"status":"OK","data":{"algorithm":"SHA256","algorithms":["SHA1","SHA256"],"length":6,"lengths":[6,8],"period":30,"periods":[30,60,90]}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -75,7 +75,7 @@ func TestShouldReturnTOTPRegisterOptions(t *testing.T) {
 			schema.TOTP{DefaultAlgorithm: "SHA256", AllowedAlgorithms: []string{"SHA1", "SHA256"}, DefaultDigits: 6, AllowedDigits: []int{6, 8}, DefaultPeriod: 30, AllowedPeriods: []int{30, 60, 90}},
 			nil,
 			`{"status":"KO","code":"totp_options_failed","message":"Unable to retrieve TOTP registration options."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving TOTP registration options", "user is anonymous")
 			},
@@ -87,7 +87,7 @@ func TestShouldReturnTOTPRegisterOptions(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"totp_options_failed","message":"Unable to retrieve TOTP registration options."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving TOTP registration options: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -154,7 +154,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 				)
 			},
 			`{"status":"OK","data":{"base32_secret":"","otpauth_url":"otpauth://totp/:john?algorithm=SHA1\u0026digits=6\u0026issuer=\u0026period=30\u0026secret="}}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -176,7 +176,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session for user 'john': error occurred validating registration options selection", "the algorithm 'SHA1', period '30', or length '20' was not permitted by configured policy")
 			},
@@ -187,7 +187,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 			`{"algorithm":"SHA1","length":6,"period":30}`,
 			nil,
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session", "user is anonymous")
 			},
@@ -200,7 +200,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -220,7 +220,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session for user 'john': error parsing the request body", "invalid character 'S' after object key")
 			},
@@ -260,7 +260,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session for user 'john': error generating TOTP configuration", "no issuer")
 			},
@@ -304,7 +304,7 @@ func TestTOTPRegisterDELETE(t *testing.T) {
 			"ShouldFailAnonymous",
 			nil,
 			`{"status":"KO","code":"totp_register_session_delete_failed","message":"Unable to delete one-time password registration session."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			nil,
 		},
 		{
@@ -320,7 +320,7 @@ func TestTOTPRegisterDELETE(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -339,7 +339,7 @@ func TestTOTPRegisterDELETE(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 				require.NoError(t, err)
@@ -353,7 +353,7 @@ func TestTOTPRegisterDELETE(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"totp_register_session_delete_failed","message":"Unable to delete one-time password registration session."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting a TOTP registration session: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -411,7 +411,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': the user did not initiate a registration session on their current session", "")
 			},
@@ -439,7 +439,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error parsing the request body", "invalid character '1' after object key:value pair")
 			},
@@ -467,7 +467,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error occurred validating the session", "the registration session is expired")
 			},
@@ -478,7 +478,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 			`{"token":012345"}`,
 			nil,
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session", "user is anonymous")
 			},
@@ -491,7 +491,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -526,7 +526,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john'", "user input did not match any expected value")
 			},
@@ -561,7 +561,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error occurred validating the user input against the session", "pink staple")
 			},
@@ -612,7 +612,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -668,7 +668,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -717,7 +717,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred sending notification to user 'john' while attempting to alert them of an important event", "kittens")
 			},
@@ -764,7 +764,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred looking up user details for user 'john' while attempting to alert them of an important event", "no email address was found for user")
 			},
@@ -811,7 +811,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred looking up user details for user 'john' while attempting to alert them of an important event", "lookup failure")
 			},
@@ -854,7 +854,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error occurred saving the TOTP configuration to the storage backend", "failed to connect")
 			},
@@ -893,7 +893,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error occurred saving the TOTP history to the storage backend", "failed to connect")
 			},
@@ -939,7 +939,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 			"ShouldFailAnonymous",
 			nil,
 			`{"status":"KO","code":"totp_delete_failed","message":"Unable to delete one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			nil,
 		},
 		{
@@ -965,7 +965,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -991,7 +991,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred sending notification to user 'john' while attempting to alert them of an important event", "bad conn")
 			},
@@ -1018,7 +1018,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred looking up user details for user 'john' while attempting to alert them of an important event", "lookup err")
 			},
@@ -1044,7 +1044,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_delete_failed","message":"Unable to delete one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting a TOTP configuration for user 'john': error occurred deleting configuration from the storage backend", "not a sql")
 			},
@@ -1072,7 +1072,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"totp_delete_failed","message":"Unable to delete one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting a TOTP configuration for user 'john': error occurred loading configuration from the storage backend", "not found")
 			},
@@ -1083,7 +1083,7 @@ func TestTOTPConfigurationDELETE(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"totp_delete_failed","message":"Unable to delete one-time password."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting a TOTP configuration: error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},

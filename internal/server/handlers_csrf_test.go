@@ -5,6 +5,7 @@
 package server
 
 import (
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -107,7 +109,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 
 	for method, paths := range r.List() {
 		switch method {
-		case fasthttp.MethodGet, fasthttp.MethodHead, fasthttp.MethodOptions, "*":
+		case http.MethodGet, http.MethodHead, http.MethodOptions, "*":
 			continue
 		}
 
@@ -142,8 +144,8 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 
 			ctx := newAssetRequestCtx(method, regexpTestCSRFRouteParam.ReplaceAllString(path, "example"), "")
 			ctx.Request.Header.SetHost("login.example.com")
-			ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-			ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com")
+			ctx.Request.Header.Set(headers.XForwardedProto, "https")
+			ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com")
 			ctx.Request.Header.Set("Sec-Fetch-Site", "same-origin")
 
 			for name, value := range cookies {
@@ -154,7 +156,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 
 			handler(ctx)
 
-			assert.Equal(t, fasthttp.StatusForbidden, ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusForbidden, ctx.Response.StatusCode())
 
 			rejected := false
 
@@ -174,10 +176,10 @@ var regexpTestCSRFRouteParam = regexp.MustCompile(`\{[^}]+}`)
 func newTestCSRFRouteSessionCookies(t *testing.T, config *schema.Configuration, providers middlewares.Providers) (cookies map[string]string) {
 	t.Helper()
 
-	ctx := middlewares.NewAutheliaCtx(newAssetRequestCtx(fasthttp.MethodGet, "/api/state", ""), *config, providers)
+	ctx := middlewares.NewAutheliaCtx(newAssetRequestCtx(http.MethodGet, "/api/state", ""), *config, providers)
 	ctx.Request.Header.SetHost("login.example.com")
-	ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com")
+	ctx.Request.Header.Set(headers.XForwardedProto, "https")
+	ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com")
 
 	userSession, err := ctx.GetSession()
 	require.NoError(t, err)

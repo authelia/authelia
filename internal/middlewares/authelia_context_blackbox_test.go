@@ -7,6 +7,7 @@ package middlewares_test
 import (
 	"math"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/handlers"
+	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -59,7 +61,7 @@ func TestAutheliaCtx_RemoteIP(t *testing.T) {
 			mock.Ctx.SetRemoteAddr(&net.TCPAddr{Port: 80, IP: net.ParseIP("127.0.0.127")})
 
 			if tc.have != nil {
-				mock.Ctx.Request.Header.SetBytesV(fasthttp.HeaderXForwardedFor, tc.have)
+				mock.Ctx.Request.Header.SetBytesV(hdr.XForwardedFor, tc.have)
 			}
 
 			assert.Equal(t, tc.expected, mock.Ctx.RemoteIP())
@@ -207,8 +209,8 @@ func TestAutheliaCtx_TemplateRootURL(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtx(t)
 			defer mock.Close()
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, tc.proto)
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(hdr.XForwardedProto, tc.proto)
+			mock.Ctx.Request.Header.Set(hdr.XForwardedHost, tc.host)
 
 			if tc.base != "" {
 				mock.Ctx.SetUserValue(middlewares.UserValueKeyBaseURL, tc.base)
@@ -237,8 +239,8 @@ func TestAutheliaCtx_GetCookieDomain(t *testing.T) {
 		{
 			"ShouldHandleXForwarded",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
 			},
 			schema.Session{
 				Cookies: []schema.SessionCookie{
@@ -253,8 +255,8 @@ func TestAutheliaCtx_GetCookieDomain(t *testing.T) {
 		{
 			"ShouldHandleXForwardedError",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "a!@#*(&!@#(*uth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "a!@#*(&!@#(*uth.example.com",
 			},
 			schema.Session{
 				Cookies: []schema.SessionCookie{
@@ -333,8 +335,8 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 		{
 			"ShouldHandleXForwarded",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
 			},
 			"https://auth.example.com/",
 			"",
@@ -342,9 +344,9 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 		{
 			"ShouldHandleXForwardedWithPath",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
-				"X-Forwarded-URI":              "/abc",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
+				"X-Forwarded-URI":   "/abc",
 			},
 			"https://auth.example.com/abc",
 			"",
@@ -352,8 +354,8 @@ func TestAutheliaCtx_GetXOriginalURLOrXForwardedURL(t *testing.T) {
 		{
 			"ShouldHandleXForwardedError",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "a!@#*(&!@#(*uth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "a!@#*(&!@#(*uth.example.com",
 			},
 			"",
 			`failed to parse X-Forwarded Headers: parse "https://a!@#*(&!@#(*uth.example.com/": invalid character "#" in host name`,
@@ -414,8 +416,8 @@ func TestAutheliaCtx_GetOrigin(t *testing.T) {
 		{
 			"ShouldHandleXForwarded",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
 			},
 			"https://auth.example.com",
 			"",
@@ -423,9 +425,9 @@ func TestAutheliaCtx_GetOrigin(t *testing.T) {
 		{
 			"ShouldHandleXForwardedWithPath",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
-				"X-Forwarded-URI":              "/abc",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
+				"X-Forwarded-URI":   "/abc",
 			},
 			"https://auth.example.com",
 			"",
@@ -433,8 +435,8 @@ func TestAutheliaCtx_GetOrigin(t *testing.T) {
 		{
 			"ShouldHandleXForwardedError",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "a!@#*(&!@#(*uth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "a!@#*(&!@#(*uth.example.com",
 			},
 			"",
 			`failed to parse X-Forwarded Headers: parse "https://a!@#*(&!@#(*uth.example.com/": invalid character "#" in host name`,
@@ -489,8 +491,8 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 			"ShouldHandleXForwarded",
 			nil,
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "login.example.com:8080",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "login.example.com:8080",
 			},
 			"https://login.example.com:8080",
 			"",
@@ -499,8 +501,8 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 			"ShouldHandleWrongHost",
 			nil,
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.notexample.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.notexample.com",
 			},
 			"",
 			"error occurred discovering the issuer: no session cookie configuration matches url 'https://auth.notexample.com'",
@@ -509,9 +511,9 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 			"ShouldHandleXForwardedWithPath",
 			nil,
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "login.example.com:8080",
-				"X-Forwarded-URI":              "/abc",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "login.example.com:8080",
+				"X-Forwarded-URI":   "/abc",
 			},
 			"https://login.example.com:8080",
 			"",
@@ -520,9 +522,9 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 			"ShouldHandleXForwardedWithNoScheme",
 			nil,
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: nil,
-				fasthttp.HeaderXForwardedHost:  "login.example.com:8080",
-				"X-Forwarded-URI":              "/abc",
+				hdr.XForwardedProto: nil,
+				hdr.XForwardedHost:  "login.example.com:8080",
+				"X-Forwarded-URI":   "/abc",
 			},
 			"",
 			"invalid X-Forwarded-Proto header value 'http'",
@@ -547,8 +549,8 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 				},
 			},
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "login.example.com:8080",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "login.example.com:8080",
 			},
 			"https://login.example.com:8080",
 			"",
@@ -563,8 +565,8 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 				},
 			},
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "login.example.com:8080",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "login.example.com:8080",
 			},
 			"https://login.example.com:8080",
 			"",
@@ -579,8 +581,8 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 				},
 			},
 			map[string]any{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "login.xexample.com:8080",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "login.xexample.com:8080",
 			},
 			"https://login.example.com:8080",
 			"error occurred discovering the issuer: the hostname 'login.xexample.com' does not match the configured domain 'login.example.com'",
@@ -703,8 +705,8 @@ func TestAutheliaCtx_GetXForwardedURL(t *testing.T) {
 		{
 			"ShouldHandlePresent",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
 			},
 			&url.URL{Scheme: "https", Host: "auth.example.com", Path: "/"},
 			"",
@@ -712,9 +714,9 @@ func TestAutheliaCtx_GetXForwardedURL(t *testing.T) {
 		{
 			"ShouldHandlePresentWithPath",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "auth.example.com",
-				"X-Forwarded-URI":              "/ac",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "auth.example.com",
+				"X-Forwarded-URI":   "/ac",
 			},
 			&url.URL{Scheme: "https", Host: "auth.example.com", Path: "/ac"},
 			"",
@@ -943,8 +945,8 @@ func TestAutheliaCtx_GetSessionProvider_Errors(t *testing.T) {
 		{
 			"ShouldHandleXForwardedError",
 			map[string]string{
-				fasthttp.HeaderXForwardedProto: "https",
-				fasthttp.HeaderXForwardedHost:  "a!@#*(&!@#(*uth.example.com",
+				hdr.XForwardedProto: "https",
+				hdr.XForwardedHost:  "a!@#*(&!@#(*uth.example.com",
 			},
 			schema.Session{
 				Cookies: []schema.SessionCookie{
@@ -1179,8 +1181,8 @@ func TestShouldCallNextWithAutheliaCtx(t *testing.T) {
 
 func TestShouldFallbackToNonXForwardedHeaders(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
-	mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedProto)
-	mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	mock.Ctx.Request.Header.Del(hdr.XForwardedProto)
+	mock.Ctx.Request.Header.Del(hdr.XForwardedHost)
 
 	defer mock.Close()
 
@@ -1196,26 +1198,26 @@ func TestShouldOnlyFallbackToNonXForwardedHeadersWhenNil(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	mock.Ctx.Request.Header.Del(hdr.XForwardedHost)
 
 	mock.Ctx.Request.SetRequestURI("/2fa/one-time-password")
 	mock.Ctx.Request.SetHost("localhost")
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com:1234")
+	mock.Ctx.Request.Header.Set(hdr.XForwardedHost, "auth.example.com:1234")
 	mock.Ctx.Request.Header.Set("X-Forwarded-URI", "/base/2fa/one-time-password")
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	mock.Ctx.Request.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
+	mock.Ctx.Request.Header.Set(hdr.XForwardedProto, "https")
+	mock.Ctx.Request.Header.Set("X-Forwarded-Method", http.MethodGet)
 
 	assert.Equal(t, []byte("https"), mock.Ctx.XForwardedProto())
 	assert.Equal(t, []byte("auth.example.com:1234"), mock.Ctx.GetXForwardedHost())
 	assert.Equal(t, []byte("/base/2fa/one-time-password"), mock.Ctx.GetXForwardedURI())
-	assert.Equal(t, []byte(fasthttp.MethodGet), mock.Ctx.XForwardedMethod())
+	assert.Equal(t, []byte(http.MethodGet), mock.Ctx.XForwardedMethod())
 }
 
 func TestShouldDetectXHR(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXRequestedWith, "XMLHttpRequest")
+	mock.Ctx.Request.Header.Set(hdr.XRequestedWith, "XMLHttpRequest")
 
 	assert.True(t, mock.Ctx.IsXHR())
 }
@@ -1321,7 +1323,7 @@ func TestAutheliaCtx_SecondFactorMethodsWithRelyingParties(t *testing.T) {
 				"login.example.com": {Origins: []*url.URL{{Scheme: "https", Host: "login.example.com:8080"}}},
 			}
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(hdr.XForwardedHost, tc.host)
 
 			assert.Equal(t, tc.configured, mock.Ctx.ConfiguredSecondFactorMethods())
 			assert.Equal(t, tc.available, mock.Ctx.AvailableSecondFactorMethods())
@@ -1333,7 +1335,7 @@ func TestAutheliaCtx_AvailableSecondFactorMethodsShouldExcludeWebAuthnWhenOrigin
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "!@NJK#N!@#IKJ!@NJK")
+	mock.Ctx.Request.Header.Set(hdr.XForwardedProto, "!@NJK#N!@#IKJ!@NJK")
 
 	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodDuo}, mock.Ctx.AvailableSecondFactorMethods())
 	assert.Equal(t, []string{model.SecondFactorMethodTOTP, model.SecondFactorMethodWebAuthn, model.SecondFactorMethodDuo}, mock.Ctx.ConfiguredSecondFactorMethods())

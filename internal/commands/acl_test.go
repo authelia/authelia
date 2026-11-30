@@ -7,13 +7,13 @@ package commands
 import (
 	"bytes"
 	"net"
+	"net/http"
 	"net/url"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -101,7 +101,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			groups:   true,
 			ip:       true,
 			subject:  authorization.Subject{Username: "john", Groups: []string{"example"}, IP: net.ParseIP("127.0.0.1")},
-			object:   authorization.Object{URL: &url.URL{Scheme: "https", Host: "example.com", Path: "/"}, Domain: "example.com", Method: fasthttp.MethodGet, Path: "/", CanonicalURI: "https://example.com/"},
+			object:   authorization.Object{URL: &url.URL{Scheme: "https", Host: "example.com", Path: "/"}, Domain: "example.com", Method: http.MethodGet, Path: "/", CanonicalURI: "https://example.com/"},
 			err:      "",
 		},
 	}
@@ -127,7 +127,7 @@ func TestGetSubjectAndObjectFromFlagErrors(t *testing.T) {
 			if tc.method {
 				flags.String("method", "", "")
 
-				require.NoError(t, flags.Set("method", fasthttp.MethodGet))
+				require.NoError(t, flags.Set("method", http.MethodGet))
 			}
 
 			if tc.username {
@@ -206,7 +206,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 					},
 				}
 			},
-			map[string]string{"url": "https://example.com/", "method": fasthttp.MethodGet, "username": "john", "ip": "10.0.0.1"},
+			map[string]string{"url": "https://example.com/", "method": http.MethodGet, "username": "john", "ip": "10.0.0.1"},
 			"",
 			[]string{"bypass", "rule #1"},
 		},
@@ -219,7 +219,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 					},
 				}
 			},
-			map[string]string{"url": "https://example.com/", "method": fasthttp.MethodGet},
+			map[string]string{"url": "https://example.com/", "method": http.MethodGet},
 			"",
 			[]string{"The default policy 'deny' will be applied to ALL requests as no rules are configured."},
 		},
@@ -238,7 +238,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 					},
 				}
 			},
-			map[string]string{"url": "https://example.com/", "method": fasthttp.MethodGet},
+			map[string]string{"url": "https://example.com/", "method": http.MethodGet},
 			"",
 			[]string{"two_factor", "default policy"},
 		},
@@ -257,7 +257,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 					},
 				}
 			},
-			map[string]string{"url": "https://example.com/", "method": fasthttp.MethodPost, "username": "alice", "groups": "admins", "ip": "192.168.1.1", "verbose": "true"},
+			map[string]string{"url": "https://example.com/", "method": http.MethodPost, "username": "alice", "groups": "admins", "ip": "192.168.1.1", "verbose": "true"},
 			"",
 			[]string{"one_factor", "rule #1", "alice", "admins", "192.168.1.1"},
 		},
@@ -280,7 +280,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 					},
 				}
 			},
-			map[string]string{"url": "https://example.com/", "method": fasthttp.MethodGet},
+			map[string]string{"url": "https://example.com/", "method": http.MethodGet},
 			"",
 			[]string{"two_factor", "rule #2"},
 		},
@@ -373,7 +373,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 					},
 				}
 			},
-			map[string]string{"url": "://invalid", "method": fasthttp.MethodGet},
+			map[string]string{"url": "://invalid", "method": http.MethodGet},
 			"missing protocol scheme",
 			nil,
 		},
@@ -391,7 +391,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 			cmd.SetOut(buf)
 
 			cmd.Flags().String("url", "", "")
-			cmd.Flags().String("method", fasthttp.MethodGet, "")
+			cmd.Flags().String("method", http.MethodGet, "")
 			cmd.Flags().String("username", "", "")
 			cmd.Flags().StringSlice("groups", nil, "")
 			cmd.Flags().String("ip", "", "")
@@ -418,7 +418,7 @@ func TestAccessControlCheckRunE(t *testing.T) {
 }
 
 func TestAccessControlCheckWriteOutput(t *testing.T) {
-	object, err := authorization.NewObjectMethodURL(utils.DefaultURIParser(), []byte(fasthttp.MethodGet), []byte("https://example.com/path?query=1"))
+	object, err := authorization.NewObjectMethodURL(utils.DefaultURIParser(), []byte(http.MethodGet), []byte("https://example.com/path?query=1"))
 	require.NoError(t, err)
 
 	subject := authorization.Subject{

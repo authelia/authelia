@@ -8,22 +8,21 @@ import (
 	"errors"
 	"net"
 
-	"github.com/valyala/fasthttp"
-
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 var (
 	headerXAutheliaURL = []byte("X-Authelia-URL")
 
-	headerAccept        = []byte(fasthttp.HeaderAccept)
-	headerContentLength = []byte(fasthttp.HeaderContentLength)
-	headerLocation      = []byte(fasthttp.HeaderLocation)
+	headerAccept        = []byte(headers.Accept)
+	headerContentLength = []byte(headers.ContentLength)
+	headerLocation      = []byte(headers.Location)
 
-	headerXForwardedProto = []byte(fasthttp.HeaderXForwardedProto)
-	headerXForwardedHost  = []byte(fasthttp.HeaderXForwardedHost)
-	headerXForwardedFor   = []byte(fasthttp.HeaderXForwardedFor)
-	headerXRequestedWith  = []byte(fasthttp.HeaderXRequestedWith)
+	headerXForwardedProto = []byte(headers.XForwardedProto)
+	headerXForwardedHost  = []byte(headers.XForwardedHost)
+	headerXForwardedFor   = []byte(headers.XForwardedFor)
+	headerXRequestedWith  = []byte(headers.XRequestedWith)
 
 	headerSecFetchMode = []byte("Sec-Fetch-Mode")
 	headerSecFetchDest = []byte("Sec-Fetch-Dest")
@@ -33,27 +32,27 @@ var (
 	headerXOriginalMethod  = []byte("X-Original-Method")
 	headerXForwardedMethod = []byte("X-Forwarded-Method")
 
-	headerVary         = []byte(fasthttp.HeaderVary)
-	headerOrigin       = []byte(fasthttp.HeaderOrigin)
+	headerVary         = []byte(headers.Vary)
+	headerOrigin       = []byte(headers.Origin)
 	headerSecFetchSite = []byte("Sec-Fetch-Site")
 	headerXCSRFToken   = []byte("X-CSRF-Token")
 
-	headerAccessControlAllowCredentials = []byte(fasthttp.HeaderAccessControlAllowCredentials)
-	headerAccessControlAllowHeaders     = []byte(fasthttp.HeaderAccessControlAllowHeaders)
-	headerAccessControlAllowMethods     = []byte(fasthttp.HeaderAccessControlAllowMethods)
-	headerAccessControlAllowOrigin      = []byte(fasthttp.HeaderAccessControlAllowOrigin)
-	headerAccessControlMaxAge           = []byte(fasthttp.HeaderAccessControlMaxAge)
-	headerAccessControlRequestHeaders   = []byte(fasthttp.HeaderAccessControlRequestHeaders)
-	headerAccessControlRequestMethod    = []byte(fasthttp.HeaderAccessControlRequestMethod)
-	headerRetryAfter                    = []byte(fasthttp.HeaderRetryAfter)
+	headerAccessControlAllowCredentials = []byte(headers.AccessControlAllowCredentials)
+	headerAccessControlAllowHeaders     = []byte(headers.AccessControlAllowHeaders)
+	headerAccessControlAllowMethods     = []byte(headers.AccessControlAllowMethods)
+	headerAccessControlAllowOrigin      = []byte(headers.AccessControlAllowOrigin)
+	headerAccessControlMaxAge           = []byte(headers.AccessControlMaxAge)
+	headerAccessControlRequestHeaders   = []byte(headers.AccessControlRequestHeaders)
+	headerAccessControlRequestMethod    = []byte(headers.AccessControlRequestMethod)
+	headerRetryAfter                    = []byte(headers.RetryAfter)
 
-	headerXContentTypeOptions   = []byte(fasthttp.HeaderXContentTypeOptions)
-	headerReferrerPolicy        = []byte(fasthttp.HeaderReferrerPolicy)
-	headerXFrameOptions         = []byte(fasthttp.HeaderXFrameOptions)
-	headerPragma                = []byte(fasthttp.HeaderPragma)
-	headerCacheControl          = []byte(fasthttp.HeaderCacheControl)
-	headerContentSecurityPolicy = []byte(fasthttp.HeaderContentSecurityPolicy)
-	headerContentType           = []byte(fasthttp.HeaderContentType)
+	headerXContentTypeOptions   = []byte(headers.XContentTypeOptions)
+	headerReferrerPolicy        = []byte(headers.ReferrerPolicy)
+	headerXFrameOptions         = []byte(headers.XFrameOptions)
+	headerPragma                = []byte(headers.Pragma)
+	headerCacheControl          = []byte(headers.CacheControl)
+	headerContentSecurityPolicy = []byte(headers.ContentSecurityPolicy)
+	headerContentType           = []byte(headers.ContentType)
 
 	headerPermissionsPolicy         = []byte("Permissions-Policy")
 	headerCrossOriginOpenerPolicy   = []byte("Cross-Origin-Opener-Policy")
@@ -61,8 +60,8 @@ var (
 	headerCrossOriginResourcePolicy = []byte("Cross-Origin-Resource-Policy")
 	headerXDNSPrefetchControl       = []byte("X-DNS-Prefetch-Control")
 
-	headerForwarded = []byte(fasthttp.HeaderForwarded)
-	headerVia       = []byte(fasthttp.HeaderVia)
+	headerForwarded = []byte(headers.Forwarded)
+	headerVia       = []byte(headers.Via)
 )
 
 var (

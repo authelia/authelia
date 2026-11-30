@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/valyala/fasthttp"
 	"golang.org/x/text/language"
 
 	"authelia.com/provider/jose"
@@ -26,6 +25,7 @@ import (
 	"authelia.com/provider/oauth2/handler/openid"
 	fjwt "authelia.com/provider/oauth2/token/jwt"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -598,7 +598,7 @@ func probeLogoURIIsImage(ctx ClientContext, key string) error {
 		return fmt.Errorf("response status code was '%d'", resp.StatusCode)
 	}
 
-	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get(fasthttp.HeaderContentType))
+	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get(headers.ContentType))
 	if strings.HasPrefix(mediaType, "image/") {
 		return nil
 	}

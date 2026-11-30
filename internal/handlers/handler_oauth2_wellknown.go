@@ -5,7 +5,7 @@
 package handlers
 
 import (
-	"github.com/valyala/fasthttp"
+	"net/http"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
@@ -38,15 +38,15 @@ func WellKnownOAuthAuthorizationServerGET(ctx *middlewares.AutheliaCtx) {
 	if metadata, err = ctx.Providers.OpenIDConnect.NewOAuth2AuthorizationServerMetadata(ctx); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("OAuth 2.0 Discovery Request could not be processed: error occurred building the metadata")
 
-		ctx.ReplyStatusCode(fasthttp.StatusInternalServerError)
+		ctx.ReplyStatusCode(http.StatusInternalServerError)
 
 		return
 	}
 
-	if err = ctx.ReplyJSON(metadata, fasthttp.StatusOK); err != nil {
+	if err = ctx.ReplyJSON(metadata, http.StatusOK); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred encoding JSON response")
 
-		ctx.ReplyStatusCode(fasthttp.StatusInternalServerError)
+		ctx.ReplyStatusCode(http.StatusInternalServerError)
 
 		return
 	}

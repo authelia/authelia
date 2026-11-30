@@ -26,8 +26,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -611,8 +611,8 @@ func getDomainEnvInfo(domain string) (info map[string]string, err error) {
 		return info, err
 	}
 
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	req.Header.Set(fasthttp.HeaderXForwardedHost, domain)
+	req.Header.Set(headers.XForwardedProto, "https")
+	req.Header.Set(headers.XForwardedHost, domain)
 
 	if resp, err = client.Do(req); err != nil {
 		return info, err

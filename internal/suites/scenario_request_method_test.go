@@ -12,7 +12,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func NewRequestMethodScenario() *RequestMethodScenario {
@@ -41,9 +42,9 @@ func (s *RequestMethodScenario) TestShouldRespondWithAppropriateMethodNotAllowed
 		uri      string
 		expected []string
 	}{
-		{"RootPathShouldShowAllowedMethodsOnInvalidRequest", fasthttp.MethodPost, AutheliaBaseURL, []string{fasthttp.MethodGet, fasthttp.MethodHead, fasthttp.MethodOptions}},
-		{"OpenAPISpecificationShouldShowAllowedMethodsOnInvalidRequest", fasthttp.MethodPost, fmt.Sprintf("%s/api/openapi.yml", AutheliaBaseURL), []string{fasthttp.MethodGet, fasthttp.MethodHead, fasthttp.MethodOptions}},
-		{"LocalesShouldShowAllowedMethodsOnInvalidRequest", fasthttp.MethodPost, fmt.Sprintf("%s/locales/en/portal.json", AutheliaBaseURL), []string{fasthttp.MethodGet, fasthttp.MethodHead, fasthttp.MethodOptions}},
+		{"RootPathShouldShowAllowedMethodsOnInvalidRequest", http.MethodPost, AutheliaBaseURL, []string{http.MethodGet, http.MethodHead, http.MethodOptions}},
+		{"OpenAPISpecificationShouldShowAllowedMethodsOnInvalidRequest", http.MethodPost, fmt.Sprintf("%s/api/openapi.yml", AutheliaBaseURL), []string{http.MethodGet, http.MethodHead, http.MethodOptions}},
+		{"LocalesShouldShowAllowedMethodsOnInvalidRequest", http.MethodPost, fmt.Sprintf("%s/locales/en/portal.json", AutheliaBaseURL), []string{http.MethodGet, http.MethodHead, http.MethodOptions}},
 	}
 
 	for _, tc := range testCases {
@@ -54,8 +55,8 @@ func (s *RequestMethodScenario) TestShouldRespondWithAppropriateMethodNotAllowed
 			res, err := s.client.Do(req)
 
 			s.Assert().NoError(err)
-			s.Assert().Equal(fasthttp.StatusMethodNotAllowed, res.StatusCode)
-			s.Assert().Equal(strings.Join(tc.expected, ", "), res.Header.Get(fasthttp.HeaderAllow))
+			s.Assert().Equal(http.StatusMethodNotAllowed, res.StatusCode)
+			s.Assert().Equal(strings.Join(tc.expected, ", "), res.Header.Get(headers.Allow))
 		})
 	}
 }
@@ -67,14 +68,14 @@ func (s *RequestMethodScenario) TestShouldRespondWithAppropriateResponseWithMeth
 		expectedStatus        int
 		expectedContentLength bool
 	}{
-		{"RootPathShouldShowContentLengthAndRespondOK", AutheliaBaseURL, fasthttp.StatusOK, true},
-		{"OpenAPISpecShouldShowContentLengthAndRespondOK", fmt.Sprintf("%s/api/openapi.yml", AutheliaBaseURL), fasthttp.StatusOK, true},
-		{"LocalesShouldShowContentLengthAndRespondOK", fmt.Sprintf("%s/locales/en/portal.json", AutheliaBaseURL), fasthttp.StatusOK, true},
+		{"RootPathShouldShowContentLengthAndRespondOK", AutheliaBaseURL, http.StatusOK, true},
+		{"OpenAPISpecShouldShowContentLengthAndRespondOK", fmt.Sprintf("%s/api/openapi.yml", AutheliaBaseURL), http.StatusOK, true},
+		{"LocalesShouldShowContentLengthAndRespondOK", fmt.Sprintf("%s/locales/en/portal.json", AutheliaBaseURL), http.StatusOK, true},
 	}
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
-			req, err := http.NewRequest(fasthttp.MethodHead, tc.uri, nil)
+			req, err := http.NewRequest(http.MethodHead, tc.uri, nil)
 			s.Assert().NoError(err)
 
 			res, err := s.client.Do(req)

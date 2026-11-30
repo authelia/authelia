@@ -7,6 +7,7 @@ package middlewares
 import (
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/valyala/fasthttp"
 )
@@ -33,9 +34,9 @@ func RecoverPanic(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 				NewRequestLogger(ctx).WithError(recoverErr(r)).Error("Panic (recovered) occurred while handling requests, please report this error")
 
 				ctx.Response.Reset()
-				ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+				ctx.SetStatusCode(http.StatusInternalServerError)
 				ctx.SetContentTypeBytes(contentTypeTextPlain)
-				ctx.SetBodyString(fmt.Sprintf("%d %s", fasthttp.StatusInternalServerError, fasthttp.StatusMessage(fasthttp.StatusInternalServerError)))
+				ctx.SetBodyString(fmt.Sprintf("%d %s", http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError)))
 			}
 		}()
 

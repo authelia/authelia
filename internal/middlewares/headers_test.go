@@ -5,10 +5,13 @@
 package middlewares
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 func TestHeaders(t *testing.T) {
@@ -23,10 +26,10 @@ func TestHeaders(t *testing.T) {
 			SecurityHeaders,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "nosniff", string(ctx.Response.Header.Peek(fasthttp.HeaderXContentTypeOptions)))
-				assert.Equal(t, "strict-origin-when-cross-origin", string(ctx.Response.Header.Peek(fasthttp.HeaderReferrerPolicy)))
+				assert.Equal(t, "nosniff", string(ctx.Response.Header.Peek(headers.XContentTypeOptions)))
+				assert.Equal(t, "strict-origin-when-cross-origin", string(ctx.Response.Header.Peek(headers.ReferrerPolicy)))
 				assert.Equal(t, "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), keyboard-map=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), screen-wake-lock=(), sync-xhr=(), xr-spatial-tracking=(), interest-cohort=()", string(ctx.Response.Header.Peek("Permissions-Policy")))
-				assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions)))
+				assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(headers.XFrameOptions)))
 				assert.Equal(t, "off", string(ctx.Response.Header.Peek("X-DNS-Prefetch-Control")))
 
 				assert.Equal(t, "same-origin", string(ctx.Response.Header.Peek("Cross-Origin-Opener-Policy")))
@@ -39,10 +42,10 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersRelaxed,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "nosniff", string(ctx.Response.Header.Peek(fasthttp.HeaderXContentTypeOptions)))
-				assert.Equal(t, "strict-origin-when-cross-origin", string(ctx.Response.Header.Peek(fasthttp.HeaderReferrerPolicy)))
+				assert.Equal(t, "nosniff", string(ctx.Response.Header.Peek(headers.XContentTypeOptions)))
+				assert.Equal(t, "strict-origin-when-cross-origin", string(ctx.Response.Header.Peek(headers.ReferrerPolicy)))
 				assert.Equal(t, "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), keyboard-map=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), screen-wake-lock=(), sync-xhr=(), xr-spatial-tracking=(), interest-cohort=()", string(ctx.Response.Header.Peek("Permissions-Policy")))
-				assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions)))
+				assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(headers.XFrameOptions)))
 				assert.Equal(t, "off", string(ctx.Response.Header.Peek("X-DNS-Prefetch-Control")))
 
 				assert.Equal(t, "same-origin", string(ctx.Response.Header.Peek("Cross-Origin-Opener-Policy")))
@@ -55,10 +58,10 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersBase,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "nosniff", string(ctx.Response.Header.Peek(fasthttp.HeaderXContentTypeOptions)))
-				assert.Equal(t, "strict-origin-when-cross-origin", string(ctx.Response.Header.Peek(fasthttp.HeaderReferrerPolicy)))
+				assert.Equal(t, "nosniff", string(ctx.Response.Header.Peek(headers.XContentTypeOptions)))
+				assert.Equal(t, "strict-origin-when-cross-origin", string(ctx.Response.Header.Peek(headers.ReferrerPolicy)))
 				assert.Equal(t, "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), keyboard-map=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), screen-wake-lock=(), sync-xhr=(), xr-spatial-tracking=(), interest-cohort=()", string(ctx.Response.Header.Peek("Permissions-Policy")))
-				assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions)))
+				assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(headers.XFrameOptions)))
 				assert.Equal(t, "off", string(ctx.Response.Header.Peek("X-DNS-Prefetch-Control")))
 			},
 		},
@@ -67,7 +70,7 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersCSPNone,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "default-src 'none'", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				assert.Equal(t, "default-src 'none'", string(ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
 			},
 		},
 		{
@@ -75,7 +78,7 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersCSPNoneOpenIDConnect,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "default-src 'none'", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				assert.Equal(t, "default-src 'none'", string(ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
 			},
 		},
 		{
@@ -85,7 +88,7 @@ func TestHeaders(t *testing.T) {
 				ctx.SetUserValue(UserValueKeyOpenIDConnectResponseModeFormPost, true)
 			},
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "default-src 'none'; script-src 'sha256-skflBqA90WuHvoczvimLdj49ExKdizFjX2Itd6xKZdU='", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				assert.Equal(t, "default-src 'none'; script-src 'sha256-skflBqA90WuHvoczvimLdj49ExKdizFjX2Itd6xKZdU='", string(ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
 			},
 		},
 		{
@@ -93,7 +96,7 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersCSPSelf,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "default-src 'self'", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				assert.Equal(t, "default-src 'self'", string(ctx.Response.Header.Peek(headers.ContentSecurityPolicy)))
 			},
 		},
 		{
@@ -101,8 +104,8 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersNoStore,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "no-cache", string(ctx.Response.Header.Peek(fasthttp.HeaderPragma)))
-				assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+				assert.Equal(t, "no-cache", string(ctx.Response.Header.Peek(headers.Pragma)))
+				assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(headers.CacheControl)))
 			},
 		},
 		{
@@ -110,8 +113,8 @@ func TestHeaders(t *testing.T) {
 			SecurityHeadersNoStoreAfter,
 			nil,
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "no-cache", string(ctx.Response.Header.Peek(fasthttp.HeaderPragma)))
-				assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+				assert.Equal(t, "no-cache", string(ctx.Response.Header.Peek(headers.Pragma)))
+				assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(headers.CacheControl)))
 			},
 		},
 		{
@@ -120,12 +123,12 @@ func TestHeaders(t *testing.T) {
 			func(ctx *fasthttp.RequestCtx) {
 				ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueNoCache)
 				ctx.Response.Reset()
-				ctx.SetStatusCode(fasthttp.StatusUnauthorized)
+				ctx.SetStatusCode(http.StatusUnauthorized)
 			},
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, fasthttp.StatusUnauthorized, ctx.Response.StatusCode())
-				assert.Equal(t, "no-cache", string(ctx.Response.Header.Peek(fasthttp.HeaderPragma)))
-				assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+				assert.Equal(t, http.StatusUnauthorized, ctx.Response.StatusCode())
+				assert.Equal(t, "no-cache", string(ctx.Response.Header.Peek(headers.Pragma)))
+				assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(headers.CacheControl)))
 			},
 		},
 	}

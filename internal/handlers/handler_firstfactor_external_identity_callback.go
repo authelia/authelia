@@ -7,6 +7,7 @@ package handlers
 import (
 	"crypto/subtle"
 	"errors"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -90,7 +91,7 @@ func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.
 
 	ctx.SetUserValue(middlewares.UserValueKeyOpenIDConnectResponseModeFormPost, true)
 	ctx.SetContentType("text/html; charset=utf-8")
-	ctx.SetStatusCode(fasthttp.StatusOK)
+	ctx.SetStatusCode(http.StatusOK)
 
 	oauthelia2.DefaultFormPostResponseWriter(ctx, ctx.Providers.Templates.GetOpenIDConnectAuthorizeResponseFormPostTemplate(), redirectURI, parameters)
 
@@ -472,7 +473,7 @@ func handleExternalIdentityFlowRedirect(ctx *middlewares.AutheliaCtx, userSessio
 
 	switch response.kind {
 	case flowResponseKindRedirect:
-		ctx.SpecialRedirect(response.redirect, fasthttp.StatusFound)
+		ctx.SpecialRedirect(response.redirect, http.StatusFound)
 	case flowResponseKindSecondFactor:
 		query := url.Values{}
 
@@ -490,7 +491,7 @@ func handleExternalIdentityFlowRedirect(ctx *middlewares.AutheliaCtx, userSessio
 			query.Set(queryArgUserCode, userCode)
 		}
 
-		ctx.SpecialRedirect(ctx.TemplateRootURL().ResolveReference(&url.URL{RawQuery: query.Encode()}).String(), fasthttp.StatusFound)
+		ctx.SpecialRedirect(ctx.TemplateRootURL().ResolveReference(&url.URL{RawQuery: query.Encode()}).String(), http.StatusFound)
 	default:
 		externalIdentityRedirect(ctx, pathExternalIdentityError)
 	}

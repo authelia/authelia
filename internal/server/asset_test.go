@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"mime"
 	"net"
+	"net/http"
 	"path"
 	"strconv"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
@@ -98,17 +100,17 @@ func TestHFSHandleErr(t *testing.T) {
 		{
 			name:       "ShouldSet404ForNotExist",
 			err:        fs.ErrNotExist,
-			wantStatus: fasthttp.StatusNotFound,
+			wantStatus: http.StatusNotFound,
 		},
 		{
 			name:       "ShouldSet403ForPermission",
 			err:        fs.ErrPermission,
-			wantStatus: fasthttp.StatusForbidden,
+			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "ShouldSet500ForOtherErrors",
 			err:        errors.New("some other error"),
-			wantStatus: fasthttp.StatusInternalServerError,
+			wantStatus: http.StatusInternalServerError,
 		},
 	}
 
@@ -134,10 +136,10 @@ func TestNewPublicHTMLEmbeddedHandler(t *testing.T) {
 		method             string
 		expectedStatusCode int
 	}{
-		{"ShouldServeExistingFile", "/api/openapi.yml", fasthttp.MethodGet, fasthttp.StatusOK},
-		{"ShouldServeIndexHTML", "/api/index.html", fasthttp.MethodGet, fasthttp.StatusOK},
-		{"ShouldReturn404ForMissing", "/nonexistent.file", fasthttp.MethodGet, fasthttp.StatusNotFound},
-		{"ShouldHandleHEADRequest", "/api/openapi.yml", fasthttp.MethodHead, fasthttp.StatusOK},
+		{"ShouldServeExistingFile", "/api/openapi.yml", http.MethodGet, http.StatusOK},
+		{"ShouldServeIndexHTML", "/api/index.html", http.MethodGet, http.StatusOK},
+		{"ShouldReturn404ForMissing", "/nonexistent.file", http.MethodGet, http.StatusNotFound},
+		{"ShouldHandleHEADRequest", "/api/openapi.yml", http.MethodHead, http.StatusOK},
 	}
 
 	for _, tc := range testCases {
@@ -167,8 +169,8 @@ func TestNewPublicHTMLEmbeddedHandlerETagCaching(t *testing.T) {
 		sendETag           bool
 		expectedStatusCode int
 	}{
-		{"ShouldReturn200WithoutETag", "/api/openapi.yml", false, fasthttp.StatusOK},
-		{"ShouldReturn304WithMatchingETag", "/api/openapi.yml", true, fasthttp.StatusNotModified},
+		{"ShouldReturn200WithoutETag", "/api/openapi.yml", false, http.StatusOK},
+		{"ShouldReturn304WithMatchingETag", "/api/openapi.yml", true, http.StatusNotModified},
 	}
 
 	for _, tc := range testCases {
@@ -345,9 +347,9 @@ func TestNewLocalesEmbeddedHandler(t *testing.T) {
 			"en",
 			"portal",
 			"",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 		},
 		{
@@ -355,9 +357,9 @@ func TestNewLocalesEmbeddedHandler(t *testing.T) {
 			"de",
 			"portal",
 			"DE",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 		},
 		{
@@ -365,9 +367,9 @@ func TestNewLocalesEmbeddedHandler(t *testing.T) {
 			"xx",
 			"portal",
 			"",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
-			fasthttp.StatusNotFound,
+			http.StatusNotFound,
 			false,
 		},
 		{
@@ -375,9 +377,9 @@ func TestNewLocalesEmbeddedHandler(t *testing.T) {
 			"en",
 			"portal",
 			"",
-			fasthttp.MethodHead,
+			http.MethodHead,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 		{
@@ -385,9 +387,9 @@ func TestNewLocalesEmbeddedHandler(t *testing.T) {
 			"zh",
 			"portal",
 			"",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 		},
 	}
@@ -426,7 +428,7 @@ func TestNewLocalesEmbeddedHandlerETagCaching(t *testing.T) {
 		name               string
 		expectedStatusCode int
 	}{
-		{"ShouldReturn304WithMatchingETag", fasthttp.StatusNotModified},
+		{"ShouldReturn304WithMatchingETag", http.StatusNotModified},
 	}
 
 	for _, tc := range testCases {
@@ -471,16 +473,16 @@ func TestNewLocalesListHandler(t *testing.T) {
 	}{
 		{
 			"ShouldReturnLocaleList",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			true,
 		},
 		{
 			"ShouldHandleHEADRequest",
-			fasthttp.MethodHead,
+			http.MethodHead,
 			"",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			false,
 		},
 	}
@@ -516,7 +518,7 @@ func TestNewLocalesListHandlerETagCaching(t *testing.T) {
 		name               string
 		expectedStatusCode int
 	}{
-		{"ShouldReturn304WithMatchingETag", fasthttp.StatusNotModified},
+		{"ShouldReturn304WithMatchingETag", http.StatusNotModified},
 	}
 
 	for _, tc := range testCases {
@@ -659,7 +661,7 @@ func TestGetAcceptedCompressedAsset(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			variant := getAcceptedCompressedAsset(newAssetRequestCtx(fasthttp.MethodGet, "/", tc.acceptEncoding), variants)
+			variant := getAcceptedCompressedAsset(newAssetRequestCtx(http.MethodGet, "/", tc.acceptEncoding), variants)
 
 			if tc.expectedEncoding == nil {
 				assert.Nil(t, variant)
@@ -692,15 +694,15 @@ func TestNewEmbeddedHandlerCompression(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := newAssetRequestCtx(fasthttp.MethodGet, "/en/portal.json", tc.acceptEncoding)
+			ctx := newAssetRequestCtx(http.MethodGet, "/en/portal.json", tc.acceptEncoding)
 
 			handler(ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
-			assert.Equal(t, fasthttp.HeaderAcceptEncoding, string(ctx.Response.Header.Peek(fasthttp.HeaderVary)))
+			assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
+			assert.Equal(t, headers.AcceptEncoding, string(ctx.Response.Header.Peek(headers.Vary)))
 			assert.Contains(t, string(ctx.Response.Header.ContentType()), "application/json")
 
-			encoding := ctx.Response.Header.Peek(fasthttp.HeaderContentEncoding)
+			encoding := ctx.Response.Header.Peek(headers.ContentEncoding)
 
 			if tc.expectedEncoding == nil {
 				assert.Empty(t, encoding)
@@ -722,15 +724,15 @@ func TestNewEmbeddedHandlerCompressionHEAD(t *testing.T) {
 	identity, err := locales.ReadFile("locales/en/portal.json")
 	require.NoError(t, err)
 
-	ctx := newAssetRequestCtx(fasthttp.MethodHead, "/en/portal.json", "br")
+	ctx := newAssetRequestCtx(http.MethodHead, "/en/portal.json", "br")
 
 	handler(ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, ctx.Response.StatusCode())
 	assert.True(t, ctx.Response.SkipBody)
-	assert.Equal(t, encodingBrotli, ctx.Response.Header.Peek(fasthttp.HeaderContentEncoding))
+	assert.Equal(t, encodingBrotli, ctx.Response.Header.Peek(headers.ContentEncoding))
 
-	contentLength, err := strconv.Atoi(string(ctx.Response.Header.Peek(fasthttp.HeaderContentLength)))
+	contentLength, err := strconv.Atoi(string(ctx.Response.Header.Peek(headers.ContentLength)))
 	require.NoError(t, err)
 
 	assert.Positive(t, contentLength)
@@ -740,16 +742,16 @@ func TestNewEmbeddedHandlerCompressionHEAD(t *testing.T) {
 func TestNewEmbeddedHandlerCompressionETag(t *testing.T) {
 	handler := newEmbeddedHandler(locales, "locales")
 
-	ctxIdentity := newAssetRequestCtx(fasthttp.MethodGet, "/en/portal.json", "")
+	ctxIdentity := newAssetRequestCtx(http.MethodGet, "/en/portal.json", "")
 
 	handler(ctxIdentity)
 
-	ctxBrotli := newAssetRequestCtx(fasthttp.MethodGet, "/en/portal.json", "br")
+	ctxBrotli := newAssetRequestCtx(http.MethodGet, "/en/portal.json", "br")
 
 	handler(ctxBrotli)
 
-	etagIdentity := bytes.Clone(ctxIdentity.Response.Header.Peek(fasthttp.HeaderETag))
-	etagBrotli := bytes.Clone(ctxBrotli.Response.Header.Peek(fasthttp.HeaderETag))
+	etagIdentity := bytes.Clone(ctxIdentity.Response.Header.Peek(headers.ETag))
+	etagBrotli := bytes.Clone(ctxBrotli.Response.Header.Peek(headers.ETag))
 
 	require.NotEmpty(t, etagIdentity)
 	require.NotEmpty(t, etagBrotli)
@@ -764,22 +766,22 @@ func TestNewEmbeddedHandlerCompressionETag(t *testing.T) {
 		ifNoneMatch        []byte
 		expectedStatusCode int
 	}{
-		{"ShouldReturn304ForMatchingIdentityETag", "", etagIdentity, fasthttp.StatusNotModified},
-		{"ShouldReturn304ForMatchingBrotliETag", "br", etagBrotli, fasthttp.StatusNotModified},
-		{"ShouldReturn200ForBrotliETagWithoutAcceptEncoding", "", etagBrotli, fasthttp.StatusOK},
-		{"ShouldReturn200ForIdentityETagWithAcceptEncoding", "br", etagIdentity, fasthttp.StatusOK},
+		{"ShouldReturn304ForMatchingIdentityETag", "", etagIdentity, http.StatusNotModified},
+		{"ShouldReturn304ForMatchingBrotliETag", "br", etagBrotli, http.StatusNotModified},
+		{"ShouldReturn200ForBrotliETagWithoutAcceptEncoding", "", etagBrotli, http.StatusOK},
+		{"ShouldReturn200ForIdentityETagWithAcceptEncoding", "br", etagIdentity, http.StatusOK},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := newAssetRequestCtx(fasthttp.MethodGet, "/en/portal.json", tc.acceptEncoding)
+			ctx := newAssetRequestCtx(http.MethodGet, "/en/portal.json", tc.acceptEncoding)
 
 			ctx.Request.Header.SetBytesKV(headerIfNoneMatch, tc.ifNoneMatch)
 
 			handler(ctx)
 
 			assert.Equal(t, tc.expectedStatusCode, ctx.Response.StatusCode())
-			assert.Equal(t, fasthttp.HeaderAcceptEncoding, string(ctx.Response.Header.Peek(fasthttp.HeaderVary)))
+			assert.Equal(t, headers.AcceptEncoding, string(ctx.Response.Header.Peek(headers.Vary)))
 		})
 	}
 }
@@ -791,7 +793,7 @@ func newAssetRequestCtx(method, uri, acceptEncoding string) (ctx *fasthttp.Reque
 	req.SetRequestURI(uri)
 
 	if acceptEncoding != "" {
-		req.Header.Set(fasthttp.HeaderAcceptEncoding, acceptEncoding)
+		req.Header.Set(headers.AcceptEncoding, acceptEncoding)
 	}
 
 	ctx = &fasthttp.RequestCtx{}

@@ -13,7 +13,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -29,7 +28,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCRevocationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCRevocationEndpoint, url.Values{
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
@@ -52,7 +51,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCRevocationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCRevocationEndpoint, url.Values{
 			testOIDCFormParameterToken: []string{"abc"},
 		})
 
@@ -79,7 +78,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 
 		token := mustGetTestOIDCClientCredentialsToken(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCRevocationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCRevocationEndpoint, url.Values{
 			testOIDCFormParameterToken:        []string{token},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -93,7 +92,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexp.MustCompile(`^Revocation Request with id '[^']+' was successfully processed$`), nil)
 
-		rwi, ri := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
+		rwi, ri := newTestOAuth2Request(t, http.MethodPost, testOIDCIntrospectionEndpoint, url.Values{
 			testOIDCFormParameterToken:        []string{token},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -116,7 +115,7 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCSessionStore(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCRevocationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCRevocationEndpoint, url.Values{
 			testOIDCFormParameterToken:        []string{"authelia_at_not-a-real-token"},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -27,7 +26,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType: []string{oidc.GrantTypeClientCredentials},
 		})
 
@@ -48,7 +47,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType: []string{oidc.GrantTypeClientCredentials},
 		})
 
@@ -69,7 +68,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 			oidc.FormParameterClientID:        []string{"not-a-client"},
 			testOIDCFormParameterClientSecret: []string{"not-a-secret"},
@@ -98,7 +97,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 			AnyTimes().
 			Return(nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -131,7 +130,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, config)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -160,7 +159,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, config)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},

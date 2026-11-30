@@ -6,6 +6,7 @@ package authorization
 
 import (
 	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -130,20 +130,20 @@ func (s *AuthorizerSuite) TestShouldCheckDefaultBypassConfig() {
 	tester := NewAuthorizerBuilder().
 		WithDefaultPolicy(bypass).Build()
 
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/elsewhere", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/elsewhere", http.MethodGet, Bypass)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckDefaultDeniedConfig() {
 	tester := NewAuthorizerBuilder().
 		WithDefaultPolicy(deny).Build()
 
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/elsewhere", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://public.example.com/elsewhere", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckMultiDomainRule() {
@@ -155,12 +155,12 @@ func (s *AuthorizerSuite) TestShouldCheckMultiDomainRule() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://private.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/elsewhere", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com.c/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.co/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://private.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/elsewhere", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com.c/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.co/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckDynamicDomainRules() {
@@ -176,31 +176,31 @@ func (s *AuthorizerSuite) TestShouldCheckDynamicDomainRules() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://othergroup.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://JOHN.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://John.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.EXAMPLE.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://DEV.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://Admins.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev.EXAMPLE.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.example.co/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://BOB.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://john.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://dev.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://admins.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.dev.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.attacker.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins.attacker.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev.sub.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob.sub.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://john.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://dev.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://othergroup.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://JOHN.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://John.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.EXAMPLE.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://DEV.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://Admins.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev.EXAMPLE.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.example.co/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://BOB.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://john.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://dev.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://admins.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.dev.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.attacker.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins.attacker.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev.sub.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob.sub.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://john.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://dev.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://example.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldMatchDynamicDomainRuleWithoutDotSeparator() {
@@ -216,23 +216,23 @@ func (s *AuthorizerSuite) TestShouldMatchDynamicDomainRuleWithoutDotSeparator() 
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john-example.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev-example.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins-example.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob-example.example.com/", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john-example.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev-example.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins-example.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob-example.example.com/", http.MethodGet, OneFactor)
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john-example.Example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev-example.Example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins-example.Example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.Example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob-Example.Example.com/", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john-example.Example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dev-example.Example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://admins-example.Example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://john.Example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bob-Example.Example.com/", http.MethodGet, OneFactor)
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://jOhn-example.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dEv-example.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://aDmins-example.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://jOhn.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bOb-example.example.com/", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://jOhn-example.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://dEv-example.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://aDmins-example.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://jOhn.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithoutGroups, "https://bOb-example.example.com/", http.MethodGet, OneFactor)
 }
 
 func (s *AuthorizerSuite) TestShouldMatchDynamicDomainRuleWithDottedUserButNotDottedGroup() {
@@ -251,12 +251,12 @@ func (s *AuthorizerSuite) TestShouldMatchDynamicDomainRuleWithDottedUserButNotDo
 	UserWithDottedName := Subject{Username: "john.doe", Groups: []string{}, IP: net.ParseIP("10.0.0.8")}
 	UserWithDottedGroup := Subject{Username: "jane", Groups: []string{"dev.team"}, IP: net.ParseIP("10.0.0.8")}
 
-	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://john.doe.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://JOHN.DOE.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://john.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://doe.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithDottedGroup, "https://dev.team.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithDottedGroup, "https://dev.example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://john.doe.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://JOHN.DOE.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://john.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithDottedName, "https://doe.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithDottedGroup, "https://dev.team.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithDottedGroup, "https://dev.example.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckDynamicDomainRuleUserGroupCharacterClass() {
@@ -276,13 +276,13 @@ func (s *AuthorizerSuite) TestShouldCheckDynamicDomainRuleUserGroupCharacterClas
 	UserUnderscored := Subject{Username: "john_doe", Groups: []string{"dev_team"}, IP: net.ParseIP("10.0.0.8")}
 	UserPlus := Subject{Username: "j+d", Groups: []string{"d+t"}, IP: net.ParseIP("10.0.0.8")}
 
-	tester.CheckAuthorizations(s.T(), UserHyphenated, "https://john-doe.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserHyphenated, "https://dev-team.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserHyphenated, "https://JOHN-DOE.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserUnderscored, "https://john_doe.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserUnderscored, "https://dev_team.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserPlus, "https://j+d.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserPlus, "https://d+t.example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserHyphenated, "https://john-doe.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserHyphenated, "https://dev-team.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserHyphenated, "https://JOHN-DOE.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserUnderscored, "https://john_doe.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserUnderscored, "https://dev_team.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserPlus, "https://j+d.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserPlus, "https://d+t.example.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckMultipleDomainRule() {
@@ -294,15 +294,15 @@ func (s *AuthorizerSuite) TestShouldCheckMultipleDomainRule() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://private.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/elsewhere", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com.c/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.co/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://other.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://other.com/elsewhere", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://private.other.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://private.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/elsewhere", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com.c/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.co/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://other.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://other.com/elsewhere", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://private.other.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckWildcardDomainRulePrecedenceIsCaseInsensitive() {
@@ -318,12 +318,12 @@ func (s *AuthorizerSuite) TestShouldCheckWildcardDomainRulePrecedenceIsCaseInsen
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://secure.admin.example5.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://secure.ADMIN.example5.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://secure.Admin.example5.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://SECURE.ADMIN.EXAMPLE5.COM/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example5.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.EXAMPLE5.com/", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://secure.admin.example5.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://secure.ADMIN.example5.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://secure.Admin.example5.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://SECURE.ADMIN.EXAMPLE5.COM/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example5.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.EXAMPLE5.com/", http.MethodGet, Bypass)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckFactorsPolicy() {
@@ -343,10 +343,10 @@ func (s *AuthorizerSuite) TestShouldCheckFactorsPolicy() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://protected.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://single.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://protected.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://single.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), UserWithGroups, "https://example.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckQueryPolicy() {
@@ -467,7 +467,7 @@ func (s *AuthorizerSuite) TestShouldCheckQueryPolicy() {
 
 	for _, tc := range testCases {
 		s.T().Run(tc.name, func(t *testing.T) {
-			tester.CheckAuthorizations(t, UserWithGroups, tc.requestURL, fasthttp.MethodGet, tc.expected)
+			tester.CheckAuthorizations(t, UserWithGroups, tc.requestURL, http.MethodGet, tc.expected)
 		})
 	}
 }
@@ -500,15 +500,15 @@ func (s *AuthorizerSuite) TestShouldCheckRulePrecedence() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), OAuth2UserClientAClient, "https://public.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), OAuth2UserClientBClient, "https://protected.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), OAuth2UserClientAClient, "https://oauth.example2.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), OAuth2UserClientBClient, "https://oauth.example2.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), OAuth2UserClientAClient, "https://public.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), OAuth2UserClientBClient, "https://protected.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), OAuth2UserClientAClient, "https://oauth.example2.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), OAuth2UserClientBClient, "https://oauth.example2.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckDomainMatching() {
@@ -536,23 +536,23 @@ func (s *AuthorizerSuite) TestShouldCheckDomainMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://public.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), John, "https://public.example.com:8080/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com:8080", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://public.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://public.example.com:8080/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com:8080", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com", http.MethodGet, Bypass)
 
-	tester.CheckAuthorizations(s.T(), John, "https://one-factor.example.com", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://one-factor.example.com", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one-factor.example.com", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://one-factor.example.com", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://one-factor.example.com", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one-factor.example.com", http.MethodGet, OneFactor)
 
-	tester.CheckAuthorizations(s.T(), John, "https://two-factor.example.com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://two-factor.example.com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://two-factor.example.com", fasthttp.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://two-factor.example.com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://two-factor.example.com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://two-factor.example.com", http.MethodGet, TwoFactor)
 
-	tester.CheckAuthorizations(s.T(), John, "https://x.example.com", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://x.example.com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://x.example.com", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://x.example.com", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://x.example.com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://x.example.com", http.MethodGet, OneFactor)
 
 	s.Require().Len(tester.rules, 5)
 
@@ -616,21 +616,21 @@ func (s *AuthorizerSuite) TestShouldCheckDomainRegexMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://john.regex.com", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://john.regex.com", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example2.com", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://group-dev.regex.com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://group-dev.regex.com", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://john.regex.com", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://john.regex.com", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example2.com", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://group-dev.regex.com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://group-dev.regex.com", http.MethodGet, Denied)
 
-	tester.CheckAuthorizations(s.T(), Bob, "https://PUBLIC.EXAMPLE.COM", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://Public.Example2.Com", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://John.Regex.COM", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://JOHN.REGEX.COM", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), John, "https://GROUP-DEV.Regex.Com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://Group-Dev.regex.com", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), John, "https://test.ONE.com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://test.TWO.com", fasthttp.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://PUBLIC.EXAMPLE.COM", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://Public.Example2.Com", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://John.Regex.COM", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://JOHN.REGEX.COM", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://GROUP-DEV.Regex.Com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://Group-Dev.regex.com", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://test.ONE.com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://test.TWO.com", http.MethodGet, TwoFactor)
 
 	s.Require().Len(tester.rules, 5)
 
@@ -684,43 +684,43 @@ func (s *AuthorizerSuite) TestShouldCheckResourceSubjectMatching() {
 		Build()
 
 	// Accessing the unprotected root.
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com", http.MethodGet, Bypass)
 
 	// Accessing Personal page.
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/john/personal", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/John/personal", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/bob/personal", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/Bob/personal", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/john/personal", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/John/personal", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/bob/personal", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/Bob/personal", http.MethodGet, OneFactor)
 
 	// Accessing an invalid users Personal page.
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/invaliduser/personal", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/invaliduser/personal", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/invaliduser/personal", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/invaliduser/personal", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/invaliduser/personal", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/invaliduser/personal", http.MethodGet, OneFactor)
 
 	// Accessing another users Personal page.
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/bob/personal", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/bob/personal", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/Bob/personal", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/Bob/personal", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/john/personal", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/john/personal", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/John/personal", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/John/personal", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/bob/personal", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/bob/personal", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/Bob/personal", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/Bob/personal", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/john/personal", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/john/personal", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/John/personal", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/John/personal", http.MethodGet, OneFactor)
 
 	// Accessing a Group page.
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/dev/group", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/admins/group", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/dev/group", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/admins/group", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/dev/group", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/admins/group", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/dev/group", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/admins/group", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/dev/group", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/admins/group", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/dev/group", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/admins/group", http.MethodGet, OneFactor)
 
 	// Accessing an invalid group's Group page.
-	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/invalidgroup/group", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/invalidgroup/group", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/invalidgroup/group", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/invalidgroup/group", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/invalidgroup/group", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/invalidgroup/group", http.MethodGet, OneFactor)
 
 	s.Require().Len(tester.rules, 3)
 
@@ -755,8 +755,8 @@ func (s *AuthorizerSuite) TestShouldCheckUserMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckGroupMatching() {
@@ -769,8 +769,8 @@ func (s *AuthorizerSuite) TestShouldCheckGroupMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodGet, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckSubjectsMatching() {
@@ -783,10 +783,10 @@ func (s *AuthorizerSuite) TestShouldCheckSubjectsMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Sam, "https://protected.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Sam, "https://protected.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", http.MethodGet, OneFactor)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckMultipleSubjectsMatching() {
@@ -799,9 +799,9 @@ func (s *AuthorizerSuite) TestShouldCheckMultipleSubjectsMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", http.MethodGet, OneFactor)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckIPMatching() {
@@ -848,18 +848,18 @@ func (s *AuthorizerSuite) TestShouldCheckIPMatching() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", http.MethodGet, Denied)
 
-	tester.CheckAuthorizations(s.T(), John, "https://net.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://net.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://net.example.com/", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://net.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://net.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://net.example.com/", http.MethodGet, Denied)
 
-	tester.CheckAuthorizations(s.T(), Sally, "https://ipv6-alt.example.com/", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), Sam, "https://ipv6-alt.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Sally, "https://ipv6.example.com/", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Sam, "https://ipv6.example.com/", fasthttp.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Sally, "https://ipv6-alt.example.com/", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), Sam, "https://ipv6-alt.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Sally, "https://ipv6.example.com/", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Sam, "https://ipv6.example.com/", http.MethodGet, TwoFactor)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckMethodMatching() {
@@ -868,31 +868,31 @@ func (s *AuthorizerSuite) TestShouldCheckMethodMatching() {
 		WithRule(schema.AccessControlRule{
 			Domains: []string{"protected.example.com"},
 			Policy:  bypass,
-			Methods: []string{fasthttp.MethodOptions, fasthttp.MethodHead, fasthttp.MethodGet, fasthttp.MethodConnect, fasthttp.MethodTrace},
+			Methods: []string{http.MethodOptions, http.MethodHead, http.MethodGet, http.MethodConnect, http.MethodTrace},
 		}).
 		WithRule(schema.AccessControlRule{
 			Domains: []string{"protected.example.com"},
 			Policy:  oneFactor,
-			Methods: []string{fasthttp.MethodPut, fasthttp.MethodPatch, fasthttp.MethodPost},
+			Methods: []string{http.MethodPut, http.MethodPatch, http.MethodPost},
 		}).
 		WithRule(schema.AccessControlRule{
 			Domains: []string{"protected.example.com"},
 			Policy:  twoFactor,
-			Methods: []string{fasthttp.MethodDelete},
+			Methods: []string{http.MethodDelete},
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodOptions, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", fasthttp.MethodHead, Bypass)
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodConnect, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodTrace, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodOptions, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", http.MethodHead, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodConnect, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodTrace, Bypass)
 
-	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", fasthttp.MethodPut, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", fasthttp.MethodPatch, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", fasthttp.MethodPost, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://protected.example.com/", http.MethodPut, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://protected.example.com/", http.MethodPatch, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", http.MethodPost, OneFactor)
 
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", fasthttp.MethodDelete, TwoFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://protected.example.com/", http.MethodDelete, TwoFactor)
 }
 
 func (s *AuthorizerSuite) TestShouldCheckResourceMatching() {
@@ -942,55 +942,55 @@ func (s *AuthorizerSuite) TestShouldCheckResourceMatching() {
 		method   string
 		expected Level
 	}{
-		{"ShouldBypassRoot", John, "https://resource.example.com/", fasthttp.MethodGet, Bypass},
-		{"ShouldBypassWildcard", John, "https://resource.example.com/bypass/abc", fasthttp.MethodGet, Bypass},
-		{"ShouldBypassWildcardTrailingSlash", John, "https://resource.example.com/bypass/", fasthttp.MethodGet, Bypass},
-		{"ShouldRequireOneFactor", John, "https://resource.example.com/one_factor/abc", fasthttp.MethodGet, OneFactor},
-		{"ShouldBypassEmbeddedResource", John, "https://resource.example.com/xyz/embedded/abc", fasthttp.MethodGet, Bypass},
-		{"ShouldRequireTwoFactorLongerRule", John, "https://resource.example.com/a/longer/rule/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldBypassLowercaseCharacterClass", John, "https://resource.example.com/case/abc", fasthttp.MethodGet, Bypass},
-		{"ShouldDenyUppercaseCharacterClass", John, "https://resource.example.com/case/ABC", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchBypassUppercasePathPrefix", John, "https://resource.example.com/BYPASS/abc", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchBypassMixedCasePathPrefix", John, "https://resource.example.com/Bypass/abc", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchOneFactorUppercasePathPrefix", John, "https://resource.example.com/ONE_FACTOR/abc", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchLongerRuleMixedCasePathPrefix", John, "https://resource.example.com/a/Longer/Rule/abc", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchExactPathUppercase", John, "https://resource.example.com/AN/EXACT/PATH/", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchExactPathMixedCase", John, "https://resource.example.com/an/Exact/path/", fasthttp.MethodGet, Denied},
-		{"ShouldRequireTwoFactorExactPath", John, "https://resource.example.com/an/exact/path/", fasthttp.MethodGet, TwoFactor},
-		{"ShouldResolveLiteralDotDot", John, "https://resource.example.com/bypass/../a/longer/rule/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldResolveLiteralDotDotDoubleSlash", John, "https://resource.example.com/bypass/..//a/longer/rule/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldMergeSlashesLeadingBypass", John, "https://resource.example.com//bypass/abc", fasthttp.MethodGet, Bypass},
-		{"ShouldMergeSlashesWithinBypass", John, "https://resource.example.com/bypass//abc", fasthttp.MethodGet, Bypass},
-		{"ShouldMergeSlashesMultipleWithinBypass", John, "https://resource.example.com/bypass///abc", fasthttp.MethodGet, Bypass},
-		{"ShouldMergeSlashesWithinOneFactor", John, "https://resource.example.com/one_factor//abc", fasthttp.MethodGet, OneFactor},
-		{"ShouldMergeSlashesTrailingExactPath", John, "https://resource.example.com/an/exact/path//", fasthttp.MethodGet, TwoFactor},
-		{"ShouldResolveSingleDot", John, "https://resource.example.com/bypass/./abc", fasthttp.MethodGet, Bypass},
-		{"ShouldResolveSingleDotOneFactor", John, "https://resource.example.com/one_factor/./abc", fasthttp.MethodGet, OneFactor},
-		{"ShouldResolveTrailingSingleDot", John, "https://resource.example.com/one_factor/abc/.", fasthttp.MethodGet, OneFactor},
-		{"ShouldResolveDotDotToRoot", John, "https://resource.example.com/bypass/..", fasthttp.MethodGet, Bypass},
-		{"ShouldResolveDotDotAboveRoot", John, "https://resource.example.com/bypass/../../a/longer/rule/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldResolveMultipleDotDotAboveRoot", John, "https://resource.example.com/bypass/../../../a/longer/rule/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldTreatEncodedSlashAsLiteralWithinBypass", John, "https://resource.example.com/bypass/a%2Fb", fasthttp.MethodGet, Bypass},
-		{"ShouldMatchUserResourceForOwnUsername", John, "https://resource.example.com/user/john/profile", fasthttp.MethodGet, OneFactor},
-		{"ShouldMatchUserResourceForOwnUsernameBob", Bob, "https://resource.example.com/user/bob/profile", fasthttp.MethodGet, OneFactor},
-		{"ShouldNotMatchUserResourceForOtherUsername", John, "https://resource.example.com/user/bob/profile", fasthttp.MethodGet, Denied},
-		{"ShouldMatchUserResourceForMixedCaseUsername", John, "https://resource.example.com/user/John/profile", fasthttp.MethodGet, OneFactor},
-		{"ShouldMatchUserResourceForUppercaseUsername", John, "https://resource.example.com/user/JOHN/profile", fasthttp.MethodGet, OneFactor},
-		{"ShouldMatchUserResourceForAnonymous", AnonymousUser, "https://resource.example.com/user/anybody/profile", fasthttp.MethodGet, OneFactor},
-		{"ShouldNotMatchUserResourceMissingTrailingSegment", John, "https://resource.example.com/user/john", fasthttp.MethodGet, Denied},
-		{"ShouldMatchGroupResourceForMemberGroup", John, "https://resource.example.com/group/dev/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldMatchGroupResourceForSecondMemberGroup", John, "https://resource.example.com/group/admins/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldNotMatchGroupResourceForNonMemberGroup", John, "https://resource.example.com/group/other/abc", fasthttp.MethodGet, Denied},
-		{"ShouldNotMatchGroupResourceForUserWithoutGroups", Bob, "https://resource.example.com/group/dev/abc", fasthttp.MethodGet, Denied},
-		{"ShouldMatchGroupResourceForMixedCaseGroup", John, "https://resource.example.com/group/Dev/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldMatchGroupResourceForUppercaseGroup", John, "https://resource.example.com/group/ADMINS/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldMatchGroupResourceForAnonymous", AnonymousUser, "https://resource.example.com/group/dev/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldResolveDotDotRegardlessOfPrefixCase", John, "https://resource.example.com/BYPASS/../a/longer/rule/abc", fasthttp.MethodGet, TwoFactor},
-		{"ShouldMatchOneFactorWithQueryString", John, "https://resource.example.com/one_factor/abc?foo=bar", fasthttp.MethodGet, OneFactor},
-		{"ShouldNotMatchExactPathWithQueryString", John, "https://resource.example.com/an/exact/path/?foo=bar", fasthttp.MethodGet, Denied},
-		{"ShouldBypassOneFactorPathContainingUnanchoredEmbedded", John, "https://resource.example.com/one_factor/embedded/secret", fasthttp.MethodGet, Bypass},
-		{"ShouldMatchOneFactorWithEncodedUnreservedPrefix", John, "https://resource.example.com/%6fne_factor/abc", fasthttp.MethodGet, OneFactor},
-		{"ShouldMatchOneFactorWithEncodedUnreservedSegment", John, "https://resource.example.com/one_factor/%61%62%63", fasthttp.MethodGet, OneFactor},
+		{"ShouldBypassRoot", John, "https://resource.example.com/", http.MethodGet, Bypass},
+		{"ShouldBypassWildcard", John, "https://resource.example.com/bypass/abc", http.MethodGet, Bypass},
+		{"ShouldBypassWildcardTrailingSlash", John, "https://resource.example.com/bypass/", http.MethodGet, Bypass},
+		{"ShouldRequireOneFactor", John, "https://resource.example.com/one_factor/abc", http.MethodGet, OneFactor},
+		{"ShouldBypassEmbeddedResource", John, "https://resource.example.com/xyz/embedded/abc", http.MethodGet, Bypass},
+		{"ShouldRequireTwoFactorLongerRule", John, "https://resource.example.com/a/longer/rule/abc", http.MethodGet, TwoFactor},
+		{"ShouldBypassLowercaseCharacterClass", John, "https://resource.example.com/case/abc", http.MethodGet, Bypass},
+		{"ShouldDenyUppercaseCharacterClass", John, "https://resource.example.com/case/ABC", http.MethodGet, Denied},
+		{"ShouldNotMatchBypassUppercasePathPrefix", John, "https://resource.example.com/BYPASS/abc", http.MethodGet, Denied},
+		{"ShouldNotMatchBypassMixedCasePathPrefix", John, "https://resource.example.com/Bypass/abc", http.MethodGet, Denied},
+		{"ShouldNotMatchOneFactorUppercasePathPrefix", John, "https://resource.example.com/ONE_FACTOR/abc", http.MethodGet, Denied},
+		{"ShouldNotMatchLongerRuleMixedCasePathPrefix", John, "https://resource.example.com/a/Longer/Rule/abc", http.MethodGet, Denied},
+		{"ShouldNotMatchExactPathUppercase", John, "https://resource.example.com/AN/EXACT/PATH/", http.MethodGet, Denied},
+		{"ShouldNotMatchExactPathMixedCase", John, "https://resource.example.com/an/Exact/path/", http.MethodGet, Denied},
+		{"ShouldRequireTwoFactorExactPath", John, "https://resource.example.com/an/exact/path/", http.MethodGet, TwoFactor},
+		{"ShouldResolveLiteralDotDot", John, "https://resource.example.com/bypass/../a/longer/rule/abc", http.MethodGet, TwoFactor},
+		{"ShouldResolveLiteralDotDotDoubleSlash", John, "https://resource.example.com/bypass/..//a/longer/rule/abc", http.MethodGet, TwoFactor},
+		{"ShouldMergeSlashesLeadingBypass", John, "https://resource.example.com//bypass/abc", http.MethodGet, Bypass},
+		{"ShouldMergeSlashesWithinBypass", John, "https://resource.example.com/bypass//abc", http.MethodGet, Bypass},
+		{"ShouldMergeSlashesMultipleWithinBypass", John, "https://resource.example.com/bypass///abc", http.MethodGet, Bypass},
+		{"ShouldMergeSlashesWithinOneFactor", John, "https://resource.example.com/one_factor//abc", http.MethodGet, OneFactor},
+		{"ShouldMergeSlashesTrailingExactPath", John, "https://resource.example.com/an/exact/path//", http.MethodGet, TwoFactor},
+		{"ShouldResolveSingleDot", John, "https://resource.example.com/bypass/./abc", http.MethodGet, Bypass},
+		{"ShouldResolveSingleDotOneFactor", John, "https://resource.example.com/one_factor/./abc", http.MethodGet, OneFactor},
+		{"ShouldResolveTrailingSingleDot", John, "https://resource.example.com/one_factor/abc/.", http.MethodGet, OneFactor},
+		{"ShouldResolveDotDotToRoot", John, "https://resource.example.com/bypass/..", http.MethodGet, Bypass},
+		{"ShouldResolveDotDotAboveRoot", John, "https://resource.example.com/bypass/../../a/longer/rule/abc", http.MethodGet, TwoFactor},
+		{"ShouldResolveMultipleDotDotAboveRoot", John, "https://resource.example.com/bypass/../../../a/longer/rule/abc", http.MethodGet, TwoFactor},
+		{"ShouldTreatEncodedSlashAsLiteralWithinBypass", John, "https://resource.example.com/bypass/a%2Fb", http.MethodGet, Bypass},
+		{"ShouldMatchUserResourceForOwnUsername", John, "https://resource.example.com/user/john/profile", http.MethodGet, OneFactor},
+		{"ShouldMatchUserResourceForOwnUsernameBob", Bob, "https://resource.example.com/user/bob/profile", http.MethodGet, OneFactor},
+		{"ShouldNotMatchUserResourceForOtherUsername", John, "https://resource.example.com/user/bob/profile", http.MethodGet, Denied},
+		{"ShouldMatchUserResourceForMixedCaseUsername", John, "https://resource.example.com/user/John/profile", http.MethodGet, OneFactor},
+		{"ShouldMatchUserResourceForUppercaseUsername", John, "https://resource.example.com/user/JOHN/profile", http.MethodGet, OneFactor},
+		{"ShouldMatchUserResourceForAnonymous", AnonymousUser, "https://resource.example.com/user/anybody/profile", http.MethodGet, OneFactor},
+		{"ShouldNotMatchUserResourceMissingTrailingSegment", John, "https://resource.example.com/user/john", http.MethodGet, Denied},
+		{"ShouldMatchGroupResourceForMemberGroup", John, "https://resource.example.com/group/dev/abc", http.MethodGet, TwoFactor},
+		{"ShouldMatchGroupResourceForSecondMemberGroup", John, "https://resource.example.com/group/admins/abc", http.MethodGet, TwoFactor},
+		{"ShouldNotMatchGroupResourceForNonMemberGroup", John, "https://resource.example.com/group/other/abc", http.MethodGet, Denied},
+		{"ShouldNotMatchGroupResourceForUserWithoutGroups", Bob, "https://resource.example.com/group/dev/abc", http.MethodGet, Denied},
+		{"ShouldMatchGroupResourceForMixedCaseGroup", John, "https://resource.example.com/group/Dev/abc", http.MethodGet, TwoFactor},
+		{"ShouldMatchGroupResourceForUppercaseGroup", John, "https://resource.example.com/group/ADMINS/abc", http.MethodGet, TwoFactor},
+		{"ShouldMatchGroupResourceForAnonymous", AnonymousUser, "https://resource.example.com/group/dev/abc", http.MethodGet, TwoFactor},
+		{"ShouldResolveDotDotRegardlessOfPrefixCase", John, "https://resource.example.com/BYPASS/../a/longer/rule/abc", http.MethodGet, TwoFactor},
+		{"ShouldMatchOneFactorWithQueryString", John, "https://resource.example.com/one_factor/abc?foo=bar", http.MethodGet, OneFactor},
+		{"ShouldNotMatchExactPathWithQueryString", John, "https://resource.example.com/an/exact/path/?foo=bar", http.MethodGet, Denied},
+		{"ShouldBypassOneFactorPathContainingUnanchoredEmbedded", John, "https://resource.example.com/one_factor/embedded/secret", http.MethodGet, Bypass},
+		{"ShouldMatchOneFactorWithEncodedUnreservedPrefix", John, "https://resource.example.com/%6fne_factor/abc", http.MethodGet, OneFactor},
+		{"ShouldMatchOneFactorWithEncodedUnreservedSegment", John, "https://resource.example.com/one_factor/%61%62%63", http.MethodGet, OneFactor},
 	}
 
 	for _, tc := range testCases {
@@ -1027,7 +1027,7 @@ func (s *AuthorizerSuite) TestShouldCheckResourceMatching() {
 
 	for _, tc := range rejected {
 		s.T().Run(tc.name, func(t *testing.T) {
-			requestedObject, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(fasthttp.MethodGet), []byte(tc.have))
+			requestedObject, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(http.MethodGet), []byte(tc.have))
 
 			assert.Nil(t, requestedObject)
 			assert.ErrorIs(t, err, utils.ErrURLAmbiguous)
@@ -1040,33 +1040,33 @@ func (s *AuthorizerSuite) TestShouldMatchAnyDomainIfBlank() {
 	tester := NewAuthorizerBuilder().
 		WithRule(schema.AccessControlRule{
 			Policy:  bypass,
-			Methods: []string{fasthttp.MethodOptions, fasthttp.MethodHead, fasthttp.MethodGet, fasthttp.MethodConnect, fasthttp.MethodTrace},
+			Methods: []string{http.MethodOptions, http.MethodHead, http.MethodGet, http.MethodConnect, http.MethodTrace},
 		}).
 		WithRule(schema.AccessControlRule{
 			Policy:  oneFactor,
-			Methods: []string{fasthttp.MethodPut, fasthttp.MethodPatch},
+			Methods: []string{http.MethodPut, http.MethodPatch},
 		}).
 		WithRule(schema.AccessControlRule{
 			Policy:  twoFactor,
-			Methods: []string{fasthttp.MethodDelete},
+			Methods: []string{http.MethodDelete},
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", fasthttp.MethodOptions, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", http.MethodOptions, Bypass)
 
-	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", fasthttp.MethodPut, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", fasthttp.MethodPatch, OneFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", fasthttp.MethodPut, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", http.MethodPut, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", http.MethodPatch, OneFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", http.MethodPut, OneFactor)
 
-	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", fasthttp.MethodDelete, TwoFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", fasthttp.MethodDelete, TwoFactor)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", fasthttp.MethodDelete, TwoFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", http.MethodDelete, TwoFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", http.MethodDelete, TwoFactor)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", http.MethodDelete, TwoFactor)
 
-	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", fasthttp.MethodPost, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", fasthttp.MethodPost, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", fasthttp.MethodPost, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://one.domain-four.com", http.MethodPost, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-three.com", http.MethodPost, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://one.domain-two.com", http.MethodPost, Denied)
 }
 
 func (s *AuthorizerSuite) TestShouldMatchResourceWithSubjectRules() {
@@ -1109,29 +1109,29 @@ func (s *AuthorizerSuite) TestShouldMatchResourceWithSubjectRules() {
 		}).
 		Build()
 
-	tester.CheckAuthorizations(s.T(), John, "https://public.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://public.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com", http.MethodGet, Bypass)
 
-	tester.CheckAuthorizations(s.T(), John, "https://public.example.com/admin/index.html", fasthttp.MethodGet, OneFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com/admin/index.html", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/admin/index.html", fasthttp.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://public.example.com/admin/index.html", http.MethodGet, OneFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public.example.com/admin/index.html", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public.example.com/admin/index.html", http.MethodGet, OneFactor)
 
-	tester.CheckAuthorizations(s.T(), John, "https://public2.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public2.example.com", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public2.example.com", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), John, "https://public2.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public2.example.com", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public2.example.com", http.MethodGet, Bypass)
 
-	tester.CheckAuthorizations(s.T(), John, "https://public2.example.com/admin/index.html", fasthttp.MethodGet, Bypass)
-	tester.CheckAuthorizations(s.T(), Bob, "https://public2.example.com/admin/index.html", fasthttp.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), John, "https://public2.example.com/admin/index.html", http.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), Bob, "https://public2.example.com/admin/index.html", http.MethodGet, Denied)
 
 	// This test returns this result since we validate the schema instead of validating it in code.
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public2.example.com/admin/index.html", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public2.example.com/admin/index.html", http.MethodGet, Bypass)
 
-	tester.CheckAuthorizations(s.T(), John, "https://private.example.com", fasthttp.MethodGet, TwoFactor)
-	tester.CheckAuthorizations(s.T(), Bob, "https://private.example.com", fasthttp.MethodGet, Denied)
-	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://private.example.com", fasthttp.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), John, "https://private.example.com", http.MethodGet, TwoFactor)
+	tester.CheckAuthorizations(s.T(), Bob, "https://private.example.com", http.MethodGet, Denied)
+	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://private.example.com", http.MethodGet, TwoFactor)
 
-	results := tester.GetRuleMatchResults(John, "https://private.example.com", fasthttp.MethodGet)
+	results := tester.GetRuleMatchResults(John, "https://private.example.com", http.MethodGet)
 
 	s.Require().Len(results, 7)
 

@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,8 +24,8 @@ func TestNewMethodMaxLength(t *testing.T) {
 		{
 			"ShouldAllowGET",
 			32,
-			fasthttp.MethodGet,
-			fasthttp.StatusOK,
+			http.MethodGet,
+			http.StatusOK,
 			"",
 			true,
 		},
@@ -32,7 +33,7 @@ func TestNewMethodMaxLength(t *testing.T) {
 			"ShouldAllowExactLength",
 			32,
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEF",
-			fasthttp.StatusOK,
+			http.StatusOK,
 			"",
 			true,
 		},
@@ -40,7 +41,7 @@ func TestNewMethodMaxLength(t *testing.T) {
 			"ShouldRejectOverLength",
 			32,
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH",
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			"400 Bad Request",
 			false,
 		},
@@ -48,7 +49,7 @@ func TestNewMethodMaxLength(t *testing.T) {
 			"ShouldRejectOneOverLength",
 			32,
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFG",
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			"400 Bad Request",
 			false,
 		},

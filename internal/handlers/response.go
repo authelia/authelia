@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -68,7 +69,7 @@ func Handle1FARedirect(ctx *middlewares.AutheliaCtx, targetURI, requestMethod, u
 		uri = handle1FARedirectPortalURI(ctx, targetURI, requestMethod)
 	}
 
-	ctx.SpecialRedirect(uri, fasthttp.StatusFound)
+	ctx.SpecialRedirect(uri, http.StatusFound)
 }
 
 func handle1FARedirectPortalURI(ctx *middlewares.AutheliaCtx, targetURI, requestMethod string) (uri string) {
@@ -174,7 +175,7 @@ func Handle2FAResponse(ctx *middlewares.AutheliaCtx, targetURI string) {
 
 	var object *authorization.Object
 
-	if object, err = parseRedirectTarget(fasthttp.MethodGet, targetURI); err != nil {
+	if object, err = parseRedirectTarget(http.MethodGet, targetURI); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred determining if the URI '%s' is safe to redirect to as it could not be parsed", redactedURIString(targetURI))
 		ctx.SetJSONError(messageMFAValidationFailed)
 
@@ -551,7 +552,7 @@ func doMarkAuthenticationAttemptWithRequest(ctx markContext, successful bool, ba
 }
 
 func respondUnauthorized(ctx *middlewares.AutheliaCtx, message middlewares.ErrorMessage) {
-	ctx.SetStatusCode(fasthttp.StatusUnauthorized)
+	ctx.SetStatusCode(http.StatusUnauthorized)
 	ctx.SetJSONError(message)
 }
 
@@ -563,7 +564,7 @@ func SetStatusCodeResponse(ctx *fasthttp.RequestCtx, statusCode int) {
 	middlewares.SetContentTypeTextPlain(ctx)
 
 	ctx.SetStatusCode(statusCode)
-	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, fasthttp.StatusMessage(statusCode)))
+	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, http.StatusText(statusCode)))
 }
 
 type markContext interface {

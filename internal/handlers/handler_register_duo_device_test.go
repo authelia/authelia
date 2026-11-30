@@ -6,13 +6,13 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"testing"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/duo"
@@ -41,7 +41,7 @@ func TestDuoDeviceDELETE(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 			},
 			`{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "error occurred retrieving the user session data", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 			},
@@ -55,7 +55,7 @@ func TestDuoDeviceDELETE(t *testing.T) {
 					Return(fmt.Errorf("failed to delete"))
 			},
 			`{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting the preferred Duo device and method", "failed to delete")
 			},
@@ -69,7 +69,7 @@ func TestDuoDeviceDELETE(t *testing.T) {
 					Return(nil)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 	}
@@ -254,7 +254,7 @@ func (s *RegisterDuoDeviceSuite) TestShouldRespondOK() {
 
 	DuoDevicePOST(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 }
 
 func (s *RegisterDuoDeviceSuite) TestShouldRespondKOOnInvalidMethod() {

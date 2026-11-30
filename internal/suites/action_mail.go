@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"golang.org/x/net/html"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -68,12 +68,12 @@ type Address struct {
 func (m *EmailMessage) GetContentReader() (reader io.ReadCloser, err error) {
 	client := NewHTTPClient()
 
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/view/%s.html", MailBaseURL, m.ID), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/view/%s.html", MailBaseURL, m.ID), nil)
 	if err != nil {
 		return nil, err
 	}
 
-	req.Header.Add(fasthttp.HeaderAccept, "application/json")
+	req.Header.Add(headers.Accept, "application/json")
 
 	resp, err := client.Do(req)
 	if err != nil {

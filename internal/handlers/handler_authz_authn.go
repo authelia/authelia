@@ -10,11 +10,10 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
@@ -43,7 +42,7 @@ func NewHeaderAuthorizationAuthnStrategy(schemaBasicCacheLifeSpan time.Duration,
 		headerAuthorize:    headerAuthorization,
 		headerAuthenticate: headerWWWAuthenticate,
 		handleAuthenticate: true,
-		statusAuthenticate: fasthttp.StatusUnauthorized,
+		statusAuthenticate: http.StatusUnauthorized,
 		schemes:            model.NewAuthorizationSchemes(schemes...),
 		delay:              middlewares.NewTimingAttackDelay(50, time.Second*2).SetSuccessDelay(false).SetRecord(true).SetMinimumDelayDuration(time.Second * 2),
 		basic:              NewBasicAuthHandler(schemaBasicCacheLifeSpan),
@@ -58,7 +57,7 @@ func NewHeaderProxyAuthorizationAuthnStrategy(schemaBasicCacheLifeSpan time.Dura
 		headerAuthorize:    headerProxyAuthorization,
 		headerAuthenticate: headerProxyAuthenticate,
 		handleAuthenticate: true,
-		statusAuthenticate: fasthttp.StatusProxyAuthRequired,
+		statusAuthenticate: http.StatusProxyAuthRequired,
 		schemes:            model.NewAuthorizationSchemes(schemes...),
 		delay:              middlewares.NewTimingAttackDelay(50, time.Second*2).SetSuccessDelay(false).SetRecord(true).SetMinimumDelayDuration(time.Second * 2),
 		basic:              NewBasicAuthHandler(schemaBasicCacheLifeSpan),
@@ -74,7 +73,7 @@ func NewHeaderProxyAuthorizationAuthRequestAuthnStrategy(schemaBasicCacheLifeSpa
 		headerAuthorize:    headerProxyAuthorization,
 		headerAuthenticate: headerWWWAuthenticate,
 		handleAuthenticate: true,
-		statusAuthenticate: fasthttp.StatusUnauthorized,
+		statusAuthenticate: http.StatusUnauthorized,
 		schemes:            model.NewAuthorizationSchemes(schemes...),
 		delay:              middlewares.NewTimingAttackDelay(50, time.Second*2).SetSuccessDelay(false).SetRecord(true).SetMinimumDelayDuration(time.Second * 2),
 		basic:              NewBasicAuthHandler(schemaBasicCacheLifeSpan),

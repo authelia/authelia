@@ -7,6 +7,7 @@ package server
 import (
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -38,49 +40,49 @@ func TestHandleError(t *testing.T) {
 			&fasthttp.ErrSmallBuffer{},
 			"",
 			false,
-			fasthttp.StatusRequestHeaderFieldsTooLarge,
+			http.StatusRequestHeaderFieldsTooLarge,
 		},
 		{
 			"ShouldHandleNetOpErrorTimeout",
 			&net.OpError{Op: "read", Err: &timeoutError{}},
 			"",
 			false,
-			fasthttp.StatusRequestTimeout,
+			http.StatusRequestTimeout,
 		},
 		{
 			"ShouldHandleNetOpErrorNonTimeout",
 			&net.OpError{Op: "read", Err: fmt.Errorf("connection reset")},
 			"",
 			false,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 		},
 		{
 			"ShouldHandleGenericError",
 			fmt.Errorf("some unknown error"),
 			"",
 			false,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 		},
 		{
 			"ShouldHandleTLSHandshakeOnPlainText",
 			fmt.Errorf(`error when reading request headers: contents: \x16\x03\x03`),
 			"",
 			false,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 		},
 		{
 			"ShouldHandleGenericErrorWithXFF",
 			fmt.Errorf("some error"),
 			"10.0.0.1, 192.168.1.1",
 			false,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 		},
 		{
 			"ShouldHandleGenericErrorOnTLS",
 			fmt.Errorf("some error"),
 			"",
 			true,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 		},
 	}
 
@@ -92,7 +94,7 @@ func TestHandleError(t *testing.T) {
 			)
 
 			if tc.xff != "" {
-				req.Header.Set(fasthttp.HeaderXForwardedFor, tc.xff)
+				req.Header.Set(hdr.XForwardedFor, tc.xff)
 			}
 
 			ctx.Init(&req, &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, nil)
@@ -110,7 +112,7 @@ func TestHandleError(t *testing.T) {
 
 func TestHandleNotFound(t *testing.T) {
 	next := func(ctx *fasthttp.RequestCtx) {
-		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetStatusCode(http.StatusOK)
 		ctx.SetBodyString("next called")
 	}
 
@@ -122,17 +124,17 @@ func TestHandleNotFound(t *testing.T) {
 		expectedStatusCode int
 		expectNext         bool
 	}{
-		{"ShouldReturn404ForAPIPath", "/api", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForAPISubpath", "/api/something", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForWellKnown", "/.well-known", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForWellKnownSubpath", "/.well-known/openid-configuration", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForStatic", "/static", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForStaticSubpath", "/static/js/app.js", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForLocales", "/locales", fasthttp.StatusNotFound, false},
-		{"ShouldReturn404ForLocalesSubpath", "/locales/en/translation.json", fasthttp.StatusNotFound, false},
-		{"ShouldCallNextForRootPath", "/", fasthttp.StatusOK, true},
-		{"ShouldCallNextForUnknownPath", "/other", fasthttp.StatusOK, true},
-		{"ShouldReturn404ForUppercaseAPI", "/API", fasthttp.StatusNotFound, false},
+		{"ShouldReturn404ForAPIPath", "/api", http.StatusNotFound, false},
+		{"ShouldReturn404ForAPISubpath", "/api/something", http.StatusNotFound, false},
+		{"ShouldReturn404ForWellKnown", "/.well-known", http.StatusNotFound, false},
+		{"ShouldReturn404ForWellKnownSubpath", "/.well-known/openid-configuration", http.StatusNotFound, false},
+		{"ShouldReturn404ForStatic", "/static", http.StatusNotFound, false},
+		{"ShouldReturn404ForStaticSubpath", "/static/js/app.js", http.StatusNotFound, false},
+		{"ShouldReturn404ForLocales", "/locales", http.StatusNotFound, false},
+		{"ShouldReturn404ForLocalesSubpath", "/locales/en/translation.json", http.StatusNotFound, false},
+		{"ShouldCallNextForRootPath", "/", http.StatusOK, true},
+		{"ShouldCallNextForUnknownPath", "/other", http.StatusOK, true},
+		{"ShouldReturn404ForUppercaseAPI", "/API", http.StatusNotFound, false},
 	}
 
 	for _, tc := range testCases {
@@ -174,7 +176,7 @@ func TestHandleMethodNotAllowed(t *testing.T) {
 
 			handleMethodNotAllowed(&ctx)
 
-			assert.Equal(t, fasthttp.StatusMethodNotAllowed, ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusMethodNotAllowed, ctx.Response.StatusCode())
 			assert.Contains(t, string(ctx.Response.Body()), "405")
 			assert.Contains(t, string(ctx.Response.Body()), "Method Not Allowed")
 		})
@@ -428,33 +430,33 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 	}{
 		{
 			"ShouldRoutePendingDeclineToThePlainFirstFactorMiddleware",
-			fasthttp.MethodDelete,
+			http.MethodDelete,
 			"/api/user/identity/link/pending",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			"text/plain; charset=utf-8",
 			"403 Forbidden",
 		},
 		{
 			"ShouldRouteIDDeleteToTheElevatedMiddleware",
-			fasthttp.MethodDelete,
+			http.MethodDelete,
 			"/api/user/identity/link/123",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			"application/json; charset=utf-8",
 			`"first_factor":true`,
 		},
 		{
 			"ShouldRouteAcceptToTheElevatedMiddleware",
-			fasthttp.MethodPut,
+			http.MethodPut,
 			"/api/user/identity/link",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			"application/json; charset=utf-8",
 			`"first_factor":true`,
 		},
 		{
 			"ShouldRouteLinksListToThePlainFirstFactorMiddleware",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"/api/user/identity/links",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			"text/plain; charset=utf-8",
 			"403 Forbidden",
 		},

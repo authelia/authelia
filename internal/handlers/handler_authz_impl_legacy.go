@@ -5,9 +5,8 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -38,7 +37,7 @@ func handleAuthzUnauthorizedLegacy(ctx AuthzContext, authn *Authn, redirectionUR
 	}
 
 	if redirectionURL == nil {
-		ctx.GetLogger().Infof("Access to %s (method %s) is not authorized to user %s, responding with status code %d", authn.Object.String(), authn.Method, authn.Username, fasthttp.StatusUnauthorized)
+		ctx.GetLogger().Infof("Access to %s (method %s) is not authorized to user %s, responding with status code %d", authn.Object.String(), authn.Method, authn.Username, http.StatusUnauthorized)
 		ctx.ReplyUnauthorized()
 
 		return

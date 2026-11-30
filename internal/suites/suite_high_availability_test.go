@@ -15,7 +15,6 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -395,7 +394,7 @@ func DoGetWithAuth(t *testing.T, username, password string) int {
 	t.Helper()
 
 	client := NewHTTPClient()
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/secret.html", SingleFactorBaseURL), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/secret.html", SingleFactorBaseURL), nil)
 	assert.NoError(t, err)
 	req.SetBasicAuth(username, password)
 
@@ -406,9 +405,9 @@ func DoGetWithAuth(t *testing.T, username, password string) int {
 }
 
 func (s *HighAvailabilitySuite) TestBasicAuth() {
-	s.Assert().Equal(fasthttp.StatusOK, DoGetWithAuth(s.T(), "john", "password"))
-	s.Assert().Equal(fasthttp.StatusUnauthorized, DoGetWithAuth(s.T(), "john", "bad-password"))
-	s.Assert().Equal(fasthttp.StatusUnauthorized, DoGetWithAuth(s.T(), "dontexist", "password"))
+	s.Assert().Equal(http.StatusOK, DoGetWithAuth(s.T(), "john", "password"))
+	s.Assert().Equal(http.StatusUnauthorized, DoGetWithAuth(s.T(), "john", "bad-password"))
+	s.Assert().Equal(http.StatusUnauthorized, DoGetWithAuth(s.T(), "dontexist", "password"))
 }
 
 func (s *HighAvailabilitySuite) Test1FAScenario() {

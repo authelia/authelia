@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
@@ -27,7 +27,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
 		OpenIDConnectUserinfo(mock.Ctx, rw, r)
 
@@ -46,12 +46,12 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
 		OpenIDConnectUserinfo(mock.Ctx, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
-		assert.Equal(t, "Bearer", rw.Header().Get(fasthttp.HeaderWWWAuthenticate))
+		assert.Equal(t, "Bearer", rw.Header().Get(headers.WWWAuthenticate))
 		assert.Empty(t, rw.Body.Bytes())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpUserInfoFailed, nil)
@@ -63,14 +63,14 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		r.Header.Set(fasthttp.HeaderAuthorization, "Bearer authelia_at_not-a-real-token")
+		r.Header.Set(headers.Authorization, "Bearer authelia_at_not-a-real-token")
 
 		OpenIDConnectUserinfo(mock.Ctx, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
-		assert.Contains(t, rw.Header().Get(fasthttp.HeaderWWWAuthenticate), `error="invalid_token"`)
+		assert.Contains(t, rw.Header().Get(headers.WWWAuthenticate), `error="invalid_token"`)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpUserInfoFailed, nil)
 	})
@@ -87,9 +87,9 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		token := mustGetTestOIDCClientCredentialsToken(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		r.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+		r.Header.Set(headers.Authorization, "Bearer "+token)
 
 		OpenIDConnectUserinfo(mock.Ctx, rw, r)
 
@@ -113,7 +113,7 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCSessionStore(t, mock)
 
-		rwt, rt := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rwt, rt := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -128,11 +128,11 @@ func TestOpenIDConnectUserinfo(t *testing.T) {
 
 		require.True(t, ok)
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example2.com")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example2.com")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, "https://auth.example2.com/api/oidc/userinfo", nil)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, "https://auth.example2.com/api/oidc/userinfo", nil)
 
-		r.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+		r.Header.Set(headers.Authorization, "Bearer "+token)
 
 		OpenIDConnectUserinfo(mock.Ctx, rw, r)
 
@@ -177,14 +177,14 @@ func TestOpenIDConnectUserinfoAccessTokenURIQueryParameter(t *testing.T) {
 
 			token := mustGetTestOIDCClientCredentialsToken(t, mock)
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint+"?access_token="+url.QueryEscape(token), nil)
+			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint+"?access_token="+url.QueryEscape(token), nil)
 
 			OpenIDConnectUserinfo(mock.Ctx, rw, r)
 
 			assert.Equal(t, tc.status, rw.Code)
 
 			if tc.expected == "" {
-				assert.Equal(t, "Bearer", rw.Header().Get(fasthttp.HeaderWWWAuthenticate))
+				assert.Equal(t, "Bearer", rw.Header().Get(headers.WWWAuthenticate))
 				assert.Empty(t, rw.Body.Bytes())
 			} else {
 				assert.Equal(t, tc.expected, getTestOAuth2ErrorResponse(t, rw)["error"])

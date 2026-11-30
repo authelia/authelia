@@ -6,13 +6,13 @@ package handlers
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/identity"
@@ -62,7 +62,7 @@ func TestFirstFactorExternalIdentityProvidersGET(t *testing.T) {
 
 			FirstFactorExternalIdentityProvidersGET(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.Expected, string(mock.Ctx.Response.Body()))
 		})
 	}
@@ -212,7 +212,7 @@ func TestFirstFactorExternalIdentityPOST(t *testing.T) {
 
 			FirstFactorExternalIdentityPOST(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)

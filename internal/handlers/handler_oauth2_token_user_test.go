@@ -17,11 +17,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -165,18 +165,18 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 
 				mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
-				rwa, ra := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+				rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 				OAuth2AuthorizationGET(mock.Ctx, rwa, ra)
 
 				require.Equal(t, http.StatusSeeOther, rwa.Code)
 
-				location, err := url.Parse(rwa.Header().Get(fasthttp.HeaderLocation))
+				location, err := url.Parse(rwa.Header().Get(headers.Location))
 
 				require.NoError(t, err)
 				require.Empty(t, location.Query().Get("error"), location.Query().Get("error_description"))
 
-				rwc, rc := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+				rwc, rc := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 					testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 					oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 					testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -195,7 +195,7 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 				broken = true
 
 				refresh := func() *httptest.ResponseRecorder {
-					rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+					rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 						testOIDCFormParameterGrantType:    []string{oidc.GrantTypeRefreshToken},
 						oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 						testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -349,7 +349,7 @@ func setupTestOAuth2TokenUserAuthorizationCode(t *testing.T, mock *mocks.MockAut
 	code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
 	return func() *httptest.ResponseRecorder {
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -406,18 +406,18 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 
 	mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
-	rwa, ra := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+	rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 	OAuth2AuthorizationGET(mock.Ctx, rwa, ra)
 
 	require.Equal(t, http.StatusSeeOther, rwa.Code)
 
-	location, err := url.Parse(rwa.Header().Get(fasthttp.HeaderLocation))
+	location, err := url.Parse(rwa.Header().Get(headers.Location))
 
 	require.NoError(t, err)
 	require.Empty(t, location.Query().Get("error"), location.Query().Get("error_description"))
 
-	rwc, rc := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+	rwc, rc := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 		testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 		oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -434,7 +434,7 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 	require.True(t, ok)
 
 	return func() *httptest.ResponseRecorder {
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeRefreshToken},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -459,7 +459,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 	setupTestOIDCSubjectStore(t, mock)
 	setupTestOIDCUserDetails(t, mock)
 
-	rwd, rd := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+	rwd, rd := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 		oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -495,7 +495,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 		AnyTimes().
 		Return(nil)
 
-	rwp, rp := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+	rwp, rp := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 		oidc.FormParameterUserCode: []string{userCode},
 		oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 	})
@@ -505,7 +505,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 	require.Equal(t, http.StatusOK, rwp.Code)
 
 	return func() *httptest.ResponseRecorder {
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeDeviceCode},
 			oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},

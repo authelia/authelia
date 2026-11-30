@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -29,7 +28,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCPAREndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCPAREndpoint, url.Values{
 			oidc.FormParameterClientID: []string{testOIDCAuthorizationCodeID},
 		})
 
@@ -50,7 +49,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCPAREndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCPAREndpoint, url.Values{
 			oidc.FormParameterClientID:     []string{"not-a-client"},
 			oidc.FormParameterResponseType: []string{oidc.ResponseTypeAuthorizationCodeFlow},
 			oidc.FormParameterRedirectURI:  []string{testOIDCRedirectURI},
@@ -77,7 +76,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, config)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCPAREndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCPAREndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterResponseType:    []string{oidc.ResponseTypeAuthorizationCodeFlow},
@@ -109,7 +108,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			AnyTimes().
 			Return(fmt.Errorf("disk full"))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCPAREndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCPAREndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterResponseType:    []string{oidc.ResponseTypeAuthorizationCodeFlow},
@@ -140,7 +139,7 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 			AnyTimes().
 			Return(nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCPAREndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCPAREndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterResponseType:    []string{oidc.ResponseTypeAuthorizationCodeFlow},

@@ -6,6 +6,7 @@ package middlewares
 
 import (
 	"net"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -24,14 +25,14 @@ func TestNewMetricsRequest(t *testing.T) {
 		statusCode int
 		expected   string
 	}{
-		{"ShouldRecordGET200", fasthttp.MethodGet, fasthttp.StatusOK, fasthttp.MethodGet},
-		{"ShouldRecordPOST401", fasthttp.MethodPost, fasthttp.StatusUnauthorized, fasthttp.MethodPost},
-		{"ShouldRecordDELETE404", fasthttp.MethodDelete, fasthttp.StatusNotFound, fasthttp.MethodDelete},
-		{"ShouldRecordPUT500", fasthttp.MethodPut, fasthttp.StatusInternalServerError, fasthttp.MethodPut},
-		{"ShouldRecordRFC4918Method", schema.MethodPropFind, fasthttp.StatusMultiStatus, schema.MethodPropFind},
-		{"ShouldRecordIANAMethod", schema.MethodQuery, fasthttp.StatusOK, schema.MethodQuery},
-		{"ShouldRecordLowercaseMethodUppercased", "get", fasthttp.StatusOK, fasthttp.MethodGet},
-		{"ShouldRecordUnknownMethodAsUNKNOWN", "FOO", fasthttp.StatusMethodNotAllowed, "UNKNOWN"},
+		{"ShouldRecordGET200", http.MethodGet, http.StatusOK, http.MethodGet},
+		{"ShouldRecordPOST401", http.MethodPost, http.StatusUnauthorized, http.MethodPost},
+		{"ShouldRecordDELETE404", http.MethodDelete, http.StatusNotFound, http.MethodDelete},
+		{"ShouldRecordPUT500", http.MethodPut, http.StatusInternalServerError, http.MethodPut},
+		{"ShouldRecordRFC4918Method", schema.MethodPropFind, http.StatusMultiStatus, schema.MethodPropFind},
+		{"ShouldRecordIANAMethod", schema.MethodQuery, http.StatusOK, schema.MethodQuery},
+		{"ShouldRecordLowercaseMethodUppercased", "get", http.StatusOK, http.MethodGet},
+		{"ShouldRecordUnknownMethodAsUNKNOWN", "FOO", http.StatusMethodNotAllowed, "UNKNOWN"},
 	}
 
 	t.Run("ShouldReturnNilWhenRecorderNil", func(t *testing.T) {
@@ -73,9 +74,9 @@ func TestNewMetricsRequestOpenIDConnect(t *testing.T) {
 		statusCode       int
 		expectedEndpoint string
 	}{
-		{"ShouldRecordTokenEndpoint", "token", fasthttp.StatusOK, "token"},
-		{"ShouldRecordWithHyphenReplacement", "pushed-authorization-request", fasthttp.StatusOK, "pushed_authorization_request"},
-		{"ShouldRecordUserinfoEndpoint", "userinfo", fasthttp.StatusForbidden, "userinfo"},
+		{"ShouldRecordTokenEndpoint", "token", http.StatusOK, "token"},
+		{"ShouldRecordWithHyphenReplacement", "pushed-authorization-request", http.StatusOK, "pushed_authorization_request"},
+		{"ShouldRecordUserinfoEndpoint", "userinfo", http.StatusForbidden, "userinfo"},
 	}
 
 	t.Run("ShouldReturnNilWhenRecorderNil", func(t *testing.T) {
@@ -98,7 +99,7 @@ func TestNewMetricsRequestOpenIDConnect(t *testing.T) {
 				ctx.Response.SetStatusCode(tc.statusCode)
 			})
 
-			ctx := newRequestCtx(fasthttp.MethodPost, 0)
+			ctx := newRequestCtx(http.MethodPost, 0)
 			handler(ctx)
 
 			assert.True(t, nextCalled)
@@ -114,9 +115,9 @@ func TestNewMetricsAuthzRequest(t *testing.T) {
 		name       string
 		statusCode int
 	}{
-		{"ShouldRecordAuthz200", fasthttp.StatusOK},
-		{"ShouldRecordAuthz401", fasthttp.StatusUnauthorized},
-		{"ShouldRecordAuthz403", fasthttp.StatusForbidden},
+		{"ShouldRecordAuthz200", http.StatusOK},
+		{"ShouldRecordAuthz401", http.StatusUnauthorized},
+		{"ShouldRecordAuthz403", http.StatusForbidden},
 	}
 
 	t.Run("ShouldReturnNilWhenRecorderNil", func(t *testing.T) {
@@ -139,7 +140,7 @@ func TestNewMetricsAuthzRequest(t *testing.T) {
 				ctx.Response.SetStatusCode(tc.statusCode)
 			})
 
-			ctx := newRequestCtx(fasthttp.MethodGet, 0)
+			ctx := newRequestCtx(http.MethodGet, 0)
 			handler(ctx)
 
 			assert.True(t, nextCalled)

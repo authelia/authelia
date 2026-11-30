@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -307,12 +308,12 @@ func TestFormatRequestMethod(t *testing.T) {
 		method   string
 		expected string
 	}{
-		{"ShouldReturnRFC7231Method", fasthttp.MethodGet, fasthttp.MethodGet},
-		{"ShouldReturnRFC7231MethodPatch", fasthttp.MethodPatch, fasthttp.MethodPatch},
+		{"ShouldReturnRFC7231Method", http.MethodGet, http.MethodGet},
+		{"ShouldReturnRFC7231MethodPatch", http.MethodPatch, http.MethodPatch},
 		{"ShouldReturnRFC4918Method", schema.MethodPropFind, schema.MethodPropFind},
 		{"ShouldReturnIANAMethod", schema.MethodQuery, schema.MethodQuery},
 		{"ShouldReturnIANAMethodWithHyphen", schema.MethodVersionControl, schema.MethodVersionControl},
-		{"ShouldUppercaseLowercaseMethod", "get", fasthttp.MethodGet},
+		{"ShouldUppercaseLowercaseMethod", "get", http.MethodGet},
 		{"ShouldUppercaseMixedCaseMethod", "PropFind", schema.MethodPropFind},
 		{"ShouldReturnEmptyForUnknownMethod", "FOO", ""},
 		{"ShouldReturnEmptyForEmptyMethod", "", ""},

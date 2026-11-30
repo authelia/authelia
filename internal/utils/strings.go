@@ -6,11 +6,10 @@ package utils
 
 import (
 	"fmt"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"unicode"
-
-	"github.com/valyala/fasthttp"
 )
 
 // IsStringAbsURL checks a string can be parsed as a URL and that is IsAbs and if it can't it returns an error
@@ -245,7 +244,7 @@ func JoinAndCanonicalizeHeaders(sep []byte, headers ...string) (joined []byte) {
 			joined = append(joined, sep...)
 		}
 
-		joined = fasthttp.AppendNormalizedHeaderKey(joined, header)
+		joined = append(joined, textproto.CanonicalMIMEHeaderKey(header)...)
 	}
 
 	return joined

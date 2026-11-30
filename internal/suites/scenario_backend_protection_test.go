@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 )
 
 // WARNING: This scenario is intended to be used with TLS enabled in the authelia backend.
@@ -65,44 +64,44 @@ func (s *BackendProtectionScenario) AssertRequestStatusCodeBody(method, url, bod
 }
 
 func (s *BackendProtectionScenario) TestProtectionOfBackendEndpoints() {
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/secondfactor/totp", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/secondfactor/totp", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodDelete, fmt.Sprintf("%s/api/secondfactor/totp", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPut, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodDelete, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), fasthttp.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/secondfactor/totp", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/secondfactor/totp", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodDelete, fmt.Sprintf("%s/api/secondfactor/totp", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPut, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodDelete, fmt.Sprintf("%s/api/secondfactor/totp/register", AutheliaBaseURL), http.StatusForbidden)
 
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/secondfactor/webauthn", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/secondfactor/webauthn", AutheliaBaseURL), fasthttp.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/secondfactor/webauthn", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/secondfactor/webauthn", AutheliaBaseURL), http.StatusForbidden)
 
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/secondfactor/webauthn/credentials", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPut, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/register", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/register", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPut, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/1", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodDelete, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/1", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/user/info/2fa_method", AutheliaBaseURL), fasthttp.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/secondfactor/webauthn/credentials", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPut, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/register", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/register", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPut, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/1", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodDelete, fmt.Sprintf("%s/api/secondfactor/webauthn/credential/1", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/user/info/2fa_method", AutheliaBaseURL), http.StatusForbidden)
 
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/user/info", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/user/session/elevation", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/user/session/elevation", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCode(fasthttp.MethodPut, fmt.Sprintf("%s/api/user/session/elevation", AutheliaBaseURL), fasthttp.StatusForbidden)
-	s.AssertRequestStatusCodeBody(fasthttp.MethodDelete, fmt.Sprintf("%s/api/user/session/elevation/1", AutheliaBaseURL), `{"status":"KO","code":"operation_failed","message":"Operation failed."}`, fasthttp.StatusOK)
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/configuration", AutheliaBaseURL), fasthttp.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/user/info", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/user/session/elevation", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/user/session/elevation", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCode(http.MethodPut, fmt.Sprintf("%s/api/user/session/elevation", AutheliaBaseURL), http.StatusForbidden)
+	s.AssertRequestStatusCodeBody(http.MethodDelete, fmt.Sprintf("%s/api/user/session/elevation/1", AutheliaBaseURL), `{"status":"KO","code":"operation_failed","message":"Operation failed."}`, http.StatusOK)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/configuration", AutheliaBaseURL), http.StatusForbidden)
 }
 
 func (s *BackendProtectionScenario) TestInvalidEndpointsReturn404() {
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/not_existing", AutheliaBaseURL), fasthttp.StatusNotFound)
-	s.AssertRequestStatusCode(fasthttp.MethodHead, fmt.Sprintf("%s/api/not_existing", AutheliaBaseURL), fasthttp.StatusNotFound)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/not_existing", AutheliaBaseURL), fasthttp.StatusNotFound)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/not_existing", AutheliaBaseURL), http.StatusNotFound)
+	s.AssertRequestStatusCode(http.MethodHead, fmt.Sprintf("%s/api/not_existing", AutheliaBaseURL), http.StatusNotFound)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/not_existing", AutheliaBaseURL), http.StatusNotFound)
 
-	s.AssertRequestStatusCode(fasthttp.MethodGet, fmt.Sprintf("%s/api/not_existing/second", AutheliaBaseURL), fasthttp.StatusNotFound)
-	s.AssertRequestStatusCode(fasthttp.MethodHead, fmt.Sprintf("%s/api/not_existing/second", AutheliaBaseURL), fasthttp.StatusNotFound)
-	s.AssertRequestStatusCode(fasthttp.MethodPost, fmt.Sprintf("%s/api/not_existing/second", AutheliaBaseURL), fasthttp.StatusNotFound)
+	s.AssertRequestStatusCode(http.MethodGet, fmt.Sprintf("%s/api/not_existing/second", AutheliaBaseURL), http.StatusNotFound)
+	s.AssertRequestStatusCode(http.MethodHead, fmt.Sprintf("%s/api/not_existing/second", AutheliaBaseURL), http.StatusNotFound)
+	s.AssertRequestStatusCode(http.MethodPost, fmt.Sprintf("%s/api/not_existing/second", AutheliaBaseURL), http.StatusNotFound)
 }
 
 func (s *BackendProtectionScenario) TestInvalidEndpointsReturn405() {
-	s.AssertRequestStatusCode(fasthttp.MethodPut, fmt.Sprintf("%s/api/configuration", AutheliaBaseURL), fasthttp.StatusMethodNotAllowed)
+	s.AssertRequestStatusCode(http.MethodPut, fmt.Sprintf("%s/api/configuration", AutheliaBaseURL), http.StatusMethodNotAllowed)
 }
 
 func TestRunBackendProtection(t *testing.T) {

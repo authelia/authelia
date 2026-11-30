@@ -10,8 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/valyala/fasthttp"
-
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -53,9 +52,9 @@ func handleOAuth2AuthorizationBounce(ctx *middlewares.AutheliaCtx, rw http.Respo
 
 	http.SetCookie(rw, newOAuth2AuthorizationBounceCookie(path, cookieMaxAgeOAuth2AuthorizationBounce))
 
-	rw.Header().Set(fasthttp.HeaderContentType, valueContentTypeTextHTML)
-	rw.Header().Set(fasthttp.HeaderCacheControl, middlewares.HeaderCacheControlNotStore)
-	rw.Header().Set(fasthttp.HeaderReferrerPolicy, valueReferrerPolicyNoReferrer)
+	rw.Header().Set(headers.ContentType, valueContentTypeTextHTML)
+	rw.Header().Set(headers.CacheControl, middlewares.HeaderCacheControlNotStore)
+	rw.Header().Set(headers.ReferrerPolicy, valueReferrerPolicyNoReferrer)
 
 	rw.WriteHeader(http.StatusOK)
 

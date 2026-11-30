@@ -5,9 +5,8 @@
 package handlers
 
 import (
+	"net/http"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -144,7 +143,7 @@ func (b *AuthzBuilder) Build() (authz *Authz) {
 		implementation:   b.implementation,
 	}
 
-	authz.config.StatusCodeBadRequest = fasthttp.StatusBadRequest
+	authz.config.StatusCodeBadRequest = http.StatusBadRequest
 
 	if authz.config.URIParser == nil {
 		authz.config.URIParser = utils.DefaultURIParser()
@@ -180,7 +179,7 @@ func (b *AuthzBuilder) Build() (authz *Authz) {
 
 	switch b.implementation {
 	case AuthzImplLegacy:
-		authz.config.StatusCodeBadRequest = fasthttp.StatusUnauthorized
+		authz.config.StatusCodeBadRequest = http.StatusUnauthorized
 		authz.handleAuthorized = handleAuthzAuthorizedLegacy
 		authz.handleGetObject = handleAuthzGetObjectLegacy
 		authz.handleUnauthorized = handleAuthzUnauthorizedLegacy

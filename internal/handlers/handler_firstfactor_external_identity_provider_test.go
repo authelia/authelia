@@ -8,17 +8,18 @@ import (
 	"context"
 	"crypto/rsa"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -152,7 +153,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				CodeVerifier:  "the-verifier",
 				Handle:        "the-handle",
 				TargetURL:     "https://app.example.com",
-				RequestMethod: fasthttp.MethodGet,
+				RequestMethod: http.MethodGet,
 				Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
 			}
 
@@ -164,8 +165,8 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 			require.Len(t, provider.requests, 1)
 
@@ -258,7 +259,7 @@ func TestFirstFactorExternalIdentityCallbackAuthorizationResponseIssuer(t *testi
 				State:         "the-state",
 				CodeVerifier:  "the-verifier",
 				TargetURL:     "https://app.example.com",
-				RequestMethod: fasthttp.MethodGet,
+				RequestMethod: http.MethodGet,
 				Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
 			}
 
@@ -272,8 +273,8 @@ func TestFirstFactorExternalIdentityCallbackAuthorizationResponseIssuer(t *testi
 
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 			if tc.Completed {
 				assert.Len(t, provider.requests, 1)

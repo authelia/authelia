@@ -11,9 +11,9 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/valyala/fasthttp"
-
 	oauthelia2 "authelia.com/provider/oauth2"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 var (
@@ -102,8 +102,8 @@ func (s *RedirectAuthorizeErrorFieldResponseStrategy) WriteErrorFieldResponse(ct
 
 	location.RawQuery = query.Encode()
 
-	rw.Header().Set(fasthttp.HeaderCacheControl, "no-store")
-	rw.Header().Set(fasthttp.HeaderPragma, "no-cache")
-	rw.Header().Set(fasthttp.HeaderLocation, location.String())
+	rw.Header().Set(headers.CacheControl, "no-store")
+	rw.Header().Set(headers.Pragma, "no-cache")
+	rw.Header().Set(headers.Location, location.String())
 	rw.WriteHeader(http.StatusSeeOther)
 }

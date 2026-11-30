@@ -23,6 +23,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -37,7 +38,7 @@ func TestAuthzImplementation(t *testing.T) {
 
 func TestFriendlyMethod(t *testing.T) {
 	assert.Equal(t, "unknown", friendlyMethod(""))
-	assert.Equal(t, "GET", friendlyMethod(fasthttp.MethodGet))
+	assert.Equal(t, "GET", friendlyMethod(http.MethodGet))
 }
 
 func TestCookieSessionAuthnStrategyFlags(t *testing.T) {
@@ -51,8 +52,8 @@ func TestCookieSessionAuthnStrategyFlags(t *testing.T) {
 
 	strategy.HandleUnauthorized(mock.Ctx, &Authn{}, nil)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-	assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, []byte(nil), mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate))
 }
 
 func TestCookieSessionAuthnStrategyShouldReturnErrorWhenUserDetailsFail(t *testing.T) {
@@ -128,7 +129,7 @@ func TestHandleGetBasicShouldRejectEmptyCredentialsWithDelay(t *testing.T) {
 			targetURL, err := url.Parse("https://app.example.com/")
 			require.NoError(t, err)
 
-			object := authorization.NewObject(targetURL, fasthttp.MethodGet)
+			object := authorization.NewObject(targetURL, http.MethodGet)
 
 			details, level, err := handleGetBasic(mock.Ctx, delayer, authn, &object, headerProxyAuthorization, DefaultBasicAuthHandler, true)
 
@@ -278,13 +279,13 @@ func TestHandleAuthzUnauthorizedLegacy(t *testing.T) {
 		authn := &Authn{
 			Username: anonymous,
 			Type:     AuthnTypeAuthorization,
-			Object:   authorization.NewObject(targetURI, fasthttp.MethodGet),
+			Object:   authorization.NewObject(targetURI, http.MethodGet),
 		}
 
 		handleAuthzUnauthorizedLegacy(mock.Ctx, authn, nil)
 
-		assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
-		assert.Regexp(t, `^Basic realm=`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)))
+		assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+		assert.Regexp(t, `^Basic realm=`, string(mock.Ctx.Response.Header.Peek(headers.WWWAuthenticate)))
 	})
 }
 
@@ -720,7 +721,7 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 			setupTestOIDCProvider(t, mock, config)
 			setupTestOIDCSessionStore(t, mock)
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+			rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 				testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 				oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -740,7 +741,7 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 			target, err := url.ParseRequestURI("https://app.example.com")
 			require.NoError(t, err)
 
-			object := authorization.NewObject(target, fasthttp.MethodGet)
+			object := authorization.NewObject(target, http.MethodGet)
 
 			authn := &Authn{Header: HeaderAuthorization{Authorization: &model.Authorization{}}}
 

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -29,9 +30,9 @@ func CrossSiteRequestForgery(next fasthttp.RequestHandler) fasthttp.RequestHandl
 			return
 		}
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetContentTypeBytes(contentTypeTextPlain)
-		ctx.SetBodyString(fmt.Sprintf("%d %s", fasthttp.StatusForbidden, fasthttp.StatusMessage(fasthttp.StatusForbidden)))
+		ctx.SetBodyString(fmt.Sprintf("%d %s", http.StatusForbidden, http.StatusText(http.StatusForbidden)))
 	}
 }
 

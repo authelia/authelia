@@ -13,9 +13,9 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
@@ -32,7 +32,7 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -74,13 +74,13 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 			oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 		}
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, values)
 
 		OAuth2TokenPOST(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusOK, rw.Code)
 
-		rw, r = newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, values)
+		rw, r = newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, values)
 
 		OAuth2TokenPOST(mock.Ctx, rw, r)
 
@@ -101,7 +101,7 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -134,7 +134,7 @@ func TestOAuth2TokenPOSTAuthorizationCode(t *testing.T) {
 
 		mock.SetLogLevel(logrus.DebugLevel)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -174,7 +174,7 @@ func TestOpenIDConnectUserinfoAuthorizationCode(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -190,9 +190,9 @@ func TestOpenIDConnectUserinfoAuthorizationCode(t *testing.T) {
 
 		require.True(t, ok)
 
-		rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
 		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
@@ -201,7 +201,7 @@ func TestOpenIDConnectUserinfoAuthorizationCode(t *testing.T) {
 		claims := getTestOAuth2ErrorResponse(t, rwu)
 
 		assert.NotEmpty(t, claims[oidc.ClaimSubject])
-		assert.Equal(t, "no-store", rwu.Header().Get(fasthttp.HeaderCacheControl))
+		assert.Equal(t, "no-store", rwu.Header().Get(headers.CacheControl))
 	})
 }
 
@@ -217,9 +217,9 @@ func TestOAuth2TokenPOSTIssuerValidation(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example2.com")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "auth.example2.com")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, "https://auth.example2.com/api/oidc/token", url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, "https://auth.example2.com/api/oidc/token", url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -251,7 +251,7 @@ func TestOAuth2TokenPOSTErrors(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCSessionStore(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -289,7 +289,7 @@ func TestOAuth2TokenPOSTErrors(t *testing.T) {
 
 		store.FailSaves = true
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},

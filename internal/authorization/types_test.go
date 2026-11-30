@@ -5,13 +5,13 @@
 package authorization
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -22,12 +22,12 @@ func TestShouldAppendQueryParamToURL(t *testing.T) {
 
 	require.NoError(t, err)
 
-	object := NewObject(targetURL, fasthttp.MethodGet)
+	object := NewObject(targetURL, http.MethodGet)
 
 	assert.Equal(t, "https", object.URL.Scheme)
 	assert.Equal(t, "domain.example.com", object.Domain)
 	assert.Equal(t, "/api?type=none", object.Path)
-	assert.Equal(t, fasthttp.MethodGet, object.Method)
+	assert.Equal(t, http.MethodGet, object.Method)
 }
 
 func TestShouldCreateNewObjectFromRaw(t *testing.T) {
@@ -35,13 +35,13 @@ func TestShouldCreateNewObjectFromRaw(t *testing.T) {
 
 	require.NoError(t, err)
 
-	object := NewObjectRaw(targetURL, []byte(fasthttp.MethodGet))
+	object := NewObjectRaw(targetURL, []byte(http.MethodGet))
 
 	assert.Equal(t, "https", object.URL.Scheme)
 	assert.Equal(t, "domain.example.com", object.Domain)
 	assert.Equal(t, "/api", object.URL.Path)
 	assert.Equal(t, "/api", object.Path)
-	assert.Equal(t, fasthttp.MethodGet, object.Method)
+	assert.Equal(t, http.MethodGet, object.Method)
 }
 
 func TestRuleMatchResult_IsPotentialMatch(t *testing.T) {
@@ -103,7 +103,7 @@ func TestNewObjectMethodURL(t *testing.T) {
 			"ShouldNormalizeLowercaseMethod",
 			"get",
 			"https://app.example.com/",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"app.example.com",
 			"/",
 			"",
@@ -112,25 +112,25 @@ func TestNewObjectMethodURL(t *testing.T) {
 			"ShouldNormalizeMixedCaseMethod",
 			"GeT",
 			"https://app.example.com/",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"app.example.com",
 			"/",
 			"",
 		},
 		{
 			"ShouldAllowUppercaseMethod",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			"https://app.example.com/",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			"app.example.com",
 			"/",
 			"",
 		},
 		{
 			"ShouldNormalizeSchemeAndHost",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"HTTPS://APP.EXAMPLE.COM/Path",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"app.example.com",
 			"/Path",
 			"",
@@ -182,7 +182,7 @@ func TestNewObjectMethodURL(t *testing.T) {
 		},
 		{
 			"ShouldRejectInvalidURL",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			"notaurl",
 			"",
 			"",
@@ -366,7 +366,7 @@ func TestNewObjectMethodSchemeHostPath(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodSchemeHostPath(utils.DefaultURIParser(), []byte(fasthttp.MethodGet), tc.scheme, tc.host, tc.path)
+			object, err := NewObjectMethodSchemeHostPath(utils.DefaultURIParser(), []byte(http.MethodGet), tc.scheme, tc.host, tc.path)
 
 			switch tc.err {
 			case "":
@@ -406,7 +406,7 @@ func TestNewObjectAccessPathUnchanged(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(http.MethodGet), []byte(tc.have))
 
 			require.NoError(t, err)
 			require.NotNil(t, object)
@@ -429,24 +429,24 @@ func TestNewObjectACLRegexStillMatches(t *testing.T) {
 
 	for _, have := range []string{"https://e.com/caf%C3%A9", "https://e.com/a%20b"} {
 		t.Run(have, func(t *testing.T) {
-			tester.CheckAuthorizations(t, Subject{}, have, fasthttp.MethodGet, Denied)
+			tester.CheckAuthorizations(t, Subject{}, have, http.MethodGet, Denied)
 		})
 	}
 
-	tester.CheckAuthorizations(t, Subject{}, "https://e.com/other", fasthttp.MethodGet, Bypass)
+	tester.CheckAuthorizations(t, Subject{}, "https://e.com/other", http.MethodGet, Bypass)
 }
 
 func TestNewObjectMethodURLParserOptions(t *testing.T) {
 	parser := utils.NewURIParser(utils.WithURLAllowAmbiguity(utils.URLAmbiguityEncodedDotSegment))
 
-	object, err := NewObjectMethodURL(parser, []byte(fasthttp.MethodGet), []byte("https://e.com/foo/%2e%2e/bar"))
+	object, err := NewObjectMethodURL(parser, []byte(http.MethodGet), []byte("https://e.com/foo/%2e%2e/bar"))
 
 	require.NoError(t, err)
 	require.NotNil(t, object)
 
 	assert.Equal(t, "/bar", object.Path)
 
-	object, err = NewObjectMethodURL(nil, []byte(fasthttp.MethodGet), []byte("https://e.com/foo/%2e%2e/bar"))
+	object, err = NewObjectMethodURL(nil, []byte(http.MethodGet), []byte("https://e.com/foo/%2e%2e/bar"))
 
 	assert.ErrorIs(t, err, utils.ErrURLAmbiguous)
 	assert.Nil(t, object)
@@ -494,7 +494,7 @@ func TestNewObjectNormalization(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURL(nil, []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err := NewObjectMethodURL(nil, []byte(http.MethodGet), []byte(tc.have))
 
 			require.NoError(t, err)
 
@@ -531,7 +531,7 @@ func TestNewObjectMethodURLOrSchemeHostPathParser(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURLOrSchemeHostPath(tc.parser, []byte(fasthttp.MethodGet), []byte(tc.rawURL), []byte(scheme), []byte(host), []byte(path))
+			object, err := NewObjectMethodURLOrSchemeHostPath(tc.parser, []byte(http.MethodGet), []byte(tc.rawURL), []byte(scheme), []byte(host), []byte(path))
 
 			if tc.rejected {
 				assert.ErrorIs(t, err, utils.ErrURLAmbiguous)
@@ -559,7 +559,7 @@ func TestNewObjectMethodURLErrorRedactsPassword(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURL(nil, []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err := NewObjectMethodURL(nil, []byte(http.MethodGet), []byte(tc.have))
 
 			require.Error(t, err)
 
@@ -586,12 +586,12 @@ func TestNewObjectMethodURLRejectsConfiguredAmbiguity(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURL(nil, []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err := NewObjectMethodURL(nil, []byte(http.MethodGet), []byte(tc.have))
 
 			require.NoError(t, err)
 			require.NotNil(t, object)
 
-			object, err = NewObjectMethodURL(utils.NewURIParser(utils.WithURLRejectAmbiguity(tc.ambiguity)), []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err = NewObjectMethodURL(utils.NewURIParser(utils.WithURLRejectAmbiguity(tc.ambiguity)), []byte(http.MethodGet), []byte(tc.have))
 
 			assert.ErrorIs(t, err, utils.ErrURLAmbiguous)
 			assert.Nil(t, object)
@@ -660,7 +660,7 @@ func TestNewObjectACLWithURIParser(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURL(tc.parser, []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err := NewObjectMethodURL(tc.parser, []byte(http.MethodGet), []byte(tc.have))
 
 			require.NoError(t, err)
 
@@ -692,7 +692,7 @@ func TestNewObjectPathAndCanonicalURIAgree(t *testing.T) {
 
 	walk = func(prefix string, depth int) {
 		if prefix != "" {
-			object, err := NewObjectMethodURL(parser, []byte(fasthttp.MethodGet), []byte("https://e.com"+prefix))
+			object, err := NewObjectMethodURL(parser, []byte(http.MethodGet), []byte("https://e.com"+prefix))
 
 			require.NoError(t, err)
 
@@ -737,7 +737,7 @@ func TestNewObjectEmptyPath(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			object, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(fasthttp.MethodGet), []byte(tc.have))
+			object, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(http.MethodGet), []byte(tc.have))
 
 			require.NoError(t, err)
 

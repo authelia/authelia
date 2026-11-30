@@ -9,10 +9,10 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -42,7 +42,7 @@ func FirstFactorPasskeyGET(conditionalMediation bool) middlewares.RequestHandler
 		if userSession, err = ctx.GetSession(); err != nil {
 			ctx.Logger.WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeGenerate, errStrUserSessionData)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -51,7 +51,7 @@ func FirstFactorPasskeyGET(conditionalMediation bool) middlewares.RequestHandler
 		if !userSession.IsAnonymous() {
 			ctx.Logger.WithError(errUserIsAlreadyAuthenticated).Errorf(logFmtErrPasskeyAuthenticationChallengeGenerate, errStrUserSessionData)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -60,7 +60,7 @@ func FirstFactorPasskeyGET(conditionalMediation bool) middlewares.RequestHandler
 		if provider, err = ctx.GetWebAuthnProvider(); err != nil {
 			ctx.Logger.WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeGenerate, "error occurred provisioning the configuration")
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -75,7 +75,7 @@ func FirstFactorPasskeyGET(conditionalMediation bool) middlewares.RequestHandler
 		if assertion, data.SessionData, err = provider.BeginDiscoverableMediatedLogin(mediation, opts...); err != nil {
 			ctx.Logger.WithError(webauthn.FormatError(err)).Errorf(logFmtErrPasskeyAuthenticationChallengeGenerate, "error occurred starting the authentication session")
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -90,7 +90,7 @@ func FirstFactorPasskeyGET(conditionalMediation bool) middlewares.RequestHandler
 		if err = ctx.SaveSession(&userSession); err != nil {
 			ctx.Logger.WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeGenerate, errStrUserSessionDataSave)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -99,7 +99,7 @@ func FirstFactorPasskeyGET(conditionalMediation bool) middlewares.RequestHandler
 		if err = ctx.SetJSONBody(assertion); err != nil {
 			ctx.Logger.WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeGenerate, errStrRespBody)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -128,7 +128,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	if sprovider, err = ctx.GetSessionProvider(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -137,7 +137,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	var current *session.UserSession
 
 	if current, err = sprovider.Get(ctx); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, errStrUserSessionData)
@@ -148,7 +148,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	userSession = *current
 
 	if !userSession.IsAnonymous() {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(errUserIsAlreadyAuthenticated).Error("Error occurred validating a WebAuthn passkey authentication challenge")
@@ -167,7 +167,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}()
 
 	if err = ctx.ParseBody(&bodyJSON); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, errStrReqBodyParse)
@@ -178,7 +178,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if response, err = protocol.ParseCredentialRequestResponseBody(bytes.NewReader(bodyJSON.Response)); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(webauthn.FormatError(err)).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, errStrReqBodyParse)
@@ -191,7 +191,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	data := passkeySessionData(&userSession, response)
 
 	if data == nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(fmt.Errorf("challenge session data is not present")).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, errStrUserSessionData)
@@ -202,7 +202,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if provider, err = ctx.GetWebAuthnProvider(); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(webauthn.FormatError(err)).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, "error occurred provisioning the configuration")
@@ -213,7 +213,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if u, c, err = provider.ValidatePasskeyLogin(handlerWebAuthnDiscoverableLogin(ctx, provider.Config.RPID), *data, response); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(webauthn.FormatError(err)).Errorf(logFmtErrPasskeyAuthenticationChallengeValidate, "error performing the login validation")
@@ -231,7 +231,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	)
 
 	if user, ok = u.(*model.WebAuthnUser); !ok {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.Errorf(logFmtErrPasskeyAuthenticationChallengeValidateUser, "the user object was not of the correct type", u.WebAuthnName())
@@ -256,7 +256,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 			ok = true
 
 			if err = ctx.Providers.StorageProvider.UpdateWebAuthnCredentialSignIn(ctx, credential); err != nil {
-				ctx.SetStatusCode(fasthttp.StatusForbidden)
+				ctx.SetStatusCode(http.StatusForbidden)
 				ctx.SetJSONError(messageMFAValidationFailed)
 
 				ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidateUser, u.WebAuthnName(), "error occurred saving the credential sign-in information to the storage backend")
@@ -273,7 +273,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	if !ok {
 		err = fmt.Errorf("credential was not found")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidateUser, u.WebAuthnName(), "error occurred saving the credential sign-in information to storage")
@@ -286,7 +286,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	if c.Authenticator.CloneWarning {
 		err = fmt.Errorf("authenticator sign count indicates that it is cloned")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidateUser, u.WebAuthnName(), "error occurred validating the authenticator response")
@@ -297,7 +297,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if details, extended, err = getFirstFactorUserDetails(ctx, user.Username); err != nil || details == nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrPasskeyAuthenticationChallengeValidateUser, u.WebAuthnName(), "error retrieving user details")
@@ -308,7 +308,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if ban, _, expires, err := ctx.Providers.Regulator.BanCheck(ctx, details.Username); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusUnauthorized)
+		ctx.SetStatusCode(http.StatusUnauthorized)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		if errors.Is(err, regulation.ErrUserIsBanned) {
@@ -325,7 +325,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if err = sprovider.Regenerate(ctx); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).Errorf(logFmtErrSessionRegenerate, regulation.AuthTypePasskey, details.Username)
@@ -336,7 +336,7 @@ func FirstFactorPasskeyPOST(ctx *middlewares.AutheliaCtx) {
 	var required bool
 
 	if required, err = isPasswordChangeRequiredDetails(ctx, extended); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": details.Username}).

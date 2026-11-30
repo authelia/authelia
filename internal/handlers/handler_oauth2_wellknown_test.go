@@ -7,12 +7,12 @@ package handlers
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -27,7 +27,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -56,7 +56,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -79,7 +79,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -102,7 +102,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-		require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -137,7 +137,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 				WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-				require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 				metadata := map[string]any{}
 
@@ -176,7 +176,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "OAuth 2.0 Discovery Request could not be processed: error occurred building the metadata", regexpUnableToFindJSONWebKey)
 	})
@@ -191,7 +191,7 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		WellKnownOAuthAuthorizationServerGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpOAuth2DiscoveryIssuerError, "missing required X-Forwarded-Host header")
 	})
@@ -206,7 +206,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 		WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -232,7 +232,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 		WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -255,7 +255,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 		WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -278,7 +278,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 		WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-		require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
 
@@ -313,7 +313,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 				WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-				require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				require.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 				metadata := map[string]any{}
 
@@ -352,7 +352,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 		WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "OpenID Connect 1.0 Discovery Request could not be processed: error occurred building the metadata", "the openid provider metadata requires 'id_token_signing_alg_values_supported' to include 'RS256' but the id token issuer has no 'RS256' signing key")
 	})
@@ -367,7 +367,7 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 		WellKnownOpenIDConfigurationGET(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpOpenIDConnectDiscoveryIssuerError, "missing required X-Forwarded-Host header")
 	})

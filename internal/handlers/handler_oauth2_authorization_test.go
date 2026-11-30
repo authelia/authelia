@@ -30,6 +30,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	hdr "github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -46,13 +47,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		require.NotPanics(t, func() {
 			OAuth2AuthorizationGET(mock.Ctx, rw, r)
 		})
 
-		assert.Empty(t, rw.Header().Get(fasthttp.HeaderLocation))
+		assert.Empty(t, rw.Header().Get(hdr.Location))
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationIssuerError, "missing required X-Forwarded-Host header")
 	})
@@ -66,13 +67,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values := newTestOIDCAuthorizationValues()
 		values.Set(oidc.FormParameterClientID, "not-a-client")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -94,13 +95,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values := newTestOIDCAuthorizationValues()
 		values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -119,13 +120,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCConsentStore(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -150,13 +151,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values := newTestOIDCAuthorizationValues()
 		values.Set("request", newTestUnsignedRequestObject(t, values))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -184,11 +185,11 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values := newTestOIDCAuthorizationValues()
 		values.Set("request", newTestSignedRequestObject(t, key, "client", values))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -208,13 +209,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values := newTestOIDCAuthorizationValues()
 		values.Set(oidc.FormParameterRedirectURI, "https://not-registered.example.com")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -240,13 +241,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCSubjectStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -273,13 +274,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			GetDetailsExtended(testUsername).
 			Return(nil, sql.ErrConnDone)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -303,13 +304,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			GetDetailsExtended(testUsername).
 			Return(nil, authentication.ErrUserNotFound)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -342,13 +343,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values := newTestOIDCAuthorizationValues()
 		values.Set(oidc.FormParameterPrompt, oidc.PromptNone)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -383,13 +384,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		repository.errDelete = errTestSessionBackend
 		repository.errSave = []error{errTestSessionBackend}
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -429,13 +430,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCSubjectStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -469,13 +470,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values.Set("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
 		values.Set("code_challenge_method", oidc.PKCEChallengeMethodSHA256)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -511,13 +512,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		values.Set("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
 		values.Set("code_challenge_method", oidc.PKCEChallengeMethodSHA256)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -542,13 +543,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCSubjectStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -573,13 +574,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=not-a-uuid")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -621,13 +622,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -672,11 +673,11 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 
 		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -705,13 +706,13 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 			AnyTimes().
 			Return(&storage.ConsentPreConfigRows{}, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
+		rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
 
 		OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 		require.Equal(t, http.StatusSeeOther, rw.Code)
 
-		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 		require.NoError(t, err)
 
@@ -738,7 +739,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 				clearForwardedHeaders(mock)
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
-				assert.Empty(t, rw.Header().Get(fasthttp.HeaderLocation))
+				assert.Empty(t, rw.Header().Get(hdr.Location))
 
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationIssuerError, "missing required X-Forwarded-Host header")
 			},
@@ -776,7 +777,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 			name:   "ShouldHandleUnknownClient",
 			values: url.Values{oidc.FormParameterClientID: []string{"abc"}},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(hdr.Location))
 
 				assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
 				assert.Equal(t, "invalid_client", location.Query().Get("error"))
@@ -787,7 +788,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 			name: "ShouldHandleMalformedForm",
 			body: "client_id=%zz",
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(hdr.Location))
 
 				assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
 				assert.Equal(t, "invalid_request", location.Query().Get("error"))
@@ -804,7 +805,7 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 					Return(fmt.Errorf("bad"))
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) {
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(hdr.Location))
 
 				assert.Equal(t, testOIDCRedirectURI, (&url.URL{Scheme: location.Scheme, Host: location.Host, Path: location.Path}).String())
 				assert.Equal(t, "server_error", location.Query().Get("error"))
@@ -828,10 +829,10 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 				tc.setup(t, mock)
 			}
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCAuthorizationEndpoint, tc.values)
+			rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCAuthorizationEndpoint, tc.values)
 
 			if tc.body != "" {
-				r.Header.Set(fasthttp.HeaderContentType, "application/x-www-form-urlencoded")
+				r.Header.Set(hdr.ContentType, "application/x-www-form-urlencoded")
 				r.Body = io.NopCloser(strings.NewReader(tc.body))
 				r.ContentLength = int64(len(tc.body))
 			}
@@ -867,7 +868,7 @@ func mustParseTestURI(t *testing.T, in string) *url.URL {
 func assertTestOAuth2AuthorizationConsentReference(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) (consent *model.OAuth2ConsentSession) {
 	t.Helper()
 
-	location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+	location := mustParseTestURI(t, rw.Header().Get(hdr.Location))
 
 	assert.Equal(t, "https", location.Scheme)
 	assert.Equal(t, "login.example.com:8080", location.Host)
@@ -1197,13 +1198,13 @@ func TestOAuth2AuthorizationGETPromptNone(t *testing.T) {
 				tc.values(values)
 			}
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 			OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 			require.Equal(t, http.StatusSeeOther, rw.Code)
 
-			location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+			location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 			require.NoError(t, err)
 
@@ -1298,13 +1299,13 @@ func TestOAuth2AuthorizationGETPromptNoneWithConsentID(t *testing.T) {
 
 			mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+			rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 			OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 			require.Equal(t, http.StatusSeeOther, rw.Code)
 
-			location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+			location, err := url.Parse(rw.Header().Get(hdr.Location))
 
 			require.NoError(t, err)
 

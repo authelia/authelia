@@ -5,14 +5,15 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -37,7 +38,7 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 		{
 			Name:   "ShouldHandleFormPostResponse",
 			Mode:   identity.ResponseModeFormPost,
-			Method: fasthttp.MethodPost,
+			Method: http.MethodPost,
 			Form:   url.Values{"code": {"the-code"}, "state": {"the-state"}, "external_identity_relay": {"true"}},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
@@ -49,7 +50,7 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 		{
 			Name:     "ShouldIgnoreQueryParametersOfFormPostResponse",
 			Mode:     identity.ResponseModeFormPost,
-			Method:   fasthttp.MethodPost,
+			Method:   http.MethodPost,
 			Query:    url.Values{"code": {"the-code"}, "state": {"the-state"}},
 			Form:     url.Values{"external_identity_relay": {"true"}},
 			Location: "https://login.example.com:8080/?external_identity_error=true",
@@ -57,14 +58,14 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 		{
 			Name:     "ShouldRejectQueryResponseForFormPostProvider",
 			Mode:     identity.ResponseModeFormPost,
-			Method:   fasthttp.MethodGet,
+			Method:   http.MethodGet,
 			Query:    url.Values{"code": {"the-code"}, "state": {"the-state"}},
 			Location: "https://login.example.com:8080/?external_identity_error=true",
 		},
 		{
 			Name:     "ShouldRejectFormPostResponseForQueryProvider",
 			Mode:     identity.ResponseModeQuery,
-			Method:   fasthttp.MethodPost,
+			Method:   http.MethodPost,
 			Form:     url.Values{"code": {"the-code"}, "state": {"the-state"}},
 			Location: "https://login.example.com:8080/?external_identity_error=true",
 		},
@@ -94,14 +95,14 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 				tc.Setup(t, mock)
 			}
 
-			if tc.Method == fasthttp.MethodPost {
+			if tc.Method == http.MethodPost {
 				FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
 			} else {
 				FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 			}
 
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -125,7 +126,7 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
 
 		mock.Ctx.SetUserValue("provider", "example")
-		mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+		mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 		mock.Ctx.Request.SetRequestURI("/api/identity/example/callback")
 		mock.Ctx.Request.SetHost("login.example.com:8080")
 		mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
@@ -142,7 +143,7 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 
 		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, "text/html; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
 		assert.Equal(t, true, mock.Ctx.UserValue(middlewares.UserValueKeyOpenIDConnectResponseModeFormPost))
 
@@ -171,7 +172,7 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 		mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProvidersWithResponseMode(server.URL+"/token", key, identity.ResponseModeFormPost)
 
 		mock.Ctx.SetUserValue("provider", "missing")
-		mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+		mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 		mock.Ctx.Request.SetRequestURI("/api/identity/missing/callback")
 		mock.Ctx.Request.SetHost("login.example.com:8080")
 		mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
@@ -179,8 +180,8 @@ func TestFirstFactorExternalIdentityCallbackFormPostRelay(t *testing.T) {
 
 		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(headers.Location)))
 	})
 }
 
@@ -246,8 +247,8 @@ func TestFirstFactorExternalIdentityCallbackUserInfo(t *testing.T) {
 			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 
 			assert.Equal(t, int64(2), requests.Load()-before, "the token and userinfo endpoints must each be requested once")
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 			tc.Assert(t, mock)
 		})
@@ -264,7 +265,7 @@ func setTestExternalIdentityFlow(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		Nonce:         "the-nonce",
 		CodeVerifier:  "the-verifier",
 		TargetURL:     "https://app.example.com",
-		RequestMethod: fasthttp.MethodGet,
+		RequestMethod: http.MethodGet,
 		Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
 	}
 

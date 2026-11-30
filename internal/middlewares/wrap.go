@@ -9,6 +9,8 @@ import (
 	"net"
 
 	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 // Wrap a handler with another middleware if it isn't nil.
@@ -36,7 +38,7 @@ func MultiWrap(next fasthttp.RequestHandler, middlewares ...Basic) (handler fast
 // RequestCtxRemoteIP returns the remote IP of the given request context. This is the left most value of the first
 // X-Forwarded-For header that is not empty if it is a valid IP, otherwise it is the TCP remote IP.
 func RequestCtxRemoteIP(ctx *fasthttp.RequestCtx) net.IP {
-	for _, header := range ctx.Request.Header.PeekAll(fasthttp.HeaderXForwardedFor) {
+	for _, header := range ctx.Request.Header.PeekAll(headers.XForwardedFor) {
 		if len(bytes.TrimSpace(header)) == 0 {
 			continue
 		}

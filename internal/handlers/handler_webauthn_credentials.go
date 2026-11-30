@@ -7,9 +7,8 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -48,7 +47,7 @@ func WebAuthnCredentialsGET(ctx *middlewares.AutheliaCtx) {
 		ctx.Logger.WithError(err).Errorf("Error occurred loading WebAuthn credentials: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -101,7 +100,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -110,7 +109,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Errorf("Error occurred modifying WebAuthn credential")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -119,7 +118,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -128,7 +127,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if len(bodyJSON.Description) == 0 {
 		ctx.Logger.WithError(fmt.Errorf("description is empty")).Errorf("Error occurred modifying WebAuthn credential for user '%s", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -137,7 +136,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if id, err = getWebAuthnCredentialIDFromContext(ctx); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': error occurred trying to determine the credential ID", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -146,7 +145,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if credential, err = ctx.Providers.StorageProvider.LoadWebAuthnCredentialByID(ctx, id); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': error occurred loading the credential from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -155,7 +154,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if credential.Username != userSession.Username {
 		ctx.Logger.WithError(fmt.Errorf("user '%s' owns the credential with id '%d'", credential.Username, credential.ID)).Errorf("Error occurred modifying WebAuthn credential for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -164,7 +163,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if provider, err = ctx.GetWebAuthnProvider(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': error occurred attempting to retrieve the WebAuthn RP provider", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -173,7 +172,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if credential.RPID != provider.Config.RPID {
 		ctx.Logger.WithError(fmt.Errorf("the credential with id '%d' belongs to the relying party '%s' but the request is for the relying party '%s'", credential.ID, credential.RPID, provider.Config.RPID)).Errorf("Error occurred modifying WebAuthn credential for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -182,7 +181,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if credentials, err = ctx.Providers.StorageProvider.LoadWebAuthnCredentialsByUsername(ctx, provider.Config.RPID, userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': error occurred looking up existing credentials", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -196,7 +195,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 		if c.Description == bodyJSON.Description {
 			ctx.Logger.WithError(fmt.Errorf("credential with id '%d' also has the description '%s'", c.ID, bodyJSON.Description)).Errorf("Error occurred modifying WebAuthn credential for user '%s': error occurred ensuring the credentials had unique descriptions", userSession.Username)
 
-			ctx.SetStatusCode(fasthttp.StatusConflict)
+			ctx.SetStatusCode(http.StatusConflict)
 			ctx.SetJSONError(messageOperationFailed)
 
 			return
@@ -206,7 +205,7 @@ func WebAuthnCredentialPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.UpdateWebAuthnCredentialDescription(ctx, userSession.Username, id, bodyJSON.Description); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred modifying WebAuthn credential for user '%s': error occurred while attempting to update the modified credential in the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -226,7 +225,7 @@ func WebAuthnCredentialDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting WebAuthn credential: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -235,7 +234,7 @@ func WebAuthnCredentialDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Errorf("Error occurred modifying WebAuthn credential")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -244,7 +243,7 @@ func WebAuthnCredentialDELETE(ctx *middlewares.AutheliaCtx) {
 	if id, err = getWebAuthnCredentialIDFromContext(ctx); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting WebAuthn credential for user '%s': error occurred trying to determine the credential ID", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -253,7 +252,7 @@ func WebAuthnCredentialDELETE(ctx *middlewares.AutheliaCtx) {
 	if credential, err = ctx.Providers.StorageProvider.LoadWebAuthnCredentialByID(ctx, id); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting WebAuthn credential for user '%s': error occurred trying to load the credential from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -262,7 +261,7 @@ func WebAuthnCredentialDELETE(ctx *middlewares.AutheliaCtx) {
 	if credential.Username != userSession.Username {
 		ctx.Logger.WithError(fmt.Errorf("user '%s' owns the credential with id '%d'", credential.Username, credential.ID)).Errorf("Error occurred deleting WebAuthn credential for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -271,7 +270,7 @@ func WebAuthnCredentialDELETE(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.DeleteWebAuthnCredential(ctx, credential.KID.String()); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred delete WebAuthn credential for user '%s': error occurred while attempting to delete the credential from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return

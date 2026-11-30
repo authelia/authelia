@@ -8,12 +8,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -35,7 +35,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -44,7 +44,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred generating a WebAuthn registration challenge")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -53,7 +53,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -62,7 +62,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if length := len(bodyJSON.Description); length == 0 || length > webauthnCredentialDescriptionMaxLen {
 		ctx.Logger.WithError(fmt.Errorf("description has a length of %d but must be between 1 and 64", length)).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': error occurred validating the description chosen by the user", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -71,7 +71,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if provider, err = ctx.GetWebAuthnProvider(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': error occurred provisioning the configuration", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -81,7 +81,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if details, err = ctx.GetUserProvider().GetDetailsCached(userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': error occurred loading user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -90,7 +90,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if user, err = handleGetWebAuthnUserByRPID(ctx, userSession.Username, details.DisplayName, provider.Config.RPID); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': error occurred retrieving the WebAuthn user configuration from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -100,7 +100,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 		if strings.EqualFold(credential.Description, bodyJSON.Description) {
 			ctx.Logger.WithError(fmt.Errorf("the description '%s' already exists for the user", bodyJSON.Description)).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': error occurred validating the description chosen by the user", userSession.Username)
 
-			ctx.SetStatusCode(fasthttp.StatusConflict)
+			ctx.SetStatusCode(http.StatusConflict)
 			ctx.SetJSONError(messageSecurityKeyDuplicateName)
 
 			return
@@ -179,7 +179,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if creation, data.SessionData, err = provider.BeginRegistration(user, opts...); err != nil {
 		ctx.Logger.WithError(webauthn.FormatError(err)).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': error occurred starting the registration session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -190,7 +190,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -199,7 +199,7 @@ func WebAuthnRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SetJSONBody(creation); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrRespBody)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -222,7 +222,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn registration challenge: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -231,7 +231,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred validating a WebAuthn registration challenge")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -240,7 +240,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.WebAuthn == nil || userSession.WebAuthn.SessionData == nil {
 		ctx.Logger.WithError(fmt.Errorf("registration challenge session data is not present")).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error occurred retrieving the user session data", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -257,7 +257,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if response, err = protocol.ParseCredentialCreationResponseBody(bytes.NewReader(ctx.PostBody())); err != nil {
 		ctx.Logger.WithError(webauthn.FormatError(err)).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -266,7 +266,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if provider, err = ctx.GetWebAuthnProvider(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error occurred provisioning the configuration", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -276,7 +276,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if details, err = ctx.GetUserProvider().GetDetailsCached(userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error occurred loading user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -285,7 +285,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if user, err = handleGetWebAuthnUserByRPID(ctx, userSession.Username, details.DisplayName, provider.Config.RPID); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error occurred retrieving the WebAuthn user configuration from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -294,7 +294,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if c, err = provider.CreateCredential(user, *userSession.WebAuthn.SessionData, response); err != nil {
 		ctx.Logger.WithError(webauthn.FormatError(err)).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error comparing the response to the WebAuthn session data", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -307,7 +307,7 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if err = webauthn.ValidateCredentialAllowed(&provider.Options.WebAuthnBase, &credential); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error occurred processing the credential filtering", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
@@ -316,14 +316,14 @@ func WebAuthnRegistrationPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.SaveWebAuthnCredential(ctx, credential); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn registration challenge for user '%s': error occurred saving the credential to the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		return
 	}
 
 	ctx.ReplyOK()
-	ctx.SetStatusCode(fasthttp.StatusCreated)
+	ctx.SetStatusCode(http.StatusCreated)
 
 	body := emailEventBody{
 		Prefix: eventEmailAction2FAPrefix,
@@ -343,7 +343,7 @@ func WebAuthnRegistrationDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting a WebAuthn registration challenge: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -352,7 +352,7 @@ func WebAuthnRegistrationDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred deleting a WebAuthn registration challenge")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -364,7 +364,7 @@ func WebAuthnRegistrationDELETE(ctx *middlewares.AutheliaCtx) {
 		if err = ctx.SaveSession(&userSession); err != nil {
 			ctx.Logger.WithError(err).Errorf("Error occurred deleting a WebAuthn registration challenge for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageOperationFailed)
 
 			return

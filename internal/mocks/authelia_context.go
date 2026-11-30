@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/authelia/authelia/v4/internal/headers"
 
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
@@ -128,47 +131,47 @@ func NewMockAutheliaCtx(t *testing.T) *MockAutheliaCtx {
 			{
 				Domains: []string{"bypass-get.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodGet},
+				Methods: []string{http.MethodGet},
 			},
 			{
 				Domains: []string{"bypass-head.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodHead},
+				Methods: []string{http.MethodHead},
 			},
 			{
 				Domains: []string{"bypass-options.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodOptions},
+				Methods: []string{http.MethodOptions},
 			},
 			{
 				Domains: []string{"bypass-trace.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodTrace},
+				Methods: []string{http.MethodTrace},
 			},
 			{
 				Domains: []string{"bypass-put.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodPut},
+				Methods: []string{http.MethodPut},
 			},
 			{
 				Domains: []string{"bypass-patch.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodPatch},
+				Methods: []string{http.MethodPatch},
 			},
 			{
 				Domains: []string{"bypass-post.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodPost},
+				Methods: []string{http.MethodPost},
 			},
 			{
 				Domains: []string{"bypass-delete.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodDelete},
+				Methods: []string{http.MethodDelete},
 			},
 			{
 				Domains: []string{"bypass-connect.example.com"},
 				Policy:  "bypass",
-				Methods: []string{fasthttp.MethodConnect},
+				Methods: []string{http.MethodConnect},
 			},
 			{
 				Domains: []string{
@@ -271,8 +274,8 @@ func NewMockAutheliaCtx(t *testing.T) *MockAutheliaCtx {
 
 	request := &fasthttp.RequestCtx{}
 
-	request.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	request.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+	request.Request.Header.Set(headers.XForwardedProto, "https")
+	request.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 	request.Request.Header.SetCookie(session.UserAgentBindingCookieName("authelia_session"), UserAgentBinding)
 
 	ctx := middlewares.NewAutheliaCtx(request, config, providers)
@@ -337,32 +340,32 @@ func (m *MockAutheliaCtx) AssertKO(t *testing.T, message middlewares.ErrorMessag
 
 // Assert401KO assert an error response from the service.
 func (m *MockAutheliaCtx) Assert401KO(t *testing.T, message middlewares.ErrorMessage) {
-	m.AssertKO(t, message, fasthttp.StatusUnauthorized)
+	m.AssertKO(t, message, http.StatusUnauthorized)
 }
 
 // Assert403KO assert an error response from the service.
 func (m *MockAutheliaCtx) Assert403KO(t *testing.T, message middlewares.ErrorMessage) {
-	m.AssertKO(t, message, fasthttp.StatusForbidden)
+	m.AssertKO(t, message, http.StatusForbidden)
 }
 
 // Assert404KO assert an error response from the service.
 func (m *MockAutheliaCtx) Assert404KO(t *testing.T, message middlewares.ErrorMessage) {
-	m.AssertKO(t, message, fasthttp.StatusNotFound)
+	m.AssertKO(t, message, http.StatusNotFound)
 }
 
 // Assert500KO assert an error response from the service.
 func (m *MockAutheliaCtx) Assert500KO(t *testing.T, message middlewares.ErrorMessage) {
-	m.AssertKO(t, message, fasthttp.StatusInternalServerError)
+	m.AssertKO(t, message, http.StatusInternalServerError)
 }
 
 // Assert200KO assert an error response from the service.
 func (m *MockAutheliaCtx) Assert200KO(t *testing.T, message middlewares.ErrorMessage) {
-	m.AssertKO(t, message, fasthttp.StatusOK)
+	m.AssertKO(t, message, http.StatusOK)
 }
 
 // Assert200OK assert a successful response from the service.
 func (m *MockAutheliaCtx) Assert200OK(t *testing.T, data interface{}) {
-	assert.Equal(t, fasthttp.StatusOK, m.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, m.Ctx.Response.StatusCode())
 
 	response := middlewares.OKResponse{
 		Status: "OK",

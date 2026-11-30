@@ -9,15 +9,16 @@ import (
 	"database/sql"
 	"errors"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -136,7 +137,7 @@ func TestUserExternalIdentityLinksGET(t *testing.T) {
 
 			UserExternalIdentityLinksGET(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)
@@ -274,7 +275,7 @@ func TestUserExternalIdentityLinkPUTRequiresElevatedSession(t *testing.T) {
 			Name:     "ShouldRejectAuthenticatedNonElevatedSession",
 			Elevated: false,
 			Setup:    nil,
-			Expected: fasthttp.StatusForbidden,
+			Expected: http.StatusForbidden,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Contains(t, string(mock.Ctx.Response.Body()), `"elevation":true`)
 
@@ -292,7 +293,7 @@ func TestUserExternalIdentityLinkPUTRequiresElevatedSession(t *testing.T) {
 					SaveExternalIdentityLink(mock.Ctx, gomock.Any()).
 					Return(nil)
 			},
-			Expected: fasthttp.StatusOK,
+			Expected: http.StatusOK,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 			},
@@ -307,7 +308,7 @@ func TestUserExternalIdentityLinkPUTRequiresElevatedSession(t *testing.T) {
 
 			mock.Ctx.Providers.Clock = &mock.Clock
 			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+			mock.Ctx.Request.Header.Set(headers.XForwardedFor, "127.0.0.1")
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -468,7 +469,7 @@ func TestUserExternalIdentityLinkDELETERequiresElevatedSession(t *testing.T) {
 			Name:     "ShouldRejectAuthenticatedNonElevatedSession",
 			Elevated: false,
 			Setup:    nil,
-			Expected: fasthttp.StatusForbidden,
+			Expected: http.StatusForbidden,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Contains(t, string(mock.Ctx.Response.Body()), `"elevation":true`)
 			},
@@ -481,7 +482,7 @@ func TestUserExternalIdentityLinkDELETERequiresElevatedSession(t *testing.T) {
 					DeleteExternalIdentityLink(mock.Ctx, "john", 1).
 					Return(nil)
 			},
-			Expected: fasthttp.StatusOK,
+			Expected: http.StatusOK,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 			},
@@ -495,7 +496,7 @@ func TestUserExternalIdentityLinkDELETERequiresElevatedSession(t *testing.T) {
 			defer mock.Close()
 
 			mock.Ctx.Providers.Clock = &mock.Clock
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+			mock.Ctx.Request.Header.Set(headers.XForwardedFor, "127.0.0.1")
 
 			mock.Ctx.SetUserValue("linkID", "1")
 

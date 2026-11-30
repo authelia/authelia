@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/valyala/fasthttp"
+	"github.com/authelia/authelia/v4/internal/headers"
 )
 
 // AutheliaHandlerFunc is used with the NewHTTPToAutheliaHandlerAdaptor to encapsulate a func.
@@ -47,10 +47,10 @@ func NewHTTPToAutheliaHandlerAdaptor(handler AutheliaHandlerFunc) RequestHandler
 			value := bytesToString(v)
 
 			switch key {
-			case fasthttp.HeaderTransferEncoding:
+			case headers.TransferEncoding:
 				r.TransferEncoding = append(r.TransferEncoding, value)
 			default:
-				if key == fasthttp.HeaderCookie {
+				if key == headers.Cookie {
 					value = strings.Clone(value)
 				}
 
@@ -65,7 +65,7 @@ func NewHTTPToAutheliaHandlerAdaptor(handler AutheliaHandlerFunc) RequestHandler
 
 		if uri, err = url.ParseRequestURI(r.RequestURI); err != nil {
 			ctx.GetLogger().Errorf("Cannot parse requestURI %q: %s", r.RequestURI, err)
-			ctx.Error("Internal Server Error", fasthttp.StatusInternalServerError)
+			ctx.Error("Internal Server Error", http.StatusInternalServerError)
 
 			return
 		}

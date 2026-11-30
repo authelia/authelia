@@ -7,8 +7,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
-
-	"github.com/valyala/fasthttp"
+	"net/http"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -27,7 +26,7 @@ func TimeBasedOneTimePasswordGET(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving TOTP configuration: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -36,7 +35,7 @@ func TimeBasedOneTimePasswordGET(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred retrieving TOTP configuration")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -47,11 +46,11 @@ func TimeBasedOneTimePasswordGET(ctx *middlewares.AutheliaCtx) {
 	if config, err = ctx.Providers.StorageProvider.LoadTOTPConfiguration(ctx, userSession.Username); err != nil {
 		if errors.Is(err, storage.ErrNoTOTPConfiguration) {
 			ctx.GetLogger().WithError(err).Debugf("Error occurred retrieving TOTP configuration for user '%s'", userSession.Username)
-			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetStatusCode(http.StatusNotFound)
 			ctx.SetJSONError(messageTOTPConfigurationNotFound)
 		} else {
 			ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving TOTP configuration for user '%s': error occurred retrieving the configuration from the storage backend", userSession.Username)
-			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+			ctx.SetStatusCode(http.StatusInternalServerError)
 			ctx.SetJSONError(messageOperationFailed)
 		}
 
@@ -61,7 +60,7 @@ func TimeBasedOneTimePasswordGET(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SetJSONBody(config); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving TOTP configuration for user '%s': %s", userSession.Username, errStrRespBody)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -84,7 +83,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -93,7 +92,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred validating a TOTP authentication")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -102,7 +101,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.ParseBody(&bodyJSON); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -111,7 +110,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if n := len(bodyJSON.Token); n != 6 && n != 8 {
 		ctx.GetLogger().Errorf("Error occurred validating a TOTP authentication for user '%s': expected code length is 6 or 8 but the user provided code was %d characters in length", userSession.Username, n)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -120,7 +119,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if config, err = ctx.Providers.StorageProvider.LoadTOTPConfiguration(ctx, userSession.Username); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred retrieving the configuration from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -129,7 +128,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if valid, step, err = ctx.Providers.TOTP.Validate(ctx, bodyJSON.Token, config); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred validating the user input", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -140,7 +139,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 		doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeTOTP, nil)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -149,7 +148,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if exists, err = ctx.Providers.StorageProvider.ExistsTOTPHistory(ctx, userSession.Username, step*uint64(config.Period)); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred checking the TOTP history", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -161,7 +160,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		} else {
 			ctx.GetLogger().WithError(fmt.Errorf("the user has already used this code recently and will not be permitted to reuse it")).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred satisfying security policies", userSession.Username)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -172,7 +171,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if details, err = ctx.GetUserProvider().GetDetails(userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred fetching user details for user", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -182,7 +181,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		if err = ctx.Providers.StorageProvider.SaveTOTPHistory(ctx, userSession.Username, step*uint64(config.Period)); err != nil {
 			ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred saving the TOTP history to the storage backend", userSession.Username)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageMFAValidationFailed)
 
 			return
@@ -194,7 +193,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.RegenerateSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error regenerating the user session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -205,7 +204,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.UpdateTOTPConfigurationSignIn(ctx, config.ID, config.LastUsedAt); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred saving the credential sign-in information to the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -216,7 +215,7 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return

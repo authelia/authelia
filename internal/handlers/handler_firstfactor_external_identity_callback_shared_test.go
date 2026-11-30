@@ -5,13 +5,14 @@
 package handlers
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/identity"
 )
 
@@ -108,8 +109,8 @@ func TestFirstFactorExternalIdentitySharedCallbackGET(t *testing.T) {
 				FirstFactorExternalIdentityCallbackGET(mock.Ctx)
 			}
 
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 			if !tc.Linked {
 				assert.Equal(t, observed, requests.Load(), "the provider must not be contacted for a response which is rejected")
@@ -152,7 +153,7 @@ func TestFirstFactorExternalIdentitySharedCallbackFormPostRelay(t *testing.T) {
 				values.Set("iss", tc.Issuer)
 			}
 
-			mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+			mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 			mock.Ctx.Request.SetRequestURI("/api/identity/callback")
 			mock.Ctx.Request.SetHost("login.example.com:8080")
 			mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
@@ -161,13 +162,13 @@ func TestFirstFactorExternalIdentitySharedCallbackFormPostRelay(t *testing.T) {
 			FirstFactorExternalIdentitySharedCallbackPOST(mock.Ctx)
 
 			if !tc.Relayed {
-				assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+				assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(headers.Location)))
 
 				return
 			}
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			body := string(mock.Ctx.Response.Body())
 

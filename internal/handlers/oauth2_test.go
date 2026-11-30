@@ -24,13 +24,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -160,7 +160,7 @@ func setupTestOIDCProvider(t *testing.T, mock *mocks.MockAutheliaCtx, config *sc
 }
 
 func clearForwardedHeaders(mock *mocks.MockAutheliaCtx) {
-	mock.Ctx.Request.Header.Del(fasthttp.HeaderXForwardedHost)
+	mock.Ctx.Request.Header.Del(headers.XForwardedHost)
 	mock.Ctx.Request.Header.Del("X-Forwarded-Host")
 }
 
@@ -189,15 +189,15 @@ func newTestOAuth2Request(t *testing.T, method, uri string, values url.Values) (
 
 	var body io.Reader
 
-	if values != nil && method == fasthttp.MethodPost {
+	if values != nil && method == http.MethodPost {
 		body = strings.NewReader(values.Encode())
 	}
 
 	r = httptest.NewRequest(method, uri, body)
 
 	if values != nil {
-		if method == fasthttp.MethodPost {
-			r.Header.Set(fasthttp.HeaderContentType, "application/x-www-form-urlencoded")
+		if method == http.MethodPost {
+			r.Header.Set(headers.ContentType, "application/x-www-form-urlencoded")
 		} else {
 			r.URL.RawQuery = values.Encode()
 		}
@@ -352,7 +352,7 @@ func setupTestOIDCSessionStore(t *testing.T, mock *mocks.MockAutheliaCtx) (store
 func mustGetTestOIDCClientCredentialsToken(t *testing.T, mock *mocks.MockAutheliaCtx) (token string) {
 	t.Helper()
 
-	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+	rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 		testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 		oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -706,7 +706,7 @@ func setupTestOIDCDeviceCodeStoreDecision(mock *mocks.MockAutheliaCtx, sessions 
 func mustGetTestOIDCUserCode(t *testing.T, mock *mocks.MockAutheliaCtx) (userCode string) {
 	t.Helper()
 
-	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+	rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 		oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 		oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -747,13 +747,13 @@ func mustClaimTestOIDCDeviceCodeSession(t *testing.T, mock *mocks.MockAutheliaCt
 func mustGetTestOIDCAuthorizationCode(t *testing.T, mock *mocks.MockAutheliaCtx, values url.Values) (code string) {
 	t.Helper()
 
-	rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+	rw, r := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 	OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
 	require.Equal(t, http.StatusSeeOther, rw.Code)
 
-	location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+	location, err := url.Parse(rw.Header().Get(headers.Location))
 
 	require.NoError(t, err)
 	require.Empty(t, location.Query().Get("error"), location.Query().Get("error_description"))

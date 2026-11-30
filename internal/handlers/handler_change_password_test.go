@@ -7,13 +7,13 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"testing"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -69,7 +69,7 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 
 	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
 func TestChangePasswordPOST_ShouldClearTheAttributeAndDestroyTheHeldSession(t *testing.T) {
@@ -125,7 +125,7 @@ func TestChangePasswordPOST_ShouldClearTheAttributeAndDestroyTheHeldSession(t *t
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	userSession, err = mock.Ctx.GetSession()
 	assert.NoError(t, err)
@@ -176,7 +176,7 @@ func TestChangePasswordPOST_ShouldEndTheHeldSessionWhenTheClearFails(t *testing.
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	var entry *logrus.Entry
 
@@ -406,7 +406,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testin
 
 	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
 func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenNotificationFails(t *testing.T) {
@@ -454,7 +454,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenNotificationFails(t *tes
 
 	mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to notify user of password change", map[string]any{"username": testUsername, "email": nil, "error": regexp.MustCompile(`^notifier: smtp: failed to .*: .+$`)})
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
 func TestChangePasswordPOST_ShouldFailWhenSessionProviderUnavailable(t *testing.T) {
@@ -465,7 +465,7 @@ func TestChangePasswordPOST_ShouldFailWhenSessionProviderUnavailable(t *testing.
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)
@@ -498,7 +498,7 @@ func TestChangePasswordPOST_ShouldFailWhenAuthenticationFails(t *testing.T) {
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)
@@ -531,7 +531,7 @@ func TestChangePasswordPOST_ShouldFailWhenChangePasswordErrorIsUnknown(t *testin
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)
@@ -568,7 +568,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserDetailsAreUnavailabl
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	mock.AssertLastLogMessage(t, "Error occurred retrieving user details", "user not found")
 }
@@ -596,7 +596,7 @@ func TestChangePasswordPOST_ShouldFailWhenSessionCannotBeRegenerated(t *testing.
 
 	ChangePasswordPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
 	errResponse := mock.GetResponseError(t)
 	assert.Equal(t, "KO", errResponse.Status)

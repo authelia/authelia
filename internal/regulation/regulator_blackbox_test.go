@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/regulation"
@@ -40,7 +40,7 @@ func (s *RegulatorSuite) SetupTest() {
 		FindTime:   time.Second * 30,
 	}
 
-	s.mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+	s.mock.Ctx.Request.Header.Set(headers.XForwardedFor, "127.0.0.1")
 }
 
 func (s *RegulatorSuite) Regulator() *regulation.Regulator {
@@ -1230,7 +1230,7 @@ func TestHandleAttemptShortCircuits(t *testing.T) {
 			m := mocks.NewMockAutheliaCtx(t)
 			m.Ctx.Providers.Clock = &m.Clock
 			m.Ctx.Configuration.Regulation = tc.config
-			m.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+			m.Ctx.Request.Header.Set(headers.XForwardedFor, "127.0.0.1")
 
 			reg := regulation.NewRegulator(m.Ctx.Configuration.Regulation, m.StorageMock, &m.Clock)
 

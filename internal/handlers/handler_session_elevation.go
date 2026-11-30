@@ -8,11 +8,11 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -36,7 +36,7 @@ func UserSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving user session elevation state: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -45,7 +45,7 @@ func UserSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred retrieving user session elevation state")
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -108,19 +108,19 @@ func UserSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 				ctx.GetLogger().WithError(err).Error("Error occurred retrieving the user session elevation state: error occurred saving the user session data")
 
 				ctx.SetJSONError(messageOperationFailed)
-				ctx.SetStatusCode(fasthttp.StatusForbidden)
+				ctx.SetStatusCode(http.StatusForbidden)
 
 				return
 			}
 		}
 	}
 
-	if err = ctx.ReplyJSON(middlewares.OKResponse{Status: "OK", Data: response}, fasthttp.StatusOK); err != nil {
+	if err = ctx.ReplyJSON(middlewares.OKResponse{Status: "OK", Data: response}, http.StatusOK); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred retrieving the user session elevation state for user '%s': %s", userSession.Username, errStrRespBody)
 
 		ctx.SetJSONError(messageOperationFailed)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -136,7 +136,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge: %s", errStrUserSessionData)
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -145,7 +145,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred creating user session elevation One-Time Code challenge")
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -154,7 +154,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if linkURL, err = ctx.IssuerURL(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred determining issuer")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -163,7 +163,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.RegenerateSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred regenerating session")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -176,7 +176,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if otp, err = model.NewOneTimeCode(ctx, userSession.Username, ctx.Configuration.IdentityValidation.ElevatedSession.Characters, ctx.Configuration.IdentityValidation.ElevatedSession.CodeLifespan); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred generating the challenge", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -186,7 +186,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -195,7 +195,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if len(details.Emails) == 0 {
 		ctx.GetLogger().WithError(fmt.Errorf("no email address was found for user")).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -206,7 +206,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if signature, err = ctx.Providers.StorageProvider.SaveOneTimeCode(ctx, *otp); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred saving the challenge to the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -239,7 +239,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.Notifier.Send(ctx, details.Address(), data.Title, ctx.Providers.Templates.GetIdentityVerificationOTCEmailTemplate(), data); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': error occurred sending the user the notification", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -250,7 +250,7 @@ func UserSessionElevationPOST(ctx *middlewares.AutheliaCtx) {
 	}); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred creating user session elevation One-Time Code challenge for user '%s': %s", userSession.Username, errStrRespBody)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -271,7 +271,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating user session elevation One-Time Code challenge: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -281,7 +281,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(errUserAnonymous).Error("Error occurred validating user session elevation One-Time Code challenge")
 
 		ctx.SetJSONError(messageOperationFailed)
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 
 		return
 	}
@@ -289,7 +289,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.ParseBody(&bodyJSON); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -300,7 +300,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if n := len(bodyJSON.OneTimeCode); n > 20 {
 		ctx.GetLogger().Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': expected maximum code length is %d but the user provided code was %d characters in length", userSession.Username, 20, n)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -310,7 +310,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).
 			Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the code challenge from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -318,7 +318,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(fmt.Errorf("the code didn't match any recorded code challenges")).
 			Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the code challenge from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -327,7 +327,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if code.ExpiresAt.Before(ctx.GetClock().Now()) {
 		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has expired")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -336,7 +336,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if code.RevokedAt.Valid {
 		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has been revoked")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -345,7 +345,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if code.ConsumedAt.Valid {
 		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has already been consumed")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -354,7 +354,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if code.Intent != model.OTCIntentUserSessionElevation {
 		ctx.GetLogger().WithError(fmt.Errorf("the code challenge has the '%s' intent but the '%s' intent is required", code.Intent, model.OTCIntentUserSessionElevation)).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -363,7 +363,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if subtle.ConstantTimeCompare(code.Code, []byte(bodyJSON.OneTimeCode)) != 1 {
 		ctx.GetLogger().WithError(fmt.Errorf("the code does not match the code stored in the challenge")).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -372,7 +372,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if _, err = ctx.GetUserProvider().GetDetails(userSession.Username); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': error occurred retrieving the user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -381,7 +381,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.RegenerateSession(); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred regenerating session")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -392,7 +392,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.ConsumeOneTimeCode(ctx, code); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': error occurred saving the consumption of the code to storage", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
@@ -407,7 +407,7 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating user session elevation One-Time Code challenge for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
 		return

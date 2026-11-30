@@ -16,7 +16,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/clock"
@@ -87,11 +86,11 @@ func TestProduction_StartupCheck(t *testing.T) {
 			func(base *mocks.MockDuoBaseProvider) {
 				gomock.InOrder(
 					base.EXPECT().
-						Call(fasthttp.MethodGet, "/auth/v2/ping", nil).
-						Return(&http.Response{StatusCode: fasthttp.StatusOK}, nil, nil),
+						Call(http.MethodGet, "/auth/v2/ping", nil).
+						Return(&http.Response{StatusCode: http.StatusOK}, nil, nil),
 					base.EXPECT().
-						SignedCall(fasthttp.MethodGet, "/auth/v2/check", nil).
-						Return(&http.Response{StatusCode: fasthttp.StatusOK}, nil, nil),
+						SignedCall(http.MethodGet, "/auth/v2/check", nil).
+						Return(&http.Response{StatusCode: http.StatusOK}, nil, nil),
 				)
 			},
 			"",
@@ -100,7 +99,7 @@ func TestProduction_StartupCheck(t *testing.T) {
 			"ShouldHandlePingError",
 			func(base *mocks.MockDuoBaseProvider) {
 				base.EXPECT().
-					Call(fasthttp.MethodGet, "/auth/v2/ping", nil).
+					Call(http.MethodGet, "/auth/v2/ping", nil).
 					Return(nil, nil, fmt.Errorf("uguu"))
 			},
 			"error occurred performing duo ping request: uguu",
@@ -109,8 +108,8 @@ func TestProduction_StartupCheck(t *testing.T) {
 			"ShouldHandlePingStatusCode",
 			func(base *mocks.MockDuoBaseProvider) {
 				base.EXPECT().
-					Call(fasthttp.MethodGet, "/auth/v2/ping", nil).
-					Return(&http.Response{StatusCode: fasthttp.StatusInternalServerError}, nil, nil)
+					Call(http.MethodGet, "/auth/v2/ping", nil).
+					Return(&http.Response{StatusCode: http.StatusInternalServerError}, nil, nil)
 			},
 			"error occurred performing duo ping request: status code 500",
 		},
@@ -119,10 +118,10 @@ func TestProduction_StartupCheck(t *testing.T) {
 			func(base *mocks.MockDuoBaseProvider) {
 				gomock.InOrder(
 					base.EXPECT().
-						Call(fasthttp.MethodGet, "/auth/v2/ping", nil).
-						Return(&http.Response{StatusCode: fasthttp.StatusOK}, nil, nil),
+						Call(http.MethodGet, "/auth/v2/ping", nil).
+						Return(&http.Response{StatusCode: http.StatusOK}, nil, nil),
 					base.EXPECT().
-						SignedCall(fasthttp.MethodGet, "/auth/v2/check", nil).
+						SignedCall(http.MethodGet, "/auth/v2/check", nil).
 						Return(nil, nil, fmt.Errorf("uguu")),
 				)
 			},
@@ -133,11 +132,11 @@ func TestProduction_StartupCheck(t *testing.T) {
 			func(base *mocks.MockDuoBaseProvider) {
 				gomock.InOrder(
 					base.EXPECT().
-						Call(fasthttp.MethodGet, "/auth/v2/ping", nil).
-						Return(&http.Response{StatusCode: fasthttp.StatusOK}, nil, nil),
+						Call(http.MethodGet, "/auth/v2/ping", nil).
+						Return(&http.Response{StatusCode: http.StatusOK}, nil, nil),
 					base.EXPECT().
-						SignedCall(fasthttp.MethodGet, "/auth/v2/check", nil).
-						Return(&http.Response{StatusCode: fasthttp.StatusUnauthorized}, nil, nil),
+						SignedCall(http.MethodGet, "/auth/v2/check", nil).
+						Return(&http.Response{StatusCode: http.StatusUnauthorized}, nil, nil),
 				)
 			},
 			"error occurred performing duo check request: status code 401",
@@ -176,7 +175,7 @@ func TestDuoProvider_PreAuthCall_JSONError(t *testing.T) {
 
 	gomock.InOrder(
 		base.EXPECT().
-			SignedCall(fasthttp.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
+			SignedCall(http.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
 			Return(&http.Response{}, []byte(""), nil),
 	)
 
@@ -198,7 +197,7 @@ func TestDuoProvider_PreAuthCall_APIError(t *testing.T) {
 
 	gomock.InOrder(
 		base.EXPECT().
-			SignedCall(fasthttp.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
+			SignedCall(http.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
 			Return(nil, nil, fmt.Errorf("uguu")),
 	)
 
@@ -220,7 +219,7 @@ func TestDuoProvider_PreAuthCall_Fail(t *testing.T) {
 
 	gomock.InOrder(
 		base.EXPECT().
-			SignedCall(fasthttp.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
+			SignedCall(http.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
 			Return(nil, []byte(`{"stat":"FAIL","message":"There was a mock in the way of this request being successful","message_detail":"This failed intentionally to prove this code path works.","code":400}`), nil),
 	)
 
@@ -242,7 +241,7 @@ func TestDuoProvider_PreAuthCall_Unknown(t *testing.T) {
 
 	gomock.InOrder(
 		base.EXPECT().
-			SignedCall(fasthttp.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
+			SignedCall(http.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
 			Return(nil, []byte(`{"stat":"F","message":"There was a mock in the way of this request being successful","message_detail":"This failed intentionally to prove this code path works.","code":400}`), nil),
 	)
 
@@ -264,7 +263,7 @@ func TestDuoProvider_PreAuthCall_OKWithoutResponse(t *testing.T) {
 
 	gomock.InOrder(
 		base.EXPECT().
-			SignedCall(fasthttp.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
+			SignedCall(http.MethodPost, "/auth/v2/preauth", url.Values{"username": {"Jane"}}).
 			Return(nil, []byte(`{"stat":"OK"}`), nil),
 	)
 
@@ -385,7 +384,7 @@ func TestDuoProvider_PreAuthCall(t *testing.T) {
 			}
 
 			base.EXPECT().
-				SignedCall(fasthttp.MethodPost, "/auth/v2/preauth", url.Values{"username": {tc.mockUsername}}).
+				SignedCall(http.MethodPost, "/auth/v2/preauth", url.Values{"username": {tc.mockUsername}}).
 				Return(tc.mockResponse, tc.mockResponseBytes, mockErr)
 
 			response, err := provider.PreAuthCall(ctx, &session.UserSession{Username: tc.mockUsername}, url.Values{"username": {tc.mockUsername}})
@@ -500,7 +499,7 @@ func TestDuoProvider_AuthCall(t *testing.T) {
 			}
 
 			base.EXPECT().
-				SignedCall(fasthttp.MethodPost, "/auth/v2/auth", url.Values{"username": {tc.mockUsername}}).
+				SignedCall(http.MethodPost, "/auth/v2/auth", url.Values{"username": {tc.mockUsername}}).
 				Return(tc.mockResponse, tc.mockResponseBytes, mockErr)
 
 			response, err := provider.AuthCall(ctx, &session.UserSession{Username: tc.mockUsername}, url.Values{"username": {tc.mockUsername}})

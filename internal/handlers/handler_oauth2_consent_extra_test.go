@@ -14,10 +14,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -30,7 +30,7 @@ func TestHandleOAuth2ConsentFlowIDGETExtra(t *testing.T) {
 
 		setupTestOIDCConsent(t, mock, nil)
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "unknown.example.org")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "unknown.example.org")
 
 		handleOAuth2ConsentFlowIDGET(mock.Ctx, []byte(uuid.Must(uuid.NewRandom()).String()), false)
 
@@ -426,7 +426,7 @@ func TestHandleOAuth2ConsentSessionProviderErrors(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "unknown.example.org")
+		mock.Ctx.Request.Header.Set(headers.XForwardedHost, "unknown.example.org")
 
 		return mock
 	}

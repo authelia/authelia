@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -138,7 +137,7 @@ func TestOAuth2DeviceAuthorizationShouldCompleteTheUserCodeFlow(t *testing.T) {
 
 			mock.Ctx.Response.Reset()
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+			rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 				oidc.FormParameterUserCode: []string{userCode},
 				oidc.FormParameterFlowID:   []string{flowID.String()},
 			})
@@ -278,7 +277,7 @@ func TestOAuth2DeviceAuthorizationPUTShouldMatchConsentToDevice(t *testing.T) {
 					Return(nil)
 			}
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+			rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 				oidc.FormParameterUserCode: []string{userCode},
 				oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 			})

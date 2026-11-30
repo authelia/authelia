@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"net/http"
 	"net/mail"
 	"net/url"
 	"regexp"
@@ -25,12 +26,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -233,7 +234,7 @@ func TestWebAuthnRelyingPartyRegistrationPUT(t *testing.T) {
 				)
 			},
 			regexp.MustCompile(`^\{"status":"OK","data":\{"publicKey":\{"rp":\{"name":"Authelia","id":"login\.example\.com"}`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -259,7 +260,7 @@ func TestWebAuthnRelyingPartyRegistrationPUT(t *testing.T) {
 				)
 			},
 			regexp.MustCompile(`^\{"status":"OK","data":\{"publicKey":\{"rp":\{"name":"Example","id":"login\.example\.com"}`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -268,7 +269,7 @@ func TestWebAuthnRelyingPartyRegistrationPUT(t *testing.T) {
 			tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost),
 			nil,
 			regexp.MustCompile(`^\{"status":"KO","code":"webauthn_register_failed","message":"Unable to register your security key."}$`),
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn registration challenge for user 'john': error occurred provisioning the configuration", "error occurred finding the relying party: no related origin found for origin 'https://auth.example2.com'")
 			},
@@ -283,7 +284,7 @@ func TestWebAuthnRelyingPartyRegistrationPUT(t *testing.T) {
 
 			mock.Ctx.Configuration.WebAuthn = *tc.config
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 			mock.Ctx.Request.SetBodyString(`{"description":"test"}`)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, nil)
@@ -356,7 +357,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusCreated,
+			http.StatusCreated,
 			nil,
 		},
 		{
@@ -381,7 +382,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"webauthn_register_failed","message":"Unable to register your security key."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, "Error occurred validating a WebAuthn registration challenge for user 'john': error comparing the response to the WebAuthn session data", mock.Hook.LastEntry().Message)
 				assert.Contains(t, fmt.Sprint(mock.Hook.LastEntry().Data["error"]), "https://evil.example.net")
@@ -409,7 +410,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"webauthn_register_failed","message":"Unable to register your security key."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, "Error occurred validating a WebAuthn registration challenge for user 'john': error comparing the response to the WebAuthn session data", mock.Hook.LastEntry().Message)
 			},
@@ -438,7 +439,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"KO","code":"webauthn_register_failed","message":"Unable to register your security key."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn registration challenge for user 'john': error occurred processing the credential filtering", "error checking webauthn credential: filters have been configured which prohibit the AAGUID '01020304-0506-0708-0102-030405060708' from registration")
 			},
@@ -482,7 +483,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusCreated,
+			http.StatusCreated,
 			nil,
 		},
 		{
@@ -492,7 +493,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 			authenticator.Attestation(t, tRelyingPartyID, tRelatedOrigin, tRelyingPartyChallenge),
 			nil,
 			`{"status":"KO","code":"webauthn_register_failed","message":"Unable to register your security key."}`,
-			fasthttp.StatusBadRequest,
+			http.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn registration challenge for user 'john': error occurred provisioning the configuration", "error occurred finding the relying party: no related origin found for origin 'https://auth.example2.com'")
 			},
@@ -507,7 +508,7 @@ func TestWebAuthnRelyingPartyRegistrationPOST(t *testing.T) {
 
 			mock.Ctx.Configuration.WebAuthn = *tc.config
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 			mock.Ctx.Request.SetBodyString(tc.have)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, &session.WebAuthn{
@@ -557,7 +558,7 @@ func TestWebAuthnRelyingPartyAssertionGET(t *testing.T) {
 			tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost),
 			"packed",
 			regexp.MustCompile(`"rpId":"login\.example\.com"`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.NotContains(t, string(mock.Ctx.Response.Body()), `"appid"`)
 			},
@@ -568,7 +569,7 @@ func TestWebAuthnRelyingPartyAssertionGET(t *testing.T) {
 			tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost),
 			"fido-u2f",
 			regexp.MustCompile(`"extensions":\{"appid":"https://auth\.example2\.com"}`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -577,7 +578,7 @@ func TestWebAuthnRelyingPartyAssertionGET(t *testing.T) {
 			tWebAuthnRelyingPartyConfig(nil, tRelatedOriginHost, tRelyingPartyHost),
 			"fido-u2f",
 			regexp.MustCompile(`"extensions":\{"appid":"https://login\.example\.com:8080"}`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 	}
@@ -590,7 +591,7 @@ func TestWebAuthnRelyingPartyAssertionGET(t *testing.T) {
 
 			mock.Ctx.Configuration.WebAuthn = *tc.config
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, nil)
 
@@ -631,13 +632,13 @@ func TestWebAuthnRelyingPartyAssertionGETShouldFailUnlistedOrigin(t *testing.T) 
 
 	mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost)
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tRelatedOriginHost)
+	mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
 
 	tSetupWebAuthnRelyingPartyUser(t, mock, nil)
 
 	WebAuthnAssertionGET(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`, string(mock.Ctx.Response.Body()))
 
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn authentication challenge for user 'john': error occurred provisioning the configuration", "error occurred finding the relying party: no related origin found for origin 'https://auth.example2.com'")
@@ -719,7 +720,7 @@ func TestWebAuthnRelyingPartyAssertionPOST(t *testing.T) {
 
 			mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost)
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 			mock.Ctx.Request.SetBodyString(tc.have)
 
 			tSetupWebAuthnRelyingPartyUser(t, mock, &session.WebAuthn{
@@ -779,10 +780,10 @@ func TestWebAuthnRelyingPartyAssertionPOST(t *testing.T) {
 			WebAuthnAssertionPOST(mock.Ctx)
 
 			if tc.expectSuccess {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Regexp(t, regexp.MustCompile(`^\{"status":"OK"`), string(mock.Ctx.Response.Body()))
 			} else {
-				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, `{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`, string(mock.Ctx.Response.Body()))
 			}
 		})
@@ -816,7 +817,7 @@ func TestWebAuthnRelyingPartyCredentialPUT(t *testing.T) {
 				)
 			},
 			`{"status":"OK"}`,
-			fasthttp.StatusOK,
+			http.StatusOK,
 			nil,
 		},
 		{
@@ -825,7 +826,7 @@ func TestWebAuthnRelyingPartyCredentialPUT(t *testing.T) {
 			tRelatedOriginHost,
 			nil,
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred modifying WebAuthn credential for user 'john'", "the credential with id '1' belongs to the relying party 'auth.example2.com' but the request is for the relying party 'login.example.com'")
 			},
@@ -840,7 +841,7 @@ func TestWebAuthnRelyingPartyCredentialPUT(t *testing.T) {
 
 			mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost)
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 			mock.Ctx.SetUserValue("credentialID", "1")
 			mock.Ctx.Request.SetBodyString(`{"description":"abc"}`)
 
@@ -878,13 +879,13 @@ func TestWebAuthnRelyingPartyFirstFactorPasskeyGET(t *testing.T) {
 			"ShouldUseRelyingPartyIDOnRelatedOrigin",
 			tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost),
 			regexp.MustCompile(`"rpId":"login\.example\.com"`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldFailUnlistedOrigin",
 			tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost),
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}$`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 	}
 
@@ -897,7 +898,7 @@ func TestWebAuthnRelyingPartyFirstFactorPasskeyGET(t *testing.T) {
 			mock.Ctx.Configuration.WebAuthn = *tc.config
 			mock.Ctx.Configuration.WebAuthn.EnablePasskeyLogin = true
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tRelatedOriginHost)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
 
 			FirstFactorPasskeyGET(false)(mock.Ctx)
 
@@ -919,7 +920,7 @@ func TestWebAuthnRelyingPartyFirstFactorPasskeyPOST(t *testing.T) {
 	mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost, tRelatedOriginHost)
 	mock.Ctx.Configuration.WebAuthn.EnablePasskeyLogin = true
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tRelatedOriginHost)
+	mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
 	mock.Ctx.Request.SetBodyString(authenticator.Assertion(t, tRelyingPartyID, tRelatedOrigin, tRelyingPartyChallenge, []byte(tRelyingPartyUserID)))
 
 	us, err := mock.Ctx.GetSession()
@@ -969,7 +970,7 @@ func TestWebAuthnRelyingPartyFirstFactorPasskeyPOST(t *testing.T) {
 
 	FirstFactorPasskeyPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 }
 
@@ -980,7 +981,7 @@ func TestWebAuthnRelyingPartyUserInfoPOSTShouldNotChangePreferenceOnUnlistedOrig
 
 	mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost)
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tRelatedOriginHost)
+	mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
 
 	tSetupWebAuthnRelyingPartyUser(t, mock, nil)
 
@@ -1007,7 +1008,7 @@ func TestWebAuthnRelyingPartyUserInfoPOSTShouldNotChangePreferenceOnUnlistedOrig
 
 	UserInfoPOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 	actual := model.UserInfo{}
 
@@ -1023,7 +1024,7 @@ func TestWebAuthnRelyingPartyMethodPreferencePOSTShouldAcceptWebAuthnOnUnlistedO
 
 	mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost)
 
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tRelatedOriginHost)
+	mock.Ctx.Request.Header.Set(headers.XForwardedHost, tRelatedOriginHost)
 	mock.Ctx.Request.SetBodyString(`{"method":"webauthn"}`)
 
 	tSetupWebAuthnRelyingPartyUser(t, mock, nil)
@@ -1035,7 +1036,7 @@ func TestWebAuthnRelyingPartyMethodPreferencePOSTShouldAcceptWebAuthnOnUnlistedO
 
 	MethodPreferencePOST(mock.Ctx)
 
-	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 }
 
@@ -1058,7 +1059,7 @@ func TestWebAuthnRelyingPartyConfigurationGET(t *testing.T) {
 			mock.Ctx.Configuration.WebAuthn = *tWebAuthnRelyingPartyConfig(nil, tRelyingPartyHost)
 			mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&mock.Ctx.Configuration)
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, tc.host)
 
 			ConfigurationGET(mock.Ctx)
 

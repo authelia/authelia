@@ -7,6 +7,7 @@ package server
 import (
 	"bytes"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -14,9 +15,8 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/valyala/fasthttp"
-
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/random"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -67,11 +67,11 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 
 		switch {
 		case ctx.Configuration.Server.Headers.CSPTemplate != "":
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs))
+			ctx.Response.Header.Add(headers.ContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs))
 		case utils.Dev:
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs))
+			ctx.Response.Header.Add(headers.ContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs))
 		default:
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs))
+			ctx.Response.Header.Add(headers.ContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs))
 		}
 
 		var (
@@ -98,7 +98,7 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		data := &bytes.Buffer{}
 
 		if err = t.Execute(data, opts.CommonData(ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe, passkeyLogin, csrfCookieName)); err != nil {
-			ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+			ctx.Error(errMessageServerGeneric, http.StatusServiceUnavailable)
 			ctx.Logger.WithError(err).Errorf("Error occurred rendering template")
 
 			return
@@ -108,11 +108,11 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
 			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(data.Len()))
+			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(data.Len()))
 		default:
 			if _, err = data.WriteTo(ctx.Response.BodyWriter()); err != nil {
 				ctx.GetLogger().WithError(err).Error("Error occurred writing response body")
-				ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+				ctx.Error(errMessageServerGeneric, http.StatusServiceUnavailable)
 
 				return
 			}
@@ -130,8 +130,8 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 		switch ext {
 		case utils.ExtHTML:
 			nonce = ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
-			ctx.Response.Header.Del(fasthttp.HeaderContentSecurityPolicy)
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
+			ctx.Response.Header.Del(headers.ContentSecurityPolicy)
+			ctx.Response.Header.Add(headers.ContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
 			ctx.SetContentTypeTextHTML()
 		case utils.ExtYAML, utils.ExtYML:
 			ctx.SetContentTypeApplicationYAML()
@@ -157,7 +157,7 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 
 		data := &bytes.Buffer{}
 		if err = t.Execute(data, opts.OpenAPIData(ctx.BasePath(), baseURL, domain, cookie, nonce)); err != nil {
-			ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+			ctx.Error(errMessageServerGeneric, http.StatusServiceUnavailable)
 			ctx.Logger.WithError(err).Errorf("Error occurred rendering template")
 
 			return
@@ -167,10 +167,10 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
 			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(data.Len()))
+			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(data.Len()))
 		default:
 			if _, err = data.WriteTo(ctx.Response.BodyWriter()); err != nil {
-				ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
+				ctx.Error(errMessageServerGeneric, http.StatusServiceUnavailable)
 				ctx.Logger.WithError(err).Errorf("Error occurred writing body")
 
 				return
@@ -198,14 +198,14 @@ func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
 			ctx.Response.Header.SetBytesKV(headerETag, etag)
 			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
 
-			ctx.SetStatusCode(fasthttp.StatusNotModified)
+			ctx.SetStatusCode(http.StatusNotModified)
 
 			return
 		}
 
 		next(ctx)
 
-		if ctx.Response.SkipBody || ctx.Response.StatusCode() != fasthttp.StatusOK {
+		if ctx.Response.SkipBody || ctx.Response.StatusCode() != http.StatusOK {
 			// Skip generating the ETag as the response body should be empty.
 			return
 		}

@@ -7,10 +7,10 @@ package handlers
 import (
 	"bytes"
 	"fmt"
+	"net/http"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -30,7 +30,7 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	)
 
 	if userSession, err = ctx.GetSession(); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn authentication challenge: %s", errStrUserSessionData)
@@ -39,7 +39,7 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if userSession.IsAnonymous() {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred generating a WebAuthn authentication challenge")
@@ -48,7 +48,7 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if provider, err = ctx.GetWebAuthnProvider(); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn authentication challenge for user '%s': error occurred provisioning the configuration", userSession.Username)
@@ -62,14 +62,14 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	if details, err = ctx.GetUserProvider().GetDetails(userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn authentication challenge for user '%s': error occurred loading user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
 	}
 
 	if user, err = handleGetWebAuthnUserByRPID(ctx, userSession.Username, details.DisplayName, rpid); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn authentication challenge for user '%s': error occurred retrieving the WebAuthn user configuration from the storage backend", userSession.Username)
@@ -98,7 +98,7 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	)
 
 	if assertion, data.SessionData, err = provider.BeginLogin(user, opts...); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(webauthn.FormatError(err)).Errorf("Error occurred generating a WebAuthn authentication challenge for user '%s': error occurred starting the authentication session", userSession.Username)
@@ -109,7 +109,7 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	userSession.WebAuthn = &data
 
 	if err = ctx.SaveSession(&userSession); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn authentication challenge for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
@@ -118,7 +118,7 @@ func WebAuthnAssertionGET(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if err = ctx.SetJSONBody(assertion); err != nil {
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterSecurityKey)
 
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a WebAuthn authentication challenge for user '%s': %s", userSession.Username, errStrRespBody)
@@ -147,7 +147,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -156,7 +156,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred validating a WebAuthn authentication challenge")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -165,7 +165,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.ParseBody(&bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -174,7 +174,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if response, err = protocol.ParseCredentialRequestResponseBody(bytes.NewReader(bodyJSON.Response)); err != nil {
 		ctx.Logger.WithError(webauthn.FormatError(err)).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -183,7 +183,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.WebAuthn == nil || userSession.WebAuthn.SessionData == nil {
 		ctx.Logger.WithError(fmt.Errorf("challenge session data is not present")).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': %s", userSession.Username, errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -192,7 +192,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if provider, err = ctx.GetWebAuthnProvider(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error occurred provisioning the configuration", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -202,7 +202,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if details, err = ctx.GetUserProvider().GetDetails(userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error occurred loading user details", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -211,7 +211,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if user, err = handleGetWebAuthnUserByRPID(ctx, userSession.Username, details.DisplayName, provider.Config.RPID); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error occurred retrieving the WebAuthn user configuration from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -220,7 +220,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if c, err = provider.ValidateLogin(user, *userSession.WebAuthn.SessionData, response); err != nil {
 		doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeWebAuthn, webauthn.FormatError(err))
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -245,7 +245,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 			if err = ctx.Providers.StorageProvider.UpdateWebAuthnCredentialSignIn(ctx, credential); err != nil {
 				ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error occurred saving the credential sign-in information to the storage backend", userSession.Username)
 
-				ctx.SetStatusCode(fasthttp.StatusForbidden)
+				ctx.SetStatusCode(http.StatusForbidden)
 				ctx.SetJSONError(messageMFAValidationFailed)
 
 				return
@@ -258,7 +258,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if !found {
 		ctx.Logger.WithError(fmt.Errorf("credential was not found")).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error occurred saving the credential sign-in information to storage", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -267,7 +267,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if c.Authenticator.CloneWarning {
 		ctx.Logger.WithError(fmt.Errorf("authenticator sign count indicates that it is cloned")).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error occurred validating the authenticator response", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
@@ -276,7 +276,7 @@ func WebAuthnAssertionPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.RegenerateSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a WebAuthn authentication challenge for user '%s': error regenerating the user session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return

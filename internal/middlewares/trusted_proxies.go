@@ -12,6 +12,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	hdr "github.com/authelia/authelia/v4/internal/headers"
 )
 
 // NewTrustedProxies returns a middleware that removes headers from requests where the client is not trusted as a
@@ -27,7 +28,7 @@ func NewTrustedProxies(config schema.ServerHeadersTrustedProxies) Middleware {
 			case !isTrustedPeer(ctx, config.Networks):
 				deleteProxyHeaders(&ctx.Request.Header, ctx.Request.Header.PeekKeys())
 				deleteProxyHeaders(&ctx.Request.Header, ctx.Request.Header.PeekTrailerKeys())
-			case config.WalkXForwardedFor && len(ctx.Request.Header.PeekAll(fasthttp.HeaderXForwardedFor)) != 0:
+			case config.WalkXForwardedFor && len(ctx.Request.Header.PeekAll(hdr.XForwardedFor)) != 0:
 				ip := walkXForwardedFor(ctx, config.Networks)
 
 				ctx.Request.Header.DelBytes(headerXForwardedFor)
@@ -99,7 +100,7 @@ func isTrustedPeer(ctx *fasthttp.RequestCtx, networks []*net.IPNet) bool {
 func walkXForwardedFor(ctx *fasthttp.RequestCtx, networks []*net.IPNet) (client net.IP) {
 	client = ctx.RemoteIP()
 
-	values := ctx.Request.Header.PeekAll(fasthttp.HeaderXForwardedFor)
+	values := ctx.Request.Header.PeekAll(hdr.XForwardedFor)
 
 	if len(values) == 0 {
 		return client

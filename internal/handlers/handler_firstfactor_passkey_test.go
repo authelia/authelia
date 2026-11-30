@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net"
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,11 +19,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/regulation"
@@ -50,7 +51,7 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			regexp.MustCompile(`^\{"status":"OK","data":\{"publicKey":\{"challenge":"[a-zA-Z0-9/_-]+={0,2}","timeout":60000,"rpId":"login.example.com"}}}$`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -76,7 +77,7 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			regexp.MustCompile(`^\{"status":"OK","data":\{"publicKey":\{"challenge":"[a-zA-Z0-9/_-]+={0,2}","timeout":60000,"rpId":"login.example.com"},"mediation":"conditional"}}$`),
-			fasthttp.StatusOK,
+			http.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -106,7 +107,7 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}$`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -125,7 +126,7 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				mock.Ctx.Request.Header.Set("X-Forwarded-Host", "____")
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}$`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn passkey authentication challenge: error occurred retrieving the user session data", "unable to retrieve session cookie domain: failed to parse X-Original-URL header: parse \"123\": invalid URI for request")
 			},
@@ -140,11 +141,11 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "____")
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "____")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "____")
+				mock.Ctx.Request.Header.Set(headers.XForwardedHost, "____")
 			},
 			regexp.MustCompile(`^\{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}$`),
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -167,7 +168,7 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				mock.Ctx.Configuration.WebAuthn = *tc.config
 			}
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			if tc.setup != nil {
 				tc.setup(t, mock)
@@ -250,7 +251,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -264,11 +265,11 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 			&schema.DefaultWebAuthnConfiguration,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Request.Header.Set("X-Original-URL", "123")
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "123")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "123")
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a WebAuthn passkey authentication challenge: error occurred retrieving the user session data", "unable to retrieve session cookie domain: failed to parse X-Original-URL header: parse \"123\": invalid URI for request")
 			},
@@ -295,11 +296,11 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 				mock.Ctx.Request.Header.Set("X-Original-URL", "123")
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "123")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "123")
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -340,11 +341,11 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "123")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "123")
 			},
 			dataReqGood,
 			"",
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -448,7 +449,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -551,7 +552,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -663,7 +664,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -775,7 +776,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -869,7 +870,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -955,7 +956,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expected:       `{"status":"KO","code":"mfa_validation_failed","message":"Authentication failed, please retry later."}`,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1061,7 +1062,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1166,7 +1167,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1272,7 +1273,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 			},
 			have:           dataReqGoodFlow,
 			expected:       `{"status":"KO","code":"authentication_failed","message":"Authentication failed. Check your credentials."}`,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to find flow handler for the given flow parameters", nil)
 			},
@@ -1371,7 +1372,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusUnauthorized,
+			expectedStatus: http.StatusUnauthorized,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1473,7 +1474,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusUnauthorized,
+			expectedStatus: http.StatusUnauthorized,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1565,7 +1566,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusUnauthorized,
+			expectedStatus: http.StatusUnauthorized,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1672,7 +1673,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGoodKLI,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1776,7 +1777,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusOK,
+			expectedStatus: http.StatusOK,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1875,7 +1876,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -1971,7 +1972,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2042,7 +2043,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2138,7 +2139,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2187,7 +2188,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2233,7 +2234,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2276,7 +2277,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			have:           dataReqNoHandleGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2316,11 +2317,11 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 					},
 				}
 
-				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "123")
+				mock.Ctx.Request.Header.Set(headers.XForwardedProto, "123")
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			have:           dataReqGood,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2391,7 +2392,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				)
 			},
 			have:           dataReqBadRPIDHash,
-			expectedStatus: fasthttp.StatusForbidden,
+			expectedStatus: http.StatusForbidden,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2436,7 +2437,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			have:           "not json",
-			expectedStatus: fasthttp.StatusBadRequest,
+			expectedStatus: http.StatusBadRequest,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2479,7 +2480,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
 			have:           `{"response":true}`,
-			expectedStatus: fasthttp.StatusBadRequest,
+			expectedStatus: http.StatusBadRequest,
 			expectedf: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
 
@@ -2508,7 +2509,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				mock.Ctx.Request.SetBodyString(tc.have)
 			}
 
-			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+			mock.Ctx.Request.Header.Set(headers.XForwardedHost, "login.example.com:8080")
 
 			if tc.setup != nil {
 				tc.setup(t, mock)

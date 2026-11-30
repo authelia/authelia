@@ -8,12 +8,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -100,7 +100,7 @@ func TestUserInfoEndpoint_SetCorrectMethod(t *testing.T) {
 		UserInfoGET(mock.Ctx)
 
 		if resp.err == nil {
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			actualPreferences := model.UserInfo{}
 
@@ -111,7 +111,7 @@ func TestUserInfoEndpoint_SetCorrectMethod(t *testing.T) {
 			assert.Equal(t, resp.api.HasTOTP, actualPreferences.HasTOTP)
 			assert.Equal(t, resp.api.HasDuo, actualPreferences.HasDuo)
 		} else {
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
 			errResponse := mock.GetResponseError(t)
 
@@ -291,7 +291,7 @@ func TestUserInfoEndpoint_SetDefaultMethod(t *testing.T) {
 
 			if resp.loadErr == nil && resp.saveErr == nil {
 				t.Run(fmt.Sprintf("%s/%s", resp.name, "expected status code"), func(t *testing.T) {
-					assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 				})
 
 				actualPreferences := model.UserInfo{}
@@ -315,7 +315,7 @@ func TestUserInfoEndpoint_SetDefaultMethod(t *testing.T) {
 				})
 			} else {
 				t.Run("expected status code", func(t *testing.T) {
-					assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+					assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 				})
 
 				errResponse := mock.GetResponseError(t)
@@ -394,17 +394,17 @@ func TestUserInfoShouldHandleGetSessionError(t *testing.T) {
 		{
 			"ShouldHandleUserInfoGET",
 			UserInfoGET,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldHandleUserInfoPOST",
 			UserInfoPOST,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldHandleMethodPreferencePOST",
 			MethodPreferencePOST,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 	}
 
@@ -619,5 +619,5 @@ func (s *SaveSuite) TestShouldReturn200WhenMethodIsSuccessfullySaved() {
 
 	MethodPreferencePOST(s.mock.Ctx)
 
-	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+	assert.Equal(s.T(), http.StatusOK, s.mock.Ctx.Response.StatusCode())
 }

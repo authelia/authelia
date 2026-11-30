@@ -16,10 +16,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -34,15 +34,15 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID: []string{testOIDCDeviceCodeID},
 		})
 
 		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
 
 		assert.Equal(t, http.StatusBadRequest, rw.Code)
-		assert.Equal(t, "no-store", rw.Header().Get(fasthttp.HeaderCacheControl))
-		assert.Equal(t, "no-cache", rw.Header().Get(fasthttp.HeaderPragma))
+		assert.Equal(t, "no-store", rw.Header().Get(headers.CacheControl))
+		assert.Equal(t, "no-cache", rw.Header().Get(headers.Pragma))
 
 		response := getTestOAuth2ErrorResponse(t, rw)
 
@@ -60,7 +60,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, config)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterScope: []string{oidc.ScopeOpenID},
 		})
 
@@ -69,8 +69,8 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
 
 		assert.Equal(t, http.StatusUnauthorized, rw.Code)
-		assert.NotEmpty(t, rw.Header().Get(fasthttp.HeaderWWWAuthenticate))
-		assert.Equal(t, "no-store", rw.Header().Get(fasthttp.HeaderCacheControl))
+		assert.NotEmpty(t, rw.Header().Get(headers.WWWAuthenticate))
+		assert.Equal(t, "no-store", rw.Header().Get(headers.CacheControl))
 
 		response := getTestOAuth2ErrorResponse(t, rw)
 
@@ -83,7 +83,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{"not-a-client"},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -105,7 +105,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, config)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -136,7 +136,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 			AnyTimes().
 			Return(nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -211,7 +211,7 @@ func TestOAuth2DeviceAuthorizationPOSTVerificationURIComplete(t *testing.T) {
 				AnyTimes().
 				Return(nil)
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+			rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 				oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 				oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -243,7 +243,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 
 		clearForwardedHeaders(mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, nil)
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, nil)
 
 		OAuth2DeviceAuthorizationPUT(mock.Ctx, rw, r)
 
@@ -266,7 +266,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			AnyTimes().
 			Return(nil, sql.ErrNoRows)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{"ABCDEFGH"},
 			oidc.FormParameterFlowID:   []string{uuid.Must(uuid.NewRandom()).String()},
 		})
@@ -290,7 +290,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 
 		userCode := mustGetTestOIDCUserCode(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{"not-a-uuid"},
 		})
@@ -313,7 +313,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 
 		userCode := mustGetTestOIDCUserCode(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{uuid.Must(uuid.NewRandom()).String()},
 		})
@@ -343,7 +343,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
 			Return(consent, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -376,7 +376,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			AnyTimes().
 			Return(consent, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -412,7 +412,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			AnyTimes().
 			Return(consent, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -456,7 +456,7 @@ func TestOAuth2DeviceAuthorizationPUT(t *testing.T) {
 			Times(1).
 			Return(nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -509,7 +509,7 @@ func TestOAuth2DeviceAuthorizationPUTExtra(t *testing.T) {
 	newRequest := func(t *testing.T, userCode string, consent *model.OAuth2ConsentSession) (*httptest.ResponseRecorder, *http.Request) {
 		t.Helper()
 
-		return newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		return newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -586,7 +586,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			SaveOAuth2DeviceCodeSession(gomock.Any(), gomock.Any()).
 			Return(fmt.Errorf("error in db"))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -620,7 +620,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 
 		mock.Ctx.Request.Header.Set("X-Original-URL", "https://unknown.example.org/api/oidc/device-authorization")
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -656,7 +656,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			LoadUserOpaqueIdentifierBySignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 			Return(nil, fmt.Errorf("error in db"))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -678,7 +678,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 		setupTestOIDCSubjectStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
-		rwd, rd := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rwd, rd := newTestOAuth2Request(t, http.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterClientID:        []string{testOIDCDeviceCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
 			oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
@@ -705,7 +705,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			AnyTimes().
 			Return(consent, nil)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})
@@ -756,7 +756,7 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 			AnyTimes().
 			Return(fmt.Errorf("error in db"))
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPut, testOIDCDeviceAuthorizationEndpoint, url.Values{
 			oidc.FormParameterUserCode: []string{userCode},
 			oidc.FormParameterFlowID:   []string{consent.ChallengeID.String()},
 		})

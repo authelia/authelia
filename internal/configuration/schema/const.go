@@ -6,11 +6,10 @@ package schema
 
 import (
 	"errors"
+	"net/http"
 	"regexp"
 	"slices"
 	"time"
-
-	"github.com/valyala/fasthttp"
 )
 
 // Provider names, used by the startup checks and the verbose health check endpoint.
@@ -127,7 +126,7 @@ const (
 
 var (
 	// HTTPMethodsRFC7231 is the list of HTTP request methods defined by RFC7231 and RFC5789.
-	HTTPMethodsRFC7231 = []string{fasthttp.MethodGet, fasthttp.MethodHead, fasthttp.MethodPost, fasthttp.MethodPut, fasthttp.MethodPatch, fasthttp.MethodDelete, fasthttp.MethodTrace, fasthttp.MethodConnect, fasthttp.MethodOptions}
+	HTTPMethodsRFC7231 = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodTrace, http.MethodConnect, http.MethodOptions}
 
 	// HTTPMethodsRFC4918 is the list of HTTP request methods defined by RFC4918 (WebDAV).
 	HTTPMethodsRFC4918 = []string{MethodCopy, MethodLock, MethodMkCol, MethodMove, MethodPropFind, MethodPropPatch, MethodUnlock}

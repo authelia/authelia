@@ -17,11 +17,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -69,13 +69,13 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		mock.Ctx.Request.SetRequestURI(testOIDCAuthorizationEndpoint + "?consent_id=" + consent.ChallengeID.String())
 
-		rwa, ra := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+		rwa, ra := newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, values)
 
 		OAuth2AuthorizationGET(mock.Ctx, rwa, ra)
 
 		require.Equal(t, http.StatusSeeOther, rwa.Code)
 
-		location, err := url.Parse(rwa.Header().Get(fasthttp.HeaderLocation))
+		location, err := url.Parse(rwa.Header().Get(headers.Location))
 
 		require.NoError(t, err)
 		require.Empty(t, location.Query().Get("error"), location.Query().Get("error_description"))
@@ -84,7 +84,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		require.NotEmpty(t, code)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -100,14 +100,14 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		require.True(t, ok, "the offline_access scope should yield a refresh token")
 
-		rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+refreshToken)
+		ru.Header.Set(headers.Authorization, "Bearer "+refreshToken)
 
 		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
 		assert.Equal(t, http.StatusUnauthorized, rwu.Code)
-		assert.Contains(t, rwu.Header().Get(fasthttp.HeaderWWWAuthenticate), `error="invalid_token"`)
+		assert.Contains(t, rwu.Header().Get(headers.WWWAuthenticate), `error="invalid_token"`)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpUserInfoNotAccessToken, nil)
 	})
@@ -123,7 +123,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -144,9 +144,9 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		setupTestOIDCProvider(t, mock, configWithoutClient)
 
-		rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
 		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
@@ -166,7 +166,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -182,16 +182,16 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		require.True(t, ok)
 
-		rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
 		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
 		require.Equal(t, http.StatusOK, rwu.Code)
 
-		assert.Equal(t, "application/jwt", rwu.Header().Get(fasthttp.HeaderContentType))
-		assert.Equal(t, "no-store", rwu.Header().Get(fasthttp.HeaderCacheControl))
+		assert.Equal(t, "application/jwt", rwu.Header().Get(headers.ContentType))
+		assert.Equal(t, "no-store", rwu.Header().Get(headers.CacheControl))
 
 		parts := strings.Split(rwu.Body.String(), ".")
 
@@ -224,7 +224,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCSessionStore(t, mock)
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 			oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -239,9 +239,9 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 
 		require.True(t, ok)
 
-		rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+		rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-		ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+		ru.Header.Set(headers.Authorization, "Bearer "+token)
 
 		OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
@@ -259,7 +259,7 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 
 		code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
 
-		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeAuthorizationCode},
 			oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
 			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -383,9 +383,9 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 
 			broken = true
 
-			rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+			rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-			ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+			ru.Header.Set(headers.Authorization, "Bearer "+token)
 
 			OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
@@ -397,7 +397,7 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 			assert.NotContains(t, response, oidc.ClaimSubject)
 
 			if tc.status == http.StatusUnauthorized {
-				assert.Contains(t, rwu.Header().Get(fasthttp.HeaderWWWAuthenticate), `error="invalid_token"`)
+				assert.Contains(t, rwu.Header().Get(headers.WWWAuthenticate), `error="invalid_token"`)
 			}
 
 			var logged bool
@@ -427,7 +427,7 @@ func TestOpenIDConnectUserinfoSigningError(t *testing.T) {
 	setupTestOIDCProvider(t, mock, config)
 	setupTestOIDCSessionStore(t, mock)
 
-	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+	rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCTokenEndpoint, url.Values{
 		testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
 		oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
 		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
@@ -442,14 +442,14 @@ func TestOpenIDConnectUserinfoSigningError(t *testing.T) {
 
 	require.True(t, ok)
 
-	rwu, ru := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+	rwu, ru := newTestOAuth2Request(t, http.MethodGet, testOIDCUserinfoEndpoint, nil)
 
-	ru.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+	ru.Header.Set(headers.Authorization, "Bearer "+token)
 
 	OpenIDConnectUserinfo(mock.Ctx, rwu, ru)
 
 	assert.Equal(t, http.StatusInternalServerError, rwu.Code)
 
-	assert.NotContains(t, rwu.Header().Get(fasthttp.HeaderContentType), "jwt")
+	assert.NotContains(t, rwu.Header().Get(headers.ContentType), "jwt")
 	assert.Equal(t, "server_error", getTestOAuth2ErrorResponse(t, rwu)["error"])
 }

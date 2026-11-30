@@ -6,14 +6,15 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
@@ -30,40 +31,40 @@ func authzURIParserImpls() []authzURIParserImpl {
 		{
 			name:    "ForwardAuth",
 			builder: func() *AuthzBuilder { return NewAuthzBuilder().WithImplementationForwardAuth() },
-			reject:  fasthttp.StatusBadRequest,
+			reject:  http.StatusBadRequest,
 			set: func(ctx *middlewares.AutheliaCtx, host, path string) {
-				ctx.Request.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
-				ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-				ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, host)
+				ctx.Request.Header.Set("X-Forwarded-Method", http.MethodGet)
+				ctx.Request.Header.Set(headers.XForwardedProto, "https")
+				ctx.Request.Header.Set(headers.XForwardedHost, host)
 				ctx.Request.Header.Set("X-Forwarded-URI", path)
 			},
 		},
 		{
 			name:    "AuthRequest",
 			builder: func() *AuthzBuilder { return NewAuthzBuilder().WithImplementationAuthRequest() },
-			reject:  fasthttp.StatusBadRequest,
+			reject:  http.StatusBadRequest,
 			set: func(ctx *middlewares.AutheliaCtx, host, path string) {
-				ctx.Request.Header.Set(testXOriginalMethod, fasthttp.MethodGet)
+				ctx.Request.Header.Set(testXOriginalMethod, http.MethodGet)
 				ctx.Request.Header.Set(testXOriginalUrl, "https://"+host+path)
 			},
 		},
 		{
 			name:    "ExtAuthz",
 			builder: func() *AuthzBuilder { return NewAuthzBuilder().WithImplementationExtAuthz() },
-			reject:  fasthttp.StatusBadRequest,
+			reject:  http.StatusBadRequest,
 			set: func(ctx *middlewares.AutheliaCtx, host, path string) {
-				ctx.Request.Header.SetMethod(fasthttp.MethodGet)
+				ctx.Request.Header.SetMethod(http.MethodGet)
 				ctx.Request.SetHost(host)
-				ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+				ctx.Request.Header.Set(headers.XForwardedProto, "https")
 				ctx.SetUserValue(middlewares.UserValueRouterKeyExtAuthzPath, path)
 			},
 		},
 		{
 			name:    "Legacy",
 			builder: func() *AuthzBuilder { return NewAuthzBuilder().WithImplementationLegacy() },
-			reject:  fasthttp.StatusUnauthorized,
+			reject:  http.StatusUnauthorized,
 			set: func(ctx *middlewares.AutheliaCtx, host, path string) {
-				ctx.Request.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
+				ctx.Request.Header.Set("X-Forwarded-Method", http.MethodGet)
 				ctx.Request.Header.Set(testXOriginalUrl, "https://"+host+path)
 			},
 		},
@@ -95,7 +96,7 @@ func TestAuthzRejectsAmbiguousURI(t *testing.T) {
 				authz.Handler(mock.Ctx)
 
 				assert.Equal(t, impl.reject, mock.Ctx.Response.StatusCode())
-				assert.Empty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+				assert.Empty(t, mock.Ctx.Response.Header.Peek(headers.Location))
 				assert.Empty(t, mock.Ctx.Response.Header.Peek("Remote-User"))
 
 				entries := mock.Hook.AllEntries()
@@ -130,7 +131,7 @@ func TestAuthzRejectsUserInfoByDefault(t *testing.T) {
 			authz.Handler(mock.Ctx)
 
 			assert.Equal(t, impl.reject, mock.Ctx.Response.StatusCode())
-			assert.Empty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+			assert.Empty(t, mock.Ctx.Response.Header.Peek(headers.Location))
 			assert.Empty(t, mock.Ctx.Response.Header.Peek("Remote-User"))
 
 			entries := mock.Hook.AllEntries()
@@ -170,7 +171,7 @@ func TestAuthzAllowsUnambiguousEncoded(t *testing.T) {
 
 				authz.Handler(mock.Ctx)
 
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 			})
 		}
 	}
@@ -191,7 +192,7 @@ func TestAuthzBuilderURIParser(t *testing.T) {
 
 		authz.Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	})
 
 	t.Run("ShouldRejectEncodedPercent", func(t *testing.T) {
@@ -208,7 +209,7 @@ func TestAuthzBuilderURIParser(t *testing.T) {
 
 		authz.Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 	})
 
 	t.Run("ShouldUseDefaultDefinitionWhenUnset", func(t *testing.T) {
@@ -230,7 +231,7 @@ func TestAuthzBuilderURIParser(t *testing.T) {
 
 		authz.Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 	})
 
 	t.Run("ShouldUseDefaultRulesWhenDefinitionMissing", func(t *testing.T) {
@@ -247,7 +248,7 @@ func TestAuthzBuilderURIParser(t *testing.T) {
 
 		authz.Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 	})
 
 	t.Run("ShouldDefaultWithoutEndpointConfig", func(t *testing.T) {
@@ -290,12 +291,12 @@ func TestAuthzDoesNotLogAllowedUserInfoPassword(t *testing.T) {
 
 		set(mock.Ctx, "u:pw@one-factor.example.com", "/")
 
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderAccept, "text/html")
+		mock.Ctx.Request.Header.Set(headers.Accept, "text/html")
 
 		newAuthz().Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-		assert.NotEmpty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.NotEmpty(t, mock.Ctx.Response.Header.Peek(headers.Location))
 
 		requireNoPasswordLogged(t, mock)
 	})
@@ -311,7 +312,7 @@ func TestAuthzDoesNotLogAllowedUserInfoPassword(t *testing.T) {
 
 		newAuthz().Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
 
 		requireNoPasswordLogged(t, mock)
 	})
@@ -333,8 +334,8 @@ func TestAuthzPortalURLUsesEndpointURIParser(t *testing.T) {
 
 		NewAuthzBuilder().WithImplementationForwardAuth().Build().Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
-		assert.Empty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+		assert.Equal(t, http.StatusBadRequest, mock.Ctx.Response.StatusCode())
+		assert.Empty(t, mock.Ctx.Response.Header.Peek(headers.Location))
 	})
 
 	t.Run("ShouldAllowWhenConfigured", func(t *testing.T) {
@@ -345,15 +346,15 @@ func TestAuthzPortalURLUsesEndpointURIParser(t *testing.T) {
 		set(mock.Ctx, "one-factor.example.com", "/")
 
 		mock.Ctx.Request.URI().SetQueryString(portal)
-		mock.Ctx.Request.Header.Set(fasthttp.HeaderAccept, "text/html")
+		mock.Ctx.Request.Header.Set(headers.Accept, "text/html")
 
 		NewAuthzBuilder().WithConfig(uriParserConfig(schema.URIParser{Allow: []string{"path_encoded_dot_segment"}})).WithEndpointConfig(schema.ServerEndpointsAuthz{
 			Implementation: AuthzImplForwardAuth.String(),
 			URIParser:      "custom",
 		}).Build().Handler(mock.Ctx)
 
-		assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-		assert.NotEmpty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+		assert.Equal(t, http.StatusFound, mock.Ctx.Response.StatusCode())
+		assert.NotEmpty(t, mock.Ctx.Response.Header.Peek(headers.Location))
 	})
 }
 

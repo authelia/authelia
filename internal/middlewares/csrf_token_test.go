@@ -7,6 +7,7 @@ package middlewares_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"regexp"
 	"testing"
 
@@ -40,51 +41,51 @@ func TestRequireCSRFToken(t *testing.T) {
 	}{
 		{
 			"ShouldAllowSafeMethodWithoutToken",
-			fasthttp.MethodGet,
+			http.MethodGet,
 			true,
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodWithoutSessionCookie",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			false,
 			nil,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowUnsafeMethodWithValidToken",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			true,
 			validToken,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldAllowDeleteMethodWithValidToken",
-			fasthttp.MethodDelete,
+			http.MethodDelete,
 			true,
 			validToken,
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 		{
 			"ShouldRejectUnsafeMethodWithoutToken",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			true,
 			nil,
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodWithInvalidToken",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			true,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) string {
 				return "0000000000000000000000000000000000000000000000000000000000000000"
 			},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldRejectUnsafeMethodWithTokenOfPreviousSessionIdentifier",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			true,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) string {
 				token := validToken(t, mock)
@@ -93,18 +94,18 @@ func TestRequireCSRFToken(t *testing.T) {
 
 				return token
 			},
-			fasthttp.StatusForbidden,
+			http.StatusForbidden,
 		},
 		{
 			"ShouldAllowUnsafeMethodWithUnknownSessionCookie",
-			fasthttp.MethodPost,
+			http.MethodPost,
 			false,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) string {
 				mock.Ctx.Request.Header.SetCookie("__Host-Http-authelia_session", "an-unknown-session-cookie-value")
 
 				return ""
 			},
-			fasthttp.StatusOK,
+			http.StatusOK,
 		},
 	}
 
@@ -136,7 +137,7 @@ func TestRequireCSRFToken(t *testing.T) {
 			})(mock.Ctx)
 
 			assert.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.expected == fasthttp.StatusOK, called)
+			assert.Equal(t, tc.expected == http.StatusOK, called)
 		})
 	}
 }
@@ -146,7 +147,7 @@ func TestRequireCSRFTokenShouldRejectWhenSessionProviderIsUnavailable(t *testing
 
 	defer mock.Close()
 
-	mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+	mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 	mock.Ctx.Providers.Session = nil
 
 	called := false
@@ -156,7 +157,7 @@ func TestRequireCSRFTokenShouldRejectWhenSessionProviderIsUnavailable(t *testing
 	})(mock.Ctx)
 
 	assert.False(t, called)
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 
 	mock.AssertLastLogMessage(t, "Error occurred retrieving the session provider to verify the CSRF token", "unable to retrieve session cookie domain provider: no session provider is configured")
 }
@@ -189,7 +190,7 @@ func TestRequireCSRFTokenShouldRejectWhenTheSessionCannotBeRetrieved(t *testing.
 	defer mock.Close()
 
 	mock.Ctx.Providers.Session = provider
-	mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+	mock.Ctx.Request.Header.SetMethod(http.MethodPost)
 	mock.Ctx.Request.Header.SetCookieBytesKV(cookie.Key(), cookie.Value())
 	mock.Ctx.Request.Header.Set("X-CSRF-Token", "any")
 
@@ -202,7 +203,7 @@ func TestRequireCSRFTokenShouldRejectWhenTheSessionCannotBeRetrieved(t *testing.
 	})(mock.Ctx)
 
 	assert.False(t, called)
-	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+	assert.Equal(t, http.StatusForbidden, mock.Ctx.Response.StatusCode())
 
 	mock.AssertLastLogMessageRegexp(t, regexp.MustCompile(`^Error occurred verifying the CSRF token$`), regexp.MustCompile(`backend unavailable$`))
 }

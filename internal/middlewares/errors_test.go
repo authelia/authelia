@@ -7,6 +7,7 @@ package middlewares
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,7 +65,7 @@ func TestRecoverPanic(t *testing.T) {
 			next: func(ctx *fasthttp.RequestCtx) {
 				panic("boom")
 			},
-			expectedStatus:              fasthttp.StatusInternalServerError,
+			expectedStatus:              http.StatusInternalServerError,
 			expectedBody:                "500 Internal Server Error",
 			expectedContentTypeContains: "text/plain",
 		},
@@ -73,7 +74,7 @@ func TestRecoverPanic(t *testing.T) {
 			next: func(ctx *fasthttp.RequestCtx) {
 				panic(errors.New("fail"))
 			},
-			expectedStatus:              fasthttp.StatusInternalServerError,
+			expectedStatus:              http.StatusInternalServerError,
 			expectedBody:                "500 Internal Server Error",
 			expectedContentTypeContains: "text/plain",
 		},
@@ -82,29 +83,29 @@ func TestRecoverPanic(t *testing.T) {
 			next: func(ctx *fasthttp.RequestCtx) {
 				panic(struct{}{})
 			},
-			expectedStatus:              fasthttp.StatusInternalServerError,
+			expectedStatus:              http.StatusInternalServerError,
 			expectedBody:                "500 Internal Server Error",
 			expectedContentTypeContains: "text/plain",
 		},
 		{
 			name: "ShouldPassThroughWithoutPanic",
 			next: func(ctx *fasthttp.RequestCtx) {
-				ctx.SetStatusCode(fasthttp.StatusCreated)
+				ctx.SetStatusCode(http.StatusCreated)
 				ctx.SetContentType("application/json")
 				ctx.SetBodyString("ok")
 			},
-			expectedStatus:              fasthttp.StatusCreated,
+			expectedStatus:              http.StatusCreated,
 			expectedBody:                "ok",
 			expectedContentTypeContains: "application/json",
 		},
 		{
 			name: "ShouldResetResponseAfterPanic",
 			next: func(ctx *fasthttp.RequestCtx) {
-				ctx.SetStatusCode(fasthttp.StatusOK)
+				ctx.SetStatusCode(http.StatusOK)
 				ctx.SetBodyString("partial")
 				panic("oops")
 			},
-			expectedStatus:              fasthttp.StatusInternalServerError,
+			expectedStatus:              http.StatusInternalServerError,
 			expectedBody:                "500 Internal Server Error",
 			expectedContentTypeContains: "text/plain",
 		},

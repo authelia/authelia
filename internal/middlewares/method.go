@@ -6,6 +6,7 @@ package middlewares
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/valyala/fasthttp"
 )
@@ -18,8 +19,8 @@ func NewMethodMaxLength(length int) Basic {
 			if len(ctx.Method()) > length {
 				SetContentTypeTextPlain(ctx)
 
-				ctx.SetStatusCode(fasthttp.StatusBadRequest)
-				ctx.SetBodyString(fmt.Sprintf("%d %s", fasthttp.StatusBadRequest, fasthttp.StatusMessage(fasthttp.StatusBadRequest)))
+				ctx.SetStatusCode(http.StatusBadRequest)
+				ctx.SetBodyString(fmt.Sprintf("%d %s", http.StatusBadRequest, http.StatusText(http.StatusBadRequest)))
 
 				return
 			}

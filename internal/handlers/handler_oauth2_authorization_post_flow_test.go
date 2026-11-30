@@ -13,9 +13,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -37,7 +37,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusSeeOther, rw.Code)
 
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(headers.Location))
 
 				assert.Equal(t, "app.example.com", location.Host)
 				assert.NotEmpty(t, location.Query().Get(testOIDCFormParameterCode))
@@ -52,7 +52,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusSeeOther, rw.Code)
 
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(headers.Location))
 
 				assert.Equal(t, "app.example.com", location.Host)
 				assert.NotEmpty(t, location.Query().Get(testOIDCFormParameterCode))
@@ -64,7 +64,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusSeeOther, rw.Code)
 
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(headers.Location))
 
 				assert.Equal(t, "login.example.com:8080", location.Host)
 				assert.Equal(t, flowNameOpenIDConnect, location.Query().Get(queryArgFlow))
@@ -78,7 +78,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusSeeOther, rw.Code)
 
-				location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+				location := mustParseTestURI(t, rw.Header().Get(headers.Location))
 
 				assert.Equal(t, "login.example.com:8080", location.Host)
 				assert.Equal(t, flowNameOpenIDConnect, location.Query().Get(queryArgFlow))
@@ -91,7 +91,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, reference url.Values, rw *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusSeeOther, rw.Code)
 
-				assert.NotEmpty(t, mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation)).Query().Get(testOIDCFormParameterCode))
+				assert.NotEmpty(t, mustParseTestURI(t, rw.Header().Get(headers.Location)).Query().Get(testOIDCFormParameterCode))
 				assert.Equal(t, mocks.UserAgentBinding, assertTestOAuth2UserAgentBindingCookie(t, mock))
 				assert.Equal(t, mocks.UserAgentBindingDigest, mustLoadTestOAuth2ConsentReference(t, mock, reference).Binding)
 			},
@@ -195,13 +195,13 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 				}
 			}
 
-			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCAuthorizationEndpoint, values)
+			rw, r := newTestOAuth2Request(t, http.MethodPost, testOIDCAuthorizationEndpoint, values)
 
 			OAuth2AuthorizationPOST(mock.Ctx, rw, r)
 
 			require.Equal(t, http.StatusSeeOther, rw.Code)
 
-			reference := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation)).Query()
+			reference := mustParseTestURI(t, rw.Header().Get(headers.Location)).Query()
 
 			require.Len(t, reference, 2)
 
@@ -213,7 +213,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 
 			mock.Ctx.Request.SetRequestURI(oidc.EndpointPathAuthorization + "?" + reference.Encode())
 
-			rw, r = newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, reference)
+			rw, r = newTestOAuth2Request(t, http.MethodGet, testOIDCAuthorizationEndpoint, reference)
 
 			OAuth2AuthorizationGET(mock.Ctx, rw, r)
 
@@ -227,7 +227,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 func assertTestOAuth2AuthorizationConsentReferenceRejected(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder, err any) {
 	t.Helper()
 
-	location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+	location := mustParseTestURI(t, rw.Header().Get(headers.Location))
 
 	assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
 	assert.NotEmpty(t, location.Query().Get("error"))

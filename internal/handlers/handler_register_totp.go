@@ -7,9 +7,8 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
-
-	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -27,7 +26,7 @@ func TOTPRegisterGET(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred retrieving TOTP registration options: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToOptionsOneTimePassword)
 
 		return
@@ -36,7 +35,7 @@ func TOTPRegisterGET(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred retrieving TOTP registration options")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToOptionsOneTimePassword)
 
 		return
@@ -45,7 +44,7 @@ func TOTPRegisterGET(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SetJSONBody(ctx.Providers.TOTP.Options()); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred retrieving TOTP registration options for user '%s': %s", userSession.Username, errStrRespBody)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToOptionsOneTimePassword)
 	}
 }
@@ -60,7 +59,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a TOTP registration session: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -69,7 +68,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred generating a TOTP registration session")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -78,7 +77,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a TOTP registration session for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -91,7 +90,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 		!utils.IsIntegerInSlice(int(bodyJSON.Length), opts.Lengths) {
 		ctx.Logger.WithError(fmt.Errorf("the algorithm '%s', period '%d', or length '%d' was not permitted by configured policy", bodyJSON.Algorithm, bodyJSON.Period, bodyJSON.Length)).Errorf("Error occurred generating a TOTP registration session for user '%s': error occurred validating registration options selection", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -102,7 +101,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 	if config, err = ctx.Providers.TOTP.GenerateCustom(ctx, userSession.Username, bodyJSON.Algorithm, "", uint32(bodyJSON.Length), uint(bodyJSON.Period), 0); err != nil { //nolint:gosec // Validated at runtime.
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a TOTP registration session for user '%s': error generating TOTP configuration", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -120,7 +119,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a TOTP registration session for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -134,7 +133,7 @@ func TOTPRegisterPUT(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SetJSONBody(response); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred generating a TOTP registration session for user '%s': %s", userSession.Username, errStrRespBody)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 	}
 }
@@ -151,7 +150,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -160,7 +159,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred validating a TOTP registration session")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -169,7 +168,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if err = json.Unmarshal(ctx.PostBody(), &bodyJSON); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session for user '%s': %s", userSession.Username, errStrReqBodyParse)
 
-		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetStatusCode(http.StatusBadRequest)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -178,7 +177,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if userSession.TOTP == nil {
 		ctx.Logger.Errorf("Error occurred validating a TOTP registration session for user '%s': the user did not initiate a registration session on their current session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -187,7 +186,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if ctx.GetClock().Now().After(userSession.TOTP.Expires) {
 		ctx.Logger.WithError(fmt.Errorf("the registration session is expired")).Errorf("Error occurred validating a TOTP registration session for user '%s': error occurred validating the session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -206,7 +205,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if valid, step, err = ctx.Providers.TOTP.Validate(ctx, bodyJSON.Token, &config); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session for user '%s': error occurred validating the user input against the session", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -215,7 +214,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if !valid {
 		ctx.Logger.WithError(fmt.Errorf("user input did not match any expected value")).Errorf("Error occurred validating a TOTP registration session for user '%s'", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -225,7 +224,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 		if err = ctx.Providers.StorageProvider.SaveTOTPHistory(ctx, userSession.Username, step*uint64(config.Period)); err != nil {
 			ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session for user '%s': error occurred saving the TOTP history to the storage backend", userSession.Username)
 
-			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetStatusCode(http.StatusForbidden)
 			ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 			return
@@ -235,7 +234,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.SaveTOTPConfiguration(ctx, config); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session for user '%s': error occurred saving the TOTP configuration to the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -246,7 +245,7 @@ func TOTPRegisterPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred validating a TOTP registration session for user '%s': %s", userSession.Username, errStrUserSessionDataSave)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToRegisterOneTimePassword)
 
 		return
@@ -272,7 +271,7 @@ func TOTPRegisterDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting a TOTP registration session: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteRegisterOneTimePassword)
 
 		return
@@ -281,7 +280,7 @@ func TOTPRegisterDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred deleting a TOTP registration session")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteRegisterOneTimePassword)
 
 		return
@@ -298,7 +297,7 @@ func TOTPRegisterDELETE(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.Logger.WithError(err).Errorf(logFmtErrSessionSave, "deleted pending TOTP configuration", regulation.AuthTypeTOTP, logFmtActionRegistration, userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteRegisterOneTimePassword)
 
 		return
@@ -316,7 +315,7 @@ func TOTPConfigurationDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession, err = ctx.GetSession(); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting a TOTP configuration: %s", errStrUserSessionData)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteOneTimePassword)
 
 		return
@@ -325,7 +324,7 @@ func TOTPConfigurationDELETE(ctx *middlewares.AutheliaCtx) {
 	if userSession.IsAnonymous() {
 		ctx.Logger.WithError(errUserAnonymous).Error("Error occurred deleting a TOTP configuration")
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteOneTimePassword)
 
 		return
@@ -334,7 +333,7 @@ func TOTPConfigurationDELETE(ctx *middlewares.AutheliaCtx) {
 	if _, err = ctx.Providers.StorageProvider.LoadTOTPConfiguration(ctx, userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting a TOTP configuration for user '%s': error occurred loading configuration from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteOneTimePassword)
 
 		return
@@ -343,7 +342,7 @@ func TOTPConfigurationDELETE(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.Providers.StorageProvider.DeleteTOTPConfiguration(ctx, userSession.Username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred deleting a TOTP configuration for user '%s': error occurred deleting configuration from the storage backend", userSession.Username)
 
-		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetStatusCode(http.StatusForbidden)
 		ctx.SetJSONError(messageUnableToDeleteOneTimePassword)
 
 		return

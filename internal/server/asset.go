@@ -23,6 +23,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/handlers"
+	"github.com/authelia/authelia/v4/internal/headers"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -69,7 +70,7 @@ func newEmbeddedHandler(embedFS embed.FS, root string) fasthttp.RequestHandler {
 			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
 
 			if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-				ctx.SetStatusCode(fasthttp.StatusNotModified)
+				ctx.SetStatusCode(http.StatusNotModified)
 
 				return
 			}
@@ -106,7 +107,7 @@ func newEmbeddedHandler(embedFS embed.FS, root string) fasthttp.RequestHandler {
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
 			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(len(data)))
+			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(len(data)))
 		default:
 			ctx.SetBody(data)
 		}
@@ -229,7 +230,7 @@ func newLocalesEmbeddedHandler() (handler func(ctx *middlewares.AutheliaCtx), er
 		supported, asset, useEmbedded := getAssetName(ctx)
 
 		if !supported {
-			handlers.SetStatusCodeResponse(ctx.RequestCtx, fasthttp.StatusNotFound)
+			handlers.SetStatusCodeResponse(ctx.RequestCtx, http.StatusNotFound)
 
 			return
 		}
@@ -239,7 +240,7 @@ func newLocalesEmbeddedHandler() (handler func(ctx *middlewares.AutheliaCtx), er
 			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
 
 			if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-				ctx.SetStatusCode(fasthttp.StatusNotModified)
+				ctx.SetStatusCode(http.StatusNotModified)
 
 				return
 			}
@@ -270,7 +271,7 @@ func newLocalesEmbeddedHandler() (handler func(ctx *middlewares.AutheliaCtx), er
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
 			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(len(data)))
+			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(len(data)))
 		default:
 			ctx.SetBody(data)
 		}
@@ -433,11 +434,11 @@ func getAcceptEncodingParamsQuality(params []byte) float64 {
 func hfsHandleErr(ctx *fasthttp.RequestCtx, err error) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		handlers.SetStatusCodeResponse(ctx, fasthttp.StatusNotFound)
+		handlers.SetStatusCodeResponse(ctx, http.StatusNotFound)
 	case errors.Is(err, fs.ErrPermission):
-		handlers.SetStatusCodeResponse(ctx, fasthttp.StatusForbidden)
+		handlers.SetStatusCodeResponse(ctx, http.StatusForbidden)
 	default:
-		handlers.SetStatusCodeResponse(ctx, fasthttp.StatusInternalServerError)
+		handlers.SetStatusCodeResponse(ctx, http.StatusInternalServerError)
 	}
 }
 
@@ -463,7 +464,7 @@ func newLocalesListHandler() (handler func(ctx *middlewares.AutheliaCtx), err er
 		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
 
 		if bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-			ctx.SetStatusCode(fasthttp.StatusNotModified)
+			ctx.SetStatusCode(http.StatusNotModified)
 			return
 		}
 
@@ -474,7 +475,7 @@ func newLocalesListHandler() (handler func(ctx *middlewares.AutheliaCtx), err er
 		case ctx.IsHead():
 			ctx.Response.ResetBody()
 			ctx.Response.SkipBody = true
-			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(len(data)))
+			ctx.Response.Header.Set(headers.ContentLength, strconv.Itoa(len(data)))
 		default:
 			ctx.SetBody(data)
 		}
