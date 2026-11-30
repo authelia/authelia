@@ -52,8 +52,10 @@ install -d -m 0750 -o root -g authelia /etc/authelia /etc/authelia/conf.d
 
 The `authelia@.service` template unit uses per-instance paths instead, where `<instance>` is the instance name:
 `/etc/authelia/configuration.<instance>.yml`, `/etc/authelia/conf.<instance>.d`, `/var/lib/authelia/<instance>`,
-`/var/log/authelia/<instance>`, and `/run/authelia/<instance>`. The `/etc/authelia/conf.<instance>.d` directory is
-created when the instance starts if it does not already exist.
+`/var/log/authelia/<instance>`, and `/run/authelia.<instance>`. The `/etc/authelia/conf.<instance>.d` directory is
+created when the instance starts if it does not already exist. The runtime directory is a sibling of `/run/authelia`
+rather than nested inside it because systemd recursively removes a unit's runtime directory when it stops, which would
+otherwise remove the runtime directories of running instances whenever `authelia.service` stops or restarts.
 
 Anything that Authelia must _write_ belongs under `/var/lib/authelia`. This notably includes the
 [file](../../configuration/first-factor/file.md) authentication backend's users database, which is rewritten whenever a
@@ -170,7 +172,8 @@ ReadWritePaths=/srv/authelia
 ## Listening on a privileged port
 
 The units drop all capabilities. If you configure Authelia to listen on a port below 1024 you need to grant it back with
-a drop-in:
+a drop-in. The drop-in must also disable `PrivateUsers=`, as otherwise the capability only applies within the private
+user namespace of the service and not to the host network namespace, so binding the port still fails:
 
 ```shell
 systemctl edit authelia.service
@@ -180,6 +183,7 @@ systemctl edit authelia.service
 [Service]
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+PrivateUsers=no
 ```
 
 # Overriding tmpfiles.d

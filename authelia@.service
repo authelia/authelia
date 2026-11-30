@@ -28,7 +28,7 @@ StateDirectory=authelia/%i
 StateDirectoryMode=0700
 LogsDirectory=authelia/%i
 LogsDirectoryMode=0750
-RuntimeDirectory=authelia/%i
+RuntimeDirectory=authelia.%i
 RuntimeDirectoryMode=0750
 WorkingDirectory=/var/lib/authelia/%i
 
