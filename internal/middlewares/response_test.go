@@ -99,14 +99,43 @@ func TestResponseFlushWritesStatusHeadersBody(t *testing.T) {
 func TestResponseFlushKeepsExplicitContentLength(t *testing.T) {
 	resp := NewResponse()
 
-	resp.Header().Set(headers.ContentLength, "42")
 	resp.SetBodyString("hi")
+	resp.Header().Set(headers.ContentLength, "42")
 
 	rec := httptest.NewRecorder()
 
 	require.NoError(t, resp.Flush(rec, true))
 
 	assert.Equal(t, "42", rec.Header().Get(headers.ContentLength))
+}
+
+func TestResponseBodyRewriteDropsStaleContentLength(t *testing.T) {
+	testCases := []struct {
+		name     string
+		mutate   func(resp *Response)
+		expected string
+	}{
+		{"SetBodyString", func(resp *Response) { resp.SetBodyString("x") }, "1"},
+		{"SetBody", func(resp *Response) { resp.SetBody([]byte("xy")) }, "2"},
+		{"AppendBodyString", func(resp *Response) { resp.AppendBodyString("x") }, "1"},
+		{"ResetBody", func(resp *Response) { resp.ResetBody() }, "0"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := NewResponse()
+
+			resp.Header().Set(headers.ContentLength, "42")
+
+			tc.mutate(resp)
+
+			rec := httptest.NewRecorder()
+
+			require.NoError(t, resp.Flush(rec, false))
+
+			assert.Equal(t, tc.expected, rec.Header().Get(headers.ContentLength))
+		})
+	}
 }
 
 func TestResponseFlushHEADOmitsBody(t *testing.T) {

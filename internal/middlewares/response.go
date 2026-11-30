@@ -81,23 +81,27 @@ func (r *Response) Body() []byte {
 	return r.body
 }
 
-// SetBody replaces the buffered body.
+// SetBody replaces the buffered body, removing any Content-Length header.
 func (r *Response) SetBody(b []byte) {
+	r.header.Del(headers.ContentLength)
 	r.body = b
 }
 
-// SetBodyString replaces the buffered body with the string.
+// SetBodyString replaces the buffered body with the string, removing any Content-Length header.
 func (r *Response) SetBodyString(s string) {
+	r.header.Del(headers.ContentLength)
 	r.body = []byte(s)
 }
 
-// AppendBodyString appends the string to the buffered body.
+// AppendBodyString appends the string to the buffered body, removing any Content-Length header.
 func (r *Response) AppendBodyString(s string) {
+	r.header.Del(headers.ContentLength)
 	r.body = append(r.body, s...)
 }
 
-// ResetBody empties the buffered body.
+// ResetBody empties the buffered body, removing any Content-Length header.
 func (r *Response) ResetBody() {
+	r.header.Del(headers.ContentLength)
 	r.body = nil
 }
 
