@@ -62,13 +62,15 @@ type MobileCredentialScenario struct {
 
 	nonceLength int
 	pictures    bool
+	approveOnly bool
 }
 
-func NewMobileCredentialScenario(nonceLength int, pictures bool) *MobileCredentialScenario {
+func NewMobileCredentialScenario(nonceLength int, pictures, approveOnly bool) *MobileCredentialScenario {
 	return &MobileCredentialScenario{
 		RodSuite:    NewRodSuite(""),
 		nonceLength: nonceLength,
 		pictures:    pictures,
+		approveOnly: approveOnly,
 	}
 }
 
@@ -76,6 +78,26 @@ func (s *MobileCredentialScenario) requirePictures(offered bool) {
 	if s.pictures != offered {
 		s.T().Skipf("skipping as the server offering pictures is %t", s.pictures)
 	}
+}
+
+func (s *MobileCredentialScenario) requireApproveOnly(offered bool) {
+	if s.approveOnly != offered {
+		s.T().Skipf("skipping as the server offering approve only is %t", s.approveOnly)
+	}
+}
+
+func (s *MobileCredentialScenario) nonceModes() []string {
+	modes := []string{appdevice.NonceModeNumber}
+
+	if s.pictures {
+		modes = append(modes, appdevice.NonceModePictures)
+	}
+
+	if s.approveOnly {
+		modes = append(modes, appdevice.NonceModeNone)
+	}
+
+	return modes
 }
 
 func (s *MobileCredentialScenario) SetupSuite() {
@@ -263,7 +285,7 @@ func (s *MobileCredentialScenario) TestShouldSignInWithPictures() {
 
 	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithNonceMode(appdevice.NonceModePictures))
 	s.Equal(appdevice.NonceModePictures, device.NonceMode)
-	s.Equal([]string{appdevice.NonceModeNumber, appdevice.NonceModePictures}, device.NonceModes)
+	s.Equal(s.nonceModes(), device.NonceModes)
 
 	s.doLogout(s.T(), s.Context(ctx))
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
@@ -348,7 +370,7 @@ func (s *MobileCredentialScenario) TestShouldNotOfferPicturesWhenDisabled() {
 
 	device, number := s.doBeginAppRegistration(s.T(), s.Context(ctx))
 
-	device.TamperRegistration = func(_ string, body map[string]any) { body["nonce_mode"] = appdevice.NonceModePictures }
+	device.TamperRegistration = func(_ string, body map[string]any) { body["nonce_preference"] = []string{} }
 
 	err := device.RegisterConfirm(number)
 
@@ -358,9 +380,16 @@ func (s *MobileCredentialScenario) TestShouldNotOfferPicturesWhenDisabled() {
 	s.Equal(http.StatusBadRequest, herr.Status)
 	s.Equal("invalid_request", herr.Code)
 
-	device = s.doConfirmAppRegistration(s.T(), s.Context(ctx), device, number)
-	s.Equal(appdevice.NonceModeNumber, device.NonceMode)
-	s.Equal([]string{appdevice.NonceModeNumber}, device.NonceModes)
+	device.TamperRegistration = func(_ string, body map[string]any) {
+		body["nonce_preference"] = []string{appdevice.NonceModePictures, appdevice.NonceModeNumber}
+	}
+
+	s.Require().NoError(device.RegisterConfirm(number), "a shape error must not consume the session")
+	s.Equal(appdevice.NonceModeNumber, device.NonceMode, "pictures must be passed over while they are not offered")
+	s.Equal(s.nonceModes(), device.NonceModes)
+
+	s.verifyNotificationDisplayed(s.T(), s.Context(ctx), "Successfully added the Authelia app device")
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "mobile-credential-0")
 
 	result, err := device.SetNonceMode(appdevice.NonceModePictures)
 	s.Require().NoError(err)
@@ -382,6 +411,102 @@ func (s *MobileCredentialScenario) TestShouldNotOfferPicturesWhenDisabled() {
 	result, err = device.Approve(number)
 	s.Require().NoError(err)
 	s.Equal("approved", result)
+}
+
+func (s *MobileCredentialScenario) TestShouldRefuseApproveOnlyWhenNotEnabled() {
+	s.requireApproveOnly(false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithNoncePreference(appdevice.NonceModeNone, appdevice.NonceModeNumber))
+	s.Equal(appdevice.NonceModeNumber, device.NonceMode, "approve only must be passed over while it is not enabled")
+	s.NotContains(device.NonceModes, appdevice.NonceModeNone)
+
+	result, err := device.SetNonceMode(appdevice.NonceModeNone)
+	s.Require().NoError(err)
+	s.Equal("unsupported", result)
+	s.Equal(appdevice.NonceModeNumber, device.NonceMode)
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	number := s.doWaitAppNumber(s.T(), s.Context(ctx), "#mobile-credential-number")
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-approve"))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Equal(appdevice.NonceModeNumber, challenge.NonceMode)
+
+	_, err = device.Approve("")
+	s.Require().ErrorIs(err, appdevice.ErrRejected, "the device must not approve a number challenge without the number")
+
+	result, err = device.Approve(number)
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+}
+
+func (s *MobileCredentialScenario) TestShouldSignInApproveOnly() {
+	s.requireApproveOnly(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithNoncePreference(appdevice.NonceModePictures, appdevice.NonceModeNone, appdevice.NonceModeNumber))
+	s.Equal(appdevice.NonceModeNone, device.NonceMode, "the first offered mode of the preference must be chosen")
+	s.Equal(s.nonceModes(), device.NonceModes)
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "mobile-credential-approve")
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-number"))
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-pictures"))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Equal(appdevice.NonceModeNone, challenge.NonceMode)
+	s.Empty(challenge.Pictures)
+
+	result, err := device.Approve("")
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+
+	result, err = device.SetNonceMode(appdevice.NonceModeNumber)
+	s.Require().NoError(err)
+	s.Equal("updated", result)
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
+
+	number := s.doWaitAppNumber(s.T(), s.Context(ctx), "#mobile-credential-number")
+
+	challenge, err = device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Equal(appdevice.NonceModeNumber, challenge.NonceMode)
+
+	result, err = device.Approve(number)
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
 }
 
 func (s *MobileCredentialScenario) doRegisterAppDevice(t *testing.T, page *rod.Page, opts ...appdevice.Option) *appdevice.Device {
@@ -420,11 +545,7 @@ func (s *MobileCredentialScenario) doBeginAppRegistration(t *testing.T, page *ro
 	require.Equal(t, "none", begin.Attestation)
 	require.Equal(t, LoginBaseURL, begin.BaseURL)
 
-	if s.pictures {
-		require.Equal(t, []string{appdevice.NonceModeNumber, appdevice.NonceModePictures}, begin.NonceModes)
-	} else {
-		require.Equal(t, []string{appdevice.NonceModeNumber}, begin.NonceModes)
-	}
+	require.Equal(t, s.nonceModes(), begin.NonceModes)
 
 	return device, s.doWaitAppNumber(t, page, "#mobile-credential-register-number")
 }

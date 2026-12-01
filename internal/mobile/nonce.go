@@ -118,6 +118,12 @@ const (
 	// NonceModePictures is the sign in nonce mode where the user picks the pictures the portal shows.
 	NonceModePictures = "pictures"
 
+	// NonceModeNone is the approve only sign in nonce mode where the user approves without matching anything.
+	NonceModeNone = "none"
+
+	// NoncePreferenceMaximum is the maximum number of modes in a nonce preference.
+	NoncePreferenceMaximum = 8
+
 	// PictureSetSize is the number of pictures in the picture set, which are named by the indexes 0 to 99.
 	PictureSetSize = 100
 
@@ -133,19 +139,79 @@ const (
 	picturesSeparator = ","
 )
 
-// NonceModes returns the sign in nonce modes which are offered. The number mode is always offered, and the pictures
-// mode is offered unless it is disabled or sign in does not use a nonce at all.
-func NonceModes(disablePictures bool, signInNonceLength int) []string {
-	if disablePictures || signInNonceLength == 0 {
-		return []string{NonceModeNumber}
+// NonceModes returns the sign in nonce modes which are offered. The number mode is always offered, the pictures mode
+// is offered unless it is disabled, and the approve only mode is offered only when it is enabled. Neither the pictures
+// nor the approve only mode is offered when sign in does not use a nonce at all.
+func NonceModes(disablePictures, enableApproveOnly bool, signInNonceLength int) []string {
+	modes := []string{NonceModeNumber}
+
+	if signInNonceLength == 0 {
+		return modes
 	}
 
-	return []string{NonceModeNumber, NonceModePictures}
+	if !disablePictures {
+		modes = append(modes, NonceModePictures)
+	}
+
+	if enableApproveOnly {
+		modes = append(modes, NonceModeNone)
+	}
+
+	return modes
 }
 
 // IsNonceMode returns true if the mode is a known sign in nonce mode.
 func IsNonceMode(mode string) bool {
-	return mode == NonceModeNumber || mode == NonceModePictures
+	switch mode {
+	case NonceModeNumber, NonceModePictures, NonceModeNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsValidNoncePreference returns true if the preference has between 1 and NoncePreferenceMaximum modes and none of
+// them is repeated. The modes need not be known.
+func IsValidNoncePreference(preference []string) bool {
+	if len(preference) == 0 || len(preference) > NoncePreferenceMaximum {
+		return false
+	}
+
+	for i, mode := range preference {
+		if slices.Contains(preference[:i], mode) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// PreferredNonceMode returns the first mode of the preference which is known and offered, or the number mode if none
+// of them is.
+func PreferredNonceMode(preference, modes []string) string {
+	for _, mode := range preference {
+		if IsNonceMode(mode) && slices.Contains(modes, mode) {
+			return mode
+		}
+	}
+
+	return NonceModeNumber
+}
+
+// SharedNonceMode returns the mode of a challenge for a user whose credentials use the given modes, as their effective
+// modes: the mode they all use, or the number mode if there are none or they differ.
+func SharedNonceMode(modes []string) string {
+	if len(modes) == 0 {
+		return NonceModeNumber
+	}
+
+	for _, mode := range modes[1:] {
+		if mode != modes[0] {
+			return NonceModeNumber
+		}
+	}
+
+	return modes[0]
 }
 
 // EffectiveNonceMode returns the mode a credential which asked for the given mode uses while the given modes are

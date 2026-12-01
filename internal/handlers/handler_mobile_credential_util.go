@@ -5,11 +5,11 @@
 package handlers
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -436,7 +436,9 @@ func ctxLogMobileCredentialEvent(ctx *middlewares.AutheliaCtx, device *model.Mob
 }
 
 func appNonceModes(ctx *middlewares.AutheliaCtx) []string {
-	return mobile.NonceModes(ctx.Configuration.MobileCredential.DisablePictures, ctx.Configuration.MobileCredential.SignInNonceLength)
+	config := ctx.Configuration.MobileCredential
+
+	return mobile.NonceModes(config.DisablePictures, config.EnableApproveOnly, config.SignInNonceLength)
 }
 
 func appEffectiveNonceMode(ctx *middlewares.AutheliaCtx, mode string) string {
@@ -444,25 +446,44 @@ func appEffectiveNonceMode(ctx *middlewares.AutheliaCtx, mode string) string {
 }
 
 func appChallengeNonceMode(challenge *model.MobileCredentialChallenge) string {
-	if challenge.NonceMode == mobile.NonceModePictures {
-		return mobile.NonceModePictures
+	switch challenge.NonceMode {
+	case mobile.NonceModePictures, mobile.NonceModeNone:
+		return challenge.NonceMode
+	default:
+		return mobile.NonceModeNumber
 	}
-
-	return mobile.NonceModeNumber
 }
 
 func appSignInNonceMode(ctx *middlewares.AutheliaCtx, devices []model.MobileCredential) string {
-	modes := appNonceModes(ctx)
+	offered := appNonceModes(ctx)
+	modes := make([]string, len(devices))
 
-	if len(devices) == 0 || !slices.Contains(modes, mobile.NonceModePictures) {
-		return mobile.NonceModeNumber
+	for i, device := range devices {
+		modes[i] = mobile.EffectiveNonceMode(device.NonceMode, offered)
 	}
 
-	for _, device := range devices {
-		if mobile.EffectiveNonceMode(device.NonceMode, modes) != mobile.NonceModePictures {
-			return mobile.NonceModeNumber
+	return mobile.SharedNonceMode(modes)
+}
+
+func appNoncePreference(body appJSONObject) ([]string, bool) {
+	raw, ok := body["nonce_preference"]
+	if !ok {
+		return nil, false
+	}
+
+	var values []json.RawMessage
+
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return nil, false
+	}
+
+	preference := make([]string, len(values))
+
+	for i, value := range values {
+		if err := json.Unmarshal(value, &preference[i]); err != nil || !bytes.HasPrefix(bytes.TrimSpace(value), []byte(`"`)) {
+			return nil, false
 		}
 	}
 
-	return mobile.NonceModePictures
+	return preference, mobile.IsValidNoncePreference(preference)
 }

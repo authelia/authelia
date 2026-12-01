@@ -56,6 +56,9 @@ const (
 	// NonceModePictures is the sign in nonce mode where the user picks pictures.
 	NonceModePictures = "pictures"
 
+	// NonceModeNone is the approve only sign in nonce mode.
+	NonceModeNone = "none"
+
 	pictureSetSize = 100
 	pictureChoices = 12
 	picturePicks   = 3
@@ -186,10 +189,16 @@ func WithAttestation(attest func(registrationString string) map[string]any) Opti
 	}
 }
 
-// WithNonceMode sets the sign in nonce mode the device asks for at registration, which defaults to the number mode.
+// WithNonceMode sets the sign in nonce mode the device prefers at registration, which defaults to the number mode.
 func WithNonceMode(mode string) Option {
+	return WithNoncePreference(mode)
+}
+
+// WithNoncePreference sets the sign in nonce modes the device prefers at registration, most preferred first. The
+// list is sent as it is, so negative tests can send an invalid one.
+func WithNoncePreference(modes ...string) Option {
 	return func(d *Device) {
-		d.nonceMode = mode
+		d.noncePreference = modes
 	}
 }
 
@@ -201,7 +210,8 @@ type Device struct {
 	allowHTTP bool
 	info      Info
 	attest    func(registrationString string) map[string]any
-	nonceMode string
+
+	noncePreference []string
 
 	pending  *BeginResult
 	verifier string
@@ -233,10 +243,10 @@ type Device struct {
 // New returns a new Device.
 func New(opts ...Option) *Device {
 	d := &Device{
-		client:    http.DefaultClient,
-		now:       time.Now,
-		nonceMode: NonceModeNumber,
-		info:      Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
+		client:          http.DefaultClient,
+		now:             time.Now,
+		noncePreference: []string{NonceModeNumber},
+		info:            Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
 		attest: func(string) map[string]any {
 			return map[string]any{"format": "none"}
 		},
@@ -416,7 +426,7 @@ func (d *Device) RegisterConfirm(number string) error {
 
 	number = NormalizeNonce(number)
 
-	if !isNonce(number, p.NonceLength) || !slices.Contains(p.NonceModes, d.nonceMode) {
+	if !isNonce(number, p.NonceLength) {
 		return ErrRejected
 	}
 
@@ -449,7 +459,7 @@ func (d *Device) RegisterConfirm(number string) error {
 		"device_signature":           deviceSignature,
 		"device_transport_signature": deviceTransportSignature,
 		"attestation":                d.attest(message),
-		"nonce_mode":                 d.nonceMode,
+		"nonce_preference":           d.noncePreference,
 	}
 
 	if d.TamperRegistration != nil {
@@ -610,6 +620,13 @@ func parseChallenge(c map[string]any, verifier, jti string) (challenge *Challeng
 	}
 
 	switch challenge.NonceMode, _ = c["nonce_mode"].(string); challenge.NonceMode {
+	case NonceModeNone:
+		_, length := c["nonce_length"]
+		_, pictures := c["pictures"]
+
+		if length || pictures {
+			return nil, fmt.Errorf("%w: nonce_mode", ErrInvalidResponse)
+		}
 	case NonceModePictures:
 		if challenge.Pictures, err = pictures(c); err != nil {
 			return nil, err
@@ -668,6 +685,10 @@ func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.Priva
 		number = NormalizeNonce(number)
 
 		switch c.NonceMode {
+		case NonceModeNone:
+			if number != "" {
+				return "", ErrRejected
+			}
 		case NonceModePictures:
 			if !isPictureNonce(number, c.Pictures) {
 				return "", ErrRejected

@@ -326,6 +326,8 @@ func (s *ConfigurationHandlerFixture) TestShouldExposeMobileCredentialNonceModes
 		{"ShouldOfferBoth", schema.MobileCredential{SignInNonceLength: 2}, []string{"number", "pictures"}},
 		{"ShouldOnlyOfferNumberWhenDisabled", schema.MobileCredential{SignInNonceLength: 2, DisablePictures: true}, []string{"number"}},
 		{"ShouldOnlyOfferNumberWithoutSignInNonce", schema.MobileCredential{SignInNonceLength: 0}, []string{"number"}},
+		{"ShouldOfferEveryMode", schema.MobileCredential{SignInNonceLength: 2, EnableApproveOnly: true}, []string{"number", "pictures", "none"}},
+		{"ShouldOnlyOfferNumberWithoutSignInNonceWhenApproveOnlyEnabled", schema.MobileCredential{SignInNonceLength: 0, EnableApproveOnly: true}, []string{"number"}},
 	}
 
 	for _, tc := range testCases {

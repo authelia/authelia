@@ -6,7 +6,7 @@
 services:
   authelia-backend:
     volumes:
-      - './MobileCredentialNoPictures/configuration.yml:/config/configuration.yml'
+      - './MobileCredentialApproveOnly/configuration.yml:/config/configuration.yml'
       - './MobileCredential/users.yml:/config/users.yml'
       - './common/pki:/pki'
       - './common/pki/public.crt:/certs/public.crt'

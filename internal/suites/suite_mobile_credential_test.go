@@ -23,7 +23,7 @@ func NewMobileCredentialSuite() *MobileCredentialSuite {
 }
 
 func (s *MobileCredentialSuite) TestMobileCredentialScenario() {
-	suite.Run(s.T(), NewMobileCredentialScenario(2, true))
+	suite.Run(s.T(), NewMobileCredentialScenario(2, true, false))
 }
 
 func (s *MobileCredentialSuite) TestAvailableMethodsScenario() {

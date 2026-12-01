@@ -183,19 +183,97 @@ func TestShouldOfferNonceModes(t *testing.T) {
 	testCases := []struct {
 		name     string
 		disable  bool
+		enable   bool
 		length   int
 		expected []string
 	}{
-		{"ShouldOfferBoth", false, 2, []string{NonceModeNumber, NonceModePictures}},
-		{"ShouldOfferBothAlphanumeric", false, 8, []string{NonceModeNumber, NonceModePictures}},
-		{"ShouldOnlyOfferNumberWhenDisabled", true, 2, []string{NonceModeNumber}},
-		{"ShouldOnlyOfferNumberWithoutSignInNonce", false, 0, []string{NonceModeNumber}},
-		{"ShouldOnlyOfferNumberWhenDisabledWithoutSignInNonce", true, 0, []string{NonceModeNumber}},
+		{"ShouldOfferNumberAndPictures", false, false, 2, []string{NonceModeNumber, NonceModePictures}},
+		{"ShouldOfferNumberAndPicturesAlphanumeric", false, false, 8, []string{NonceModeNumber, NonceModePictures}},
+		{"ShouldOfferEveryMode", false, true, 2, []string{NonceModeNumber, NonceModePictures, NonceModeNone}},
+		{"ShouldOfferNumberAndNone", true, true, 2, []string{NonceModeNumber, NonceModeNone}},
+		{"ShouldOnlyOfferNumberWhenPicturesDisabled", true, false, 2, []string{NonceModeNumber}},
+		{"ShouldOnlyOfferNumberWithoutSignInNonce", false, false, 0, []string{NonceModeNumber}},
+		{"ShouldOnlyOfferNumberWithoutSignInNonceWhenApproveOnlyEnabled", false, true, 0, []string{NonceModeNumber}},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, NonceModes(tc.disable, tc.length))
+			assert.Equal(t, tc.expected, NonceModes(tc.disable, tc.enable, tc.length))
+		})
+	}
+}
+
+func TestShouldValidateNoncePreference(t *testing.T) {
+	testCases := []struct {
+		name       string
+		preference []string
+		expected   bool
+	}{
+		{"ShouldAcceptOne", []string{"number"}, true},
+		{"ShouldAcceptEveryMode", []string{"pictures", "number", "none"}, true},
+		{"ShouldAcceptUnknownModes", []string{"emoji", "number"}, true},
+		{"ShouldAcceptEight", []string{"a", "b", "c", "d", "e", "f", "g", "h"}, true},
+		{"ShouldRejectNil", nil, false},
+		{"ShouldRejectEmpty", []string{}, false},
+		{"ShouldRejectNine", []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}, false},
+		{"ShouldRejectRepeatedMode", []string{"number", "pictures", "number"}, false},
+		{"ShouldRejectRepeatedUnknownMode", []string{"emoji", "emoji"}, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, IsValidNoncePreference(tc.preference))
+		})
+	}
+}
+
+func TestShouldChoosePreferredNonceMode(t *testing.T) {
+	every := []string{NonceModeNumber, NonceModePictures, NonceModeNone}
+	number := []string{NonceModeNumber}
+	pictures := []string{NonceModeNumber, NonceModePictures}
+
+	testCases := []struct {
+		name       string
+		preference []string
+		modes      []string
+		expected   string
+	}{
+		{"ShouldChooseFirst", []string{"pictures", "number", "none"}, every, NonceModePictures},
+		{"ShouldChooseNone", []string{"none", "pictures"}, every, NonceModeNone},
+		{"ShouldFallBackPastTurnedOffMode", []string{"pictures", "none", "number"}, []string{NonceModeNumber, NonceModeNone}, NonceModeNone},
+		{"ShouldFallBackPastApproveOnlyNotOffered", []string{"none", "pictures"}, pictures, NonceModePictures},
+		{"ShouldPassOverUnknownModes", []string{"emoji", "pictures"}, every, NonceModePictures},
+		{"ShouldPassOverWrongCase", []string{"Pictures", "number"}, every, NonceModeNumber},
+		{"ShouldUseNumberWhenNoneOffered", []string{"pictures", "none"}, number, NonceModeNumber},
+		{"ShouldUseNumberForOnlyUnknownModes", []string{"emoji"}, every, NonceModeNumber},
+		{"ShouldUseNumberForEmpty", nil, every, NonceModeNumber},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, PreferredNonceMode(tc.preference, tc.modes))
+		})
+	}
+}
+
+func TestShouldShareNonceMode(t *testing.T) {
+	testCases := []struct {
+		name     string
+		modes    []string
+		expected string
+	}{
+		{"ShouldUseNumberWithoutCredentials", nil, NonceModeNumber},
+		{"ShouldUsePicturesForOne", []string{NonceModePictures}, NonceModePictures},
+		{"ShouldUseNoneForOne", []string{NonceModeNone}, NonceModeNone},
+		{"ShouldUseSharedPictures", []string{NonceModePictures, NonceModePictures}, NonceModePictures},
+		{"ShouldUseSharedNone", []string{NonceModeNone, NonceModeNone, NonceModeNone}, NonceModeNone},
+		{"ShouldUseNumberForMixedPicturesAndNone", []string{NonceModePictures, NonceModeNone}, NonceModeNumber},
+		{"ShouldUseNumberForMixedNumber", []string{NonceModeNone, NonceModeNumber}, NonceModeNumber},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, SharedNonceMode(tc.modes))
 		})
 	}
 }
@@ -203,6 +281,7 @@ func TestShouldOfferNonceModes(t *testing.T) {
 func TestShouldDetermineNonceMode(t *testing.T) {
 	assert.True(t, IsNonceMode(NonceModeNumber))
 	assert.True(t, IsNonceMode(NonceModePictures))
+	assert.True(t, IsNonceMode(NonceModeNone))
 	assert.False(t, IsNonceMode(""))
 	assert.False(t, IsNonceMode("Pictures"))
 	assert.False(t, IsNonceMode("emoji"))

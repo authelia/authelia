@@ -59,6 +59,7 @@ func NewRateLimiter(opts ...RateLimiterOption) (limiter *RateLimiter) {
 		frequency:         frequency,
 		handler:           options.Handler,
 		exemptStatusCodes: options.ExemptStatusCodes,
+		condition:         options.Condition,
 	}
 
 	options.Collector.Register(limiter)
@@ -73,6 +74,7 @@ type RateLimiter struct {
 	frequency         time.Duration
 	handler           RateLimitRequestHandler
 	exemptStatusCodes []int
+	condition         RateLimitCondition
 }
 
 // Middleware returns the AutheliaMiddleware which enforces the buckets of this RateLimiter. A RateLimiter without any
@@ -83,7 +85,21 @@ func (l *RateLimiter) Middleware() AutheliaMiddleware {
 	}
 
 	return func(next RequestHandler) RequestHandler {
-		return newRateLimiterHandler(next, l.buckets, l.handler, l.exemptStatusCodes)
+		handler := newRateLimiterHandler(next, l.buckets, l.handler, l.exemptStatusCodes)
+
+		if l.condition == nil {
+			return handler
+		}
+
+		return func(ctx *AutheliaCtx) {
+			if l.condition(ctx) {
+				handler(ctx)
+
+				return
+			}
+
+			next(ctx)
+		}
 	}
 }
 
@@ -171,7 +187,11 @@ type RateLimiterOptions struct {
 	Buckets           []RateLimitBucketConfig
 	ExemptStatusCodes []int
 	Collector         *GarbageCollector
+	Condition         RateLimitCondition
 }
+
+// RateLimitCondition decides if a request is subject to a rate limiter.
+type RateLimitCondition = func(ctx *AutheliaCtx) bool
 
 // RateLimiterOption configures a NewRateLimiter middleware.
 type RateLimiterOption func(*RateLimiterOptions)
@@ -225,6 +245,14 @@ func WithRateLimitConfig(config schema.ServerEndpointRateLimit) RateLimiterOptio
 		options.disabled = false
 
 		options.Buckets = NewRateLimitBucketsConfig(config)
+	}
+}
+
+// WithRateLimitCondition applies the rate limiter only to requests for which the condition returns true. Other
+// requests pass through without being counted.
+func WithRateLimitCondition(condition RateLimitCondition) RateLimiterOption {
+	return func(options *RateLimiterOptions) {
+		options.Condition = condition
 	}
 }
 

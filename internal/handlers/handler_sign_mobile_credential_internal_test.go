@@ -49,27 +49,33 @@ func TestAppUserAgentSummary(t *testing.T) {
 
 func TestAppSignInNonceMode(t *testing.T) {
 	pictures := model.MobileCredential{NonceMode: "pictures"}
+	none := model.MobileCredential{NonceMode: "none"}
 	number := model.MobileCredential{NonceMode: "number"}
 	legacy := model.MobileCredential{}
 
 	testCases := []struct {
 		name     string
 		disable  bool
+		enable   bool
 		length   int
 		devices  []model.MobileCredential
 		expected string
 	}{
-		{"ShouldUsePicturesWhenEveryDeviceDoes", false, 2, []model.MobileCredential{pictures, pictures}, "pictures"},
-		{"ShouldUseNumberWhenAnyDeviceUsesNumber", false, 2, []model.MobileCredential{pictures, number}, "number"},
-		{"ShouldUseNumberForUnknownMode", false, 2, []model.MobileCredential{pictures, legacy}, "number"},
-		{"ShouldUseNumberWithoutDevices", false, 2, nil, "number"},
-		{"ShouldUseNumberWhenDisabled", true, 2, []model.MobileCredential{pictures}, "number"},
-		{"ShouldUseNumberWithoutSignInNonce", false, 0, []model.MobileCredential{pictures}, "number"},
+		{"ShouldUsePicturesWhenEveryDeviceDoes", false, false, 2, []model.MobileCredential{pictures, pictures}, "pictures"},
+		{"ShouldUseNoneWhenEveryDeviceDoes", false, true, 2, []model.MobileCredential{none, none}, "none"},
+		{"ShouldUseNumberForPicturesAndNone", false, true, 2, []model.MobileCredential{pictures, none}, "number"},
+		{"ShouldUseNumberWhenAnyDeviceUsesNumber", false, true, 2, []model.MobileCredential{pictures, number}, "number"},
+		{"ShouldUseNumberForUnknownMode", false, false, 2, []model.MobileCredential{pictures, legacy}, "number"},
+		{"ShouldUseNumberWithoutDevices", false, true, 2, nil, "number"},
+		{"ShouldUseNumberWhenPicturesDisabled", true, false, 2, []model.MobileCredential{pictures}, "number"},
+		{"ShouldUseNumberWhenApproveOnlyNotEnabled", false, false, 2, []model.MobileCredential{none}, "number"},
+		{"ShouldUseNoneWhenPicturesDisabled", true, true, 2, []model.MobileCredential{none}, "none"},
+		{"ShouldUseNumberWithoutSignInNonce", false, true, 0, []model.MobileCredential{none}, "number"},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := &middlewares.AutheliaCtx{Configuration: schema.Configuration{MobileCredential: schema.MobileCredential{DisablePictures: tc.disable, SignInNonceLength: tc.length}}}
+			ctx := &middlewares.AutheliaCtx{Configuration: schema.Configuration{MobileCredential: schema.MobileCredential{DisablePictures: tc.disable, EnableApproveOnly: tc.enable, SignInNonceLength: tc.length}}}
 
 			assert.Equal(t, tc.expected, appSignInNonceMode(ctx, tc.devices))
 		})
@@ -96,6 +102,12 @@ func TestAppNewCheckChallenge(t *testing.T) {
 	assert.Nil(t, check.NonceLength)
 	assert.Equal(t, []int{63, 7, 91, 0, 42, 13, 77, 21, 99, 34, 55, 88}, check.Pictures)
 
+	check, err = appNewCheckChallenge(&model.MobileCredentialChallenge{NonceMode: "none"})
+	require.NoError(t, err)
+	assert.Equal(t, "none", check.NonceMode)
+	assert.Nil(t, check.NonceLength)
+	assert.Nil(t, check.Pictures)
+
 	_, err = appNewCheckChallenge(&model.MobileCredentialChallenge{NonceMode: "pictures", Pictures: sql.NullString{String: "1,2,3", Valid: true}})
 	assert.EqualError(t, err, "pictures must have 12 values but had 3")
 }
@@ -108,6 +120,10 @@ func TestAppNewChallengePOSTResponse(t *testing.T) {
 	response, err = appNewChallengePOSTResponse(model.MobileCredentialChallenge{NonceMode: "pictures", Number: "071342", NonceLength: 6, ExpiresAt: time.Unix(100, 0), Pictures: sql.NullString{String: "63,7,91,0,42,13,77,21,99,34,55,88", Valid: true}})
 	require.NoError(t, err)
 	assert.Equal(t, appChallengePOSTResponse{NonceMode: "pictures", Pictures: []int{7, 13, 42}, ExpiresAt: 100}, response)
+
+	response, err = appNewChallengePOSTResponse(model.MobileCredentialChallenge{NonceMode: "none", ExpiresAt: time.Unix(100, 0)})
+	require.NoError(t, err)
+	assert.Equal(t, appChallengePOSTResponse{NonceMode: "none", ExpiresAt: 100}, response)
 
 	_, err = appNewChallengePOSTResponse(model.MobileCredentialChallenge{NonceMode: "pictures", Number: "0713"})
 	assert.EqualError(t, err, "the challenge has an invalid picture nonce")
