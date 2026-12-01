@@ -28,6 +28,7 @@ interface Props {
     devices: MobileCredential[] | undefined;
     registrationAvailable: boolean;
     nonceModes?: string[];
+    signInEnabled?: boolean;
     handleRefreshState: () => void;
 }
 
@@ -227,6 +228,15 @@ const MobileCredentialPanel = function (props: Props) {
                     <div className="col-span-12">
                         <h5 className="text-xl font-semibold">{translate("Authelia app")}</h5>
                     </div>
+                    {props.signInEnabled === false ? (
+                        <div className="col-span-12">
+                            <p id={"mobile-credential-sign-in-disabled"} className="text-sm text-muted-foreground">
+                                {translate(
+                                    "Sign in with the Authelia app is not enabled on this server, devices can be registered and removed but not used to sign in",
+                                )}
+                            </p>
+                        </div>
+                    ) : null}
                     <div className="col-span-12">
                         {props.registrationAvailable ? (
                             <TooltipProvider>

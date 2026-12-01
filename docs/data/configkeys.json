@@ -1180,49 +1180,64 @@
     "env": "AUTHELIA_LOG_LEVEL"
   },
   {
-    "path": "mobile_credential.attestation.mode",
+    "path": "mobile_app.attestation.mode",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_ATTESTATION_MODE"
+    "env": "AUTHELIA_MOBILE_APP_ATTESTATION_MODE"
   },
   {
-    "path": "mobile_credential.challenge_lifespan",
+    "path": "mobile_app.challenge_lifespan",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_CHALLENGE_LIFESPAN"
+    "env": "AUTHELIA_MOBILE_APP_CHALLENGE_LIFESPAN"
   },
   {
-    "path": "mobile_credential.disable",
+    "path": "mobile_app.disable",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_DISABLE"
+    "env": "AUTHELIA_MOBILE_APP_DISABLE"
   },
   {
-    "path": "mobile_credential.disable_pictures",
+    "path": "mobile_app.disable_pictures",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_DISABLE_PICTURES"
+    "env": "AUTHELIA_MOBILE_APP_DISABLE_PICTURES"
   },
   {
-    "path": "mobile_credential.display_name",
+    "path": "mobile_app.disable_sign_in",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_DISPLAY_NAME"
+    "env": "AUTHELIA_MOBILE_APP_DISABLE_SIGN_IN"
   },
   {
-    "path": "mobile_credential.enable_approve_only",
+    "path": "mobile_app.display_name",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_ENABLE_APPROVE_ONLY"
+    "env": "AUTHELIA_MOBILE_APP_DISPLAY_NAME"
   },
   {
-    "path": "mobile_credential.registration_nonce_length",
+    "path": "mobile_app.enable_approve_only",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_REGISTRATION_NONCE_LENGTH"
+    "env": "AUTHELIA_MOBILE_APP_ENABLE_APPROVE_ONLY"
   },
   {
-    "path": "mobile_credential.registration_token_lifespan",
+    "path": "mobile_app.enforce_biometrics",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_REGISTRATION_TOKEN_LIFESPAN"
+    "env": "AUTHELIA_MOBILE_APP_ENFORCE_BIOMETRICS"
   },
   {
-    "path": "mobile_credential.sign_in_nonce_length",
+    "path": "mobile_app.enforce_reauthentication",
     "secret": false,
-    "env": "AUTHELIA_MOBILE_CREDENTIAL_SIGN_IN_NONCE_LENGTH"
+    "env": "AUTHELIA_MOBILE_APP_ENFORCE_REAUTHENTICATION"
+  },
+  {
+    "path": "mobile_app.registration_nonce_length",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_APP_REGISTRATION_NONCE_LENGTH"
+  },
+  {
+    "path": "mobile_app.registration_token_lifespan",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_APP_REGISTRATION_TOKEN_LIFESPAN"
+  },
+  {
+    "path": "mobile_app.sign_in_nonce_length",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_APP_SIGN_IN_NONCE_LENGTH"
   },
   {
     "path": "notifier.disable_startup_check",
@@ -1520,34 +1535,34 @@
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_HEALTH_IPV6_MASK"
   },
   {
-    "path": "server.endpoints.rate_limits.mobile_credential_check.enable",
+    "path": "server.endpoints.rate_limits.mobile_app_check.enable",
     "secret": false,
-    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CHECK_ENABLE"
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_APP_CHECK_ENABLE"
   },
   {
-    "path": "server.endpoints.rate_limits.mobile_credential_check.ipv6_mask",
+    "path": "server.endpoints.rate_limits.mobile_app_check.ipv6_mask",
     "secret": false,
-    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CHECK_IPV6_MASK"
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_APP_CHECK_IPV6_MASK"
   },
   {
-    "path": "server.endpoints.rate_limits.mobile_credential_confirmation.enable",
+    "path": "server.endpoints.rate_limits.mobile_app_confirmation.enable",
     "secret": false,
-    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CONFIRMATION_ENABLE"
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_APP_CONFIRMATION_ENABLE"
   },
   {
-    "path": "server.endpoints.rate_limits.mobile_credential_confirmation.ipv6_mask",
+    "path": "server.endpoints.rate_limits.mobile_app_confirmation.ipv6_mask",
     "secret": false,
-    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_CONFIRMATION_IPV6_MASK"
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_APP_CONFIRMATION_IPV6_MASK"
   },
   {
-    "path": "server.endpoints.rate_limits.mobile_credential_registration.enable",
+    "path": "server.endpoints.rate_limits.mobile_app_registration.enable",
     "secret": false,
-    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_REGISTRATION_ENABLE"
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_APP_REGISTRATION_ENABLE"
   },
   {
-    "path": "server.endpoints.rate_limits.mobile_credential_registration.ipv6_mask",
+    "path": "server.endpoints.rate_limits.mobile_app_registration.ipv6_mask",
     "secret": false,
-    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_CREDENTIAL_REGISTRATION_IPV6_MASK"
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_MOBILE_APP_REGISTRATION_IPV6_MASK"
   },
   {
     "path": "server.endpoints.rate_limits.openid_connect_introspection.enable",

@@ -41,6 +41,7 @@ const (
 	androidKeySize               = 256
 	androidDigestSHA256          = 4
 	androidOriginGenerated       = 0
+	androidUserAuthTypePassword  = 1
 	androidUserAuthTypeBiometric = 2
 
 	androidSecurityLevelSoftware           = 0
@@ -186,6 +187,21 @@ type androidChainResult struct {
 	level      int
 }
 
+type androidKeyPolicy int
+
+const (
+	androidKeyPolicyNoAuthRequired androidKeyPolicy = iota
+	androidKeyPolicyBiometrics
+	androidKeyPolicyReauthentication
+)
+
+type androidAttestedKey struct {
+	name   string
+	chain  []string
+	key    []byte
+	policy androidKeyPolicy
+}
+
 func (v *Verifier) verifyAndroidKey(ctx context.Context, in AttestationInput) (AttestationResult, error) {
 	now := v.clock.Now()
 
@@ -193,31 +209,56 @@ func (v *Verifier) verifyAndroidKey(ctx context.Context, in AttestationInput) (A
 		return v.revocation.list(ctx, now)
 	})
 
-	device, err := v.verifyAndroidChain(now, statuses, in.DeviceChain, in.DeviceKey, in.Challenge, true)
-	if err != nil {
-		return AttestationResult{}, fmt.Errorf("device certificate chain: %w", err)
+	keys := []androidAttestedKey{
+		{name: "device", chain: in.DeviceChain, key: in.DeviceKey, policy: androidKeyPolicyBiometrics},
+		{name: "device reauthentication", chain: in.DeviceReauthenticationChain, key: in.DeviceReauthenticationKey, policy: androidKeyPolicyReauthentication},
+		{name: "device presence", chain: in.DevicePresenceChain, key: in.DevicePresenceKey, policy: androidKeyPolicyNoAuthRequired},
+		{name: "device transport", chain: in.DeviceTransportChain, key: in.DeviceTransportKey, policy: androidKeyPolicyNoAuthRequired},
 	}
 
-	transport, err := v.verifyAndroidChain(now, statuses, in.DeviceTransportChain, in.DeviceTransportKey, in.Challenge, false)
-	if err != nil {
-		return AttestationResult{}, fmt.Errorf("device transport certificate chain: %w", err)
-	}
+	var (
+		identities []int
+		level      int
+		verified   int
+	)
 
-	for _, i := range device.identities {
-		if slices.Contains(transport.identities, i) {
-			return AttestationResult{
-				Format:   AttestationFormatAndroidKey,
-				Identity: v.config.Android[i].PackageName,
-				Detail:   androidSecurityLevelName(min(device.level, transport.level)),
-				Attested: true,
-			}, nil
+	for _, k := range keys {
+		if len(k.key) == 0 {
+			if len(k.chain) != 0 {
+				return AttestationResult{}, fmt.Errorf("%s certificate chain: the chain was sent without its key", k.name)
+			}
+
+			continue
 		}
+
+		result, err := v.verifyAndroidChain(now, statuses, k.chain, k.key, in.Challenge, k.policy)
+		if err != nil {
+			return AttestationResult{}, fmt.Errorf("%s certificate chain: %w", k.name, err)
+		}
+
+		if verified == 0 {
+			identities, level = result.identities, result.level
+		} else {
+			identities = slices.DeleteFunc(identities, func(i int) bool { return !slices.Contains(result.identities, i) })
+			level = min(level, result.level)
+		}
+
+		verified++
 	}
 
-	return AttestationResult{}, errors.New("certificate chains match different android identities")
+	if len(identities) == 0 {
+		return AttestationResult{}, errors.New("certificate chains match different android identities")
+	}
+
+	return AttestationResult{
+		Format:   AttestationFormatAndroidKey,
+		Identity: v.config.Android[identities[0]].PackageName,
+		Detail:   androidSecurityLevelName(level),
+		Attested: true,
+	}, nil
 }
 
-func (v *Verifier) verifyAndroidChain(now time.Time, statuses func() (map[string]string, error), encoded []string, spki []byte, challenge string, userAuthentication bool) (result androidChainResult, err error) {
+func (v *Verifier) verifyAndroidChain(now time.Time, statuses func() (map[string]string, error), encoded []string, spki []byte, challenge string, policy androidKeyPolicy) (result androidChainResult, err error) {
 	certs, err := decodeAndroidChain(encoded)
 	if err != nil {
 		return result, err
@@ -266,10 +307,15 @@ func (v *Verifier) verifyAndroidChain(now time.Time, statuses func() (map[string
 		return result, err
 	}
 
-	if userAuthentication {
-		err = checkAndroidUserAuthentication(hardware, software)
-	} else if !hardware.has(androidTagNoAuthRequired) {
-		err = errors.New("no auth required is absent")
+	switch policy {
+	case androidKeyPolicyBiometrics:
+		err = checkAndroidUserAuthentication(hardware, software, androidUserAuthTypeBiometric)
+	case androidKeyPolicyReauthentication:
+		err = checkAndroidUserAuthentication(hardware, software, androidUserAuthTypeBiometric|androidUserAuthTypePassword)
+	default:
+		if !hardware.has(androidTagNoAuthRequired) {
+			err = errors.New("no auth required is absent")
+		}
 	}
 
 	return result, err
@@ -438,7 +484,7 @@ func checkAndroidHardwareEnforced(hardware authorizationList) error {
 	return nil
 }
 
-func checkAndroidUserAuthentication(hardware, software authorizationList) error {
+func checkAndroidUserAuthentication(hardware, software authorizationList, expected int64) error {
 	if hardware.has(androidTagNoAuthRequired) || software.has(androidTagNoAuthRequired) {
 		return errors.New("no auth required is present")
 	}
@@ -452,19 +498,12 @@ func checkAndroidUserAuthentication(hardware, software authorizationList) error 
 		return errors.New("user auth type is absent")
 	}
 
-	if userAuthType != androidUserAuthTypeBiometric {
-		return fmt.Errorf("user auth type %d is not biometric only", userAuthType)
+	if userAuthType != expected {
+		return fmt.Errorf("user auth type %d is not %d", userAuthType, expected)
 	}
 
-	for _, list := range []authorizationList{hardware, software} {
-		timeout, _, err := list.integer(androidTagAuthTimeout)
-		if err != nil {
-			return err
-		}
-
-		if timeout != 0 {
-			return fmt.Errorf("auth timeout %d is not zero", timeout)
-		}
+	if hardware.has(androidTagAuthTimeout) || software.has(androidTagAuthTimeout) {
+		return errors.New("auth timeout is present")
 	}
 
 	return nil

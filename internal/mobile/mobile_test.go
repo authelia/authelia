@@ -41,28 +41,30 @@ func TestShouldComputeCodeChallenges(t *testing.T) {
 }
 
 func TestShouldBuildSignedStrings(t *testing.T) {
-	reg := RegistrationString(exBase, exChallenge, "42", exVerifier, exDevice, exTransport, exSigning)
+	reg := RegistrationString(exBase, exChallenge, "42", exVerifier, exDevice, exTransport, "", "", exSigning)
 
-	assert.Equal(t, "authelia-app-v1:register::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8::42::AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8::b-ZGgysHmyFD-nVfpSL6T_ujhcTC48BiTmjNunybxAo::YCYm6f6_ROxusCuhobH8lv5vX30zdDsRc4mOU1sKWIo::x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM", reg)
+	assert.Equal(t, "authelia-mobile-v1:register::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8::42::AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8::b-ZGgysHmyFD-nVfpSL6T_ujhcTC48BiTmjNunybxAo::YCYm6f6_ROxusCuhobH8lv5vX30zdDsRc4mOU1sKWIo::::::x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM", reg)
+
+	assert.Equal(t, "authelia-mobile-v1:register::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::c1::42::v1::d::t::r::p::s", RegistrationString(exBase, "c1", "42", "v1", "d", "t", "r", "p", "s"))
 
 	h := sha256.Sum256([]byte(reg))
 
-	assert.Equal(t, "SGMzPL_IcsRDxiKhxS0vTWFacQvULTKha9oWZPFD9j8", base64.RawURLEncoding.EncodeToString(h[:]))
+	assert.Equal(t, "fDmwJraehZ6YYo4A6g-OdWXXPYi6aZagU8r5IohQ3aE", base64.RawURLEncoding.EncodeToString(h[:]))
 
 	body := []byte(`{"code_challenge":"rN4zJ28AG73PbsJ2nR8lHWH0eIqNuKSVrG4BwHaRHGE","code_challenge_method":"S256"}`)
 
 	assert.Equal(t, "hPv5ytNt4r5MEYTeJjhAPdlNU8tOhOQDOXXdi4QpoAs", BodyHash(body))
 
 	assert.Equal(t,
-		"authelia-app-v1:request::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8::POST::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlhL2FwaS9zZWNvbmRmYWN0b3IvYXBwL2NoYWxsZW5nZS9ZR0ZpWTJSbFptZG9hV3ByYkcxdWIzQnhjbk4wZFhaM2VIbDZlM3g5Zm44::1794125087::wMHCw8TFxsfIycrLzM3Ozw::hPv5ytNt4r5MEYTeJjhAPdlNU8tOhOQDOXXdi4QpoAs",
+		"authelia-mobile-v1:request::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8::POST::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlhL2FwaS9zZWNvbmRmYWN0b3IvYXBwL2NoYWxsZW5nZS9ZR0ZpWTJSbFptZG9hV3ByYkcxdWIzQnhjbk4wZFhaM2VIbDZlM3g5Zm44::1794125087::wMHCw8TFxsfIycrLzM3Ozw::hPv5ytNt4r5MEYTeJjhAPdlNU8tOhOQDOXXdi4QpoAs",
 		RequestString(exBase, exDeviceID, "POST", exBase+"/api/secondfactor/app/challenge/"+exPullID, "1794125087", "wMHCw8TFxsfIycrLzM3Ozw", BodyHash(body)))
 
 	assert.Equal(t,
-		"authelia-app-v1:approve::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8::oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8::07::gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8::Jz3k0J8kQ0e2Yb6rXv4h0g",
+		"authelia-mobile-v1:approve::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8::oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8::07::gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8::Jz3k0J8kQ0e2Yb6rXv4h0g",
 		ApprovalString(exBase, exDeviceID, exApproveChl, "07", exCheckVer, exJTI))
 
 	assert.Equal(t,
-		"authelia-app-v1:request::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8::DELETE::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlhL2FwaS9zZWNvbmRmYWN0b3IvYXBwL2RldmljZQ::1794125090::0NHS09TV1tfY2drb3N3e3w::47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",
+		"authelia-mobile-v1:request::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlh::QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8::DELETE::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL2F1dGhlbGlhL2FwaS9zZWNvbmRmYWN0b3IvYXBwL2RldmljZQ::1794125090::0NHS09TV1tfY2drb3N3e3w::47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",
 		RequestString(exBase, exDeviceID, "DELETE", exBase+"/api/secondfactor/app/device", "1794125090", "0NHS09TV1tfY2drb3N3e3w", BodyHash(nil)))
 }
 
@@ -226,7 +228,7 @@ func TestShouldNormalizeBaseURL(t *testing.T) {
 }
 
 func TestShouldBuildQRText(t *testing.T) {
-	assert.Equal(t, "authelia-app://auth.example.com/authelia/api/register/app/abc?k="+exSigning, QRText("https://auth.example.com/authelia", "abc", exSigning))
+	assert.Equal(t, "authelia-mobile://auth.example.com/authelia/api/register/app/abc?k="+exSigning, QRText("https://auth.example.com/authelia", "abc", exSigning))
 }
 
 func parseDER(t *testing.T, der []byte, r, s *big.Int) {

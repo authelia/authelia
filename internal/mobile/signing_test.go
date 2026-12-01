@@ -23,14 +23,18 @@ const (
 	exSigningY = "Ngz6AONRwYcUo35v5yML26rvpicW-hxybgOrz5TyQiQ"
 	exSigningD = "ldi2wBs9jqT_WldejCO-RE1Rc8A8fQmLIpDrOHg3Buc"
 
-	exCheckResponse = "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF1dGhlbGlhLWFwcC1jaGFsbGVuZ2UtdjErand0Iiwia2lkIjoiZXhhbXBsZS0xIn0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJpYXQiOjE3OTQxMjUwODcsImV4cCI6MTc5NDEyNTE0NywianRpIjoiSnozazBKOGtRMGUyWWI2clh2NGgwZyIsInN1YiI6ImpvaG4iLCJhdWQiOiJkZXYxIiwiaHRtIjoiUE9TVCIsImh0dSI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLmNvbS9hcGkvc2Vjb25kZmFjdG9yL2FwcC9jaGFsbGVuZ2UvcDEiLCJyZXF1ZXN0X25vbmNlIjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EdyIsInB1bGxfaWQiOiJwMiIsImNoYWxsZW5nZSI6bnVsbH0.xl8B0m1tz6Akj_Fx1Nm7oXH6Qr_C11lfpj27Y-B7WcsncojQJpOOESvJrblpTf4N8ndOdCJnfFrM08UGfgYiOg"
+	exCheckResponse = "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF1dGhlbGlhLW1vYmlsZS1jaGFsbGVuZ2UtdjErand0Iiwia2lkIjoiZXhhbXBsZS0xIn0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJpYXQiOjE3OTQxMjUwODcsImV4cCI6MTc5NDEyNTE0NywianRpIjoiSnozazBKOGtRMGUyWWI2clh2NGgwZyIsInN1YiI6ImpvaG4iLCJhdWQiOiJkZXYxIiwiaHRtIjoiUE9TVCIsImh0dSI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLmNvbS9hcGkvc2Vjb25kZmFjdG9yL2FwcC9jaGFsbGVuZ2UvcDEiLCJyZXF1ZXN0X25vbmNlIjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EdyIsInB1bGxfaWQiOiJwMiIsIm5vbmNlX21vZGUiOiJudW1iZXIiLCJub25jZV9tb2RlcyI6WyJudW1iZXIiLCJwaWN0dXJlcyJdLCJzaWduX2luX2VuYWJsZWQiOnRydWUsImFwcHJvdmFsX2NoZWNrX21pbmltdW0iOiJub25lIiwiY2hhbGxlbmdlIjpudWxsfQ.OjBkU4F881_uH10SG3LCJAdunih83W4GdbtAMCv6SpgbMl2N0HFI5iIOVP8VcEUYgihAHksgxPuvCPrN2GNYUA"
 )
 
 type exCheckClaims struct {
 	ResponseClaims
 
-	PullID    string    `json:"pull_id"`
-	Challenge *struct{} `json:"challenge"`
+	PullID               string    `json:"pull_id"`
+	NonceMode            string    `json:"nonce_mode"`
+	NonceModes           []string  `json:"nonce_modes"`
+	SignInEnabled        bool      `json:"sign_in_enabled"`
+	ApprovalCheckMinimum string    `json:"approval_check_minimum"`
+	Challenge            *struct{} `json:"challenge"`
 }
 
 func exServerPrivateKey(t *testing.T) *ecdsa.PrivateKey {
@@ -62,7 +66,11 @@ func exCheck() exCheckClaims {
 			URL:          "https://auth.example.com/api/secondfactor/app/challenge/p1",
 			RequestNonce: "AAECAwQFBgcICQoLDA0ODw",
 		},
-		PullID: "p2",
+		PullID:               "p2",
+		NonceMode:            NonceModeNumber,
+		NonceModes:           []string{NonceModeNumber, NonceModePictures},
+		SignInEnabled:        true,
+		ApprovalCheckMinimum: ApprovalCheckNone,
 	}
 }
 
@@ -74,8 +82,8 @@ func TestShouldComputeServerKeyThumbprint(t *testing.T) {
 	assert.Equal(t, exSigning, JWKThumbprint(&key.Key.PublicKey))
 
 	assert.Equal(t,
-		"authelia-app-v1:register::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29t::c1::42::v1::tpA::tpT::x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM",
-		RegistrationString("https://auth.example.com", "c1", "42", "v1", "tpA", "tpT", key.Thumbprint()))
+		"authelia-mobile-v1:register::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29t::c1::42::v1::tpA::tpT::::::x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM",
+		RegistrationString("https://auth.example.com", "c1", "42", "v1", "tpA", "tpT", "", "", key.Thumbprint()))
 }
 
 func TestShouldEncodeServerKey(t *testing.T) {

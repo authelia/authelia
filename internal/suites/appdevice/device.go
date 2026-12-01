@@ -31,24 +31,24 @@ import (
 )
 
 const (
-	schemeQR     = "authelia-app://"
-	schemeQRHTTP = "authelia-app+http://"
+	schemeQR     = "authelia-mobile://"
+	schemeQRHTTP = "authelia-mobile+http://"
 	separator    = "::"
 
 	// TypeRegistration is the typ of the signed registration confirm response.
-	TypeRegistration = "authelia-app-registration-v1+jwt"
+	TypeRegistration = "authelia-mobile-registration-v1+jwt"
 
 	// TypeChallenge is the typ of the signed check response.
-	TypeChallenge = "authelia-app-challenge-v1+jwt"
+	TypeChallenge = "authelia-mobile-challenge-v1+jwt"
 
 	// TypeConfirmation is the typ of the signed confirmation response.
-	TypeConfirmation = "authelia-app-confirmation-v1+jwt"
+	TypeConfirmation = "authelia-mobile-confirmation-v1+jwt"
 
 	// TypeDeletion is the typ of the signed deletion response.
-	TypeDeletion = "authelia-app-deletion-v1+jwt"
+	TypeDeletion = "authelia-mobile-deletion-v1+jwt"
 
 	// TypeNonceMode is the typ of the signed nonce mode response.
-	TypeNonceMode = "authelia-app-nonce-mode-v1+jwt"
+	TypeNonceMode = "authelia-mobile-nonce-mode-v1+jwt"
 
 	// NonceModeNumber is the sign in nonce mode where the user enters a number.
 	NonceModeNumber = "number"
@@ -58,6 +58,15 @@ const (
 
 	// NonceModeNone is the approve only sign in nonce mode.
 	NonceModeNone = "none"
+
+	// ApprovalCheckNone is the approval check level of the device presence key.
+	ApprovalCheckNone = "none"
+
+	// ApprovalCheckReauthentication is the approval check level of the device reauthentication key.
+	ApprovalCheckReauthentication = "reauthentication"
+
+	// ApprovalCheckBiometrics is the approval check level of the device key.
+	ApprovalCheckBiometrics = "biometrics"
 
 	pictureSetSize = 100
 	pictureChoices = 12
@@ -122,6 +131,9 @@ type BeginResult struct {
 	Attestation     string
 	NonceLength     int
 	NonceModes      []string
+	SignInEnabled   bool
+
+	ApprovalCheckMinimum string
 }
 
 // Challenge is a pending challenge pulled by a check.
@@ -168,7 +180,7 @@ func WithClockOffset(offset time.Duration) Option {
 	}
 }
 
-// WithAllowHTTP allows the authelia-app+http QR form.
+// WithAllowHTTP allows the authelia-mobile+http QR form.
 func WithAllowHTTP() Option {
 	return func(d *Device) {
 		d.allowHTTP = true
@@ -202,6 +214,22 @@ func WithNoncePreference(modes ...string) Option {
 	}
 }
 
+// WithApprovalKeys sets the approval check levels the device creates an approval key for at registration, which
+// defaults to all three.
+func WithApprovalKeys(levels ...string) Option {
+	return func(d *Device) {
+		d.approvalKeys = levels
+	}
+}
+
+// WithApprovalCheck sets the approval check the user chose, which defaults to reauthentication. Each approval uses
+// the stricter of it and the last reported minimum, going up to the next level the device has a key for.
+func WithApprovalCheck(level string) Option {
+	return func(d *Device) {
+		d.approvalCheck = level
+	}
+}
+
 // Device is an in-memory software device.
 type Device struct {
 	client    *http.Client
@@ -212,12 +240,18 @@ type Device struct {
 	attest    func(registrationString string) map[string]any
 
 	noncePreference []string
+	approvalKeys    []string
+	approvalCheck   string
 
 	pending  *BeginResult
 	verifier string
 
-	DevicePrivateKey          *ecdsa.PrivateKey
-	DeviceTransportPrivateKey *ecdsa.PrivateKey
+	// DevicePrivateKey, DeviceReauthenticationPrivateKey and DevicePresencePrivateKey are the approval keys of the
+	// biometrics, reauthentication and none approval checks. Each is nil when the device did not create it.
+	DevicePrivateKey                 *ecdsa.PrivateKey
+	DeviceReauthenticationPrivateKey *ecdsa.PrivateKey
+	DevicePresencePrivateKey         *ecdsa.PrivateKey
+	DeviceTransportPrivateKey        *ecdsa.PrivateKey
 
 	ServerKeyID string
 	ServerKey   *ecdsa.PublicKey
@@ -233,6 +267,12 @@ type Device struct {
 	NonceMode  string
 	NonceModes []string
 
+	// SignInEnabled is false while Authelia is registration only, as the last verified response reported it.
+	SignInEnabled bool
+
+	// ApprovalCheckMinimum is the weakest approval check Authelia accepts, as the last verified response reported it.
+	ApprovalCheckMinimum string
+
 	Last *Challenge
 
 	// TamperRegistration, when set, is called with the registration string and the confirmation body before the body
@@ -246,6 +286,8 @@ func New(opts ...Option) *Device {
 		client:          http.DefaultClient,
 		now:             time.Now,
 		noncePreference: []string{NonceModeNumber},
+		approvalKeys:    []string{ApprovalCheckNone, ApprovalCheckReauthentication, ApprovalCheckBiometrics},
+		approvalCheck:   ApprovalCheckReauthentication,
 		info:            Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
 		attest: func(string) map[string]any {
 			return map[string]any{"format": "none"}
@@ -360,8 +402,22 @@ func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
 		return nil, err
 	}
 
-	if d.DevicePrivateKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
-		return nil, err
+	d.DevicePrivateKey, d.DeviceReauthenticationPrivateKey, d.DevicePresencePrivateKey = nil, nil, nil
+
+	for _, level := range d.approvalKeys {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return nil, err
+		}
+
+		switch level {
+		case ApprovalCheckBiometrics:
+			d.DevicePrivateKey = key
+		case ApprovalCheckReauthentication:
+			d.DeviceReauthenticationPrivateKey = key
+		case ApprovalCheckNone:
+			d.DevicePresencePrivateKey = key
+		}
 	}
 
 	if d.DeviceTransportPrivateKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
@@ -408,6 +464,14 @@ func beginResult(body map[string]any, result *BeginResult) (err error) {
 		return err
 	}
 
+	if result.SignInEnabled, err = boolean(body, "sign_in_enabled"); err != nil {
+		return err
+	}
+
+	if result.ApprovalCheckMinimum, err = approvalCheckMinimum(body); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -430,22 +494,17 @@ func (d *Device) RegisterConfirm(number string) error {
 		return ErrRejected
 	}
 
-	deviceKey, err := x509.MarshalPKIXPublicKey(&d.DevicePrivateKey.PublicKey)
-	if err != nil {
-		return err
-	}
-
 	deviceTransportKey, err := x509.MarshalPKIXPublicKey(&d.DeviceTransportPrivateKey.PublicKey)
 	if err != nil {
 		return err
 	}
 
-	message := strings.Join([]string{"authelia-app-v1:register", b64(p.BaseURL), p.Challenge, number, d.verifier, thumbprint(deviceKey), thumbprint(deviceTransportKey), JWKThumbprint(p.ServerKey)}, separator)
-
-	deviceSignature, err := sign(d.DevicePrivateKey, message)
+	approvals, err := d.approvals()
 	if err != nil {
 		return err
 	}
+
+	message := strings.Join([]string{"authelia-mobile-v1:register", b64(p.BaseURL), p.Challenge, number, d.verifier, approvals[0].thumbprint(), thumbprint(deviceTransportKey), approvals[1].thumbprint(), approvals[2].thumbprint(), JWKThumbprint(p.ServerKey)}, separator)
 
 	deviceTransportSignature, err := sign(d.DeviceTransportPrivateKey, message)
 	if err != nil {
@@ -454,12 +513,14 @@ func (d *Device) RegisterConfirm(number string) error {
 
 	payload := map[string]any{
 		"verifier":                   d.verifier,
-		"device_key":                 base64.RawURLEncoding.EncodeToString(deviceKey),
 		"device_transport_key":       base64.RawURLEncoding.EncodeToString(deviceTransportKey),
-		"device_signature":           deviceSignature,
 		"device_transport_signature": deviceTransportSignature,
 		"attestation":                d.attest(message),
 		"nonce_preference":           d.noncePreference,
+	}
+
+	if err = signApprovals(approvals, message, payload); err != nil {
+		return err
 	}
 
 	if d.TamperRegistration != nil {
@@ -488,6 +549,58 @@ func (d *Device) RegisterConfirm(number string) error {
 	}
 
 	return d.registerVerify(p, status, header, raw)
+}
+
+type approvalKey struct {
+	prefix string
+	key    *ecdsa.PrivateKey
+	spki   []byte
+}
+
+func (k approvalKey) thumbprint() string {
+	if k.spki == nil {
+		return ""
+	}
+
+	return thumbprint(k.spki)
+}
+
+func (d *Device) approvals() (approvals []approvalKey, err error) {
+	approvals = []approvalKey{
+		{prefix: "device", key: d.DevicePrivateKey},
+		{prefix: "device_reauthentication", key: d.DeviceReauthenticationPrivateKey},
+		{prefix: "device_presence", key: d.DevicePresencePrivateKey},
+	}
+
+	for i := range approvals {
+		if approvals[i].key == nil {
+			continue
+		}
+
+		if approvals[i].spki, err = x509.MarshalPKIXPublicKey(&approvals[i].key.PublicKey); err != nil {
+			return nil, err
+		}
+	}
+
+	return approvals, nil
+}
+
+func signApprovals(approvals []approvalKey, message string, payload map[string]any) error {
+	for _, approval := range approvals {
+		if approval.key == nil {
+			continue
+		}
+
+		signature, err := sign(approval.key, message)
+		if err != nil {
+			return err
+		}
+
+		payload[approval.prefix+"_key"] = base64.RawURLEncoding.EncodeToString(approval.spki)
+		payload[approval.prefix+"_signature"] = signature
+	}
+
+	return nil
 }
 
 func (d *Device) registerVerify(p *BeginResult, status int, header http.Header, raw []byte) error {
@@ -538,7 +651,17 @@ func (d *Device) registerVerify(p *BeginResult, status int, header http.Header, 
 		return err
 	}
 
-	d.NonceMode, d.NonceModes = mode, modes
+	signInEnabled, err := boolean(claims, "sign_in_enabled")
+	if err != nil {
+		return err
+	}
+
+	minimum, err := approvalCheckMinimum(claims)
+	if err != nil {
+		return err
+	}
+
+	d.NonceMode, d.NonceModes, d.SignInEnabled, d.ApprovalCheckMinimum = mode, modes, signInEnabled, minimum
 	d.DeviceID, d.PullID, d.Username, d.DisplayName = deviceID, pullID, username, displayName
 	d.ServerKeyID, d.ServerKey = p.ServerKeyID, p.ServerKey
 	d.BaseURL, d.pending, d.verifier = p.BaseURL, nil, ""
@@ -576,8 +699,23 @@ func (d *Device) Check() (*Challenge, error) {
 		return nil, err
 	}
 
+	signInEnabled, err := boolean(body, "sign_in_enabled")
+	if err != nil {
+		return nil, err
+	}
+
+	minimum, err := approvalCheckMinimum(body)
+	if err != nil {
+		return nil, err
+	}
+
 	d.PullID, d.Last = pullID, nil
-	d.NonceMode, d.NonceModes = mode, modes
+
+	if raw != nil && !signInEnabled {
+		return nil, fmt.Errorf("%w: challenge while sign in is disabled", ErrInvalidResponse)
+	}
+
+	d.NonceMode, d.NonceModes, d.SignInEnabled, d.ApprovalCheckMinimum = mode, modes, signInEnabled, minimum
 
 	if raw == nil {
 		return nil, nil
@@ -652,7 +790,12 @@ func (d *Device) Approve(number string) (string, error) {
 
 	c := d.Last
 
-	result, err := d.Confirm(c, "approve", number, d.DevicePrivateKey)
+	level := d.ApprovalLevel()
+	if level == "" {
+		return "", ErrRejected
+	}
+
+	result, err := d.ConfirmWithApprovalCheck(c, "approve", number, level, d.ApprovalKey(level))
 	if err == nil || !errors.Is(err, ErrRejected) {
 		d.Last = nil
 	}
@@ -677,8 +820,55 @@ func (d *Device) Deny() (string, error) {
 	return d.Confirm(c, "deny", "", nil)
 }
 
-// Confirm sends a decision for the given challenge. An approval is signed with the given key.
+// ApprovalKey returns the approval key of the given approval check level, or nil if the device has none.
+func (d *Device) ApprovalKey(level string) *ecdsa.PrivateKey {
+	switch level {
+	case ApprovalCheckBiometrics:
+		return d.DevicePrivateKey
+	case ApprovalCheckReauthentication:
+		return d.DeviceReauthenticationPrivateKey
+	case ApprovalCheckNone:
+		return d.DevicePresencePrivateKey
+	default:
+		return nil
+	}
+}
+
+// ApprovalLevel returns the approval check an approval uses: the stricter of the user's choice and the last
+// reported minimum, going up to the next level the device has a key for. It is empty when no key is strong enough.
+func (d *Device) ApprovalLevel() string {
+	levels := []string{ApprovalCheckNone, ApprovalCheckReauthentication, ApprovalCheckBiometrics}
+
+	start := max(slices.Index(levels, d.approvalCheck), slices.Index(levels, d.ApprovalCheckMinimum), 0)
+
+	for _, level := range levels[start:] {
+		if d.ApprovalKey(level) != nil {
+			return level
+		}
+	}
+
+	return ""
+}
+
+// Confirm sends a decision for the given challenge. An approval is signed with the given key, and names the
+// approval check of that key, or the approval check of ApprovalLevel for a key the device does not hold.
 func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.PrivateKey) (string, error) {
+	level := d.ApprovalLevel()
+
+	for _, candidate := range []string{ApprovalCheckBiometrics, ApprovalCheckReauthentication, ApprovalCheckNone} {
+		if held := d.ApprovalKey(candidate); held != nil && key != nil && held.Equal(key) {
+			level = candidate
+
+			break
+		}
+	}
+
+	return d.ConfirmWithApprovalCheck(c, decision, number, level, key)
+}
+
+// ConfirmWithApprovalCheck sends a decision for the given challenge. An approval is signed with the given key and
+// names the given approval check, which is left out when empty.
+func (d *Device) ConfirmWithApprovalCheck(c *Challenge, decision, number, level string, key *ecdsa.PrivateKey) (string, error) {
 	payload := map[string]any{"decision": decision, "verifier": c.Verifier}
 
 	if decision == "approve" {
@@ -699,12 +889,16 @@ func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.Priva
 			}
 		}
 
-		signature, err := sign(key, strings.Join([]string{"authelia-app-v1:approve", b64(d.BaseURL), d.DeviceID, c.Challenge, number, c.Verifier, c.JTI}, separator))
+		signature, err := sign(key, strings.Join([]string{"authelia-mobile-v1:approve", b64(d.BaseURL), d.DeviceID, c.Challenge, number, c.Verifier, c.JTI}, separator))
 		if err != nil {
 			return "", err
 		}
 
 		payload["signature"] = signature
+
+		if level != "" {
+			payload["approval_check"] = level
+		}
 	}
 
 	body, err := d.signedFetchVerified(TypeConfirmation, http.MethodPost, d.BaseURL+"/api/secondfactor/app/confirmation/"+c.ConfirmationID, payload)
@@ -785,7 +979,7 @@ func (d *Device) signRequest(method, url string, body []byte, now time.Time) (*h
 	requestNonce := base64.RawURLEncoding.EncodeToString(nonce)
 	hash := sha256.Sum256(body)
 
-	signed := strings.Join([]string{"authelia-app-v1:request", b64(d.BaseURL), d.DeviceID, strings.ToUpper(method), b64(url), ts, requestNonce, base64.RawURLEncoding.EncodeToString(hash[:])}, separator)
+	signed := strings.Join([]string{"authelia-mobile-v1:request", b64(d.BaseURL), d.DeviceID, strings.ToUpper(method), b64(url), ts, requestNonce, base64.RawURLEncoding.EncodeToString(hash[:])}, separator)
 
 	sig, err := sign(d.DeviceTransportPrivateKey, signed)
 	if err != nil {
@@ -1247,6 +1441,29 @@ func num(body map[string]any, key string) (int64, error) {
 	}
 
 	return int64(v), nil
+}
+
+func approvalCheckMinimum(body map[string]any) (string, error) {
+	minimum, err := str(body, "approval_check_minimum")
+	if err != nil {
+		return "", err
+	}
+
+	switch minimum {
+	case ApprovalCheckNone, ApprovalCheckReauthentication, ApprovalCheckBiometrics:
+		return minimum, nil
+	default:
+		return "", fmt.Errorf("%w: approval_check_minimum", ErrInvalidResponse)
+	}
+}
+
+func boolean(body map[string]any, key string) (bool, error) {
+	v, ok := body[key].(bool)
+	if !ok {
+		return false, fmt.Errorf("%w: %s", ErrInvalidResponse, key)
+	}
+
+	return v, nil
 }
 
 func details(c map[string]any) (map[string]any, error) {

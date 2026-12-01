@@ -71,12 +71,12 @@ it("polls the sign in status with the sign in body", async () => {
 });
 
 it("starts a registration", async () => {
-    vi.mocked(Put).mockResolvedValue({ expires_at: 1, qr: "authelia-app://x" });
+    vi.mocked(Put).mockResolvedValue({ expires_at: 1, qr: "authelia-mobile://x" });
 
     const result = await startMobileCredentialRegistration();
 
     expect(Put).toHaveBeenCalledWith("/app/registration", undefined, undefined);
-    expect(result).toEqual({ expires_at: 1, qr: "authelia-app://x" });
+    expect(result).toEqual({ expires_at: 1, qr: "authelia-mobile://x" });
 });
 
 it("gets the registration state", async () => {

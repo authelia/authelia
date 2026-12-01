@@ -523,7 +523,7 @@ func TestMobileCredentialNonceModeShouldUpdateAndAnswerSigned(t *testing.T) {
 
 	status, header, data, req := env.nonceModeRequest(d, `{"nonce_mode":"pictures"}`)
 	require.Equal(t, http.StatusOK, status, string(data))
-	assert.Equal(t, "application/authelia-app-nonce-mode-v1+jwt", header.Get("Content-Type"))
+	assert.Equal(t, "application/authelia-mobile-nonce-mode-v1+jwt", header.Get("Content-Type"))
 
 	m := reAuthorizationNonce.FindStringSubmatch(req.Header.Get("Authorization"))
 	require.Len(t, m, 2)

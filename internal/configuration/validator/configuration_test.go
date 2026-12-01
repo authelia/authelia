@@ -290,7 +290,7 @@ func TestValidateDefault2FAMethod(t *testing.T) {
 				DuoAPI:           schema.DuoAPI{Disable: true},
 			},
 			expectedWarnings: []string{
-				"option 'default_2fa_method' is configured as 'mobile_app' but app registration is unavailable, see the 'mobile_credential' warnings",
+				"option 'default_2fa_method' is configured as 'mobile_app' but app registration is unavailable, see the 'mobile_app' warnings",
 			},
 		},
 		{
@@ -301,7 +301,7 @@ func TestValidateDefault2FAMethod(t *testing.T) {
 				MobileCredential: schema.MobileCredential{Attestation: schema.MobileCredentialAttestation{Mode: schema.MobileCredentialAttestationModeRequired}},
 			},
 			expectedWarnings: []string{
-				"option 'default_2fa_method' is configured as 'mobile_app' but app registration is unavailable, see the 'mobile_credential' warnings",
+				"option 'default_2fa_method' is configured as 'mobile_app' but app registration is unavailable, see the 'mobile_app' warnings",
 			},
 		},
 		{
@@ -342,6 +342,17 @@ func TestValidateDefault2FAMethod(t *testing.T) {
 				Default2FAMethod: "mobile_app",
 				DuoAPI:           schema.DuoAPI{Disable: true},
 				MobileCredential: schema.MobileCredential{Disable: true},
+			},
+			expectedErrs: []string{
+				"option 'default_2fa_method' must be one of the enabled options 'totp' or 'webauthn' but it's configured as 'mobile_app'",
+			},
+		},
+		{
+			desc: "ShouldNotAllowSignInDisabledMethodMobileApp",
+			have: &schema.Configuration{
+				Default2FAMethod: "mobile_app",
+				DuoAPI:           schema.DuoAPI{Disable: true},
+				MobileCredential: schema.MobileCredential{DisableSignIn: true},
 			},
 			expectedErrs: []string{
 				"option 'default_2fa_method' must be one of the enabled options 'totp' or 'webauthn' but it's configured as 'mobile_app'",

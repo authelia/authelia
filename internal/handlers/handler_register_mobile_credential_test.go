@@ -31,7 +31,7 @@ import (
 const (
 	appPortalHost      = "login.example.com:8080"
 	appPortalBaseURL   = "https://login.example.com:8080"
-	appPortalQRPrefix  = "authelia-app://login.example.com:8080/api/register/app/"
+	appPortalQRPrefix  = "authelia-mobile://login.example.com:8080/api/register/app/"
 	appPortalCookie    = "__Host-Http-authelia_session"
 	appPortalUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0"
 )
@@ -295,7 +295,7 @@ func TestMobileCredentialRegistrationShouldUseBasePath(t *testing.T) {
 	s := p.login("john")
 
 	created := s.registrationPUT()
-	assert.True(t, strings.HasPrefix(created.QR, "authelia-app://login.example.com:8080/authelia/api/register/app/"), created.QR)
+	assert.True(t, strings.HasPrefix(created.QR, "authelia-mobile://login.example.com:8080/authelia/api/register/app/"), created.QR)
 }
 
 func TestMobileCredentialRegistrationShouldFailWithoutTrustedIdentities(t *testing.T) {

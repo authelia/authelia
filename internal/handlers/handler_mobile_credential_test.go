@@ -34,6 +34,7 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -209,6 +210,9 @@ type appTestEnv struct {
 	storage              storage.Provider
 	hooks                *appTestHookStore
 	logs                 *appTestLogStore
+	providers            middlewares.Providers
+	server               *fasthttp.Server
+	path                 string
 	addr                 string
 	origin               string
 	base                 string
@@ -228,6 +232,10 @@ type appTestEnvOptions struct {
 
 	disablePictures bool
 	approveOnly     bool
+	disableSignIn   bool
+
+	enforceReauthentication bool
+	enforceBiometrics       bool
 }
 
 type appTestEnvOption func(o *appTestEnvOptions)
@@ -284,6 +292,9 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	config.MobileCredential.SignInNonceLength = o.signIn
 	config.MobileCredential.DisablePictures = o.disablePictures
 	config.MobileCredential.EnableApproveOnly = o.approveOnly
+	config.MobileCredential.DisableSignIn = o.disableSignIn
+	config.MobileCredential.EnforceReauthentication = o.enforceReauthentication || o.enforceBiometrics
+	config.MobileCredential.EnforceBiometrics = o.enforceBiometrics
 
 	limits := &config.Server.Endpoints.RateLimits
 	limits.MobileCredentialRegistration.Enable = false
@@ -328,19 +339,22 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 
 	go func() { _ = srv.Serve(listener) }()
 
-	t.Cleanup(func() { _ = srv.Shutdown() })
-
 	env := &appTestEnv{
-		t:        t,
-		notifier: notifier,
-		config:   config,
-		clock:    clock,
-		storage:  store,
-		hooks:    hooks,
-		logs:     logs,
-		addr:     listener.Addr().String(),
-		client:   &http.Client{Timeout: 10 * time.Second},
+		t:         t,
+		notifier:  notifier,
+		config:    config,
+		clock:     clock,
+		storage:   store,
+		hooks:     hooks,
+		logs:      logs,
+		providers: providers,
+		server:    srv,
+		path:      o.path,
+		addr:      listener.Addr().String(),
+		client:    &http.Client{Timeout: 10 * time.Second},
 	}
+
+	t.Cleanup(func() { _ = env.server.Shutdown() })
 
 	env.origin = "http://" + env.addr
 	env.base = env.origin + o.path
@@ -356,16 +370,37 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	return env
 }
 
+func (e *appTestEnv) restart() {
+	e.t.Helper()
+
+	require.NoError(e.t, e.server.Shutdown())
+
+	_, port, err := net.SplitHostPort(e.addr)
+	require.NoError(e.t, err)
+
+	n, err := strconv.ParseUint(port, 10, 16)
+	require.NoError(e.t, err)
+
+	e.config.Server.Address = &schema.AddressTCP{Address: schema.NewAddressFromNetworkPathValues("tcp", "127.0.0.1", uint16(n), e.path)}
+
+	srv, listener, _, _, err := server.New(e.config, e.providers)
+	require.NoError(e.t, err)
+
+	go func() { _ = srv.Serve(listener) }()
+
+	e.server = srv
+}
+
 func (e *appTestEnv) device(opts ...appdevice.Option) *appdevice.Device {
 	return appdevice.New(append([]appdevice.Option{appdevice.WithAllowHTTP(), appdevice.WithClock(e.clock.Now), appdevice.WithHTTPClient(e.client)}, opts...)...)
 }
 
 func (e *appTestEnv) qr(random, thumbprint string) string {
 	if strings.HasPrefix(e.base, "https://") {
-		return "authelia-app://" + strings.TrimPrefix(e.base, "https://") + "/api/register/app/" + random + "?k=" + thumbprint
+		return "authelia-mobile://" + strings.TrimPrefix(e.base, "https://") + "/api/register/app/" + random + "?k=" + thumbprint
 	}
 
-	return "authelia-app+http://" + strings.TrimPrefix(e.base, "http://") + "/api/register/app/" + random + "?k=" + thumbprint
+	return "authelia-mobile+http://" + strings.TrimPrefix(e.base, "http://") + "/api/register/app/" + random + "?k=" + thumbprint
 }
 
 // serverPrivateKey returns the server key of the most recent registration made by the env.
@@ -715,7 +750,7 @@ func TestMobileCredentialShouldAuthenticateUnderBasePath(t *testing.T) {
 		})
 
 		qr, number := env.registration("john", 2)
-		assert.True(t, strings.HasPrefix(qr, "authelia-app://auth.example.com/authelia/api/register/app/"))
+		assert.True(t, strings.HasPrefix(qr, "authelia-mobile://auth.example.com/authelia/api/register/app/"))
 
 		d := env.device()
 
@@ -764,7 +799,7 @@ func TestMobileCredentialShouldAuthenticateUnderBasePath(t *testing.T) {
 
 		qr, _ := env.registration("john", 2)
 
-		status, body := env.post(strings.Replace(strings.Replace(qr, "authelia-app+http://", "http://", 1), "/authelia/", "/", 1), []byte(`{}`))
+		status, body := env.post(strings.Replace(strings.Replace(qr, "authelia-mobile+http://", "http://", 1), "/authelia/", "/", 1), []byte(`{}`))
 		assert.Equal(t, http.StatusNotFound, status)
 		assert.Equal(t, "unknown", body["error"])
 	})
@@ -1063,7 +1098,7 @@ func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 
 	header, err := base64.RawURLEncoding.DecodeString(parts[0])
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-app-registration-v1+jwt","kid":"`+env.thumbprint()+`"}`, string(header))
+	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-mobile-registration-v1+jwt","kid":"`+env.thumbprint()+`"}`, string(header))
 
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	require.NoError(t, err)
@@ -1151,14 +1186,14 @@ func TestMobileCredentialChallengeResponsesShouldBeSigned(t *testing.T) {
 
 	status, header, data := env.do(req)
 	require.Equal(t, http.StatusOK, status)
-	assert.Equal(t, "application/authelia-app-challenge-v1+jwt", header.Get("Content-Type"))
+	assert.Equal(t, "application/authelia-mobile-challenge-v1+jwt", header.Get("Content-Type"))
 
 	parts := strings.Split(string(data), ".")
 	require.Len(t, parts, 3)
 
 	jose, err := base64.RawURLEncoding.DecodeString(parts[0])
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-app-challenge-v1+jwt","kid":"`+d.ServerKeyID+`"}`, string(jose))
+	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-mobile-challenge-v1+jwt","kid":"`+d.ServerKeyID+`"}`, string(jose))
 
 	m := reAuthorizationNonce.FindStringSubmatch(req.Header.Get("Authorization"))
 	require.Len(t, m, 2)
@@ -2348,12 +2383,12 @@ func TestMobileCredentialShouldLogRequestResults(t *testing.T) {
 
 	require.Len(t, actual, 5)
 
-	assert.Equal(t, completed{"registered", "authelia-app-registration-v1+jwt", "/api/register/app/confirm/{redacted}"}, actual[0])
+	assert.Equal(t, completed{"registered", "authelia-mobile-registration-v1+jwt", "/api/register/app/confirm/{redacted}"}, actual[0])
 	assert.Equal(t, "none", actual[1].result)
-	assert.Equal(t, "authelia-app-challenge-v1+jwt", actual[1].typ)
+	assert.Equal(t, "authelia-mobile-challenge-v1+jwt", actual[1].typ)
 	assert.Equal(t, "challenge", actual[2].result)
-	assert.Equal(t, completed{"approved", "authelia-app-confirmation-v1+jwt", actual[3].path}, actual[3])
-	assert.Equal(t, completed{"deleted", "authelia-app-deletion-v1+jwt", "/api/secondfactor/app/device"}, actual[4])
+	assert.Equal(t, completed{"approved", "authelia-mobile-confirmation-v1+jwt", actual[3].path}, actual[3])
+	assert.Equal(t, completed{"deleted", "authelia-mobile-deletion-v1+jwt", "/api/secondfactor/app/device"}, actual[4])
 }
 
 func TestMobileCredentialRegistrationShouldTruncateDeviceInfo(t *testing.T) {

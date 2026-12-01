@@ -53,7 +53,7 @@ const (
 )
 
 var (
-	reMobileCredentialQR     = regexp.MustCompile(`^authelia-app://login\.example\.com:8080/api/register/app/[A-Za-z0-9_-]+\?k=[A-Za-z0-9_-]{43}$`)
+	reMobileCredentialQR     = regexp.MustCompile(`^authelia-mobile://login\.example\.com:8080/api/register/app/[A-Za-z0-9_-]+\?k=[A-Za-z0-9_-]{43}$`)
 	reMobileCredentialNumber = regexp.MustCompile(`^[0-9]{2,4}$`)
 )
 
@@ -63,6 +63,9 @@ type MobileCredentialScenario struct {
 	nonceLength int
 	pictures    bool
 	approveOnly bool
+	signIn      bool
+
+	approvalCheckMinimum string
 }
 
 func NewMobileCredentialScenario(nonceLength int, pictures, approveOnly bool) *MobileCredentialScenario {
@@ -71,7 +74,55 @@ func NewMobileCredentialScenario(nonceLength int, pictures, approveOnly bool) *M
 		nonceLength: nonceLength,
 		pictures:    pictures,
 		approveOnly: approveOnly,
+		signIn:      true,
+
+		approvalCheckMinimum: appdevice.ApprovalCheckNone,
 	}
+}
+
+func NewMobileCredentialApprovalCheckScenario(nonceLength int, minimum string) *MobileCredentialScenario {
+	return &MobileCredentialScenario{
+		RodSuite:    NewRodSuite(""),
+		nonceLength: nonceLength,
+		pictures:    true,
+		signIn:      true,
+
+		approvalCheckMinimum: minimum,
+	}
+}
+
+func NewMobileCredentialRegistrationOnlyScenario(nonceLength int) *MobileCredentialScenario {
+	return &MobileCredentialScenario{
+		RodSuite:    NewRodSuite(""),
+		nonceLength: nonceLength,
+		pictures:    true,
+
+		approvalCheckMinimum: appdevice.ApprovalCheckNone,
+	}
+}
+
+func (s *MobileCredentialScenario) requireSignIn(enabled bool) {
+	if s.signIn != enabled {
+		s.T().Skipf("skipping as the server signing in with the app is %t", s.signIn)
+	}
+}
+
+func (s *MobileCredentialScenario) requireApprovalCheckMinimum(enforced bool) {
+	if (s.approvalCheckMinimum != appdevice.ApprovalCheckNone) != enforced {
+		s.T().Skipf("skipping as the server approval check minimum is %s", s.approvalCheckMinimum)
+	}
+}
+
+func (s *MobileCredentialScenario) approvalChecksBelowMinimum() (levels []string) {
+	for _, level := range []string{appdevice.ApprovalCheckNone, appdevice.ApprovalCheckReauthentication, appdevice.ApprovalCheckBiometrics} {
+		if level == s.approvalCheckMinimum {
+			break
+		}
+
+		levels = append(levels, level)
+	}
+
+	return levels
 }
 
 func (s *MobileCredentialScenario) requirePictures(offered bool) {
@@ -145,6 +196,8 @@ func (s *MobileCredentialScenario) TearDownTest() {
 }
 
 func (s *MobileCredentialScenario) TestShouldRegisterAndSignIn() {
+	s.requireSignIn(true)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
@@ -190,6 +243,8 @@ func (s *MobileCredentialScenario) TestShouldRegisterAndSignIn() {
 }
 
 func (s *MobileCredentialScenario) TestShouldShowDeniedWhenDeviceDenies() {
+	s.requireSignIn(true)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
@@ -217,6 +272,8 @@ func (s *MobileCredentialScenario) TestShouldShowDeniedWhenDeviceDenies() {
 }
 
 func (s *MobileCredentialScenario) TestShouldNotApproveWithWrongNumber() {
+	s.requireSignIn(true)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
@@ -272,6 +329,7 @@ func (s *MobileCredentialScenario) TestShouldRemoveDeviceInSettings() {
 }
 
 func (s *MobileCredentialScenario) TestShouldSignInWithPictures() {
+	s.requireSignIn(true)
 	s.requirePictures(true)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -312,6 +370,7 @@ func (s *MobileCredentialScenario) TestShouldSignInWithPictures() {
 }
 
 func (s *MobileCredentialScenario) TestShouldNotApproveWithWrongPictures() {
+	s.requireSignIn(true)
 	s.requirePictures(true)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -359,6 +418,7 @@ func (s *MobileCredentialScenario) TestShouldNotApproveWithWrongPictures() {
 }
 
 func (s *MobileCredentialScenario) TestShouldNotOfferPicturesWhenDisabled() {
+	s.requireSignIn(true)
 	s.requirePictures(false)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -414,6 +474,7 @@ func (s *MobileCredentialScenario) TestShouldNotOfferPicturesWhenDisabled() {
 }
 
 func (s *MobileCredentialScenario) TestShouldRefuseApproveOnlyWhenNotEnabled() {
+	s.requireSignIn(true)
 	s.requireApproveOnly(false)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -453,6 +514,7 @@ func (s *MobileCredentialScenario) TestShouldRefuseApproveOnlyWhenNotEnabled() {
 }
 
 func (s *MobileCredentialScenario) TestShouldSignInApproveOnly() {
+	s.requireSignIn(true)
 	s.requireApproveOnly(true)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -509,6 +571,182 @@ func (s *MobileCredentialScenario) TestShouldSignInApproveOnly() {
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
 }
 
+func (s *MobileCredentialScenario) TestShouldRegisterCheckAndRemoveWithoutSignIn() {
+	s.requireSignIn(false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithNoncePreference(appdevice.NonceModePictures, appdevice.NonceModeNumber))
+	s.False(device.SignInEnabled)
+	s.Equal(appdevice.NonceModePictures, device.NonceMode)
+
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "mobile-credential-sign-in-disabled")
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, fmt.Sprintf("%s/secret.html", SecureBaseURL))
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+
+	if s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "methods-button") {
+		s.ClickElementLocatedByID(s.T(), s.Context(ctx), "methods-button")
+		s.WaitElementLocatedByID(s.T(), s.Context(ctx), "methods-dialog")
+		s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-option"))
+	}
+
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-number"))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Nil(challenge)
+	s.False(device.SignInEnabled)
+	s.Equal(appdevice.NonceModePictures, device.NonceMode)
+
+	_, err = device.SetNonceMode(appdevice.NonceModeNumber)
+
+	var herr *appdevice.HTTPError
+
+	s.Require().True(errors.As(err, &herr))
+	s.Equal(http.StatusForbidden, herr.Status)
+	s.Equal("sign_in_disabled", herr.Code)
+
+	s.Require().NoError(device.Remove())
+
+	_, err = device.Check()
+	s.Require().True(errors.As(err, &herr))
+	s.Equal(http.StatusUnauthorized, herr.Status)
+}
+
+func (s *MobileCredentialScenario) TestShouldSignInWithOnlyPresenceKey() {
+	s.requireSignIn(true)
+	s.requireApprovalCheckMinimum(false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithApprovalKeys(appdevice.ApprovalCheckNone))
+	s.Nil(device.DevicePrivateKey)
+	s.Nil(device.DeviceReauthenticationPrivateKey)
+	s.Equal(appdevice.ApprovalCheckNone, device.ApprovalLevel())
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	number := s.doWaitAppNumber(s.T(), s.Context(ctx), "#mobile-credential-number")
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Equal(appdevice.ApprovalCheckNone, device.ApprovalCheckMinimum)
+
+	result, err := device.Approve(number)
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+}
+
+func (s *MobileCredentialScenario) TestShouldSignInAtApprovalCheckMinimum() {
+	s.requireSignIn(true)
+	s.requireApprovalCheckMinimum(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithApprovalCheck(appdevice.ApprovalCheckNone))
+	s.Equal(s.approvalCheckMinimum, device.ApprovalCheckMinimum)
+	s.Equal(s.approvalCheckMinimum, device.ApprovalLevel(), "the device must step up to the minimum")
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	number := s.doWaitAppNumber(s.T(), s.Context(ctx), "#mobile-credential-number")
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+
+	result, err := device.Approve(number)
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+}
+
+func (s *MobileCredentialScenario) TestShouldRejectApprovalBelowApprovalCheckMinimum() {
+	s.requireSignIn(true)
+	s.requireApprovalCheckMinimum(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx))
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	number := s.doWaitAppNumber(s.T(), s.Context(ctx), "#mobile-credential-number")
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+
+	below := s.approvalChecksBelowMinimum()
+	level := below[len(below)-1]
+
+	result, err := device.ConfirmWithApprovalCheck(challenge, "approve", number, level, device.ApprovalKey(level))
+	s.Require().NoError(err)
+	s.Equal("rejected", result)
+
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "mobile-credential-not-approved")
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+}
+
+func (s *MobileCredentialScenario) TestShouldRefuseRegistrationBelowApprovalCheckMinimum() {
+	s.requireApprovalCheckMinimum(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device, number := s.doBeginAppRegistration(s.T(), s.Context(ctx), appdevice.WithApprovalKeys(s.approvalChecksBelowMinimum()...))
+
+	err := device.RegisterConfirm(number)
+
+	var herr *appdevice.HTTPError
+
+	s.Require().True(errors.As(err, &herr))
+	s.Equal(http.StatusBadRequest, herr.Status)
+	s.Equal("invalid_request", herr.Code)
+
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-0"))
+}
+
 func (s *MobileCredentialScenario) doRegisterAppDevice(t *testing.T, page *rod.Page, opts ...appdevice.Option) *appdevice.Device {
 	device, number := s.doBeginAppRegistration(t, page, opts...)
 
@@ -546,6 +784,8 @@ func (s *MobileCredentialScenario) doBeginAppRegistration(t *testing.T, page *ro
 	require.Equal(t, LoginBaseURL, begin.BaseURL)
 
 	require.Equal(t, s.nonceModes(), begin.NonceModes)
+	require.Equal(t, s.signIn, begin.SignInEnabled)
+	require.Equal(t, s.approvalCheckMinimum, begin.ApprovalCheckMinimum)
 
 	return device, s.doWaitAppNumber(t, page, "#mobile-credential-register-number")
 }

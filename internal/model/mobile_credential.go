@@ -48,26 +48,53 @@ const (
 
 // MobileCredential represents a registered Authelia app device.
 type MobileCredential struct {
-	ID                  int            `db:"id"`
-	CreatedAt           time.Time      `db:"created_at"`
-	LastUsedAt          sql.NullTime   `db:"last_used_at"`
-	DeviceID            string         `db:"device_id"`
-	Username            string         `db:"username"`
-	BaseURL             string         `db:"base_url"`
-	Name                string         `db:"name"`
-	Model               string         `db:"model"`
-	Platform            string         `db:"platform"`
-	DeviceKey           []byte         `db:"device_key"`
-	DeviceTransportKey  []byte         `db:"device_transport_key"`
-	ServerPrivateKey    []byte         `db:"server_private_key"`
-	ServerKeyID         string         `db:"server_key_id"`
-	AttestationFormat   string         `db:"attestation_format"`
-	AttestationIdentity sql.NullString `db:"attestation_identity"`
-	AttestationDetail   sql.NullString `db:"attestation_detail"`
-	AttestationKeyID    []byte         `db:"attestation_key_id"`
-	PullIDCurrent       []byte         `db:"pull_id_current"`
-	PullIDPrevious      []byte         `db:"pull_id_previous"`
-	NonceMode           string         `db:"nonce_mode"`
+	ID                        int            `db:"id"`
+	CreatedAt                 time.Time      `db:"created_at"`
+	LastUsedAt                sql.NullTime   `db:"last_used_at"`
+	DeviceID                  string         `db:"device_id"`
+	Username                  string         `db:"username"`
+	BaseURL                   string         `db:"base_url"`
+	Name                      string         `db:"name"`
+	Model                     string         `db:"model"`
+	Platform                  string         `db:"platform"`
+	DeviceKey                 []byte         `db:"device_key"`
+	DeviceReauthenticationKey []byte         `db:"device_reauthentication_key"`
+	DevicePresenceKey         []byte         `db:"device_presence_key"`
+	DeviceTransportKey        []byte         `db:"device_transport_key"`
+	ServerPrivateKey          []byte         `db:"server_private_key"`
+	ServerKeyID               string         `db:"server_key_id"`
+	AttestationFormat         string         `db:"attestation_format"`
+	AttestationIdentity       sql.NullString `db:"attestation_identity"`
+	AttestationDetail         sql.NullString `db:"attestation_detail"`
+	AttestationKeyID          []byte         `db:"attestation_key_id"`
+	PullIDCurrent             []byte         `db:"pull_id_current"`
+	PullIDPrevious            []byte         `db:"pull_id_previous"`
+	NonceMode                 string         `db:"nonce_mode"`
+}
+
+// ApprovalKey returns the stored approval key of the given approval check level, or nil if the device has none.
+func (d MobileCredential) ApprovalKey(level string) []byte {
+	switch level {
+	case "biometrics":
+		return d.DeviceKey
+	case "reauthentication":
+		return d.DeviceReauthenticationKey
+	case "none":
+		return d.DevicePresenceKey
+	default:
+		return nil
+	}
+}
+
+// ApprovalChecks returns the approval check levels the device holds a key for, weakest first.
+func (d MobileCredential) ApprovalChecks() (levels []string) {
+	for _, level := range []string{"none", "reauthentication", "biometrics"} {
+		if len(d.ApprovalKey(level)) != 0 {
+			levels = append(levels, level)
+		}
+	}
+
+	return levels
 }
 
 // ToData converts the device into the data exposed to the portal.
@@ -140,26 +167,28 @@ type MobileCredentialRegistration struct {
 
 // MobileCredentialChallenge represents an Authelia app second factor challenge.
 type MobileCredentialChallenge struct {
-	ID                 int            `db:"id"`
-	CreatedAt          time.Time      `db:"created_at"`
-	ExpiresAt          time.Time      `db:"expires_at"`
-	ConfirmationID     string         `db:"confirmation_id"`
-	Username           string         `db:"username"`
-	PortalBinding      []byte         `db:"portal_binding"`
-	Challenge          string         `db:"challenge"`
-	Number             string         `db:"number"`
-	NonceLength        int            `db:"nonce_length"`
-	NonceMode          string         `db:"nonce_mode"`
-	Pictures           sql.NullString `db:"pictures"`
-	State              string         `db:"state"`
-	BoundDeviceID      sql.NullString `db:"bound_device_id"`
-	BoundCodeChallenge sql.NullString `db:"bound_code_challenge"`
-	BoundJTI           sql.NullString `db:"bound_jti"`
-	DecidedAt          sql.NullTime   `db:"decided_at"`
-	DecidedDeviceID    sql.NullString `db:"decided_device_id"`
-	PortalURL          sql.NullString `db:"portal_url"`
-	RequestedURL       sql.NullString `db:"requested_url"`
-	RemoteIP           sql.NullString `db:"remote_ip"`
-	UserAgent          sql.NullString `db:"user_agent"`
-	ConsumedAt         sql.NullTime   `db:"consumed_at"`
+	ID                        int            `db:"id"`
+	CreatedAt                 time.Time      `db:"created_at"`
+	ExpiresAt                 time.Time      `db:"expires_at"`
+	ConfirmationID            string         `db:"confirmation_id"`
+	Username                  string         `db:"username"`
+	PortalBinding             []byte         `db:"portal_binding"`
+	Challenge                 string         `db:"challenge"`
+	Number                    string         `db:"number"`
+	NonceLength               int            `db:"nonce_length"`
+	NonceMode                 string         `db:"nonce_mode"`
+	Pictures                  sql.NullString `db:"pictures"`
+	State                     string         `db:"state"`
+	BoundDeviceID             sql.NullString `db:"bound_device_id"`
+	BoundCodeChallenge        sql.NullString `db:"bound_code_challenge"`
+	BoundJTI                  sql.NullString `db:"bound_jti"`
+	BoundApprovalCheckMinimum sql.NullString `db:"bound_approval_check_minimum"`
+	DecidedAt                 sql.NullTime   `db:"decided_at"`
+	DecidedDeviceID           sql.NullString `db:"decided_device_id"`
+	DecidedApprovalCheck      sql.NullString `db:"decided_approval_check"`
+	PortalURL                 sql.NullString `db:"portal_url"`
+	RequestedURL              sql.NullString `db:"requested_url"`
+	RemoteIP                  sql.NullString `db:"remote_ip"`
+	UserAgent                 sql.NullString `db:"user_agent"`
+	ConsumedAt                sql.NullTime   `db:"consumed_at"`
 }

@@ -148,6 +148,7 @@
 	"Settings": "Settings",
 	"Settings - {{authelia}}": "Settings - {{authelia}}",
 	"Sign in with": "Sign in with",
+	"Sign in with the Authelia app is not enabled on this server, devices can be registered and removed but not used to sign in": "Sign in with the Authelia app is not enabled on this server, devices can be registered and removed but not used to sign in",
 	"Single-use codes you keep somewhere safe and can enter at sign-in if you lose your second factor device.": "Single-use codes you keep somewhere safe and can enter at sign-in if you lose your second factor device.",
 	"Start": "Start",
 	"Start again": "Start again",

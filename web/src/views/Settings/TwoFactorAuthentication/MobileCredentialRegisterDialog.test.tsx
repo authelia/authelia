@@ -53,7 +53,7 @@ const startMock = vi.mocked(startMobileCredentialRegistration);
 const getMock = vi.mocked(getMobileCredentialRegistration);
 const cancelMock = vi.mocked(cancelMobileCredentialRegistration);
 
-const qr = "authelia-app://login.example.com/api/register/app/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+const qr = "authelia-mobile://login.example.com/api/register/app/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
 
 function expiry(seconds = 300) {
     return Math.floor(Date.now() / 1000) + seconds;

@@ -112,7 +112,7 @@ func validateDefault2FAMethod(config *schema.Configuration, validator *schema.St
 		enabledMethods = append(enabledMethods, "mobile_push")
 	}
 
-	if !config.MobileCredential.Disable {
+	if !config.MobileCredential.Disable && !config.MobileCredential.DisableSignIn {
 		enabledMethods = append(enabledMethods, "mobile_app")
 	}
 

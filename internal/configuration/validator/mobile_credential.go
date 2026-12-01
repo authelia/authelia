@@ -70,8 +70,33 @@ func ValidateMobileCredential(config *schema.Configuration, validator *schema.St
 
 	validateMobileCredentialAttestation(c, validator)
 
-	if reasons := mobileCredentialUnavailableReasons(c); len(reasons) != 0 {
+	reasons := mobileCredentialUnavailableReasons(c)
+
+	validateMobileCredentialApprovalCheck(c, len(reasons) == 0, validator)
+
+	if len(reasons) != 0 {
 		validator.PushWarning(fmt.Errorf(errFmtMobileCredentialUnavailable, strings.Join(reasons, " and ")))
+	}
+}
+
+func validateMobileCredentialApprovalCheck(c *schema.MobileCredential, available bool, validator *schema.StructValidator) {
+	if c.EnforceBiometrics {
+		c.EnforceReauthentication = true
+	}
+
+	switch {
+	case !available:
+		return
+	case !c.EnforceReauthentication:
+		validator.PushWarning(errors.New(errMobileCredentialApprovalCheckNotEnforced))
+	case c.Attestation.Mode != schema.MobileCredentialAttestationModeRequired:
+		option := "enforce_reauthentication"
+
+		if c.EnforceBiometrics {
+			option = "enforce_biometrics"
+		}
+
+		validator.PushWarning(fmt.Errorf(errFmtMobileCredentialApprovalCheckNotAttested, option, c.Attestation.Mode))
 	}
 }
 
@@ -79,7 +104,7 @@ func mobileCredentialUnavailableReasons(c *schema.MobileCredential) (reasons []s
 	switch c.Attestation.Mode {
 	case "", schema.MobileCredentialAttestationModeRequired:
 		if !c.Attestation.HasIdentities() {
-			reasons = append(reasons, "the attestation 'mode' is 'required' and no trusted app identities are configured in 'mobile_credential.attestation.apple' or 'mobile_credential.attestation.android'")
+			reasons = append(reasons, "the attestation 'mode' is 'required' and no trusted app identities are configured in 'mobile_app.attestation.apple' or 'mobile_app.attestation.android'")
 		}
 	}
 

@@ -63,5 +63,5 @@ func TestShouldWarnOnDisableRemoteIPCheck(t *testing.T) {
 
 	assert.EqualError(t, validator.Warnings()[0], "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time")
 	assert.EqualError(t, validator.Warnings()[1], "access_control: no rules have been specified so the 'default_policy' of 'two_factor' is going to be applied to all requests")
-	assert.Contains(t, validator.Warnings()[2].Error(), "mobile_credential: app registration is unavailable")
+	assert.Contains(t, validator.Warnings()[2].Error(), "mobile_app: app registration is unavailable")
 }

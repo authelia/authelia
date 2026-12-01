@@ -35,9 +35,9 @@ type AttestationInput struct {
 
 	KeyID, AttestationObject string
 
-	DeviceChain, DeviceTransportChain []string
+	DeviceChain, DeviceReauthenticationChain, DevicePresenceChain, DeviceTransportChain []string
 
-	DeviceKey, DeviceTransportKey []byte
+	DeviceKey, DeviceReauthenticationKey, DevicePresenceKey, DeviceTransportKey []byte
 
 	Challenge string
 

@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"crypto/subtle"
 	"database/sql"
@@ -33,14 +32,16 @@ const (
 )
 
 type appRegistrationBeginResponse struct {
-	Challenge       string           `json:"challenge"`
-	ConfirmationURL string           `json:"confirmation_url"`
-	ExpiresAt       int64            `json:"expires_at"`
-	Attestation     string           `json:"attestation"`
-	NonceLength     int              `json:"nonce_length"`
-	NonceModes      []string         `json:"nonce_modes"`
-	ServerKey       mobile.ServerKey `json:"server_key"`
-	ServerTime      int64            `json:"server_time"`
+	Challenge            string           `json:"challenge"`
+	ConfirmationURL      string           `json:"confirmation_url"`
+	ExpiresAt            int64            `json:"expires_at"`
+	Attestation          string           `json:"attestation"`
+	NonceLength          int              `json:"nonce_length"`
+	NonceModes           []string         `json:"nonce_modes"`
+	SignInEnabled        bool             `json:"sign_in_enabled"`
+	ApprovalCheckMinimum string           `json:"approval_check_minimum"`
+	ServerKey            mobile.ServerKey `json:"server_key"`
+	ServerTime           int64            `json:"server_time"`
 }
 
 type appRegistrationConfirmResponse struct {
@@ -54,6 +55,8 @@ type appRegistrationConfirmResponse struct {
 	DisplayName           string   `json:"display_name"`
 	NonceMode             string   `json:"nonce_mode"`
 	NonceModes            []string `json:"nonce_modes"`
+	SignInEnabled         bool     `json:"sign_in_enabled"`
+	ApprovalCheckMinimum  string   `json:"approval_check_minimum"`
 }
 
 type appCheckChallenge struct {
@@ -69,10 +72,12 @@ type appCheckChallenge struct {
 type appCheckResponse struct {
 	mobile.ResponseClaims
 
-	PullID     string             `json:"pull_id"`
-	NonceMode  string             `json:"nonce_mode"`
-	NonceModes []string           `json:"nonce_modes"`
-	Challenge  *appCheckChallenge `json:"challenge"`
+	PullID               string             `json:"pull_id"`
+	NonceMode            string             `json:"nonce_mode"`
+	NonceModes           []string           `json:"nonce_modes"`
+	SignInEnabled        bool               `json:"sign_in_enabled"`
+	ApprovalCheckMinimum string             `json:"approval_check_minimum"`
+	Challenge            *appCheckChallenge `json:"challenge"`
 }
 
 type appConfirmResponse struct {
@@ -204,14 +209,16 @@ func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 	}).Info("Mobile credential registration begun")
 
 	appWriteJSON(ctx, fasthttp.StatusOK, appRegistrationBeginResponse{
-		Challenge:       challenge,
-		ConfirmationURL: registration.BaseURL + appRegistrationConfirmPath + sessionID,
-		ExpiresAt:       registration.SessionExpiresAt.Time.Unix(),
-		Attestation:     appAttestationMode(ctx),
-		NonceLength:     registration.NonceLength,
-		NonceModes:      appNonceModes(ctx),
-		ServerKey:       key.ServerKey(),
-		ServerTime:      now.Unix(),
+		Challenge:            challenge,
+		ConfirmationURL:      registration.BaseURL + appRegistrationConfirmPath + sessionID,
+		ExpiresAt:            registration.SessionExpiresAt.Time.Unix(),
+		Attestation:          appAttestationMode(ctx),
+		NonceLength:          registration.NonceLength,
+		NonceModes:           appNonceModes(ctx),
+		SignInEnabled:        appSignInEnabled(ctx),
+		ApprovalCheckMinimum: appApprovalCheckMinimum(ctx),
+		ServerKey:            key.ServerKey(),
+		ServerTime:           now.Unix(),
 	})
 }
 
@@ -266,19 +273,24 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	deviceKeySPKI, ok1 := body.base64("device_key")
-	deviceTransportKeySPKI, ok2 := body.base64("device_transport_key")
-	deviceSignature, ok3 := body.string("device_signature")
-	deviceTransportSignature, ok4 := body.string("device_transport_signature")
-	attestation, ok5 := body.object("attestation")
+	deviceTransportKeySPKI, ok1 := body.base64("device_transport_key")
+	deviceTransportSignature, ok2 := body.string("device_transport_signature")
+	attestation, ok3 := body.object("attestation")
 
 	var format string
 
-	if ok5 {
-		format, ok5 = attestation.string("format")
+	if ok3 {
+		format, ok3 = attestation.string("format")
 	}
 
-	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !mobile.IsBase64URL(deviceSignature) || !mobile.IsBase64URL(deviceTransportSignature) {
+	if !ok1 || !ok2 || !ok3 || !mobile.IsBase64URL(deviceTransportSignature) {
+		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
+
+		return
+	}
+
+	approvalKeys, ok := appParseApprovalKeys(body, appApprovalCheckMinimum(ctx))
+	if !ok {
 		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
 
 		return
@@ -315,7 +327,8 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	registrationString := mobile.RegistrationString(registration.BaseURL, registration.Challenge.String, registration.Number, verifier,
-		mobile.Thumbprint(deviceKeySPKI), mobile.Thumbprint(deviceTransportKeySPKI), key.Thumbprint())
+		approvalKeys.thumbprint(mobile.ApprovalCheckBiometrics), mobile.Thumbprint(deviceTransportKeySPKI),
+		approvalKeys.thumbprint(mobile.ApprovalCheckReauthentication), approvalKeys.thumbprint(mobile.ApprovalCheckNone), key.Thumbprint())
 
 	keyID, _ := attestation.string("key_id")
 	attestationObject, _ := attestation.string("attestation_object")
@@ -327,25 +340,22 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	result, err := ctx.Providers.MobileCredential.Verify(ctx, mobile.AttestationInput{
-		Format:               format,
-		KeyID:                keyID,
-		AttestationObject:    attestationObject,
-		DeviceChain:          attestation.strings("device_certificate_chain"),
-		DeviceTransportChain: attestation.strings("device_transport_certificate_chain"),
-		DeviceKey:            deviceKeySPKI,
-		DeviceTransportKey:   deviceTransportKeySPKI,
-		Challenge:            registration.Challenge.String,
-		RegistrationString:   registrationString,
+		Format:                      format,
+		KeyID:                       keyID,
+		AttestationObject:           attestationObject,
+		DeviceChain:                 attestation.strings("device_certificate_chain"),
+		DeviceReauthenticationChain: attestation.strings("device_reauthentication_certificate_chain"),
+		DevicePresenceChain:         attestation.strings("device_presence_certificate_chain"),
+		DeviceTransportChain:        attestation.strings("device_transport_certificate_chain"),
+		DeviceKey:                   approvalKeys.spki(mobile.ApprovalCheckBiometrics),
+		DeviceReauthenticationKey:   approvalKeys.spki(mobile.ApprovalCheckReauthentication),
+		DevicePresenceKey:           approvalKeys.spki(mobile.ApprovalCheckNone),
+		DeviceTransportKey:          deviceTransportKeySPKI,
+		Challenge:                   registration.Challenge.String,
+		RegistrationString:          registrationString,
 	})
 	if err != nil {
 		fail("the attestation was not acceptable: " + err.Error())
-
-		return
-	}
-
-	deviceKey, err := mobile.ParseKey(deviceKeySPKI)
-	if err != nil {
-		fail("the device key is not usable: " + err.Error())
 
 		return
 	}
@@ -357,14 +367,8 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if bytes.Equal(deviceKeySPKI, deviceTransportKeySPKI) {
-		fail("the device and device transport keys are identical")
-
-		return
-	}
-
-	if !mobile.VerifySignature(deviceKey, registrationString, deviceSignature) {
-		fail("the device signature is invalid")
+	if reason := approvalKeys.verify(deviceTransportKeySPKI, registrationString); reason != "" {
+		fail(reason)
 
 		return
 	}
@@ -375,10 +379,10 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	appRegistrationComplete(ctx, key, registration, id, nonceMode, result, deviceKeySPKI, deviceTransportKeySPKI, now)
+	appRegistrationComplete(ctx, key, registration, id, nonceMode, result, approvalKeys, deviceTransportKeySPKI, now)
 }
 
-func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPrivateKey, registration *model.MobileCredentialRegistration, id, nonceMode string, result mobile.AttestationResult, deviceKeySPKI, deviceTransportKeySPKI []byte, now time.Time) {
+func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPrivateKey, registration *model.MobileCredentialRegistration, id, nonceMode string, result mobile.AttestationResult, approvalKeys appApprovalKeys, deviceTransportKeySPKI []byte, now time.Time) {
 	deviceID, err := mobile.NewID()
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred generating the mobile credential id")
@@ -394,23 +398,25 @@ func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPri
 	}
 
 	device := model.MobileCredential{
-		CreatedAt:           now,
-		DeviceID:            deviceID,
-		Username:            registration.Username,
-		BaseURL:             registration.BaseURL,
-		Name:                registration.DeviceName.String,
-		Model:               registration.DeviceModel.String,
-		Platform:            registration.DevicePlatform.String,
-		DeviceKey:           deviceKeySPKI,
-		DeviceTransportKey:  deviceTransportKeySPKI,
-		ServerPrivateKey:    registration.ServerPrivateKey,
-		ServerKeyID:         key.KeyID,
-		AttestationFormat:   result.Format,
-		AttestationIdentity: appNullString(appTruncate(result.Identity, appAttestationIdentityMaxLength)),
-		AttestationDetail:   appNullString(appTruncate(result.Detail, appAttestationDetailMaxLength)),
-		AttestationKeyID:    result.KeyID,
-		PullIDCurrent:       mobile.HashID(pullID),
-		NonceMode:           nonceMode,
+		CreatedAt:                 now,
+		DeviceID:                  deviceID,
+		Username:                  registration.Username,
+		BaseURL:                   registration.BaseURL,
+		Name:                      registration.DeviceName.String,
+		Model:                     registration.DeviceModel.String,
+		Platform:                  registration.DevicePlatform.String,
+		DeviceKey:                 approvalKeys.spki(mobile.ApprovalCheckBiometrics),
+		DeviceReauthenticationKey: approvalKeys.spki(mobile.ApprovalCheckReauthentication),
+		DevicePresenceKey:         approvalKeys.spki(mobile.ApprovalCheckNone),
+		DeviceTransportKey:        deviceTransportKeySPKI,
+		ServerPrivateKey:          registration.ServerPrivateKey,
+		ServerKeyID:               key.KeyID,
+		AttestationFormat:         result.Format,
+		AttestationIdentity:       appNullString(appTruncate(result.Identity, appAttestationIdentityMaxLength)),
+		AttestationDetail:         appNullString(appTruncate(result.Detail, appAttestationDetailMaxLength)),
+		AttestationKeyID:          result.KeyID,
+		PullIDCurrent:             mobile.HashID(pullID),
+		NonceMode:                 nonceMode,
 	}
 
 	completed := *registration
@@ -439,6 +445,8 @@ func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPri
 		DisplayName:           displayName,
 		NonceMode:             appEffectiveNonceMode(ctx, device.NonceMode),
 		NonceModes:            appNonceModes(ctx),
+		SignInEnabled:         appSignInEnabled(ctx),
+		ApprovalCheckMinimum:  appApprovalCheckMinimum(ctx),
 	})
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred signing the mobile credential registration response")
@@ -587,20 +595,27 @@ func appCheckAttempt(ctx *middlewares.AutheliaCtx, key *mobile.ServerPrivateKey,
 		return false
 	}
 
-	challenge, err := appBindPendingChallenge(tx, provider, device, codeChallenge, claims.JTI, now)
-	if err != nil {
-		_ = provider.Rollback(tx)
+	var challenge *model.MobileCredentialChallenge
 
-		appWriteInternal(ctx, err, "Error occurred binding the pending mobile credential challenge")
+	minimum := appApprovalCheckMinimum(ctx)
 
-		return true
+	if appSignInEnabled(ctx) {
+		if challenge, err = appBindPendingChallenge(tx, provider, device, codeChallenge, claims.JTI, minimum, now); err != nil {
+			_ = provider.Rollback(tx)
+
+			appWriteInternal(ctx, err, "Error occurred binding the pending mobile credential challenge")
+
+			return true
+		}
 	}
 
 	response := appCheckResponse{
-		ResponseClaims: claims,
-		PullID:         next,
-		NonceMode:      appEffectiveNonceMode(ctx, device.NonceMode),
-		NonceModes:     appNonceModes(ctx),
+		ResponseClaims:       claims,
+		PullID:               next,
+		NonceMode:            appEffectiveNonceMode(ctx, device.NonceMode),
+		NonceModes:           appNonceModes(ctx),
+		SignInEnabled:        appSignInEnabled(ctx),
+		ApprovalCheckMinimum: minimum,
 	}
 
 	if challenge != nil {
@@ -730,7 +745,13 @@ func appWriteConfirmResult(ctx *middlewares.AutheliaCtx, device *model.MobileCre
 func appChallengeDecide(ctx *middlewares.AutheliaCtx, device *model.MobileCredential, nonce string, challenge *model.MobileCredentialChallenge, body appJSONObject, decision string, now time.Time) {
 	state, reason := appChallengeEvaluate(device, challenge, body, decision)
 
-	state, reason, settled, err := appChallengeSettle(ctx, device, challenge, state, reason, now)
+	var level string
+
+	if state == model.MobileCredentialChallengeStateApproved {
+		level, _ = body.string("approval_check")
+	}
+
+	state, reason, settled, err := appChallengeSettle(ctx, device, challenge, state, reason, level, now)
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred settling the mobile credential challenge")
 
@@ -768,13 +789,14 @@ func appChallengeDecide(ctx *middlewares.AutheliaCtx, device *model.MobileCreden
 	appWriteConfirmResult(ctx, device, nonce, challenge.ConfirmationID, result, now)
 }
 
-func appChallengeSettle(ctx *middlewares.AutheliaCtx, device *model.MobileCredential, challenge *model.MobileCredentialChallenge, state, reason string, now time.Time) (string, string, bool, error) {
+func appChallengeSettle(ctx *middlewares.AutheliaCtx, device *model.MobileCredential, challenge *model.MobileCredentialChallenge, state, reason, level string, now time.Time) (string, string, bool, error) {
 	provider := ctx.Providers.StorageProvider
 
 	decided := *challenge
 	decided.State = state
 	decided.DecidedAt = sql.NullTime{Time: now, Valid: true}
 	decided.DecidedDeviceID = sql.NullString{String: device.DeviceID, Valid: true}
+	decided.DecidedApprovalCheck = appNullString(level)
 
 	updated, err := provider.UpdateMobileCredentialChallengeDecision(ctx, decided)
 	if err != nil || updated {
@@ -818,23 +840,43 @@ func appChallengeEvaluate(device *model.MobileCredential, challenge *model.Mobil
 		return model.MobileCredentialChallengeStateDenied, ""
 	}
 
+	level, reason := appApprovalCheck(device, challenge, body)
+	if reason != "" {
+		return model.MobileCredentialChallengeStateVoided, reason
+	}
+
 	signature, ok := body.string("signature")
 	if !ok || !mobile.IsBase64URL(signature) {
 		return model.MobileCredentialChallengeStateVoided, "signature is malformed"
 	}
 
-	deviceKey, err := mobile.ParseKey(device.DeviceKey)
+	approvalKey, err := mobile.ParseKey(device.ApprovalKey(level))
 	if err != nil {
-		return model.MobileCredentialChallengeStateVoided, "stored device key is not usable"
+		return model.MobileCredentialChallengeStateVoided, "stored approval key is not usable"
 	}
 
 	message := mobile.ApprovalString(device.BaseURL, device.DeviceID, challenge.Challenge, challenge.Number, verifier, challenge.BoundJTI.String)
 
-	if !mobile.VerifySignature(deviceKey, message, signature) {
+	if !mobile.VerifySignature(approvalKey, message, signature) {
 		return model.MobileCredentialChallengeStateVoided, "bad signature"
 	}
 
 	return model.MobileCredentialChallengeStateApproved, ""
+}
+
+func appApprovalCheck(device *model.MobileCredential, challenge *model.MobileCredentialChallenge, body appJSONObject) (level, reason string) {
+	level, ok := body.string("approval_check")
+
+	switch {
+	case !ok || !mobile.IsApprovalCheck(level):
+		return "", "approval check is missing or unknown"
+	case !challenge.BoundApprovalCheckMinimum.Valid || !mobile.MeetsApprovalCheck(level, challenge.BoundApprovalCheckMinimum.String):
+		return "", "approval check is below the minimum recorded at binding"
+	case len(device.ApprovalKey(level)) == 0:
+		return "", "no approval key for the approval check"
+	default:
+		return level, ""
+	}
 }
 
 // MobileCredentialDELETE handles the device request which removes the device.
@@ -974,7 +1016,7 @@ func appRotatePullID(tx context.Context, provider storage.Provider, device *mode
 	}
 }
 
-func appBindPendingChallenge(tx context.Context, provider storage.Provider, device *model.MobileCredential, codeChallenge, jti string, now time.Time) (*model.MobileCredentialChallenge, error) {
+func appBindPendingChallenge(tx context.Context, provider storage.Provider, device *model.MobileCredential, codeChallenge, jti, minimum string, now time.Time) (*model.MobileCredentialChallenge, error) {
 	challenge, err := provider.LoadMobileCredentialChallengePending(tx, device.Username, now)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -987,6 +1029,7 @@ func appBindPendingChallenge(tx context.Context, provider storage.Provider, devi
 	challenge.BoundDeviceID = sql.NullString{String: device.DeviceID, Valid: true}
 	challenge.BoundCodeChallenge = sql.NullString{String: codeChallenge, Valid: true}
 	challenge.BoundJTI = sql.NullString{String: jti, Valid: true}
+	challenge.BoundApprovalCheckMinimum = sql.NullString{String: minimum, Valid: true}
 
 	updated, err := provider.UpdateMobileCredentialChallenge(tx, *challenge, model.MobileCredentialChallengeStatePending)
 	if err != nil {
@@ -1002,7 +1045,7 @@ func appBindPendingChallenge(tx context.Context, provider storage.Provider, devi
 		return nil, err
 	}
 
-	if current.State == model.MobileCredentialChallengeStatePending && current.BoundDeviceID == challenge.BoundDeviceID && current.BoundCodeChallenge == challenge.BoundCodeChallenge && current.BoundJTI == challenge.BoundJTI {
+	if current.State == model.MobileCredentialChallengeStatePending && current.BoundDeviceID == challenge.BoundDeviceID && current.BoundCodeChallenge == challenge.BoundCodeChallenge && current.BoundJTI == challenge.BoundJTI && current.BoundApprovalCheckMinimum == challenge.BoundApprovalCheckMinimum {
 		return current, nil
 	}
 
@@ -1034,6 +1077,14 @@ func MobileCredentialNonceModePOST(ctx *middlewares.AutheliaCtx) {
 
 	device, nonce, ok := appAuthenticate(ctx)
 	if !ok {
+		return
+	}
+
+	if !appSignInEnabled(ctx) {
+		ctx.Logger.Info("Mobile credential nonce mode change refused as sign in with the app is disabled")
+
+		appWriteError(ctx, fasthttp.StatusForbidden, appErrorSignInDisabled)
+
 		return
 	}
 

@@ -2538,9 +2538,11 @@ paths:
       summary: Mobile Credential - Confirm Registration
       description: >
         This endpoint is used by the mobile app. It is not authenticated by header. A malformed request answers 400
-        invalid_request and does not consume the registration session. Every failure after the request is well formed
-        voids the registration session and answers 401 bad_signature, including a wrong number, an unacceptable
-        attestation, or signatures over a registration string which commits to another server key. A successful
+        invalid_request and does not consume the registration session, including an approval key without its signature
+        or the reverse, no approval key, or no approval key at or above the approval check minimum. Every failure after
+        the request is well formed voids the registration session and answers 401 bad_signature, including a wrong
+        number, an unacceptable attestation, a key which is not P-256, two identical keys, or signatures over a
+        registration string which commits to another server key. A successful
         response is a JWS signed with ES256 using the server key of the registration, whose claims are described by
         handlers.AppRegisterConfirmResponse. Errors use the bare JSON error body and are not signed.
       parameters:
@@ -2555,7 +2557,7 @@ paths:
         "200":
           description: Successful Operation
           content:
-            application/authelia-app-registration-v1+jwt:
+            application/authelia-mobile-registration-v1+jwt:
               schema:
                 $ref: '#/components/schemas/handlers.AppSignedResponse'
         "400":
@@ -2594,7 +2596,7 @@ paths:
         "200":
           description: Successful Operation
           content:
-            application/authelia-app-challenge-v1+jwt:
+            application/authelia-mobile-challenge-v1+jwt:
               schema:
                 $ref: '#/components/schemas/handlers.AppSignedResponse'
         "400":
@@ -2632,7 +2634,7 @@ paths:
         "200":
           description: Successful Operation
           content:
-            application/authelia-app-confirmation-v1+jwt:
+            application/authelia-mobile-confirmation-v1+jwt:
               schema:
                 $ref: '#/components/schemas/handlers.AppSignedResponse'
         "400":
@@ -2662,7 +2664,7 @@ paths:
         "200":
           description: Successful Operation
           content:
-            application/authelia-app-deletion-v1+jwt:
+            application/authelia-mobile-deletion-v1+jwt:
               schema:
                 $ref: '#/components/schemas/handlers.AppSignedResponse'
         "401":
@@ -2680,7 +2682,8 @@ paths:
       description: >
         This endpoint is used by the mobile app to change the sign in nonce mode of its own registration. The request
         is signed with the device transport key. If Authelia offers the mode it is stored and the result is updated,
-        otherwise nothing changes and the result is unsupported. Challenges which already exist keep their mode. A
+        otherwise nothing changes and the result is unsupported. While Authelia is registration only the request is
+        refused with 403 sign_in_disabled and nothing changes. Challenges which already exist keep their mode. A
         successful response is a JWS signed with ES256 using the server key of the device, whose claims are described
         by handlers.AppNonceModeResponse. Errors use the bare JSON error body and are not signed.
       requestBody:
@@ -2693,12 +2696,14 @@ paths:
         "200":
           description: Successful Operation
           content:
-            application/authelia-app-nonce-mode-v1+jwt:
+            application/authelia-mobile-nonce-mode-v1+jwt:
               schema:
                 $ref: '#/components/schemas/handlers.AppSignedResponse'
         "400":
           $ref: '#/components/responses/appError'
         "401":
+          $ref: '#/components/responses/appError'
+        "403":
           $ref: '#/components/responses/appError'
         "429":
           $ref: '#/components/responses/appError'
@@ -4180,7 +4185,7 @@ components:
                 key generated for this registration code, which the app checks the begin response against before it
                 pins the key.
               examples:
-                - 'authelia-app://{{ .Domain | default "example.com" }}/api/register/app/RANDOM?k=x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM'
+                - 'authelia-mobile://{{ .Domain | default "example.com" }}/api/register/app/RANDOM?k=x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM'
             expires_at:
               type: integer
               description: Unix time at which the QR code expires.
@@ -4459,6 +4464,7 @@ components:
             - already_used
             - expired
             - rate_limited
+            - sign_in_disabled
             - internal
         server_time:
           type: integer
@@ -4521,6 +4527,20 @@ components:
               - number
               - pictures
               - none
+        sign_in_enabled:
+          type: boolean
+          description: >
+            False while Authelia is registration only: the device can be registered, checked and removed, but is not
+            used to sign in.
+        approval_check_minimum:
+          type: string
+          description: >
+            The weakest approval check Authelia accepts now. Each approval names the approval check of the key which
+            signed it, and an approval below the minimum recorded when its challenge was bound is rejected.
+          enum:
+            - none
+            - reauthentication
+            - biometrics
         server_key:
           $ref: '#/components/schemas/handlers.AppServerKey'
         server_time:
@@ -4529,9 +4549,7 @@ components:
       type: object
       required:
         - verifier
-        - device_key
         - device_transport_key
-        - device_signature
         - device_transport_signature
         - attestation
         - nonce_preference
@@ -4540,15 +4558,31 @@ components:
           type: string
         device_key:
           type: string
-          description: Base64url SPKI DER of the device key.
-        device_transport_key:
-          type: string
-          description: Base64url SPKI DER of the device transport key.
+          description: >
+            Base64url SPKI DER of the device key, the approval key of the biometrics approval check. Each approval key
+            is optional but is sent with its signature, at least one is sent, and at least one is at or above the
+            approval check minimum.
         device_signature:
           type: string
           description: >
             Base64url DER signature by the device key over the registration string, which ends with the thumbprints of
-            both device keys and of the server key.
+            the device key, the device transport key, the device reauthentication key, the device presence key and the
+            server key, each approval key thumbprint being empty when that key is absent.
+        device_reauthentication_key:
+          type: string
+          description: Base64url SPKI DER of the device reauthentication key, the approval key of the reauthentication approval check.
+        device_reauthentication_signature:
+          type: string
+          description: Base64url DER signature by the device reauthentication key over the registration string.
+        device_presence_key:
+          type: string
+          description: Base64url SPKI DER of the device presence key, the approval key of the none approval check.
+        device_presence_signature:
+          type: string
+          description: Base64url DER signature by the device presence key over the registration string.
+        device_transport_key:
+          type: string
+          description: Base64url SPKI DER of the device transport key.
         device_transport_signature:
           type: string
           description: Base64url DER signature by the device transport key over the registration string.
@@ -4568,6 +4602,14 @@ components:
             attestation_object:
               type: string
             device_certificate_chain:
+              type: array
+              items:
+                type: string
+            device_reauthentication_certificate_chain:
+              type: array
+              items:
+                type: string
+            device_presence_certificate_chain:
               type: array
               items:
                 type: string
@@ -4622,6 +4664,20 @@ components:
               - number
               - pictures
               - none
+        sign_in_enabled:
+          type: boolean
+          description: >
+            False while Authelia is registration only: the device can be registered, checked and removed, but is not
+            used to sign in.
+        approval_check_minimum:
+          type: string
+          description: >
+            The weakest approval check Authelia accepts now. Each approval names the approval check of the key which
+            signed it, and an approval below the minimum recorded when its challenge was bound is rejected.
+          enum:
+            - none
+            - reauthentication
+            - biometrics
     handlers.AppCodeChallengeRequest:
       type: object
       required:
@@ -4658,6 +4714,20 @@ components:
               - number
               - pictures
               - none
+        sign_in_enabled:
+          type: boolean
+          description: >
+            False while Authelia is registration only: the device can be registered, checked and removed, but is not
+            used to sign in. The challenge is then always null.
+        approval_check_minimum:
+          type: string
+          description: >
+            The weakest approval check Authelia accepts now. Each approval names the approval check of the key which
+            signed it, and an approval below the minimum recorded when its challenge was bound, which is the value of the check response that bound it is rejected.
+          enum:
+            - none
+            - reauthentication
+            - biometrics
         challenge:
           type: object
           nullable: true
@@ -4725,11 +4795,21 @@ components:
             - deny
         verifier:
           type: string
+        approval_check:
+          type: string
+          description: >
+            The approval check the app used, which names the approval key that signed. It must be at or above the
+            minimum recorded when the challenge was bound, and the device must hold its key, or the approval is
+            rejected. Required for approve, and ignored for deny.
+          enum:
+            - none
+            - reauthentication
+            - biometrics
         signature:
           type: string
           description: >
-            Base64url DER signature by the device key over the approval string, which ends with the jti of the check
-            response that delivered the challenge. Required for approve.
+            Base64url DER signature by the approval key named by approval_check over the approval string, which ends
+            with the jti of the check response that delivered the challenge. Required for approve, and ignored for deny.
     handlers.AppConfirmationResponse:
       type: object
       description: The claims of a signed confirmation response.

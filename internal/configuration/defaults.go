@@ -16,8 +16,8 @@ func newDefaults() (values map[string]any) {
 		"webauthn.selection_criteria.discoverability":   "preferred",
 		"webauthn.selection_criteria.user_verification": "preferred",
 		"webauthn.metadata.cache_policy":                "strict",
-		"mobile_credential.registration_nonce_length":   schema.DefaultMobileCredentialConfiguration.RegistrationNonceLength,
-		"mobile_credential.sign_in_nonce_length":        schema.DefaultMobileCredentialConfiguration.SignInNonceLength,
+		"mobile_app.registration_nonce_length":          schema.DefaultMobileCredentialConfiguration.RegistrationNonceLength,
+		"mobile_app.sign_in_nonce_length":               schema.DefaultMobileCredentialConfiguration.SignInNonceLength,
 	}
 
 	limits := schema.ServerEndpointRateLimits{}
