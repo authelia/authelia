@@ -330,6 +330,18 @@ func TestParseDurationString_NumericEdgeCases(t *testing.T) {
 			hasError: false,
 		},
 		{
+			name:     "ZeroWithUnit",
+			input:    "0s",
+			expected: 0,
+			hasError: false,
+		},
+		{
+			name:     "ZeroComponent",
+			input:    "1h0m30s",
+			expected: time.Hour + 30*time.Second,
+			hasError: false,
+		},
+		{
 			name:  "NegativeNumber",
 			input: "-5",
 
