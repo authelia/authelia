@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/valyala/fasthttp"
@@ -37,6 +38,7 @@ type appRegistrationBeginResponse struct {
 	ExpiresAt       int64            `json:"expires_at"`
 	Attestation     string           `json:"attestation"`
 	NonceLength     int              `json:"nonce_length"`
+	NonceModes      []string         `json:"nonce_modes"`
 	ServerKey       mobile.ServerKey `json:"server_key"`
 	ServerTime      int64            `json:"server_time"`
 }
@@ -44,27 +46,33 @@ type appRegistrationBeginResponse struct {
 type appRegistrationConfirmResponse struct {
 	mobile.ResponseClaims
 
-	RegistrationChallenge string `json:"registration_challenge"`
-	BaseURL               string `json:"base_url"`
-	DeviceID              string `json:"device_id"`
-	PullID                string `json:"pull_id"`
-	Username              string `json:"username"`
-	DisplayName           string `json:"display_name"`
+	RegistrationChallenge string   `json:"registration_challenge"`
+	BaseURL               string   `json:"base_url"`
+	DeviceID              string   `json:"device_id"`
+	PullID                string   `json:"pull_id"`
+	Username              string   `json:"username"`
+	DisplayName           string   `json:"display_name"`
+	NonceMode             string   `json:"nonce_mode"`
+	NonceModes            []string `json:"nonce_modes"`
 }
 
 type appCheckChallenge struct {
 	Challenge      string         `json:"challenge"`
 	ConfirmationID string         `json:"confirmation_id"`
 	ExpiresAt      int64          `json:"expires_at"`
-	NonceLength    int            `json:"nonce_length"`
+	NonceMode      string         `json:"nonce_mode"`
+	Pictures       []int          `json:"pictures,omitempty"`
+	NonceLength    *int           `json:"nonce_length,omitempty"`
 	Details        map[string]any `json:"details"`
 }
 
 type appCheckResponse struct {
 	mobile.ResponseClaims
 
-	PullID    string             `json:"pull_id"`
-	Challenge *appCheckChallenge `json:"challenge"`
+	PullID     string             `json:"pull_id"`
+	NonceMode  string             `json:"nonce_mode"`
+	NonceModes []string           `json:"nonce_modes"`
+	Challenge  *appCheckChallenge `json:"challenge"`
 }
 
 type appConfirmResponse struct {
@@ -72,6 +80,14 @@ type appConfirmResponse struct {
 
 	ConfirmationID string `json:"confirmation_id"`
 	Result         string `json:"result"`
+}
+
+type appNonceModeResponse struct {
+	mobile.ResponseClaims
+
+	Result     string   `json:"result"`
+	NonceMode  string   `json:"nonce_mode"`
+	NonceModes []string `json:"nonce_modes"`
 }
 
 type appDeletionResponse struct {
@@ -193,6 +209,7 @@ func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 		ExpiresAt:       registration.SessionExpiresAt.Time.Unix(),
 		Attestation:     appAttestationMode(ctx),
 		NonceLength:     registration.NonceLength,
+		NonceModes:      appNonceModes(ctx),
 		ServerKey:       key.ServerKey(),
 		ServerTime:      now.Unix(),
 	})
@@ -262,6 +279,13 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !mobile.IsBase64URL(deviceSignature) || !mobile.IsBase64URL(deviceTransportSignature) {
+		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
+
+		return
+	}
+
+	nonceMode, ok := body.string("nonce_mode")
+	if !ok || !slices.Contains(appNonceModes(ctx), nonceMode) {
 		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
 
 		return
@@ -349,10 +373,10 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	appRegistrationComplete(ctx, key, registration, id, result, deviceKeySPKI, deviceTransportKeySPKI, now)
+	appRegistrationComplete(ctx, key, registration, id, nonceMode, result, deviceKeySPKI, deviceTransportKeySPKI, now)
 }
 
-func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPrivateKey, registration *model.MobileCredentialRegistration, id string, result mobile.AttestationResult, deviceKeySPKI, deviceTransportKeySPKI []byte, now time.Time) {
+func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPrivateKey, registration *model.MobileCredentialRegistration, id, nonceMode string, result mobile.AttestationResult, deviceKeySPKI, deviceTransportKeySPKI []byte, now time.Time) {
 	deviceID, err := mobile.NewID()
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred generating the mobile credential id")
@@ -384,6 +408,7 @@ func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPri
 		AttestationDetail:   appNullString(appTruncate(result.Detail, appAttestationDetailMaxLength)),
 		AttestationKeyID:    result.KeyID,
 		PullIDCurrent:       mobile.HashID(pullID),
+		NonceMode:           nonceMode,
 	}
 
 	completed := *registration
@@ -410,6 +435,8 @@ func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPri
 		PullID:                pullID,
 		Username:              device.Username,
 		DisplayName:           displayName,
+		NonceMode:             appEffectiveNonceMode(ctx, device.NonceMode),
+		NonceModes:            appNonceModes(ctx),
 	})
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred signing the mobile credential registration response")
@@ -567,15 +594,20 @@ func appCheckAttempt(ctx *middlewares.AutheliaCtx, key *mobile.ServerPrivateKey,
 		return true
 	}
 
-	response := appCheckResponse{ResponseClaims: claims, PullID: next}
+	response := appCheckResponse{
+		ResponseClaims: claims,
+		PullID:         next,
+		NonceMode:      appEffectiveNonceMode(ctx, device.NonceMode),
+		NonceModes:     appNonceModes(ctx),
+	}
 
 	if challenge != nil {
-		response.Challenge = &appCheckChallenge{
-			Challenge:      challenge.Challenge,
-			ConfirmationID: challenge.ConfirmationID,
-			ExpiresAt:      challenge.ExpiresAt.Unix(),
-			NonceLength:    challenge.NonceLength,
-			Details:        appChallengeDetails(challenge),
+		if response.Challenge, err = appNewCheckChallenge(challenge); err != nil {
+			_ = provider.Rollback(tx)
+
+			appWriteInternal(ctx, err, "Error occurred building the mobile credential check response")
+
+			return true
 		}
 	}
 
@@ -990,4 +1022,99 @@ func appChallengeDetails(challenge *model.MobileCredentialChallenge) map[string]
 	}
 
 	return details
+}
+
+// MobileCredentialNonceModePOST handles the device request which changes the sign in nonce mode of the device.
+func MobileCredentialNonceModePOST(ctx *middlewares.AutheliaCtx) {
+	if !appDevicePrecheck(ctx) {
+		return
+	}
+
+	device, nonce, ok := appAuthenticate(ctx)
+	if !ok {
+		return
+	}
+
+	body, ok := appParseObject(ctx)
+	if !ok {
+		return
+	}
+
+	mode, ok := body.string("nonce_mode")
+	if !ok || !mobile.IsNonceMode(mode) {
+		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
+
+		return
+	}
+
+	key, err := appDeviceServerPrivateKey(device)
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred changing the mobile credential nonce mode")
+
+		return
+	}
+
+	modes := appNonceModes(ctx)
+	result := appResultUnsupported
+
+	if slices.Contains(modes, mode) {
+		if err = ctx.Providers.StorageProvider.UpdateMobileCredentialNonceMode(ctx, device.Username, device.ID, mode); err != nil {
+			appWriteInternal(ctx, err, "Error occurred changing the mobile credential nonce mode")
+
+			return
+		}
+
+		device.NonceMode = mode
+		result = appResultUpdated
+	}
+
+	claims, err := appDeviceResponseClaims(ctx, device, nonce, ctx.GetClock().Now())
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred building the mobile credential nonce mode response")
+
+		return
+	}
+
+	token, err := key.Sign(mobile.ResponseTypeNonceMode, appNonceModeResponse{
+		ResponseClaims: claims,
+		Result:         result,
+		NonceMode:      mobile.EffectiveNonceMode(device.NonceMode, modes),
+		NonceModes:     modes,
+	})
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred signing the mobile credential nonce mode response")
+
+		return
+	}
+
+	ctx.Logger.WithField("nonce_mode", mode).Infof("Mobile credential nonce mode change %s", result)
+
+	appWriteSigned(ctx, mobile.ResponseTypeNonceMode, token, result)
+}
+
+func appNewCheckChallenge(challenge *model.MobileCredentialChallenge) (*appCheckChallenge, error) {
+	check := &appCheckChallenge{
+		Challenge:      challenge.Challenge,
+		ConfirmationID: challenge.ConfirmationID,
+		ExpiresAt:      challenge.ExpiresAt.Unix(),
+		NonceMode:      appChallengeNonceMode(challenge),
+		Details:        appChallengeDetails(challenge),
+	}
+
+	if check.NonceMode == mobile.NonceModePictures {
+		pictures, err := mobile.ParsePictures(challenge.Pictures.String)
+		if err != nil {
+			return nil, err
+		}
+
+		check.Pictures = pictures
+
+		return check, nil
+	}
+
+	length := challenge.NonceLength
+
+	check.NonceLength = &length
+
+	return check, nil
 }

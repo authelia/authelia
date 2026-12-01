@@ -48,6 +48,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/secondfactor/app/challenge/{pull_id}": true,
 		"POST /api/secondfactor/app/confirmation/{id}":   true,
 		"DELETE /api/secondfactor/app/device":            true,
+		"POST /api/secondfactor/app/device/nonce-mode":   true,
 	}
 
 	hooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
@@ -204,6 +205,7 @@ func TestHandlerRouterShouldNotRequireCSRFTokenForMobileCredentialRoutes(t *test
 		{fasthttp.MethodPost, "/api/secondfactor/app/challenge/example", fasthttp.StatusUnauthorized},
 		{fasthttp.MethodPost, "/api/secondfactor/app/confirmation/example", fasthttp.StatusUnauthorized},
 		{fasthttp.MethodDelete, "/api/secondfactor/app/device", fasthttp.StatusUnauthorized},
+		{fasthttp.MethodPost, "/api/secondfactor/app/device/nonce-mode", fasthttp.StatusUnauthorized},
 	}
 
 	for _, tc := range testCases {

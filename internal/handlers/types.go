@@ -83,6 +83,7 @@ type configurationBody struct {
 	PasswordResetDisabled        bool       `json:"password_reset_disabled"`
 	RecoveryCodesDisabled        bool       `json:"recovery_codes_disabled"`
 	MobileCredentialRegistration bool       `json:"mobile_credential_registration"`
+	MobileCredentialNonceModes   []string   `json:"mobile_credential_nonce_modes"`
 }
 
 type bodyOAuth2ConsentUserCode struct {

@@ -37,6 +37,7 @@ func testAppDevice(deviceID, username string) model.MobileCredential {
 		AttestationKeyID:    []byte{7, 8},
 		PullIDCurrent:       []byte{9, 9, 9},
 		PullIDPrevious:      []byte{8, 8, 8},
+		NonceMode:           "pictures",
 	}
 }
 
@@ -57,6 +58,7 @@ func testAppChallenge(confirmationID, username string, binding []byte, expires t
 		Challenge:      "challenge",
 		Number:         "0042",
 		NonceLength:    4,
+		NonceMode:      "number",
 		State:          model.MobileCredentialChallengeStatePending,
 	}
 }
@@ -984,4 +986,87 @@ func TestStorageMobileCredentialPruneShouldClearExpiredServerPrivateKeys(t *test
 			assert.False(t, r.ServerKeyID.Valid, code)
 		}
 	}
+}
+
+func TestStorageMobileCredentialShouldUpdateNonceMode(t *testing.T) {
+	ctx, provider := newTestSessionProvider(t)
+
+	require.NoError(t, provider.SaveMobileCredential(ctx, testAppDevice("device-1", "john")))
+
+	device, err := provider.LoadMobileCredentialByDeviceID(ctx, "device-1")
+	require.NoError(t, err)
+	assert.Equal(t, "pictures", device.NonceMode)
+
+	require.NoError(t, provider.UpdateMobileCredentialNonceMode(ctx, "jane", device.ID, "number"))
+
+	actual, err := provider.LoadMobileCredentialByID(ctx, device.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "pictures", actual.NonceMode)
+
+	require.NoError(t, provider.UpdateMobileCredentialNonceMode(ctx, "john", device.ID, "number"))
+
+	actual, err = provider.LoadMobileCredentialByDeviceID(ctx, "device-1")
+	require.NoError(t, err)
+	assert.Equal(t, "number", actual.NonceMode)
+
+	devices, err := provider.LoadMobileCredentialsByUsername(ctx, "john")
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	assert.Equal(t, "number", devices[0].NonceMode)
+}
+
+func TestStorageMobileCredentialShouldDefaultNonceModeToNumber(t *testing.T) {
+	ctx, provider := newTestSessionProvider(t)
+
+	_, err := provider.db.ExecContext(ctx, `INSERT INTO mobile_credentials (device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_private_key, server_key_id, attestation_format, pull_id_current) VALUES ('device-1', 'john', 'https://auth.example.com', 'name', 'model', 'ios', X'01', X'02', X'03', 'kid', 'none', X'04');`)
+	require.NoError(t, err)
+
+	devices, err := provider.LoadMobileCredentialsByUsername(ctx, "john")
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	assert.Equal(t, "number", devices[0].NonceMode)
+
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	_, err = provider.db.ExecContext(ctx, `INSERT INTO mobile_credential_challenges (expires_at, confirmation_id, username, portal_binding, challenge, number, nonce_length, state) VALUES (?, 'conf-1', 'john', X'01', 'challenge', '42', 2, 'pending');`, now)
+	require.NoError(t, err)
+
+	challenge, err := provider.LoadMobileCredentialChallengeByConfirmationID(ctx, "conf-1")
+	require.NoError(t, err)
+	assert.Equal(t, "number", challenge.NonceMode)
+	assert.False(t, challenge.Pictures.Valid)
+}
+
+func TestStorageMobileCredentialChallengeShouldKeepPictures(t *testing.T) {
+	ctx, provider := newTestSessionProvider(t)
+
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	challenge := testAppChallenge("conf-1", "john", []byte{1, 2}, now.Add(time.Minute))
+	challenge.NonceMode = "pictures"
+	challenge.Number = "071342"
+	challenge.NonceLength = 6
+	challenge.Pictures = sql.NullString{String: "63,7,91,0,42,13,77,21,99,34,55,88", Valid: true}
+
+	require.NoError(t, provider.SaveMobileCredentialChallenge(ctx, challenge))
+
+	actual, err := provider.LoadMobileCredentialChallengeByConfirmationID(ctx, "conf-1")
+	require.NoError(t, err)
+	assert.Equal(t, "pictures", actual.NonceMode)
+	assert.Equal(t, challenge.Pictures, actual.Pictures)
+	assert.Equal(t, "071342", actual.Number)
+
+	actual.NonceMode = "number"
+	actual.Pictures = sql.NullString{String: "1,2,3", Valid: true}
+	actual.BoundDeviceID = sql.NullString{String: "device-1", Valid: true}
+
+	updated, err := provider.UpdateMobileCredentialChallenge(ctx, *actual, model.MobileCredentialChallengeStatePending)
+	require.NoError(t, err)
+	assert.True(t, updated)
+
+	pending, err := provider.LoadMobileCredentialChallengePending(ctx, "john", now)
+	require.NoError(t, err)
+	assert.Equal(t, "pictures", pending.NonceMode)
+	assert.Equal(t, challenge.Pictures, pending.Pictures)
+	assert.Equal(t, "device-1", pending.BoundDeviceID.String)
 }

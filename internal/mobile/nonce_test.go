@@ -178,3 +178,193 @@ func TestShouldMatchSpecValidityVectors(t *testing.T) {
 		})
 	}
 }
+
+func TestShouldOfferNonceModes(t *testing.T) {
+	testCases := []struct {
+		name     string
+		disable  bool
+		length   int
+		expected []string
+	}{
+		{"ShouldOfferBoth", false, 2, []string{NonceModeNumber, NonceModePictures}},
+		{"ShouldOfferBothAlphanumeric", false, 8, []string{NonceModeNumber, NonceModePictures}},
+		{"ShouldOnlyOfferNumberWhenDisabled", true, 2, []string{NonceModeNumber}},
+		{"ShouldOnlyOfferNumberWithoutSignInNonce", false, 0, []string{NonceModeNumber}},
+		{"ShouldOnlyOfferNumberWhenDisabledWithoutSignInNonce", true, 0, []string{NonceModeNumber}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, NonceModes(tc.disable, tc.length))
+		})
+	}
+}
+
+func TestShouldDetermineNonceMode(t *testing.T) {
+	assert.True(t, IsNonceMode(NonceModeNumber))
+	assert.True(t, IsNonceMode(NonceModePictures))
+	assert.False(t, IsNonceMode(""))
+	assert.False(t, IsNonceMode("Pictures"))
+	assert.False(t, IsNonceMode("emoji"))
+
+	both := []string{NonceModeNumber, NonceModePictures}
+	number := []string{NonceModeNumber}
+
+	assert.Equal(t, NonceModePictures, EffectiveNonceMode(NonceModePictures, both))
+	assert.Equal(t, NonceModeNumber, EffectiveNonceMode(NonceModeNumber, both))
+	assert.Equal(t, NonceModeNumber, EffectiveNonceMode(NonceModePictures, number))
+	assert.Equal(t, NonceModeNumber, EffectiveNonceMode("", both))
+	assert.Equal(t, NonceModeNumber, EffectiveNonceMode("emoji", both))
+}
+
+func TestShouldGeneratePictures(t *testing.T) {
+	for i := 0; i < 500; i++ {
+		offered, answer, err := NewPictures()
+		require.NoError(t, err)
+		require.Len(t, offered, PictureChoices)
+		require.Len(t, answer, PicturePicks)
+
+		seen := map[int]bool{}
+
+		for _, picture := range offered {
+			require.GreaterOrEqual(t, picture, 0)
+			require.Less(t, picture, PictureSetSize)
+			require.False(t, seen[picture])
+
+			seen[picture] = true
+		}
+
+		picked := map[int]bool{}
+
+		for _, picture := range answer {
+			require.True(t, seen[picture])
+			require.False(t, picked[picture])
+
+			picked[picture] = true
+		}
+
+		nonce := PictureNonce(answer)
+
+		require.Regexp(t, `^[0-9]{6}$`, nonce)
+		assert.True(t, IsValidPictureNonce(nonce, offered))
+
+		parsed, err := ParsePictures(FormatPictures(offered))
+		require.NoError(t, err)
+		assert.Equal(t, offered, parsed)
+	}
+}
+
+func TestShouldGeneratePicturesUniformly(t *testing.T) {
+	const rounds = 5000
+
+	offeredCounts := make([]int, PictureSetSize)
+	firstCounts := make([]int, PictureSetSize)
+	positionCounts := make([]int, PictureChoices)
+
+	for i := 0; i < rounds; i++ {
+		offered, answer, err := NewPictures()
+		require.NoError(t, err)
+
+		firstCounts[offered[0]]++
+
+		for _, picture := range offered {
+			offeredCounts[picture]++
+		}
+
+		for _, picture := range answer {
+			for position, o := range offered {
+				if o == picture {
+					positionCounts[position]++
+				}
+			}
+		}
+	}
+
+	for picture, count := range offeredCounts {
+		assert.Greater(t, count, 0, "picture %d was never offered", picture)
+	}
+
+	for picture, count := range firstCounts {
+		assert.Less(t, count, rounds/10, "picture %d was offered first too often", picture)
+	}
+
+	expected := rounds * PicturePicks / PictureChoices
+
+	for position, count := range positionCounts {
+		assert.InDelta(t, expected, count, float64(expected)/3, "the picture at position %d was the answer %d times", position, count)
+	}
+}
+
+func TestShouldMatchSpecPictureNonceVectors(t *testing.T) {
+	testCases := []struct {
+		picks    []int
+		expected string
+	}{
+		{[]int{42, 7, 13}, "071342"},
+		{[]int{13, 42, 7}, "071342"},
+		{[]int{0, 1, 99}, "000199"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.expected, func(t *testing.T) {
+			picks := append([]int(nil), tc.picks...)
+
+			assert.Equal(t, tc.expected, PictureNonce(picks))
+			assert.Equal(t, tc.picks, picks)
+		})
+	}
+}
+
+func TestShouldMatchSpecPictureNonceValidityVectors(t *testing.T) {
+	offered := []int{0, 7, 13, 21, 34, 42, 55, 63, 77, 88, 91, 99}
+
+	testCases := []struct {
+		nonce    string
+		expected bool
+	}{
+		{"071342", true},
+		{"000799", true},
+		{"130742", false},
+		{"070713", false},
+		{"071350", false},
+		{"0713", false},
+		{"07134299", false},
+		{"", false},
+		{"07134A", false},
+		{"0713-2", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.nonce, func(t *testing.T) {
+			assert.Equal(t, tc.expected, IsValidPictureNonce(tc.nonce, offered))
+		})
+	}
+}
+
+func TestShouldParsePictures(t *testing.T) {
+	pictures, err := ParsePictures("63,7,91,0,42,13,77,21,99,34,55,88")
+	require.NoError(t, err)
+	assert.Equal(t, []int{63, 7, 91, 0, 42, 13, 77, 21, 99, 34, 55, 88}, pictures)
+	assert.Equal(t, "63,7,91,0,42,13,77,21,99,34,55,88", FormatPictures(pictures))
+
+	testCases := []struct {
+		name  string
+		value string
+		err   string
+	}{
+		{"ShouldErrorEmpty", "", "pictures must have 12 values but had 1"},
+		{"ShouldErrorTooFew", "1,2,3", "pictures must have 12 values but had 3"},
+		{"ShouldErrorTooMany", "0,1,2,3,4,5,6,7,8,9,10,11,12", "pictures must have 12 values but had 13"},
+		{"ShouldErrorNotNumber", "0,1,2,3,4,5,6,7,8,9,10,x", "pictures has an invalid value 'x': strconv.Atoi: parsing \"x\": invalid syntax"},
+		{"ShouldErrorOutOfRange", "0,1,2,3,4,5,6,7,8,9,10,100", "pictures has the value '100' which is not between 0 and 99"},
+		{"ShouldErrorNegative", "0,1,2,3,4,5,6,7,8,9,10,-1", "pictures has the value '-1' which is not between 0 and 99"},
+		{"ShouldErrorDuplicate", "0,1,2,3,4,5,6,7,8,9,10,10", "pictures has the value '10' more than once"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParsePictures(tc.value)
+			assert.EqualError(t, err, tc.err)
+		})
+	}
+}

@@ -326,7 +326,7 @@ See [Common Options](#common-options) for the individual options for this sectio
 ### mobile_credential_confirmation
 
 Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoints the
-app uses to confirm a challenge and to remove a device.
+app uses to confirm a challenge, to change the sign in nonce mode of a device, and to remove a device.
 
 See [Common Options](#common-options) for the individual options for this section.
 

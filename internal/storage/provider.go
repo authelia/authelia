@@ -194,6 +194,9 @@ type Provider interface {
 	// UpdateMobileCredentialName updates the display name of an Authelia app device owned by the user.
 	UpdateMobileCredentialName(ctx context.Context, username string, id int, name string) (err error)
 
+	// UpdateMobileCredentialNonceMode updates the sign-in nonce mode of an Authelia app device owned by the user.
+	UpdateMobileCredentialNonceMode(ctx context.Context, username string, id int, mode string) (err error)
+
 	// UpdateMobileCredentialLastUsed updates the last used time of an Authelia app device.
 	UpdateMobileCredentialLastUsed(ctx context.Context, id int, at time.Time) (err error)
 

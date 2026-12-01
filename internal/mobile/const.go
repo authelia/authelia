@@ -43,6 +43,9 @@ const (
 	// ResponseTypeConfirmation is the JWT typ of the signed confirmation response.
 	ResponseTypeConfirmation = "authelia-app-confirmation-v1+jwt"
 
+	// ResponseTypeNonceMode is the JWT typ of the signed nonce mode response.
+	ResponseTypeNonceMode = "authelia-app-nonce-mode-v1+jwt"
+
 	// ResponseTypeDeletion is the JWT typ of the signed deletion response.
 	ResponseTypeDeletion = "authelia-app-deletion-v1+jwt"
 

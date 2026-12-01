@@ -420,6 +420,11 @@
   ## recommended.
   # sign_in_nonce_length: 2
 
+  ## Stops offering the pictures sign in mode, where the user picks in the app the 3 pictures the browser shows,
+  ## instead of entering a number. The number mode is always offered. Pictures are also not offered when
+  ## sign_in_nonce_length is 0.
+  # disable_pictures: false
+
   ## Device attestation settings.
   # attestation:
     ## The attestation mode. Options are 'required', 'preferred', and 'none'. When 'required' at least one of the

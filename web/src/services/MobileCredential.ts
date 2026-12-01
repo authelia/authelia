@@ -31,9 +31,13 @@ export interface MobileCredentialSignInBody {
     userCode?: string;
 }
 
+export type MobileCredentialNonceMode = "number" | "pictures";
+
 export interface MobileCredentialChallenge {
+    nonce_mode?: MobileCredentialNonceMode;
     number: string;
     nonce_length: number;
+    pictures?: number[];
     expires_at: number;
 }
 
@@ -78,6 +82,7 @@ export interface MobileCredential {
     attestation_format: string;
     attestation_identity?: string;
     attestation_detail?: string;
+    nonce_mode?: MobileCredentialNonceMode;
 }
 
 export type MobileCredentialAttestationStatus =
@@ -112,6 +117,15 @@ export async function getMobileCredentials(): Promise<MobileCredential[]> {
 export async function updateMobileCredential(id: number, name: string) {
     return axios<AuthenticationOKResponse>({
         data: { name },
+        method: "PUT",
+        url: `${MobileCredentialsPath}/${id}`,
+        validateStatus: validateStatusAuthentication,
+    });
+}
+
+export async function updateMobileCredentialNonceMode(id: number, mode: MobileCredentialNonceMode) {
+    return axios<AuthenticationOKResponse>({
+        data: { nonce_mode: mode },
         method: "PUT",
         url: `${MobileCredentialsPath}/${id}`,
         validateStatus: validateStatusAuthentication,

@@ -1195,6 +1195,11 @@
     "env": "AUTHELIA_MOBILE_CREDENTIAL_DISABLE"
   },
   {
+    "path": "mobile_credential.disable_pictures",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_DISABLE_PICTURES"
+  },
+  {
     "path": "mobile_credential.display_name",
     "secret": false,
     "env": "AUTHELIA_MOBILE_CREDENTIAL_DISPLAY_NAME"

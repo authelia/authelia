@@ -477,6 +477,7 @@ var Keys = []string{
 	"mobile_credential.attestation.mode",
 	"mobile_credential.challenge_lifespan",
 	"mobile_credential.disable",
+	"mobile_credential.disable_pictures",
 	"mobile_credential.display_name",
 	"mobile_credential.registration_nonce_length",
 	"mobile_credential.registration_token_lifespan",
