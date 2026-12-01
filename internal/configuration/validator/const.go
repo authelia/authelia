@@ -674,6 +674,7 @@ const (
 	errFmtMobileCredentialRegistrationNonceLength = "mobile_credential: option 'registration_nonce_length' must be between 2 and 8 but it's configured as '%d'"
 	errFmtMobileCredentialSignInNonceLength       = "mobile_credential: option 'sign_in_nonce_length' must be 0 or between 2 and 8 but it's configured as '%d'"
 	errMobileCredentialSignInNonceDisabled        = "mobile_credential: option 'sign_in_nonce_length' is 0 which means sign in requests are approved without a number, which allows a user to approve a request they did not start and is not recommended"
+	errMobileCredentialApproveOnlyEnabled         = "mobile_credential: option 'enable_approve_only' is true which means users may choose to approve sign in requests without a number or pictures, which allows them to approve a request they did not start and is not recommended"
 	errFmtMobileCredentialMode                    = "mobile_credential: attestation: option 'mode' must be one of %s but it's configured as '%s'"
 	errFmtMobileCredentialAppleTeamID             = "mobile_credential: attestation: apple: identity %d: option 'team_id' must match the pattern '^[A-Z0-9]{10}$' but it's configured as '%s'"
 	errFmtMobileCredentialAppleEnvironment        = "mobile_credential: attestation: apple: identity %d: option 'environment' must be one of 'production' or 'development' but it's configured as '%s'"

@@ -284,12 +284,14 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	nonceMode, ok := body.string("nonce_mode")
-	if !ok || !slices.Contains(appNonceModes(ctx), nonceMode) {
+	preference, ok := appNoncePreference(body)
+	if !ok {
 		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
 
 		return
 	}
+
+	nonceMode := mobile.PreferredNonceMode(preference, appNonceModes(ctx))
 
 	key, err := appRegistrationServerPrivateKey(registration)
 	if err != nil {
@@ -1101,7 +1103,10 @@ func appNewCheckChallenge(challenge *model.MobileCredentialChallenge) (*appCheck
 		Details:        appChallengeDetails(challenge),
 	}
 
-	if check.NonceMode == mobile.NonceModePictures {
+	switch check.NonceMode {
+	case mobile.NonceModeNone:
+		return check, nil
+	case mobile.NonceModePictures:
 		pictures, err := mobile.ParsePictures(challenge.Pictures.String)
 		if err != nil {
 			return nil, err

@@ -31,7 +31,7 @@ export interface MobileCredentialSignInBody {
     userCode?: string;
 }
 
-export type MobileCredentialNonceMode = "number" | "pictures";
+export type MobileCredentialNonceMode = "none" | "number" | "pictures";
 
 export interface MobileCredentialChallenge {
     nonce_mode?: MobileCredentialNonceMode;

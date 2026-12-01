@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-var mobileCredentialNoPicturesSuiteName = "MobileCredentialNoPictures" //nolint:gosec // This is a suite name, not a credential.
+var mobileCredentialApproveOnlySuiteName = "MobileCredentialApproveOnly" //nolint:gosec // This is a suite name, not a credential.
 
 func init() {
 	dockerEnvironment := NewDockerEnvironment([]string{
 		"internal/suites/compose.yml",
-		"internal/suites/MobileCredentialNoPictures/compose.yml",
+		"internal/suites/MobileCredentialApproveOnly/compose.yml",
 		"internal/suites/example/compose/authelia/compose.backend.{}.yml",
 		"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 		"internal/suites/example/compose/nginx/backend/compose.yml",
@@ -27,7 +27,7 @@ func init() {
 			return err
 		}
 
-		if err = waitUntilAutheliaIsReady(dockerEnvironment, mobileCredentialNoPicturesSuiteName); err != nil {
+		if err = waitUntilAutheliaIsReady(dockerEnvironment, mobileCredentialApproveOnlySuiteName); err != nil {
 			return err
 		}
 
@@ -45,7 +45,7 @@ func init() {
 		return err
 	}
 
-	GlobalRegistry.Register(mobileCredentialNoPicturesSuiteName, Suite{
+	GlobalRegistry.Register(mobileCredentialApproveOnlySuiteName, Suite{
 		SetUp:           setup,
 		SetUpTimeout:    2 * time.Minute,
 		OnSetupTimeout:  displayAutheliaLogs,
@@ -54,7 +54,8 @@ func init() {
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
 		Description: `This suite has been created to test Authelia with the
-Authelia mobile credential with the pictures sign in mode turned off, driving a
-software device through registration and number matching sign in.`,
+Authelia mobile credential with the pictures sign in mode turned off and the
+approve only sign in mode turned on, driving a software device through
+registration, number matching sign in and approve only sign in.`,
 	})
 }

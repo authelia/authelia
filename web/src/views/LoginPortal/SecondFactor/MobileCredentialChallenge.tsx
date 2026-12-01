@@ -170,7 +170,7 @@ const MobileCredentialChallenge = function (props: Props) {
                             </ul>
                             <p>{translate("Open the Authelia app and pick these 3 pictures")}</p>
                         </>
-                    ) : challenge?.nonce_length === 0 ? (
+                    ) : challenge?.nonce_mode === "none" || challenge?.nonce_length === 0 ? (
                         <p id="mobile-credential-approve" aria-live="polite">
                             {translate("Open the Authelia app and approve the request")}
                         </p>

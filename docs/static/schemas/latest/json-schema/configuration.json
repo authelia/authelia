@@ -439,6 +439,12 @@
           "description": "Stops offering the pictures sign in mode, where the user picks the 3 pictures the portal shows in the app. The number mode is always offered.",
           "default": false
         },
+        "enable_approve_only": {
+          "type": "boolean",
+          "title": "Enable Approve Only",
+          "description": "Offers the approve only sign in mode, where the user approves in the app without entering a number or picking pictures. This is not recommended.",
+          "default": false
+        },
         "attestation": {
           "$ref": "#/$defs/MobileCredentialAttestation",
           "title": "Attestation",

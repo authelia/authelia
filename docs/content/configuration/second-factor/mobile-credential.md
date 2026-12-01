@@ -43,6 +43,7 @@ mobile_credential:
   registration_nonce_length: 2
   sign_in_nonce_length: 2
   disable_pictures: false
+  enable_approve_only: false
   attestation:
     mode: 'required'
     apple:
@@ -134,7 +135,29 @@ number. Like the number, the pictures are not a secret: they make the user look 
 The number mode is always offered. Pictures are also not offered when [sign_in_nonce_length](#sign_in_nonce_length) is
 `0`. Each device chooses its mode in the app, and the user can change it in the device settings of the portal. A sign
 in uses pictures only when every one of the user's devices has chosen them, otherwise it uses a number. While pictures
-are not offered a device which chose them uses a number, and it uses pictures again when they are offered again.
+are not offered a device which chose them counts as using a number, and it uses pictures again when they are offered
+again.
+
+Changing this option does not affect a challenge which has already started.
+
+### enable_approve_only
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Offers the approve only sign in mode. In this mode the browser shows no number, and the user checks the request details
+in the app and approves it with biometrics, without entering a number or picking pictures.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Approve only has the same trade-off as a [sign_in_nonce_length](#sign_in_nonce_length) of `0`, but only for the users
+who choose it: a user can approve a request they did not start with a single tap. A user gets it only when every one of
+their devices has chosen it, so one device can not weaken sign in for another. Authelia logs a warning at startup when
+this is configured, and halves the
+[per user rate limit](../miscellaneous/server-endpoint-rate-limits.md#second_factor_app_user) for creating sign in
+requests while a user's requests are approve only.
+{{< /callout >}}
+
+Approve only is not offered when [sign_in_nonce_length](#sign_in_nonce_length) is `0`, as every sign in is then already
+approved without a number. While approve only is not offered a device which chose it counts as using a number.
 
 Changing this option does not affect a challenge which has already started.
 

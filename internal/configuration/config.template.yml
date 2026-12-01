@@ -425,6 +425,11 @@
   ## sign_in_nonce_length is 0.
   # disable_pictures: false
 
+  ## Offers the approve only sign in mode, where a user who chooses it approves in the app without entering a number
+  ## or picking pictures. A user gets it only when every one of their devices has chosen it. It is not offered when
+  ## sign_in_nonce_length is 0. This is not recommended and logs a warning.
+  # enable_approve_only: false
+
   ## Device attestation settings.
   # attestation:
     ## The attestation mode. Options are 'required', 'preferred', and 'none'. When 'required' at least one of the

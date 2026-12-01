@@ -227,6 +227,7 @@ type appTestEnvOptions struct {
 	signIn int
 
 	disablePictures bool
+	approveOnly     bool
 }
 
 type appTestEnvOption func(o *appTestEnvOptions)
@@ -245,6 +246,10 @@ func withAppSignInNonceLength(n int) appTestEnvOption {
 
 func withAppDisablePictures() appTestEnvOption {
 	return func(o *appTestEnvOptions) { o.disablePictures = true }
+}
+
+func withAppEnableApproveOnly() appTestEnvOption {
+	return func(o *appTestEnvOptions) { o.approveOnly = true }
 }
 
 func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
@@ -278,6 +283,7 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	config.MobileCredential.RegistrationNonceLength = o.nonce
 	config.MobileCredential.SignInNonceLength = o.signIn
 	config.MobileCredential.DisablePictures = o.disablePictures
+	config.MobileCredential.EnableApproveOnly = o.approveOnly
 
 	limits := &config.Server.Endpoints.RateLimits
 	limits.MobileCredentialRegistration.Enable = false

@@ -497,6 +497,7 @@ var Keys = []string{
 	"mobile_credential.disable",
 	"mobile_credential.disable_pictures",
 	"mobile_credential.display_name",
+	"mobile_credential.enable_approve_only",
 	"mobile_credential.registration_nonce_length",
 	"mobile_credential.registration_token_lifespan",
 	"mobile_credential.sign_in_nonce_length",

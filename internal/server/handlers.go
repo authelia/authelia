@@ -423,6 +423,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 				middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SecondFactorApp), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(),
 				middlewares.Require1FA,
 				middlewares.NewRateLimiter(appUserRateLimitOptions(config, providers)...).Middleware(),
+				middlewares.NewRateLimiter(appApproveOnlyRateLimitOptions(config, providers)...).Middleware(),
 			).
 			Build()
 
@@ -718,23 +719,48 @@ func handlerMetrics(provider metrics.Provider, path string) fasthttp.RequestHand
 func appUserRateLimitOptions(config *schema.Configuration, providers middlewares.Providers) []middlewares.RateLimiterOption {
 	limit := config.Server.Endpoints.RateLimits.SecondFactorAppUser
 
-	opts := make([]middlewares.RateLimiterOption, 0, 4)
-
-	opts = append(opts,
-		middlewares.WithRateLimitConfig(limit),
-		middlewares.WithRateLimitBucketFunc(middlewares.NewUserRateLimitBucket),
-		middlewares.WithRateLimitCollector(providers.GarbageCollector),
-	)
+	opts := appUserRateLimitBaseOptions(limit, providers)
 
 	if !limit.Enable || config.MobileCredential.SignInNonceLength != 0 {
 		return opts
 	}
 
+	return append(opts, middlewares.WithRateLimitBuckets(appHalvedRateLimitBuckets(limit)...))
+}
+
+func appApproveOnlyRateLimitOptions(config *schema.Configuration, providers middlewares.Providers) []middlewares.RateLimiterOption {
+	limit := config.Server.Endpoints.RateLimits.SecondFactorAppUser
+
+	if !config.MobileCredential.EnableApproveOnly || config.MobileCredential.SignInNonceLength == 0 {
+		limit.Enable = false
+	}
+
+	opts := appUserRateLimitBaseOptions(limit, providers)
+
+	if !limit.Enable {
+		return opts
+	}
+
+	return append(opts,
+		middlewares.WithRateLimitBuckets(appHalvedRateLimitBuckets(limit)...),
+		middlewares.WithRateLimitCondition(handlers.MobileCredentialApproveOnly),
+	)
+}
+
+func appUserRateLimitBaseOptions(limit schema.ServerEndpointRateLimit, providers middlewares.Providers) []middlewares.RateLimiterOption {
+	return []middlewares.RateLimiterOption{
+		middlewares.WithRateLimitConfig(limit),
+		middlewares.WithRateLimitBucketFunc(middlewares.NewUserRateLimitBucket),
+		middlewares.WithRateLimitCollector(providers.GarbageCollector),
+	}
+}
+
+func appHalvedRateLimitBuckets(limit schema.ServerEndpointRateLimit) []middlewares.RateLimitBucketConfig {
 	buckets := middlewares.NewRateLimitBucketsConfig(limit)
 
 	for i := range buckets {
 		buckets[i].Requests = max(1, (buckets[i].Requests+1)/2)
 	}
 
-	return append(opts, middlewares.WithRateLimitBuckets(buckets...))
+	return buckets
 }

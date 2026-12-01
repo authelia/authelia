@@ -18,6 +18,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/handlers"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mobile"
 	"github.com/authelia/authelia/v4/internal/suites/appdevice"
 )
@@ -99,6 +100,9 @@ func TestMobileCredentialShouldOfferNonceModes(t *testing.T) {
 		{"ShouldOfferBoth", nil, []string{"number", "pictures"}},
 		{"ShouldOnlyOfferNumberWhenDisabled", []appTestEnvOption{withAppDisablePictures()}, []string{"number"}},
 		{"ShouldOnlyOfferNumberWithoutSignInNonce", []appTestEnvOption{withAppSignInNonceLength(0)}, []string{"number"}},
+		{"ShouldOfferEveryMode", []appTestEnvOption{withAppEnableApproveOnly()}, []string{"number", "pictures", "none"}},
+		{"ShouldOfferNumberAndNone", []appTestEnvOption{withAppDisablePictures(), withAppEnableApproveOnly()}, []string{"number", "none"}},
+		{"ShouldOnlyOfferNumberWithoutSignInNonceWhenApproveOnlyEnabled", []appTestEnvOption{withAppSignInNonceLength(0), withAppEnableApproveOnly()}, []string{"number"}},
 	}
 
 	for _, tc := range testCases {
@@ -132,28 +136,37 @@ func TestMobileCredentialShouldOfferNonceModes(t *testing.T) {
 	}
 }
 
-func TestMobileCredentialRegistrationShouldRequireOfferedNonceMode(t *testing.T) {
+func TestMobileCredentialRegistrationShouldRequireValidNoncePreference(t *testing.T) {
 	testCases := []struct {
 		name   string
-		opts   []appTestEnvOption
 		tamper func(body map[string]any)
 	}{
-		{"ShouldRejectMissing", nil, func(body map[string]any) { delete(body, "nonce_mode") }},
-		{"ShouldRejectEmpty", nil, func(body map[string]any) { body["nonce_mode"] = "" }},
-		{"ShouldRejectUnknown", nil, func(body map[string]any) { body["nonce_mode"] = "emoji" }},
-		{"ShouldRejectWrongCase", nil, func(body map[string]any) { body["nonce_mode"] = "Pictures" }},
-		{"ShouldRejectNotString", nil, func(body map[string]any) { body["nonce_mode"] = 1 }},
-		{"ShouldRejectPicturesWhenDisabled", []appTestEnvOption{withAppDisablePictures()}, func(body map[string]any) { body["nonce_mode"] = "pictures" }},
-		{"ShouldRejectPicturesWithoutSignInNonce", []appTestEnvOption{withAppSignInNonceLength(0)}, func(body map[string]any) { body["nonce_mode"] = "pictures" }},
+		{"ShouldRejectMissing", func(body map[string]any) { delete(body, "nonce_preference") }},
+		{"ShouldRejectNull", func(body map[string]any) { body["nonce_preference"] = nil }},
+		{"ShouldRejectString", func(body map[string]any) { body["nonce_preference"] = "number" }},
+		{"ShouldRejectObject", func(body map[string]any) { body["nonce_preference"] = map[string]any{"number": true} }},
+		{"ShouldRejectEmpty", func(body map[string]any) { body["nonce_preference"] = []string{} }},
+		{"ShouldRejectTooLong", func(body map[string]any) {
+			body["nonce_preference"] = []string{"number", "pictures", "none", "a", "b", "c", "d", "e", "f"}
+		}},
+		{"ShouldRejectNumber", func(body map[string]any) { body["nonce_preference"] = []any{1} }},
+		{"ShouldRejectNotAllStrings", func(body map[string]any) { body["nonce_preference"] = []any{"number", 1} }},
+		{"ShouldRejectNullEntry", func(body map[string]any) { body["nonce_preference"] = []any{"number", nil} }},
+		{"ShouldRejectRepeatedMode", func(body map[string]any) { body["nonce_preference"] = []string{"number", "pictures", "number"} }},
+		{"ShouldRejectRepeatedUnknownMode", func(body map[string]any) { body["nonce_preference"] = []string{"emoji", "emoji"} }},
+		{"ShouldRejectSingleMode", func(body map[string]any) {
+			delete(body, "nonce_preference")
+			body["nonce_mode"] = "number"
+		}},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			env := newAppTestEnv(t, tc.opts...)
+			env := newAppTestEnv(t)
 
 			qr, number := env.registration("john", 2)
 
-			d := env.device()
+			d := env.device(appdevice.WithNoncePreference("pictures", "number"))
 
 			_, err := d.RegisterBegin(qr)
 			require.NoError(t, err)
@@ -164,23 +177,39 @@ func TestMobileCredentialRegistrationShouldRequireOfferedNonceMode(t *testing.T)
 
 			d.TamperRegistration = nil
 
-			require.NoError(t, d.RegisterConfirm(number))
-			assert.Equal(t, "number", env.storedNonceMode(d))
+			require.NoError(t, d.RegisterConfirm(number), "a shape error must not consume the session")
+			assert.Equal(t, "pictures", env.storedNonceMode(d))
 		})
 	}
 }
 
-func TestMobileCredentialRegistrationShouldRefuseUnofferedNonceModeOnDevice(t *testing.T) {
-	env := newAppTestEnv(t, withAppDisablePictures())
+func TestMobileCredentialRegistrationShouldChooseFirstOfferedNonceMode(t *testing.T) {
+	testCases := []struct {
+		name       string
+		opts       []appTestEnvOption
+		preference []string
+		expected   string
+	}{
+		{"ShouldChooseFirst", []appTestEnvOption{withAppEnableApproveOnly()}, []string{"pictures", "number", "none"}, "pictures"},
+		{"ShouldChooseNone", []appTestEnvOption{withAppEnableApproveOnly()}, []string{"none", "pictures"}, "none"},
+		{"ShouldFallBackPastTurnedOffPictures", []appTestEnvOption{withAppDisablePictures(), withAppEnableApproveOnly()}, []string{"pictures", "none", "number"}, "none"},
+		{"ShouldFallBackPastApproveOnlyNotEnabled", nil, []string{"none", "pictures", "number"}, "pictures"},
+		{"ShouldPassOverUnknownMode", nil, []string{"emoji", "pictures"}, "pictures"},
+		{"ShouldPassOverWrongCase", nil, []string{"Pictures", "number"}, "number"},
+		{"ShouldUseNumberWhenNoModeOffered", []appTestEnvOption{withAppDisablePictures()}, []string{"pictures", "none"}, "number"},
+		{"ShouldUseNumberForOnlyUnknownModes", nil, []string{"emoji"}, "number"},
+		{"ShouldUseNumberWithoutSignInNonce", []appTestEnvOption{withAppSignInNonceLength(0), withAppEnableApproveOnly()}, []string{"none", "pictures"}, "number"},
+	}
 
-	qr, number := env.registration("john", 2)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newAppTestEnv(t, tc.opts...)
 
-	d := env.device(appdevice.WithNonceMode("pictures"))
-
-	_, err := d.RegisterBegin(qr)
-	require.NoError(t, err)
-
-	assert.ErrorIs(t, d.RegisterConfirm(number), appdevice.ErrRejected)
+			d := env.registerWith("john", appdevice.WithNoncePreference(tc.preference...))
+			assert.Equal(t, tc.expected, d.NonceMode, "the signed confirm response reports the chosen mode")
+			assert.Equal(t, tc.expected, env.storedNonceMode(d))
+		})
+	}
 }
 
 func TestMobileCredentialShouldStoreNonceMode(t *testing.T) {
@@ -222,27 +251,29 @@ func TestMobileCredentialShouldReportNumberWhilePicturesAreNotOffered(t *testing
 }
 
 func TestMobileCredentialShouldReportNonceModeInRegistrationResponse(t *testing.T) {
-	env := newAppTestEnv(t)
+	env := newAppTestEnv(t, withAppEnableApproveOnly())
 
 	qr, number := env.registration("john", 2)
 
-	d := env.device(appdevice.WithNonceMode("pictures"))
+	d := env.device(appdevice.WithNoncePreference("none", "number"))
 
 	_, err := d.RegisterBegin(qr)
 	require.NoError(t, err)
 
-	sent := ""
+	var sent any
 
 	d.TamperRegistration = func(_ string, body map[string]any) {
-		sent, _ = body["nonce_mode"].(string)
+		sent = body["nonce_preference"]
+
+		assert.NotContains(t, body, "nonce_mode")
 	}
 
 	d.NonceMode, d.NonceModes = "", nil
 
 	require.NoError(t, d.RegisterConfirm(number))
-	assert.Equal(t, "pictures", sent)
-	assert.Equal(t, "pictures", d.NonceMode)
-	assert.Equal(t, []string{"number", "pictures"}, d.NonceModes)
+	assert.Equal(t, []string{"none", "number"}, sent)
+	assert.Equal(t, "none", d.NonceMode)
+	assert.Equal(t, []string{"number", "pictures", "none"}, d.NonceModes)
 }
 
 func TestMobileCredentialChallengeShouldUsePicturesOnlyWhenEveryDeviceDoes(t *testing.T) {
@@ -737,4 +768,278 @@ func TestMobileCredentialsShouldChangeNonceMode(t *testing.T) {
 	appPortalOK(t, s.do(fasthttp.MethodGet, nil, handlers.MobileCredentialsGET), &devices)
 	require.Len(t, devices, 1)
 	assert.Equal(t, "number", devices[0]["nonce_mode"], "the portal reports the mode in use while pictures are not offered")
+}
+
+func TestMobileCredentialChallengeShouldUseSharedNonceMode(t *testing.T) {
+	p := newAppPortal(t, withAppEnableApproveOnly())
+	s := p.login("john")
+
+	a := s.registerDevice(appdevice.WithNonceMode("pictures"))
+	b := s.registerDevice(appdevice.WithNonceMode("none"))
+
+	assert.Equal(t, "pictures", p.env.storedNonceMode(a))
+	assert.Equal(t, "none", p.env.storedNonceMode(b))
+
+	data := s.picturesChallenge()
+	assert.Equal(t, "number", data.NonceMode, "a user whose devices disagree gets numbers")
+	assert.Regexp(t, `^[0-9]{2}$`, data.Number)
+
+	result, err := a.SetNonceMode("none")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+
+	data = s.picturesChallenge()
+	assert.Equal(t, "none", data.NonceMode)
+
+	result, err = b.SetNonceMode("pictures")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+
+	data = s.picturesChallenge()
+	assert.Equal(t, "number", data.NonceMode)
+
+	result, err = a.SetNonceMode("pictures")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+
+	data = s.picturesChallenge()
+	assert.Equal(t, "pictures", data.NonceMode)
+
+	p.mock.Ctx.Configuration.MobileCredential.DisablePictures = true
+
+	data = s.picturesChallenge()
+	assert.Equal(t, "number", data.NonceMode, "devices whose mode is not offered count as number")
+
+	p.mock.Ctx.Configuration.MobileCredential.DisablePictures = false
+
+	result, err = a.SetNonceMode("none")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+
+	result, err = b.SetNonceMode("none")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+
+	p.mock.Ctx.Configuration.MobileCredential.EnableApproveOnly = false
+
+	data = s.picturesChallenge()
+	assert.Equal(t, "number", data.NonceMode, "approve only devices count as number while it is not offered")
+	assert.Regexp(t, `^[0-9]{2}$`, data.Number)
+}
+
+func TestMobileCredentialShouldApproveOnly(t *testing.T) {
+	p := newAppPortal(t, withAppEnableApproveOnly())
+	s := p.login("john")
+	d := s.registerDevice(appdevice.WithNoncePreference("none", "number"))
+	require.Equal(t, "none", d.NonceMode)
+
+	data := s.picturesChallenge()
+	assert.Equal(t, "none", data.NonceMode)
+	assert.Equal(t, "", data.Number)
+	assert.Equal(t, 0, data.NonceLength)
+	assert.Empty(t, data.Pictures)
+
+	row, err := p.env.storage.LoadMobileCredentialChallengeByPortalBinding(t.Context(), s.binding())
+	require.NoError(t, err)
+	assert.Equal(t, "none", row.NonceMode)
+	assert.Equal(t, "", row.Number)
+	assert.Equal(t, 0, row.NonceLength)
+	assert.False(t, row.Pictures.Valid)
+
+	checkURL := d.BaseURL + "/api/secondfactor/app/challenge/" + d.PullID
+
+	req, err := d.SignRequest(http.MethodPost, checkURL, p.env.checkBody(t))
+	require.NoError(t, err)
+
+	status, claims := p.env.sendAs(d, appdevice.TypeChallenge, req)
+	require.Equal(t, http.StatusOK, status)
+
+	pullID, ok := claims["pull_id"].(string)
+	require.True(t, ok)
+
+	d.PullID = pullID
+
+	assert.Equal(t, "none", claims["nonce_mode"])
+	assert.Equal(t, []any{"number", "pictures", "none"}, claims["nonce_modes"])
+
+	challenge, ok := claims["challenge"].(map[string]any)
+	require.True(t, ok)
+
+	keys := make([]string, 0, len(challenge))
+
+	for key := range challenge {
+		keys = append(keys, key)
+	}
+
+	slices.Sort(keys)
+
+	assert.Equal(t, []string{"challenge", "confirmation_id", "details", "expires_at", "nonce_mode"}, keys)
+	assert.Equal(t, "none", challenge["nonce_mode"])
+
+	pulled, err := d.Check()
+	require.NoError(t, err)
+	require.NotNil(t, pulled)
+	assert.Equal(t, "none", pulled.NonceMode)
+	assert.Equal(t, 0, pulled.NonceLength)
+	assert.Empty(t, pulled.Pictures)
+
+	_, err = d.Approve("42")
+	assert.ErrorIs(t, err, appdevice.ErrRejected, "the device refuses a number for an approve only challenge")
+
+	assert.Equal(t, "pending", s.state())
+
+	result, err := d.Approve("")
+	require.NoError(t, err)
+	assert.Equal(t, "approved", result)
+}
+
+func TestMobileCredentialShouldRejectApproveOnlySignedWithNumber(t *testing.T) {
+	p := newAppPortal(t, withAppEnableApproveOnly())
+	s := p.login("john")
+	d := s.registerDevice(appdevice.WithNonceMode("none"))
+
+	data := s.picturesChallenge()
+	require.Equal(t, "none", data.NonceMode)
+
+	pulled, err := d.Check()
+	require.NoError(t, err)
+	require.NotNil(t, pulled)
+
+	forged := *pulled
+	forged.NonceMode = "number"
+	forged.NonceLength = 2
+
+	result, err := d.Confirm(&forged, "approve", "42", d.DevicePrivateKey)
+	require.NoError(t, err)
+	assert.Equal(t, "rejected", result)
+
+	row, err := p.env.storage.LoadMobileCredentialChallengeByPortalBinding(t.Context(), s.binding())
+	require.NoError(t, err)
+	assert.Equal(t, "voided", row.State)
+}
+
+func TestMobileCredentialNonceModeShouldAcceptApproveOnly(t *testing.T) {
+	disabled := newAppTestEnv(t)
+
+	d := disabled.register("john")
+
+	result, err := d.SetNonceMode("none")
+	require.NoError(t, err)
+	assert.Equal(t, "unsupported", result)
+	assert.Equal(t, "number", d.NonceMode)
+	assert.Equal(t, []string{"number", "pictures"}, d.NonceModes)
+	assert.Equal(t, "number", disabled.storedNonceMode(d))
+
+	enabled := newAppTestEnv(t, withAppEnableApproveOnly())
+
+	e := enabled.register("john")
+
+	result, err = e.SetNonceMode("none")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+	assert.Equal(t, "none", e.NonceMode)
+	assert.Equal(t, []string{"number", "pictures", "none"}, e.NonceModes)
+	assert.Equal(t, "none", enabled.storedNonceMode(e))
+}
+
+func TestMobileCredentialShouldReportNumberWhileApproveOnlyIsNotOffered(t *testing.T) {
+	env := newAppTestEnv(t)
+
+	d := env.register("john")
+
+	env.setStoredNonceMode(d, "none")
+
+	_, err := d.Check()
+	require.NoError(t, err)
+	assert.Equal(t, "number", d.NonceMode)
+
+	result, err := d.SetNonceMode("number")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+}
+
+func TestMobileCredentialChallengeShouldKeepApproveOnlyInFlight(t *testing.T) {
+	p := newAppPortal(t, withAppEnableApproveOnly())
+	s := p.login("john")
+	d := s.registerDevice(appdevice.WithNonceMode("none"))
+
+	data := s.picturesChallenge()
+	require.Equal(t, "none", data.NonceMode)
+
+	result, err := d.SetNonceMode("number")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+
+	p.mock.Ctx.Configuration.MobileCredential.EnableApproveOnly = false
+
+	pulled, err := d.Check()
+	require.NoError(t, err)
+	require.NotNil(t, pulled)
+	assert.Equal(t, "none", pulled.NonceMode, "the challenge keeps its mode after the device and the offered modes change")
+
+	result, err = d.Approve("")
+	require.NoError(t, err)
+	assert.Equal(t, "approved", result)
+}
+
+func TestMobileCredentialApproveOnlyShouldDetermineStricterRateLimit(t *testing.T) {
+	p := newAppPortal(t, withAppEnableApproveOnly())
+	s := p.login("john")
+
+	approveOnly := func(session *appPortalSession) bool {
+		var result bool
+
+		session.do(fasthttp.MethodPost, nil, func(ctx *middlewares.AutheliaCtx) {
+			result = handlers.MobileCredentialApproveOnly(ctx)
+		})
+
+		return result
+	}
+
+	assert.False(t, approveOnly(s), "a user without devices is not approve only")
+
+	a := s.registerDevice(appdevice.WithNonceMode("none"))
+	assert.True(t, approveOnly(s))
+
+	b := s.registerDevice(appdevice.WithNonceMode("pictures"))
+	assert.False(t, approveOnly(s), "a user whose devices disagree gets numbers")
+
+	result, err := b.SetNonceMode("none")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+	assert.True(t, approveOnly(s))
+
+	p.mock.Ctx.Configuration.MobileCredential.EnableApproveOnly = false
+
+	assert.False(t, approveOnly(s))
+
+	p.mock.Ctx.Configuration.MobileCredential.EnableApproveOnly = true
+
+	result, err = a.SetNonceMode("number")
+	require.NoError(t, err)
+	assert.Equal(t, "updated", result)
+	assert.False(t, approveOnly(s))
+
+	assert.False(t, approveOnly(&appPortalSession{p: p}), "a request without a user is not approve only")
+}
+
+func TestMobileCredentialsShouldChangeNonceModeToApproveOnly(t *testing.T) {
+	p := newAppPortal(t, withAppEnableApproveOnly())
+	s := p.login("john")
+	d := s.registerDevice()
+
+	id := p.rowID(d.DeviceID)
+
+	appPortalOK(t, s.do(fasthttp.MethodPut, map[string]any{"nonce_mode": "none"}, handlers.MobileCredentialPUT, "id", id), nil)
+	assert.Equal(t, "none", p.env.storedNonceMode(d))
+
+	p.mock.Ctx.Configuration.MobileCredential.EnableApproveOnly = false
+
+	appPortalKO(t, s.do(fasthttp.MethodPut, map[string]any{"nonce_mode": "none"}, handlers.MobileCredentialPUT, "id", id), fasthttp.StatusBadRequest)
+
+	var devices []map[string]any
+
+	appPortalOK(t, s.do(fasthttp.MethodGet, nil, handlers.MobileCredentialsGET), &devices)
+	require.Len(t, devices, 1)
+	assert.Equal(t, "number", devices[0]["nonce_mode"])
 }

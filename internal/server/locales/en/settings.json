@@ -15,6 +15,7 @@
 	"Algorithm": "Algorithm",
 	"An error occurred when attempting to update the WebAuthn Credential": "An error occurred when attempting to update the WebAuthn Credential",
 	"An unknown error occurred": "An unknown error occurred",
+	"Approve in the app without matching": "Approve in the app without matching",
 	"Are you sure you want to remove the Authelia app device from your account": "Are you sure you want to remove the Authelia app device {{name}} from your account?",
 	"Are you sure you want to remove the One-Time Password from your account": "Are you sure you want to remove the One-Time Password from your account",
 	"Are you sure you want to remove the WebAuthn Credential from your account": "Are you sure you want to remove the WebAuthn Credential {{description}} from your account?",
