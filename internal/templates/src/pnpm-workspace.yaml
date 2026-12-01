@@ -6,7 +6,7 @@ overrides:
   baseline-browser-mapping: 2.11.41
   brace-expansion: 5.1.0
   fast-uri: 4.2.4
-  glob: 14.0.6
+  glob: 14.0.7
   minimatch: 11.0.9
   next: 16.4.6
   postcss: 8.5.34
