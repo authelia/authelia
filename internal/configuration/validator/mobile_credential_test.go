@@ -272,3 +272,33 @@ func TestValidateMobileCredentialShouldKeepDisablePictures(t *testing.T) {
 		assert.Equal(t, disable, config.MobileCredential.DisablePictures)
 	}
 }
+
+func TestValidateMobileCredentialShouldWarnWhenApproveOnlyEnabled(t *testing.T) {
+	config := newMobileCredentialConfig()
+	config.MobileCredential.EnableApproveOnly = true
+	config.MobileCredential.Attestation.Mode = schema.MobileCredentialAttestationModeNone
+
+	v := schema.NewStructValidator()
+
+	ValidateMobileCredential(config, v)
+
+	assert.Len(t, v.Errors(), 0)
+	require.Len(t, v.Warnings(), 2)
+	assert.EqualError(t, v.Warnings()[0], "mobile_credential: option 'enable_approve_only' is true which means users may choose to approve sign in requests without a number or pictures, which allows them to approve a request they did not start and is not recommended")
+	assert.True(t, config.MobileCredential.EnableApproveOnly)
+}
+
+func TestValidateMobileCredentialShouldNotWarnWhenApproveOnlyDisabled(t *testing.T) {
+	config := newMobileCredentialConfig()
+	config.MobileCredential.Attestation.Mode = schema.MobileCredentialAttestationModeRequired
+	config.MobileCredential.Attestation.Android = []schema.MobileCredentialAndroidIdentity{{PackageName: "com.example.app", SigningCertificateDigests: []string{strings.Repeat("ab", 32)}}}
+
+	v := schema.NewStructValidator()
+
+	ValidateMobileCredential(config, v)
+
+	assert.Len(t, v.Errors(), 0)
+	assert.Len(t, v.Warnings(), 0)
+	assert.False(t, config.MobileCredential.EnableApproveOnly)
+	assert.False(t, schema.DefaultMobileCredentialConfiguration.EnableApproveOnly)
+}

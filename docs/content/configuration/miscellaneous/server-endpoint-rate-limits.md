@@ -304,7 +304,9 @@ Configures the rate limiter which applies per user, rather than per IP address, 
 flow. This limits how many requests can be pushed to a user's devices regardless of where they come from.
 
 When [sign_in_nonce_length](../second-factor/mobile-credential.md#sign_in_nonce_length) is `0` the number of requests
-in each bucket is halved, rounding up, as the user can then approve a request without entering a number.
+in each bucket is halved, rounding up, as the user can then approve a request without entering a number. The same
+applies to a user whose requests are approve only, as described for
+[enable_approve_only](../second-factor/mobile-credential.md#enable_approve_only).
 
 See [Common Options](#common-options) for the individual options for this section. The `ipv6_mask` option only applies
 to requests without an authenticated user, which are not expected as the endpoint requires one factor authentication.

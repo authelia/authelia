@@ -1361,3 +1361,47 @@ func TestRateLimiterGarbageCollectionDoesNotResetLimits(t *testing.T) {
 
 	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
 }
+
+func TestNewRateLimiterCondition(t *testing.T) {
+	limited := false
+	calls := 0
+
+	middleware := NewRateLimiter(
+		WithRateLimitBuckets(RateLimitBucketConfig{Period: time.Minute, Requests: 1}),
+		WithRateLimitCondition(func(ctx *AutheliaCtx) bool { return limited }),
+	).Middleware()
+
+	handler := middleware(func(ctx *AutheliaCtx) {
+		calls++
+
+		ctx.SetStatusCode(fasthttp.StatusOK)
+	})
+
+	for i := 0; i < 3; i++ {
+		ctx := newTestAutheliaCtx("192.168.1.1")
+
+		handler(ctx)
+
+		assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode(), "requests the condition excludes are neither limited nor counted")
+	}
+
+	limited = true
+
+	ctx := newTestAutheliaCtx("192.168.1.1")
+
+	handler(ctx)
+	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+
+	ctx = newTestAutheliaCtx("192.168.1.1")
+
+	handler(ctx)
+	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+
+	limited = false
+
+	ctx = newTestAutheliaCtx("192.168.1.1")
+
+	handler(ctx)
+	assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+	assert.Equal(t, 5, calls)
+}

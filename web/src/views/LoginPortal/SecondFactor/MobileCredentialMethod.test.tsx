@@ -138,6 +138,24 @@ describe("rendering", () => {
         expect(screen.queryByText("Open the Authelia app and enter this number")).not.toBeInTheDocument();
     });
 
+    it("renders an approval prompt for an approve only challenge", async () => {
+        initiateMock.mockResolvedValue({
+            expires_at: Math.floor(Date.now() / 1000) + 60,
+            nonce_length: 0,
+            nonce_mode: "none",
+            number: "",
+        });
+
+        renderMethod();
+
+        await vi.waitFor(() =>
+            expect(screen.getByText("Open the Authelia app and approve the request")).toBeInTheDocument(),
+        );
+        expect(document.getElementById("mobile-credential-approve")).not.toBeNull();
+        expect(document.getElementById("mobile-credential-number")).toBeNull();
+        expect(document.getElementById("mobile-credential-pictures")).toBeNull();
+    });
+
     it("renders the number when the challenge uses the number mode", async () => {
         initiateMock.mockResolvedValue({ ...challenge("42"), nonce_mode: "number" });
 

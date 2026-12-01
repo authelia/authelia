@@ -82,10 +82,23 @@ Only the browser session which created a challenge can use its approval, and an 
 ## Picture Matching
 
 Instead of a number, a sign in can show 3 pictures in the browser, and the user picks those 3 out of the 12 pictures
-the app shows. Each device chooses its mode in the app, and the user can also change it in the device settings of the
-portal. A sign in uses pictures only when every one of the user's devices has chosen them, otherwise it uses a number.
-A wrong pick voids the challenge, as a wrong number does. Registration always uses a number. Pictures can be turned off
-with the [disable_pictures](../../../configuration/second-factor/mobile-credential.md#disable_pictures) option.
+the app shows. A wrong pick voids the challenge, as a wrong number does. Pictures can be turned off with the
+[disable_pictures](../../../configuration/second-factor/mobile-credential.md#disable_pictures) option.
+
+## Approve Only
+
+If the administrator enables it with the
+[enable_approve_only](../../../configuration/second-factor/mobile-credential.md#enable_approve_only) option, a user can
+choose to sign in without matching anything: the browser asks them to approve the request in the app, and the app shows
+the request details with buttons to approve or deny. This is not recommended, as a user can then approve a request they
+did not start with a single tap.
+
+## Choosing How to Sign In
+
+Each device has a sign in mode: a number, pictures, or approve only. The app sends the user's preferred modes when the
+device is registered and Authelia uses the first one it offers, or a number. The user can change the mode in the app or
+in the device settings of the portal. A sign in uses pictures or approve only only when every one of the user's devices
+has chosen the same mode, otherwise it uses a number. Registration always uses a number.
 
 ## Authentication Method References
 

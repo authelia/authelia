@@ -1205,6 +1205,11 @@
     "env": "AUTHELIA_MOBILE_CREDENTIAL_DISPLAY_NAME"
   },
   {
+    "path": "mobile_credential.enable_approve_only",
+    "secret": false,
+    "env": "AUTHELIA_MOBILE_CREDENTIAL_ENABLE_APPROVE_ONLY"
+  },
+  {
     "path": "mobile_credential.registration_nonce_length",
     "secret": false,
     "env": "AUTHELIA_MOBILE_CREDENTIAL_REGISTRATION_NONCE_LENGTH"

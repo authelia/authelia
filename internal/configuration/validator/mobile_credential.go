@@ -64,6 +64,10 @@ func ValidateMobileCredential(config *schema.Configuration, validator *schema.St
 		validator.Push(fmt.Errorf(errFmtMobileCredentialSignInNonceLength, c.SignInNonceLength))
 	}
 
+	if c.EnableApproveOnly {
+		validator.PushWarning(errors.New(errMobileCredentialApproveOnlyEnabled))
+	}
+
 	validateMobileCredentialAttestation(c, validator)
 
 	if reasons := mobileCredentialUnavailableReasons(c); len(reasons) != 0 {

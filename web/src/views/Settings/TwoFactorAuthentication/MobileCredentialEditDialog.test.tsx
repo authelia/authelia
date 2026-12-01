@@ -243,3 +243,27 @@ it("reports a failed nonce mode change", async () => {
 
     expect(mocks.createErrorNotification).toHaveBeenCalledWith("There was a problem {{action}} the {{item}}");
 });
+
+it("offers only the modes which are offered", () => {
+    renderDialog(["number", "none"]);
+
+    expect(screen.getByText("Edit device")).toBeInTheDocument();
+    expect(document.getElementById("mobile-credential-nonce-mode-number")).not.toBeNull();
+    expect(document.getElementById("mobile-credential-nonce-mode-none")).not.toBeNull();
+    expect(document.getElementById("mobile-credential-nonce-mode-pictures")).toBeNull();
+    expect(screen.getByText("Approve in the app without matching")).toBeInTheDocument();
+});
+
+it("changes the nonce mode to approve only", async () => {
+    renderDialog(["number", "pictures", "none"]);
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("mobile-credential-nonce-mode-none") as HTMLElement);
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByText("Update"));
+    });
+
+    expect(updateModeMock).toHaveBeenCalledWith(5, "none");
+});

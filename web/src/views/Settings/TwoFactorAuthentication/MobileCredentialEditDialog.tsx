@@ -28,6 +28,14 @@ import {
 
 const MaxNameLength = 64;
 
+const NonceModeLabels: Record<MobileCredentialNonceMode, string> = {
+    none: "Approve in the app without matching",
+    number: "A number to enter in the app",
+    pictures: "Pictures to pick in the app",
+};
+
+const NonceModeOrder: MobileCredentialNonceMode[] = ["number", "pictures", "none"];
+
 function truncate(value: string) {
     return Array.from(value).slice(0, MaxNameLength).join("");
 }
@@ -47,7 +55,8 @@ const MobileCredentialEditDialog = function (props: Props) {
     const [errorName, setErrorName] = useState(false);
     const [mode, setMode] = useState<MobileCredentialNonceMode>();
 
-    const showModes = props.nonceModes?.includes("pictures") ?? false;
+    const offeredModes = NonceModeOrder.filter((value) => props.nonceModes?.includes(value));
+    const showModes = offeredModes.length > 1;
     const currentMode = props.device?.nonce_mode ?? "number";
     const selectedMode = mode ?? currentMode;
     const changedMode = showModes && selectedMode !== currentMode;
@@ -178,18 +187,14 @@ const MobileCredentialEditDialog = function (props: Props) {
                             value={selectedMode}
                             onValueChange={(value) => setMode(value as MobileCredentialNonceMode)}
                         >
-                            <div className="flex items-center gap-2">
-                                <RadioGroupItem id="mobile-credential-nonce-mode-number" value="number" />
-                                <Label htmlFor="mobile-credential-nonce-mode-number">
-                                    {translate("A number to enter in the app")}
-                                </Label>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <RadioGroupItem id="mobile-credential-nonce-mode-pictures" value="pictures" />
-                                <Label htmlFor="mobile-credential-nonce-mode-pictures">
-                                    {translate("Pictures to pick in the app")}
-                                </Label>
-                            </div>
+                            {offeredModes.map((value) => (
+                                <div key={value} className="flex items-center gap-2">
+                                    <RadioGroupItem id={`mobile-credential-nonce-mode-${value}`} value={value} />
+                                    <Label htmlFor={`mobile-credential-nonce-mode-${value}`}>
+                                        {translate(NonceModeLabels[value])}
+                                    </Label>
+                                </div>
+                            ))}
                         </RadioGroup>
                     </div>
                 ) : null}

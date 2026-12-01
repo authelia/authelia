@@ -429,7 +429,12 @@ func appUserAgentSummary(userAgent string) string {
 func appNewChallengeNonce(ctx *middlewares.AutheliaCtx, challenge *model.MobileCredentialChallenge, mode string) (err error) {
 	challenge.NonceMode = mode
 
-	if mode == mobile.NonceModePictures {
+	switch mode {
+	case mobile.NonceModeNone:
+		challenge.Number, challenge.NonceLength = "", 0
+
+		return nil
+	case mobile.NonceModePictures:
 		var offered, answer []int
 
 		if offered, answer, err = mobile.NewPictures(); err != nil {
@@ -443,6 +448,7 @@ func appNewChallengeNonce(ctx *middlewares.AutheliaCtx, challenge *model.MobileC
 		return nil
 	}
 
+	challenge.NonceMode = mobile.NonceModeNumber
 	challenge.NonceLength = ctx.Configuration.MobileCredential.SignInNonceLength
 
 	if challenge.Number, err = mobile.NewNonce(challenge.NonceLength); err != nil {
@@ -458,7 +464,11 @@ func appNewChallengePOSTResponse(challenge model.MobileCredentialChallenge) (res
 		ExpiresAt: challenge.ExpiresAt.Unix(),
 	}
 
-	if response.NonceMode != mobile.NonceModePictures {
+	switch response.NonceMode {
+	case mobile.NonceModeNone:
+		return response, nil
+	case mobile.NonceModePictures:
+	default:
 		response.Number = challenge.Number
 		response.NonceLength = challenge.NonceLength
 
@@ -472,4 +482,22 @@ func appNewChallengePOSTResponse(challenge model.MobileCredentialChallenge) (res
 	}
 
 	return response, nil
+}
+
+// MobileCredentialApproveOnly returns true if a challenge created now for the user of the session would be approve
+// only. It is used to rate limit the creation of such challenges more strictly.
+func MobileCredentialApproveOnly(ctx *middlewares.AutheliaCtx) bool {
+	userSession, err := ctx.GetSession()
+	if err != nil || userSession.Username == "" {
+		return false
+	}
+
+	devices, err := ctx.Providers.StorageProvider.LoadMobileCredentialsByUsername(ctx, userSession.Username)
+	if err != nil {
+		ctx.Logger.WithError(err).WithField(logging.FieldUsername, userSession.Username).Error("Error occurred loading the mobile credentials to determine the rate limit")
+
+		return false
+	}
+
+	return appSignInNonceMode(ctx, devices) == mobile.NonceModeNone
 }
