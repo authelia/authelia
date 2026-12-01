@@ -245,23 +245,23 @@ another user's account, and the two signing keys stored in the `encryption` tabl
 
 The encrypted data in the database with the various AAD's used is as follows:
 
-|               Table               |    Column    |                       Additional Authenticated Data (AAD)                       |                                               Rationale                                                |
-| :-------------------------------: | :----------: | :-----------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------: |
-|            encryption             |    value     |                   `authelia:storage:encryption:value:<name>`                    | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|            cached_data            |    value     |                   `authelia:storage:cached_data:value:<name>`                   | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|           one_time_code           |     code     |                `authelia:storage:one_time_code:code:<signature>`                | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|        totp_configurations        |    secret    |            `authelia:storage:totp_configurations:secret:<username>`             | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|       webauthn_credentials        |  public_key  |         `authelia:storage:webauthn_credentials:public_key:<kid>:<rpid>`         |                     Prevents [Bad Actors](#bad-actors) from compromising security                      |
-|       webauthn_credentials        | attestation  |        `authelia:storage:webauthn_credentials:attestation:<kid>:<rpid>`         |                     Prevents [Bad Actors](#bad-actors) from compromising security                      |
-| oauth2_authorization_code_session | session_data |  `authelia:storage:oauth2_authorization_code_session:session_data:<signature>`  | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|    oauth2_device_code_session     | session_data |     `authelia:storage:oauth2_device_code_session:session_data:<signature>`      | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|    oauth2_access_token_session    | session_data |     `authelia:storage:oauth2_access_token_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|   oauth2_refresh_token_session    | session_data |    `authelia:storage:oauth2_refresh_token_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|    oauth2_pkce_request_session    | session_data |     `authelia:storage:oauth2_pkce_request_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|   oauth2_openid_connect_session   | session_data |    `authelia:storage:oauth2_openid_connect_session:session_data:<signature>`    | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|        oauth2_par_context         | session_data | `authelia:storage:oauth2_pushed_authorization_session:session_data:<signature>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|        mobile_credentials         | server_private_key | `authelia:storage:mobile_credentials:server_private_key:<device_id>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
-|  mobile_credential_registrations  | server_private_key | `authelia:storage:mobile_credential_registrations:server_private_key:<code>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|               Table               |       Column       |                       Additional Authenticated Data (AAD)                       |                                               Rationale                                                |
+| :-------------------------------: | :----------------: | :-----------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------: |
+|            encryption             |       value        |                   `authelia:storage:encryption:value:<name>`                    | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|            cached_data            |       value        |                   `authelia:storage:cached_data:value:<name>`                   | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|           one_time_code           |        code        |                `authelia:storage:one_time_code:code:<signature>`                | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|        totp_configurations        |       secret       |            `authelia:storage:totp_configurations:secret:<username>`             | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|       webauthn_credentials        |     public_key     |         `authelia:storage:webauthn_credentials:public_key:<kid>:<rpid>`         |                     Prevents [Bad Actors](#bad-actors) from compromising security                      |
+|       webauthn_credentials        |    attestation     |        `authelia:storage:webauthn_credentials:attestation:<kid>:<rpid>`         |                     Prevents [Bad Actors](#bad-actors) from compromising security                      |
+| oauth2_authorization_code_session |    session_data    |  `authelia:storage:oauth2_authorization_code_session:session_data:<signature>`  | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|    oauth2_device_code_session     |    session_data    |     `authelia:storage:oauth2_device_code_session:session_data:<signature>`      | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|    oauth2_access_token_session    |    session_data    |     `authelia:storage:oauth2_access_token_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|   oauth2_refresh_token_session    |    session_data    |    `authelia:storage:oauth2_refresh_token_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|    oauth2_pkce_request_session    |    session_data    |     `authelia:storage:oauth2_pkce_request_session:session_data:<signature>`     | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|   oauth2_openid_connect_session   |    session_data    |    `authelia:storage:oauth2_openid_connect_session:session_data:<signature>`    | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|        oauth2_par_context         |    session_data    | `authelia:storage:oauth2_pushed_authorization_session:session_data:<signature>` | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|        mobile_credentials         | server_private_key |      `authelia:storage:mobile_credentials:server_private_key:<device_id>`       | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
+|  mobile_credential_registrations  | server_private_key |  `authelia:storage:mobile_credential_registrations:server_private_key:<code>`   | Prevents a [Leaked Database](#leaked-database) or [Bad Actors](#bad-actors) from compromising security |
 
 You will note that the pattern for the additional authenticated data is the same for all tables and columns with a few
 exceptions. The format is `authelia:storage:<table>:<column>:<row>` for basically every table, column, and row
@@ -278,7 +278,7 @@ the row:
 |       totp_configurations       |     `username`      |
 |      webauthn_credentials       |        `kid`        |
 |           `oauth2_*`            |     `signature`     |
-|    mobile_credentials    |     `device_id`     |
+|       mobile_credentials        |     `device_id`     |
 | mobile_credential_registrations | `code`, hex encoded |
 
 The first exception is the `webauthn_credentials` table where the additional authenticated data is additionally different

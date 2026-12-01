@@ -29,9 +29,10 @@ func BodyHash(body []byte) string {
 	return base64.RawURLEncoding.EncodeToString(h[:])
 }
 
-// RegistrationString builds the registration signed string.
-func RegistrationString(baseURL, challenge, number, verifier, deviceKeyThumbprint, deviceTransportKeyThumbprint, serverKeyThumbprint string) string {
-	return strings.Join([]string{PurposeRegister, EncodeURLField(baseURL), challenge, number, verifier, deviceKeyThumbprint, deviceTransportKeyThumbprint, serverKeyThumbprint}, separator)
+// RegistrationString builds the registration signed string. The thumbprint of an approval key which is absent is the
+// empty string.
+func RegistrationString(baseURL, challenge, verifier, deviceKeyThumbprint, deviceTransportKeyThumbprint, deviceReauthenticationKeyThumbprint, devicePresenceKeyThumbprint, serverKeyThumbprint string) string {
+	return strings.Join([]string{PurposeRegister, EncodeURLField(baseURL), challenge, verifier, deviceKeyThumbprint, deviceTransportKeyThumbprint, deviceReauthenticationKeyThumbprint, devicePresenceKeyThumbprint, serverKeyThumbprint}, separator)
 }
 
 // ApprovalString builds the approval signed string, which commits to the jti of the check response which delivered

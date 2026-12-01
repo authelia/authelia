@@ -397,6 +397,25 @@ func TestMobileCredentialShouldReportDecisions(t *testing.T) {
 }
 
 func TestMobileCredentialShouldUpgradeWithAttestedDevice(t *testing.T) {
+	testCases := []struct {
+		name     string
+		level    string
+		verified bool
+		amr      []string
+	}{
+		{"ShouldReportUserForBiometrics", mobile.ApprovalCheckBiometrics, true, []string{"pwd", "kba", "pop", "hwk", "user", "mfa", "mca"}},
+		{"ShouldReportUserForReauthentication", mobile.ApprovalCheckReauthentication, true, []string{"pwd", "kba", "pop", "hwk", "user", "mfa", "mca"}},
+		{"ShouldNotReportUserForNone", mobile.ApprovalCheckNone, false, []string{"pwd", "kba", "pop", "hwk", "mfa", "mca"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			testMobileCredentialShouldUpgradeWithAttestedDevice(t, tc.level, tc.verified, tc.amr)
+		})
+	}
+}
+
+func testMobileCredentialShouldUpgradeWithAttestedDevice(t *testing.T, level string, verified bool, amr []string) {
 	p := newAppPortal(t)
 	s := p.login("john")
 
@@ -434,6 +453,7 @@ func TestMobileCredentialShouldUpgradeWithAttestedDevice(t *testing.T) {
 	row.State = model.MobileCredentialChallengeStateApproved
 	row.DecidedAt = sql.NullTime{Time: p.env.clock.Now(), Valid: true}
 	row.DecidedDeviceID = sql.NullString{String: deviceID, Valid: true}
+	row.DecidedApprovalCheck = sql.NullString{String: level, Valid: true}
 
 	updated, err = p.env.storage.UpdateMobileCredentialChallengeDecision(t.Context(), *row)
 	require.NoError(t, err)
@@ -446,8 +466,8 @@ func TestMobileCredentialShouldUpgradeWithAttestedDevice(t *testing.T) {
 
 	userSession := s.session()
 	assert.True(t, userSession.AuthenticationMethodRefs.AppHardware)
-	assert.True(t, userSession.AuthenticationMethodRefs.AppUserVerified)
-	assert.ElementsMatch(t, []string{"pwd", "kba", "pop", "hwk", "user", "mfa", "mca"}, userSession.AuthenticationMethodRefs.MarshalRFC8176())
+	assert.Equal(t, verified, userSession.AuthenticationMethodRefs.AppUserVerified)
+	assert.ElementsMatch(t, amr, userSession.AuthenticationMethodRefs.MarshalRFC8176())
 }
 
 func TestMobileCredentialShouldFailWithoutDevices(t *testing.T) {

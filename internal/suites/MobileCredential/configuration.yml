@@ -72,9 +72,8 @@ webauthn:
   display_name: 'Authelia'
   timeout: '60 seconds'
 
-mobile_credential:
+mobile_app:
   display_name: 'Authelia Suite'
-  registration_nonce_length: 2
   sign_in_nonce_length: 2
   attestation:
     mode: 'none'

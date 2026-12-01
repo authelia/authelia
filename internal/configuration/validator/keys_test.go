@@ -37,6 +37,16 @@ func TestShouldNotValidateBadKeys(t *testing.T) {
 	assert.EqualError(t, errs[1], "configuration key not expected: totp.skewy")
 }
 
+func TestShouldNotValidateRemovedMobileAppRegistrationNonceLength(t *testing.T) {
+	validator := schema.NewStructValidator()
+	ValidateKeys([]string{"mobile_app.sign_in_nonce_length", "mobile_app.registration_nonce_length"}, nil, "AUTHELIA_", validator)
+
+	errs := validator.Errors()
+	require.Len(t, errs, 1)
+
+	assert.EqualError(t, errs[0], "configuration key not expected: mobile_app.registration_nonce_length")
+}
+
 func TestShouldNotValidateBadEnvKeys(t *testing.T) {
 	configKeys := schema.Keys
 	configKeys = append(configKeys, "AUTHELIA__BAD_ENV_KEY")

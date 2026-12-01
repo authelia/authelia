@@ -67,7 +67,7 @@ func UserSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 
 		info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username)
 
-		has = info.HasTOTP || info.HasWebAuthn || info.HasDuo || info.HasMobileApp
+		has = info.HasTOTP || info.HasWebAuthn || info.HasDuo || (info.HasMobileApp && appSignInEnabled(ctx))
 
 		response.RequireSecondFactorSessions = err != nil || middlewares.HasSecondFactorMethodInfo(ctx, info)
 

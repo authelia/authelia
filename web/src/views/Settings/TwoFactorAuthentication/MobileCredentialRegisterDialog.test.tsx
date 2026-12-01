@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import {
     cancelMobileCredentialRegistration,
+    deleteMobileCredential,
     getMobileCredentialRegistration,
     startMobileCredentialRegistration,
 } from "@services/MobileCredential";
@@ -29,6 +30,7 @@ vi.mock("@contexts/NotificationsContext", () => ({
 
 vi.mock("@services/MobileCredential", () => ({
     cancelMobileCredentialRegistration: vi.fn(),
+    deleteMobileCredential: vi.fn(),
     getMobileCredentialRegistration: vi.fn(),
     startMobileCredentialRegistration: vi.fn(),
 }));
@@ -52,8 +54,11 @@ vi.mock("qrcode.react", () => ({
 const startMock = vi.mocked(startMobileCredentialRegistration);
 const getMock = vi.mocked(getMobileCredentialRegistration);
 const cancelMock = vi.mocked(cancelMobileCredentialRegistration);
+const deleteMock = vi.mocked(deleteMobileCredential);
 
-const qr = "authelia-app://login.example.com/api/register/app/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+const device = { model: "iPhone15,2", name: "Jane's iPhone", platform: "iOS" };
+
+const qr = "authelia-mobile://login.example.com/api/register/app/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
 
 function expiry(seconds = 300) {
     return Math.floor(Date.now() / 1000) + seconds;
@@ -61,8 +66,26 @@ function expiry(seconds = 300) {
 
 function renderDialog(open = true) {
     const setClosed = vi.fn();
+    const handleRefresh = vi.fn();
 
-    return { ...render(<MobileCredentialRegisterDialog open={open} setClosed={setClosed} />), setClosed };
+    return {
+        ...render(<MobileCredentialRegisterDialog open={open} setClosed={setClosed} handleRefresh={handleRefresh} />),
+        handleRefresh,
+        setClosed,
+    };
+}
+
+async function renderRegistered(registered: { device?: typeof device; id?: number }) {
+    getMock
+        .mockResolvedValueOnce({ device, expires_at: expiry(), state: "registering" })
+        .mockResolvedValueOnce({ state: "registered", ...registered });
+
+    const rendered = renderDialog();
+
+    await vi.waitFor(() => expect(screen.getByTestId("qr-code")).toBeInTheDocument());
+    await vi.advanceTimersByTimeAsync(4000);
+
+    return rendered;
 }
 
 beforeEach(() => {
@@ -72,6 +95,7 @@ beforeEach(() => {
     startMock.mockResolvedValue({ expires_at: expiry(), qr });
     getMock.mockResolvedValue({ expires_at: expiry(), state: "waiting" });
     cancelMock.mockResolvedValue(undefined);
+    deleteMock.mockResolvedValue({ data: { status: "OK" } } as any);
 });
 
 afterEach(() => {
@@ -96,19 +120,12 @@ it("shows the qr code, its text and a countdown", async () => {
     expect(document.getElementById("mobile-credential-register-countdown")).toBeInTheDocument();
 });
 
-it("walks from waiting to the number to registered", async () => {
+it("hides the qr code once a phone is registering and shows the device", async () => {
     getMock
         .mockResolvedValueOnce({ expires_at: expiry(), state: "waiting" })
-        .mockResolvedValueOnce({
-            device: { model: "iPhone15,2", name: "Jane's iPhone", platform: "iOS" },
-            expires_at: expiry(),
-            nonce_length: 2,
-            number: "07",
-            state: "confirm_number",
-        })
-        .mockResolvedValueOnce({ id: 12, state: "registered" });
+        .mockResolvedValueOnce({ device, expires_at: expiry(), state: "registering" });
 
-    const { setClosed } = renderDialog();
+    renderDialog();
 
     await vi.waitFor(() => expect(screen.getByTestId("qr-code")).toBeInTheDocument());
     expect(getMock).not.toHaveBeenCalled();
@@ -118,21 +135,74 @@ it("walks from waiting to the number to registered", async () => {
     expect(screen.getByTestId("qr-code")).toBeInTheDocument();
 
     await vi.advanceTimersByTimeAsync(2000);
-    expect(screen.getByText("07")).toBeInTheDocument();
-    expect(screen.getByText("Jane's iPhone, iOS")).toBeInTheDocument();
-    expect(screen.getByText("Enter this number in the Authelia app.")).toBeInTheDocument();
     expect(screen.queryByTestId("qr-code")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue(qr)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("copy-button")).not.toBeInTheDocument();
+    expect(screen.getByText("A phone is registering")).toBeInTheDocument();
+    expect(screen.getByText("Jane's iPhone, iPhone15,2")).toBeInTheDocument();
+    expect(screen.getByText("Confirm on the phone to finish registering it.")).toBeInTheDocument();
+    expect(document.getElementById("mobile-credential-register-countdown")).toBeInTheDocument();
 
     await vi.advanceTimersByTimeAsync(2000);
-    expect(screen.getByTestId("success-icon")).toBeInTheDocument();
-    expect(mocks.createSuccessNotification).toHaveBeenCalled();
+    expect(getMock).toHaveBeenCalledTimes(3);
+});
 
-    await vi.advanceTimersByTimeAsync(1500);
-    expect(setClosed).toHaveBeenCalledTimes(1);
-    expect(cancelMock).not.toHaveBeenCalled();
+it("shows the registered device with a way to remove it and refreshes the device list", async () => {
+    const { handleRefresh, setClosed } = await renderRegistered({ device, id: 12 });
+
+    expect(screen.getByTestId("success-icon")).toBeInTheDocument();
+    expect(screen.getByText("This device was registered")).toBeInTheDocument();
+    expect(screen.getByText("Jane's iPhone, iPhone15,2")).toBeInTheDocument();
+    expect(screen.getByText("If you do not recognize this device, remove it now.")).toBeInTheDocument();
+    expect(screen.getByText("Remove")).toBeInTheDocument();
+    expect(screen.queryByTestId("qr-code")).not.toBeInTheDocument();
+    expect(mocks.createSuccessNotification).toHaveBeenCalledTimes(1);
+    expect(handleRefresh).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(10000);
-    expect(getMock).toHaveBeenCalledTimes(3);
+    expect(setClosed).not.toHaveBeenCalled();
+    expect(getMock).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByText("Close"));
+
+    expect(setClosed).toHaveBeenCalledTimes(1);
+    expect(cancelMock).not.toHaveBeenCalled();
+    expect(deleteMock).not.toHaveBeenCalled();
+});
+
+it("removes the registered device", async () => {
+    const { setClosed } = await renderRegistered({ device, id: 12 });
+
+    fireEvent.click(screen.getByText("Remove"));
+
+    await vi.waitFor(() => expect(setClosed).toHaveBeenCalledTimes(1));
+    expect(deleteMock).toHaveBeenCalledWith(12);
+    expect(mocks.createSuccessNotification).toHaveBeenCalledTimes(2);
+    expect(mocks.createErrorNotification).not.toHaveBeenCalled();
+    expect(cancelMock).not.toHaveBeenCalled();
+});
+
+it.each([
+    ["rejected", () => deleteMock.mockResolvedValueOnce({ data: { status: "KO" } } as any)],
+    ["failed", () => deleteMock.mockRejectedValueOnce(new Error("network"))],
+])("keeps the registered device shown when the removal is %s", async (_, setup) => {
+    setup();
+
+    const { setClosed } = await renderRegistered({ device, id: 12 });
+
+    fireEvent.click(screen.getByText("Remove"));
+
+    await vi.waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledTimes(1));
+    expect(setClosed).not.toHaveBeenCalled();
+    expect(screen.getByText("Jane's iPhone, iPhone15,2")).toBeInTheDocument();
+    expect(screen.getByText("Remove")).toBeEnabled();
+});
+
+it("offers no removal when the registered device cannot be identified", async () => {
+    await renderRegistered({ device });
+
+    expect(screen.getByText("Jane's iPhone, iPhone15,2")).toBeInTheDocument();
+    expect(screen.queryByText("Remove")).not.toBeInTheDocument();
 });
 
 it.each(["failed", "expired"] as const)("shows the failure for %s and starts again", async (state) => {

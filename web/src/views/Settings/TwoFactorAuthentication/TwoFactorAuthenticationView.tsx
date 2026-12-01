@@ -48,7 +48,8 @@ const TwoFactorAuthenticationView = function () {
 
     const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn) ?? false;
     const enabledTOTP = configuration?.available_methods.has(SecondFactorMethod.TOTP) ?? false;
-    const enabledMobileApp = configuration?.available_methods.has(SecondFactorMethod.MobileApp) ?? false;
+    const signInMobileApp = configuration?.available_methods.has(SecondFactorMethod.MobileApp) ?? false;
+    const enabledMobileApp = configuration?.mobile_credential_enabled ?? signInMobileApp;
 
     const {
         data: userTOTPConfig,
@@ -243,7 +244,8 @@ const TwoFactorAuthenticationView = function () {
                         info={userInfo}
                         devices={appDevices}
                         registrationAvailable={configuration?.mobile_credential_registration ?? false}
-                        nonceModes={configuration?.mobile_credential_nonce_modes}
+                        nonceModes={signInMobileApp ? configuration?.mobile_credential_nonce_modes : undefined}
+                        signInEnabled={signInMobileApp}
                         handleRefreshState={handleRefreshAppState}
                     />
                 </div>

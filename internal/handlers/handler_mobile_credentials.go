@@ -74,6 +74,15 @@ func MobileCredentialPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	if body.NonceMode != nil && !appSignInEnabled(ctx) {
+		ctx.Logger.WithField(logging.FieldUsername, userSession.Username).Error("Error occurred updating the mobile credential: the nonce mode cannot be changed as sign in with the app is disabled")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return
+	}
+
 	if body.NonceMode != nil && !slices.Contains(appNonceModes(ctx), *body.NonceMode) {
 		ctx.Logger.WithField(logging.FieldUsername, userSession.Username).Errorf("Error occurred updating the mobile credential: the nonce mode '%s' is not offered", *body.NonceMode)
 

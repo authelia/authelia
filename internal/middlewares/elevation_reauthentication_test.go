@@ -196,6 +196,26 @@ func TestGetAdminReauthenticationState(t *testing.T) {
 			Expected: password,
 		},
 		{
+			Name:    "ShouldFallbackToPasswordWhenOnlyMethodMobileAppDisabled",
+			Mode:    schema.ElevatedSessionReauthenticationSecondFactor,
+			Session: session.UserSession{Username: john},
+			Setup: func(mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.MobileCredential.Disable = true
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).Return(model.UserInfo{HasMobileApp: true}, nil)
+			},
+			Expected: password,
+		},
+		{
+			Name:    "ShouldFallbackToPasswordWhenOnlyMethodMobileAppSignInDisabled",
+			Mode:    schema.ElevatedSessionReauthenticationSecondFactor,
+			Session: session.UserSession{Username: john},
+			Setup: func(mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.MobileCredential.DisableSignIn = true
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).Return(model.UserInfo{HasMobileApp: true}, nil)
+			},
+			Expected: password,
+		},
+		{
 			Name:    "ShouldCountRemainingEnabledMethodWhenAnotherDisabled",
 			Mode:    schema.ElevatedSessionReauthenticationSecondFactor,
 			Session: session.UserSession{Username: john},

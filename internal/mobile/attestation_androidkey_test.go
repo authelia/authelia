@@ -110,14 +110,16 @@ type testAndroidChainOpts struct {
 }
 
 type testAndroidEnv struct {
-	now                       time.Time
-	clock                     *clock.Fixed
-	rootKey                   *ecdsa.PrivateKey
-	root                      *x509.Certificate
-	status                    *testStatusServer
-	config                    schema.MobileCredentialAttestation
-	devicePrivateKey          *ecdsa.PrivateKey
-	deviceTransportPrivateKey *ecdsa.PrivateKey
+	now                              time.Time
+	clock                            *clock.Fixed
+	rootKey                          *ecdsa.PrivateKey
+	root                             *x509.Certificate
+	status                           *testStatusServer
+	config                           schema.MobileCredentialAttestation
+	devicePrivateKey                 *ecdsa.PrivateKey
+	deviceReauthenticationPrivateKey *ecdsa.PrivateKey
+	devicePresencePrivateKey         *ecdsa.PrivateKey
+	deviceTransportPrivateKey        *ecdsa.PrivateKey
 }
 
 func newTestAndroidEnv(t *testing.T) *testAndroidEnv {
@@ -153,8 +155,10 @@ func newTestAndroidEnv(t *testing.T) *testAndroidEnv {
 				{PackageName: testAndroidPackage, SigningCertificateDigests: []string{hex.EncodeToString(testAndroidDigest[:])}},
 			},
 		},
-		devicePrivateKey:          testGenerateKey(t),
-		deviceTransportPrivateKey: testGenerateKey(t),
+		devicePrivateKey:                 testGenerateKey(t),
+		deviceReauthenticationPrivateKey: testGenerateKey(t),
+		devicePresencePrivateKey:         testGenerateKey(t),
+		deviceTransportPrivateKey:        testGenerateKey(t),
 	}
 }
 
@@ -188,16 +192,33 @@ func (e *testAndroidEnv) input(t *testing.T, device, deviceTransport func(o *tes
 
 	return AttestationInput{
 		Format:               AttestationFormatAndroidKey,
-		DeviceChain:          e.chain(t, ao, &e.devicePrivateKey.PublicKey, true),
-		DeviceTransportChain: e.chain(t, to, &e.deviceTransportPrivateKey.PublicKey, false),
+		DeviceChain:          e.chain(t, ao, &e.devicePrivateKey.PublicKey, androidKeyPolicyBiometrics),
+		DeviceTransportChain: e.chain(t, to, &e.deviceTransportPrivateKey.PublicKey, androidKeyPolicyNoAuthRequired),
 		DeviceKey:            testSPKI(t, &e.devicePrivateKey.PublicKey),
 		DeviceTransportKey:   testSPKI(t, &e.deviceTransportPrivateKey.PublicKey),
 		Challenge:            exChallenge,
 	}
 }
 
-func (e *testAndroidEnv) chain(t *testing.T, o *testAndroidChainOpts, key *ecdsa.PublicKey, userAuthentication bool) []string {
-	kd := testKeyDescription(t, o, userAuthentication)
+func (e *testAndroidEnv) withApprovalKeys(t *testing.T, in *AttestationInput, reauthentication, presence func(o *testAndroidChainOpts)) {
+	ro, po := e.defaultOpts(), e.defaultOpts()
+
+	if reauthentication != nil {
+		reauthentication(ro)
+	}
+
+	if presence != nil {
+		presence(po)
+	}
+
+	in.DeviceReauthenticationChain = e.chain(t, ro, &e.deviceReauthenticationPrivateKey.PublicKey, androidKeyPolicyReauthentication)
+	in.DeviceReauthenticationKey = testSPKI(t, &e.deviceReauthenticationPrivateKey.PublicKey)
+	in.DevicePresenceChain = e.chain(t, po, &e.devicePresencePrivateKey.PublicKey, androidKeyPolicyNoAuthRequired)
+	in.DevicePresenceKey = testSPKI(t, &e.devicePresencePrivateKey.PublicKey)
+}
+
+func (e *testAndroidEnv) chain(t *testing.T, o *testAndroidChainOpts, key *ecdsa.PublicKey, policy androidKeyPolicy) []string {
+	kd := testKeyDescription(t, o, policy)
 
 	ext := pkix.Extension{Id: oidAndroidKeyDescription, Value: kd}
 
@@ -268,7 +289,7 @@ func (e *testAndroidEnv) chain(t *testing.T, o *testAndroidChainOpts, key *ecdsa
 	}
 }
 
-func testKeyDescription(t *testing.T, o *testAndroidChainOpts, userAuthentication bool) []byte {
+func testKeyDescription(t *testing.T, o *testAndroidChainOpts, policy androidKeyPolicy) []byte {
 	appID, err := asn1.Marshal(attestationApplicationID{
 		PackageInfos:     []attestationPackageInfo{{PackageName: []byte(o.packageName), Version: 42}},
 		SignatureDigests: o.digests,
@@ -290,9 +311,12 @@ func testKeyDescription(t *testing.T, o *testAndroidChainOpts, userAuthenticatio
 		testTagged(10, testMarshal(t, 1, "")),
 	}
 
-	if userAuthentication {
+	switch policy {
+	case androidKeyPolicyBiometrics:
 		hardware = append(hardware, testTagged(504, testMarshal(t, 2, "")))
-	} else {
+	case androidKeyPolicyReauthentication:
+		hardware = append(hardware, testTagged(504, testMarshal(t, 3, "")))
+	default:
 		hardware = append(hardware, testTagged(503, asn1.NullBytes))
 	}
 
@@ -409,14 +433,113 @@ func TestShouldReportLowerAndroidSecurityLevel(t *testing.T) {
 	assert.Equal(t, "TrustedEnvironment", result.Detail)
 }
 
-func TestShouldAcceptZeroAuthTimeout(t *testing.T) {
+func TestShouldRejectZeroAuthTimeout(t *testing.T) {
 	env := newTestAndroidEnv(t)
 
 	_, err := env.verifier().Verify(context.Background(), env.input(t, func(o *testAndroidChainOpts) {
 		o.hardware = testWith(testTagged(505, []byte{0x02, 0x01, 0x00}))
 	}, nil))
 
+	assert.EqualError(t, err, "error verifying attestation format 'android-key': device certificate chain: auth timeout is present")
+}
+
+func TestShouldVerifyAndroidKeyAttestationWithEveryApprovalKey(t *testing.T) {
+	env := newTestAndroidEnv(t)
+
+	in := env.input(t, nil, nil)
+	env.withApprovalKeys(t, &in, nil, nil)
+
+	result, err := env.verifier().Verify(context.Background(), in)
+
+	require.NoError(t, err)
+	assert.Equal(t, AttestationResult{Format: AttestationFormatAndroidKey, Identity: testAndroidPackage, Detail: "TrustedEnvironment", Attested: true}, result)
+}
+
+func TestShouldVerifyAndroidKeyAttestationWithOnlyPresenceKey(t *testing.T) {
+	env := newTestAndroidEnv(t)
+
+	in := env.input(t, nil, nil)
+	env.withApprovalKeys(t, &in, nil, nil)
+
+	in.DeviceKey, in.DeviceChain = nil, nil
+	in.DeviceReauthenticationKey, in.DeviceReauthenticationChain = nil, nil
+
+	_, err := env.verifier().Verify(context.Background(), in)
+
 	assert.NoError(t, err)
+}
+
+func TestShouldRejectInvalidAndroidApprovalKeyAttestation(t *testing.T) {
+	testCases := []struct {
+		name             string
+		reauthentication func(o *testAndroidChainOpts)
+		presence         func(o *testAndroidChainOpts)
+		input            func(in *AttestationInput)
+		err              string
+	}{
+		{
+			name:             "ShouldRejectReauthenticationUserAuthTypeBiometricOnly",
+			reauthentication: func(o *testAndroidChainOpts) { o.hardware = testWith(testTagged(504, []byte{0x02, 0x01, 0x02})) },
+			err:              "device reauthentication certificate chain: user auth type 2 is not 3",
+		},
+		{
+			name:             "ShouldRejectReauthenticationNoAuthRequired",
+			reauthentication: func(o *testAndroidChainOpts) { o.hardware = testWith(testTagged(503, asn1.NullBytes)) },
+			err:              "device reauthentication certificate chain: no auth required is present",
+		},
+		{
+			name:             "ShouldRejectReauthenticationAuthTimeout",
+			reauthentication: func(o *testAndroidChainOpts) { o.hardware = testWith(testTagged(505, []byte{0x02, 0x01, 0x00})) },
+			err:              "device reauthentication certificate chain: auth timeout is present",
+		},
+		{
+			name:     "ShouldRejectPresenceWithoutNoAuthRequired",
+			presence: func(o *testAndroidChainOpts) { o.hardware = testWithout(503) },
+			err:      "device presence certificate chain: no auth required is absent",
+		},
+		{
+			name:     "ShouldRejectPresenceWrongChallenge",
+			presence: func(o *testAndroidChainOpts) { o.challenge = exVerifier },
+			err:      "device presence certificate chain: attestation challenge does not match",
+		},
+		{
+			name:  "ShouldRejectReauthenticationKeyWithoutChain",
+			input: func(in *AttestationInput) { in.DeviceReauthenticationChain = nil },
+			err:   "device reauthentication certificate chain: chain is empty",
+		},
+		{
+			name:  "ShouldRejectPresenceChainWithoutKey",
+			input: func(in *AttestationInput) { in.DevicePresenceKey = nil },
+			err:   "device presence certificate chain: the chain was sent without its key",
+		},
+		{
+			name:  "ShouldRejectDeviceChainWithoutKey",
+			input: func(in *AttestationInput) { in.DeviceKey = nil },
+			err:   "device certificate chain: the chain was sent without its key",
+		},
+		{
+			name:     "ShouldRejectPresenceMatchingAnotherIdentity",
+			presence: func(o *testAndroidChainOpts) { o.packageName = testAndroidOtherPackage },
+			err:      "device presence certificate chain: attestation application id does not match any configured android identity",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestAndroidEnv(t)
+
+			in := env.input(t, nil, nil)
+			env.withApprovalKeys(t, &in, tc.reauthentication, tc.presence)
+
+			if tc.input != nil {
+				tc.input(&in)
+			}
+
+			_, err := env.verifier().Verify(context.Background(), in)
+
+			assert.EqualError(t, err, "error verifying attestation format 'android-key': "+tc.err)
+		})
+	}
 }
 
 func TestShouldRejectInvalidAndroidKeyAttestation(t *testing.T) {
@@ -507,7 +630,7 @@ func TestShouldRejectInvalidAndroidKeyAttestation(t *testing.T) {
 		{
 			name:   "ShouldRejectDeviceUserAuthTypeWithPassword",
 			device: func(o *testAndroidChainOpts) { o.hardware = testWith(testTagged(504, []byte{0x02, 0x01, 0x03})) },
-			err:    "device certificate chain: user auth type 3 is not biometric only",
+			err:    "device certificate chain: user auth type 3 is not 2",
 		},
 		{
 			name:   "ShouldRejectDeviceUserAuthTypeAbsent",
@@ -517,7 +640,7 @@ func TestShouldRejectInvalidAndroidKeyAttestation(t *testing.T) {
 		{
 			name:   "ShouldRejectDeviceAuthTimeout",
 			device: func(o *testAndroidChainOpts) { o.hardware = testWith(testTagged(505, []byte{0x02, 0x01, 0x1e})) },
-			err:    "device certificate chain: auth timeout 30 is not zero",
+			err:    "device certificate chain: auth timeout is present",
 		},
 		{
 			name:            "ShouldRejectDeviceTransportWithoutNoAuthRequired",
@@ -597,7 +720,7 @@ func TestShouldRejectInvalidAndroidKeyAttestation(t *testing.T) {
 		{
 			name:   "ShouldRejectDeviceAuthTimeoutOnlyInSoftware",
 			device: func(o *testAndroidChainOpts) { o.software = testWith(testTagged(505, []byte{0x02, 0x01, 0x1e})) },
-			err:    "device certificate chain: auth timeout 30 is not zero",
+			err:    "device certificate chain: auth timeout is present",
 		},
 		{
 			name: "ShouldRejectDeviceTransportNoAuthRequiredOnlyInSoftware",

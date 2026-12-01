@@ -8,7 +8,9 @@ CREATE TABLE IF NOT EXISTS mobile_credentials (
     name VARCHAR(64) NOT NULL,
     model VARCHAR(64) NOT NULL,
     platform VARCHAR(16) NOT NULL,
-    device_key BLOB NOT NULL,
+    device_key BLOB NULL DEFAULT NULL,
+    device_reauthentication_key BLOB NULL DEFAULT NULL,
+    device_presence_key BLOB NULL DEFAULT NULL,
     device_transport_key BLOB NOT NULL,
     server_private_key BLOB NOT NULL,
     server_key_id VARCHAR(64) NOT NULL,
@@ -33,8 +35,6 @@ CREATE TABLE IF NOT EXISTS mobile_credential_registrations (
     username VARCHAR(100) NOT NULL,
     portal_binding BLOB NOT NULL,
     base_url TEXT NOT NULL,
-    number VARCHAR(8) NOT NULL,
-    nonce_length SMALLINT NOT NULL,
     state VARCHAR(16) NOT NULL,
     begun_at TIMESTAMP NULL DEFAULT NULL,
     session_expires_at TIMESTAMP NULL DEFAULT NULL,
@@ -46,8 +46,7 @@ CREATE TABLE IF NOT EXISTS mobile_credential_registrations (
     device_name VARCHAR(64) NULL DEFAULT NULL,
     device_id VARCHAR(256) NULL DEFAULT NULL,
     server_private_key BLOB NULL DEFAULT NULL,
-    server_key_id VARCHAR(64) NULL DEFAULT NULL,
-    CONSTRAINT mobile_credential_registrations_nonce_length_chk CHECK (nonce_length BETWEEN 2 AND 8)
+    server_key_id VARCHAR(64) NULL DEFAULT NULL
 );
 
 CREATE UNIQUE INDEX mobile_credential_registrations_code_key ON mobile_credential_registrations (code);
@@ -71,8 +70,10 @@ CREATE TABLE IF NOT EXISTS mobile_credential_challenges (
     bound_device_id VARCHAR(256) NULL DEFAULT NULL,
     bound_code_challenge VARCHAR(64) NULL DEFAULT NULL,
     bound_jti VARCHAR(256) NULL DEFAULT NULL,
+    bound_approval_check_minimum VARCHAR(16) NULL DEFAULT NULL,
     decided_at TIMESTAMP NULL DEFAULT NULL,
     decided_device_id VARCHAR(256) NULL DEFAULT NULL,
+    decided_approval_check VARCHAR(16) NULL DEFAULT NULL,
     portal_url TEXT NULL DEFAULT NULL,
     requested_url TEXT NULL DEFAULT NULL,
     remote_ip VARCHAR(64) NULL DEFAULT NULL,

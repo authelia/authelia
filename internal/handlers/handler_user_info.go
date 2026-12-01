@@ -139,7 +139,7 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 		userInfo.HasDuo = false
 	}
 
-	if ctx.Configuration.MobileCredential.Disable {
+	if ctx.Configuration.MobileCredential.Disable || ctx.Configuration.MobileCredential.DisableSignIn {
 		userInfo.HasMobileApp = false
 	}
 

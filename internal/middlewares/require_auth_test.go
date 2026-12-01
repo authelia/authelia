@@ -1393,6 +1393,12 @@ func TestRequireElevatedSecondFactor(t *testing.T) {
 				config.MobileCredential.Disable = true
 			},
 		},
+		{
+			name: "ShouldAdmitUserWithMobileAppWhenSignInIsDisabled", info: model.UserInfo{HasMobileApp: true}, expected: true,
+			configure: func(config *schema.Configuration) {
+				config.MobileCredential.DisableSignIn = true
+			},
+		},
 	}
 
 	for _, tc := range testCases {

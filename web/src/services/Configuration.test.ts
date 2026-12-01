@@ -60,6 +60,36 @@ it("passes the mobile credential registration through", async () => {
     expect(result.mobile_credential_registration).toBe(true);
 });
 
+it("defaults the mobile credential to enabled when the method is available", async () => {
+    (toSecondFactorMethod as any).mockImplementation((m: string) =>
+        m === "mobile_app" ? SecondFactorMethod.MobileApp : SecondFactorMethod.TOTP,
+    );
+    (Get as any).mockResolvedValue({
+        available_methods: ["mobile_app"],
+        password_change_disabled: false,
+        password_reset_disabled: false,
+    });
+
+    const result = await getConfiguration();
+    expect(result.mobile_credential_enabled).toBe(true);
+});
+
+it("passes the mobile credential enabled flag through while sign in is off", async () => {
+    (toSecondFactorMethod as any).mockImplementation((m: string) =>
+        m === "mobile_app" ? SecondFactorMethod.MobileApp : SecondFactorMethod.TOTP,
+    );
+    (Get as any).mockResolvedValue({
+        available_methods: ["totp"],
+        mobile_credential_enabled: true,
+        password_change_disabled: false,
+        password_reset_disabled: false,
+    });
+
+    const result = await getConfiguration();
+    expect(result.mobile_credential_enabled).toBe(true);
+    expect(result.available_methods.has(SecondFactorMethod.MobileApp)).toBe(false);
+});
+
 it("defaults the mobile credential nonce modes to the number mode", async () => {
     (Get as any).mockResolvedValue({
         available_methods: [],

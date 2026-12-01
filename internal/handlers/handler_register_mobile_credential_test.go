@@ -31,7 +31,7 @@ import (
 const (
 	appPortalHost      = "login.example.com:8080"
 	appPortalBaseURL   = "https://login.example.com:8080"
-	appPortalQRPrefix  = "authelia-app://login.example.com:8080/api/register/app/"
+	appPortalQRPrefix  = "authelia-mobile://login.example.com:8080/api/register/app/"
 	appPortalCookie    = "__Host-Http-authelia_session"
 	appPortalUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0"
 )
@@ -255,24 +255,18 @@ func TestMobileCredentialRegistrationShouldRegisterDevice(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, appPortalBaseURL, begin.BaseURL)
 
-	confirm := s.registrationGET()
-	assert.Equal(t, "confirm_number", confirm["state"])
-	assert.Equal(t, float64(2), confirm["nonce_length"])
-	assert.Equal(t, float64(begin.ExpiresAt), confirm["expires_at"])
-	assert.Equal(t, map[string]any{"platform": "iOS", "model": "iPhone15,2", "name": "Jane's iPhone"}, confirm["device"])
+	registering := map[string]any{"platform": "iOS", "model": "iPhone15,2", "name": "Jane's iPhone"}
 
-	number, ok := confirm["number"].(string)
-	require.True(t, ok, "number must be a JSON string")
-	assert.Regexp(t, `^[0-9]{2}$`, number)
+	assert.Equal(t, appRegistrationGETData{"state": "registering", "expires_at": float64(begin.ExpiresAt), "device": registering}, s.registrationGET())
 
-	require.NoError(t, d.RegisterConfirm(number))
+	require.NoError(t, d.RegisterConfirm())
 	assert.Equal(t, "john", d.Username)
 	assert.Equal(t, appPortalBaseURL, d.BaseURL)
 
 	device, err := p.env.storage.LoadMobileCredentialByDeviceID(t.Context(), d.DeviceID)
 	require.NoError(t, err)
 
-	assert.Equal(t, appRegistrationGETData{"state": "registered", "id": float64(device.ID)}, s.registrationGET())
+	assert.Equal(t, appRegistrationGETData{"state": "registered", "id": float64(device.ID), "device": registering}, s.registrationGET())
 	assert.Equal(t, "john", device.Username)
 	assert.Equal(t, appPortalBaseURL, device.BaseURL)
 
@@ -295,7 +289,7 @@ func TestMobileCredentialRegistrationShouldUseBasePath(t *testing.T) {
 	s := p.login("john")
 
 	created := s.registrationPUT()
-	assert.True(t, strings.HasPrefix(created.QR, "authelia-app://login.example.com:8080/authelia/api/register/app/"), created.QR)
+	assert.True(t, strings.HasPrefix(created.QR, "authelia-mobile://login.example.com:8080/authelia/api/register/app/"), created.QR)
 }
 
 func TestMobileCredentialRegistrationShouldFailWithoutTrustedIdentities(t *testing.T) {
@@ -368,7 +362,7 @@ func TestMobileCredentialRegistrationShouldCancelPreviousCode(t *testing.T) {
 
 	assert.Equal(t, "waiting", s.registrationGET()["state"])
 
-	err = d.RegisterConfirm("00")
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 
 	_, err = p.env.device().RegisterBegin(second.QR)
@@ -387,9 +381,9 @@ func TestMobileCredentialRegistrationShouldReportStates(t *testing.T) {
 		_, err := d.RegisterBegin(created.QR)
 		require.NoError(t, err)
 
-		number, _ := s.registrationGET()["number"].(string)
+		d.SetRegistrationVerifier(strings.Repeat("A", 43))
 
-		err = d.RegisterConfirm(wrongNumber(number))
+		err = d.RegisterConfirm()
 		requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
 		assert.Equal(t, appRegistrationGETData{"state": "failed"}, s.registrationGET())
@@ -433,7 +427,7 @@ func TestMobileCredentialRegistrationShouldReportStates(t *testing.T) {
 
 		p.env.clock.Advance(5*time.Minute + time.Second)
 
-		err = d.RegisterConfirm("00")
+		err = d.RegisterConfirm()
 		requireHTTPError(t, err, http.StatusGone, "expired")
 
 		assert.Equal(t, appRegistrationGETData{"state": "expired"}, s.registrationGET())
@@ -460,7 +454,7 @@ func TestMobileCredentialRegistrationShouldReportStates(t *testing.T) {
 
 		other.registrationPUT()
 
-		assert.Equal(t, "confirm_number", owner.registrationGET()["state"])
+		assert.Equal(t, "registering", owner.registrationGET()["state"])
 		assert.Equal(t, "waiting", other.registrationGET()["state"])
 	})
 }
@@ -500,10 +494,9 @@ func (s *appPortalSession) registerDevice(opts ...appdevice.Option) *appdevice.D
 	_, err := d.RegisterBegin(created.QR)
 	require.NoError(s.p.t, err)
 
-	number, ok := s.registrationGET()["number"].(string)
-	require.True(s.p.t, ok)
+	require.Equal(s.p.t, "registering", s.registrationGET()["state"])
 
-	require.NoError(s.p.t, d.RegisterConfirm(number))
+	require.NoError(s.p.t, d.RegisterConfirm())
 
 	return d
 }

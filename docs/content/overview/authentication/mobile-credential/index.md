@@ -29,16 +29,26 @@ for the options, including the attestation settings which are required before de
 
 1. In the settings, open the two-factor authentication section and add a device. This requires an
    [elevated session](../../../configuration/identity-validation/elevated-session.md).
-2. The portal shows a QR code. The app scans it, which tells the app which server to talk to.
-3. Once the app has started the registration the portal shows a number and the name and platform of the device.
-4. Enter the number in the app and unlock it with biometrics.
-5. The device appears in the list. The QR code is single use and expires after a few minutes.
+2. The portal shows a QR code. Scan it with the app, which tells the app which server to talk to. There is no number
+   to type.
+3. Once the app has started the registration the portal hides the QR code and shows that a phone is registering.
+4. Confirm on the phone as the app asks.
+5. The portal shows the name and model of the device that registered, with a button to remove it, and the device
+   appears in the list.
 
-Each registration creates three keys. The app creates two of them: a device key which requires biometrics every time it
-is used and signs approvals, and a device transport key which signs every request the app makes. Both are held in the
-Secure Enclave or Android Keystore, and Authelia stores only their public keys.
+The QR code is single use, expires after a few minutes, and is only shown to a session which has passed the elevated
+session check. It is what ties the phone to the browser, so treat it like a password while it is on screen: anyone who
+captures it, for example from a photo or a shared screen, and scans it before you do can register their own phone to
+your account. The portal shows which device registered so that a phone you do not recognize stands out; if you see
+one, remove it straight away.
 
-Authelia creates the third, a server key, when it shows the QR code. It signs every response the app acts on for that
+Each registration creates several keys. The app creates up to three approval keys, which sign approvals, and a device
+transport key which signs every request the app makes. Each approval key is checked a different way every time it is
+used: the device key with biometrics, the device reauthentication key with biometrics or the device passcode, and the
+device presence key with a tap. The app creates each one the phone supports. All of them are held in the Secure Enclave
+or Android Keystore, and Authelia stores only their public keys.
+
+Authelia creates one more, a server key, when it shows the QR code. It signs every response the app acts on for that
 device, and no other device shares it. The QR code carries the thumbprint of the key, and the app pins the key at
 registration only if it matches. As the QR code reaches the phone through the browser rather than the phone's own
 connection, an attacker in that connection can not substitute their own key, and the app refuses any later response
@@ -57,25 +67,24 @@ genuine device.
 3. Open the app. It checks for a pending request when opened, when brought to the foreground, and when refreshed. There
    are no push notifications.
 4. The app shows the details of the request: the site, the client IP address, and the browser. Enter the number shown in
-   the browser and approve with biometrics, or deny the request.
+   the browser and approve, or deny the request. The app checks it is the user as described in
+   [Approval Checks](#approval-checks).
 5. The browser notices the approval and continues to the original destination.
 
 ## Number Matching
 
 The number has between 2 and 8 characters depending on the
-[registration_nonce_length](../../../configuration/second-factor/mobile-credential.md#registration_nonce_length) and
-[sign_in_nonce_length](../../../configuration/second-factor/mobile-credential.md#sign_in_nonce_length) options. By
+[sign_in_nonce_length](../../../configuration/second-factor/mobile-credential.md#sign_in_nonce_length) option. By
 default it is 2 digits. A number of 2 to 4 characters is digits only, and a number of 5 to 8 characters also uses
 unambiguous upper case letters. The app accepts the number in any case and with spaces. The number makes the user look at the browser and enter what it shows, so they can
 not approve a request they did not start by accident, as the number is only visible to the browser which made the
 request.
 
 Each challenge allows exactly one attempt. Entering the wrong number, a bad signature, or any other failure voids the
-challenge and the user starts again from the browser. The same applies to the number at registration.
+challenge and the user starts again from the browser.
 
 Sign in can be configured to approve without a number, in which case the browser asks the user to approve the request
 in the app. This is not recommended, as a user can then approve a request they did not start with a single tap.
-Registration always uses a number.
 
 Only the browser session which created a challenge can use its approval, and an approval can only be used once.
 
@@ -98,12 +107,36 @@ did not start with a single tap.
 Each device has a sign in mode: a number, pictures, or approve only. The app sends the user's preferred modes when the
 device is registered and Authelia uses the first one it offers, or a number. The user can change the mode in the app or
 in the device settings of the portal. A sign in uses pictures or approve only only when every one of the user's devices
-has chosen the same mode, otherwise it uses a number. Registration always uses a number.
+has chosen the same mode, otherwise it uses a number.
+
+## Approval Checks
+
+The user chooses in the app how each approval is checked: with a tap, with biometrics or the device passcode, or with
+biometrics only. Each choice uses its own approval key, whose check is enforced by the phone's secure hardware, and each
+approval tells Authelia which key signed it.
+
+An administrator can require a minimum with the
+[enforce_reauthentication](../../../configuration/second-factor/mobile-credential.md#enforce_reauthentication) and
+[enforce_biometrics](../../../configuration/second-factor/mobile-credential.md#enforce_biometrics) options. The app is
+told the minimum when it registers and every time it checks for a request, and uses the stricter of the minimum and the
+user's choice. Authelia refuses an approval below the minimum, and refuses to register a phone which can not meet it.
+The minimum is only enforced when the attestation
+[mode](../../../configuration/second-factor/mobile-credential.md#mode) is `required`, as only attestation proves how each
+key is checked.
+
+## Registration Only
+
+An administrator can let users register the app without using it to sign in, with the
+[disable_sign_in](../../../configuration/second-factor/mobile-credential.md#disable_sign_in) option. Users can still
+register the app, see their devices in the settings, and remove them, but the app is not offered when signing in and the
+app shows the account with sign in off. When sign in is switched on the app picks it up the next time it checks, and
+each device keeps the sign in mode it registered with.
 
 ## Authentication Method References
 
 Signing in with the app reports the `pop`, `mfa`, and `mca` values, plus `hwk` for an attested device or `swk` for one
-which is not, plus `user` when the device is attested. See
+which is not, plus `user` when the device is attested and the approval was checked with biometrics or the device
+passcode. See
 [Authentication Method References](../../../reference/guides/authentication-method-references.md).
 
 ## Device Management

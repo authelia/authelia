@@ -60,6 +60,7 @@ func (s *ConfigurationHandlerFixture) TestShouldHaveAllConfiguredMethods() {
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"totp", "webauthn", "mobile_push", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }
 
@@ -91,6 +92,7 @@ func (s *ConfigurationHandlerFixture) TestShouldRemoveTOTPFromAvailableMethodsWh
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"webauthn", "mobile_push", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }
 
@@ -122,6 +124,7 @@ func (s *ConfigurationHandlerFixture) TestShouldRemoveWebAuthnFromAvailableMetho
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"totp", "mobile_push", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }
 
@@ -153,6 +156,7 @@ func (s *ConfigurationHandlerFixture) TestShouldRemoveDuoFromAvailableMethodsWhe
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"totp", "webauthn", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }
 
@@ -349,6 +353,7 @@ func (s *ConfigurationHandlerFixture) TestShouldExposeMobileCredentialNonceModes
 			mock.Assert200OK(t, configurationBody{
 				MobileCredentialNonceModes:   tc.expected,
 				AvailableMethods:             []string{"mobile_app"},
+				MobileCredentialEnabled:      true,
 				MobileCredentialRegistration: true,
 			})
 		})
@@ -417,10 +422,37 @@ func (s *ConfigurationHandlerFixture) TestShouldExposeMobileCredentialRegistrati
 			mock.Assert200OK(t, configurationBody{
 				MobileCredentialNonceModes:   []string{"number"},
 				AvailableMethods:             tc.methods,
+				MobileCredentialEnabled:      len(tc.methods) != 0,
 				MobileCredentialRegistration: tc.expected,
 			})
 		})
 	}
+}
+
+func (s *ConfigurationHandlerFixture) TestShouldExposeMobileCredentialWithoutSignIn() {
+	s.mock.Ctx.Configuration = schema.Configuration{
+		DuoAPI:   schema.DuoAPI{Disable: true},
+		TOTP:     schema.TOTP{Disable: false},
+		WebAuthn: schema.WebAuthn{Disable: true},
+		MobileCredential: schema.MobileCredential{
+			DisableSignIn:     true,
+			SignInNonceLength: 2,
+			Attestation:       schema.MobileCredentialAttestation{Mode: schema.MobileCredentialAttestationModeNone},
+		},
+		AccessControl: schema.AccessControl{
+			DefaultPolicy: "two_factor",
+		}}
+
+	s.mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&s.mock.Ctx.Configuration)
+
+	ConfigurationGET(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), configurationBody{
+		MobileCredentialNonceModes:   []string{"number", "pictures"},
+		AvailableMethods:             []string{"totp"},
+		MobileCredentialEnabled:      true,
+		MobileCredentialRegistration: true,
+	})
 }
 
 func TestRunSuite(t *testing.T) {
@@ -468,6 +500,7 @@ func (s *ConfigurationHandlerFixture) TestShouldHaveMethodsWhenElevationRequires
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"totp", "webauthn", "mobile_push", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }
 
@@ -491,6 +524,7 @@ func (s *ConfigurationHandlerFixture) TestShouldHaveMethodsWhenElevationSkipsOnA
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"totp", "webauthn", "mobile_push", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }
 
@@ -514,5 +548,6 @@ func (s *ConfigurationHandlerFixture) TestShouldRespectDisabledMethodsWhenOnlyEl
 	s.mock.Assert200OK(s.T(), configurationBody{
 		MobileCredentialNonceModes: []string{"number"},
 		AvailableMethods:           []string{"webauthn", "mobile_app"},
+		MobileCredentialEnabled:    true,
 	})
 }

@@ -120,7 +120,7 @@ func getReauthenticationEnrollment(ctx *AutheliaCtx, mode, username string) Enro
 		info.HasDuo = false
 	}
 
-	if ctx.Configuration.MobileCredential.Disable {
+	if !isMobileCredentialSignInEnabled(ctx) {
 		info.HasMobileApp = false
 	}
 

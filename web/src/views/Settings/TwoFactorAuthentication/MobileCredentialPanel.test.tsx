@@ -107,7 +107,7 @@ const devices = [
 const elevated = { elevated: true, skip_second_factor: false } as any;
 const notElevated = { elevated: false, skip_second_factor: false } as any;
 
-function renderPanel(props: Partial<{ devices: any; registrationAvailable: boolean }> = {}) {
+function renderPanel(props: Partial<{ devices: any; registrationAvailable: boolean; signInEnabled: boolean }> = {}) {
     const handleRefreshState = vi.fn();
     const merged = { devices, info: undefined, registrationAvailable: true, ...props, handleRefreshState };
 
@@ -143,6 +143,24 @@ describe("rendering", () => {
         expect(
             screen.getByText("Registration of the Authelia app is not configured on this server"),
         ).toBeInTheDocument();
+    });
+
+    it("explains that sign in is off while the app is registration only", () => {
+        renderPanel({ signInEnabled: false });
+
+        expect(
+            screen.getByText(
+                "Sign in with the Authelia app is not enabled on this server, devices can be registered and removed but not used to sign in",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.getByText("Add")).toBeInTheDocument();
+        expect(screen.getByTestId("device-0")).toHaveTextContent("Jane's iPhone");
+    });
+
+    it("does not mention sign in while it is on", () => {
+        renderPanel({ signInEnabled: true });
+
+        expect(screen.queryByText(/Sign in with the Authelia app is not enabled/)).not.toBeInTheDocument();
     });
 
     it("shows the empty message when there are no devices", () => {

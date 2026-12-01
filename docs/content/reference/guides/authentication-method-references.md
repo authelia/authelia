@@ -48,6 +48,6 @@ Below is a list of the Authentication Method Reference Values and how we current
 
 The [Mobile Credential](../../overview/authentication/mobile-credential/index.md) reports `pop` as a Possession factor
 over the External channel, with `hwk` when the device was attested, `swk` when it was not, and `user` when the device
-was attested.
+was attested and the approval was checked with biometrics or the device passcode.
 
 [RFC8176]: https://datatracker.ietf.org/doc/html/rfc8176

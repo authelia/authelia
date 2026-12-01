@@ -1062,7 +1062,7 @@ func TestWebAuthnRelyingPartyConfigurationGET(t *testing.T) {
 
 			ConfigurationGET(mock.Ctx)
 
-			mock.Assert200OK(t, configurationBody{AvailableMethods: tc.expected, MobileCredentialNonceModes: []string{"number"}})
+			mock.Assert200OK(t, configurationBody{AvailableMethods: tc.expected, MobileCredentialEnabled: true, MobileCredentialNonceModes: []string{"number"}})
 		})
 	}
 }
