@@ -24,6 +24,7 @@ func ConfigurationGET(ctx *middlewares.AutheliaCtx) {
 	body.PasswordResetDisabled = ctx.Configuration.AuthenticationBackend.PasswordReset.Disable
 	body.RecoveryCodesDisabled = ctx.Configuration.RecoveryCodes.Disable
 	body.MobileCredentialRegistration = appRegistrationAvailable(ctx)
+	body.MobileCredentialNonceModes = appNonceModes(ctx)
 
 	ctx.Logger.WithFields(
 		map[string]any{

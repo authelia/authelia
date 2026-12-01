@@ -17,8 +17,14 @@ import {
 } from "@components/UI/Dialog";
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
+import { RadioGroup, RadioGroupItem } from "@components/UI/RadioGroup";
 import { useNotifications } from "@contexts/NotificationsContext";
-import { MobileCredential, updateMobileCredential } from "@services/MobileCredential";
+import {
+    MobileCredential,
+    MobileCredentialNonceMode,
+    updateMobileCredential,
+    updateMobileCredentialNonceMode,
+} from "@services/MobileCredential";
 
 const MaxNameLength = 64;
 
@@ -29,6 +35,7 @@ function truncate(value: string) {
 interface Props {
     open: boolean;
     device?: MobileCredential;
+    nonceModes?: string[];
     handleClose: () => void;
 }
 
@@ -38,10 +45,17 @@ const MobileCredentialEditDialog = function (props: Props) {
 
     const [name, setName] = useState("");
     const [errorName, setErrorName] = useState(false);
+    const [mode, setMode] = useState<MobileCredentialNonceMode>();
+
+    const showModes = props.nonceModes?.includes("pictures") ?? false;
+    const currentMode = props.device?.nonce_mode ?? "number";
+    const selectedMode = mode ?? currentMode;
+    const changedMode = showModes && selectedMode !== currentMode;
 
     const handleReset = () => {
         setErrorName(false);
         setName("");
+        setMode(undefined);
     };
 
     const handleCancel = () => {
@@ -49,13 +63,13 @@ const MobileCredentialEditDialog = function (props: Props) {
         handleReset();
     };
 
-    const handleRename = async (value: string) => {
+    const handleRequest = async (request: (_id: number) => ReturnType<typeof updateMobileCredential>) => {
         if (!props.device) return;
 
         const item = translate("Authelia app device");
 
         try {
-            const response = await updateMobileCredential(props.device.id, value);
+            const response = await request(props.device.id);
 
             if (response.data.status === "KO") {
                 if (response.data.elevation) {
@@ -98,13 +112,19 @@ const MobileCredentialEditDialog = function (props: Props) {
     const handleUpdate = async () => {
         const value = truncate(name.trim());
 
-        if (value.length === 0) {
+        if (value.length === 0 && !changedMode) {
             setErrorName(true);
 
             return;
         }
 
-        await handleRename(value);
+        if (value.length !== 0) {
+            await handleRequest((id) => updateMobileCredential(id, value));
+        }
+
+        if (changedMode) {
+            await handleRequest((id) => updateMobileCredentialNonceMode(id, selectedMode));
+        }
 
         props.handleClose();
         handleReset();
@@ -119,8 +139,14 @@ const MobileCredentialEditDialog = function (props: Props) {
         >
             <DialogContent showCloseButton={false}>
                 <DialogHeader>
-                    <DialogTitle>{translate("Rename device")}</DialogTitle>
-                    <DialogDescription>{translate("Enter a new name for this device")}</DialogDescription>
+                    <DialogTitle>{translate(showModes ? "Edit device" : "Rename device")}</DialogTitle>
+                    <DialogDescription>
+                        {translate(
+                            showModes
+                                ? "Enter a new name for this device or choose how you sign in with it"
+                                : "Enter a new name for this device",
+                        )}
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-2">
                     <Label htmlFor="mobile-credential-name">{translate("Name")}</Label>
@@ -143,6 +169,30 @@ const MobileCredentialEditDialog = function (props: Props) {
                         }}
                     />
                 </div>
+                {showModes ? (
+                    <div className="grid gap-2">
+                        <Label id="mobile-credential-nonce-mode-label">{translate("Sign in with")}</Label>
+                        <RadioGroup
+                            id="mobile-credential-nonce-mode"
+                            aria-labelledby="mobile-credential-nonce-mode-label"
+                            value={selectedMode}
+                            onValueChange={(value) => setMode(value as MobileCredentialNonceMode)}
+                        >
+                            <div className="flex items-center gap-2">
+                                <RadioGroupItem id="mobile-credential-nonce-mode-number" value="number" />
+                                <Label htmlFor="mobile-credential-nonce-mode-number">
+                                    {translate("A number to enter in the app")}
+                                </Label>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <RadioGroupItem id="mobile-credential-nonce-mode-pictures" value="pictures" />
+                                <Label htmlFor="mobile-credential-nonce-mode-pictures">
+                                    {translate("Pictures to pick in the app")}
+                                </Label>
+                            </div>
+                        </RadioGroup>
+                    </div>
+                ) : null}
                 <DialogFooter>
                     <Button id={"dialog-cancel"} variant={"ghost"} color={"primary"} onClick={handleCancel}>
                         {translate("Cancel")}
@@ -151,7 +201,7 @@ const MobileCredentialEditDialog = function (props: Props) {
                         id={"dialog-update"}
                         variant={"ghost"}
                         color={"primary"}
-                        disabled={name.trim().length === 0}
+                        disabled={name.trim().length === 0 && !changedMode}
                         onClick={() => handleUpdate().catch(console.error)}
                     >
                         {translate("Update")}

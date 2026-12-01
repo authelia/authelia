@@ -257,3 +257,18 @@ func TestValidateMobileCredentialAndroid(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateMobileCredentialShouldKeepDisablePictures(t *testing.T) {
+	for _, disable := range []bool{false, true} {
+		config := newMobileCredentialConfig()
+		config.MobileCredential.DisablePictures = disable
+		config.MobileCredential.Attestation.Mode = schema.MobileCredentialAttestationModeNone
+
+		v := schema.NewStructValidator()
+
+		ValidateMobileCredential(config, v)
+
+		assert.Len(t, v.Errors(), 0)
+		assert.Equal(t, disable, config.MobileCredential.DisablePictures)
+	}
+}

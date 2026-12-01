@@ -243,6 +243,7 @@ const TwoFactorAuthenticationView = function () {
                         info={userInfo}
                         devices={appDevices}
                         registrationAvailable={configuration?.mobile_credential_registration ?? false}
+                        nonceModes={configuration?.mobile_credential_nonce_modes}
                         handleRefreshState={handleRefreshAppState}
                     />
                 </div>

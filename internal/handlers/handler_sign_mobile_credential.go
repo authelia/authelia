@@ -33,8 +33,10 @@ const (
 )
 
 type appChallengePOSTResponse struct {
+	NonceMode   string `json:"nonce_mode"`
 	Number      string `json:"number"`
 	NonceLength int    `json:"nonce_length"`
+	Pictures    []int  `json:"pictures,omitempty"`
 	ExpiresAt   int64  `json:"expires_at"`
 }
 
@@ -78,7 +80,7 @@ func MobileCredentialPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	challenge, err := appNewChallenge(ctx, userSession.Username, binding, bodyJSON.TargetURL)
+	challenge, err := appNewChallenge(ctx, userSession.Username, devices, binding, bodyJSON.TargetURL)
 	if err != nil {
 		appPortalError(ctx, err, "Error occurred generating the mobile credential challenge", fasthttp.StatusUnauthorized, messageMFAValidationFailed)
 
@@ -97,7 +99,14 @@ func MobileCredentialPOST(ctx *middlewares.AutheliaCtx) {
 		"requested_url":       challenge.RequestedURL.String,
 	}).Info("Mobile credential challenge created")
 
-	appPortalJSON(ctx, appChallengePOSTResponse{Number: challenge.Number, NonceLength: challenge.NonceLength, ExpiresAt: challenge.ExpiresAt.Unix()}, messageMFAValidationFailed)
+	response, err := appNewChallengePOSTResponse(challenge)
+	if err != nil {
+		appPortalError(ctx, err, "Error occurred building the mobile credential challenge response", fasthttp.StatusUnauthorized, messageMFAValidationFailed)
+
+		return
+	}
+
+	appPortalJSON(ctx, response, messageMFAValidationFailed)
 }
 
 func appReplaceChallenge(ctx *middlewares.AutheliaCtx, binding []byte, challenge model.MobileCredentialChallenge) (err error) {
@@ -327,7 +336,7 @@ func appCheckRegulation(ctx *middlewares.AutheliaCtx, username string) bool {
 	return false
 }
 
-func appNewChallenge(ctx *middlewares.AutheliaCtx, username string, binding []byte, targetURL string) (challenge model.MobileCredentialChallenge, err error) {
+func appNewChallenge(ctx *middlewares.AutheliaCtx, username string, devices []model.MobileCredential, binding []byte, targetURL string) (challenge model.MobileCredentialChallenge, err error) {
 	if challenge.ConfirmationID, err = mobile.NewID(); err != nil {
 		return challenge, err
 	}
@@ -336,9 +345,7 @@ func appNewChallenge(ctx *middlewares.AutheliaCtx, username string, binding []by
 		return challenge, err
 	}
 
-	challenge.NonceLength = ctx.Configuration.MobileCredential.SignInNonceLength
-
-	if challenge.Number, err = mobile.NewNonce(challenge.NonceLength); err != nil {
+	if err = appNewChallengeNonce(ctx, &challenge, appSignInNonceMode(ctx, devices)); err != nil {
 		return challenge, err
 	}
 
@@ -417,4 +424,52 @@ func appUserAgentSummary(userAgent string) string {
 	}
 
 	return browser
+}
+
+func appNewChallengeNonce(ctx *middlewares.AutheliaCtx, challenge *model.MobileCredentialChallenge, mode string) (err error) {
+	challenge.NonceMode = mode
+
+	if mode == mobile.NonceModePictures {
+		var offered, answer []int
+
+		if offered, answer, err = mobile.NewPictures(); err != nil {
+			return err
+		}
+
+		challenge.Pictures = sql.NullString{String: mobile.FormatPictures(offered), Valid: true}
+		challenge.Number = mobile.PictureNonce(answer)
+		challenge.NonceLength = mobile.PictureNonceLength
+
+		return nil
+	}
+
+	challenge.NonceLength = ctx.Configuration.MobileCredential.SignInNonceLength
+
+	if challenge.Number, err = mobile.NewNonce(challenge.NonceLength); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func appNewChallengePOSTResponse(challenge model.MobileCredentialChallenge) (response appChallengePOSTResponse, err error) {
+	response = appChallengePOSTResponse{
+		NonceMode: appChallengeNonceMode(&challenge),
+		ExpiresAt: challenge.ExpiresAt.Unix(),
+	}
+
+	if response.NonceMode != mobile.NonceModePictures {
+		response.Number = challenge.Number
+		response.NonceLength = challenge.NonceLength
+
+		return response, nil
+	}
+
+	var ok bool
+
+	if response.Pictures, ok = mobile.ParsePictureNonce(challenge.Number); !ok {
+		return response, errors.New("the challenge has an invalid picture nonce")
+	}
+
+	return response, nil
 }

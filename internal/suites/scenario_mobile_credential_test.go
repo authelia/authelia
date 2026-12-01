@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -45,6 +46,10 @@ const (
 
 	return new RegExp(pattern).test((element.value || element.textContent || '').trim());
 }`
+
+	mobileCredentialPictures = `() => Array.from(document.querySelectorAll('#mobile-credential-pictures li')).map((element) => Number(element.dataset.picture))`
+
+	mobileCredentialPicturesCount = `(count) => document.querySelectorAll('#mobile-credential-pictures li').length === count`
 )
 
 var (
@@ -56,12 +61,20 @@ type MobileCredentialScenario struct {
 	*RodSuite
 
 	nonceLength int
+	pictures    bool
 }
 
-func NewMobileCredentialScenario(nonceLength int) *MobileCredentialScenario {
+func NewMobileCredentialScenario(nonceLength int, pictures bool) *MobileCredentialScenario {
 	return &MobileCredentialScenario{
 		RodSuite:    NewRodSuite(""),
 		nonceLength: nonceLength,
+		pictures:    pictures,
+	}
+}
+
+func (s *MobileCredentialScenario) requirePictures(offered bool) {
+	if s.pictures != offered {
+		s.T().Skipf("skipping as the server offering pictures is %t", s.pictures)
 	}
 }
 
@@ -236,8 +249,161 @@ func (s *MobileCredentialScenario) TestShouldRemoveDeviceInSettings() {
 	s.Equal("bad_signature", herr.Code)
 }
 
-func (s *MobileCredentialScenario) doRegisterAppDevice(t *testing.T, page *rod.Page) *appdevice.Device {
-	device := appdevice.New(appdevice.WithHTTPClient(newMobileCredentialHTTPClient(t)))
+func (s *MobileCredentialScenario) TestShouldSignInWithPictures() {
+	s.requirePictures(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithNonceMode(appdevice.NonceModePictures))
+	s.Equal(appdevice.NonceModePictures, device.NonceMode)
+	s.Equal([]string{appdevice.NonceModeNumber, appdevice.NonceModePictures}, device.NonceModes)
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	pictures := s.doWaitAppPictures(s.T(), s.Context(ctx))
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-number"))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Equal(appdevice.NonceModePictures, challenge.NonceMode)
+	s.Len(challenge.Pictures, 12)
+
+	for _, picture := range pictures {
+		s.Contains(challenge.Pictures, picture)
+	}
+
+	result, err := device.ApprovePictures(pictures[2], pictures[0], pictures[1])
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+}
+
+func (s *MobileCredentialScenario) TestShouldNotApproveWithWrongPictures() {
+	s.requirePictures(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx))
+
+	result, err := device.SetNonceMode(appdevice.NonceModePictures)
+	s.Require().NoError(err)
+	s.Equal("updated", result)
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	pictures := s.doWaitAppPictures(s.T(), s.Context(ctx))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Require().Equal(appdevice.NonceModePictures, challenge.NonceMode)
+
+	var wrong []int
+
+	for _, picture := range challenge.Pictures {
+		if !slices.Contains(pictures, picture) && len(wrong) < 3 {
+			wrong = append(wrong, picture)
+		}
+	}
+
+	result, err = device.ApprovePictures(wrong...)
+	s.Require().NoError(err)
+	s.Equal("rejected", result)
+
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "mobile-credential-not-approved")
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+
+	challenge, err = device.Check()
+	s.Require().NoError(err)
+	s.Nil(challenge, "the wrong pictures must void the challenge")
+}
+
+func (s *MobileCredentialScenario) TestShouldNotOfferPicturesWhenDisabled() {
+	s.requirePictures(false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device, number := s.doBeginAppRegistration(s.T(), s.Context(ctx))
+
+	device.TamperRegistration = func(_ string, body map[string]any) { body["nonce_mode"] = appdevice.NonceModePictures }
+
+	err := device.RegisterConfirm(number)
+
+	var herr *appdevice.HTTPError
+
+	s.Require().True(errors.As(err, &herr), "expected an http error but got %v", err)
+	s.Equal(http.StatusBadRequest, herr.Status)
+	s.Equal("invalid_request", herr.Code)
+
+	device = s.doConfirmAppRegistration(s.T(), s.Context(ctx), device, number)
+	s.Equal(appdevice.NonceModeNumber, device.NonceMode)
+	s.Equal([]string{appdevice.NonceModeNumber}, device.NonceModes)
+
+	result, err := device.SetNonceMode(appdevice.NonceModePictures)
+	s.Require().NoError(err)
+	s.Equal("unsupported", result)
+	s.Equal(appdevice.NonceModeNumber, device.NonceMode)
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	number = s.doWaitAppNumber(s.T(), s.Context(ctx), "#mobile-credential-number")
+	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-pictures"))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+	s.Equal(appdevice.NonceModeNumber, challenge.NonceMode)
+
+	result, err = device.Approve(number)
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+}
+
+func (s *MobileCredentialScenario) doRegisterAppDevice(t *testing.T, page *rod.Page, opts ...appdevice.Option) *appdevice.Device {
+	device, number := s.doBeginAppRegistration(t, page, opts...)
+
+	return s.doConfirmAppRegistration(t, page, device, number)
+}
+
+func (s *MobileCredentialScenario) doConfirmAppRegistration(t *testing.T, page *rod.Page, device *appdevice.Device, number string) *appdevice.Device {
+	device.TamperRegistration = nil
+
+	require.NoError(t, device.RegisterConfirm(number))
+	require.Equal(t, "john", device.Username)
+
+	s.verifyNotificationDisplayed(t, page, "Successfully added the Authelia app device")
+	s.WaitElementLocatedByID(t, page, "mobile-credential-0")
+
+	return device
+}
+
+func (s *MobileCredentialScenario) doBeginAppRegistration(t *testing.T, page *rod.Page, opts ...appdevice.Option) (*appdevice.Device, string) {
+	device := appdevice.New(append([]appdevice.Option{appdevice.WithHTTPClient(newMobileCredentialHTTPClient(t))}, opts...)...)
 
 	s.doLoginOneFactor(t, page, "john", "password", false, BaseDomain, "")
 	s.doOpenSettings(t, page)
@@ -254,15 +420,33 @@ func (s *MobileCredentialScenario) doRegisterAppDevice(t *testing.T, page *rod.P
 	require.Equal(t, "none", begin.Attestation)
 	require.Equal(t, LoginBaseURL, begin.BaseURL)
 
-	number := s.doWaitAppNumber(t, page, "#mobile-credential-register-number")
+	if s.pictures {
+		require.Equal(t, []string{appdevice.NonceModeNumber, appdevice.NonceModePictures}, begin.NonceModes)
+	} else {
+		require.Equal(t, []string{appdevice.NonceModeNumber}, begin.NonceModes)
+	}
 
-	require.NoError(t, device.RegisterConfirm(number))
-	require.Equal(t, "john", device.Username)
+	return device, s.doWaitAppNumber(t, page, "#mobile-credential-register-number")
+}
 
-	s.verifyNotificationDisplayed(t, page, "Successfully added the Authelia app device")
-	s.WaitElementLocatedByID(t, page, "mobile-credential-0")
+func (s *MobileCredentialScenario) doWaitAppPictures(t *testing.T, page *rod.Page) []int {
+	s.WaitElementLocatedByID(t, page, "mobile-credential-pictures")
 
-	return device
+	require.NoError(t, page.Timeout(elementLocateTimeout).Wait(rod.Eval(mobileCredentialPicturesCount, 3)))
+
+	result, err := page.Eval(mobileCredentialPictures)
+	require.NoError(t, err)
+
+	values := result.Value.Arr()
+	pictures := make([]int, 0, len(values))
+
+	for _, value := range values {
+		pictures = append(pictures, value.Int())
+	}
+
+	require.Len(t, pictures, 3)
+
+	return pictures
 }
 
 func (s *MobileCredentialScenario) doWaitAppNumber(t *testing.T, page *rod.Page, selector string) string {

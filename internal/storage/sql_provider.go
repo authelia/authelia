@@ -180,6 +180,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectMobileCredentialsByUsername:                  fmt.Sprintf(queryFmtSelectMobileCredentialsByUsername, tableMobileCredentials),
 		sqlUpdateMobileCredentialPullIDs:                      fmt.Sprintf(queryFmtUpdateMobileCredentialPullIDs, tableMobileCredentials),
 		sqlUpdateMobileCredentialName:                         fmt.Sprintf(queryFmtUpdateMobileCredentialName, tableMobileCredentials),
+		sqlUpdateMobileCredentialNonceMode:                    fmt.Sprintf(queryFmtUpdateMobileCredentialNonceMode, tableMobileCredentials),
 		sqlUpdateMobileCredentialLastUsed:                     fmt.Sprintf(queryFmtUpdateMobileCredentialLastUsed, tableMobileCredentials),
 		sqlDeleteMobileCredential:                             fmt.Sprintf(queryFmtDeleteMobileCredential, tableMobileCredentials),
 		sqlDeleteMobileCredentialRequestNoncesByDeviceID:      fmt.Sprintf(queryFmtDeleteMobileCredentialRequestNoncesByDeviceID, tableMobileCredentialRequestNonces),
@@ -486,6 +487,7 @@ type SQLProvider struct {
 	sqlSelectMobileCredentialsByUsername                  string
 	sqlUpdateMobileCredentialPullIDs                      string
 	sqlUpdateMobileCredentialName                         string
+	sqlUpdateMobileCredentialNonceMode                    string
 	sqlUpdateMobileCredentialLastUsed                     string
 	sqlDeleteMobileCredential                             string
 	sqlDeleteMobileCredentialRequestNoncesByDeviceID      string

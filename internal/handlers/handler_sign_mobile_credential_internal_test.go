@@ -5,9 +5,16 @@
 package handlers
 
 import (
+	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/model"
 )
 
 func TestAppUserAgentSummary(t *testing.T) {
@@ -38,4 +45,70 @@ func TestAppUserAgentSummary(t *testing.T) {
 			assert.Equal(t, tc.expected, appUserAgentSummary(tc.have))
 		})
 	}
+}
+
+func TestAppSignInNonceMode(t *testing.T) {
+	pictures := model.MobileCredential{NonceMode: "pictures"}
+	number := model.MobileCredential{NonceMode: "number"}
+	legacy := model.MobileCredential{}
+
+	testCases := []struct {
+		name     string
+		disable  bool
+		length   int
+		devices  []model.MobileCredential
+		expected string
+	}{
+		{"ShouldUsePicturesWhenEveryDeviceDoes", false, 2, []model.MobileCredential{pictures, pictures}, "pictures"},
+		{"ShouldUseNumberWhenAnyDeviceUsesNumber", false, 2, []model.MobileCredential{pictures, number}, "number"},
+		{"ShouldUseNumberForUnknownMode", false, 2, []model.MobileCredential{pictures, legacy}, "number"},
+		{"ShouldUseNumberWithoutDevices", false, 2, nil, "number"},
+		{"ShouldUseNumberWhenDisabled", true, 2, []model.MobileCredential{pictures}, "number"},
+		{"ShouldUseNumberWithoutSignInNonce", false, 0, []model.MobileCredential{pictures}, "number"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := &middlewares.AutheliaCtx{Configuration: schema.Configuration{MobileCredential: schema.MobileCredential{DisablePictures: tc.disable, SignInNonceLength: tc.length}}}
+
+			assert.Equal(t, tc.expected, appSignInNonceMode(ctx, tc.devices))
+		})
+	}
+}
+
+func TestAppNewCheckChallenge(t *testing.T) {
+	check, err := appNewCheckChallenge(&model.MobileCredentialChallenge{NonceMode: "number", NonceLength: 0})
+	require.NoError(t, err)
+	assert.Equal(t, "number", check.NonceMode)
+	require.NotNil(t, check.NonceLength)
+	assert.Equal(t, 0, *check.NonceLength)
+	assert.Nil(t, check.Pictures)
+
+	check, err = appNewCheckChallenge(&model.MobileCredentialChallenge{NonceLength: 4})
+	require.NoError(t, err)
+	assert.Equal(t, "number", check.NonceMode)
+	require.NotNil(t, check.NonceLength)
+	assert.Equal(t, 4, *check.NonceLength)
+
+	check, err = appNewCheckChallenge(&model.MobileCredentialChallenge{NonceMode: "pictures", NonceLength: 6, Pictures: sql.NullString{String: "63,7,91,0,42,13,77,21,99,34,55,88", Valid: true}})
+	require.NoError(t, err)
+	assert.Equal(t, "pictures", check.NonceMode)
+	assert.Nil(t, check.NonceLength)
+	assert.Equal(t, []int{63, 7, 91, 0, 42, 13, 77, 21, 99, 34, 55, 88}, check.Pictures)
+
+	_, err = appNewCheckChallenge(&model.MobileCredentialChallenge{NonceMode: "pictures", Pictures: sql.NullString{String: "1,2,3", Valid: true}})
+	assert.EqualError(t, err, "pictures must have 12 values but had 3")
+}
+
+func TestAppNewChallengePOSTResponse(t *testing.T) {
+	response, err := appNewChallengePOSTResponse(model.MobileCredentialChallenge{NonceMode: "number", Number: "42", NonceLength: 2, ExpiresAt: time.Unix(100, 0)})
+	require.NoError(t, err)
+	assert.Equal(t, appChallengePOSTResponse{NonceMode: "number", Number: "42", NonceLength: 2, ExpiresAt: 100}, response)
+
+	response, err = appNewChallengePOSTResponse(model.MobileCredentialChallenge{NonceMode: "pictures", Number: "071342", NonceLength: 6, ExpiresAt: time.Unix(100, 0), Pictures: sql.NullString{String: "63,7,91,0,42,13,77,21,99,34,55,88", Valid: true}})
+	require.NoError(t, err)
+	assert.Equal(t, appChallengePOSTResponse{NonceMode: "pictures", Pictures: []int{7, 13, 42}, ExpiresAt: 100}, response)
+
+	_, err = appNewChallengePOSTResponse(model.MobileCredentialChallenge{NonceMode: "pictures", Number: "0713"})
+	assert.EqualError(t, err, "the challenge has an invalid picture nonce")
 }

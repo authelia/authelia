@@ -42,6 +42,7 @@ mobile_credential:
   challenge_lifespan: '2 minutes'
   registration_nonce_length: 2
   sign_in_nonce_length: 2
+  disable_pictures: false
   attestation:
     mode: 'required'
     apple:
@@ -121,6 +122,21 @@ The app accepts the number in any case and with spaces, as it converts it to upp
 before signing it.
 
 Changing this option does not affect a challenge or registration which has already started.
+
+### disable_pictures
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Stops offering the pictures sign in mode. In this mode the browser shows 3 pictures instead of a number, and the user
+picks those 3 out of 12 the app shows. A blind pick matches 1 time in 220, compared to 1 in 100 for the default 2 digit
+number. Like the number, the pictures are not a secret: they make the user look at the browser.
+
+The number mode is always offered. Pictures are also not offered when [sign_in_nonce_length](#sign_in_nonce_length) is
+`0`. Each device chooses its mode in the app, and the user can change it in the device settings of the portal. A sign
+in uses pictures only when every one of the user's devices has chosen them, otherwise it uses a number. While pictures
+are not offered a device which chose them uses a number, and it uses pictures again when they are offered again.
+
+Changing this option does not affect a challenge which has already started.
 
 ### attestation
 

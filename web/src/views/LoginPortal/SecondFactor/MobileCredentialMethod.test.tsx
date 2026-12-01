@@ -108,6 +108,46 @@ describe("rendering", () => {
         expect(document.getElementById("mobile-credential-number")).toBeNull();
     });
 
+    it("renders the pictures to pick with their names", async () => {
+        initiateMock.mockResolvedValue({
+            expires_at: Math.floor(Date.now() / 1000) + 60,
+            nonce_length: 0,
+            nonce_mode: "pictures",
+            number: "",
+            pictures: [0, 43, 99],
+        });
+
+        renderMethod();
+
+        await vi.waitFor(() =>
+            expect(screen.getByText("Open the Authelia app and pick these 3 pictures")).toBeInTheDocument(),
+        );
+
+        const list = document.getElementById("mobile-credential-pictures");
+
+        expect(list).not.toBeNull();
+        expect(list?.querySelectorAll("li")).toHaveLength(3);
+        expect(screen.getByText("Dog")).toBeInTheDocument();
+        expect(screen.getByText("Rainbow")).toBeInTheDocument();
+        expect(screen.getByText("Aeroplane")).toBeInTheDocument();
+        expect(screen.getByText("\u{1F436}")).toBeInTheDocument();
+        expect(screen.getByText("\u{1F308}")).toBeInTheDocument();
+        expect(screen.getByText("\u{2708}\u{FE0F}")).toBeInTheDocument();
+        expect(document.getElementById("mobile-credential-picture-43")?.dataset.picture).toBe("43");
+        expect(document.getElementById("mobile-credential-number")).toBeNull();
+        expect(screen.queryByText("Open the Authelia app and enter this number")).not.toBeInTheDocument();
+    });
+
+    it("renders the number when the challenge uses the number mode", async () => {
+        initiateMock.mockResolvedValue({ ...challenge("42"), nonce_mode: "number" });
+
+        renderMethod();
+
+        await vi.waitFor(() => expect(screen.getByText("42")).toBeInTheDocument());
+        expect(screen.getByText("Open the Authelia app and enter this number")).toBeInTheDocument();
+        expect(document.getElementById("mobile-credential-pictures")).toBeNull();
+    });
+
     it("renders an alphanumeric number as is", async () => {
         initiateMock.mockResolvedValue({
             expires_at: Math.floor(Date.now() / 1000) + 60,

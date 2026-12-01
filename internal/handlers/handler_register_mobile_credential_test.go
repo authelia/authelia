@@ -490,12 +490,12 @@ func TestMobileCredentialRegistrationShouldRejectAnonymous(t *testing.T) {
 	appPortalKO(t, s.do(fasthttp.MethodDelete, nil, handlers.MobileCredentialRegistrationDELETE), fasthttp.StatusForbidden)
 }
 
-func (s *appPortalSession) registerDevice() *appdevice.Device {
+func (s *appPortalSession) registerDevice(opts ...appdevice.Option) *appdevice.Device {
 	s.p.t.Helper()
 
 	created := s.registrationPUT()
 
-	d := s.p.env.device()
+	d := s.p.env.device(opts...)
 
 	_, err := d.RegisterBegin(created.QR)
 	require.NoError(s.p.t, err)

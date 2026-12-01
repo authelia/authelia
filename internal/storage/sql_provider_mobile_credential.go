@@ -39,7 +39,7 @@ func (p *SQLProvider) SaveMobileCredential(ctx context.Context, d model.MobileCr
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredential,
 		d.CreatedAt.UTC(), utcNullTime(d.LastUsedAt), d.DeviceID, d.Username, d.BaseURL, d.Name, d.Model, d.Platform,
 		d.DeviceKey, d.DeviceTransportKey, d.ServerPrivateKey, d.ServerKeyID, d.AttestationFormat, d.AttestationIdentity, d.AttestationDetail,
-		d.AttestationKeyID, d.PullIDCurrent, d.PullIDPrevious,
+		d.AttestationKeyID, d.PullIDCurrent, d.PullIDPrevious, d.NonceMode,
 	); err != nil {
 		return fmt.Errorf("error inserting mobile credential for user '%s': %w", d.Username, err)
 	}
@@ -108,6 +108,15 @@ func (p *SQLProvider) UpdateMobileCredentialPullIDs(ctx context.Context, id int,
 func (p *SQLProvider) UpdateMobileCredentialName(ctx context.Context, username string, id int, name string) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateMobileCredentialName, name, username, id); err != nil {
 		return fmt.Errorf("error updating mobile credential name for id '%d': %w", id, err)
+	}
+
+	return nil
+}
+
+// UpdateMobileCredentialNonceMode updates the sign-in nonce mode of an Authelia app device owned by the user.
+func (p *SQLProvider) UpdateMobileCredentialNonceMode(ctx context.Context, username string, id int, mode string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateMobileCredentialNonceMode, mode, username, id); err != nil {
+		return fmt.Errorf("error updating mobile credential nonce mode for id '%d': %w", id, err)
 	}
 
 	return nil
@@ -270,7 +279,7 @@ func (p *SQLProvider) CancelMobileCredentialRegistrations(ctx context.Context, b
 // SaveMobileCredentialChallenge saves a new Authelia app challenge to the storage provider.
 func (p *SQLProvider) SaveMobileCredentialChallenge(ctx context.Context, c model.MobileCredentialChallenge) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredentialChallenge,
-		c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ConfirmationID, c.Username, c.PortalBinding, c.Challenge, c.Number, c.NonceLength, c.State,
+		c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ConfirmationID, c.Username, c.PortalBinding, c.Challenge, c.Number, c.NonceLength, c.NonceMode, c.Pictures, c.State,
 		c.BoundDeviceID, c.BoundCodeChallenge, c.BoundJTI, utcNullTime(c.DecidedAt), c.DecidedDeviceID, c.PortalURL, c.RequestedURL,
 		c.RemoteIP, c.UserAgent, utcNullTime(c.ConsumedAt),
 	); err != nil {
