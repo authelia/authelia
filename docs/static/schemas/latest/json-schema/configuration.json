@@ -433,6 +433,12 @@
           "description": "The number of characters in the sign in number matching prompt, or 0 to approve without a number. A length of 2 to 4 is numeric and a length of 5 to 8 is alphanumeric.",
           "default": 2
         },
+        "disable_pictures": {
+          "type": "boolean",
+          "title": "Disable Pictures",
+          "description": "Stops offering the pictures sign in mode, where the user picks the 3 pictures the portal shows in the app. The number mode is always offered.",
+          "default": false
+        },
         "attestation": {
           "$ref": "#/$defs/MobileCredentialAttestation",
           "title": "Attestation",

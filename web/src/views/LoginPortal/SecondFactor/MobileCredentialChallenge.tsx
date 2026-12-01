@@ -12,6 +12,7 @@ import RateLimitCountdown from "@components/RateLimitCountdown";
 import SuccessIcon from "@components/SuccessIcon";
 import { Button } from "@components/UI/Button";
 import { Spinner } from "@components/UI/Spinner";
+import { MobileCredentialPictures } from "@constants/MobileCredentialPictures";
 import { useAbortSignal } from "@hooks/Abort";
 import { useSecondsUntil } from "@hooks/Countdown";
 import { useRateLimit } from "@hooks/RateLimit";
@@ -142,7 +143,34 @@ const MobileCredentialChallenge = function (props: Props) {
         case "pending":
             return (
                 <div className="flex w-full flex-col items-center gap-2">
-                    {challenge?.nonce_length === 0 ? (
+                    {challenge?.nonce_mode === "pictures" ? (
+                        <>
+                            <ul
+                                id="mobile-credential-pictures"
+                                className="flex flex-wrap justify-center gap-6"
+                                aria-live="polite"
+                            >
+                                {(challenge.pictures ?? []).map((index) => {
+                                    const picture = MobileCredentialPictures[index];
+
+                                    return (
+                                        <li
+                                            key={index}
+                                            id={`mobile-credential-picture-${index}`}
+                                            data-picture={index}
+                                            className="flex flex-col items-center gap-1"
+                                        >
+                                            <span className="text-6xl leading-none" aria-hidden="true">
+                                                {picture?.emoji ?? "?"}
+                                            </span>
+                                            <span className="text-sm font-medium">{picture?.name ?? index}</span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                            <p>{translate("Open the Authelia app and pick these 3 pictures")}</p>
+                        </>
+                    ) : challenge?.nonce_length === 0 ? (
                         <p id="mobile-credential-approve" aria-live="polite">
                             {translate("Open the Authelia app and approve the request")}
                         </p>

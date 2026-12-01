@@ -67,6 +67,7 @@ type MobileCredential struct {
 	AttestationKeyID    []byte         `db:"attestation_key_id"`
 	PullIDCurrent       []byte         `db:"pull_id_current"`
 	PullIDPrevious      []byte         `db:"pull_id_previous"`
+	NonceMode           string         `db:"nonce_mode"`
 }
 
 // ToData converts the device into the data exposed to the portal.
@@ -78,6 +79,7 @@ func (d MobileCredential) ToData() MobileCredentialData {
 		Model:             d.Model,
 		Platform:          d.Platform,
 		AttestationFormat: d.AttestationFormat,
+		NonceMode:         d.NonceMode,
 	}
 
 	if d.LastUsedAt.Valid {
@@ -108,6 +110,7 @@ type MobileCredentialData struct {
 	AttestationFormat   string     `json:"attestation_format"`
 	AttestationIdentity string     `json:"attestation_identity,omitempty"`
 	AttestationDetail   string     `json:"attestation_detail,omitempty"`
+	NonceMode           string     `json:"nonce_mode"`
 }
 
 // MobileCredentialRegistration represents an Authelia app registration code and its session.
@@ -146,6 +149,8 @@ type MobileCredentialChallenge struct {
 	Challenge          string         `db:"challenge"`
 	Number             string         `db:"number"`
 	NonceLength        int            `db:"nonce_length"`
+	NonceMode          string         `db:"nonce_mode"`
+	Pictures           sql.NullString `db:"pictures"`
 	State              string         `db:"state"`
 	BoundDeviceID      sql.NullString `db:"bound_device_id"`
 	BoundCodeChallenge sql.NullString `db:"bound_code_challenge"`

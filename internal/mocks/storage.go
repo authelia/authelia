@@ -2402,6 +2402,20 @@ func (mr *MockStorageMockRecorder) UpdateMobileCredentialName(ctx, username, id,
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialName", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialName), ctx, username, id, name)
 }
 
+// UpdateMobileCredentialNonceMode mocks base method.
+func (m *MockStorage) UpdateMobileCredentialNonceMode(ctx context.Context, username string, id int, mode string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateMobileCredentialNonceMode", ctx, username, id, mode)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateMobileCredentialNonceMode indicates an expected call of UpdateMobileCredentialNonceMode.
+func (mr *MockStorageMockRecorder) UpdateMobileCredentialNonceMode(ctx, username, id, mode any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMobileCredentialNonceMode", reflect.TypeOf((*MockStorage)(nil).UpdateMobileCredentialNonceMode), ctx, username, id, mode)
+}
+
 // UpdateMobileCredentialPullIDs mocks base method.
 func (m *MockStorage) UpdateMobileCredentialPullIDs(ctx context.Context, id int, expectedCurrent, current, previous []byte) (bool, error) {
 	m.ctrl.T.Helper()

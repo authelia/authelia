@@ -532,12 +532,13 @@ func registerMobileCredentialRoutes(r *router.Router, config *schema.Configurati
 	r.POST("/api/secondfactor/app/challenge/{pull_id}", bridgeCheck(handlers.MobileCredentialChallengeCheckPOST))
 	r.POST("/api/secondfactor/app/confirmation/{id}", bridgeConfirmation(handlers.MobileCredentialChallengeConfirmPOST))
 	r.DELETE("/api/secondfactor/app/device", bridgeConfirmation(handlers.MobileCredentialDELETE))
+	r.POST("/api/secondfactor/app/device/nonce-mode", bridgeConfirmation(handlers.MobileCredentialNonceModePOST))
 
 	unknown := middlewares.NewBridgeBuilder(*config, providers).
 		WithPreMiddlewares(middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore, middlewares.SecurityHeadersCSPNone).
 		Build()(handlers.MobileCredentialUnknown)
 
-	for _, path := range []string{"/api/register/app/{random}", "/api/register/app/confirm/{id}", "/api/secondfactor/app/challenge/{pull_id}", "/api/secondfactor/app/confirmation/{id}", "/api/secondfactor/app/device"} {
+	for _, path := range []string{"/api/register/app/{random}", "/api/register/app/confirm/{id}", "/api/secondfactor/app/challenge/{pull_id}", "/api/secondfactor/app/confirmation/{id}", "/api/secondfactor/app/device", "/api/secondfactor/app/device/nonce-mode"} {
 		r.OPTIONS(path, unknown)
 	}
 

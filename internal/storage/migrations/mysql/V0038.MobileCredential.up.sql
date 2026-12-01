@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS mobile_credentials (
     attestation_detail VARCHAR(32) NULL DEFAULT NULL,
     attestation_key_id BLOB NULL DEFAULT NULL,
     pull_id_current VARBINARY(255) NOT NULL,
-    pull_id_previous VARBINARY(255) NULL DEFAULT NULL
+    pull_id_previous VARBINARY(255) NULL DEFAULT NULL,
+    nonce_mode VARCHAR(16) NOT NULL DEFAULT 'number'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 
 CREATE UNIQUE INDEX mobile_credentials_device_id_key ON mobile_credentials (device_id);
@@ -64,6 +65,8 @@ CREATE TABLE IF NOT EXISTS mobile_credential_challenges (
     challenge VARCHAR(64) NOT NULL,
     number VARCHAR(8) NOT NULL,
     nonce_length SMALLINT NOT NULL,
+    nonce_mode VARCHAR(16) NOT NULL DEFAULT 'number',
+    pictures VARCHAR(64) NULL DEFAULT NULL,
     state VARCHAR(16) NOT NULL,
     bound_device_id VARCHAR(256) NULL DEFAULT NULL,
     bound_code_challenge VARCHAR(64) NULL DEFAULT NULL,

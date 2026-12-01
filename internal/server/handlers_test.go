@@ -1172,6 +1172,7 @@ func TestHandlerMainShouldRouteMobileCredentialPaths(t *testing.T) {
 	}{
 		{"ShouldAnswerUnknownRoute", false, fasthttp.MethodPost, "/api/register/app/confirm/a/b", fasthttp.StatusNotFound, `"error":"unknown"`},
 		{"ShouldAnswerUnknownMethod", false, fasthttp.MethodGet, "/api/secondfactor/app/device", fasthttp.StatusNotFound, `"error":"unknown"`},
+		{"ShouldAnswerUnknownNonceModeMethod", false, fasthttp.MethodGet, "/api/secondfactor/app/device/nonce-mode", fasthttp.StatusNotFound, `"error":"unknown"`},
 		{"ShouldAnswerDefaultWhenDisabled", true, fasthttp.MethodPost, "/api/register/app/abc", fasthttp.StatusNotFound, "404 Not Found"},
 		{"ShouldAnswerDefaultForOtherRoutes", false, fasthttp.MethodPost, "/api/secondfactor/unknown", fasthttp.StatusNotFound, "404 Not Found"},
 	}

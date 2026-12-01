@@ -79,6 +79,14 @@ Registration always uses a number.
 
 Only the browser session which created a challenge can use its approval, and an approval can only be used once.
 
+## Picture Matching
+
+Instead of a number, a sign in can show 3 pictures in the browser, and the user picks those 3 out of the 12 pictures
+the app shows. Each device chooses its mode in the app, and the user can also change it in the device settings of the
+portal. A sign in uses pictures only when every one of the user's devices has chosen them, otherwise it uses a number.
+A wrong pick voids the challenge, as a wrong number does. Registration always uses a number. Pictures can be turned off
+with the [disable_pictures](../../../configuration/second-factor/mobile-credential.md#disable_pictures) option.
+
 ## Authentication Method References
 
 Signing in with the app reports the `pop`, `mfa`, and `mca` values, plus `hwk` for an attested device or `swk` for one

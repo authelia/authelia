@@ -27,6 +27,7 @@ interface Props {
     info?: UserInfo;
     devices: MobileCredential[] | undefined;
     registrationAvailable: boolean;
+    nonceModes?: string[];
     handleRefreshState: () => void;
 }
 
@@ -206,7 +207,12 @@ const MobileCredentialPanel = function (props: Props) {
                 handleOpened={() => setDialogIVOpening(false)}
             />
             <MobileCredentialRegisterDialog open={open === "register"} setClosed={handleClosed} />
-            <MobileCredentialEditDialog open={open === "edit"} device={device} handleClose={handleClosed} />
+            <MobileCredentialEditDialog
+                open={open === "edit"}
+                device={device}
+                nonceModes={props.nonceModes}
+                handleClose={handleClosed}
+            />
             <DeleteDialog
                 open={open === "delete"}
                 onConfirm={() => handleRemove().catch(console.error)}

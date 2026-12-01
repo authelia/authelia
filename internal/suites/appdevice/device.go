@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,19 @@ const (
 
 	// TypeDeletion is the typ of the signed deletion response.
 	TypeDeletion = "authelia-app-deletion-v1+jwt"
+
+	// TypeNonceMode is the typ of the signed nonce mode response.
+	TypeNonceMode = "authelia-app-nonce-mode-v1+jwt"
+
+	// NonceModeNumber is the sign in nonce mode where the user enters a number.
+	NonceModeNumber = "number"
+
+	// NonceModePictures is the sign in nonce mode where the user picks pictures.
+	NonceModePictures = "pictures"
+
+	pictureSetSize = 100
+	pictureChoices = 12
+	picturePicks   = 3
 
 	responseSkew        = 60
 	responseMaxLifespan = 300
@@ -104,6 +118,7 @@ type BeginResult struct {
 	ExpiresAt       int64
 	Attestation     string
 	NonceLength     int
+	NonceModes      []string
 }
 
 // Challenge is a pending challenge pulled by a check.
@@ -111,7 +126,9 @@ type Challenge struct {
 	Challenge      string
 	ConfirmationID string
 	ExpiresAt      int64
+	NonceMode      string
 	NonceLength    int
+	Pictures       []int
 	Details        map[string]any
 	Verifier       string
 	JTI            string
@@ -169,6 +186,13 @@ func WithAttestation(attest func(registrationString string) map[string]any) Opti
 	}
 }
 
+// WithNonceMode sets the sign in nonce mode the device asks for at registration, which defaults to the number mode.
+func WithNonceMode(mode string) Option {
+	return func(d *Device) {
+		d.nonceMode = mode
+	}
+}
+
 // Device is an in-memory software device.
 type Device struct {
 	client    *http.Client
@@ -177,6 +201,7 @@ type Device struct {
 	allowHTTP bool
 	info      Info
 	attest    func(registrationString string) map[string]any
+	nonceMode string
 
 	pending  *BeginResult
 	verifier string
@@ -193,6 +218,11 @@ type Device struct {
 	Username    string
 	DisplayName string
 
+	// NonceMode and NonceModes are the sign in nonce mode of the device and the modes Authelia offers, as the last
+	// verified response reported them.
+	NonceMode  string
+	NonceModes []string
+
 	Last *Challenge
 
 	// TamperRegistration, when set, is called with the registration string and the confirmation body before the body
@@ -203,9 +233,10 @@ type Device struct {
 // New returns a new Device.
 func New(opts ...Option) *Device {
 	d := &Device{
-		client: http.DefaultClient,
-		now:    time.Now,
-		info:   Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
+		client:    http.DefaultClient,
+		now:       time.Now,
+		nonceMode: NonceModeNumber,
+		info:      Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
 		attest: func(string) map[string]any {
 			return map[string]any{"format": "none"}
 		},
@@ -315,33 +346,7 @@ func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
 		return nil, ErrKeyMismatch
 	}
 
-	if result.ConfirmationURL, err = str(body, "confirmation_url"); err != nil {
-		return nil, err
-	}
-
-	if result.Attestation, err = str(body, "attestation"); err != nil {
-		return nil, err
-	}
-
-	switch result.Attestation {
-	case "required", "preferred", "none":
-	default:
-		return nil, ErrInvalidResponse
-	}
-
-	if !withinBase(baseURL, result.ConfirmationURL) {
-		return nil, ErrBaseURLMismatch
-	}
-
-	if result.Challenge, err = match(body, "challenge", reChallenge); err != nil {
-		return nil, err
-	}
-
-	if result.ExpiresAt, err = num(body, "expires_at"); err != nil {
-		return nil, err
-	}
-
-	if result.NonceLength, err = nonceLength(body, false); err != nil {
+	if err = beginResult(body, result); err != nil {
 		return nil, err
 	}
 
@@ -356,6 +361,44 @@ func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
 	d.pending, d.verifier = result, verifier
 
 	return result, nil
+}
+
+func beginResult(body map[string]any, result *BeginResult) (err error) {
+	if result.ConfirmationURL, err = str(body, "confirmation_url"); err != nil {
+		return err
+	}
+
+	if result.Attestation, err = str(body, "attestation"); err != nil {
+		return err
+	}
+
+	switch result.Attestation {
+	case "required", "preferred", "none":
+	default:
+		return ErrInvalidResponse
+	}
+
+	if !withinBase(result.BaseURL, result.ConfirmationURL) {
+		return ErrBaseURLMismatch
+	}
+
+	if result.Challenge, err = match(body, "challenge", reChallenge); err != nil {
+		return err
+	}
+
+	if result.ExpiresAt, err = num(body, "expires_at"); err != nil {
+		return err
+	}
+
+	if result.NonceLength, err = nonceLength(body, false); err != nil {
+		return err
+	}
+
+	if result.NonceModes, err = nonceModes(body); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 // SetRegistrationVerifier replaces the verifier of the begun registration, for negative tests.
@@ -373,7 +416,7 @@ func (d *Device) RegisterConfirm(number string) error {
 
 	number = NormalizeNonce(number)
 
-	if !isNonce(number, p.NonceLength) {
+	if !isNonce(number, p.NonceLength) || !slices.Contains(p.NonceModes, d.nonceMode) {
 		return ErrRejected
 	}
 
@@ -406,6 +449,7 @@ func (d *Device) RegisterConfirm(number string) error {
 		"device_signature":           deviceSignature,
 		"device_transport_signature": deviceTransportSignature,
 		"attestation":                d.attest(message),
+		"nonce_mode":                 d.nonceMode,
 	}
 
 	if d.TamperRegistration != nil {
@@ -479,6 +523,12 @@ func (d *Device) registerVerify(p *BeginResult, status int, header http.Header, 
 		return err
 	}
 
+	mode, modes, err := deviceNonceMode(claims)
+	if err != nil {
+		return err
+	}
+
+	d.NonceMode, d.NonceModes = mode, modes
 	d.DeviceID, d.PullID, d.Username, d.DisplayName = deviceID, pullID, username, displayName
 	d.ServerKeyID, d.ServerKey = p.ServerKeyID, p.ServerKey
 	d.BaseURL, d.pending, d.verifier = p.BaseURL, nil, ""
@@ -511,7 +561,13 @@ func (d *Device) Check() (*Challenge, error) {
 		return nil, fmt.Errorf("%w: challenge", ErrInvalidResponse)
 	}
 
+	mode, modes, err := deviceNonceMode(body)
+	if err != nil {
+		return nil, err
+	}
+
 	d.PullID, d.Last = pullID, nil
+	d.NonceMode, d.NonceModes = mode, modes
 
 	if raw == nil {
 		return nil, nil
@@ -522,7 +578,20 @@ func (d *Device) Check() (*Challenge, error) {
 		return nil, ErrInvalidResponse
 	}
 
-	challenge := &Challenge{Verifier: verifier, JTI: body["jti"].(string)}
+	jti, _ := body["jti"].(string)
+
+	challenge, err := parseChallenge(c, verifier, jti)
+	if err != nil {
+		return nil, err
+	}
+
+	d.Last = challenge
+
+	return challenge, nil
+}
+
+func parseChallenge(c map[string]any, verifier, jti string) (challenge *Challenge, err error) {
+	challenge = &Challenge{Verifier: verifier, JTI: jti}
 
 	if challenge.Details, err = details(c); err != nil {
 		return nil, err
@@ -540,11 +609,20 @@ func (d *Device) Check() (*Challenge, error) {
 		return nil, err
 	}
 
-	if challenge.NonceLength, err = nonceLength(c, true); err != nil {
-		return nil, err
-	}
+	switch challenge.NonceMode, _ = c["nonce_mode"].(string); challenge.NonceMode {
+	case NonceModePictures:
+		if challenge.Pictures, err = pictures(c); err != nil {
+			return nil, err
+		}
 
-	d.Last = challenge
+		challenge.NonceLength = picturePicks * 2
+	case NonceModeNumber:
+		if challenge.NonceLength, err = nonceLength(c, true); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("%w: nonce_mode", ErrInvalidResponse)
+	}
 
 	return challenge, nil
 }
@@ -563,6 +641,11 @@ func (d *Device) Approve(number string) (string, error) {
 	}
 
 	return result, err
+}
+
+// ApprovePictures approves the pictures challenge from the last check with the pictures picked, in any order.
+func (d *Device) ApprovePictures(picks ...int) (string, error) {
+	return d.Approve(PictureNonce(picks))
 }
 
 // Deny denies the challenge from the last check.
@@ -584,8 +667,15 @@ func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.Priva
 	if decision == "approve" {
 		number = NormalizeNonce(number)
 
-		if !isNonce(number, c.NonceLength) {
-			return "", ErrRejected
+		switch c.NonceMode {
+		case NonceModePictures:
+			if !isPictureNonce(number, c.Pictures) {
+				return "", ErrRejected
+			}
+		default:
+			if !isNonce(number, c.NonceLength) {
+				return "", ErrRejected
+			}
 		}
 
 		signature, err := sign(key, strings.Join([]string{"authelia-app-v1:approve", b64(d.BaseURL), d.DeviceID, c.Challenge, number, c.Verifier, c.JTI}, separator))
@@ -613,6 +703,32 @@ func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.Priva
 	default:
 		return "", ErrInvalidResponse
 	}
+}
+
+// SetNonceMode asks Authelia to use the given sign in nonce mode for this device. It returns the verified result,
+// which is updated or unsupported, and stores the mode and the offered modes the response reports.
+func (d *Device) SetNonceMode(mode string) (string, error) {
+	body, err := d.signedFetchVerified(TypeNonceMode, http.MethodPost, d.BaseURL+"/api/secondfactor/app/device/nonce-mode", map[string]any{"nonce_mode": mode})
+	if err != nil {
+		return "", err
+	}
+
+	current, modes, err := deviceNonceMode(body)
+	if err != nil {
+		return "", err
+	}
+
+	result, _ := body["result"].(string)
+
+	switch {
+	case result == "updated" && current == mode, result == "unsupported":
+	default:
+		return "", fmt.Errorf("%w: result", ErrUnverified)
+	}
+
+	d.NonceMode, d.NonceModes = current, modes
+
+	return result, nil
 }
 
 // Remove removes the device from the server. It succeeds only on a verified deletion response.
@@ -1145,4 +1261,95 @@ func nonceLength(body map[string]any, disabled bool) (int, error) {
 	}
 
 	return int(v), nil
+}
+
+func nonceModes(body map[string]any) ([]string, error) {
+	raw, ok := body["nonce_modes"].([]any)
+	if !ok {
+		return nil, fmt.Errorf("%w: nonce_modes", ErrInvalidResponse)
+	}
+
+	modes := make([]string, 0, len(raw))
+
+	for _, v := range raw {
+		mode, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("%w: nonce_modes", ErrInvalidResponse)
+		}
+
+		modes = append(modes, mode)
+	}
+
+	if !slices.Contains(modes, NonceModeNumber) {
+		return nil, fmt.Errorf("%w: nonce_modes", ErrInvalidResponse)
+	}
+
+	return modes, nil
+}
+
+func deviceNonceMode(body map[string]any) (mode string, modes []string, err error) {
+	if modes, err = nonceModes(body); err != nil {
+		return "", nil, err
+	}
+
+	if mode, _ = body["nonce_mode"].(string); !slices.Contains(modes, mode) {
+		return "", nil, fmt.Errorf("%w: nonce_mode", ErrInvalidResponse)
+	}
+
+	return mode, modes, nil
+}
+
+func pictures(c map[string]any) ([]int, error) {
+	raw, ok := c["pictures"].([]any)
+	if !ok || len(raw) != pictureChoices {
+		return nil, fmt.Errorf("%w: pictures", ErrInvalidResponse)
+	}
+
+	result := make([]int, 0, len(raw))
+
+	for _, v := range raw {
+		f, ok := v.(float64)
+		if !ok || f != float64(int(f)) || f < 0 || f >= pictureSetSize || slices.Contains(result, int(f)) {
+			return nil, fmt.Errorf("%w: pictures", ErrInvalidResponse)
+		}
+
+		result = append(result, int(f))
+	}
+
+	return result, nil
+}
+
+// PictureNonce returns the picture nonce of the picked pictures: their indexes in ascending order, each as two decimal
+// digits.
+func PictureNonce(picks []int) string {
+	sorted := slices.Clone(picks)
+
+	slices.Sort(sorted)
+
+	var b strings.Builder
+
+	for _, pick := range sorted {
+		_, _ = fmt.Fprintf(&b, "%02d", pick)
+	}
+
+	return b.String()
+}
+
+func isPictureNonce(nonce string, offered []int) bool {
+	if len(nonce) != picturePicks*2 {
+		return false
+	}
+
+	previous := -1
+
+	for i := 0; i < len(nonce); i += 2 {
+		pick, err := strconv.Atoi(nonce[i : i+2])
+		if err != nil || nonce[i] < '0' || nonce[i] > '9' || pick <= previous || !slices.Contains(offered, pick) {
+			return false
+		}
+
+		previous = pick
+	}
+
+	return true
 }

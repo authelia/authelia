@@ -4,7 +4,7 @@
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
-import { updateMobileCredential } from "@services/MobileCredential";
+import { updateMobileCredential, updateMobileCredentialNonceMode } from "@services/MobileCredential";
 import MobileCredentialEditDialog from "@views/Settings/TwoFactorAuthentication/MobileCredentialEditDialog";
 
 const mocks = vi.hoisted(() => ({
@@ -25,16 +25,20 @@ vi.mock("@contexts/NotificationsContext", () => ({
 
 vi.mock("@services/MobileCredential", () => ({
     updateMobileCredential: vi.fn(),
+    updateMobileCredentialNonceMode: vi.fn(),
 }));
 
 const updateMock = vi.mocked(updateMobileCredential);
+const updateModeMock = vi.mocked(updateMobileCredentialNonceMode);
 
 const device = { id: 5, name: "Jane's iPhone" } as any;
 
-function renderDialog() {
+function renderDialog(nonceModes?: string[], target: any = device) {
     const handleClose = vi.fn();
 
-    render(<MobileCredentialEditDialog open={true} device={device} handleClose={handleClose} />);
+    render(
+        <MobileCredentialEditDialog open={true} device={target} nonceModes={nonceModes} handleClose={handleClose} />,
+    );
 
     return handleClose;
 }
@@ -53,6 +57,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
     updateMock.mockResolvedValue({ data: { status: "OK" } } as any);
+    updateModeMock.mockResolvedValue({ data: { status: "OK" } } as any);
 });
 
 afterEach(() => {
@@ -170,4 +175,71 @@ it("flags an empty name when enter is pressed", async () => {
     expect(updateMock).not.toHaveBeenCalled();
     expect(handleClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+});
+
+it("does not offer the nonce mode when pictures are not offered", () => {
+    renderDialog(["number"]);
+
+    expect(screen.getByText("Rename device")).toBeInTheDocument();
+    expect(document.getElementById("mobile-credential-nonce-mode")).toBeNull();
+});
+
+it("changes the nonce mode", async () => {
+    const handleClose = renderDialog(["number", "pictures"]);
+
+    expect(screen.getByText("Edit device")).toBeInTheDocument();
+    expect(screen.getByText("Update").closest("button")).toBeDisabled();
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("mobile-credential-nonce-mode-pictures") as HTMLElement);
+    });
+
+    expect(screen.getByText("Update").closest("button")).not.toBeDisabled();
+
+    await act(async () => {
+        fireEvent.click(screen.getByText("Update"));
+    });
+
+    expect(updateModeMock).toHaveBeenCalledWith(5, "pictures");
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(mocks.createSuccessNotification).toHaveBeenCalledOnce();
+    expect(handleClose).toHaveBeenCalledOnce();
+});
+
+it("renames the device and changes the nonce mode", async () => {
+    renderDialog(["number", "pictures"], { ...device, nonce_mode: "pictures" });
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("mobile-credential-nonce-mode-number") as HTMLElement);
+    });
+
+    await rename("Work phone");
+
+    expect(updateMock).toHaveBeenCalledWith(5, "Work phone");
+    expect(updateModeMock).toHaveBeenCalledWith(5, "number");
+});
+
+it("does not change the nonce mode when it is unchanged", async () => {
+    renderDialog(["number", "pictures"], { ...device, nonce_mode: "pictures" });
+
+    await rename("Work phone");
+
+    expect(updateMock).toHaveBeenCalledWith(5, "Work phone");
+    expect(updateModeMock).not.toHaveBeenCalled();
+});
+
+it("reports a failed nonce mode change", async () => {
+    updateModeMock.mockResolvedValue({ data: { status: "KO" } } as any);
+
+    renderDialog(["number", "pictures"]);
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("mobile-credential-nonce-mode-pictures") as HTMLElement);
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByText("Update"));
+    });
+
+    expect(mocks.createErrorNotification).toHaveBeenCalledWith("There was a problem {{action}} the {{item}}");
 });

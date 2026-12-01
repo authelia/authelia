@@ -3053,8 +3053,10 @@ paths:
       tags:
         - Second Factor
         - Authentication
-      summary: Mobile Credential - Rename Device
-      description: This endpoint renames an app device. The session must be elevated.
+      summary: Mobile Credential - Update Device
+      description: >
+        This endpoint renames an app device, changes its sign in nonce mode, or both. At least one of the properties
+        must be present, and the nonce mode must be one Authelia offers. The session must be elevated.
       parameters:
         - $ref: '#/components/parameters/appDeviceID'
       requestBody:
@@ -3063,8 +3065,6 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-                - name
               properties:
                 name:
                   type: string
@@ -3072,6 +3072,12 @@ paths:
                   maxLength: 64
                   examples:
                     - 'Work phone'
+                nonce_mode:
+                  type: string
+                  description: The sign in nonce mode of the device.
+                  enum:
+                    - number
+                    - pictures
       responses:
         "200":
           description: Successful Operation
@@ -3305,6 +3311,39 @@ paths:
             application/authelia-app-deletion-v1+jwt:
               schema:
                 $ref: '#/components/schemas/handlers.AppSignedResponse'
+        "401":
+          $ref: '#/components/responses/appError'
+        "429":
+          $ref: '#/components/responses/appError'
+      security:
+        - authelia_app: []
+  /api/secondfactor/app/device/nonce-mode:
+    post:
+      operationId: postSecondFactorAppDeviceNonceMode
+      tags:
+        - Mobile Credential
+      summary: Mobile Credential - Change the Nonce Mode
+      description: >
+        This endpoint is used by the mobile app to change the sign in nonce mode of its own registration. The request
+        is signed with the device transport key. If Authelia offers the mode it is stored and the result is updated,
+        otherwise nothing changes and the result is unsupported. Challenges which already exist keep their mode. A
+        successful response is a JWS signed with ES256 using the server key of the device, whose claims are described
+        by handlers.AppNonceModeResponse. Errors use the bare JSON error body and are not signed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AppNonceModeRequest'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/authelia-app-nonce-mode-v1+jwt:
+              schema:
+                $ref: '#/components/schemas/handlers.AppSignedResponse'
+        "400":
+          $ref: '#/components/responses/appError'
         "401":
           $ref: '#/components/responses/appError'
         "429":
@@ -4912,16 +4951,37 @@ components:
         data:
           type: object
           properties:
+            nonce_mode:
+              type: string
+              description: Whether the user enters the number or picks the pictures in the app.
+              enum:
+                - number
+                - pictures
             number:
               type: string
-              description: The number to enter in the app, which is empty when the nonce length is 0.
+              description: >
+                The number to enter in the app, which is empty when the nonce length is 0 and for the pictures nonce
+                mode.
               examples:
                 - '42'
             nonce_length:
               type: integer
-              description: The length of the number, or 0 when the request is approved without one.
+              description: >
+                The length of the number, or 0 when the request is approved without one or uses the pictures nonce
+                mode.
               minimum: 0
               maximum: 8
+            pictures:
+              type: array
+              description: >
+                The indexes of the 3 pictures to pick in the app, in ascending order, for the pictures nonce mode. The
+                other pictures the app offers are never included.
+              minItems: 3
+              maxItems: 3
+              items:
+                type: integer
+                minimum: 0
+                maximum: 99
             expires_at:
               type: integer
     handlers.AppChallengeStateResponse:
@@ -4977,6 +5037,12 @@ components:
                 type: string
               attestation_detail:
                 type: string
+              nonce_mode:
+                type: string
+                description: The sign in nonce mode the device uses now.
+                enum:
+                  - number
+                  - pictures
     handlers.AppSignedResponse:
       type: string
       description: >
@@ -5042,6 +5108,42 @@ components:
         request_nonce:
           type: string
           description: The nonce from the request Authorization header. Absent from the registration response.
+    handlers.AppNonceModeRequest:
+      type: object
+      required:
+        - nonce_mode
+      properties:
+        nonce_mode:
+          type: string
+          description: The sign in nonce mode to use.
+          enum:
+            - number
+            - pictures
+    handlers.AppNonceModeResponse:
+      type: object
+      description: The claims of a signed nonce mode response.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AppResponseClaims'
+      properties:
+        result:
+          type: string
+          enum:
+            - updated
+            - unsupported
+        nonce_mode:
+          type: string
+          description: The sign in nonce mode of the device as Authelia uses it now. For updated it is the mode requested.
+          enum:
+            - number
+            - pictures
+        nonce_modes:
+          type: array
+          description: The sign in nonce modes Authelia offers now. Always includes number.
+          items:
+            type: string
+            enum:
+              - number
+              - pictures
     handlers.AppDeletionResponse:
       type: object
       description: The claims of a signed deletion response.
@@ -5119,6 +5221,14 @@ components:
             and removes all whitespace before it signs it.
           minimum: 2
           maximum: 8
+        nonce_modes:
+          type: array
+          description: The sign in nonce modes Authelia offers now. Always includes number.
+          items:
+            type: string
+            enum:
+              - number
+              - pictures
         server_key:
           $ref: '#/components/schemas/handlers.AppServerKey'
         server_time:
@@ -5132,6 +5242,7 @@ components:
         - device_signature
         - device_transport_signature
         - attestation
+        - nonce_mode
       properties:
         verifier:
           type: string
@@ -5172,6 +5283,12 @@ components:
               type: array
               items:
                 type: string
+        nonce_mode:
+          type: string
+          description: The sign in nonce mode the user prefers, which must be one Authelia offers. It is not part of the registration string.
+          enum:
+            - number
+            - pictures
     handlers.AppRegisterConfirmResponse:
       type: object
       description: The claims of a signed registration confirm response.
@@ -5191,6 +5308,20 @@ components:
           type: string
         display_name:
           type: string
+        nonce_mode:
+          type: string
+          description: The sign in nonce mode of the device as Authelia stored it.
+          enum:
+            - number
+            - pictures
+        nonce_modes:
+          type: array
+          description: The sign in nonce modes Authelia offers now. Always includes number.
+          items:
+            type: string
+            enum:
+              - number
+              - pictures
     handlers.AppCodeChallengeRequest:
       type: object
       required:
@@ -5211,6 +5342,20 @@ components:
       properties:
         pull_id:
           type: string
+        nonce_mode:
+          type: string
+          description: The sign in nonce mode of the device as Authelia uses it now.
+          enum:
+            - number
+            - pictures
+        nonce_modes:
+          type: array
+          description: The sign in nonce modes Authelia offers now. Always includes number.
+          items:
+            type: string
+            enum:
+              - number
+              - pictures
         challenge:
           type: object
           nullable: true
@@ -5221,14 +5366,33 @@ components:
               type: string
             expires_at:
               type: integer
+            nonce_mode:
+              type: string
+              description: The nonce mode of the challenge, fixed when it was created, which may differ from the mode of the device.
+              enum:
+                - number
+                - pictures
             nonce_length:
               type: integer
               description: >
                 The length of the number, fixed when the challenge was created, or 0 when the challenge is approved
                 without a number, in which case the nonce in the approval string is empty. A length of 2 to 4 is decimal
-                digits, and a length of 5 to 8 uses the upper case Crockford base32 alphabet.
+                digits, and a length of 5 to 8 uses the upper case Crockford base32 alphabet. Only present for the
+                number nonce mode.
               minimum: 0
               maximum: 8
+            pictures:
+              type: array
+              description: >
+                The 12 distinct pictures offered for the pictures nonce mode, in the order to show them. The user picks
+                the 3 the portal shows, and the nonce in the approval string is their indexes in ascending order, each
+                as two decimal digits. Only present for the pictures nonce mode.
+              minItems: 12
+              maxItems: 12
+              items:
+                type: integer
+                minimum: 0
+                maximum: 99
             details:
               type: object
               properties:

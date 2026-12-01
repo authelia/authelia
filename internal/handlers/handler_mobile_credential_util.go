@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,10 +34,12 @@ const (
 	appErrorRateLimited    = "rate_limited"
 	appErrorInternal       = "internal"
 
-	appResultApproved = "approved"
-	appResultDenied   = "denied"
-	appResultRejected = "rejected"
-	appResultDeleted  = "deleted"
+	appResultApproved    = "approved"
+	appResultDenied      = "denied"
+	appResultRejected    = "rejected"
+	appResultDeleted     = "deleted"
+	appResultUpdated     = "updated"
+	appResultUnsupported = "unsupported"
 
 	appResultRegistered  = "registered"
 	appResultChallenge   = "challenge"
@@ -430,4 +433,36 @@ func ctxLogMobileCredentialEvent(ctx *middlewares.AutheliaCtx, device *model.Mob
 	}
 
 	ctxLogEvent(ctx, device.Username, description, body, map[string]any{eventLogKeyAction: description, eventLogKeyCategory: eventLogCategoryMobileCredential, eventLogKeyDescription: device.Name})
+}
+
+func appNonceModes(ctx *middlewares.AutheliaCtx) []string {
+	return mobile.NonceModes(ctx.Configuration.MobileCredential.DisablePictures, ctx.Configuration.MobileCredential.SignInNonceLength)
+}
+
+func appEffectiveNonceMode(ctx *middlewares.AutheliaCtx, mode string) string {
+	return mobile.EffectiveNonceMode(mode, appNonceModes(ctx))
+}
+
+func appChallengeNonceMode(challenge *model.MobileCredentialChallenge) string {
+	if challenge.NonceMode == mobile.NonceModePictures {
+		return mobile.NonceModePictures
+	}
+
+	return mobile.NonceModeNumber
+}
+
+func appSignInNonceMode(ctx *middlewares.AutheliaCtx, devices []model.MobileCredential) string {
+	modes := appNonceModes(ctx)
+
+	if len(devices) == 0 || !slices.Contains(modes, mobile.NonceModePictures) {
+		return mobile.NonceModeNumber
+	}
+
+	for _, device := range devices {
+		if mobile.EffectiveNonceMode(device.NonceMode, modes) != mobile.NonceModePictures {
+			return mobile.NonceModeNumber
+		}
+	}
+
+	return mobile.NonceModePictures
 }
