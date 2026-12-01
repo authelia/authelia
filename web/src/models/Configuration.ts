@@ -5,6 +5,7 @@
 import { SecondFactorMethod } from "@models/Methods";
 
 export interface Configuration {
+    mobile_credential_enabled?: boolean;
     mobile_credential_registration: boolean;
     mobile_credential_nonce_modes?: string[];
     available_methods: Set<SecondFactorMethod>;

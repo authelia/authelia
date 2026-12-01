@@ -1732,10 +1732,10 @@
           "title": "Recovery Codes",
           "description": "Recovery Codes Configuration."
         },
-        "mobile_credential": {
+        "mobile_app": {
           "$ref": "#/$defs/MobileCredential",
-          "title": "Mobile Credential",
-          "description": "Mobile Credential Configuration."
+          "title": "Mobile App",
+          "description": "Mobile App Configuration."
         },
         "duo_api": {
           "$ref": "#/$defs/DuoAPI",
@@ -3811,14 +3811,6 @@
           "title": "Challenge Lifespan",
           "description": "How long a sign in challenge remains valid."
         },
-        "registration_nonce_length": {
-          "type": "integer",
-          "maximum": 8,
-          "minimum": 2,
-          "title": "Registration Nonce Length",
-          "description": "The number of characters in the registration number matching prompt. A length of 2 to 4 is numeric and a length of 5 to 8 is alphanumeric.",
-          "default": 2
-        },
         "sign_in_nonce_length": {
           "type": "integer",
           "maximum": 8,
@@ -3836,6 +3828,24 @@
           "type": "boolean",
           "title": "Enable Approve Only",
           "description": "Offers the approve only sign in mode, where the user approves in the app without entering a number or picking pictures. This is not recommended.",
+          "default": false
+        },
+        "disable_sign_in": {
+          "type": "boolean",
+          "title": "Disable Sign In",
+          "description": "Makes the app registration only: users can register, view and remove their devices, but the app is not offered as a second factor method.",
+          "default": false
+        },
+        "enforce_reauthentication": {
+          "type": "boolean",
+          "title": "Enforce Reauthentication",
+          "description": "Requires every approval to be checked with biometrics or the device passcode, refusing approvals with a tap. This is only enforced when the attestation mode is required.",
+          "default": false
+        },
+        "enforce_biometrics": {
+          "type": "boolean",
+          "title": "Enforce Biometrics",
+          "description": "Requires every approval to be checked with a strong biometric. Implies enforce_reauthentication. This is only enforced when the attestation mode is required.",
           "default": false
         },
         "attestation": {
@@ -5370,19 +5380,19 @@
           "title": "Second Factor Recovery Code",
           "description": "Configures the rate limiter which applies to the Recovery Code endpoint code submissions for the second factor flow."
         },
-        "mobile_credential_registration": {
+        "mobile_app_registration": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
-          "title": "Mobile Credential Registration",
+          "title": "Mobile App Registration",
           "description": "Configures the rate limiter which applies to the mobile credential registration endpoint."
         },
-        "mobile_credential_check": {
+        "mobile_app_check": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
-          "title": "Mobile Credential Check",
+          "title": "Mobile App Check",
           "description": "Configures the rate limiter which applies to the mobile credential pending challenge check endpoint."
         },
-        "mobile_credential_confirmation": {
+        "mobile_app_confirmation": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
-          "title": "Mobile Credential Confirmation",
+          "title": "Mobile App Confirmation",
           "description": "Configures the rate limiter which applies to the mobile credential challenge confirmation endpoint."
         },
         "second_factor_app": {

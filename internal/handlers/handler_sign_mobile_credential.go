@@ -56,6 +56,14 @@ func MobileCredentialPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	if !appSignInEnabled(ctx) {
+		ctx.Logger.WithField(logging.FieldUsername, userSession.Username).Error("Error occurred creating the mobile credential challenge: sign in with the app is disabled")
+
+		respondUnauthorized(ctx, messageMFAValidationFailed)
+
+		return
+	}
+
 	if !appCheckRegulation(ctx, userSession.Username) {
 		return
 	}
@@ -150,6 +158,14 @@ func MobileCredentialStatusPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	log := ctx.Logger.WithField(logging.FieldUsername, userSession.Username)
+
+	if !appSignInEnabled(ctx) {
+		log.Error("Error occurred retrieving the mobile credential challenge: sign in with the app is disabled")
+
+		respondUnauthorized(ctx, messageMFAValidationFailed)
+
+		return
+	}
 
 	binding := appPortalBinding(&userSession)
 	if binding == nil {
@@ -282,7 +298,9 @@ func appApprove(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, 
 		return
 	}
 
-	userSession.SetTwoFactorApp(now, attested, attested)
+	verified := challenge.DecidedApprovalCheck.String == mobile.ApprovalCheckReauthentication || challenge.DecidedApprovalCheck.String == mobile.ApprovalCheckBiometrics
+
+	userSession.SetTwoFactorApp(now, attested, attested && verified)
 
 	if err = ctx.SaveSession(userSession); err != nil {
 		ctx.Logger.WithError(err).Errorf(logFmtErrSessionSave, "authentication time", regulation.AuthTypeApp, logFmtActionAuthentication, userSession.Username)

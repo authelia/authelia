@@ -1660,6 +1660,11 @@ func TestShouldReturnCorrectSecondFactorMethods(t *testing.T) {
 	mock.Ctx.Configuration.MobileCredential.Disable = false
 
 	assert.Equal(t, []string{model.SecondFactorMethodMobileApp}, mock.Ctx.AvailableSecondFactorMethods())
+
+	mock.Ctx.Configuration.MobileCredential.DisableSignIn = true
+
+	assert.Equal(t, []string{}, mock.Ctx.AvailableSecondFactorMethods())
+	assert.Equal(t, []string{}, mock.Ctx.ConfiguredSecondFactorMethods())
 }
 
 func TestAutheliaCtx_SecondFactorMethodsWithRelyingParties(t *testing.T) {

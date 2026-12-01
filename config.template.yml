@@ -396,7 +396,7 @@
 ##
 ## The Authelia mobile app second factor method. Users register the app by scanning a QR code and approve sign in
 ## requests by matching a number displayed in the browser.
-# mobile_credential:
+# mobile_app:
   ## Disables the method. The method is enabled by default.
   # disable: false
 
@@ -410,14 +410,9 @@
   ## recommended.
   # challenge_lifespan: '2 minutes'
 
-  ## The number of characters in the number the user enters in the app when registering a device. Must be between 2
-  ## and 8. Registration always uses a number. A length of 2 to 4 is digits only, and a length of 5 to 8 also uses
-  ## unambiguous upper case letters.
-  # registration_nonce_length: 2
-
-  ## The number of characters in the number the user enters in the app when signing in. Must be 0 or between 2 and 8,
-  ## with the same characters as above. A value of 0 approves sign in requests without a number, which is not
-  ## recommended.
+  ## The number of characters in the number the user enters in the app when signing in. Must be 0 or between 2 and 8.
+  ## A length of 2 to 4 is digits only, and a length of 5 to 8 also uses unambiguous upper case letters. A value of 0
+  ## approves sign in requests without a number, which is not recommended.
   # sign_in_nonce_length: 2
 
   ## Stops offering the pictures sign in mode, where the user picks in the app the 3 pictures the browser shows,
@@ -429,6 +424,20 @@
   ## or picking pictures. A user gets it only when every one of their devices has chosen it. It is not offered when
   ## sign_in_nonce_length is 0. This is not recommended and logs a warning.
   # enable_approve_only: false
+
+  ## Makes the app registration only. Users can register the app, view their devices and remove them, but the app
+  ## is not offered as a second factor method and no sign in requests are sent to it. Each device keeps its sign in
+  ## mode, so switching sign in back on needs no other change.
+  # disable_sign_in: false
+
+  ## Requires every approval to be checked with biometrics or the device passcode, so a tap alone never approves a
+  ## sign in. Each user otherwise chooses the check in the app. This is only enforced when the attestation mode is
+  ## 'required', and a warning is logged when neither this nor enforce_biometrics is set.
+  # enforce_reauthentication: false
+
+  ## Requires every approval to be checked with a strong biometric. Implies enforce_reauthentication. A phone without
+  ## biometrics can not be registered. This is only enforced when the attestation mode is 'required'.
+  # enforce_biometrics: false
 
   ## Device attestation settings.
   # attestation:

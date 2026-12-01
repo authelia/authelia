@@ -82,6 +82,7 @@ type configurationBody struct {
 	PasswordChangeDisabled       bool       `json:"password_change_disabled"`
 	PasswordResetDisabled        bool       `json:"password_reset_disabled"`
 	RecoveryCodesDisabled        bool       `json:"recovery_codes_disabled"`
+	MobileCredentialEnabled      bool       `json:"mobile_credential_enabled"`
 	MobileCredentialRegistration bool       `json:"mobile_credential_registration"`
 	MobileCredentialNonceModes   []string   `json:"mobile_credential_nonce_modes"`
 }

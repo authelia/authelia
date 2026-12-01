@@ -34,6 +34,7 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -209,6 +210,9 @@ type appTestEnv struct {
 	storage              storage.Provider
 	hooks                *appTestHookStore
 	logs                 *appTestLogStore
+	providers            middlewares.Providers
+	server               *fasthttp.Server
+	path                 string
 	addr                 string
 	origin               string
 	base                 string
@@ -219,7 +223,6 @@ type appTestEnvOptions struct {
 	path      string
 	base      string
 	mode      string
-	nonce     int
 	proxies   schema.ServerHeadersTrustedProxies
 	rateLimit func(limits *schema.ServerEndpointRateLimits)
 	client    func(addr string) *http.Client
@@ -228,16 +231,16 @@ type appTestEnvOptions struct {
 
 	disablePictures bool
 	approveOnly     bool
+	disableSignIn   bool
+
+	enforceReauthentication bool
+	enforceBiometrics       bool
 }
 
 type appTestEnvOption func(o *appTestEnvOptions)
 
 func withAppMode(mode string) appTestEnvOption {
 	return func(o *appTestEnvOptions) { o.mode = mode }
-}
-
-func withAppNonceLength(n int) appTestEnvOption {
-	return func(o *appTestEnvOptions) { o.nonce, o.signIn = n, n }
 }
 
 func withAppSignInNonceLength(n int) appTestEnvOption {
@@ -255,7 +258,7 @@ func withAppEnableApproveOnly() appTestEnvOption {
 func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	t.Helper()
 
-	o := &appTestEnvOptions{mode: schema.MobileCredentialAttestationModeNone, nonce: 2, signIn: 2}
+	o := &appTestEnvOptions{mode: schema.MobileCredentialAttestationModeNone, signIn: 2}
 
 	for _, opt := range opts {
 		opt(o)
@@ -280,10 +283,12 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	}
 
 	config.MobileCredential.Attestation.Mode = o.mode
-	config.MobileCredential.RegistrationNonceLength = o.nonce
 	config.MobileCredential.SignInNonceLength = o.signIn
 	config.MobileCredential.DisablePictures = o.disablePictures
 	config.MobileCredential.EnableApproveOnly = o.approveOnly
+	config.MobileCredential.DisableSignIn = o.disableSignIn
+	config.MobileCredential.EnforceReauthentication = o.enforceReauthentication || o.enforceBiometrics
+	config.MobileCredential.EnforceBiometrics = o.enforceBiometrics
 
 	limits := &config.Server.Endpoints.RateLimits
 	limits.MobileCredentialRegistration.Enable = false
@@ -328,19 +333,22 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 
 	go func() { _ = srv.Serve(listener) }()
 
-	t.Cleanup(func() { _ = srv.Shutdown() })
-
 	env := &appTestEnv{
-		t:        t,
-		notifier: notifier,
-		config:   config,
-		clock:    clock,
-		storage:  store,
-		hooks:    hooks,
-		logs:     logs,
-		addr:     listener.Addr().String(),
-		client:   &http.Client{Timeout: 10 * time.Second},
+		t:         t,
+		notifier:  notifier,
+		config:    config,
+		clock:     clock,
+		storage:   store,
+		hooks:     hooks,
+		logs:      logs,
+		providers: providers,
+		server:    srv,
+		path:      o.path,
+		addr:      listener.Addr().String(),
+		client:    &http.Client{Timeout: 10 * time.Second},
 	}
+
+	t.Cleanup(func() { _ = env.server.Shutdown() })
 
 	env.origin = "http://" + env.addr
 	env.base = env.origin + o.path
@@ -356,16 +364,37 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	return env
 }
 
+func (e *appTestEnv) restart() {
+	e.t.Helper()
+
+	require.NoError(e.t, e.server.Shutdown())
+
+	_, port, err := net.SplitHostPort(e.addr)
+	require.NoError(e.t, err)
+
+	n, err := strconv.ParseUint(port, 10, 16)
+	require.NoError(e.t, err)
+
+	e.config.Server.Address = &schema.AddressTCP{Address: schema.NewAddressFromNetworkPathValues("tcp", "127.0.0.1", uint16(n), e.path)}
+
+	srv, listener, _, _, err := server.New(e.config, e.providers)
+	require.NoError(e.t, err)
+
+	go func() { _ = srv.Serve(listener) }()
+
+	e.server = srv
+}
+
 func (e *appTestEnv) device(opts ...appdevice.Option) *appdevice.Device {
 	return appdevice.New(append([]appdevice.Option{appdevice.WithAllowHTTP(), appdevice.WithClock(e.clock.Now), appdevice.WithHTTPClient(e.client)}, opts...)...)
 }
 
 func (e *appTestEnv) qr(random, thumbprint string) string {
 	if strings.HasPrefix(e.base, "https://") {
-		return "authelia-app://" + strings.TrimPrefix(e.base, "https://") + "/api/register/app/" + random + "?k=" + thumbprint
+		return "authelia-mobile://" + strings.TrimPrefix(e.base, "https://") + "/api/register/app/" + random + "?k=" + thumbprint
 	}
 
-	return "authelia-app+http://" + strings.TrimPrefix(e.base, "http://") + "/api/register/app/" + random + "?k=" + thumbprint
+	return "authelia-mobile+http://" + strings.TrimPrefix(e.base, "http://") + "/api/register/app/" + random + "?k=" + thumbprint
 }
 
 // serverPrivateKey returns the server key of the most recent registration made by the env.
@@ -388,11 +417,8 @@ func appTestBinding(t *testing.T) []byte {
 	return b
 }
 
-func (e *appTestEnv) registration(username string, nonceLength int) (qr, number string) {
+func (e *appTestEnv) registration(username string) string {
 	random, err := mobile.NewID()
-	require.NoError(e.t, err)
-
-	number, err = mobile.NewNonce(nonceLength)
 	require.NoError(e.t, err)
 
 	key, err := mobile.GenerateServerPrivateKey()
@@ -412,21 +438,19 @@ func (e *appTestEnv) registration(username string, nonceLength int) (qr, number 
 		Username:         username,
 		PortalBinding:    appTestBinding(e.t),
 		BaseURL:          e.base,
-		Number:           number,
-		NonceLength:      nonceLength,
 		State:            model.MobileCredentialRegistrationStateIssued,
 		ServerPrivateKey: raw,
 		ServerKeyID:      sql.NullString{String: key.KeyID, Valid: true},
 	}))
 
-	return e.qr(random, key.Thumbprint()), number
+	return e.qr(random, key.Thumbprint())
 }
 
 func (e *appTestEnv) register(username string) *appdevice.Device {
-	qr, number := e.registration(username, 2)
+	qr := e.registration(username)
 
 	d := e.device()
-	require.NoError(e.t, d.Register(qr, number))
+	require.NoError(e.t, d.Register(qr))
 
 	return d
 }
@@ -599,8 +623,7 @@ func wrongNumber(number string) string {
 func TestMobileCredentialShouldRegisterAndApprove(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
-	assert.Regexp(t, `^[0-9]{2}$`, number)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -608,12 +631,11 @@ func TestMobileCredentialShouldRegisterAndApprove(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, env.base, begin.BaseURL)
 	assert.Equal(t, "none", begin.Attestation)
-	assert.Equal(t, 2, begin.NonceLength)
 	assert.Equal(t, env.clock.Now().Add(5*time.Minute).Unix(), begin.ExpiresAt)
 	assert.Regexp(t, `^`+env.base+`/api/register/app/confirm/[A-Za-z0-9_-]{43}$`, begin.ConfirmationURL)
 	assert.Regexp(t, `^[A-Za-z0-9_-]{43}$`, begin.Challenge)
 
-	require.NoError(t, d.RegisterConfirm(number))
+	require.NoError(t, d.RegisterConfirm())
 	assert.Equal(t, env.base, d.BaseURL)
 	assert.Equal(t, "john", d.Username)
 	assert.Equal(t, "Authelia", d.DisplayName)
@@ -714,8 +736,8 @@ func TestMobileCredentialShouldAuthenticateUnderBasePath(t *testing.T) {
 			o.client = proxy
 		})
 
-		qr, number := env.registration("john", 2)
-		assert.True(t, strings.HasPrefix(qr, "authelia-app://auth.example.com/authelia/api/register/app/"))
+		qr := env.registration("john")
+		assert.True(t, strings.HasPrefix(qr, "authelia-mobile://auth.example.com/authelia/api/register/app/"))
 
 		d := env.device()
 
@@ -724,7 +746,7 @@ func TestMobileCredentialShouldAuthenticateUnderBasePath(t *testing.T) {
 		assert.Equal(t, "https://auth.example.com/authelia", begin.BaseURL)
 		assert.True(t, strings.HasPrefix(begin.ConfirmationURL, "https://auth.example.com/authelia/api/register/app/confirm/"))
 
-		require.NoError(t, d.RegisterConfirm(number))
+		require.NoError(t, d.RegisterConfirm())
 		assert.Equal(t, "https://auth.example.com/authelia", d.BaseURL)
 
 		ch := env.challenge("john", 2)
@@ -762,9 +784,9 @@ func TestMobileCredentialShouldAuthenticateUnderBasePath(t *testing.T) {
 			o.path = "/authelia"
 		})
 
-		qr, _ := env.registration("john", 2)
+		qr := env.registration("john")
 
-		status, body := env.post(strings.Replace(strings.Replace(qr, "authelia-app+http://", "http://", 1), "/authelia/", "/", 1), []byte(`{}`))
+		status, body := env.post(strings.Replace(strings.Replace(qr, "authelia-mobile+http://", "http://", 1), "/authelia/", "/", 1), []byte(`{}`))
 		assert.Equal(t, http.StatusNotFound, status)
 		assert.Equal(t, "unknown", body["error"])
 	})
@@ -776,20 +798,26 @@ func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-func TestMobileCredentialRegistrationShouldVoidOnWrongNumber(t *testing.T) {
+func TestMobileCredentialRegistrationShouldVoidOnRegistrationStringWithNonce(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
-	_, err := d.RegisterBegin(qr)
+	begin, err := d.RegisterBegin(qr)
 	require.NoError(t, err)
 
-	err = d.RegisterConfirm(wrongNumber(number))
+	d.TamperRegistration = func(message string, body map[string]any) {
+		appTestResignRegistration(t, d, strings.Replace(message, "::"+begin.Challenge+"::", "::"+begin.Challenge+"::42::", 1), body)
+	}
+
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
-	err = d.RegisterConfirm(number)
+	d.TamperRegistration = nil
+
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 
 	devices, err := env.storage.LoadMobileCredentialsByUsername(t.Context(), "john")
@@ -797,10 +825,66 @@ func TestMobileCredentialRegistrationShouldVoidOnWrongNumber(t *testing.T) {
 	assert.Empty(t, devices)
 }
 
+func TestMobileCredentialRegistrationShouldConfirmWithoutNumber(t *testing.T) {
+	env := newAppTestEnv(t)
+
+	qr := env.registration("john")
+
+	d := env.device()
+
+	begin, err := d.RegisterBegin(qr)
+	require.NoError(t, err)
+
+	var signed, verifier string
+
+	d.TamperRegistration = func(message string, body map[string]any) {
+		signed, verifier = message, body["verifier"].(string)
+
+		for _, field := range []string{"nonce", "number", "registration_nonce"} {
+			assert.NotContains(t, body, field)
+		}
+	}
+
+	require.NoError(t, d.RegisterConfirm())
+
+	stored := env.storedDevice(d)
+
+	expected := mobile.RegistrationString(env.base, begin.Challenge, verifier,
+		mobile.Thumbprint(stored.DeviceKey), mobile.Thumbprint(stored.DeviceTransportKey),
+		mobile.Thumbprint(stored.DeviceReauthenticationKey), mobile.Thumbprint(stored.DevicePresenceKey), env.thumbprint())
+
+	assert.Equal(t, expected, signed)
+	assert.Equal(t, "authelia-mobile-v1:register::"+mobile.EncodeURLField(env.base)+"::"+begin.Challenge+"::"+verifier+"::", signed[:strings.Index(signed, verifier)+len(verifier)+2])
+	assert.Equal(t, 8, strings.Count(signed, "::"))
+}
+
+func TestMobileCredentialRegistrationBeginShouldNotSendNonceLength(t *testing.T) {
+	env := newAppTestEnv(t)
+
+	qr := env.registration("john")
+
+	body, err := json.Marshal(map[string]any{
+		"code_challenge":        mobile.CodeChallengeS256("verifier"),
+		"code_challenge_method": "S256",
+		"device":                map[string]any{"platform": "ios", "model": "iPhone15,2", "name": "John's iPhone"},
+	})
+	require.NoError(t, err)
+
+	registrationURL, _, ok := strings.Cut(qr, "?k=")
+	require.True(t, ok)
+
+	status, begin := env.post(strings.Replace(registrationURL, "authelia-mobile+http://", "http://", 1), body)
+	require.Equal(t, http.StatusOK, status, begin)
+
+	assert.NotContains(t, begin, "nonce_length")
+	assert.Contains(t, begin, "challenge")
+	assert.Contains(t, begin, "nonce_modes")
+}
+
 func TestMobileCredentialRegistrationCodeShouldBeSingleUse(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, _ := env.registration("john", 2)
+	qr := env.registration("john")
 
 	_, err := env.device().RegisterBegin(qr)
 	require.NoError(t, err)
@@ -812,7 +896,7 @@ func TestMobileCredentialRegistrationCodeShouldBeSingleUse(t *testing.T) {
 func TestMobileCredentialRegistrationCodeShouldExpire(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, _ := env.registration("john", 2)
+	qr := env.registration("john")
 
 	env.clock.Advance(301 * time.Second)
 
@@ -826,7 +910,7 @@ func TestMobileCredentialRegistrationCodeShouldExpire(t *testing.T) {
 func TestMobileCredentialRegistrationSessionShouldExpire(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -835,17 +919,17 @@ func TestMobileCredentialRegistrationSessionShouldExpire(t *testing.T) {
 
 	env.clock.Advance(301 * time.Second)
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusGone, "expired")
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 }
 
 func TestMobileCredentialRegistrationShouldRejectNoneWhenRequired(t *testing.T) {
 	env := newAppTestEnv(t, withAppMode(schema.MobileCredentialAttestationModeRequired))
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -853,10 +937,10 @@ func TestMobileCredentialRegistrationShouldRejectNoneWhenRequired(t *testing.T) 
 	require.NoError(t, err)
 	assert.Equal(t, "required", begin.Attestation)
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 
 	_, err = env.device().RegisterBegin(qr)
@@ -868,7 +952,7 @@ func TestMobileCredentialRegistrationShouldAcceptNone(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			env := newAppTestEnv(t, withAppMode(mode))
 
-			qr, number := env.registration("john", 2)
+			qr := env.registration("john")
 
 			d := env.device()
 
@@ -876,7 +960,7 @@ func TestMobileCredentialRegistrationShouldAcceptNone(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, mode, begin.Attestation)
 
-			require.NoError(t, d.RegisterConfirm(number))
+			require.NoError(t, d.RegisterConfirm())
 
 			c, err := d.Check()
 			require.NoError(t, err)
@@ -888,7 +972,7 @@ func TestMobileCredentialRegistrationShouldAcceptNone(t *testing.T) {
 func TestMobileCredentialRegistrationShouldVoidOnFailedAttestationWhenPreferred(t *testing.T) {
 	env := newAppTestEnv(t, withAppMode(schema.MobileCredentialAttestationModePreferred))
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	attest := func(string) map[string]any {
 		return map[string]any{"format": "android-key", "approval_certificate_chain": []string{"AA"}, "transport_certificate_chain": []string{"AA"}}
@@ -899,19 +983,19 @@ func TestMobileCredentialRegistrationShouldVoidOnFailedAttestationWhenPreferred(
 	_, err := d.RegisterBegin(qr)
 	require.NoError(t, err)
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
 	appdevice.WithAttestation(func(string) map[string]any { return map[string]any{"format": "none"} })(d)
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 }
 
 func TestMobileCredentialRegistrationShouldRejectMalformedRequests(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -975,7 +1059,7 @@ func TestMobileCredentialRegistrationShouldRejectMalformedRequests(t *testing.T)
 		assert.Equal(t, "invalid_request", body["error"], payload)
 	}
 
-	require.NoError(t, d.RegisterConfirm(number))
+	require.NoError(t, d.RegisterConfirm())
 
 	status, body := env.post(registrationURL, []byte(`not json`))
 	assert.Equal(t, http.StatusBadRequest, status)
@@ -985,7 +1069,7 @@ func TestMobileCredentialRegistrationShouldRejectMalformedRequests(t *testing.T)
 func TestMobileCredentialRegistrationShouldNotConsumeCodeOnMalformedBody(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -996,13 +1080,13 @@ func TestMobileCredentialRegistrationShouldNotConsumeCodeOnMalformedBody(t *test
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, "invalid_request", body["error"])
 
-	require.NoError(t, d.Register(qr, number))
+	require.NoError(t, d.Register(qr))
 }
 
 func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	var bodies [][]byte
 
@@ -1051,7 +1135,7 @@ func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 	assert.Equal(t, "sig", jwk["use"])
 	assert.NotContains(t, jwk, "d")
 
-	require.NoError(t, d.RegisterConfirm(number))
+	require.NoError(t, d.RegisterConfirm())
 
 	assert.Equal(t, env.thumbprint(), d.ServerKeyID)
 	assert.True(t, env.serverPrivateKey().PublicKey.Equal(d.ServerKey))
@@ -1063,7 +1147,7 @@ func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 
 	header, err := base64.RawURLEncoding.DecodeString(parts[0])
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-app-registration-v1+jwt","kid":"`+env.thumbprint()+`"}`, string(header))
+	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-mobile-registration-v1+jwt","kid":"`+env.thumbprint()+`"}`, string(header))
 
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	require.NoError(t, err)
@@ -1093,7 +1177,7 @@ func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 func TestMobileCredentialRegistrationShouldRefuseMismatchedQRThumbprint(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, _ := env.registration("john", 2)
+	qr := env.registration("john")
 
 	i := strings.Index(qr, "?k=")
 	require.NotEqual(t, -1, i)
@@ -1117,7 +1201,7 @@ func TestMobileCredentialRegistrationShouldRefuseMismatchedQRThumbprint(t *testi
 func TestMobileCredentialRegistrationShouldVoidWhenSignedForAnotherServerKey(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -1129,12 +1213,12 @@ func TestMobileCredentialRegistrationShouldVoidWhenSignedForAnotherServerKey(t *
 
 	begin.ServerKey = &other.PublicKey
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
 	begin.ServerKey = &env.serverPrivateKey().PublicKey
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 }
 
@@ -1151,14 +1235,14 @@ func TestMobileCredentialChallengeResponsesShouldBeSigned(t *testing.T) {
 
 	status, header, data := env.do(req)
 	require.Equal(t, http.StatusOK, status)
-	assert.Equal(t, "application/authelia-app-challenge-v1+jwt", header.Get("Content-Type"))
+	assert.Equal(t, "application/authelia-mobile-challenge-v1+jwt", header.Get("Content-Type"))
 
 	parts := strings.Split(string(data), ".")
 	require.Len(t, parts, 3)
 
 	jose, err := base64.RawURLEncoding.DecodeString(parts[0])
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-app-challenge-v1+jwt","kid":"`+d.ServerKeyID+`"}`, string(jose))
+	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-mobile-challenge-v1+jwt","kid":"`+d.ServerKeyID+`"}`, string(jose))
 
 	m := reAuthorizationNonce.FindStringSubmatch(req.Header.Get("Authorization"))
 	require.Len(t, m, 2)
@@ -1280,7 +1364,7 @@ func TestMobileCredentialResponsesShouldBeRefusedWithOtherPinnedKey(t *testing.T
 func TestMobileCredentialRegistrationShouldRejectIdenticalKeys(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -1289,7 +1373,7 @@ func TestMobileCredentialRegistrationShouldRejectIdenticalKeys(t *testing.T) {
 
 	d.DeviceTransportPrivateKey = d.DevicePrivateKey
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 }
 
@@ -1889,7 +1973,7 @@ var reSig = regexp.MustCompile(`sig="([A-Za-z0-9_-]+)[A-Za-z0-9_-]{2}"`)
 func TestMobileCredentialRequestShouldRejectOversizedBody(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, _ := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -1944,18 +2028,9 @@ func TestMobileCredentialRequestShouldRejectQueryString(t *testing.T) {
 }
 
 func TestMobileCredentialNonceLengthFour(t *testing.T) {
-	env := newAppTestEnv(t, withAppNonceLength(4))
+	env := newAppTestEnv(t, withAppSignInNonceLength(4))
 
-	qr, number := env.registration("john", 4)
-	assert.Regexp(t, `^[0-9]{4}$`, number)
-
-	d := env.device()
-
-	begin, err := d.RegisterBegin(qr)
-	require.NoError(t, err)
-	assert.Equal(t, 4, begin.NonceLength)
-
-	require.NoError(t, d.RegisterConfirm(number[:2]+" "+number[2:]))
+	d := env.register("john")
 
 	ch := env.challenge("john", 4)
 	assert.Regexp(t, `^[0-9]{4}$`, ch.Number)
@@ -1971,18 +2046,9 @@ func TestMobileCredentialNonceLengthFour(t *testing.T) {
 }
 
 func TestMobileCredentialNonceLengthSix(t *testing.T) {
-	env := newAppTestEnv(t, withAppNonceLength(6))
+	env := newAppTestEnv(t, withAppSignInNonceLength(6))
 
-	qr, number := env.registration("john", 6)
-	assert.Regexp(t, `^[0-9A-HJKMNP-TV-Z]{6}$`, number)
-
-	d := env.device()
-
-	begin, err := d.RegisterBegin(qr)
-	require.NoError(t, err)
-	assert.Equal(t, 6, begin.NonceLength)
-
-	require.NoError(t, d.RegisterConfirm(strings.ToLower(number[:3])+" "+number[3:]))
+	d := env.register("john")
 
 	ch := env.challenge("john", 6)
 	assert.Regexp(t, `^[0-9A-HJKMNP-TV-Z]{6}$`, ch.Number)
@@ -2002,10 +2068,10 @@ func TestMobileCredentialNonceShouldSupportEveryLength(t *testing.T) {
 		t.Run(strconv.Itoa(length), func(t *testing.T) {
 			env := newAppTestEnv(t)
 
-			qr, number := env.registration("john", length)
+			qr := env.registration("john")
 
 			d := env.device()
-			require.NoError(t, d.Register(qr, number))
+			require.NoError(t, d.Register(qr))
 
 			ch := env.challenge("john", length)
 
@@ -2060,45 +2126,35 @@ func TestMobileCredentialSignInWithoutNonceShouldRejectSignatureWithNumber(t *te
 }
 
 func TestMobileCredentialNonceShouldRejectAmbiguousCharacters(t *testing.T) {
-	env := newAppTestEnv(t)
+	env := newAppTestEnv(t, withAppSignInNonceLength(5))
 
-	qr, number := env.registration("john", 5)
+	d := env.register("john")
+	ch := env.challenge("john", 5)
 
-	d := env.device()
-
-	_, err := d.RegisterBegin(qr)
+	_, err := d.Check()
 	require.NoError(t, err)
 
-	err = d.RegisterConfirm("O" + number[1:])
+	_, err = d.Approve("O" + ch.Number[1:])
 	assert.ErrorIs(t, err, appdevice.ErrRejected)
 
-	err = d.RegisterConfirm("A" + number[1:4])
+	_, err = d.Approve("A" + ch.Number[1:4])
 	assert.ErrorIs(t, err, appdevice.ErrRejected)
 
-	require.NoError(t, d.RegisterConfirm(number))
+	assert.Equal(t, model.MobileCredentialChallengeStatePending, env.state(ch))
+
+	result, err := d.Approve(ch.Number)
+	require.NoError(t, err)
+	assert.Equal(t, "approved", result)
 }
 
 func TestMobileCredentialNonceLengthFourWrongNumber(t *testing.T) {
-	env := newAppTestEnv(t, withAppNonceLength(4))
+	env := newAppTestEnv(t, withAppSignInNonceLength(4))
 
-	qr, number := env.registration("john", 4)
-
-	d := env.device()
-
-	_, err := d.RegisterBegin(qr)
-	require.NoError(t, err)
-
-	err = d.RegisterConfirm(wrongNumber(number))
-	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
-
-	qr, number = env.registration("john", 4)
-
-	d = env.device()
-	require.NoError(t, d.Register(qr, number))
+	d := env.register("john")
 
 	ch := env.challenge("john", 4)
 
-	_, err = d.Check()
+	_, err := d.Check()
 	require.NoError(t, err)
 
 	result, err := d.Approve(wrongNumber(ch.Number))
@@ -2108,17 +2164,16 @@ func TestMobileCredentialNonceLengthFourWrongNumber(t *testing.T) {
 }
 
 func TestMobileCredentialChallengeShouldKeepStoredNonceLength(t *testing.T) {
-	env := newAppTestEnv(t, withAppNonceLength(4))
+	env := newAppTestEnv(t, withAppSignInNonceLength(4))
 
-	qr, number := env.registration("jane", 2)
+	qr := env.registration("jane")
 
 	jane := env.device()
 
-	begin, err := jane.RegisterBegin(qr)
+	_, err := jane.RegisterBegin(qr)
 	require.NoError(t, err)
-	assert.Equal(t, 2, begin.NonceLength)
 
-	require.NoError(t, jane.RegisterConfirm(number))
+	require.NoError(t, jane.RegisterConfirm())
 	assert.Equal(t, "jane", jane.Username)
 
 	d := env.register("john")
@@ -2348,22 +2403,22 @@ func TestMobileCredentialShouldLogRequestResults(t *testing.T) {
 
 	require.Len(t, actual, 5)
 
-	assert.Equal(t, completed{"registered", "authelia-app-registration-v1+jwt", "/api/register/app/confirm/{redacted}"}, actual[0])
+	assert.Equal(t, completed{"registered", "authelia-mobile-registration-v1+jwt", "/api/register/app/confirm/{redacted}"}, actual[0])
 	assert.Equal(t, "none", actual[1].result)
-	assert.Equal(t, "authelia-app-challenge-v1+jwt", actual[1].typ)
+	assert.Equal(t, "authelia-mobile-challenge-v1+jwt", actual[1].typ)
 	assert.Equal(t, "challenge", actual[2].result)
-	assert.Equal(t, completed{"approved", "authelia-app-confirmation-v1+jwt", actual[3].path}, actual[3])
-	assert.Equal(t, completed{"deleted", "authelia-app-deletion-v1+jwt", "/api/secondfactor/app/device"}, actual[4])
+	assert.Equal(t, completed{"approved", "authelia-mobile-confirmation-v1+jwt", actual[3].path}, actual[3])
+	assert.Equal(t, completed{"deleted", "authelia-mobile-deletion-v1+jwt", "/api/secondfactor/app/device"}, actual[4])
 }
 
 func TestMobileCredentialRegistrationShouldTruncateDeviceInfo(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device(appdevice.WithInfo(appdevice.Info{Platform: strings.Repeat("p", 40), Model: strings.Repeat("m", 100), Name: strings.Repeat("é", 100)}))
 
-	require.NoError(t, d.Register(qr, number))
+	require.NoError(t, d.Register(qr))
 
 	device, err := env.storage.LoadMobileCredentialByDeviceID(t.Context(), d.DeviceID)
 	require.NoError(t, err)
@@ -2375,7 +2430,7 @@ func TestMobileCredentialRegistrationShouldTruncateDeviceInfo(t *testing.T) {
 func TestMobileCredentialRegistrationShouldVoidOnWrongVerifier(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -2387,17 +2442,17 @@ func TestMobileCredentialRegistrationShouldVoidOnWrongVerifier(t *testing.T) {
 
 	d.SetRegistrationVerifier(wrong)
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 }
 
 func TestMobileCredentialRegistrationShouldVoidOnBadTransportSignature(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -2416,19 +2471,19 @@ func TestMobileCredentialRegistrationShouldVoidOnBadTransportSignature(t *testin
 		body["device_transport_signature"] = base64.RawURLEncoding.EncodeToString(sig)
 	}
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
 	d.TamperRegistration = nil
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
 }
 
 func TestMobileCredentialRegistrationCodeShouldBeUsedAfterSessionExpiry(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -2437,7 +2492,7 @@ func TestMobileCredentialRegistrationCodeShouldBeUsedAfterSessionExpiry(t *testi
 
 	env.clock.Advance(301 * time.Second)
 
-	err = d.RegisterConfirm(number)
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusGone, "expired")
 
 	_, err = env.device().RegisterBegin(qr)
@@ -2595,7 +2650,7 @@ func TestMobileCredentialRequestShouldIgnoreForwardedURIForOrigin(t *testing.T) 
 func TestMobileCredentialShouldAnswerUnknownForOtherMethods(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, _ := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device()
 
@@ -2702,7 +2757,7 @@ func TestMobileCredentialResponsesShouldUseEachCredentialsOwnKey(t *testing.T) {
 func TestMobileCredentialRegistrationShouldDropServerPrivateKeyWhenVoided(t *testing.T) {
 	env := newAppTestEnv(t)
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	random := qr[strings.Index(qr, "/api/register/app/")+len("/api/register/app/") : strings.Index(qr, "?k=")]
 
@@ -2716,7 +2771,9 @@ func TestMobileCredentialRegistrationShouldDropServerPrivateKeyWhenVoided(t *tes
 	assert.NotEmpty(t, registration.ServerPrivateKey)
 	assert.Equal(t, env.thumbprint(), registration.ServerKeyID.String)
 
-	err = d.RegisterConfirm(wrongNumber(number))
+	d.SetRegistrationVerifier(strings.Repeat("A", 43))
+
+	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
 	registration, err = env.storage.LoadMobileCredentialRegistrationByCode(t.Context(), mobile.HashID(random))
@@ -2724,4 +2781,26 @@ func TestMobileCredentialRegistrationShouldDropServerPrivateKeyWhenVoided(t *tes
 	assert.Equal(t, model.MobileCredentialRegistrationStateVoided, registration.State)
 	assert.Nil(t, registration.ServerPrivateKey)
 	assert.False(t, registration.ServerKeyID.Valid)
+}
+
+func appTestResignRegistration(t *testing.T, d *appdevice.Device, message string, body map[string]any) {
+	t.Helper()
+
+	h := sha256.Sum256([]byte(message))
+
+	for field, key := range map[string]*ecdsa.PrivateKey{
+		"device_transport_signature":        d.DeviceTransportPrivateKey,
+		"device_signature":                  d.DevicePrivateKey,
+		"device_reauthentication_signature": d.DeviceReauthenticationPrivateKey,
+		"device_presence_signature":         d.DevicePresencePrivateKey,
+	} {
+		if key == nil {
+			continue
+		}
+
+		sig, err := ecdsa.SignASN1(rand.Reader, key, h[:])
+		require.NoError(t, err)
+
+		body[field] = base64.RawURLEncoding.EncodeToString(sig)
+	}
 }

@@ -60,16 +60,10 @@ export interface MobileCredentialRegistrationDevice {
 }
 
 export type MobileCredentialRegistrationStatus =
-    | {
-          state: "confirm_number";
-          number: string;
-          nonce_length: number;
-          device: MobileCredentialRegistrationDevice;
-          expires_at: number;
-      }
     | { state: "expired" }
     | { state: "failed" }
-    | { state: "registered"; id?: number }
+    | { state: "registered"; id?: number; device?: MobileCredentialRegistrationDevice }
+    | { state: "registering"; device: MobileCredentialRegistrationDevice; expires_at: number }
     | { state: "waiting"; expires_at: number };
 
 export interface MobileCredential {

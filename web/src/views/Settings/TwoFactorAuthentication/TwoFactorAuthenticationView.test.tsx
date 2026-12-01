@@ -68,7 +68,12 @@ vi.mock("@hooks/MobileCredentials", () => ({
 
 vi.mock("@views/Settings/TwoFactorAuthentication/MobileCredentialPanel", () => ({
     default: (props: any) => (
-        <div data-testid="app-panel" data-registration={String(props.registrationAvailable)}>
+        <div
+            data-testid="app-panel"
+            data-registration={String(props.registrationAvailable)}
+            data-sign-in={String(props.signInEnabled)}
+            data-nonce-modes={String(props.nonceModes)}
+        >
             <button data-testid="app-refresh" onClick={() => props.handleRefreshState()} />
         </div>
     ),
@@ -220,6 +225,51 @@ describe("Authelia app", () => {
         expect(
             screen.queryByText("There are no protected applications that require a second factor method"),
         ).not.toBeInTheDocument();
+    });
+
+    it("shows the Authelia app panel without sign in when the app is registration only", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.TOTP]),
+            mobile_credential_enabled: true,
+            mobile_credential_nonce_modes: ["number", "pictures"],
+            mobile_credential_registration: true,
+        };
+
+        render(<TwoFactorAuthenticationView />);
+
+        const panel = screen.getByTestId("app-panel");
+
+        expect(panel).toHaveAttribute("data-sign-in", "false");
+        expect(panel).toHaveAttribute("data-nonce-modes", "undefined");
+        expect(mocks.fetchAppDevices).toHaveBeenCalled();
+    });
+
+    it("hides the Authelia app panel when the method is disabled", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.TOTP]),
+            mobile_credential_enabled: false,
+            mobile_credential_registration: false,
+        };
+
+        render(<TwoFactorAuthenticationView />);
+
+        expect(screen.queryByTestId("app-panel")).not.toBeInTheDocument();
+    });
+
+    it("passes sign in and the nonce modes to the panel when sign in is on", () => {
+        mocks.configuration = {
+            available_methods: new Set([SecondFactorMethod.MobileApp]),
+            mobile_credential_enabled: true,
+            mobile_credential_nonce_modes: ["number", "pictures"],
+            mobile_credential_registration: true,
+        };
+
+        render(<TwoFactorAuthenticationView />);
+
+        const panel = screen.getByTestId("app-panel");
+
+        expect(panel).toHaveAttribute("data-sign-in", "true");
+        expect(panel).toHaveAttribute("data-nonce-modes", "number,pictures");
     });
 
     it("passes the registration availability to the panel", () => {

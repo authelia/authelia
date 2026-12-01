@@ -100,7 +100,7 @@ func (ctx *AutheliaCtx) secondFactorMethods(webauthnAvailable bool) (methods []s
 		methods = append(methods, model.SecondFactorMethodDuo)
 	}
 
-	if !ctx.Configuration.MobileCredential.Disable {
+	if !ctx.Configuration.MobileCredential.Disable && !ctx.Configuration.MobileCredential.DisableSignIn {
 		methods = append(methods, model.SecondFactorMethodMobileApp)
 	}
 

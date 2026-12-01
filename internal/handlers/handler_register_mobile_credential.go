@@ -21,11 +21,11 @@ import (
 )
 
 const (
-	appPortalStateWaiting       = "waiting"
-	appPortalStateConfirmNumber = "confirm_number"
-	appPortalStateRegistered    = "registered"
-	appPortalStateFailed        = "failed"
-	appPortalStateExpired       = "expired"
+	appPortalStateWaiting     = "waiting"
+	appPortalStateRegistering = "registering"
+	appPortalStateRegistered  = "registered"
+	appPortalStateFailed      = "failed"
+	appPortalStateExpired     = "expired"
 )
 
 type appRegistrationPUTResponse struct {
@@ -40,12 +40,10 @@ type appRegistrationDevice struct {
 }
 
 type appRegistrationGETResponse struct {
-	State       string                 `json:"state"`
-	Number      string                 `json:"number,omitempty"`
-	NonceLength int                    `json:"nonce_length,omitempty"`
-	Device      *appRegistrationDevice `json:"device,omitempty"`
-	ID          int                    `json:"id,omitempty"`
-	ExpiresAt   int64                  `json:"expires_at,omitempty"`
+	State     string                 `json:"state"`
+	Device    *appRegistrationDevice `json:"device,omitempty"`
+	ID        int                    `json:"id,omitempty"`
+	ExpiresAt int64                  `json:"expires_at,omitempty"`
 }
 
 // MobileCredentialRegistrationPUT creates an Authelia app registration code for the session and returns its QR text.
@@ -108,15 +106,6 @@ func MobileCredentialRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	nonceLength := appRegistrationNonceLength(ctx)
-
-	number, err := mobile.NewNonce(nonceLength)
-	if err != nil {
-		appPortalError(ctx, err, "Error occurred generating the mobile credential registration number", fasthttp.StatusInternalServerError, messageOperationFailed)
-
-		return
-	}
-
 	now := ctx.GetClock().Now()
 
 	registration := model.MobileCredentialRegistration{
@@ -126,8 +115,6 @@ func MobileCredentialRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 		Username:         userSession.Username,
 		PortalBinding:    binding,
 		BaseURL:          baseURL,
-		Number:           number,
-		NonceLength:      nonceLength,
 		State:            model.MobileCredentialRegistrationStateIssued,
 		ServerPrivateKey: serverPrivateKey,
 		ServerKeyID:      sql.NullString{String: key.KeyID, Valid: true},
@@ -225,22 +212,24 @@ func appRegistrationState(registration *model.MobileCredentialRegistration, now 
 		}
 
 		return appRegistrationGETResponse{
-			State:       appPortalStateConfirmNumber,
-			Number:      registration.Number,
-			NonceLength: registration.NonceLength,
-			Device: &appRegistrationDevice{
-				Platform: registration.DevicePlatform.String,
-				Model:    registration.DeviceModel.String,
-				Name:     registration.DeviceName.String,
-			},
+			State:     appPortalStateRegistering,
+			Device:    appRegistrationDeviceOf(registration),
 			ExpiresAt: registration.SessionExpiresAt.Time.Unix(),
 		}
 	case model.MobileCredentialRegistrationStateCompleted:
-		return appRegistrationGETResponse{State: appPortalStateRegistered}
+		return appRegistrationGETResponse{State: appPortalStateRegistered, Device: appRegistrationDeviceOf(registration)}
 	case model.MobileCredentialRegistrationStateExpired:
 		return appRegistrationGETResponse{State: appPortalStateExpired}
 	default:
 		return appRegistrationGETResponse{State: appPortalStateFailed}
+	}
+}
+
+func appRegistrationDeviceOf(registration *model.MobileCredentialRegistration) *appRegistrationDevice {
+	return &appRegistrationDevice{
+		Platform: registration.DevicePlatform.String,
+		Model:    registration.DeviceModel.String,
+		Name:     registration.DeviceName.String,
 	}
 }
 
@@ -268,14 +257,6 @@ func appChallengeLifespan(ctx *middlewares.AutheliaCtx) time.Duration {
 	}
 
 	return schema.DefaultMobileCredentialConfiguration.ChallengeLifespan
-}
-
-func appRegistrationNonceLength(ctx *middlewares.AutheliaCtx) int {
-	if length := ctx.Configuration.MobileCredential.RegistrationNonceLength; length != 0 {
-		return length
-	}
-
-	return schema.DefaultMobileCredentialConfiguration.RegistrationNonceLength
 }
 
 func appPortalURL(ctx *middlewares.AutheliaCtx) (*url.URL, error) {

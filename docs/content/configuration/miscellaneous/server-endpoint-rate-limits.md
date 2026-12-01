@@ -93,7 +93,7 @@ server:
             requests: 5
           - period: '10 minutes'
             requests: 20
-      mobile_credential_registration:
+      mobile_app_registration:
         enable: true
         ipv6_mask: 64
         buckets:
@@ -101,7 +101,7 @@ server:
             requests: 10
           - period: '10 minutes'
             requests: 20
-      mobile_credential_check:
+      mobile_app_check:
         enable: true
         ipv6_mask: 64
         buckets:
@@ -109,7 +109,7 @@ server:
             requests: 30
           - period: '10 minutes'
             requests: 120
-      mobile_credential_confirmation:
+      mobile_app_confirmation:
         enable: true
         ipv6_mask: 64
         buckets:
@@ -311,21 +311,21 @@ applies to a user whose requests are approve only, as described for
 See [Common Options](#common-options) for the individual options for this section. The `ipv6_mask` option only applies
 to requests without an authenticated user, which are not expected as the endpoint requires one factor authentication.
 
-### mobile_credential_registration
+### mobile_app_registration
 
 Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoints the
 app uses to register a device.
 
 See [Common Options](#common-options) for the individual options for this section.
 
-### mobile_credential_check
+### mobile_app_check
 
 Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoint the
 app uses to check for a pending challenge.
 
 See [Common Options](#common-options) for the individual options for this section.
 
-### mobile_credential_confirmation
+### mobile_app_confirmation
 
 Configures the rate limiter which applies to the [Mobile Credential](../second-factor/mobile-credential.md) endpoints the
 app uses to confirm a challenge, to change the sign in nonce mode of a device, and to remove a device.

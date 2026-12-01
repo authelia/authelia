@@ -42,10 +42,10 @@ func (s *appPortalSession) picturesChallenge() appPicturesChallengeData {
 }
 
 func (e *appTestEnv) registerWith(username string, opts ...appdevice.Option) *appdevice.Device {
-	qr, number := e.registration(username, 2)
+	qr := e.registration(username)
 
 	d := e.device(opts...)
-	require.NoError(e.t, d.Register(qr, number))
+	require.NoError(e.t, d.Register(qr))
 
 	return d
 }
@@ -109,7 +109,7 @@ func TestMobileCredentialShouldOfferNonceModes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newAppTestEnv(t, tc.opts...)
 
-			qr, number := env.registration("john", 2)
+			qr := env.registration("john")
 
 			d := env.device()
 
@@ -117,7 +117,7 @@ func TestMobileCredentialShouldOfferNonceModes(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, begin.NonceModes)
 
-			require.NoError(t, d.RegisterConfirm(number))
+			require.NoError(t, d.RegisterConfirm())
 			assert.Equal(t, tc.expected, d.NonceModes)
 			assert.Equal(t, "number", d.NonceMode)
 
@@ -164,7 +164,7 @@ func TestMobileCredentialRegistrationShouldRequireValidNoncePreference(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			env := newAppTestEnv(t)
 
-			qr, number := env.registration("john", 2)
+			qr := env.registration("john")
 
 			d := env.device(appdevice.WithNoncePreference("pictures", "number"))
 
@@ -173,11 +173,11 @@ func TestMobileCredentialRegistrationShouldRequireValidNoncePreference(t *testin
 
 			d.TamperRegistration = func(_ string, body map[string]any) { tc.tamper(body) }
 
-			requireHTTPError(t, d.RegisterConfirm(number), http.StatusBadRequest, "invalid_request")
+			requireHTTPError(t, d.RegisterConfirm(), http.StatusBadRequest, "invalid_request")
 
 			d.TamperRegistration = nil
 
-			require.NoError(t, d.RegisterConfirm(number), "a shape error must not consume the session")
+			require.NoError(t, d.RegisterConfirm(), "a shape error must not consume the session")
 			assert.Equal(t, "pictures", env.storedNonceMode(d))
 		})
 	}
@@ -253,7 +253,7 @@ func TestMobileCredentialShouldReportNumberWhilePicturesAreNotOffered(t *testing
 func TestMobileCredentialShouldReportNonceModeInRegistrationResponse(t *testing.T) {
 	env := newAppTestEnv(t, withAppEnableApproveOnly())
 
-	qr, number := env.registration("john", 2)
+	qr := env.registration("john")
 
 	d := env.device(appdevice.WithNoncePreference("none", "number"))
 
@@ -270,7 +270,7 @@ func TestMobileCredentialShouldReportNonceModeInRegistrationResponse(t *testing.
 
 	d.NonceMode, d.NonceModes = "", nil
 
-	require.NoError(t, d.RegisterConfirm(number))
+	require.NoError(t, d.RegisterConfirm())
 	assert.Equal(t, []string{"none", "number"}, sent)
 	assert.Equal(t, "none", d.NonceMode)
 	assert.Equal(t, []string{"number", "pictures", "none"}, d.NonceModes)
@@ -523,7 +523,7 @@ func TestMobileCredentialNonceModeShouldUpdateAndAnswerSigned(t *testing.T) {
 
 	status, header, data, req := env.nonceModeRequest(d, `{"nonce_mode":"pictures"}`)
 	require.Equal(t, http.StatusOK, status, string(data))
-	assert.Equal(t, "application/authelia-app-nonce-mode-v1+jwt", header.Get("Content-Type"))
+	assert.Equal(t, "application/authelia-mobile-nonce-mode-v1+jwt", header.Get("Content-Type"))
 
 	m := reAuthorizationNonce.FindStringSubmatch(req.Header.Get("Authorization"))
 	require.Len(t, m, 2)

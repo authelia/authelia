@@ -29,23 +29,29 @@ import {
     MobileCredentialRegistrationStart,
     MobileCredentialRegistrationStatus,
     cancelMobileCredentialRegistration,
+    deleteMobileCredential,
     getMobileCredentialRegistration,
     startMobileCredentialRegistration,
 } from "@services/MobileCredential";
 
 const PollIntervalMs = 2000;
 
-type Status = "confirm" | "failed" | "registered" | "starting" | "waiting";
+type Status = "failed" | "registered" | "registering" | "starting" | "waiting";
 
-interface Confirmation {
-    number: string;
+interface Registering {
     device: MobileCredentialRegistrationDevice;
     expires_at: number;
+}
+
+interface Registered {
+    device?: MobileCredentialRegistrationDevice;
+    id?: number;
 }
 
 interface Props {
     open: boolean;
     setClosed: () => void;
+    handleRefresh?: () => void;
 }
 
 const MobileCredentialRegisterDialog = function (props: Props) {
@@ -55,34 +61,33 @@ const MobileCredentialRegisterDialog = function (props: Props) {
     const getSignal = useAbortSignal();
     const [status, setStatus] = useState<Status>("starting");
     const [registration, setRegistration] = useState<MobileCredentialRegistrationStart>();
-    const [confirmation, setConfirmation] = useState<Confirmation>();
+    const [registering, setRegistering] = useState<Registering>();
+    const [registered, setRegistered] = useState<Registered>();
+    const [removing, setRemoving] = useState(false);
     const [poll, setPoll] = useState(0);
 
     const pendingRef = useRef(false);
-    const timeoutSuccessRef = useRef<null | ReturnType<typeof setTimeout>>(null);
 
     const expiresAt =
-        status === "waiting" ? registration?.expires_at : status === "confirm" ? confirmation?.expires_at : undefined;
+        status === "waiting"
+            ? registration?.expires_at
+            : status === "registering"
+              ? registering?.expires_at
+              : undefined;
     const seconds = useSecondsUntil(expiresAt);
-
-    useEffect(() => {
-        return () => {
-            if (timeoutSuccessRef.current !== null) {
-                clearTimeout(timeoutSuccessRef.current);
-                timeoutSuccessRef.current = null;
-            }
-        };
-    }, []);
 
     const resetState = useCallback(() => {
         pendingRef.current = false;
         setRegistration(undefined);
-        setConfirmation(undefined);
+        setRegistering(undefined);
+        setRegistered(undefined);
+        setRemoving(false);
         setStatus("starting");
     }, []);
 
-    const handleRegistered = useEffectEvent(() => {
+    const handleRegistered = useEffectEvent((res: Registered) => {
         pendingRef.current = false;
+        setRegistered({ device: res.device, id: res.id });
         setStatus("registered");
 
         createSuccessNotification(
@@ -92,11 +97,7 @@ const MobileCredentialRegisterDialog = function (props: Props) {
             }),
         );
 
-        timeoutSuccessRef.current = setTimeout(() => {
-            timeoutSuccessRef.current = null;
-            props.setClosed();
-            resetState();
-        }, 1500);
+        props.handleRefresh?.();
     });
 
     const handleStatus = useEffectEvent((res: MobileCredentialRegistrationStatus) => {
@@ -104,13 +105,13 @@ const MobileCredentialRegisterDialog = function (props: Props) {
             case "waiting":
                 setPoll((value) => value + 1);
                 break;
-            case "confirm_number":
-                setConfirmation({ device: res.device, expires_at: res.expires_at, number: res.number });
-                setStatus("confirm");
+            case "registering":
+                setRegistering({ device: res.device, expires_at: res.expires_at });
+                setStatus("registering");
                 setPoll((value) => value + 1);
                 break;
             case "registered":
-                handleRegistered();
+                handleRegistered(res);
                 break;
             default:
                 pendingRef.current = false;
@@ -150,7 +151,7 @@ const MobileCredentialRegisterDialog = function (props: Props) {
     }, [props.open, status, getSignal, createErrorNotification, translate]);
 
     useEffect(() => {
-        if (!props.open || (status !== "waiting" && status !== "confirm")) return;
+        if (!props.open || (status !== "waiting" && status !== "registering")) return;
 
         let active = true;
 
@@ -175,11 +176,6 @@ const MobileCredentialRegisterDialog = function (props: Props) {
     }, [props.open, status, poll, getSignal]);
 
     const handleClose = () => {
-        if (timeoutSuccessRef.current !== null) {
-            clearTimeout(timeoutSuccessRef.current);
-            timeoutSuccessRef.current = null;
-        }
-
         if (pendingRef.current) {
             cancelMobileCredentialRegistration().catch(console.error);
         }
@@ -190,6 +186,41 @@ const MobileCredentialRegisterDialog = function (props: Props) {
 
     const handleStartAgain = () => {
         resetState();
+    };
+
+    const handleRemove = async () => {
+        if (registered?.id === undefined) return;
+
+        const item = translate("Authelia app device");
+
+        setRemoving(true);
+
+        try {
+            const response = await deleteMobileCredential(registered.id);
+
+            if (response.data.status === "KO") {
+                createErrorNotification(
+                    translate("There was a problem {{action}} the {{item}}", { action: translate("deleting"), item }),
+                );
+                setRemoving(false);
+
+                return;
+            }
+        } catch (err) {
+            console.error(err);
+            createErrorNotification(
+                translate("There was a problem {{action}} the {{item}}", { action: translate("deleting"), item }),
+            );
+            setRemoving(false);
+
+            return;
+        }
+
+        createSuccessNotification(
+            translate("Successfully {{action}} the {{item}}", { action: translate("deleted"), item }),
+        );
+
+        handleClose();
     };
 
     const renderContent = () => {
@@ -227,27 +258,56 @@ const MobileCredentialRegisterDialog = function (props: Props) {
                         </p>
                     </div>
                 );
-            case "confirm":
+            case "registering":
                 return (
-                    <div className="flex flex-col items-center gap-2">
-                        <p
-                            id="mobile-credential-register-number"
-                            className="font-mono text-5xl font-bold tracking-[0.3em]"
-                            aria-live="polite"
-                        >
-                            {confirmation?.number}
-                        </p>
-                        <p id="mobile-credential-register-device" className="font-semibold">
-                            {confirmation ? `${confirmation.device.name}, ${confirmation.device.platform}` : null}
-                        </p>
-                        <p>{translate("Enter this number in the Authelia app.")}</p>
+                    <div
+                        id="mobile-credential-registering"
+                        className="flex flex-col items-center gap-2"
+                        aria-live="polite"
+                    >
+                        <Spinner size={32} />
+                        <p className="font-semibold">{translate("A phone is registering")}</p>
+                        {registering ? (
+                            <p id="mobile-credential-register-device">
+                                {`${registering.device.name}, ${registering.device.model}`}
+                            </p>
+                        ) : null}
+                        <p>{translate("Confirm on the phone to finish registering it.")}</p>
                         <p id="mobile-credential-register-countdown" className="text-sm text-muted-foreground">
                             {translate("Expires in {{count}} seconds", { count: seconds })}
                         </p>
                     </div>
                 );
             case "registered":
-                return <SuccessIcon />;
+                return (
+                    <div
+                        id="mobile-credential-registered"
+                        className="flex flex-col items-center gap-2"
+                        aria-live="polite"
+                    >
+                        <SuccessIcon />
+                        <p className="font-semibold">{translate("This device was registered")}</p>
+                        {registered?.device ? (
+                            <p id="mobile-credential-registered-device">
+                                {`${registered.device.name}, ${registered.device.model}`}
+                            </p>
+                        ) : null}
+                        <p className="text-sm text-muted-foreground">
+                            {translate("If you do not recognize this device, remove it now.")}
+                        </p>
+                        {registered?.id === undefined ? null : (
+                            <Button
+                                id="mobile-credential-registered-remove"
+                                variant={"outline"}
+                                color={"destructive"}
+                                disabled={removing}
+                                onClick={() => handleRemove().catch(console.error)}
+                            >
+                                {translate("Remove")}
+                            </Button>
+                        )}
+                    </div>
+                );
             case "failed":
                 return (
                     <div className="flex flex-col items-center gap-2">
@@ -281,7 +341,7 @@ const MobileCredentialRegisterDialog = function (props: Props) {
                 <div className="flex min-h-[200px] flex-col items-center justify-center">{renderContent()}</div>
                 <DialogFooter>
                     <Button id={"dialog-cancel"} variant={"outline"} color={"destructive"} onClick={handleClose}>
-                        {translate("Cancel")}
+                        {status === "registered" ? translate("Close") : translate("Cancel")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

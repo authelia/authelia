@@ -38,7 +38,7 @@ func (p *SQLProvider) SaveMobileCredential(ctx context.Context, d model.MobileCr
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredential,
 		d.CreatedAt.UTC(), utcNullTime(d.LastUsedAt), d.DeviceID, d.Username, d.BaseURL, d.Name, d.Model, d.Platform,
-		d.DeviceKey, d.DeviceTransportKey, d.ServerPrivateKey, d.ServerKeyID, d.AttestationFormat, d.AttestationIdentity, d.AttestationDetail,
+		d.DeviceKey, d.DeviceReauthenticationKey, d.DevicePresenceKey, d.DeviceTransportKey, d.ServerPrivateKey, d.ServerKeyID, d.AttestationFormat, d.AttestationIdentity, d.AttestationDetail,
 		d.AttestationKeyID, d.PullIDCurrent, d.PullIDPrevious, d.NonceMode,
 	); err != nil {
 		return fmt.Errorf("error inserting mobile credential for user '%s': %w", d.Username, err)
@@ -173,7 +173,7 @@ func (p *SQLProvider) SaveMobileCredentialRegistration(ctx context.Context, r mo
 	}
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredentialRegistration,
-		r.CreatedAt.UTC(), r.ExpiresAt.UTC(), r.Code, r.Username, r.PortalBinding, r.BaseURL, r.Number, r.NonceLength, r.State,
+		r.CreatedAt.UTC(), r.ExpiresAt.UTC(), r.Code, r.Username, r.PortalBinding, r.BaseURL, r.State,
 		utcNullTime(r.BegunAt), utcNullTime(r.SessionExpiresAt), r.ConfirmationID, r.Challenge, r.CodeChallenge,
 		r.DevicePlatform, r.DeviceModel, r.DeviceName, r.DeviceID, r.ServerPrivateKey, r.ServerKeyID,
 	); err != nil {
@@ -280,7 +280,7 @@ func (p *SQLProvider) CancelMobileCredentialRegistrations(ctx context.Context, b
 func (p *SQLProvider) SaveMobileCredentialChallenge(ctx context.Context, c model.MobileCredentialChallenge) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredentialChallenge,
 		c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ConfirmationID, c.Username, c.PortalBinding, c.Challenge, c.Number, c.NonceLength, c.NonceMode, c.Pictures, c.State,
-		c.BoundDeviceID, c.BoundCodeChallenge, c.BoundJTI, utcNullTime(c.DecidedAt), c.DecidedDeviceID, c.PortalURL, c.RequestedURL,
+		c.BoundDeviceID, c.BoundCodeChallenge, c.BoundJTI, c.BoundApprovalCheckMinimum, utcNullTime(c.DecidedAt), c.DecidedDeviceID, c.DecidedApprovalCheck, c.PortalURL, c.RequestedURL,
 		c.RemoteIP, c.UserAgent, utcNullTime(c.ConsumedAt),
 	); err != nil {
 		return fmt.Errorf("error inserting mobile credential challenge for user '%s': %w", c.Username, err)
@@ -327,8 +327,8 @@ func (p *SQLProvider) UpdateMobileCredentialChallenge(ctx context.Context, c mod
 	var result sql.Result
 
 	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateMobileCredentialChallenge,
-		c.ExpiresAt.UTC(), c.PortalBinding, c.State, c.BoundDeviceID, c.BoundCodeChallenge, c.BoundJTI, utcNullTime(c.DecidedAt),
-		c.DecidedDeviceID, c.PortalURL, c.RequestedURL, c.RemoteIP, c.UserAgent, utcNullTime(c.ConsumedAt), c.ID, expectedState,
+		c.ExpiresAt.UTC(), c.PortalBinding, c.State, c.BoundDeviceID, c.BoundCodeChallenge, c.BoundJTI, c.BoundApprovalCheckMinimum, utcNullTime(c.DecidedAt),
+		c.DecidedDeviceID, c.DecidedApprovalCheck, c.PortalURL, c.RequestedURL, c.RemoteIP, c.UserAgent, utcNullTime(c.ConsumedAt), c.ID, expectedState,
 	); err != nil {
 		return false, fmt.Errorf("error updating mobile credential challenge with id '%d': %w", c.ID, err)
 	}
@@ -336,13 +336,13 @@ func (p *SQLProvider) UpdateMobileCredentialChallenge(ctx context.Context, c mod
 	return rowsAffectedPositive(result, "mobile credential challenge")
 }
 
-// UpdateMobileCredentialChallengeDecision settles a pending Authelia app challenge with the state, decision time and
-// deciding device of the given challenge only if its binding still equals the binding of the given challenge.
+// UpdateMobileCredentialChallengeDecision settles a pending Authelia app challenge with the state, decision time,
+// deciding device and approval check of the given challenge only if its binding still equals the binding of the given challenge.
 func (p *SQLProvider) UpdateMobileCredentialChallengeDecision(ctx context.Context, c model.MobileCredentialChallenge) (updated bool, err error) {
 	var result sql.Result
 
 	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateMobileCredentialChallengeDecision,
-		c.State, utcNullTime(c.DecidedAt), c.DecidedDeviceID, c.ID, c.BoundDeviceID.String, c.BoundCodeChallenge.String, c.BoundJTI.String,
+		c.State, utcNullTime(c.DecidedAt), c.DecidedDeviceID, c.DecidedApprovalCheck, c.ID, c.BoundDeviceID.String, c.BoundCodeChallenge.String, c.BoundJTI.String,
 	); err != nil {
 		return false, fmt.Errorf("error updating mobile credential challenge decision with id '%d': %w", c.ID, err)
 	}

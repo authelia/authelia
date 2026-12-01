@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ const (
 	appErrorExpired        = "expired"
 	appErrorRateLimited    = "rate_limited"
 	appErrorInternal       = "internal"
+	appErrorSignInDisabled = "sign_in_disabled"
 
 	appResultApproved    = "approved"
 	appResultDenied      = "denied"
@@ -439,6 +441,101 @@ func appNonceModes(ctx *middlewares.AutheliaCtx) []string {
 	config := ctx.Configuration.MobileCredential
 
 	return mobile.NonceModes(config.DisablePictures, config.EnableApproveOnly, config.SignInNonceLength)
+}
+
+func appApprovalCheckMinimum(ctx *middlewares.AutheliaCtx) string {
+	return mobile.MinimumApprovalCheck(ctx.Configuration.MobileCredential.EnforceReauthentication, ctx.Configuration.MobileCredential.EnforceBiometrics)
+}
+
+type appApprovalKey struct {
+	level     string
+	spki      []byte
+	signature string
+}
+
+type appApprovalKeys []appApprovalKey
+
+var appApprovalKeyFields = []struct{ level, prefix string }{
+	{mobile.ApprovalCheckNone, "device_presence"},
+	{mobile.ApprovalCheckReauthentication, "device_reauthentication"},
+	{mobile.ApprovalCheckBiometrics, "device"},
+}
+
+func appParseApprovalKeys(body appJSONObject, minimum string) (keys appApprovalKeys, ok bool) {
+	var meets bool
+
+	for _, field := range appApprovalKeyFields {
+		_, hasKey := body[field.prefix+"_key"]
+		_, hasSignature := body[field.prefix+"_signature"]
+
+		if hasKey != hasSignature {
+			return nil, false
+		}
+
+		if !hasKey {
+			continue
+		}
+
+		spki, ok1 := body.base64(field.prefix + "_key")
+		signature, ok2 := body.string(field.prefix + "_signature")
+
+		if !ok1 || !ok2 || !mobile.IsBase64URL(signature) {
+			return nil, false
+		}
+
+		keys = append(keys, appApprovalKey{level: field.level, spki: spki, signature: signature})
+
+		meets = meets || mobile.MeetsApprovalCheck(field.level, minimum)
+	}
+
+	return keys, meets
+}
+
+func (k appApprovalKeys) spki(level string) []byte {
+	for _, key := range k {
+		if key.level == level {
+			return key.spki
+		}
+	}
+
+	return nil
+}
+
+func (k appApprovalKeys) thumbprint(level string) string {
+	if spki := k.spki(level); spki != nil {
+		return mobile.Thumbprint(spki)
+	}
+
+	return ""
+}
+
+func (k appApprovalKeys) verify(transport []byte, message string) (reason string) {
+	seen := [][]byte{transport}
+
+	for _, key := range k {
+		parsed, err := mobile.ParseKey(key.spki)
+		if err != nil {
+			return fmt.Sprintf("the %s approval key is not usable: %s", key.level, err)
+		}
+
+		for _, other := range seen {
+			if bytes.Equal(other, key.spki) {
+				return fmt.Sprintf("the %s approval key is identical to another key", key.level)
+			}
+		}
+
+		seen = append(seen, key.spki)
+
+		if !mobile.VerifySignature(parsed, message, key.signature) {
+			return fmt.Sprintf("the %s approval key signature is invalid", key.level)
+		}
+	}
+
+	return ""
+}
+
+func appSignInEnabled(ctx *middlewares.AutheliaCtx) bool {
+	return !ctx.Configuration.MobileCredential.DisableSignIn
 }
 
 func appEffectiveNonceMode(ctx *middlewares.AutheliaCtx, mode string) string {

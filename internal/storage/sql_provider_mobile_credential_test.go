@@ -20,24 +20,26 @@ import (
 
 func testAppDevice(deviceID, username string) model.MobileCredential {
 	return model.MobileCredential{
-		CreatedAt:           time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
-		DeviceID:            deviceID,
-		Username:            username,
-		BaseURL:             "https://auth.example.com",
-		Name:                "Jane's iPhone",
-		Model:               "iPhone15,2",
-		Platform:            "ios",
-		DeviceKey:           []byte{1, 2, 3},
-		DeviceTransportKey:  []byte{4, 5, 6},
-		ServerPrivateKey:    bytes.Repeat([]byte{0x5a}, 32),
-		ServerKeyID:         "kid-" + deviceID,
-		AttestationFormat:   "apple-appattest",
-		AttestationIdentity: sql.NullString{String: "TEAM.bundle", Valid: true},
-		AttestationDetail:   sql.NullString{String: "production", Valid: true},
-		AttestationKeyID:    []byte{7, 8},
-		PullIDCurrent:       []byte{9, 9, 9},
-		PullIDPrevious:      []byte{8, 8, 8},
-		NonceMode:           "pictures",
+		CreatedAt:                 time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		DeviceID:                  deviceID,
+		Username:                  username,
+		BaseURL:                   "https://auth.example.com",
+		Name:                      "Jane's iPhone",
+		Model:                     "iPhone15,2",
+		Platform:                  "ios",
+		DeviceKey:                 []byte{1, 2, 3},
+		DeviceReauthenticationKey: []byte{1, 2, 4},
+		DevicePresenceKey:         []byte{1, 2, 5},
+		DeviceTransportKey:        []byte{4, 5, 6},
+		ServerPrivateKey:          bytes.Repeat([]byte{0x5a}, 32),
+		ServerKeyID:               "kid-" + deviceID,
+		AttestationFormat:         "apple-appattest",
+		AttestationIdentity:       sql.NullString{String: "TEAM.bundle", Valid: true},
+		AttestationDetail:         sql.NullString{String: "production", Valid: true},
+		AttestationKeyID:          []byte{7, 8},
+		PullIDCurrent:             []byte{9, 9, 9},
+		PullIDPrevious:            []byte{8, 8, 8},
+		NonceMode:                 "pictures",
 	}
 }
 
@@ -115,11 +117,18 @@ func TestStorageMobileCredentialShouldRoundTripNullables(t *testing.T) {
 	device.AttestationDetail = sql.NullString{}
 	device.AttestationKeyID = nil
 	device.PullIDPrevious = nil
+	device.DeviceKey = nil
+	device.DeviceReauthenticationKey = nil
 
 	require.NoError(t, provider.SaveMobileCredential(ctx, device))
 
 	actual, err := provider.LoadMobileCredentialByDeviceID(ctx, "device-1")
 	require.NoError(t, err)
+
+	assert.Nil(t, actual.DeviceKey)
+	assert.Nil(t, actual.DeviceReauthenticationKey)
+	assert.Equal(t, []byte{1, 2, 5}, actual.DevicePresenceKey)
+	assert.Equal(t, []string{"none"}, actual.ApprovalChecks())
 
 	assert.False(t, actual.LastUsedAt.Valid)
 	assert.False(t, actual.AttestationIdentity.Valid)
@@ -201,8 +210,6 @@ func TestStorageMobileCredentialRegistrationShouldRoundTripAndUpdate(t *testing.
 		Username:      "john",
 		PortalBinding: []byte{2, 2},
 		BaseURL:       "https://auth.example.com",
-		Number:        "0042",
-		NonceLength:   4,
 		State:         model.MobileCredentialRegistrationStateIssued,
 	})
 
@@ -282,8 +289,6 @@ func TestStorageMobileCredentialRegistrationShouldLoadNewestByPortalBindingAndCa
 			Username:      "john",
 			PortalBinding: binding,
 			BaseURL:       "https://auth.example.com",
-			Number:        "42",
-			NonceLength:   2,
 			State:         state,
 		})))
 	}
@@ -307,38 +312,6 @@ func TestStorageMobileCredentialRegistrationShouldLoadNewestByPortalBindingAndCa
 
 	_, err = provider.LoadMobileCredentialRegistrationByPortalBinding(ctx, []byte{7})
 	assert.ErrorIs(t, err, sql.ErrNoRows)
-}
-
-func TestStorageMobileCredentialRegistrationShouldEnforceNonceLength(t *testing.T) {
-	ctx, provider := newTestSessionProvider(t)
-
-	now := time.Now().UTC()
-
-	testCases := []struct {
-		number string
-		length int
-		valid  bool
-	}{
-		{"", 0, false},
-		{"1", 1, false},
-		{"12", 2, true},
-		{"ABCDEFGH", 8, true},
-		{"123456789", 9, false},
-	}
-
-	for i, tc := range testCases {
-		t.Run(strconv.Itoa(tc.length), func(t *testing.T) {
-			err := provider.SaveMobileCredentialRegistration(ctx, testAppSigned(model.MobileCredentialRegistration{
-				CreatedAt: now, ExpiresAt: now, Code: []byte(strconv.Itoa(i)), Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: tc.number, NonceLength: tc.length, State: "issued",
-			}))
-
-			if tc.valid {
-				assert.NoError(t, err)
-			} else {
-				assert.Error(t, err)
-			}
-		})
-	}
 }
 
 func TestStorageMobileCredentialChallengeShouldEnforceNonceLength(t *testing.T) {
@@ -405,6 +378,7 @@ func TestStorageMobileCredentialChallengeShouldRoundTripAndUpdate(t *testing.T) 
 	actual.BoundDeviceID = sql.NullString{String: "device-1", Valid: true}
 	actual.BoundCodeChallenge = sql.NullString{String: "cc", Valid: true}
 	actual.BoundJTI = sql.NullString{String: "jti-1", Valid: true}
+	actual.BoundApprovalCheckMinimum = sql.NullString{String: "reauthentication", Valid: true}
 	actual.DecidedAt = sql.NullTime{Time: now.Add(time.Second), Valid: true}
 	actual.DecidedDeviceID = sql.NullString{String: "device-1", Valid: true}
 	actual.ConsumedAt = sql.NullTime{Time: now.Add(2 * time.Second), Valid: true}
@@ -431,6 +405,7 @@ func TestStorageMobileCredentialChallengeShouldRoundTripAndUpdate(t *testing.T) 
 	assert.Equal(t, "device-1", byBinding.BoundDeviceID.String)
 	assert.Equal(t, "cc", byBinding.BoundCodeChallenge.String)
 	assert.Equal(t, "jti-1", byBinding.BoundJTI.String)
+	assert.Equal(t, "reauthentication", byBinding.BoundApprovalCheckMinimum.String)
 	assert.Equal(t, "UA", byBinding.UserAgent.String)
 	assert.True(t, now.Add(time.Second).Equal(byBinding.DecidedAt.Time))
 	assert.True(t, now.Add(2*time.Second).Equal(byBinding.ConsumedAt.Time))
@@ -547,6 +522,7 @@ func TestStorageMobileCredentialDeleteDeviceShouldClearBindingsAndNonces(t *test
 	bound.BoundDeviceID = sql.NullString{String: "device-1", Valid: true}
 	bound.BoundCodeChallenge = sql.NullString{String: "cc", Valid: true}
 	bound.BoundJTI = sql.NullString{String: "jti", Valid: true}
+	bound.BoundApprovalCheckMinimum = sql.NullString{String: "none", Valid: true}
 
 	boundOther := testAppChallenge("other", "john", []byte{1}, now.Add(time.Hour))
 	boundOther.BoundDeviceID = sql.NullString{String: "device-2", Valid: true}
@@ -573,6 +549,7 @@ func TestStorageMobileCredentialDeleteDeviceShouldClearBindingsAndNonces(t *test
 	assert.False(t, c.BoundDeviceID.Valid)
 	assert.False(t, c.BoundCodeChallenge.Valid)
 	assert.False(t, c.BoundJTI.Valid)
+	assert.False(t, c.BoundApprovalCheckMinimum.Valid)
 
 	c, err = provider.LoadMobileCredentialChallengeByConfirmationID(ctx, "other")
 	require.NoError(t, err)
@@ -626,7 +603,7 @@ func TestStorageMobileCredentialPruneShouldRemoveOnlyStaleRows(t *testing.T) {
 
 	reg := func(code byte, state string, expires time.Time) model.MobileCredentialRegistration {
 		return model.MobileCredentialRegistration{
-			CreatedAt: expires, ExpiresAt: expires, Code: []byte{code}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: "42", NonceLength: 2, State: state,
+			CreatedAt: expires, ExpiresAt: expires, Code: []byte{code}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: state,
 		}
 	}
 
@@ -880,7 +857,7 @@ func TestStorageMobileCredentialRegistrationShouldHoldServerPrivateKeyOnlyWhileO
 	}
 
 	issued := testAppSigned(model.MobileCredentialRegistration{
-		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: "42", NonceLength: 2, State: model.MobileCredentialRegistrationStateIssued,
+		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: model.MobileCredentialRegistrationStateIssued,
 	})
 
 	require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, issued))
@@ -908,7 +885,7 @@ func TestStorageMobileCredentialRegistrationShouldHoldServerPrivateKeyOnlyWhileO
 	for code, state := range map[byte]string{10: model.MobileCredentialRegistrationStateCompleted, 11: model.MobileCredentialRegistrationStateVoided, 12: model.MobileCredentialRegistrationStateExpired} {
 		t.Run(state, func(t *testing.T) {
 			r := testAppSigned(model.MobileCredentialRegistration{
-				CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{code}, Username: "john", PortalBinding: []byte{2}, BaseURL: "x", Number: "42", NonceLength: 2, State: model.MobileCredentialRegistrationStateBegun,
+				CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{code}, Username: "john", PortalBinding: []byte{2}, BaseURL: "x", State: model.MobileCredentialRegistrationStateBegun,
 			})
 
 			require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, r))
@@ -946,7 +923,7 @@ func TestStorageMobileCredentialRegistrationShouldRequireServerPrivateKeyWhileOp
 	now := time.Now().UTC()
 
 	err := provider.SaveMobileCredentialRegistration(ctx, model.MobileCredentialRegistration{
-		CreatedAt: now, ExpiresAt: now, Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: "42", NonceLength: 2, State: model.MobileCredentialRegistrationStateIssued,
+		CreatedAt: now, ExpiresAt: now, Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: model.MobileCredentialRegistrationStateIssued,
 	})
 
 	assert.EqualError(t, err, "error encrypting mobile credential registration server private key for user 'john': the server private key is empty")
@@ -959,7 +936,7 @@ func TestStorageMobileCredentialPruneShouldClearExpiredServerPrivateKeys(t *test
 
 	reg := func(code byte, state string, expires time.Time, sessionExpires sql.NullTime) model.MobileCredentialRegistration {
 		return testAppSigned(model.MobileCredentialRegistration{
-			CreatedAt: now.Add(-time.Hour), ExpiresAt: expires, SessionExpiresAt: sessionExpires, Code: []byte{code}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: "42", NonceLength: 2, State: state,
+			CreatedAt: now.Add(-time.Hour), ExpiresAt: expires, SessionExpiresAt: sessionExpires, Code: []byte{code}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: state,
 		})
 	}
 

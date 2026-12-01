@@ -23,6 +23,7 @@ func ConfigurationGET(ctx *middlewares.AutheliaCtx) {
 	body.PasswordChangeDisabled = ctx.Configuration.AuthenticationBackend.PasswordChange.Disable
 	body.PasswordResetDisabled = ctx.Configuration.AuthenticationBackend.PasswordReset.Disable
 	body.RecoveryCodesDisabled = ctx.Configuration.RecoveryCodes.Disable
+	body.MobileCredentialEnabled = !ctx.Configuration.MobileCredential.Disable && secondFactorUsable(ctx)
 	body.MobileCredentialRegistration = appRegistrationAvailable(ctx)
 	body.MobileCredentialNonceModes = appNonceModes(ctx)
 
@@ -32,6 +33,7 @@ func ConfigurationGET(ctx *middlewares.AutheliaCtx) {
 			"password_change_disabled": body.PasswordChangeDisabled,
 			"password_reset_disabled":  body.PasswordResetDisabled,
 			"recovery_codes_disabled":  body.RecoveryCodesDisabled,
+			"app_enabled":              body.MobileCredentialEnabled,
 			"app_registration":         body.MobileCredentialRegistration,
 		}).Trace("Authelia configuration requested")
 

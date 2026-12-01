@@ -19,8 +19,7 @@ func newDefaults() (values map[string]any) {
 		"administration.elevated_session.require_second_factor": true,
 		"identity_validation.elevated_session.characters":       schema.DefaultIdentityValidation.ElevatedSession.Characters,
 		"administration.elevated_session.characters":            schema.DefaultAdministrationConfiguration.ElevatedSession.Characters,
-		"mobile_credential.registration_nonce_length":           schema.DefaultMobileCredentialConfiguration.RegistrationNonceLength,
-		"mobile_credential.sign_in_nonce_length":                schema.DefaultMobileCredentialConfiguration.SignInNonceLength,
+		"mobile_app.sign_in_nonce_length":                       schema.DefaultMobileCredentialConfiguration.SignInNonceLength,
 	}
 
 	limits := schema.ServerEndpointRateLimits{}

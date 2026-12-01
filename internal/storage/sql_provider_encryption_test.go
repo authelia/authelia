@@ -1059,7 +1059,7 @@ func seedAllEncryptedData(t *testing.T, provider *SQLiteProvider, ctx context.Co
 	now := time.Now().Truncate(time.Second)
 
 	require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, testAppSigned(model.MobileCredentialRegistration{
-		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", Number: "42", NonceLength: 2, State: model.MobileCredentialRegistrationStateIssued,
+		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: model.MobileCredentialRegistrationStateIssued,
 	})))
 }
 
