@@ -43,7 +43,7 @@
     "postcss": "8.5.34",
     "postcss-cli": "12.0.0",
     "prettier": "3.10.1",
-    "vite": "8.4.0"
+    "vite": "8.4.1"
   },
   "optionalDependencies": {
     "hugo-extended": "0.170.1",
