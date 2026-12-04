@@ -269,7 +269,7 @@ importers:
         version: 9.0.1
       eslint-plugin-prettier:
         specifier: 5.5.7
-        version: 5.5.7(eslint@10.16.0(supports-color@8.1.1))(prettier@3.10.1)
+        version: 5.5.7(eslint@10.16.0(supports-color@8.1.1))(prettier@3.10.2)
       flexsearch:
         specifier: 0.8.212
         version: 0.8.212
@@ -280,8 +280,8 @@ importers:
         specifier: 12.0.0
         version: 12.0.0(postcss@8.5.34)(yaml@2.9.1)
       prettier:
-        specifier: 3.10.1
-        version: 3.10.1
+        specifier: 3.10.2
+        version: 3.10.2
       vite:
         specifier: 8.4.1
         version: 8.4.1(sass-embedded@1.108.2)(sass@1.108.2)(yaml@2.9.1)
@@ -2043,8 +2043,8 @@ packages:
     resolution: {integrity: sha512-SxToR7P8Y2lWmv/kTzVLC1t/GDI2WGjMwNhLLE9qtH8Q13C+aEmuRlzDst4Up4s0Wc8sF2M+J57iB3cMLqftfg==}
     engines: {node: '>=6.0.0'}
 
-  prettier@3.10.1:
-    resolution: {integrity: sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg==}
+  prettier@3.10.2:
+    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -3673,10 +3673,10 @@ snapshots:
 
   eslint-formatter-visualstudio@9.0.1: {}
 
-  eslint-plugin-prettier@5.5.7(eslint@10.16.0(supports-color@8.1.1))(prettier@3.10.1):
+  eslint-plugin-prettier@5.5.7(eslint@10.16.0(supports-color@8.1.1))(prettier@3.10.2):
     dependencies:
       eslint: 10.16.0(supports-color@8.1.1)
-      prettier: 3.10.1
+      prettier: 3.10.2
       prettier-linter-helpers: 1.0.1
       synckit: 0.12.3
 
@@ -4421,7 +4421,7 @@ snapshots:
     dependencies:
       fast-diff: 1.3.0
 
-  prettier@3.10.1: {}
+  prettier@3.10.2: {}
 
   pretty-hrtime@1.0.3: {}
 
