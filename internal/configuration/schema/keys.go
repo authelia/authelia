@@ -714,6 +714,7 @@ var Keys = []string{
 	"totp.period",
 	"totp.secret_size",
 	"totp.skew",
+	"user_settings.require_second_factor",
 	"webauthn.attestation_conveyance_preference",
 	"webauthn.disable",
 	"webauthn.display_name",

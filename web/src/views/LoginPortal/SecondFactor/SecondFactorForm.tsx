@@ -59,6 +59,11 @@ const SecondFactorForm = function (props: Props) {
     const [methodSelectionOpen, setMethodSelectionOpen] = useState(false);
     const [recoveryCodeMode, setRecoveryCodeMode] = useState(false);
     const stateWebAuthnSupported = browserSupportsWebAuthn();
+    const settingsAvailable = !props.userInfo.settings_require_second_factor;
+
+    const handleRegisterClick = () => {
+        navigate(`${SettingsRoute}${SettingsTwoFactorAuthenticationSubRoute}`);
+    };
 
     const handleMethodSelectionClick = () => {
         setMethodSelectionOpen(true);
@@ -147,9 +152,7 @@ const SecondFactorForm = function (props: Props) {
                                         authenticationLevel={props.authenticationLevel}
                                         // Whether the user has a TOTP secret registered already
                                         registered={props.userInfo.has_totp}
-                                        onRegisterClick={() => {
-                                            navigate(`${SettingsRoute}${SettingsTwoFactorAuthenticationSubRoute}`);
-                                        }}
+                                        onRegisterClick={settingsAvailable ? handleRegisterClick : undefined}
                                         onSignInError={(err) => createErrorNotification(err.message)}
                                         onSignInSuccess={props.onAuthenticationSuccess}
                                     />
@@ -163,9 +166,7 @@ const SecondFactorForm = function (props: Props) {
                                         authenticationLevel={props.authenticationLevel}
                                         // Whether the user has a WebAuthn device registered already
                                         registered={props.userInfo.has_webauthn}
-                                        onRegisterClick={() => {
-                                            navigate(`${SettingsRoute}${SettingsTwoFactorAuthenticationSubRoute}`);
-                                        }}
+                                        onRegisterClick={settingsAvailable ? handleRegisterClick : undefined}
                                         onSignInError={(err) => createErrorNotification(err.message)}
                                         onSignInSuccess={props.onAuthenticationSuccess}
                                     />

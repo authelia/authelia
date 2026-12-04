@@ -16,6 +16,7 @@ export interface UserInfoPayload {
     has_webauthn: boolean;
     has_totp: boolean;
     has_duo: boolean;
+    settings_require_second_factor?: boolean;
 }
 
 export interface MethodPreferencePayload {

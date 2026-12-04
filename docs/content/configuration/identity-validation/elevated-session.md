@@ -81,6 +81,9 @@ Enabling this option also makes the second factor methods available for registra
 no [access control](../security/access-control.md) rule uses the `two_factor` policy. Without that, an instance which
 elevates sessions with a second factor would give users no way to register the method it asks them for.
 
+This option doesn't restrict access to the user settings themselves, see the
+[user settings](../security/user-settings.md#require_second_factor) configuration for that.
+
 ### skip_second_factor
 
 {{< confkey type="boolean" default="false" required="no" >}}

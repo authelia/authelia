@@ -14,6 +14,7 @@ import {
 } from "@constants/Routes";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
+import { useUserInfoGET } from "@hooks/UserInfo";
 import SettingsLayout from "@layouts/SettingsLayout";
 import { AuthenticationLevel } from "@services/State";
 import { getExternalIdentityLogin } from "@utils/Configuration";
@@ -25,6 +26,13 @@ import TwoFactorAuthenticationView from "@views/Settings/TwoFactorAuthentication
 const SettingsRouter = function () {
     const navigate = useRouterNavigate();
     const [state, fetchState, , fetchStateError] = useAutheliaState();
+    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
+
+    const oneFactor = state?.authentication_level === AuthenticationLevel.OneFactor;
+    const allowed =
+        state !== undefined &&
+        state.authentication_level >= AuthenticationLevel.OneFactor &&
+        (!oneFactor || (userInfo !== undefined && !userInfo.settings_require_second_factor));
 
     const externalIdentityLogin = getExternalIdentityLogin();
 
@@ -33,10 +41,22 @@ const SettingsRouter = function () {
     }, [fetchState]);
 
     useEffect(() => {
+        if (oneFactor) {
+            fetchUserInfo();
+        }
+    }, [oneFactor, fetchUserInfo]);
+
+    useEffect(() => {
         if (fetchStateError || (state && state.authentication_level < AuthenticationLevel.OneFactor)) {
             navigate(IndexRoute);
+        } else if (oneFactor && (fetchUserInfoError || userInfo?.settings_require_second_factor)) {
+            navigate(IndexRoute);
         }
-    }, [state, fetchStateError, navigate]);
+    }, [state, fetchStateError, oneFactor, userInfo, fetchUserInfoError, navigate]);
+
+    if (!allowed) {
+        return null;
+    }
 
     return (
         <SettingsLayout>
