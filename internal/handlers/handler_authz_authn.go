@@ -624,7 +624,7 @@ func handleVerifyGETAuthorizationBearerResolveUser(ctx AuthzContext, username, c
 	return details, clientID, ccs, level, nil
 }
 
-func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provider AuthzBearerIntrospectionProvider, authn *Authn, object *authorization.Object) (username, clientID string, ccs bool, level authentication.Level, err error) {
+func handleVerifyGETAuthorizationBearerIntrospection(ctx AuthzContext, provider AuthzBearerIntrospectionProvider, authn *Authn, object *authorization.Object) (username, clientID string, ccs bool, level authentication.Level, err error) {
 	var (
 		use       oauthelia2.TokenUse
 		requester oauthelia2.AccessRequester
@@ -686,7 +686,8 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 		return "", osession.ClientID, true, authentication.OneFactor, nil
 	}
 
-	if authorization.NewAuthenticationMethodsReferencesFromClaim(osession.DefaultSession.Claims.AuthenticationMethodsReferences).MultiFactorAuthentication() {
+	amr := authorization.NewAuthenticationMethodsReferencesFromClaim(osession.Claims.AuthenticationMethodsReferences)
+	if amr.SatisfiesTwoFactor(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA) {
 		level = authentication.TwoFactor
 	} else {
 		level = authentication.OneFactor
