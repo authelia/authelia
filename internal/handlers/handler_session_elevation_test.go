@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -267,6 +268,40 @@ func TestUserSessionElevationGET(t *testing.T) {
 				assert.Nil(t, us.Elevations.User)
 
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "The user session elevation was created from a different remote IP so it has been destroyed", "")
+			},
+		},
+		{
+			"ShouldHandleElevationBadIPWhenRemoteIPCheckDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.IdentityValidation.ElevatedSession.DisableRemoteIPCheck = true
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.Username = testUsername
+				us.AuthenticationMethodRefs.UsernameAndPassword = true
+				us.AuthenticationMethodRefs.WebAuthn = true
+				us.Elevations.User = &session.Elevation{
+					ID:       1,
+					RemoteIP: net.ParseIP("2001:db8::1"),
+					Expires:  mock.Clock.Now().Add(10 * time.Minute),
+				}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+			},
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				require.NotNil(t, us.Elevations.User)
+				assert.Equal(t, net.ParseIP("2001:db8::1"), us.Elevations.User.RemoteIP)
+
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "The user session elevation was created from a different remote IP but the remote IP check is disabled so it has been ignored", "")
+				assert.Equal(t, logrus.WarnLevel, mock.Hook.LastEntry().Level)
 			},
 		},
 		{
@@ -1528,14 +1563,14 @@ func TestUserSessionElevationPOSTShouldRegenerateSessionForPreventingSessionFixa
 			Return(nil),
 	)
 
-	before := string(mock.Ctx.Response.Header.PeekCookie("authelia_session"))
+	before := string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
 
 	require.NotEmpty(t, before)
 
 	UserSessionElevationPOST(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("authelia_session")))
+	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
 }
 
 func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixation(t *testing.T) {
@@ -1585,7 +1620,7 @@ func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixat
 
 	mock.Ctx.Request.SetBodyString(`{"otc":"ABC123ABC1"}`)
 
-	before := string(mock.Ctx.Response.Header.PeekCookie("authelia_session"))
+	before := string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
 
 	require.NotEmpty(t, before)
 
@@ -1593,7 +1628,7 @@ func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixat
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
-	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("authelia_session")))
+	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
 
 	after, err := mock.Ctx.GetSession()
 

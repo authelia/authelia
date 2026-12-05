@@ -90,7 +90,18 @@ const (
 )
 
 const (
+	errFmtAuthBackendPasswordChangeRequiredAttributeUnknown    = "authentication_backend: password_change: option 'required_attribute' is configured as '%s' but that attribute is not defined"
+	errFmtAuthBackendPasswordChangeRequiredAttributeNotBoolean = "authentication_backend: password_change: option 'required_attribute' is configured as '%s' but that attribute is not a single valued boolean extra attribute or a user attribute definition"
+	errFmtAuthBackendPasswordChangeRequiredAttributeDisabled   = "authentication_backend: password_change: option 'required_attribute' can't be configured when option 'disable' is true"
+	errFmtAuthBackendPasswordChangeClearAttributeUnknown       = "authentication_backend: password_change: option 'clear_attribute' is configured as '%s' but that attribute is not a configured extra attribute"
+	errFmtAuthBackendPasswordChangeClearAttributeRequired      = "authentication_backend: password_change: option 'clear_attribute' can't be configured without option 'required_attribute'"
+)
+
+const (
 	errFmtDefinitionsUserAttributesReservedOrDefined = "definitions: user_attributes: %s: attribute name '%s' is either reserved or already defined in the authentication backend"
+	errFmtDefinitionsURIParsersName                  = "definitions: uri_parsers: %s: option '%s' must only include the values %s but has '%s'"
+	errFmtDefinitionsURIParsersConflict              = "definitions: uri_parsers: %s: the value '%s' can't be in both the 'allow' and 'reject' options"
+	errFmtDefinitionsURIParsersExclusive             = "definitions: uri_parsers: %s: the values '%s' and '%s' are mutually exclusive but both are configured"
 )
 
 // Authentication Backend Error constants.
@@ -254,6 +265,7 @@ const (
 	errFmtOIDCProviderPrivateKeysRSA15NotEnabled         = "identity_providers: oidc: jwks: key #%d with key id '%s': option 'algorithm' is configured as '%s' but the 'enable_rsa1_5_key_management' option is not enabled"
 	errFmtOIDCProviderSigAlgDeprecated                   = "identity_providers: oidc: option '%s' is configured as '%s' which RFC 9864 has deprecated in the IANA registry as it does not identify the curve in use, it's recommended to configure it as '%s' instead"
 	errFmtOIDCProviderPrivateKeysSigAlgDeprecated        = "identity_providers: oidc: jwks: key #%d with key id '%s': option 'algorithm' is configured as '%s' which RFC 9864 has deprecated in the IANA registry as it does not identify the curve in use, it's recommended to configure it as '%s' instead"
+	errFmtOIDCProviderSigAlgKeyIDMismatch                = "identity_providers: oidc: option '%s' must be '%s' or not configured when option '%s' is configured as '%s' but it's configured as '%s'"
 	errFmtOIDCProviderInvalidValue                       = "identity_providers: oidc: option " +
 		errFmtMustBeOneOf
 
@@ -379,12 +391,16 @@ const (
 		"'%s' must be 'none' when configured as the public client type but it's configured as '%s'"
 	errFmtOIDCClientInvalidEndpointAuthSigAlg = errFmtOIDCClientOption +
 		"'%s' must be one of %s when option '%s' is configured to '%s'"
-	errFmtOIDCClientInvalidTokenEndpointAuthSigAlgReg = errFmtOIDCClientOption +
-		"'token_endpoint_auth_signing_alg' must be one of the registered public key algorithm values %s when option 'token_endpoint_auth_method' is configured to '%s'"
-	errFmtOIDCClientInvalidTokenEndpointAuthSigAlgMissingPrivateKeyJWT = errFmtOIDCClientOption +
-		"'token_endpoint_auth_signing_alg' is required when option 'token_endpoint_auth_method' is configured to 'private_key_jwt'"
+	errFmtOIDCClientInvalidEndpointAuthSigAlgReg = errFmtOIDCClientOption +
+		"'%s' must be one of the registered public key algorithm values %s when option '%s' is configured to '%s'"
+	errFmtOIDCClientInvalidEndpointAuthSigAlgMissingPrivateKeyJWT = errFmtOIDCClientOption +
+		"'%s' is required when option '%s' is configured to 'private_key_jwt'"
 	errFmtOIDCClientInvalidPublicKeysPrivateKeyJWT = errFmtOIDCClientOption +
-		"'jwks_uri' or 'jwks' is required with 'token_endpoint_auth_method' set to 'private_key_jwt'"
+		"'jwks_uri' or 'jwks' is required with '%s' set to 'private_key_jwt'"
+	errFmtOIDCClientSigAlgKeyIDMismatch = errFmtOIDCClientOption +
+		"'%s' must be '%s' or not configured when option '%s' is configured as '%s' but it's configured as '%s'"
+	errFmtOIDCClientInvalidPublicKeysPrivateKeyJWTNoSigKeys = errFmtOIDCClientOption +
+		"'jwks' must contain at least one valid key with a 'use' of 'sig' when option '%s' is set to 'private_key_jwt'"
 	errFmtOIDCClientAccessTokenJWTNoAudience = errFmtOIDCClientOption +
 		"'audience' should be configured when option 'access_token_signed_response_alg' is configured to '%s' as " +
 		"RFC9068 requires the 'aud' claim in a JWT Profile Access Token and it is otherwise absent, which will " +
@@ -396,6 +412,8 @@ const (
 		"'sector_identifier_uri' with value '%s': must have the 'https' scheme but has the '%s' scheme"
 	errFmtOIDCClientInvalidSectorIdentifier = errFmtOIDCClientOption +
 		"'sector_identifier_uri' with value '%s': must not have a %s but it has a %s with the value '%s'"
+	errFmtOIDCClientInvalidSectorIdentifierPassword = errFmtOIDCClientOption +
+		"'sector_identifier_uri' with value '%s': must not have a password"
 	errFmtOIDCClientInvalidSectorIdentifierRedirect = errFmtOIDCClientOption +
 		"'sector_identifier_uri' with value '%s': must be a json document that contains all of the 'redirect_uris' for the client but had an error validating it: %w"
 	errFmtOIDCClientRefreshTokenRotationPublic = errFmtOIDCClientOption +
@@ -404,6 +422,16 @@ const (
 	errFmtOIDCClientApplicationTypeNativeImplicit = errFmtOIDCClientOption +
 		"'grant_types' must not include 'implicit' when option 'application_type' is 'native' as the implicit flow " +
 		"can not be protected by PKCE but it's included and the response types are %s"
+	errFmtOIDCClientInvalidLogoURIAbsolute = errFmtOIDCClientOption +
+		"'logo_uri' with value '%s': should be an absolute URI"
+	errFmtOIDCClientInvalidLogoURIScheme = errFmtOIDCClientOption +
+		"'logo_uri' with value '%s': must have the 'https' scheme but has the '%s' scheme"
+	errFmtOIDCClientInvalidLogoURIHost = errFmtOIDCClientOption +
+		"'logo_uri' with value '%s': must have a host"
+	errFmtOIDCClientInvalidLogoURI = errFmtOIDCClientOption +
+		"'logo_uri' with value '%s': must not have a %s but it has a %s with the value '%s'"
+	errFmtOIDCClientLogoURINotImage = errFmtOIDCClientOption +
+		"'logo_uri' with value '%s': failed to validate that the resource is an image as required by the OpenID Connect Dynamic Client Registration 1.0 specification: %w"
 	errFmtOIDCClientInvalidGrantTypeMatch = errFmtOIDCClientOption +
 		"'grant_types' should only have grant type values which are valid with the configured 'response_types' for the client but '%s' expects a response type %s such as %s but the response types are %s"
 	errFmtOIDCClientResponseModesMissingDefault = errFmtOIDCClientOption +
@@ -428,10 +456,14 @@ const (
 	errFmtOIDCClientPublicKeysRSAKeyGreaterThanMaximumBits    = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' is an RSA %d bit public key but it must at maximum be a RSA %d bit public key"
 	errFmtOIDCClientPublicKeysRSAKeyLessThan2048Bits          = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' is an RSA %d bit private key but it must at minimum be a RSA 2048 bit private key"
 	errFmtOIDCClientPublicKeysNotUsable                       = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' is not usable: %w"
-	errFmtOIDCClientPublicKeysKeyNotRSAOrECDSA                = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' must be a RSA public key or ECDSA public key but it's type is %T"
+	errFmtOIDCClientPublicKeysKeyNotSupported                 = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' must be a RSA, ECDSA, Ed25519, or ML-DSA public key but it's type is %T"
+	errFmtOIDCClientPublicKeysEncKeyNotRSAOrECDSA             = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' must be a RSA public key or ECDSA public key when option 'use' is 'enc' but it's type is %T"
 	errFmtOIDCClientPublicKeysCertificateChainKeyMismatch     = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'certificate_chain' does not appear to contain the public key for the public key provided by option 'key'"
 	errFmtOIDCClientPublicKeysCertificateChainInvalid         = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'certificate_chain' produced an error during validation of the chain: %w"
 	errFmtOIDCClientPublicKeysROSAMissingAlgorithm            = errFmtOIDCClientOption + "'request_object_signing_alg' must be one of %s configured in the client option 'jwks'"
+	errFmtOIDCClientEncryptionKeyMissing                      = errFmtOIDCClientOption + "'%s_encrypted_response_alg' is configured as '%s' but option 'jwks' does not contain a key with a 'use' of 'enc' and an 'algorithm' of '%s'"
+	errFmtOIDCClientEncryptionKeyMissingKeyID                 = errFmtOIDCClientOption + "'%s_encrypted_response_alg' is configured as '%s' but option 'jwks' does not contain a key with a 'use' of 'enc', an 'algorithm' of '%s', and a 'key_id' of '%s'"
+	errFmtOIDCClientRequestObjectSigningAlgNoKeys             = errFmtOIDCClientOption + "'jwks_uri' or 'jwks' must be configured when 'request_object_signing_alg' is set to '%s'"
 	errFmtOIDCClientRequireSignedRequestObjectAlgNone         = errFmtOIDCClientOption + "'request_object_signing_alg' must not be configured as 'none' when the %s option 'require_signed_request_object' is 'true' as an unsigned request object can never satisfy this requirement"
 )
 
@@ -486,6 +518,9 @@ const (
 		"https://www.authelia.com/c/acl#bypass"
 	errAccessControlRuleBypassPolicyInvalidWithSubjectsWithGroupDomainRegex = errAccessControlRuleBypassPolicyOptionBypassIs +
 		"not supported when 'domain_regex' option contains the user or group named matches. For more information see: " +
+		"https://www.authelia.com/c/acl-match-concept-2"
+	errAccessControlRuleBypassPolicyInvalidWithSubjectsWithResourcesRegex = errAccessControlRuleBypassPolicyOptionBypassIs +
+		"not supported when 'resources' option contains the user or group named matches. For more information see: " +
 		"https://www.authelia.com/c/acl-match-concept-2"
 	errAccessControlRuleBypassPolicyInvalidWithSubjectsWithGroupDomain = errAccessControlRuleBypassPolicyOptionBypassIs +
 		"not supported when 'domain' option contains the user or group tokens. For more information see: " +
@@ -544,8 +579,10 @@ const (
 	errFmtCacheRedisConnectionLifetimeJitter = "cache: %s: option 'connection_lifetime_jitter' must not be greater than option 'connection_lifetime' but they're configured as '%s' and '%s' respectively"
 
 	errFmtSessionDomainMustBeRoot                        = "session: domain config %s: option 'domain' must be the domain you wish to protect not a wildcard domain but it's configured as '%s'"
+	errFmtSessionDomainAnchorRemoteIPMask                = "session: domain config %s: option 'anchor_remote_ip' option '%s' must be between 1 and %d but it's configured as %d"
 	errFmtSessionDomainSameSite                          = "session: domain config %s: option 'same_site' must be one of %s but it's configured as '%s'"
 	errFmtSessionDomainOptionRequired                    = "session: domain config %s: option '%s' is required"
+	errFmtSessionDomainNamePrefix                        = "session: domain config %s: option 'name' must not start with '%s' as the cookie name prefixes are added automatically but it's configured as '%s'"
 	errFmtSessionDomainHasPeriodPrefix                   = "session: domain config %s: option 'domain' has a prefix of '.' which is not supported or intended behavior: you can use this at your own risk but we recommend removing it"
 	errFmtSessionDomainHasPort                           = "session: domain config %s: option 'domain' with value '%s' should probably have value '%s' as it appears to include a port which is not supported and will likely fail to start and is otherwise unsupported"
 	errFmtSessionDomainDuplicate                         = "session: domain config %s: option 'domain' is a duplicate value for another configured session domain"
@@ -601,6 +638,7 @@ const (
 	errFmtServerEndpointsRateLimitsBucketPeriodTooLow    = "server: endpoints: rate_limits: %s: bucket %d: option 'period' has a value of '%s' but it must be greater than 10 seconds"
 	errFmtServerEndpointsRateLimitsBucketRequestsZero    = "server: endpoints: rate_limits: %s: bucket %d: option 'requests' has a value of '%d' but it must be greater than 1"
 	errFmtServerEndpointsRateLimitsIPv6Mask              = "server: endpoints: rate_limits: %s: option 'ipv6_mask' has a value of '%d' but it must be between %d and %d"
+	errFmtServerEndpointsAuthzURIParser                  = "server: endpoints: authz: %s: option 'uri_parser' must be the name of a uri parser definition but it's configured as '%s'"
 	errFmtServerEndpointsAuthzInvalidName                = "server: endpoints: authz: %s: contains invalid characters"
 
 	errFmtServerEndpointsAuthzLegacyInvalidImplementation = "server: endpoints: authz: %s: option 'implementation' is invalid: the endpoint with the name 'legacy' must use the 'Legacy' implementation"
@@ -640,9 +678,10 @@ const (
 )
 
 const (
-	errFmtIdentityValidationResetPasswordJWTAlgorithm      = "identity_validation: reset_password: option 'jwt_algorithm' must be one of %s but it's configured as '%s'"
-	errFmtIdentityValidationResetPasswordJWTSecret         = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
-	errFmtIdentityValidationElevatedSessionCharacterLength = "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as %d"
+	errFmtIdentityValidationResetPasswordJWTAlgorithm               = "identity_validation: reset_password: option 'jwt_algorithm' must be one of %s but it's configured as '%s'"
+	errFmtIdentityValidationResetPasswordJWTSecret                  = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
+	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as %d"
+	errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning = "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
 )
 
 const (
@@ -714,6 +753,10 @@ var (
 	validACLRuleOperators = []string{operatorPresent, operatorAbsent, operatorEqual, operatorNotEqual, operatorPattern, operatorNotPattern}
 )
 
+var uriParserExclusiveClasses = [][2]string{
+	{"path_dot_segment", "path_leading_dot_segment"},
+}
+
 var validDefault2FAMethods = []string{"totp", "webauthn", "mobile_push"}
 
 const (
@@ -737,8 +780,6 @@ const (
 	attrOIDCRevocationAuthSigningAlg      = "revocation_endpoint_auth_signing_alg"
 	attrOIDCIntrospectionAuthMethod       = "introspection_endpoint_auth_method"
 	attrOIDCIntrospectionAuthSigningAlg   = "introspection_endpoint_auth_signing_alg"
-	attrOIDCPARAuthMethod                 = "pushed_authorization_request_endpoint_auth_method"
-	attrOIDCPARAuthSigningAlg             = "pushed_authorization_request_endpoint_auth_signing_alg"
 	attrOIDCDiscoSigAlg                   = "discovery_signed_response_alg"
 	attrOIDCDiscoSigKID                   = "discovery_signed_response_key_id"
 	attrOIDCAuthorizationPrefix           = "authorization"
@@ -757,6 +798,12 @@ const (
 	attrSessionAutheliaURL                = "authelia_url"
 	attrSessionDomain                     = "domain"
 	attrDefaultRedirectionURL             = "default_redirection_url"
+)
+
+const (
+	cookieNamePrefixHost   = "__Host-"
+	cookieNamePrefixSecure = "__Secure-"
+	cookieNamePrefixHTTP   = "__Http-"
 )
 
 var (
@@ -786,7 +833,8 @@ var (
 	validOIDCClientJWKEncryptionKeyAlgs                    = []string{oidc.EncryptionAlgNone, oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}
 	validOIDCClientJWKContentEncryptionAlgs                = []string{oidc.EncryptionEncA128GCM, oidc.EncryptionEncA192GCM, oidc.EncryptionEncA256GCM, oidc.EncryptionEncA128CBCHS256, oidc.EncryptionEncA192CBCHS384, oidc.EncryptionEncA256CBCHS512}
 
-	validOIDCJWKEncryptionAlgs = []string{oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgDirect, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}
+	validOIDCClientJWKPublicKeyEncryptionAlgs = []string{oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW}
+	validOIDCJWKEncryptionAlgs                = []string{oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgDirect, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}
 
 	validOIDCClientScopesBearerAuthz        = []string{oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeAutheliaBearerAuthz}
 	validOIDCClientResponseModesBearerAuthz = []string{oidc.ResponseModeFormPost, oidc.ResponseModeFormPostJWT}

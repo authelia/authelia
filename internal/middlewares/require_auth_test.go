@@ -102,6 +102,38 @@ func TestRequireElevated(t *testing.T) {
 			true,
 		},
 		{
+			"ShouldPassElevationBadIPWhenRemoteIPCheckDisabled",
+			authentication.OneFactor,
+			&elevation{
+				1, time.Minute, net.ParseIP("2001:db8::1"),
+			},
+			false,
+			false,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.IdentityValidation.ElevatedSession.DisableRemoteIPCheck = true
+			},
+			fasthttp.StatusOK,
+			false,
+			false,
+			false,
+		},
+		{
+			"ShouldRequireElevationExpiredWhenRemoteIPCheckDisabled",
+			authentication.OneFactor,
+			&elevation{
+				1, time.Minute * -1, net.ParseIP("2001:db8::1"),
+			},
+			false,
+			false,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.IdentityValidation.ElevatedSession.DisableRemoteIPCheck = true
+			},
+			fasthttp.StatusForbidden,
+			false,
+			false,
+			true,
+		},
+		{
 			"ShouldRequire2FAWhenElevated",
 			authentication.OneFactor,
 			&elevation{
@@ -263,4 +295,53 @@ func TestRequireElevated(t *testing.T) {
 func NilHandler(ctx *middlewares.AutheliaCtx) {
 	ctx.SetContentTypeTextPlain()
 	ctx.Response.SetBodyString("Example Nil")
+}
+
+func TestRequireElevatedOrPasswordChangeRequired(t *testing.T) {
+	testCases := []struct {
+		name     string
+		setup    func(s *session.UserSession)
+		expected bool
+	}{
+		{
+			"ShouldAdmitASessionHeldPendingAPasswordChange",
+			func(s *session.UserSession) {
+				s.SetPasswordChangeRequired(time.Unix(1700000000, 0), "john")
+			},
+			true,
+		},
+		{
+			"ShouldRefuseAnAnonymousSession",
+			func(s *session.UserSession) {},
+			false,
+		},
+		{
+			"ShouldRefuseAnUnelevatedOneFactorSession",
+			func(s *session.UserSession) {
+				s.Username = "john"
+				s.AuthenticationMethodRefs.UsernameAndPassword = true
+				s.AuthenticationMethodRefs.KnowledgeBasedAuthentication = true
+			},
+			false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			tc.setup(&userSession)
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			var reached bool
+
+			middlewares.RequireElevatedOrPasswordChangeRequired(func(ctx *middlewares.AutheliaCtx) { reached = true })(mock.Ctx)
+
+			assert.Equal(t, tc.expected, reached)
+		})
+	}
 }

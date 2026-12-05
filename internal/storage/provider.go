@@ -307,6 +307,15 @@ type Provider interface {
 		Implementation for OAuth2.0 Consent Sessions.
 	*/
 
+	// CountStaleOAuth2ConsentSessions returns the number of expired and responded OAuth2.0 consent sessions which no
+	// access token issued after accessIssuedAfter or refresh token issued after refreshIssuedAfter still references.
+	CountStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (count int, err error)
+
+	// DeleteStaleOAuth2ConsentSessions deletes expired and responded OAuth2.0 consent sessions which no access token
+	// issued after accessIssuedAfter or refresh token issued after refreshIssuedAfter still references, cascading to
+	// the session tables which reference them.
+	DeleteStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (deleted int, err error)
+
 	// SaveOAuth2ConsentSession inserts an OAuth2.0 consent session to the storage provider.
 	SaveOAuth2ConsentSession(ctx context.Context, consent *model.OAuth2ConsentSession) (err error)
 
@@ -316,6 +325,16 @@ type Provider interface {
 	// SaveOAuth2ConsentSessionGranted updates an OAuth2.0 consent session in the storage provider recording that it
 	// has been granted by the authorization endpoint.
 	SaveOAuth2ConsentSessionGranted(ctx context.Context, id int) (err error)
+
+	// SaveOAuth2ConsentSessionBinding binds an OAuth2.0 consent session in the storage provider to a user agent by
+	// saving its binding, but only when the consent session is unbound and is not yet responded to, so only one user
+	// agent can ever claim it.
+	SaveOAuth2ConsentSessionBinding(ctx context.Context, consent *model.OAuth2ConsentSession) (err error)
+
+	// ClearOAuth2ConsentSessionSubject removes the subject from an OAuth2.0 consent session in the storage provider
+	// given the challenge ID, provided the consent session belongs to the given subject and has not been responded to
+	// or granted. It reports whether a consent session was updated.
+	ClearOAuth2ConsentSessionSubject(ctx context.Context, challengeID, subject uuid.UUID) (cleared bool, err error)
 
 	// LoadOAuth2ConsentSessionByChallengeID returns an OAuth2.0 consent session in the storage provider given the
 	// challenge ID.
@@ -367,9 +386,24 @@ type Provider interface {
 	// UpdateOAuth2DeviceCodeSessionData updates an OAuth2.0 device code session data in the storage provider.
 	UpdateOAuth2DeviceCodeSessionData(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error)
 
+	// UpdateOAuth2DeviceCodeSessionPolling updates only the polling state of an OAuth2.0 device code session in the
+	// storage provider.
+	UpdateOAuth2DeviceCodeSessionPolling(ctx context.Context, signature string, checked time.Time) (err error)
+
 	// DecideOAuth2DeviceCodeSession updates an OAuth2.0 device code session data in the storage provider only while it
-	// is undecided. It returns ErrNoRowsAffected when no undecided session exists for the signature.
+	// is undecided and claimed by the consent session with the challenge id of the given session. It returns
+	// ErrNoRowsAffected when no such session exists for the signature.
 	DecideOAuth2DeviceCodeSession(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error)
+
+	// ClaimOAuth2DeviceCodeSession records the consent session and new status of an OAuth2.0 device code session in the
+	// storage provider only while it is new, active, not revoked, and unclaimed. It returns ErrNoRowsAffected when no
+	// such session exists for the signature.
+	ClaimOAuth2DeviceCodeSession(ctx context.Context, session *model.OAuth2DeviceCodeSession) (err error)
+
+	// DenyOAuth2DeviceCodeSession records the denial of an OAuth2.0 device code session in the storage provider only
+	// while it is claimed by the consent session with the given challenge id, active, and not revoked. It returns
+	// ErrNoRowsAffected when no such session exists for the signature.
+	DenyOAuth2DeviceCodeSession(ctx context.Context, signature string, challengeID uuid.UUID) (err error)
 
 	// DeactivateOAuth2DeviceCodeSession marks an OAuth2.0 device code session as inactive in the storage provider.
 	DeactivateOAuth2DeviceCodeSession(ctx context.Context, signature string) (err error)
@@ -381,6 +415,10 @@ type Provider interface {
 	// LoadOAuth2DeviceCodeSessionByUserCode loads an OAuth2.0 device code session from the storage provider given the
 	// signature of a user code.
 	LoadOAuth2DeviceCodeSessionByUserCode(ctx context.Context, signature string) (session *model.OAuth2DeviceCodeSession, err error)
+
+	// LoadOAuth2DeviceCodeSessionByChallengeID loads an OAuth2.0 device code session from the storage provider given the
+	// challenge id of the consent session which claimed it.
+	LoadOAuth2DeviceCodeSessionByChallengeID(ctx context.Context, challengeID uuid.UUID) (session *model.OAuth2DeviceCodeSession, err error)
 
 	/*
 		Implementation for OAuth2.0 PAR Contexts.

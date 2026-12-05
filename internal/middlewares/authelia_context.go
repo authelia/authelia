@@ -148,6 +148,10 @@ func (ctx *AutheliaCtx) XForwardedMethod() (method []byte) {
 
 // XForwardedProto returns the content of the X-Forwarded-Proto header.
 func (ctx *AutheliaCtx) XForwardedProto() (proto []byte) {
+	return getXForwardedProto(ctx.RequestCtx)
+}
+
+func getXForwardedProto(ctx *fasthttp.RequestCtx) (proto []byte) {
 	proto = ctx.Request.Header.PeekBytes(headerXForwardedProto)
 
 	if len(proto) == 0 {
@@ -168,7 +172,11 @@ func (ctx *AutheliaCtx) XForwardedHost() (host []byte) {
 
 // GetXForwardedHost returns the content of the X-Forwarded-Host header falling back to the Host header.
 func (ctx *AutheliaCtx) GetXForwardedHost() (host []byte) {
-	host = ctx.XForwardedHost()
+	return getXForwardedHost(ctx.RequestCtx)
+}
+
+func getXForwardedHost(ctx *fasthttp.RequestCtx) (host []byte) {
+	host = ctx.Request.Header.PeekBytes(headerXForwardedHost)
 
 	if len(host) == 0 {
 		return ctx.Host()
@@ -255,12 +263,28 @@ func (ctx *AutheliaCtx) BasePathSlash() string {
 	return strSlash
 }
 
-// TemplateRootURL is the same as RootURL but includes a final slash as well.
+// TemplateRootURL is the same as RootURL but includes a final slash as well. When [AutheliaCtx.IsTemplateRootURLValid]
+// is false it returns a relative URL with only the path, so neither the scheme nor the host reach the output.
 func (ctx *AutheliaCtx) TemplateRootURL() (issuerURL *url.URL) {
+	if !ctx.IsTemplateRootURLValid() {
+		return &url.URL{Path: ctx.BasePathSlash()}
+	}
+
 	return &url.URL{
 		Scheme: string(ctx.XForwardedProto()),
 		Host:   string(ctx.GetXForwardedHost()),
 		Path:   ctx.BasePathSlash(),
+	}
+}
+
+// IsTemplateRootURLValid returns true if the scheme from [AutheliaCtx.XForwardedProto] is http or https and the host
+// from [AutheliaCtx.GetXForwardedHost] is valid per [utils.IsHostHeaderValid].
+func (ctx *AutheliaCtx) IsTemplateRootURLValid() bool {
+	switch strings.ToLower(string(ctx.XForwardedProto())) {
+	case strProtoHTTP, strProtoHTTPS:
+		return utils.IsHostHeaderValid(string(ctx.GetXForwardedHost()))
+	default:
+		return false
 	}
 }
 
@@ -306,7 +330,8 @@ func (ctx *AutheliaCtx) GetCookieConfigFromAutheliaURL(autheliaURL *url.URL) (co
 	return schema.SessionCookie{}
 }
 
-// IsSafeRedirectionTargetURI returns true if the targetURI is within the scope of a cookie domain and secure.
+// IsSafeRedirectionTargetURI returns true if the targetURI is secure, has a valid hostname, and is within the scope of
+// a cookie domain.
 func (ctx *AutheliaCtx) IsSafeRedirectionTargetURI(targetURI *url.URL) bool {
 	if targetURI == nil {
 		return false
@@ -335,7 +360,7 @@ func (ctx *AutheliaCtx) GetSessionProviderByTargetURI(targetURL *url.URL) (provi
 	domain := ctx.GetCookieDomainFromTargetURI(targetURL)
 
 	if domain == "" {
-		return nil, fmt.Errorf("unable to retrieve session cookie domain provider: no configured session cookie domain matches the url '%s'", targetURL)
+		return nil, fmt.Errorf("unable to retrieve session cookie domain provider: no configured session cookie domain matches the url '%s'", targetURL.Redacted())
 	}
 
 	return ctx.GetCookieDomainSessionProvider(domain)
@@ -349,6 +374,17 @@ func (ctx *AutheliaCtx) GetSessionManagerByTargetURI(targetURL *url.URL) (provid
 	}
 
 	return session.NewEncapsulatedSession(base, ctx), nil
+}
+
+// GetAuthzSessionManagerByTargetURI returns the authz session manager for the target URL, which resolves the session
+// from the authz cookie alone and can only update its activity or destroy it.
+func (ctx *AutheliaCtx) GetAuthzSessionManagerByTargetURI(targetURL *url.URL) (manager session.AuthzManager, err error) {
+	base, err := ctx.GetSessionProviderByTargetURI(targetURL)
+	if err != nil {
+		return nil, err
+	}
+
+	return session.NewEncapsulatedAuthzSession(base.Authz(), ctx), nil
 }
 
 // GetSessionProvider returns the session provider for the Request's domain.
@@ -538,12 +574,24 @@ func (ctx *AutheliaCtx) RemoteIP() net.IP {
 }
 
 // GetXForwardedURL returns the parsed X-Forwarded-Proto, X-Forwarded-Host, and X-Forwarded-URI request header as a
-// *[url.URL].
+// *[url.URL]. The scheme must be http, https, ws, or wss, and the host must be valid per [utils.IsHostHeaderValid], so
+// a host carrying userinfo, a path, a query, a fragment, or markup is rejected rather than parsed.
 func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	forwardedProto, forwardedHost, forwardedURI := ctx.XForwardedProto(), ctx.GetXForwardedHost(), ctx.GetXForwardedURI()
 
 	if len(forwardedHost) == 0 {
 		return nil, ErrMissingXForwardedHost
+	}
+
+	switch strings.ToLower(string(forwardedProto)) {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedProto, forwardedProto)
+	}
+
+	if !utils.IsHostHeaderValid(string(forwardedHost)) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedHost, forwardedHost)
 	}
 
 	value := utils.BytesJoin(forwardedProto, protoHostSeparator, forwardedHost, forwardedURI)
@@ -555,7 +603,8 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	return requestURI, nil
 }
 
-// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL].
+// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL]. The value must be an absolute http,
+// https, ws, or wss URL without userinfo whose host is valid per [utils.IsHostHeaderValid].
 func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 	value := ctx.XOriginalURL()
 
@@ -565,6 +614,17 @@ func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 
 	if requestURI, err = url.ParseRequestURI(string(value)); err != nil {
 		return nil, fmt.Errorf("failed to parse X-Original-URL header: %w", err)
+	}
+
+	switch requestURI.Scheme {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
+	}
+
+	if requestURI.User != nil || requestURI.Host == "" || !utils.IsHostHeaderValid(requestURI.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
 	}
 
 	return requestURI, nil
@@ -604,6 +664,10 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 
 	if len(issuerURL.Host) == 0 {
 		return nil, ErrMissingXForwardedHost
+	}
+
+	if !utils.IsHostHeaderValid(issuerURL.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedHost, issuerURL.Host)
 	}
 
 	switch issuerURL.Scheme {
@@ -812,6 +876,14 @@ func (ctx *AutheliaCtx) GetCookie(name string) string {
 	return string(ctx.Request.Header.Cookie(name))
 }
 
+// IsAuthzEndpointRequest returns true when the request is being handled by an authz endpoint, which is the case when
+// the route which matched it was registered with the AuthzEndpoint middleware.
+func (ctx *AutheliaCtx) IsAuthzEndpointRequest() bool {
+	value, ok := ctx.UserValue(UserValueKeyAuthzEndpoint).(bool)
+
+	return ok && value
+}
+
 // SetCookie sets the given cookie on the response.
 func (ctx *AutheliaCtx) SetCookie(cookie *http.Cookie) {
 	setCookie := fasthttp.AcquireCookie()
@@ -884,4 +956,5 @@ func (ctx *AutheliaCtx) CacheSession(domain string, userSession *session.UserSes
 
 var (
 	_ session.CachingContext = (*AutheliaCtx)(nil)
+	_ session.LoggingContext = (*AutheliaCtx)(nil)
 )

@@ -164,6 +164,28 @@ func getLDAPResultCode(err error) int {
 	return -1
 }
 
+func ldapIsActiveDirectoryPasswordChangeRequired(err error) bool {
+	var e *ldap.Error
+
+	if !errors.As(err, &e) || e.ResultCode != ldap.LDAPResultInvalidCredentials {
+		return false
+	}
+
+	_, data, found := strings.Cut(e.Error(), ldapActiveDirectoryErrDataPrefix)
+	if !found {
+		return false
+	}
+
+	code, _, _ := strings.Cut(data, ",")
+
+	switch strings.TrimSpace(code) {
+	case ldapActiveDirectoryErrDataPasswordExpired, ldapActiveDirectoryErrDataPasswordMustChange:
+		return true
+	default:
+		return false
+	}
+}
+
 func getValueFromEntry(entry *ldap.Entry, attribute string) string {
 	if attribute == "" {
 		return ""
@@ -345,4 +367,31 @@ func getFieldNames(s interface{}) []string {
 	}
 
 	return fields
+}
+
+func isLDAPNetworkError(err error) bool {
+	switch e := err.(type) {
+	case nil:
+		return false
+	case *ldap.Error:
+		return e.ResultCode == ldap.ErrorNetwork
+	case interface{ Unwrap() []error }:
+		errs := e.Unwrap()
+
+		if len(errs) == 0 {
+			return false
+		}
+
+		for _, child := range errs {
+			if !isLDAPNetworkError(child) {
+				return false
+			}
+		}
+
+		return true
+	case interface{ Unwrap() error }:
+		return isLDAPNetworkError(e.Unwrap())
+	default:
+		return false
+	}
 }
