@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // NewCachedUserProvider returns a UserProvider which caches the details of the given provider for the given lifespan.
@@ -121,7 +122,7 @@ func getCached[T any](p *CachedUserProvider, cache *CachedUserValues[T], usernam
 	}
 
 	if value, _ = result.(*T); value == nil {
-		return nil, fmt.Errorf("error occurred retrieving user details from cache for user '%s'", username)
+		return nil, fmt.Errorf("error occurred retrieving user details from cache for user '%s'", utils.StringASCIIEscape(username))
 	}
 
 	return clone(value), nil
