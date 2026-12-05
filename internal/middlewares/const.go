@@ -188,8 +188,6 @@ const (
 
 	headerValueSecFetchModeNavigate = "navigate"
 	headerValueSecFetchDestDocument = "document"
-
-	headerValueSecFetchSiteSameOrigin = "same-origin"
 )
 
 var okMessageBytes = []byte("{\"status\":\"OK\"}")

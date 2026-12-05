@@ -434,24 +434,24 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 
 func registerAdminRoutes(r *router.Router, config *schema.Configuration, providers middlewares.Providers) {
 	middlewareAdminUser := newPortalAPIBridgeBuilder(config, providers).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminUser, middlewares.RequireSameOrigin).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminUser).
 		Build()
 
 	middlewareAdminElevationStart := newPortalAPIBridgeBuilder(config, providers).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser, middlewares.RequireSameOrigin).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser).
 		Build()
 
 	middlewareAdminElevationFinish := newPortalAPIBridgeBuilder(config, providers).
 		WithPreMiddlewares(middlewares.ArbitraryDelay(time.Second)).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationFinish), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser, middlewares.RequireSameOrigin).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationFinish), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser).
 		Build()
 
 	middlewareAdminElevated := newPortalAPIBridgeBuilder(config, providers).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminElevated, middlewares.RequireSameOrigin).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminElevated).
 		Build()
 
 	middlewareAdminReset := newPortalAPIBridgeBuilder(config, providers).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminElevated, middlewares.RequireSameOrigin).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminElevated).
 		Build()
 
 	r.GET("/api/admin/session/elevation", middlewareAdminUser(handlers.AdminSessionElevationGET))

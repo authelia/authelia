@@ -440,7 +440,7 @@ func TestAdminSessionElevationGET(t *testing.T) {
 }
 
 func TestAdminSessionElevationPOST(t *testing.T) {
-	var before string
+	var before, beforeCSRF string
 
 	testCases := []struct {
 		Name           string
@@ -493,12 +493,16 @@ func TestAdminSessionElevationPOST(t *testing.T) {
 
 				require.NotEmpty(t, before)
 
+				beforeCSRF = getTestCookieValue(t, mock, session.CSRFCookieName("authelia_session"))
+
 				expectTestAdminElevationCodeSent(mock, 8, 5*time.Minute)
 			},
 			Expected:       `{"status":"OK","data":{"delete_id":"AQIDBAUGRyKJEBESExQVAA"}}`,
 			ExpectedStatus: fasthttp.StatusOK,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session"))))
+
+				assertTestCSRFTokenRotated(t, mock, beforeCSRF)
 			},
 		},
 		{
@@ -787,7 +791,7 @@ func TestAdminSessionElevationPOST(t *testing.T) {
 }
 
 func TestAdminSessionElevationPUT(t *testing.T) {
-	var before string
+	var before, beforeCSRF string
 
 	testCases := []struct {
 		Name           string
@@ -869,6 +873,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 
 				require.NotEmpty(t, before)
 
+				beforeCSRF = getTestCookieValue(t, mock, session.CSRFCookieName("authelia_session"))
+
 				expectTestAdminElevationCodeConsumed(mock, newTestAdminElevationCode(mock, model.OTCIntentAdminSessionElevation))
 			},
 			Have:           `{"otc":"ABCD2345"}`,
@@ -876,6 +882,8 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			ExpectedStatus: fasthttp.StatusOK,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session"))))
+
+				assertTestCSRFTokenRotated(t, mock, beforeCSRF)
 
 				assertTestAdminElevation(t, mock, 30*time.Minute)
 			},

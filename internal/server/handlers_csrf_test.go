@@ -65,6 +65,10 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		IdentityProviders: schema.IdentityProviders{
 			OIDC: &schema.IdentityProvidersOpenIDConnect{},
 		},
+		Administration: schema.Administration{
+			Enabled:              true,
+			EnableUserManagement: true,
+		},
 	}
 
 	providers := middlewares.NewProvidersBasic()
@@ -131,6 +135,19 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 	assert.Empty(t, exempt)
 
 	sort.Strings(routes)
+
+	assert.Subset(t, routes, []string{
+		"DELETE /api/admin/groups/{group}",
+		"DELETE /api/admin/session/elevation",
+		"DELETE /api/admin/users/{username}",
+		"PATCH /api/admin/users/{username}",
+		"POST /api/admin/groups",
+		"POST /api/admin/session/elevation",
+		"POST /api/admin/users",
+		"POST /api/admin/users/{username}/password/change",
+		"POST /api/admin/users/{username}/password/reset",
+		"PUT /api/admin/session/elevation",
+	})
 
 	require.NotEmpty(t, routes)
 

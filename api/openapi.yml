@@ -4091,12 +4091,12 @@ components:
     admin.SessionForbidden:
       description: >
         Forbidden. A plain text 403 is returned when the session is anonymous or not an administrator, or when the
-        request is not same origin, which is only checked for methods other than GET and HEAD. A coded body with the
-        code operation_failed is returned when the session can't be read, regenerated or saved, and by POST when the
-        user has no email address or the One-Time Code can't be sent or stored, and by PUT when the One-Time Code is
-        wrong, expired, revoked or already consumed. POST and PUT also return the elevation body with only
-        reauthentication or second_factor set when the administrator must reauthenticate or perform second factor
-        authentication first. These endpoints never return the admin_elevation or first_factor properties.
+        request is not same origin or lacks a valid CSRF token, which are only checked for methods other than GET and
+        HEAD. A coded body with the code operation_failed is returned when the session can't be read, regenerated or
+        saved, and by POST when the user has no email address or the One-Time Code can't be sent or stored, and by PUT
+        when the One-Time Code is wrong, expired, revoked or already consumed. POST and PUT also return the elevation
+        body with only reauthentication or second_factor set when the administrator must reauthenticate or perform
+        second factor authentication first. These endpoints never return the admin_elevation or first_factor properties.
       content:
         application/json:
           schema:
@@ -4111,8 +4111,8 @@ components:
     admin.Forbidden:
       description: >
         Forbidden. A plain text 403 is returned when the session is an authenticated user who is not an administrator,
-        or when the request is not same origin, which is only checked for methods other than GET and HEAD. The elevation
-        body is returned when the request has no authenticated session (first_factor), or the administrator must
+        or when the request is not same origin or lacks a valid CSRF token, which are only checked for methods other
+        than GET and HEAD. The elevation body is returned when the request has no authenticated session (first_factor), or the administrator must
         reauthenticate, perform second factor authentication, or elevate their session.
       content:
         application/json:

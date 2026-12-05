@@ -21,6 +21,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -1645,10 +1646,14 @@ func TestUserSessionElevationPOSTShouldRegenerateSessionForPreventingSessionFixa
 
 	require.NotEmpty(t, before)
 
+	beforeCSRF := getTestCookieValue(t, mock, session.CSRFCookieName("authelia_session"))
+
 	UserSessionElevationPOST(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+
+	assertTestCSRFTokenRotated(t, mock, beforeCSRF)
 }
 
 func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixation(t *testing.T) {
@@ -1702,11 +1707,15 @@ func TestUserSessionElevationPUTShouldRegenerateSessionForPreventingSessionFixat
 
 	require.NotEmpty(t, before)
 
+	beforeCSRF := getTestCookieValue(t, mock, session.CSRFCookieName("authelia_session"))
+
 	UserSessionElevationPUT(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 	assert.NotEqual(t, before, string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")))
+
+	assertTestCSRFTokenRotated(t, mock, beforeCSRF)
 
 	after, err := mock.Ctx.GetSession()
 
@@ -1762,4 +1771,39 @@ func TestUserSessionElevationPUTShouldFailWithoutConsumingCodeWhenUserDetailsRef
 	UserSessionElevationPUT(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+}
+
+func getTestCookieValue(t *testing.T, mock *mocks.MockAutheliaCtx, name string) string {
+	t.Helper()
+
+	cookie := &fasthttp.Cookie{}
+	cookie.SetKey(name)
+
+	require.True(t, mock.Ctx.Response.Header.Cookie(cookie))
+	require.NotEmpty(t, cookie.Value())
+
+	return string(cookie.Value())
+}
+
+func assertTestCSRFTokenRotated(t *testing.T, mock *mocks.MockAutheliaCtx, before string) {
+	t.Helper()
+
+	after := getTestCookieValue(t, mock, session.CSRFCookieName("authelia_session"))
+
+	assert.NotEqual(t, before, after)
+
+	requestCtx := &fasthttp.RequestCtx{}
+
+	mock.Ctx.Request.CopyTo(&requestCtx.Request)
+
+	requestCtx.Request.Header.DelAllCookies()
+	requestCtx.Request.Header.SetCookie(session.SessionCookieName("authelia_session"), getTestCookieValue(t, mock, session.SessionCookieName("authelia_session")))
+
+	ctx := middlewares.NewAutheliaCtx(requestCtx, mock.Ctx.Configuration, mock.Ctx.Providers)
+
+	provider, err := ctx.GetSessionProvider()
+	require.NoError(t, err)
+
+	assert.NoError(t, provider.VerifyCSRFToken(ctx, after))
+	assert.ErrorIs(t, provider.VerifyCSRFToken(ctx, before), session.ErrCSRFTokenInvalid)
 }
