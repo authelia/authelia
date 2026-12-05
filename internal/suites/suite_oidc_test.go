@@ -24,6 +24,10 @@ func (s *OIDCSuite) TestOIDCScenario() {
 	suite.Run(s.T(), NewOIDCScenario())
 }
 
+func (s *OIDCSuite) TestForwardedHeadersScenario() {
+	suite.Run(s.T(), NewForwardedHeadersScenario())
+}
+
 func (s *OIDCSuite) TestOIDCClientCredentialsScenario() {
 	suite.Run(s.T(), NewOIDCClientCredentialsScenario())
 }

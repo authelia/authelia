@@ -20,14 +20,7 @@ vi.mock("@views/LoginPortal/Authenticated", () => ({
 
 it("renders authenticated state", () => {
     render(
-        <MethodContainer
-            id="test"
-            title="TOTP"
-            duoSelfEnrollment={false}
-            registered={true}
-            explanation=""
-            state={State.ALREADY_AUTHENTICATED}
-        >
+        <MethodContainer id="test" title="TOTP" registered={true} explanation="" state={State.ALREADY_AUTHENTICATED}>
             <div />
         </MethodContainer>,
     );
@@ -39,10 +32,10 @@ it("renders not registered state", () => {
         <MethodContainer
             id="test"
             title="TOTP"
-            duoSelfEnrollment={false}
             registered={false}
             explanation=""
             state={State.NOT_REGISTERED}
+            onRegisterClick={vi.fn()}
         >
             <div />
         </MethodContainer>,
@@ -52,14 +45,7 @@ it("renders not registered state", () => {
 
 it("renders method state with children and explanation", () => {
     render(
-        <MethodContainer
-            id="test"
-            title="TOTP"
-            duoSelfEnrollment={false}
-            registered={true}
-            explanation="Enter your code"
-            state={State.METHOD}
-        >
+        <MethodContainer id="test" title="TOTP" registered={true} explanation="Enter your code" state={State.METHOD}>
             <div data-testid="method-child" />
         </MethodContainer>,
     );
@@ -73,7 +59,6 @@ it("renders register link and calls onRegisterClick when clicked", () => {
         <MethodContainer
             id="test"
             title="TOTP"
-            duoSelfEnrollment={false}
             registered={false}
             explanation=""
             state={State.METHOD}
@@ -94,7 +79,6 @@ it("renders manage devices link and calls onRegisterClick when clicked", () => {
         <MethodContainer
             id="test"
             title="TOTP"
-            duoSelfEnrollment={false}
             registered={true}
             explanation=""
             state={State.METHOD}
@@ -109,22 +93,6 @@ it("renders manage devices link and calls onRegisterClick when clicked", () => {
     expect(onRegisterClick).toHaveBeenCalledTimes(1);
 });
 
-it("renders push notification not registered state without self enrollment", () => {
-    render(
-        <MethodContainer
-            id="test"
-            title="Push Notification"
-            duoSelfEnrollment={false}
-            registered={false}
-            explanation=""
-            state={State.NOT_REGISTERED}
-        >
-            <div />
-        </MethodContainer>,
-    );
-    expect(screen.getByText("Contact your administrator to register a device")).toBeInTheDocument();
-});
-
 it("renders the device selection link when a handler is provided and the user is registered", () => {
     const onSelectClick = vi.fn();
 
@@ -132,7 +100,6 @@ it("renders the device selection link when a handler is provided and the user is
         <MethodContainer
             id="test"
             title="Security Key"
-            duoSelfEnrollment={false}
             registered={true}
             explanation="Touch it"
             state={State.METHOD}
@@ -152,7 +119,6 @@ it("omits the device selection link when the user is not registered", () => {
         <MethodContainer
             id="test"
             title="Security Key"
-            duoSelfEnrollment={false}
             registered={false}
             explanation="Touch it"
             state={State.METHOD}
@@ -167,14 +133,7 @@ it("omits the device selection link when the user is not registered", () => {
 
 it("omits the device selection link without a handler", () => {
     render(
-        <MethodContainer
-            id="test"
-            title="Security Key"
-            duoSelfEnrollment={false}
-            registered={true}
-            explanation="Touch it"
-            state={State.METHOD}
-        >
+        <MethodContainer id="test" title="Security Key" registered={true} explanation="Touch it" state={State.METHOD}>
             <div />
         </MethodContainer>,
     );
@@ -182,32 +141,24 @@ it("omits the device selection link without a handler", () => {
     expect(screen.queryByText("Select a Device")).not.toBeInTheDocument();
 });
 
-it("omits the register link for push notifications without self enrollment", () => {
+it("renders the administrator prompt and omits the register link without a register handler", () => {
     render(
-        <MethodContainer
-            id="test"
-            title="Push Notification"
-            duoSelfEnrollment={false}
-            registered={false}
-            explanation=""
-            state={State.NOT_REGISTERED}
-            onRegisterClick={vi.fn()}
-        >
+        <MethodContainer id="test" title="推送通知" registered={false} explanation="" state={State.NOT_REGISTERED}>
             <div />
         </MethodContainer>,
     );
 
+    expect(screen.getByText("Contact your administrator to register a device")).toBeInTheDocument();
     expect(document.getElementById("register-link")).toBeNull();
 });
 
-it("renders the register link for push notifications with self enrollment", () => {
+it("renders the self registration prompt and register link with a register handler", () => {
     const onRegisterClick = vi.fn();
 
     render(
         <MethodContainer
             id="test"
-            title="Push Notification"
-            duoSelfEnrollment={true}
+            title="推送通知"
             registered={false}
             explanation=""
             state={State.NOT_REGISTERED}
@@ -217,43 +168,20 @@ it("renders the register link for push notifications with self enrollment", () =
         </MethodContainer>,
     );
 
-    fireEvent.click(document.getElementById("register-link") as HTMLElement);
+    expect(screen.getByText("Register your first device by clicking on the link below")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Register device"));
 
     expect(onRegisterClick).toHaveBeenCalledTimes(1);
 });
 
-it("offers no manage devices message for a registered push notification method", () => {
+it("omits the register link for a registered method without a register handler", () => {
     render(
-        <MethodContainer
-            id="test"
-            title="Push Notification"
-            duoSelfEnrollment={true}
-            registered={true}
-            explanation=""
-            state={State.METHOD}
-            onRegisterClick={vi.fn()}
-        >
+        <MethodContainer id="test" title="Push Notification" registered={true} explanation="" state={State.METHOD}>
             <div />
         </MethodContainer>,
     );
 
-    expect(document.getElementById("register-link")).toBeEmptyDOMElement();
+    expect(document.getElementById("register-link")).toBeNull();
     expect(screen.queryByText("Manage devices")).not.toBeInTheDocument();
-});
-
-it("renders the self enrollment prompt for push notifications", () => {
-    render(
-        <MethodContainer
-            id="test"
-            title="Push Notification"
-            duoSelfEnrollment={true}
-            registered={false}
-            explanation=""
-            state={State.NOT_REGISTERED}
-        >
-            <div />
-        </MethodContainer>,
-    );
-
-    expect(screen.getByText("Register your first device by clicking on the link below")).toBeInTheDocument();
 });

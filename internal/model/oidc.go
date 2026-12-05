@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -292,6 +293,7 @@ type OAuth2ConsentSession struct {
 	ChallengeID uuid.UUID     `db:"challenge_id"`
 	ClientID    string        `db:"client_id"`
 	Subject     uuid.NullUUID `db:"subject"`
+	Binding     string        `db:"binding"`
 
 	Authorized bool `db:"authorized"`
 	Granted    bool `db:"granted"`
@@ -500,6 +502,9 @@ const (
 	// OAuth2DeviceCodeStatusClaimed is the stored status of a device code session whose user code an end user has
 	// entered but not yet approved or denied.
 	OAuth2DeviceCodeStatusClaimed = int(oauthelia2.DeviceAuthorizeStatusClaimed)
+
+	// OAuth2DeviceCodeStatusDenied is the stored status of a device code session an end user has denied.
+	OAuth2DeviceCodeStatusDenied = int(oauthelia2.DeviceAuthorizeStatusDenied)
 )
 
 // OAuth2RequestReplayType is the type of value an OAuth2RequestReplay records.
@@ -565,7 +570,7 @@ func (s *OAuth2Session) ToRequest(ctx context.Context, session oauthelia2.Sessio
 
 	client, err := store.GetClient(ctx, s.ClientID)
 	if err != nil {
-		return nil, fmt.Errorf("error occurred while mapping OAuth 2.0 Session back to a Request while trying to lookup the registered client: %w", err)
+		return nil, newClientLookupError("error occurred while mapping OAuth 2.0 Session back to a Request while trying to lookup the registered client", err)
 	}
 
 	values, err := url.ParseQuery(s.Form)
@@ -664,7 +669,7 @@ func (s *OAuth2DeviceCodeSession) ToRequest(ctx context.Context, session oauthel
 
 	client, err := store.GetClient(ctx, s.ClientID)
 	if err != nil {
-		return nil, fmt.Errorf("error occurred while mapping OAuth 2.0 Session back to a DeviceAuthorizeRequest while trying to lookup the registered client: %w", err)
+		return nil, newClientLookupError("error occurred while mapping OAuth 2.0 Session back to a DeviceAuthorizeRequest while trying to lookup the registered client", err)
 	}
 
 	values, err := url.ParseQuery(s.Form)
@@ -727,7 +732,7 @@ func (par *OAuth2PushedAuthorizationSession) ToAuthorizeRequest(ctx context.Cont
 	)
 
 	if client, err = store.GetClient(ctx, par.ClientID); err != nil {
-		return nil, fmt.Errorf("error occurred while mapping PAR context back to an Authorize Request while trying to lookup the registered client: %w", err)
+		return nil, newClientLookupError("error occurred while mapping PAR context back to an Authorize Request while trying to lookup the registered client", err)
 	}
 
 	if form, err = url.ParseQuery(par.Form); err != nil {
@@ -780,4 +785,12 @@ type OpenIDSession interface {
 
 	GetChallengeID() uuid.NullUUID
 	GetStorageSubject() (subject string)
+}
+
+func newClientLookupError(message string, err error) error {
+	if errors.Is(err, oauthelia2.ErrInvalidClient) {
+		return oauthelia2.ErrNotFound.WithDebugf("%s: the client is not registered: %s", message, oauthelia2.ErrorToDebugRFC6749Error(err).Error())
+	}
+
+	return fmt.Errorf("%s: %w", message, err)
 }

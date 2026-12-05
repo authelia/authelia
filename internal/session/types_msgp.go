@@ -25,6 +25,17 @@ type UserSession struct {
 	CookieDomain string `msg:"d"`
 	PublicID     string `msg:"p"`
 
+	// CSRF is the random secret the CSRF token of this session is derived from. It's regenerated alongside the session
+	// identifier, and can be regenerated independently of it.
+	CSRF []byte `msg:"csrf,omitempty"`
+
+	// RemoteNetwork is the network address this session is anchored to when the session cookie configuration anchors
+	// sessions to the remote IP, and RemoteNetworkBits is the prefix length of that network. The prefix length is
+	// recorded with the session so that it's checked against the network it was anchored to, regardless of a later
+	// change to the configured masks.
+	RemoteNetwork     net.IP `msg:"ip,omitempty"`
+	RemoteNetworkBits uint8  `msg:"ipb,omitempty"`
+
 	// Username for this session.
 	//
 	// SECURITY NOTE: This value MUST NOT be changed directly except within test files, and should instead be changed
@@ -33,6 +44,7 @@ type UserSession struct {
 
 	KeepMeLoggedIn bool  `msg:"r"`
 	LastActivity   int64 `msg:"act"`
+	Expires        int64 `msg:"x,omitempty"`
 
 	FirstFactorAuthnTimestamp  int64 `msg:"ffa,omitempty"`
 	SecondFactorAuthnTimestamp int64 `msg:"mfa,omitempty"`
@@ -51,6 +63,11 @@ type UserSession struct {
 
 	// PasswordResetUsername is given a value when a session exists where the password is being reset.
 	PasswordResetUsername *string `msg:"pru,omitempty"`
+
+	// PasswordChangeRequiredUsername is set when a user has proven their password but the authentication backend
+	// says it must be changed before they go any further. The session deliberately holds no authentication level
+	// while it is set: the password they proved is one an administrator issued, and it opens nothing.
+	PasswordChangeRequiredUsername *string `msg:"pcru,omitempty"`
 
 	RefreshTTL time.Time `msg:"ttl"`
 

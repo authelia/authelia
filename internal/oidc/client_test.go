@@ -286,25 +286,13 @@ func TestNewClient(t *testing.T) {
 	assert.Equal(t, "", fclient.IntrospectionEndpointAuthMethod)
 	assert.Equal(t, "", fclient.GetIntrospectionEndpointAuthMethod())
 
-	assert.Equal(t, "", fclient.PushedAuthorizationRequestEndpointAuthMethod)
-	assert.Equal(t, "", fclient.GetPushedAuthorizationRequestEndpointAuthMethod())
-
 	fclient.Public = true
 	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.GetIntrospectionEndpointAuthMethod())
 	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.IntrospectionEndpointAuthMethod)
-
-	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.GetPushedAuthorizationRequestEndpointAuthMethod())
-	assert.Equal(t, oidc.ClientAuthMethodNone, fclient.PushedAuthorizationRequestEndpointAuthMethod)
 	fclient.Public = false
 
 	assert.Equal(t, "", fclient.IntrospectionEndpointAuthSigningAlg)
 	assert.Equal(t, "", fclient.GetIntrospectionEndpointAuthSigningAlg())
-
-	assert.Equal(t, "", fclient.PushedAuthorizationRequestEndpointAuthSigningAlg)
-	assert.Equal(t, "", fclient.GetPushedAuthorizationRequestEndpointAuthSigningAlg())
-
-	fclient.PushedAuthorizationRequestEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
-	assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, fclient.GetPushedAuthorizationRequestEndpointAuthSigningAlg())
 
 	assert.Equal(t, "", fclient.RequestObjectSigningAlg)
 	assert.Equal(t, "", fclient.GetRequestObjectSigningAlg())
@@ -878,7 +866,7 @@ func TestClient_GetConsentResponseBody(t *testing.T) {
 				}
 			}
 
-			actual := client.GetConsentResponseBody(tc.session, tc.form, tc.authTime, tc.disablePreConf)
+			actual := client.GetConsentResponseBody(tc.session, tc.form, tc.authTime, time.Unix(19000000020, 0), tc.disablePreConf)
 
 			assert.Equal(t, tc.expected, actual)
 		})
@@ -2402,93 +2390,61 @@ func TestGetRequestedAudienceImplicit(t *testing.T) {
 	}
 }
 
-func TestDecoratedUserinfoClient(t *testing.T) {
-	jwks := &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{KeyID: "kid-userinfo", Algorithm: "RS256"}}}
-	u := &url.URL{Scheme: "https", Host: "client.example.com", Path: "/jwks.json"}
-	base := &oidc.RegisteredClient{
-		ID:                             "client-1",
-		UserinfoSignedResponseKeyID:    "kid-sign",
-		UserinfoSignedResponseAlg:      "RS256",
-		UserinfoEncryptedResponseKeyID: "kid-enc",
-		UserinfoEncryptedResponseAlg:   "RSA-OAEP",
-		UserinfoEncryptedResponseEnc:   "A128GCM",
-		JSONWebKeys:                    jwks,
-		JSONWebKeysURI:                 u,
-		ClientSecret:                   nil,
-	}
-
-	var d = oidc.NewUserinfoClient(base)
+func TestNewClient_LogoURI(t *testing.T) {
+	logoHTTPS := mustParseURLLocal(t, "https://example.com/logo.png")
 
 	testCases := []struct {
 		name string
-		test func(t *testing.T)
+		logo *url.URL
+		want *url.URL
 	}{
-		{
-			name: "ShouldReturnSigningKeyID",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoSignedResponseKeyID, d.GetSigningKeyID())
-			},
-		},
-		{
-			name: "ShouldReturnSigningAlg",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoSignedResponseAlg, d.GetSigningAlg())
-			},
-		},
-		{
-			name: "ShouldReturnEncryptionKeyID",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoEncryptedResponseKeyID, d.GetEncryptionKeyID())
-			},
-		},
-		{
-			name: "ShouldReturnEncryptionAlg",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoEncryptedResponseAlg, d.GetEncryptionAlg())
-			},
-		},
-		{
-			name: "ShouldReturnEncryptionEnc",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.UserinfoEncryptedResponseEnc, d.GetEncryptionEnc())
-			},
-		},
-		{
-			name: "ShouldReturnFalseForIsClientSigned",
-			test: func(t *testing.T) {
-				assert.False(t, d.IsClientSigned())
-			},
-		},
-		{
-			name: "ShouldReturnID",
-			test: func(t *testing.T) {
-				assert.Equal(t, base.ID, d.GetID())
-			},
-		},
-		{
-			name: "ShouldReturnClientSecretPlainTextWhenNil",
-			test: func(t *testing.T) {
-				secret, ok, err := d.GetClientSecretPlainText()
-				assert.Nil(t, secret)
-				assert.False(t, ok)
-				assert.NoError(t, err)
-			},
-		},
-		{
-			name: "ShouldReturnJWKS",
-			test: func(t *testing.T) {
-				assert.Equal(t, jwks, d.GetJSONWebKeys())
-			},
-		},
-		{
-			name: "ShouldReturnJWKSURI",
-			test: func(t *testing.T) {
-				assert.Equal(t, u.String(), d.GetJSONWebKeysURI())
-			},
-		},
+		{name: "ShouldDefaultToNilWhenUnset", logo: nil, want: nil},
+		{name: "ShouldRoundTripHTTPSURL", logo: logoHTTPS, want: logoHTTPS},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, tc.test)
+		t.Run(tc.name, func(t *testing.T) {
+			config := schema.IdentityProvidersOpenIDConnectClient{LogoURI: tc.logo}
+
+			client := oidc.NewClient(config, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.want, registered.GetLogoURI())
+			assert.Equal(t, tc.want, registered.LogoURI)
+		})
 	}
+}
+
+func TestRegisteredClient_GetConsentResponseBody_LogoURI(t *testing.T) {
+	logoHTTPS := mustParseURLLocal(t, "https://example.com/logo.png")
+
+	testCases := []struct {
+		name string
+		logo *url.URL
+		want string
+	}{
+		{name: "ShouldOmitWhenNil", logo: nil, want: ""},
+		{name: "ShouldStringifyHTTPSURL", logo: logoHTTPS, want: logoHTTPS.String()},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &oidc.RegisteredClient{ID: "client-1", Name: "Client 1", LogoURI: tc.logo}
+
+			body := client.GetConsentResponseBody(nil, nil, time.Time{}, time.Time{}, false)
+
+			assert.Equal(t, tc.want, body.ClientLogoURI)
+		})
+	}
+}
+
+func mustParseURLLocal(t *testing.T, raw string) *url.URL {
+	t.Helper()
+
+	u, err := url.Parse(raw)
+	require.NoError(t, err)
+
+	return u
 }

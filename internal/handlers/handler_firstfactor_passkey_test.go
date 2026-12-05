@@ -151,7 +151,7 @@ func TestFirstFactorPasskeyGET(t *testing.T) {
 				assert.Nil(t, us.WebAuthn)
 				assert.NoError(t, err)
 
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn passkey authentication challenge: error occurred provisioning the configuration", "error occurred determining the origin for the request: failed to parse X-Forwarded Headers: parse \"____://____/\": invalid URI for request")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn passkey authentication challenge: error occurred provisioning the configuration", "error occurred determining the origin for the request: invalid X-Forwarded-Proto header value \"____\"")
 			},
 			false,
 		},
@@ -351,7 +351,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				assert.Nil(t, us.WebAuthn)
 				assert.NoError(t, err)
 
-				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "Error occurred validating a WebAuthn passkey authentication challenge: error occurred provisioning the configuration", "error occurred determining the origin for the request: failed to parse X-Forwarded Headers: parse \"123://login.example.com:8080/\": invalid URI for request")
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "Error occurred validating a WebAuthn passkey authentication challenge: error occurred provisioning the configuration", "error occurred determining the origin for the request: invalid X-Forwarded-Proto header value \"123\"")
 			},
 		},
 		{
@@ -817,7 +817,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 
-				fixated = string(mock.Ctx.Request.Header.Cookie("authelia_session"))
+				fixated = string(mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
 
 				require.NotEmpty(t, fixated)
 
@@ -893,7 +893,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 				assert.Nil(t, us.WebAuthn)
 				assert.Equal(t, testUsername, us.Username)
 
-				cookie := string(mock.Ctx.Request.Header.Cookie("authelia_session"))
+				cookie := string(mock.Ctx.Request.Header.Cookie("__Host-Http-authelia_session"))
 
 				assert.NotEmpty(t, cookie)
 				assert.NotEqual(t, fixated, cookie)
@@ -2358,7 +2358,7 @@ func TestFirstFactorPasskeyPOST(t *testing.T) {
 
 				assert.Nil(t, us.WebAuthn)
 
-				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "Error occurred validating a WebAuthn passkey authentication challenge: error occurred provisioning the configuration", "error occurred determining the origin for the request: failed to parse X-Forwarded Headers: parse \"123://login.example.com:8080/\": invalid URI for request")
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "Error occurred validating a WebAuthn passkey authentication challenge: error occurred provisioning the configuration", "error occurred determining the origin for the request: invalid X-Forwarded-Proto header value \"123\"")
 			},
 		},
 		{

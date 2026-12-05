@@ -6,15 +6,15 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 	"github.com/valyala/fasthttp"
-
-	oauthelia2 "authelia.com/provider/oauth2"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -24,7 +24,16 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
+
+var redirectTargetURIParser = utils.NewURIParser(utils.WithURLAllowAmbiguity(utils.URLAmbiguityAll))
+
+func parseRedirectTarget(method, targetURI string) (object *authorization.Object, err error) {
+	target, _, _ := strings.Cut(targetURI, "#")
+
+	return authorization.NewObjectMethodURL(redirectTargetURIParser, []byte(method), []byte(target))
+}
 
 // Handle1FAResponse handle the redirection upon 1FA authentication.
 func Handle1FAResponse(ctx *middlewares.AutheliaCtx, targetURI, requestMethod, username string, groups []string) {
@@ -98,8 +107,8 @@ func resolve1FATargetURI(ctx *middlewares.AutheliaCtx, targetURI, requestMethod,
 
 	var object *authorization.Object
 
-	if object, err = authorization.NewObjectMethodURL([]byte(requestMethod), []byte(targetURI)); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred parsing the target URL '%s'", targetURI)
+	if object, err = parseRedirectTarget(requestMethod, targetURI); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred parsing the target URL '%s'", redactedURIString(targetURI))
 
 		return "", false, err
 	}
@@ -112,23 +121,23 @@ func resolve1FATargetURI(ctx *middlewares.AutheliaCtx, targetURI, requestMethod,
 		},
 		*object)
 
-	ctx.GetLogger().Debugf("Required level for the URL %s is %s", targetURI, requiredLevel)
+	ctx.GetLogger().Debugf("Required level for the URL %s is %s", object, requiredLevel)
 
 	if requiredLevel == authorization.TwoFactor {
-		ctx.GetLogger().Warnf("%s requires 2FA, cannot be redirected yet", object.URL)
+		ctx.GetLogger().Warnf("%s requires 2FA, cannot be redirected yet", object)
 
 		return "", false, nil
 	}
 
 	if !ctx.IsSafeRedirectionTargetURI(object.URL) {
-		ctx.GetLogger().Debugf("Redirection URL %s is not safe", object.URL)
+		ctx.GetLogger().Debugf("Redirection URL %s is not safe", object)
 
 		uri = default1FATargetURI(ctx)
 
 		return uri, len(uri) != 0, nil
 	}
 
-	ctx.GetLogger().Debugf("Redirection URL %s is safe", object.URL)
+	ctx.GetLogger().Debugf("Redirection URL %s is safe", object)
 
 	return targetURI, false, nil
 }
@@ -163,22 +172,17 @@ func Handle2FAResponse(ctx *middlewares.AutheliaCtx, targetURI string) {
 		return
 	}
 
-	var (
-		parsedURI *url.URL
-		safe      bool
-	)
+	var object *authorization.Object
 
-	if parsedURI, err = url.ParseRequestURI(targetURI); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred determining if the URI '%s' is safe to redirect to as it could not be parsed", targetURI)
+	if object, err = parseRedirectTarget(fasthttp.MethodGet, targetURI); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred determining if the URI '%s' is safe to redirect to as it could not be parsed", redactedURIString(targetURI))
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
 	}
 
-	safe = ctx.IsSafeRedirectionTargetURI(parsedURI)
-
-	if safe {
-		ctx.GetLogger().Debugf("Redirection URL %s is safe", targetURI)
+	if ctx.IsSafeRedirectionTargetURI(object.URL) {
+		ctx.GetLogger().Debugf("Redirection URL %s is safe", object)
 
 		if err = ctx.SetJSONBody(redirectResponse{Redirect: targetURI}); err != nil {
 			ctx.GetLogger().Errorf("Unable to set redirection URL in body: %s", err)
@@ -291,7 +295,7 @@ func resolveFlowResponseOpenIDConnectNoSubflow(ctx *middlewares.AutheliaCtx, use
 		return newFlowResponseFailure(messageAuthenticationFailed)
 	}
 
-	if consent, err = ctx.Providers.StorageProvider.LoadOAuth2ConsentSessionByChallengeID(ctx, flowID); err != nil {
+	if consent, err = handleOAuth2ConsentSessionLoadBound(ctx, flowID); err != nil {
 		ctx.GetLogger().
 			WithError(err).
 			WithFields(map[string]any{logging.FieldFlowID: flowID.String(), logging.FieldFlow: flowNameOpenIDConnect, logging.FieldSubflow: subflow}).
@@ -348,7 +352,7 @@ func resolveFlowResponseOpenIDConnectNoSubflow(ctx *middlewares.AutheliaCtx, use
 		return newFlowResponseFailure(messageAuthenticationFailed)
 	}
 
-	if oidc.RequestFormRequiresLogin(form, consent.RequestedAt, userSession.LastAuthenticatedTime()) {
+	if oidc.RequestFormRequiresLogin(form, consent.RequestedAt, userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
 		targetURL := issuer.JoinPath(oidc.FrontendEndpointPathConsentDecision)
 
 		query := targetURL.Query()
@@ -364,10 +368,7 @@ func resolveFlowResponseOpenIDConnectNoSubflow(ctx *middlewares.AutheliaCtx, use
 
 	switch {
 	case authorization.IsAuthLevelSufficient(userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA), level), level == authorization.Denied:
-		targetURL := issuer.JoinPath(oidc.EndpointPathAuthorization)
-
-		form.Set(queryArgConsentID, flowID.String())
-		targetURL.RawQuery = form.Encode()
+		targetURL := handleOAuth2AuthorizationConsentReferenceURL(issuer, consent)
 
 		return newFlowResponseRedirect(targetURL.String())
 	default:
@@ -431,17 +432,22 @@ func resolveFlowResponseOpenIDConnectDeviceAuthSubflow(ctx *middlewares.Authelia
 		ctx.GetLogger().
 			WithError(err).
 			WithFields(map[string]any{logging.FieldFlow: flowNameOpenIDConnect, logging.FieldSubflow: subflow, logging.FieldUsername: userSession.Username, logging.FieldSignature: signature}).
-			Error("Error occurred using the signature of the user code session to retrieve the device code session preventing a successful flow response")
+			Error("Error occurred using the signature of the user code session to retrieve the device code session, deferring the user code to the consent stage")
 
-		return newFlowResponseFailure(messageOperationFailed)
+		return newFlowResponseOpenIDConnectDeviceAuthSubflowUserCode(issuer, userCode)
 	}
 
-	if device.Subject.Valid || device.ChallengeID.Valid || device.Status != int(oauthelia2.DeviceAuthorizeStatusNew) {
-		ctx.GetLogger().
-			WithFields(map[string]any{logging.FieldFlow: flowNameOpenIDConnect, logging.FieldSubflow: subflow, logging.FieldUsername: userSession.Username, logging.FieldSignature: signature, logging.FieldClientID: device.ClientID, logging.FieldSessionID: device.ID, logging.FieldSubject: device.Subject, logging.FieldFlowID: device.ChallengeID, logging.FieldStatus: device.Status}).
-			Error("Failed to handle flow response as the device code session is in an invalid state")
+	if err = validateOAuth2DeviceCodeSessionEnterable(ctx, device); errors.Is(err, errOAuth2DeviceCodeSessionEntered) {
+		err = validateOAuth2DeviceCodeSessionClaimed(ctx, device)
+	}
 
-		return newFlowResponseFailure(messageOperationFailed)
+	if err != nil {
+		ctx.GetLogger().
+			WithError(err).
+			WithFields(map[string]any{logging.FieldFlow: flowNameOpenIDConnect, logging.FieldSubflow: subflow, logging.FieldUsername: userSession.Username, logging.FieldSignature: signature, logging.FieldClientID: device.ClientID, logging.FieldSessionID: device.ID}).
+			Error("Failed to handle flow response as the user code can't be entered, deferring the user code to the consent stage")
+
+		return newFlowResponseOpenIDConnectDeviceAuthSubflowUserCode(issuer, userCode)
 	}
 
 	if client, err = ctx.Providers.OpenIDConnect.GetRegisteredClient(ctx, device.ClientID); err != nil {
@@ -461,17 +467,7 @@ func resolveFlowResponseOpenIDConnectDeviceAuthSubflowUserCode(ctx *middlewares.
 
 	switch {
 	case authorization.IsAuthLevelSufficient(level, required), required == authorization.Denied:
-		targetURL := issuer.JoinPath(oidc.FrontendEndpointPathConsentDecision)
-
-		query := targetURL.Query()
-
-		query.Set(queryArgFlow, flowNameOpenIDConnect)
-		query.Set(queryArgSubflow, flowOpenIDConnectSubFlowNameDeviceAuthorization)
-		query.Set(queryArgUserCode, userCode)
-
-		targetURL.RawQuery = query.Encode()
-
-		return newFlowResponseRedirect(targetURL.String())
+		return newFlowResponseOpenIDConnectDeviceAuthSubflowUserCode(issuer, userCode)
 	default:
 		ctx.GetLogger().
 			WithFields(map[string]any{logging.FieldFlow: flowNameOpenIDConnect, logging.FieldSubflow: subflow, logging.FieldClientID: client.GetID(), logging.FieldUsername: userSession.Username}).
@@ -479,6 +475,20 @@ func resolveFlowResponseOpenIDConnectDeviceAuthSubflowUserCode(ctx *middlewares.
 
 		return newFlowResponseSecondFactor()
 	}
+}
+
+func newFlowResponseOpenIDConnectDeviceAuthSubflowUserCode(issuer *url.URL, userCode string) flowResponse {
+	targetURL := issuer.JoinPath(oidc.FrontendEndpointPathConsentDeviceAuthorization)
+
+	query := targetURL.Query()
+
+	query.Set(queryArgFlow, flowNameOpenIDConnect)
+	query.Set(queryArgSubflow, flowOpenIDConnectSubFlowNameDeviceAuthorization)
+	query.Set(queryArgUserCode, userCode)
+
+	targetURL.RawQuery = query.Encode()
+
+	return newFlowResponseRedirect(targetURL.String())
 }
 
 func resolveFlowResponseOpenIDConnectDeviceAuthSubflowNoUserCode(ctx *middlewares.AutheliaCtx, id string, level authentication.Level, issuer *url.URL) flowResponse {
