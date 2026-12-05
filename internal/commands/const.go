@@ -1007,6 +1007,13 @@ const (
 
 	cmdFlagNameBefore = "before"
 	cmdFlagNameDryRun = "dry-run"
+	cmdFlagNameFormat = "format"
+	cmdFlagNameFields = "fields"
+)
+
+const (
+	cmdFlagValueFormatTable = "table"
+	cmdFlagValueFormatJSON  = "json"
 )
 
 const (
