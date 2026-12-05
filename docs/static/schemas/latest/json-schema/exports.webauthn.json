@@ -131,6 +131,12 @@
           "type": "array",
           "title": "WebAuthn Credentials",
           "description": "The list of WebAuthn credentials."
+        },
+        "$schema": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Schema",
+          "description": "The JSON Schema which applies to this file."
         }
       },
       "additionalProperties": false,

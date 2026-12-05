@@ -242,6 +242,28 @@ This subcommand allows rotation of the HMAC key used to sign external identity l
 	cmdAutheliaStorageEncryptionRotateHMACExternalIdentityLinkExample = `authelia storage encryption rotate hmac external-identity-link --config config.yml
 authelia storage encryption rotate hmac external-identity-link --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
 
+	cmdAutheliaStorageEncryptionRotateHMACSessionAuthzShort = "Rotate the session authz HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionAuthzLong = `Rotate the session authz HMAC key.
+
+This subcommand allows rotation of the HMAC key used to derive the authz cookie of a session, which is the cookie the authorization endpoints accept. No table is truncated by this subcommand.
+
+The key is only loaded when Authelia starts, so every running instance must be restarted for the rotation to take effect. Users are not signed out by this rotation as their sessions are unaffected, however after the restart every authz cookie issued before it is no longer accepted by the authorization endpoints, so the user is redirected to the portal which issues a new one.`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionAuthzExample = `authelia storage encryption rotate hmac session-authz --config config.yml
+authelia storage encryption rotate hmac session-authz --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionCSRFShort = "Rotate the session CSRF HMAC key"
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionCSRFLong = `Rotate the session CSRF HMAC key.
+
+This subcommand allows rotation of the HMAC key used to derive the CSRF token of a session from the CSRF secret held within it. No table is truncated by this subcommand.
+
+The key is only loaded when Authelia starts, so every running instance must be restarted for the rotation to take effect. Users are not signed out by this rotation as their sessions are unaffected, however after the restart every CSRF token issued before it is rejected until the user agent obtains a new one, which occurs the next time it loads the portal.`
+
+	cmdAutheliaStorageEncryptionRotateHMACSessionCSRFExample = `authelia storage encryption rotate hmac session-csrf --config config.yml
+authelia storage encryption rotate hmac session-csrf --encryption-key b3453fde-ecc2-4a1f-9422-2707ddbed495 --postgres.address tcp://postgres:5432 --postgres.password autheliapw`
+
 	cmdAutheliaStorageBansShort = "Manages user and ip bans"
 
 	cmdAutheliaStorageBansLong = `Manages user and ip bans.
@@ -249,6 +271,30 @@ authelia storage encryption rotate hmac external-identity-link --encryption-key 
 This subcommand allows listing, creating, and revoking user and ip bans from the regulation system.`
 
 	cmdAutheliaStorageBansExample = `authelia storage bans --help`
+
+	cmdAutheliaStorageCleanShort = "Removes stale rows from the database"
+
+	cmdAutheliaStorageCleanLong = `Removes stale rows from the database.
+
+This subcommand allows removing rows which are finished with and which no longer serve a purpose.`
+
+	cmdAutheliaStorageCleanExample = `authelia storage clean --help`
+
+	cmdAutheliaStorageCleanOAuth2Short = "Removes stale OpenID Connect 1.0 sessions"
+
+	cmdAutheliaStorageCleanOAuth2Long = `Removes stale OpenID Connect 1.0 sessions.
+
+A consent session is stale once it has expired and the user has already responded to it. Removing it also removes
+the authorization code, access token, refresh token, PKCE, device code, and OpenID Connect sessions which reference
+it. A session the user has never responded to is never removed as a flow may still be in progress against it.
+A session which an access token or refresh token that may still be valid references is never removed either, as the
+expiry of a consent session is only the deadline for responding to it and removing it would remove those tokens with
+it. A token is treated as valid until it is revoked or the longest lifespan configured for its type has passed since
+it was issued, so a configuration which issues refresh tokens that never expire keeps them until they are revoked.`
+
+	cmdAutheliaStorageCleanOAuth2Example = `authelia storage clean oauth2
+authelia storage clean oauth2 --dry-run
+authelia storage clean oauth2 --before '30 days'`
 
 	cmdAutheliaStorageBansUserShort = "Manages user bans"
 
@@ -959,6 +1005,8 @@ const (
 	cmdFlagNamePostgreSQLUsername = "postgres.username"
 	cmdFlagNamePostgreSQLPassword = "postgres.password"
 
+	cmdFlagNameBefore = "before"
+	cmdFlagNameDryRun = "dry-run"
 	cmdFlagNameFormat = "format"
 	cmdFlagNameFields = "fields"
 )

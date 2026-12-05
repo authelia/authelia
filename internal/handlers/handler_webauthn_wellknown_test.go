@@ -35,6 +35,28 @@ func TestWebAuthnWellKnownGET(t *testing.T) {
 			"",
 		},
 		{
+			"ShouldReturnBadRequestWhenForwardedHostIsInvalid",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				t.Helper()
+
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "other.example.net@example.com")
+			},
+			fasthttp.StatusBadRequest,
+			"",
+			"",
+		},
+		{
+			"ShouldReturnBadRequestWhenForwardedProtoIsInvalid",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				t.Helper()
+
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, `https"><b>`)
+			},
+			fasthttp.StatusBadRequest,
+			"",
+			"",
+		},
+		{
 			"ShouldReturnNotFoundWhenNoRelatedOriginConfigured",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				t.Helper()

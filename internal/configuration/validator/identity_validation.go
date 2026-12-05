@@ -42,4 +42,8 @@ func ValidateIdentityValidation(config *schema.Configuration, validator *schema.
 	} else if config.IdentityValidation.ElevatedSession.Characters > 20 {
 		validator.Push(fmt.Errorf(errFmtIdentityValidationElevatedSessionCharacterLength, config.IdentityValidation.ElevatedSession.Characters))
 	}
+
+	if config.IdentityValidation.ElevatedSession.DisableRemoteIPCheck {
+		validator.PushWarning(errors.New(errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning))
+	}
 }

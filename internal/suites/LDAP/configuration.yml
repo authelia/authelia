@@ -69,7 +69,14 @@ administration:
   admin_group: "authelia-admin"
   enable_user_management: true
 
+definitions:
+  user_attributes:
+    must_change_password:
+      expression: 'pwdReset == "TRUE"'
+
 authentication_backend:
+  password_change:
+    required_attribute: 'must_change_password'
   ldap:
     address: 'ldaps://openldap'
     pooling:
@@ -147,6 +154,8 @@ authentication_backend:
         tags:
           name: 'tags'
           multi_valued: true
+          value_type: 'string'
+        pwdReset:
           value_type: 'string'
 
 totp:

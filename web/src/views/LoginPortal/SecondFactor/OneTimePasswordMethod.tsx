@@ -150,7 +150,6 @@ const OneTimePasswordMethod = function (props: Props) {
             id={props.id}
             title={translate("One-Time Password")}
             explanation={translate("Enter One-Time Password")}
-            duoSelfEnrollment={false}
             registered={props.registered}
             state={methodState}
             onRegisterClick={props.onRegisterClick}

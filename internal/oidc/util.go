@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/valyala/fasthttp"
 	"golang.org/x/text/language"
 
 	"authelia.com/provider/jose"
@@ -462,18 +465,30 @@ func IsMaybeSignedJWT(value string) (is bool) {
 	return strings.Count(value, ".") == 2
 }
 
-// RequesterRequiresLogin returns true if the oauthelia2.Requester requires the user to authenticate again.
-func RequesterRequiresLogin(requester oauthelia2.Requester, requested, authenticated time.Time) (required bool) {
+// RequesterRequiresLogin returns true if the oauthelia2.Requester requires the user to authenticate again. See
+// RequestFormRequiresLogin for the meaning of the times.
+func RequesterRequiresLogin(requester oauthelia2.Requester, requested, authenticated, now time.Time) (required bool) {
 	if requester == nil {
 		return false
 	}
 
-	return RequestFormRequiresLogin(requester.GetRequestForm(), requested, authenticated)
+	return RequestFormRequiresLogin(requester.GetRequestForm(), requested, authenticated, now)
 }
 
-// RequestFormRequiresLogin returns true if the form requires the user to authenticate again.
-func RequestFormRequiresLogin(form url.Values, requested, authenticated time.Time) (required bool) {
-	requested, authenticated = requested.Truncate(time.Second), authenticated.Truncate(time.Second)
+// RequestFormRequiresLogin returns true if the form requires the user to authenticate again, where requested is when
+// the authorization request was made, authenticated is when the user last authenticated, and now is the current time.
+// All times are compared with a precision of one second.
+//
+// A 'prompt' of 'login' requires the user authenticated at or after requested.
+//
+// A 'max_age' is always satisfied by the user authenticating at or after requested, as the user was actively
+// authenticated for this authorization request, regardless of how much time has elapsed since. Otherwise it requires no
+// more than that many seconds have elapsed between authenticated and the later of now and requested, so an
+// authentication that preceded the authorization request can't outlive the 'max_age' while the request is pending. This
+// is never more permissive than the same check measured at requested. A 'max_age' also requires none of the times are
+// the zero time.
+func RequestFormRequiresLogin(form url.Values, requested, authenticated, now time.Time) (required bool) {
+	requested, authenticated, now = requested.Truncate(time.Second), authenticated.Truncate(time.Second), now.Truncate(time.Second)
 
 	if form.Has(FormParameterPrompt) {
 		if oauthelia2.Arguments(oauthelia2.RemoveEmpty(strings.Split(form.Get(FormParameterPrompt), " "))).Has(PromptLogin) && authenticated.Before(requested) {
@@ -492,7 +507,19 @@ func RequestFormRequiresLogin(form url.Values, requested, authenticated time.Tim
 			age = 0
 		}
 
-		return authenticated.IsZero() || requested.IsZero() || authenticated.Add(time.Duration(age)*time.Second).Before(requested)
+		if authenticated.IsZero() || requested.IsZero() || now.IsZero() {
+			return true
+		}
+
+		if !authenticated.Before(requested) {
+			return false
+		}
+
+		if now.Before(requested) {
+			now = requested
+		}
+
+		return authenticated.Add(time.Duration(age) * time.Second).Before(now)
 	}
 
 	return false
@@ -526,6 +553,66 @@ func ValidateSectorIdentifierURI(ctx ClientContext, cache map[string][]string, s
 	default:
 		return fmt.Errorf("error checking redirect_uris '%s' against '%s'", utils.StringJoinAnd(invalidRedirectURIs), utils.StringJoinAnd(sectorRedirectURIs))
 	}
+}
+
+const probeLogoURIRequestTimeout = 10 * time.Second
+
+// ValidateLogoURIIsImage probes the configured logo_uri value to verify it points at an image resource as required by
+// OpenID Connect Dynamic Client Registration 1.0 section 2. The cache, when supplied, is keyed on the URL string and
+// stores the probe verdict for re-use across multiple clients sharing the same URL.
+func ValidateLogoURIIsImage(ctx ClientContext, cache map[string]error, logoURI *url.URL) (err error) {
+	key := logoURI.String()
+
+	if cache != nil {
+		if cached, ok := cache[key]; ok {
+			return cached
+		}
+	}
+
+	err = probeLogoURIIsImage(ctx, key)
+
+	if cache != nil {
+		cache[key] = err
+	}
+
+	return err
+}
+
+func probeLogoURIIsImage(ctx ClientContext, key string) error {
+	probeCtx, cancel := context.WithTimeout(ctx, probeLogoURIRequestTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, key, nil)
+	if err != nil {
+		return fmt.Errorf("error occurred building request to '%s': %w", key, err)
+	}
+
+	resp, err := ctx.GetHTTPClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("error occurred making request to '%s': %w", key, err)
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("response status code was '%d'", resp.StatusCode)
+	}
+
+	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get(fasthttp.HeaderContentType))
+	if strings.HasPrefix(mediaType, "image/") {
+		return nil
+	}
+
+	head, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if strings.HasPrefix(http.DetectContentType(head), "image/") {
+		return nil
+	}
+
+	if mediaType == "" {
+		return fmt.Errorf("response did not include a Content-Type header and the response body was not recognized as an image")
+	}
+
+	return fmt.Errorf("response Content-Type was '%s' which is not an image", mediaType)
 }
 
 func getSectorIdentifierURICache(ctx ClientContext, cache map[string][]string, sectorURI *url.URL) (redirectURIs []string, err error) {

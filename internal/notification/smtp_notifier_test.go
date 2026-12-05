@@ -5,13 +5,23 @@
 package notification
 
 import (
+	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"fmt"
 	th "html/template"
+	"io"
+	"math/big"
+	"net"
 	"net/mail"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	tt "text/template"
 	"time"
@@ -88,6 +98,93 @@ func TestNewSMTPNotifier(t *testing.T) {
 
 			if tc.validate != nil {
 				tc.validate(t, notifier)
+			}
+		})
+	}
+}
+
+func TestSMTPNotifierClientUsesSOCKS5ProxyFromEnvironment(t *testing.T) {
+	proxyServer := getTestSOCKS5Proxy(t)
+
+	t.Setenv("ALL_PROXY", "socks5://"+proxyServer.listener.Addr().String())
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+
+	certificate, pool := newTestSMTPCertificate(t)
+
+	testCases := []struct {
+		name     string
+		scheme   string
+		mode     testSMTPServerMode
+		disable  bool
+		expected bool
+		err      string
+	}{
+		{
+			name:     "ShouldDialWithoutTLS",
+			scheme:   "smtp",
+			mode:     testSMTPServerModePlain,
+			disable:  true,
+			expected: false,
+		},
+		{
+			name:     "ShouldDialWithStartTLS",
+			scheme:   "smtp",
+			mode:     testSMTPServerModeStartTLS,
+			expected: true,
+		},
+		{
+			name:     "ShouldDialWithImplicitTLS",
+			scheme:   "submissions",
+			mode:     testSMTPServerModeImplicitTLS,
+			expected: true,
+		},
+		{
+			name:   "ShouldFailWhenStartTLSIsRequiredButUnsupported",
+			scheme: "smtp",
+			mode:   testSMTPServerModePlain,
+			err:    "STARTTLS mode set to: \"TLSMandatory\", but target host does not support STARTTLS",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestSMTPServer(t, tc.mode, certificate)
+
+			config := &schema.NotifierSMTP{
+				Address:         schema.NewSMTPAddress(tc.scheme, "127.0.0.1", server.port()),
+				Timeout:         time.Second * 5,
+				Identifier:      "localhost",
+				Sender:          mail.Address{Name: "Example Name", Address: "example@example.com"},
+				DisableStartTLS: tc.disable,
+				TLS: &schema.TLS{
+					ServerName:     "localhost",
+					MinimumVersion: schema.TLSVersion{Value: tls.VersionTLS12},
+				},
+			}
+
+			notifier := NewSMTPNotifier(config, pool)
+
+			client, err := notifier.factory.GetClient()
+			require.NoError(t, err)
+
+			err = client.DialWithContext(context.Background())
+
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
+			} else {
+				require.NoError(t, err)
+				require.NoError(t, client.Close())
+
+				assert.Equal(t, tc.expected, server.negotiatedTLS())
+			}
+
+			remotes := server.remotes()
+
+			require.NotEmpty(t, remotes)
+
+			for _, remote := range remotes {
+				assert.True(t, proxyServer.forwarded(server.listener.Addr().String(), remote))
 			}
 		})
 	}
@@ -488,4 +585,335 @@ func TestSMTPNotifier_Send_ErrorGetClient(t *testing.T) {
 	)
 
 	assert.EqualError(t, notifier.Send(context.Background(), mail.Address{Name: "Example One", Address: "admin@example.cm"}, "example subject", et, nil), "notifier: smtp: failed to establish client: no client for you, 1 year")
+}
+
+type testSOCKS5Proxy struct {
+	listener net.Listener
+
+	mu     sync.Mutex
+	routes map[string]string
+}
+
+func (p *testSOCKS5Proxy) serve() {
+	for {
+		conn, err := p.listener.Accept()
+		if err != nil {
+			return
+		}
+
+		go p.handle(conn)
+	}
+}
+
+func (p *testSOCKS5Proxy) handle(conn net.Conn) {
+	defer conn.Close()
+
+	target, err := readTestSOCKS5Connect(conn)
+	if err != nil {
+		return
+	}
+
+	upstream, err := net.DialTimeout("tcp", target, time.Second*5)
+	if err != nil {
+		_, _ = conn.Write([]byte{0x05, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00})
+
+		return
+	}
+
+	defer upstream.Close()
+
+	p.mu.Lock()
+	p.routes[upstream.LocalAddr().String()] = target
+	p.mu.Unlock()
+
+	if _, err = conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}); err != nil {
+		return
+	}
+
+	done := make(chan struct{}, 2)
+
+	go func() {
+		_, _ = io.Copy(upstream, conn)
+
+		done <- struct{}{}
+	}()
+
+	go func() {
+		_, _ = io.Copy(conn, upstream)
+
+		done <- struct{}{}
+	}()
+
+	<-done
+}
+
+func (p *testSOCKS5Proxy) forwarded(target, remote string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return p.routes[remote] == target
+}
+
+var (
+	testSOCKS5ProxyOnce     sync.Once
+	testSOCKS5ProxyInstance *testSOCKS5Proxy
+	testSOCKS5ProxyErr      error
+)
+
+func getTestSOCKS5Proxy(t *testing.T) *testSOCKS5Proxy {
+	t.Helper()
+
+	testSOCKS5ProxyOnce.Do(func() {
+		var listener net.Listener
+
+		if listener, testSOCKS5ProxyErr = net.Listen("tcp", "127.0.0.1:0"); testSOCKS5ProxyErr != nil {
+			return
+		}
+
+		testSOCKS5ProxyInstance = &testSOCKS5Proxy{listener: listener, routes: map[string]string{}}
+
+		go testSOCKS5ProxyInstance.serve()
+	})
+
+	require.NoError(t, testSOCKS5ProxyErr)
+
+	return testSOCKS5ProxyInstance
+}
+
+func readTestSOCKS5Connect(conn net.Conn) (target string, err error) {
+	buf := make([]byte, 256)
+
+	if _, err = io.ReadFull(conn, buf[:2]); err != nil {
+		return "", err
+	}
+
+	if buf[0] != 0x05 {
+		return "", fmt.Errorf("unsupported socks version %d", buf[0])
+	}
+
+	if _, err = io.ReadFull(conn, buf[:buf[1]]); err != nil {
+		return "", err
+	}
+
+	if _, err = conn.Write([]byte{0x05, 0x00}); err != nil {
+		return "", err
+	}
+
+	if _, err = io.ReadFull(conn, buf[:4]); err != nil {
+		return "", err
+	}
+
+	if buf[1] != 0x01 {
+		return "", fmt.Errorf("unsupported socks command %d", buf[1])
+	}
+
+	var host string
+
+	switch buf[3] {
+	case 0x01, 0x04:
+		size := net.IPv4len
+
+		if buf[3] == 0x04 {
+			size = net.IPv6len
+		}
+
+		if _, err = io.ReadFull(conn, buf[:size]); err != nil {
+			return "", err
+		}
+
+		host = net.IP(buf[:size]).String()
+	case 0x03:
+		if _, err = io.ReadFull(conn, buf[:1]); err != nil {
+			return "", err
+		}
+
+		size := int(buf[0])
+
+		if _, err = io.ReadFull(conn, buf[:size]); err != nil {
+			return "", err
+		}
+
+		host = string(buf[:size])
+	default:
+		return "", fmt.Errorf("unsupported socks address type %d", buf[3])
+	}
+
+	if _, err = io.ReadFull(conn, buf[:2]); err != nil {
+		return "", err
+	}
+
+	return net.JoinHostPort(host, strconv.Itoa(int(buf[0])<<8|int(buf[1]))), nil
+}
+
+type testSMTPServerMode int
+
+const (
+	testSMTPServerModePlain testSMTPServerMode = iota
+	testSMTPServerModeStartTLS
+	testSMTPServerModeImplicitTLS
+)
+
+type testSMTPServer struct {
+	listener    net.Listener
+	mode        testSMTPServerMode
+	certificate tls.Certificate
+
+	mu      sync.Mutex
+	addrs   []string
+	secured bool
+}
+
+func newTestSMTPServer(t *testing.T, mode testSMTPServerMode, certificate tls.Certificate) *testSMTPServer {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	server := &testSMTPServer{listener: listener, mode: mode, certificate: certificate}
+
+	t.Cleanup(func() {
+		_ = listener.Close()
+	})
+
+	go server.serve()
+
+	return server
+}
+
+func (s *testSMTPServer) port() uint16 {
+	return uint16(s.listener.Addr().(*net.TCPAddr).Port) //nolint:gosec // G115: TCP ports always fit in a uint16.
+}
+
+func (s *testSMTPServer) remotes() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return append([]string(nil), s.addrs...)
+}
+
+func (s *testSMTPServer) negotiatedTLS() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.secured
+}
+
+func (s *testSMTPServer) serve() {
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			return
+		}
+
+		s.mu.Lock()
+		s.addrs = append(s.addrs, conn.RemoteAddr().String())
+		s.mu.Unlock()
+
+		go s.handle(conn)
+	}
+}
+
+func (s *testSMTPServer) secure(conn net.Conn) (*tls.Conn, error) {
+	tlsConn := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{s.certificate}, MinVersion: tls.VersionTLS12})
+
+	if err := tlsConn.Handshake(); err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	s.secured = true
+	s.mu.Unlock()
+
+	return tlsConn, nil
+}
+
+func (s *testSMTPServer) handle(conn net.Conn) {
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	_ = conn.SetDeadline(time.Now().Add(time.Second * 10))
+
+	upgraded := false
+
+	if s.mode == testSMTPServerModeImplicitTLS {
+		tlsConn, err := s.secure(conn)
+		if err != nil {
+			return
+		}
+
+		conn, upgraded = tlsConn, true
+	}
+
+	reader := bufio.NewReader(conn)
+
+	if _, err := conn.Write([]byte("220 localhost ESMTP\r\n")); err != nil {
+		return
+	}
+
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return
+		}
+
+		command := strings.ToUpper(strings.TrimSpace(line))
+
+		switch {
+		case command == "QUIT":
+			_, _ = conn.Write([]byte("221 Bye\r\n"))
+
+			return
+		case strings.HasPrefix(command, "EHLO"), strings.HasPrefix(command, "HELO"):
+			if s.mode == testSMTPServerModeStartTLS && !upgraded {
+				_, _ = conn.Write([]byte("250-localhost\r\n250 STARTTLS\r\n"))
+			} else {
+				_, _ = conn.Write([]byte("250 localhost\r\n"))
+			}
+		case command == "STARTTLS" && s.mode == testSMTPServerModeStartTLS && !upgraded:
+			if _, err = conn.Write([]byte("220 Ready to start TLS\r\n")); err != nil {
+				return
+			}
+
+			tlsConn, err := s.secure(conn)
+			if err != nil {
+				return
+			}
+
+			conn, upgraded = tlsConn, true
+			reader = bufio.NewReader(conn)
+		default:
+			_, _ = conn.Write([]byte("250 OK\r\n"))
+		}
+	}
+}
+
+func newTestSMTPCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "localhost"},
+		DNSNames:              []string{"localhost"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	require.NoError(t, err)
+
+	leaf, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+
+	pool := x509.NewCertPool()
+	pool.AddCert(leaf)
+
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, pool
 }

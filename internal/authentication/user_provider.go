@@ -56,6 +56,9 @@ type UserProvider interface {
 	ValidateUserData(userData *UserDetailsExtended) error
 	ValidatePartialUpdate(userData *UserDetailsExtended, updateMask []string) error
 
+	// ClearExtraAttribute removes the value of an extra attribute for a specific user.
+	ClearExtraAttribute(username string, attribute string) (err error)
+
 	// Close is used to close the provider and clean up any resources.
 	Close() (err error)
 }

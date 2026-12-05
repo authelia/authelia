@@ -448,6 +448,11 @@ func validateLDAPAuthenticationBackendImplementation(config *schema.Configuratio
 			MaximumVersion: implementation.TLS.MaximumVersion,
 		}
 
+		if config.AuthenticationBackend.LDAP.Implementation == schema.LDAPImplementationActiveDirectory && config.AuthenticationBackend.PasswordChange.Disable &&
+			config.AuthenticationBackend.LDAP.UsersFilter == "" {
+			config.AuthenticationBackend.LDAP.UsersFilter = schema.LDAPUsersFilterActiveDirectoryExcludeMustChange
+		}
+
 		setDefaultImplementationLDAPAuthenticationBackendProfileAttributes(config.AuthenticationBackend.LDAP, implementation)
 	}
 
@@ -983,4 +988,52 @@ func extractTemplateFields(tmplStr string) []string {
 	}
 
 	return fields
+}
+
+func validateAuthenticationBackendPasswordChange(config *schema.Configuration, validator *schema.StructValidator) {
+	name, clear := config.AuthenticationBackend.PasswordChange.RequiredAttribute, config.AuthenticationBackend.PasswordChange.ClearAttribute
+
+	if name == "" {
+		if clear != "" {
+			validator.Push(errors.New(errFmtAuthBackendPasswordChangeClearAttributeRequired))
+		}
+
+		return
+	}
+
+	if config.AuthenticationBackend.PasswordChange.Disable {
+		validator.Push(errors.New(errFmtAuthBackendPasswordChangeRequiredAttributeDisabled))
+
+		return
+	}
+
+	if !isUserAttributeValid(name, config) {
+		validator.Push(fmt.Errorf(errFmtAuthBackendPasswordChangeRequiredAttributeUnknown, name))
+	} else if _, ok := config.Definitions.UserAttributes[name]; !ok {
+		if attribute, found := getAuthenticationBackendExtraAttribute(name, config); !found || attribute.ValueType != authentication.ValueTypeBoolean || attribute.IsMultiValued() {
+			validator.Push(fmt.Errorf(errFmtAuthBackendPasswordChangeRequiredAttributeNotBoolean, name))
+		}
+	}
+
+	if _, found := getAuthenticationBackendExtraAttribute(clear, config); clear != "" && !found {
+		validator.Push(fmt.Errorf(errFmtAuthBackendPasswordChangeClearAttributeUnknown, clear))
+	}
+}
+
+func getAuthenticationBackendExtraAttribute(name string, config *schema.Configuration) (attribute schema.AuthenticationBackendExtraAttribute, found bool) {
+	if config.AuthenticationBackend.File != nil {
+		attribute, found = config.AuthenticationBackend.File.ExtraAttributes[name]
+
+		return attribute, found
+	}
+
+	if config.AuthenticationBackend.LDAP != nil {
+		for directory, properties := range config.AuthenticationBackend.LDAP.Attributes.Extra {
+			if properties.Name == name || (properties.Name == "" && directory == name) {
+				return properties.AuthenticationBackendExtraAttribute, true
+			}
+		}
+	}
+
+	return attribute, false
 }
