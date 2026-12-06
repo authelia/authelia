@@ -204,6 +204,8 @@ func (s *UserManagementUIScenario) doLoginAdmin(t *testing.T, page *rod.Page) {
 	s.doLoginOneFactor(t, page, adminUsername, adminPassword, false, BaseDomain, "")
 	s.verifyIsSecondFactorPage(t, page)
 	s.doUserManagementEnterAdminTOTP(t, page)
+	s.verifyIsHome(t, page)
+	s.doVisit(t, page, GetLoginBaseURL(BaseDomain))
 
 	page.WaitRequestIdle(time.Second, nil, nil, nil)()
 }
