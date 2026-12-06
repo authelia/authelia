@@ -119,6 +119,8 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeIdentityVerification:  fmt.Sprintf(queryFmtRevokeIdentityVerification, tableIdentityVerification),
 		sqlSelectIdentityVerification:  fmt.Sprintf(queryFmtSelectIdentityVerification, tableIdentityVerification),
 
+		sqlDeleteIdentityVerificationsByUsername: fmt.Sprintf(queryFmtDeleteIdentityVerificationsByUsername, tableIdentityVerification),
+
 		sqlInsertOneTimeCode:            fmt.Sprintf(queryFmtInsertOTC, tableOneTimeCode),
 		sqlConsumeOneTimeCode:           fmt.Sprintf(queryFmtConsumeOTC, tableOneTimeCode),
 		sqlRevokeOneTimeCode:            fmt.Sprintf(queryFmtRevokeOTC, tableOneTimeCode),
@@ -353,6 +355,8 @@ type SQLProvider struct {
 	sqlConsumeIdentityVerification string
 	sqlRevokeIdentityVerification  string
 	sqlSelectIdentityVerification  string
+
+	sqlDeleteIdentityVerificationsByUsername string
 
 	// Table: one_time_code.
 	sqlInsertOneTimeCode            string
@@ -1462,6 +1466,16 @@ func (p *SQLProvider) RevokeIdentityVerification(ctx context.Context, jti string
 	}
 
 	return checkSingleUpdateResult(result)
+}
+
+// DeleteIdentityVerificationsByUsername deletes every identity verification record of a specific user which has not
+// been consumed from the storage provider.
+func (p *SQLProvider) DeleteIdentityVerificationsByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteIdentityVerificationsByUsername, username); err != nil {
+		return fmt.Errorf("error deleting pending identity verifications for user '%s': %w", username, err)
+	}
+
+	return nil
 }
 
 // FindIdentityVerification checks if an identity verification record is in the storage provider and active.

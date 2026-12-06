@@ -322,7 +322,7 @@ func identityRetrieverFromStorage(ctx *middlewares.AutheliaCtx) (*session.Identi
 	}
 
 	return &session.Identity{
-		Username:    requestBody.Username,
+		Username:    details.Username,
 		DisplayName: details.DisplayName,
 		Email:       details.Emails[0],
 	}, nil

@@ -10,6 +10,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -149,6 +150,77 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 			}
 
 			err := provider.RevokeOAuth2SessionsByUsername(ctx, "john")
+
+			if tc.Err == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.Err)
+			}
+
+			if tc.Assert != nil {
+				tc.Assert(t, ctx, provider)
+			}
+		})
+	}
+}
+
+func TestSQLProviderDeleteIdentityVerificationsByUsername(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Setup  func(t *testing.T, ctx context.Context, provider *SQLiteProvider)
+		Err    string
+		Assert func(t *testing.T, ctx context.Context, provider *SQLiteProvider)
+	}{
+		{
+			Name: "ShouldDeletePendingVerificationsOfTheUser",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataIdentityVerifications(t, ctx, provider)
+			},
+			Err: "",
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIPending, false)
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIAdminPending, false)
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIRevoked, false)
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIConsumed, true)
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIOther, true)
+			},
+		},
+		{
+			Name:   "ShouldDoNothingWhenUserHasNoVerifications",
+			Setup:  nil,
+			Err:    "",
+			Assert: nil,
+		},
+		{
+			Name: "ShouldReturnErrorWhenStatementFails",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataIdentityVerifications(t, ctx, provider)
+
+				_, err := provider.db.ExecContext(ctx, fmt.Sprintf("CREATE TRIGGER test_fail_delete_verification BEFORE DELETE ON %s BEGIN SELECT RAISE(ABORT, 'boom'); END;", tableIdentityVerification))
+
+				require.NoError(t, err)
+			},
+			Err: "error deleting pending identity verifications for user 'john': boom",
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIPending, true)
+				assertTestUserMetadataIdentityVerificationExists(t, ctx, provider, testUserMetadataJTIAdminPending, true)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := newTestSQLiteProvider(t)
+
+			require.NoError(t, provider.StartupCheck())
+
+			ctx := context.Background()
+
+			if tc.Setup != nil {
+				tc.Setup(t, ctx, provider)
+			}
+
+			err := provider.DeleteIdentityVerificationsByUsername(ctx, "john")
 
 			if tc.Err == "" {
 				require.NoError(t, err)
@@ -817,6 +889,12 @@ var (
 	testUserMetadataSubjectJohn = uuid.MustParse("6a8c1c2d-6f3e-4f4b-9b8e-1d2c3b4a5f60")
 	testUserMetadataSubjectFred = uuid.MustParse("0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f")
 
+	testUserMetadataJTIPending      = uuid.MustParse("1b6a4f0e-2a5c-4d3e-8f71-0c9b8a7d6e51")
+	testUserMetadataJTIAdminPending = uuid.MustParse("2c7b5a1f-3b6d-4e4f-9a82-1d0c9b8e7f62")
+	testUserMetadataJTIRevoked      = uuid.MustParse("3d8c6b2a-4c7e-4f5a-8b93-2e1d0c9f8a73")
+	testUserMetadataJTIConsumed     = uuid.MustParse("4e9d7c3b-5d8f-4a6b-9ca4-3f2e1d0a9b84")
+	testUserMetadataJTIOther        = uuid.MustParse("5fae8d4c-6e9a-4b7c-8db5-4a3f2e1b0c95")
+
 	testUserMetadataExpired = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	testUserMetadataFirst   = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	testUserMetadataSecond  = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
@@ -830,6 +908,53 @@ var (
 		tableOAuth2RefreshTokenSession,
 	}
 )
+
+func newTestUserMetadataIdentityVerifications(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+	t.Helper()
+
+	ip := model.NewIP(net.ParseIP("127.0.0.1"))
+	now := time.Now()
+
+	verifications := []struct {
+		jti      uuid.UUID
+		username string
+		action   string
+	}{
+		{testUserMetadataJTIPending, "john", "ResetPassword"},
+		{testUserMetadataJTIAdminPending, "john", "AdminResetPassword"},
+		{testUserMetadataJTIRevoked, "john", "ResetPassword"},
+		{testUserMetadataJTIConsumed, "john", "ResetPassword"},
+		{testUserMetadataJTIOther, "fred", "ResetPassword"},
+	}
+
+	for _, v := range verifications {
+		require.NoError(t, provider.SaveIdentityVerification(ctx, model.IdentityVerification{
+			JTI:       v.jti,
+			IssuedAt:  now,
+			IssuedIP:  ip,
+			ExpiresAt: now.Add(time.Hour),
+			Action:    v.action,
+			Username:  v.username,
+		}))
+	}
+
+	require.NoError(t, provider.RevokeIdentityVerification(ctx, testUserMetadataJTIRevoked.String(), model.NewNullIP(ip.IP)))
+	require.NoError(t, provider.ConsumeIdentityVerification(ctx, testUserMetadataJTIConsumed.String(), model.NewNullIP(ip.IP)))
+}
+
+func assertTestUserMetadataIdentityVerificationExists(t *testing.T, ctx context.Context, provider *SQLiteProvider, jti uuid.UUID, exists bool) {
+	t.Helper()
+
+	verification, err := provider.LoadIdentityVerification(ctx, jti.String())
+
+	if exists {
+		require.NoError(t, err)
+		assert.Equal(t, jti, verification.JTI)
+	} else {
+		assert.ErrorIs(t, err, sql.ErrNoRows)
+		assert.Nil(t, verification)
+	}
+}
 
 func newTestUserMetadataOpaqueIdentifier(t *testing.T, ctx context.Context, provider *SQLiteProvider, username string, subject uuid.UUID) {
 	t.Helper()

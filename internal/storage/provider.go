@@ -216,6 +216,10 @@ type Provider interface {
 	// RevokeIdentityVerification marks an identity verification record in the storage provider as revoked.
 	RevokeIdentityVerification(ctx context.Context, jti string, ip model.NullIP) (err error)
 
+	// DeleteIdentityVerificationsByUsername deletes every identity verification record of a specific user which has not
+	// been consumed from the storage provider.
+	DeleteIdentityVerificationsByUsername(ctx context.Context, username string) (err error)
+
 	// FindIdentityVerification checks if an identity verification record is in the storage provider and active.
 	FindIdentityVerification(ctx context.Context, jti string) (found bool, err error)
 

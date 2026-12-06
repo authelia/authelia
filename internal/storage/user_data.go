@@ -13,9 +13,10 @@ import (
 )
 
 // DeleteUserData removes everything the storage provider holds for a deleted user. Every step is attempted in a fixed
-// order regardless of the outcome of the steps before it, and the failures are returned joined. The opaque identifiers
-// are retained so a recreated user presents the same subject, as are the TOTP history, the bans, and any pending
-// identity verifications and one-time codes. Sessions are not touched as they aren't held by the storage provider.
+// order regardless of the outcome of the steps before it, and the failures are returned joined. The pending identity
+// verifications such as password reset links are deleted. The opaque identifiers are retained so a recreated user
+// presents the same subject, as are the TOTP history, the bans, the consumed identity verifications, and the one-time
+// codes. Sessions are not touched as they aren't held by the storage provider.
 func DeleteUserData(ctx context.Context, provider Provider, username string, ip model.NullIP) (err error) {
 	var errs []error
 
@@ -37,6 +38,10 @@ func DeleteUserData(ctx context.Context, provider Provider, username string, ip 
 
 	if err = provider.RevokeRecoveryCodesByUsername(ctx, username, ip); err != nil {
 		errs = append(errs, fmt.Errorf("error revoking the recovery codes: %w", err))
+	}
+
+	if err = provider.DeleteIdentityVerificationsByUsername(ctx, username); err != nil {
+		errs = append(errs, fmt.Errorf("error deleting the pending identity verifications: %w", err))
 	}
 
 	errs = append(errs, deleteUserExternalIdentityLinks(ctx, provider, username)...)

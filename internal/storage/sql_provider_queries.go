@@ -87,6 +87,10 @@ const (
 		UPDATE %s
 		SET revoked = ?, revoked_ip = ?
 		WHERE jti = ? AND revoked IS NULL AND revoked_ip IS NULL;`
+
+	queryFmtDeleteIdentityVerificationsByUsername = `
+		DELETE FROM %s
+		WHERE username = ? AND consumed IS NULL;`
 )
 
 const (

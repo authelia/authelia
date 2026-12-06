@@ -1783,8 +1783,9 @@ paths:
       operationId: deleteAdminUser
       summary: Delete User
       description: >
-        The user endpoint deletes a user, their user data and their sessions. An administrator can't delete their own
-        account. It requires an elevated administrator session and user management to be enabled.
+        The user endpoint deletes a user, their user data, their pending password reset links, and their sessions. An
+        administrator can't delete their own account. It requires an elevated administrator session and user management
+        to be enabled.
       tags:
         - Administration
       responses:

@@ -351,6 +351,20 @@ func (mr *MockStorageMockRecorder) DeleteExternalIdentityLink(ctx, username, id 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExternalIdentityLink", reflect.TypeOf((*MockStorage)(nil).DeleteExternalIdentityLink), ctx, username, id)
 }
 
+// DeleteIdentityVerificationsByUsername mocks base method.
+func (m *MockStorage) DeleteIdentityVerificationsByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteIdentityVerificationsByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteIdentityVerificationsByUsername indicates an expected call of DeleteIdentityVerificationsByUsername.
+func (mr *MockStorageMockRecorder) DeleteIdentityVerificationsByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteIdentityVerificationsByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteIdentityVerificationsByUsername), ctx, username)
+}
+
 // DeletePreferredDuoDevice mocks base method.
 func (m *MockStorage) DeletePreferredDuoDevice(ctx context.Context, username string) error {
 	m.ctrl.T.Helper()

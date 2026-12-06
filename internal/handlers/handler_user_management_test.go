@@ -104,6 +104,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 					mock.StorageMock.EXPECT().DeleteWebAuthnUsersByUsername(mock.Ctx, "john").Return(nil),
 					mock.StorageMock.EXPECT().DeletePreferredDuoDevice(mock.Ctx, "john").Return(nil),
 					mock.StorageMock.EXPECT().RevokeRecoveryCodesByUsername(mock.Ctx, "john", ip).Return(nil),
+					mock.StorageMock.EXPECT().DeleteIdentityVerificationsByUsername(mock.Ctx, "john").Return(nil),
 					mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return([]model.ExternalIdentityLink{{ID: 3}, {ID: 9}}, nil),
 					mock.StorageMock.EXPECT().DeleteExternalIdentityLink(mock.Ctx, "john", 3).Return(nil),
 					mock.StorageMock.EXPECT().DeleteExternalIdentityLink(mock.Ctx, "john", 9).Return(nil),
@@ -135,6 +136,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 					mock.StorageMock.EXPECT().DeleteWebAuthnUsersByUsername(mock.Ctx, "john").Return(nil),
 					mock.StorageMock.EXPECT().DeletePreferredDuoDevice(mock.Ctx, "john").Return(nil),
 					mock.StorageMock.EXPECT().RevokeRecoveryCodesByUsername(mock.Ctx, "john", ip).Return(nil),
+					mock.StorageMock.EXPECT().DeleteIdentityVerificationsByUsername(mock.Ctx, "john").Return(nil),
 					mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, nil),
 					mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(mock.Ctx, "john").Return(errors.New("error revoking oauth2 consent sessions for user 'john': boom")),
 					mock.StorageMock.EXPECT().DeleteUserPreferencesByUsername(mock.Ctx, "john").Return(nil),
@@ -242,6 +244,7 @@ func TestDeleteUserDELETE(t *testing.T) {
 				mock.StorageMock.EXPECT().DeleteWebAuthnUsersByUsername(mock.Ctx, "john").Return(nil)
 				mock.StorageMock.EXPECT().DeletePreferredDuoDevice(mock.Ctx, "john").Return(nil)
 				mock.StorageMock.EXPECT().RevokeRecoveryCodesByUsername(mock.Ctx, "john", ip).Return(nil)
+				mock.StorageMock.EXPECT().DeleteIdentityVerificationsByUsername(mock.Ctx, "john").Return(nil)
 				mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, nil)
 				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(mock.Ctx, "john").Return(nil)
 				mock.StorageMock.EXPECT().DeleteUserPreferencesByUsername(mock.Ctx, "john").Return(nil)
@@ -2748,6 +2751,7 @@ func expectDeleteUserData(mock *mocks.MockAutheliaCtx) {
 	mock.StorageMock.EXPECT().DeleteWebAuthnUsersByUsername(mock.Ctx, "john").Return(nil)
 	mock.StorageMock.EXPECT().DeletePreferredDuoDevice(mock.Ctx, "john").Return(nil)
 	mock.StorageMock.EXPECT().RevokeRecoveryCodesByUsername(mock.Ctx, "john", model.NewNullIP(mock.Ctx.RemoteIP())).Return(nil)
+	mock.StorageMock.EXPECT().DeleteIdentityVerificationsByUsername(mock.Ctx, "john").Return(nil)
 	mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, nil)
 	mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(mock.Ctx, "john").Return(nil)
 	mock.StorageMock.EXPECT().DeleteUserPreferencesByUsername(mock.Ctx, "john").Return(nil)

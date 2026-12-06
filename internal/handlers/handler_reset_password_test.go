@@ -1178,18 +1178,26 @@ func TestResetPasswordPOST(t *testing.T) {
 
 func TestResetPasswordIdentityStart(t *testing.T) {
 	testCases := []struct {
-		Name   string
-		Groups []string
-		Admin  bool
+		Name     string
+		Username string
+		Groups   []string
+		Admin    bool
 	}{
 		{
-			Name:   "ShouldStartResetForUser",
-			Groups: []string{"users"},
+			Name:     "ShouldStartResetForUser",
+			Username: testUsername,
+			Groups:   []string{"users"},
 		},
 		{
-			Name:   "ShouldStartResetForAdministrator",
-			Groups: []string{"admins"},
-			Admin:  true,
+			Name:     "ShouldStartResetForAdministrator",
+			Username: testUsername,
+			Groups:   []string{"admins"},
+			Admin:    true,
+		},
+		{
+			Name:     "ShouldStoreCanonicalUsername",
+			Username: "JOHN",
+			Groups:   []string{"users"},
 		},
 	}
 
@@ -1212,13 +1220,17 @@ func TestResetPasswordIdentityStart(t *testing.T) {
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			}
 
-			mock.Ctx.Request.SetBodyString(`{"username":"john"}`)
+			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"username":"%s"}`, tc.Username))
 
 			mock.UserProviderMock.EXPECT().
-				GetDetails(testUsername).
+				GetDetails(tc.Username).
 				Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}, Groups: tc.Groups}, nil)
 
-			mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+			mock.StorageMock.EXPECT().
+				SaveIdentityVerification(mock.Ctx, gomock.Cond(func(verification model.IdentityVerification) bool {
+					return verification.Username == testUsername && verification.Action == ActionResetPassword
+				})).
+				Return(nil)
 
 			mock.NotifierMock.EXPECT().
 				Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Reset your password", gomock.Any(), gomock.Any()).
@@ -1411,6 +1423,19 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 				mock.UserProviderMock.
 					EXPECT().
 					GetDetails(testUsername).
+					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil)
+			},
+			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail},
+			"",
+		},
+		{
+			"ShouldReturnCanonicalUsername",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"JOHN"}`)
+
+				mock.UserProviderMock.
+					EXPECT().
+					GetDetails("JOHN").
 					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil)
 			},
 			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail},
