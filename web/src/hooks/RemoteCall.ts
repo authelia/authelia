@@ -18,6 +18,7 @@ export function useRemoteCall<Ret>(
     const [inProgress, setInProgress] = useState(false);
     const [error, setError] = useState(undefined as Error | undefined);
     const generationRef = useRef(0);
+    const appliedRef = useRef(0);
 
     const resetDataOnCall = options?.resetDataOnCall ?? false;
 
@@ -37,11 +38,18 @@ export function useRemoteCall<Ret>(
 
                 const res = await fnCallback();
 
-                if (generation === generationRef.current) setData(res);
+                if (generation > appliedRef.current) {
+                    appliedRef.current = generation;
+                    setData(res);
+                    setError(undefined);
+                }
             } catch (err) {
                 console.error(err);
 
-                if (generation === generationRef.current) setError(err as Error);
+                if (generation > appliedRef.current) {
+                    appliedRef.current = generation;
+                    setError(err as Error);
+                }
             } finally {
                 if (generation === generationRef.current) setInProgress(false);
             }

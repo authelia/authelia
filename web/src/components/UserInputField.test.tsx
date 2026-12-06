@@ -759,12 +759,34 @@ describe("required single-valued fields", () => {
 });
 
 describe("field branches by type", () => {
-    it("renders without ids when no id prefix is given", () => {
-        const { container } = render(
-            <Harness idPrefix={null} name="secret" meta={{ type: "password" }} onGeneratePassword={() => {}} />,
-        );
+    it("associates the label with the input when no id prefix is given", () => {
+        render(<Harness idPrefix={null} name="secret" meta={{ type: "password" }} onGeneratePassword={() => {}} />);
 
-        expect(container.querySelector("[id]")).toBeNull();
+        expect(screen.getByLabelText("secret")).toHaveAttribute("type", "password");
+    });
+
+    it("describes a field with its description", () => {
+        render(<Harness name="nickname" meta={{ type: "text" }} description="Shown to others" />);
+
+        expect(screen.getByLabelText("nickname")).toHaveAccessibleDescription("Shown to others");
+    });
+
+    it("describes a field with its error in place of its description", async () => {
+        render(<Harness name="nickname" meta={{ type: "text" }} description="Shown to others" serverError="Taken" />);
+
+        expect(await screen.findByLabelText("nickname")).toHaveAccessibleDescription("Taken");
+    });
+
+    it("leaves a field without a description undescribed", () => {
+        render(<Harness name="nickname" meta={{ type: "text" }} />);
+
+        expect(screen.getByLabelText("nickname")).not.toHaveAttribute("aria-describedby");
+    });
+
+    it("describes a multi-valued field through its combobox", () => {
+        render(<Harness name="alt_mail" meta={{ multiple: true, type: "email" }} description="Other addresses" />);
+
+        expect(screen.getByRole("combobox")).toHaveAccessibleDescription("Other addresses");
     });
 
     it("renders a multi-valued email through the metadata type", () => {
@@ -981,6 +1003,12 @@ describe("integers outside the safe range", () => {
         { expected: "9007199254740993", name: "submits a larger integer as a string", value: "9007199254740993" },
         { expected: "-9007199254740993", name: "submits a smaller integer as a string", value: "-9007199254740993" },
         { expected: 1.5, name: "submits a fraction as a number", value: "1.5" },
+        { expected: 12, name: "submits a whole decimal as a number", value: "12.00" },
+        {
+            expected: "9007199254740993",
+            name: "submits a larger whole decimal as an exact string",
+            value: "9007199254740993.0",
+        },
     ];
 
     for (const tc of testCases) {
@@ -1006,6 +1034,31 @@ describe("integers outside the safe range", () => {
             expect(onSubmit).toHaveBeenCalledWith({ extra: { nums: [tc.expected] } }, expect.anything());
         });
     }
+});
+
+describe("integers outside the safe range in exponent form", () => {
+    it("rejects the value from a number input rather than rounding it", async () => {
+        const onSubmit = vi.fn();
+        render(<Harness name="age" meta={{ type: "number" }} onSubmit={onSubmit} />);
+
+        fireEvent.change(byId("t-age"), { target: { value: "9.007199254740993e15" } });
+        await submitForm();
+
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByText("Invalid {{item}}:age")).toBeInTheDocument();
+    });
+
+    it("rejects the value from a multi-valued number extra rather than rounding it", async () => {
+        const onSubmit = vi.fn();
+        render(<Harness name="extra.nums" meta={{ multiple: true, type: "number" }} onSubmit={onSubmit} />);
+
+        const input = byId("t-extra-nums");
+        fireEvent.change(input, { target: { value: "9.007199254740993e15" } });
+        fireEvent.keyDown(input, { key: "Enter" });
+        await submitForm();
+
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
 });
 
 it("disables the generate password button with the field", () => {

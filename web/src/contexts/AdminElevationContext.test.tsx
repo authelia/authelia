@@ -917,3 +917,76 @@ it("prompts for an admin request that needs only a second factor", async () => {
     await expect(promise).resolves.toBe("result");
     expect(request).toHaveBeenCalledTimes(2);
 });
+
+it("acts on the newer status when an older status arrives after it", async () => {
+    let resolveOlder: (_value: AdminSessionElevation) => void = () => undefined;
+
+    vi.mocked(getAdminSessionElevation).mockImplementationOnce(
+        () => new Promise<AdminSessionElevation>((resolve) => (resolveOlder = resolve)),
+    );
+    statuses(status({ elevated: true, expires: 60 }), status({ elevated: true, expires: 60 }));
+
+    renderProvider();
+
+    const { promise } = await start();
+
+    await act(async () => {
+        await context.refresh();
+    });
+
+    await act(async () => {
+        resolveOlder(status());
+    });
+
+    await expect(promise).resolves.toBe(true);
+    expect(screen.queryByTestId("stub-code")).not.toBeInTheDocument();
+    expect(screen.getByTestId("elevated")).toHaveTextContent("true");
+});
+
+it("verifies again when the elevation lapses while the user is loading", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    let resolveInfo: (_value: typeof info) => void = () => undefined;
+
+    vi.mocked(getUserInfo).mockReturnValueOnce(new Promise((resolve) => (resolveInfo = resolve)));
+    statuses(status({ elevated: true, expires: 1 }), status(), status({ elevated: true, expires: 60 }));
+
+    renderProvider();
+
+    const { promise } = await start();
+
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    expect(screen.getByTestId("elevated")).toHaveTextContent("false");
+
+    await act(async () => {
+        resolveInfo(info);
+    });
+
+    expect(await screen.findByTestId("stub-code")).toBeInTheDocument();
+
+    click("code-ok");
+
+    await expect(promise).resolves.toBe(true);
+});
+
+it("cancels an elevation that is still loading when unmounted", async () => {
+    let resolveInfo: (_value: typeof info) => void = () => undefined;
+
+    vi.mocked(getUserInfo).mockReturnValueOnce(new Promise((resolve) => (resolveInfo = resolve)));
+    statuses(status());
+
+    const { unmount } = renderProvider();
+
+    const { promise } = await start();
+
+    unmount();
+
+    await act(async () => {
+        resolveInfo(info);
+    });
+
+    await expect(promise).resolves.toBe(false);
+});

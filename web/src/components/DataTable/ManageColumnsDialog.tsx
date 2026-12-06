@@ -38,7 +38,7 @@ function ManageColumnsDialog<T extends RowData>({
     table,
 }: Readonly<ManageColumnsDialogProps<T>>) {
     const { t: translate } = useTranslation("settings");
-    const order = columnOrder;
+    const order = columnOrder.filter((field) => table.getColumn(field) !== undefined);
 
     return (
         <Dialog onOpenChange={onOpenChange} open={open}>
@@ -48,11 +48,7 @@ function ManageColumnsDialog<T extends RowData>({
                 </DialogHeader>
                 <ul className="flex flex-col gap-1">
                     {order.map((field, index) => {
-                        const column = table.getColumn(field);
-
-                        if (!column) {
-                            return null;
-                        }
+                        const column = table.getColumn(field)!;
 
                         return (
                             <li className="flex items-center gap-2 rounded-md border px-2 py-1.5" key={field}>

@@ -64,3 +64,16 @@ it("renders the provided content", () => {
     expect(screen.getByText("Total")).toBeInTheDocument();
     expect(screen.getByText("Caption")).toBeInTheDocument();
 });
+
+it("merges a container class name into the table container", () => {
+    const { container } = render(
+        <Table containerClassName="overflow-visible">
+            <TableBody />
+        </Table>,
+    );
+
+    const wrapper = container.querySelector('[data-slot="table-container"]')!;
+
+    expect(wrapper).toHaveClass("overflow-visible");
+    expect(wrapper).not.toHaveClass("overflow-x-auto");
+});

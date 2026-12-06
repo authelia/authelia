@@ -43,7 +43,11 @@ function useVirtualRows({
         const visibleCount = Math.ceil(containerHeight / rowHeight);
         const lastStartIndex = Math.max(0, rowCount - visibleCount - overscan);
         const startIndex = Math.min(lastStartIndex, Math.max(0, Math.floor(scrollTop / rowHeight) - overscan));
-        const endIndex = Math.min(rowCount, startIndex + visibleCount + overscan * 2);
+        const lastVisibleIndex = Math.ceil((scrollTop + containerHeight) / rowHeight);
+        const endIndex = Math.min(
+            rowCount,
+            Math.max(startIndex + visibleCount + overscan * 2, lastVisibleIndex + overscan),
+        );
 
         return {
             bottomSpacerHeight: (rowCount - endIndex) * rowHeight,

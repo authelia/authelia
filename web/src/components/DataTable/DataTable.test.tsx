@@ -659,6 +659,21 @@ it("windows the rows to the scroll position", () => {
     expect(document.querySelector('tr[aria-hidden="true"]')).not.toBeNull();
 });
 
+it("returns to the top of the rows when the page changes", () => {
+    render(<DataTable {...baseProps()} initialPageSize={500} rows={manyRowsOf(1000)} />);
+
+    const container = document.querySelector<HTMLElement>('[data-slot="table-container"]')!;
+
+    fireEvent.scroll(container, { target: { scrollTop: 4000 } });
+
+    expect(tableBodyRowTexts().find((text) => text.startsWith("user"))).toContain("user95");
+
+    goToPage(2);
+
+    expect(container.scrollTop).toBe(0);
+    expect(tableBodyRowTexts().find((text) => text.startsWith("user"))).toContain("user500");
+});
+
 it("changes the page size from the pagination menu", async () => {
     render(<DataTable {...baseProps()} initialPageSize={25} rows={manyRowsOf(60)} />);
 

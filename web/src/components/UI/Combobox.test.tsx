@@ -233,6 +233,23 @@ it("freeSolo: Enter on typed text is kept from submitting the form and Enter on 
     expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
 });
 
+it("freeSolo: comma is kept from being typed when there is no text to add", () => {
+    const onChange = vi.fn();
+    render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+    const input = document.getElementById("my-combobox")!;
+
+    expect(fireEvent.keyDown(input, { key: "," })).toBe(false);
+
+    fireEvent.change(input, { target: { value: " " } });
+
+    expect(fireEvent.keyDown(input, { key: "," })).toBe(false);
+
+    fireEvent.blur(input);
+
+    expect(onChange).not.toHaveBeenCalled();
+});
+
 it("freeSolo: Enter and comma during IME composition do not commit the typed text", () => {
     const testCases = [
         { event: { isComposing: true, key: "Enter" }, name: "Enter while composing" },

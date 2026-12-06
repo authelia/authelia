@@ -113,6 +113,11 @@ describe("attributeFormPath", () => {
             value: "extra.cost.center",
         },
         { expected: "extra.a%5B0%5D%25", name: "encodes brackets and percent signs", value: "extra.a[0]%" },
+        { expected: "extra.a%22b%27c%7Cd", name: "encodes quotes and pipes", value: "extra.a\"b'c|d" },
+        { expected: "extra.%70rototype", name: "encodes a reserved prototype key", value: "extra.prototype" },
+        { expected: "extra.%63onstructor", name: "encodes a reserved constructor key", value: "extra.constructor" },
+        { expected: "extra.%5F_proto__", name: "encodes a reserved proto key", value: "extra.__proto__" },
+        { expected: "extra.prototypes", name: "keeps a name containing a reserved key", value: "extra.prototypes" },
     ];
 
     for (const tc of testCases) {
@@ -124,10 +129,16 @@ describe("attributeFormPath", () => {
 
 describe("extra form values", () => {
     it("round trips the attribute names", () => {
-        const extra = { "a[0]%": 2, "cost.center": "x", custom_field: true };
+        const extra = { "a[0]%": 2, "cost.center": "x", "cost|center": "y", custom_field: true, prototype: "z" };
         const form = toExtraFormValues(extra);
 
-        expect(form).toEqual({ "a%5B0%5D%25": 2, "cost%2Ecenter": "x", custom_field: true });
+        expect(form).toEqual({
+            "%70rototype": "z",
+            "a%5B0%5D%25": 2,
+            "cost%2Ecenter": "x",
+            "cost%7Ccenter": "y",
+            custom_field: true,
+        });
         expect(fromExtraFormValues(form)).toEqual(extra);
         expect(extraAttributeName("cost%2Ecenter")).toBe("cost.center");
     });
@@ -144,6 +155,13 @@ describe("isRequiredAttribute", () => {
         { expected: true, name: "matches a prefixed extra attribute", required: ["extra.id"], value: "extra.id" },
         { expected: true, name: "matches a bare extra attribute", required: ["id"], value: "extra.id" },
         { expected: false, name: "does not match another attribute", required: ["id"], value: "extra.other" },
+        {
+            expected: false,
+            name: "does not match a bare standard attribute",
+            required: ["mail"],
+            value: "extra.mail",
+        },
+        { expected: true, name: "matches a prefixed standard name", required: ["extra.mail"], value: "extra.mail" },
         {
             expected: false,
             name: "does not strip a prefix from the required name",

@@ -308,6 +308,12 @@ function DataTable<T extends RowData>({
         onPaginationChange: (updater) => {
             const next = applyUpdater(updater, { pageIndex, pageSize: persisted.pageSize });
 
+            if (next.pageIndex !== pageIndex || next.pageSize !== persisted.pageSize) {
+                if (containerRef.current) containerRef.current.scrollTop = 0;
+
+                setScrollTop(0);
+            }
+
             setPageIndex(next.pageIndex);
 
             if (next.pageSize !== persisted.pageSize) {
@@ -431,12 +437,16 @@ function DataTable<T extends RowData>({
             </div>
             <div className="relative min-h-0 min-w-0 flex-1">
                 <div
-                    className="h-full overflow-y-auto rounded-md border"
+                    className="h-full overflow-auto rounded-md border"
                     data-slot="table-container"
                     onScroll={handleScroll}
                     ref={containerRef}
                 >
-                    <Table className="table-fixed" style={{ minWidth: table.getTotalSize() }}>
+                    <Table
+                        className="table-fixed"
+                        containerClassName="overflow-visible"
+                        style={{ minWidth: table.getTotalSize() }}
+                    >
                         <colgroup>
                             {table.getVisibleLeafColumns().map((column) => (
                                 <col key={column.id} style={{ width: column.getSize() }} />

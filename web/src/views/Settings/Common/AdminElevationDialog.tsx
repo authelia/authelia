@@ -52,12 +52,18 @@ const AdminElevationDialog = function (props: Props) {
     const attemptRef = useRef(0);
     const requestedRef = useRef(false);
     const triggerRef = useRef<HTMLElement | null>(null);
+    const codeDeleteRef = useRef("");
+    const successRef = useRef(false);
 
     useEffect(() => {
         return () => {
             if (timeoutSuccessRef.current !== null) {
                 clearTimeout(timeoutSuccessRef.current);
                 timeoutSuccessRef.current = null;
+            }
+
+            if (codeDeleteRef.current !== "" && !successRef.current) {
+                deleteUserSessionElevation(codeDeleteRef.current).catch(console.error);
             }
         };
     }, []);
@@ -68,6 +74,8 @@ const AdminElevationDialog = function (props: Props) {
         (result: AdminElevationDialogResult) => {
             setCodeInput("");
             setCodeDelete("");
+            codeDeleteRef.current = "";
+            successRef.current = false;
             setCodeError(false);
             setLoading(false);
             setSuccess(false);
@@ -90,12 +98,13 @@ const AdminElevationDialog = function (props: Props) {
     );
 
     const handleCancelled = useCallback(() => {
-        if (success) return;
+        if (success || loading) return;
 
         handleRevoke("cancelled");
-    }, [handleRevoke, success]);
+    }, [handleRevoke, loading, success]);
 
     const handleSuccess = useCallback(() => {
+        successRef.current = true;
         setSuccess(true);
 
         timeoutSuccessRef.current = setTimeout(() => {
@@ -171,6 +180,7 @@ const AdminElevationDialog = function (props: Props) {
             .then((attempt) => {
                 if (!attempt) throw new Error("Failed to load the data.");
 
+                codeDeleteRef.current = attempt.delete_id;
                 setCodeDelete(attempt.delete_id);
             })
             .catch((error: unknown) => {

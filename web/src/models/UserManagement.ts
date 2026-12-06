@@ -89,8 +89,15 @@ export function attributeLabel(name: string): string {
 
 const extraAttributePrefix = "extra.";
 
-const encodeExtraFormKey = (name: string) =>
-    name.replaceAll(/[%.[\]]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+const reservedFormKeys = new Set(["__proto__", "constructor", "prototype"]);
+
+const encodeFormKeyCharacter = (char: string) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`;
+
+const encodeExtraFormKey = (name: string) => {
+    const encoded = name.replaceAll(/[%.[\]"'|]/g, encodeFormKeyCharacter);
+
+    return reservedFormKeys.has(encoded) ? `${encodeFormKeyCharacter(encoded.charAt(0))}${encoded.slice(1)}` : encoded;
+};
 
 const decodeExtraFormKey = (key: string) =>
     key.replaceAll(/%([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
@@ -134,14 +141,42 @@ export function extraAttributeName(key: string): string {
     return decodeExtraFormKey(key);
 }
 
+const standardAttributes = new Set([
+    "username",
+    "password",
+    "common_name",
+    "display_name",
+    "given_name",
+    "family_name",
+    "middle_name",
+    "nickname",
+    "gender",
+    "birthdate",
+    "website",
+    "profile",
+    "picture",
+    "zoneinfo",
+    "locale",
+    "phone_number",
+    "phone_extension",
+    "mail",
+    "groups",
+    ...addressFields,
+]);
+
 /**
  * Returns true if the attribute is required, accepting the bare name of an extra attribute as the LDAP backend
- * reports it and the prefixed name as the file backend reports it.
+ * reports it and the prefixed name as the file backend reports it. A bare name which is also the name of a standard
+ * attribute refers to that attribute, not to the extra attribute.
  */
 export function isRequiredAttribute(required: string[], name: string): boolean {
     if (required.includes(name)) return true;
 
-    return name.startsWith(extraAttributePrefix) && required.includes(name.slice(extraAttributePrefix.length));
+    if (!name.startsWith(extraAttributePrefix)) return false;
+
+    const bare = name.slice(extraAttributePrefix.length);
+
+    return !standardAttributes.has(bare) && required.includes(bare);
 }
 
 /**
