@@ -1979,7 +1979,8 @@ func TestChangeUserPATCH(t *testing.T) {
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was modified by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0", "fields": "mail"})
 
-				assert.NotContains(t, mock.LogEntryN(0).Data, "new@example.com")
+				assert.Equal(t, logrus.Fields{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0", "fields": "mail"}, mock.LogEntryN(0).Data)
+				assert.NotContains(t, mock.LogEntryN(0).Message, "new@example.com")
 			},
 		},
 		{
