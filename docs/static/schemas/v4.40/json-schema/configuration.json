@@ -1568,16 +1568,16 @@
             "type": "string"
           },
           "type": "array",
-          "title": "Additional Object Classes for Users",
-          "description": "Additional object classes for new users."
+          "title": "Object Classes for Users",
+          "description": "The object classes assigned to created users, which replace the implementation defaults."
         },
         "group_object_classes": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "title": "Additional Object Classes for Groups",
-          "description": "Additional object classes for new group."
+          "title": "Object Classes for Groups",
+          "description": "The object classes assigned to created groups, which replace the implementation defaults."
         }
       },
       "additionalProperties": false,
