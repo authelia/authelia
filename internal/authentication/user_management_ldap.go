@@ -724,6 +724,10 @@ func encodeLDAPExtraAttributeInteger(value any) (string, error) {
 			return "", fmt.Errorf("value '%v' is not an integer", value)
 		}
 
+		if math.Abs(f) >= utils.MaxExactFloatInteger {
+			return "", fmt.Errorf("value '%v' can't be represented exactly as an integer: provide it as a string", value)
+		}
+
 		return strconv.FormatInt(int64(f), 10), nil
 	default:
 		return "", fmt.Errorf("value '%v' of type '%T' is not an integer", value, value)

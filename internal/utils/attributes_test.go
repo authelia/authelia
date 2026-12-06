@@ -67,6 +67,10 @@ func TestConvertAttributeValueInteger(t *testing.T) {
 		{name: "ShouldErrorOnFloat64AboveRange", value: math.Inf(1), expectedErr: "invalid integer value: +Inf"},
 		{name: "ShouldErrorOnFloat64BelowRange", value: math.Inf(-1), expectedErr: "invalid integer value: -Inf"},
 		{name: "ShouldErrorOnWrongType", value: true, expectedErr: "invalid integer value of type 'bool': true"},
+		{name: "ShouldRejectUnsafeFloat", value: float64(9007199254740993), expectedErr: "invalid integer value: 9.007199254740992e+15 can't be represented exactly: provide it as a string"},
+		{name: "ShouldRejectUnsafeNegativeFloat", value: float64(-9007199254740992), expectedErr: "invalid integer value: -9.007199254740992e+15 can't be represented exactly: provide it as a string"},
+		{name: "ShouldAcceptLargestSafeFloat", value: float64(9007199254740991), expected: 9007199254740991},
+		{name: "ShouldAcceptLargeIntegerString", value: "9007199254740993", expected: 9007199254740993},
 	}
 
 	for _, tc := range testCases {

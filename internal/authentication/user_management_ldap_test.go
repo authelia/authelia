@@ -8618,6 +8618,26 @@ func TestEncodeExtraAttribute(t *testing.T) {
 			Err:       "invalid value for extra attribute 'employee_number': value '1e+19' is not an integer",
 		},
 		{
+			Name:      "ShouldRejectUnsafeFloat",
+			Attribute: "employee_number",
+			Value:     float64(9007199254740993),
+			Err:       "invalid value for extra attribute 'employee_number': value '9.007199254740992e+15' can't be represented exactly as an integer: provide it as a string",
+		},
+		{
+			Name:      "ShouldAcceptLargestSafeFloat",
+			Attribute: "employee_number",
+			Value:     float64(9007199254740991),
+			Expected:  "employeeNumber",
+			Values:    []string{"9007199254740991"},
+		},
+		{
+			Name:      "ShouldAcceptLargeIntegerString",
+			Attribute: "employee_number",
+			Value:     "9007199254740993",
+			Expected:  "employeeNumber",
+			Values:    []string{"9007199254740993"},
+		},
+		{
 			Name:      "ShouldRejectNaN",
 			Attribute: "employee_number",
 			Value:     math.NaN(),

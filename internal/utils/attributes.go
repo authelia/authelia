@@ -90,6 +90,10 @@ func convertAttributeValueBoolean(value any) (any, error) {
 	}
 }
 
+// MaxExactFloatInteger is the magnitude from which a float64 can no longer represent every integer exactly. Integer
+// values decoded from JSON numbers at or above it may have been rounded and must be provided as strings instead.
+const MaxExactFloatInteger = 1 << 53
+
 func convertAttributeValueInteger(value any) (any, error) {
 	switch v := value.(type) {
 	case int:
@@ -99,6 +103,10 @@ func convertAttributeValueInteger(value any) (any, error) {
 	case float64:
 		if v != math.Trunc(v) || v < math.MinInt64 || v >= math.MaxInt64 {
 			return nil, fmt.Errorf("invalid integer value: %v", v)
+		}
+
+		if math.Abs(v) >= MaxExactFloatInteger {
+			return nil, fmt.Errorf("invalid integer value: %v can't be represented exactly: provide it as a string", v)
 		}
 
 		return int64(v), nil
