@@ -185,3 +185,66 @@ it("ignores the error of a call that a later call superseded", async () => {
 
     vi.mocked(console.error).mockRestore();
 });
+
+it("ignores the result of an earlier call that finishes while a later call is pending", async () => {
+    let resolveFirst: (value: string) => void = () => {};
+    let resolveSecond: (value: string) => void = () => {};
+    const mockFn = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveFirst = resolve)))
+        .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveSecond = resolve)));
+    const { result } = renderHook(() => useRemoteCall(mockFn));
+
+    await act(async () => {
+        result.current[1]();
+        result.current[1]();
+    });
+
+    await act(async () => {
+        resolveFirst("first");
+    });
+
+    expect(result.current[0]).toBeUndefined();
+    expect(result.current[2]).toBe(true);
+
+    await act(async () => {
+        resolveSecond("second");
+    });
+
+    expect(result.current[0]).toBe("second");
+    expect(result.current[2]).toBe(false);
+});
+
+it("ignores the error of an earlier call that fails while a later call is pending", async () => {
+    let rejectFirst: (err: Error) => void = () => {};
+    let resolveSecond: (value: string) => void = () => {};
+    const mockFn = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<string>((_, reject) => (rejectFirst = reject)))
+        .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveSecond = resolve)));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { result } = renderHook(() => useRemoteCall(mockFn));
+
+    await act(async () => {
+        result.current[1]();
+        result.current[1]();
+    });
+
+    await act(async () => {
+        rejectFirst(new Error("stale"));
+    });
+
+    expect(result.current[3]).toBeUndefined();
+    expect(result.current[2]).toBe(true);
+
+    await act(async () => {
+        resolveSecond("second");
+    });
+
+    expect(result.current[0]).toBe("second");
+    expect(result.current[3]).toBeUndefined();
+    expect(result.current[2]).toBe(false);
+
+    vi.mocked(console.error).mockRestore();
+});
