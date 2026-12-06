@@ -93,7 +93,17 @@ func (ctx *AutheliaCtx) secondFactorMethods(webauthnAvailable bool) (methods []s
 
 // SetJSONError sets the body of the response to an JSON error KO message.
 func (ctx *AutheliaCtx) SetJSONError(message ErrorMessage) {
-	if err := ctx.ReplyJSON(ErrorResponse{Status: "KO", Code: message.Code, Message: message.Message}, 0); err != nil {
+	ctx.setJSONMessage("KO", message)
+}
+
+// SetJSONWarning sets the body of the response to a JSON OK message which carries a warning code for an operation that
+// completed but left follow up work incomplete.
+func (ctx *AutheliaCtx) SetJSONWarning(message ErrorMessage) {
+	ctx.setJSONMessage("OK", message)
+}
+
+func (ctx *AutheliaCtx) setJSONMessage(status string, message ErrorMessage) {
+	if err := ctx.ReplyJSON(ErrorResponse{Status: status, Code: message.Code, Message: message.Message}, 0); err != nil {
 		ctx.Logger.Error(err)
 	}
 }
@@ -958,3 +968,15 @@ var (
 	_ session.CachingContext = (*AutheliaCtx)(nil)
 	_ session.LoggingContext = (*AutheliaCtx)(nil)
 )
+
+// PathParam returns the percent-decoded value of the named route path parameter. The router matches against the original
+// encoded path, so values such as an email address arrive encoded. An empty string is returned when the parameter is
+// not present, and an error when the value is not correctly encoded.
+func PathParam(ctx *AutheliaCtx, name string) (value string, err error) {
+	raw, ok := ctx.UserValue(name).(string)
+	if !ok {
+		return "", nil
+	}
+
+	return url.PathUnescape(raw)
+}

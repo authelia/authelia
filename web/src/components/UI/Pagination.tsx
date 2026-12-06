@@ -1,14 +1,18 @@
+import { useId } from "react";
+
 import { cn } from "cn";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@components/UI/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@components/UI/DropdownMenu";
+import { PAGE_SIZE_OPTIONS } from "@constants/Pagination";
 
 interface PaginationProps {
     page: number;
     pageSize: number;
     total: number;
-    pageSizeOptions?: number[];
+    pageSizeOptions?: readonly number[];
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     className?: string;
@@ -18,12 +22,15 @@ function Pagination({
     className,
     onPageChange,
     onPageSizeChange,
-    page,
+    page: requestedPage,
     pageSize,
-    pageSizeOptions = [10, 25, 50, 100],
+    pageSizeOptions = PAGE_SIZE_OPTIONS,
     total,
 }: PaginationProps) {
+    const { t: translate } = useTranslation("settings");
+    const baseId = useId();
     const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, lastPage);
     const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
     const rangeEnd = Math.min(total, page * pageSize);
 
@@ -36,14 +43,14 @@ function Pagination({
             )}
         >
             <div data-slot="pagination-range" className="text-center text-muted-foreground">
-                {rangeStart}-{rangeEnd} of {total}
+                {translate("{{start}}-{{end}} of {{total}}", { end: rangeEnd, start: rangeStart, total })}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-4">
                 <DropdownMenu>
                     <DropdownMenuTrigger
                         render={
-                            <Button id="pagination-page-size" size="sm" variant="outline">
-                                {pageSize} / page
+                            <Button id={`${baseId}-page-size`} size="sm" variant="outline">
+                                {translate("{{size}} / page", { size: pageSize })}
                                 <ChevronDownIcon />
                             </Button>
                         }
@@ -51,16 +58,16 @@ function Pagination({
                     <DropdownMenuContent align="end">
                         {pageSizeOptions.map((option) => (
                             <DropdownMenuItem key={option} onClick={() => onPageSizeChange(option)}>
-                                {option} / page
+                                {translate("{{size}} / page", { size: option })}
                             </DropdownMenuItem>
                         ))}
                     </DropdownMenuContent>
                 </DropdownMenu>
                 <div className="flex items-center gap-1">
                     <Button
-                        aria-label="Previous page"
+                        aria-label={translate("Previous page")}
                         disabled={page <= 1}
-                        id="pagination-prev"
+                        id={`${baseId}-prev`}
                         onClick={() => onPageChange(page - 1)}
                         size="icon"
                         variant="outline"
@@ -68,9 +75,9 @@ function Pagination({
                         <ChevronLeftIcon />
                     </Button>
                     <Button
-                        aria-label="Next page"
+                        aria-label={translate("Next page")}
                         disabled={page >= lastPage}
-                        id="pagination-next"
+                        id={`${baseId}-next`}
                         onClick={() => onPageChange(page + 1)}
                         size="icon"
                         variant="outline"

@@ -253,20 +253,6 @@ func (mr *MockStorageMockRecorder) CountUsersWithRecoveryCodes(ctx any) *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUsersWithRecoveryCodes", reflect.TypeOf((*MockStorage)(nil).CountUsersWithRecoveryCodes), ctx)
 }
 
-// CreateExistingUserMetadata mocks base method.
-func (m *MockStorage) CreateExistingUserMetadata(ctx context.Context, username string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreateExistingUserMetadata", ctx, username)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// CreateExistingUserMetadata indicates an expected call of CreateExistingUserMetadata.
-func (mr *MockStorageMockRecorder) CreateExistingUserMetadata(ctx, username any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateExistingUserMetadata", reflect.TypeOf((*MockStorage)(nil).CreateExistingUserMetadata), ctx, username)
-}
-
 // CreateNewUserMetadata mocks base method.
 func (m *MockStorage) CreateNewUserMetadata(ctx context.Context, username string) error {
 	m.ctrl.T.Helper()
@@ -365,6 +351,20 @@ func (mr *MockStorageMockRecorder) DeleteExternalIdentityLink(ctx, username, id 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExternalIdentityLink", reflect.TypeOf((*MockStorage)(nil).DeleteExternalIdentityLink), ctx, username, id)
 }
 
+// DeleteIdentityVerificationsByUsername mocks base method.
+func (m *MockStorage) DeleteIdentityVerificationsByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteIdentityVerificationsByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteIdentityVerificationsByUsername indicates an expected call of DeleteIdentityVerificationsByUsername.
+func (mr *MockStorageMockRecorder) DeleteIdentityVerificationsByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteIdentityVerificationsByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteIdentityVerificationsByUsername), ctx, username)
+}
+
 // DeletePreferredDuoDevice mocks base method.
 func (m *MockStorage) DeletePreferredDuoDevice(ctx context.Context, username string) error {
 	m.ctrl.T.Helper()
@@ -422,6 +422,20 @@ func (mr *MockStorageMockRecorder) DeleteUserByUsername(ctx, username any) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUserByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteUserByUsername), ctx, username)
 }
 
+// DeleteUserPreferencesByUsername mocks base method.
+func (m *MockStorage) DeleteUserPreferencesByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteUserPreferencesByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteUserPreferencesByUsername indicates an expected call of DeleteUserPreferencesByUsername.
+func (mr *MockStorageMockRecorder) DeleteUserPreferencesByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUserPreferencesByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteUserPreferencesByUsername), ctx, username)
+}
+
 // DeleteWebAuthnCredential mocks base method.
 func (m *MockStorage) DeleteWebAuthnCredential(ctx context.Context, kid string) error {
 	m.ctrl.T.Helper()
@@ -448,6 +462,20 @@ func (m *MockStorage) DeleteWebAuthnCredentialByUsername(ctx context.Context, us
 func (mr *MockStorageMockRecorder) DeleteWebAuthnCredentialByUsername(ctx, username, description any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebAuthnCredentialByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteWebAuthnCredentialByUsername), ctx, username, description)
+}
+
+// DeleteWebAuthnUsersByUsername mocks base method.
+func (m *MockStorage) DeleteWebAuthnUsersByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteWebAuthnUsersByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteWebAuthnUsersByUsername indicates an expected call of DeleteWebAuthnUsersByUsername.
+func (mr *MockStorageMockRecorder) DeleteWebAuthnUsersByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebAuthnUsersByUsername", reflect.TypeOf((*MockStorage)(nil).DeleteWebAuthnUsersByUsername), ctx, username)
 }
 
 // DenyOAuth2DeviceCodeSession mocks base method.
@@ -524,21 +552,6 @@ func (mr *MockStorageMockRecorder) GetAuthenticationLogsStats(ctx any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuthenticationLogsStats", reflect.TypeOf((*MockStorage)(nil).GetAuthenticationLogsStats), ctx)
 }
 
-// LoadAllUserInfo mocks base method.
-func (m *MockStorage) LoadAllUserInfo(ctx context.Context) ([]model.UserInfo, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LoadAllUserInfo", ctx)
-	ret0, _ := ret[0].([]model.UserInfo)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// LoadAllUserInfo indicates an expected call of LoadAllUserInfo.
-func (mr *MockStorageMockRecorder) LoadAllUserInfo(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadAllUserInfo", reflect.TypeOf((*MockStorage)(nil).LoadAllUserInfo), ctx)
-}
-
 // LoadAllUserInfoAndMetadata mocks base method.
 func (m *MockStorage) LoadAllUserInfoAndMetadata(ctx context.Context) ([]model.UserInfo, error) {
 	m.ctrl.T.Helper()
@@ -552,21 +565,6 @@ func (m *MockStorage) LoadAllUserInfoAndMetadata(ctx context.Context) ([]model.U
 func (mr *MockStorageMockRecorder) LoadAllUserInfoAndMetadata(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadAllUserInfoAndMetadata", reflect.TypeOf((*MockStorage)(nil).LoadAllUserInfoAndMetadata), ctx)
-}
-
-// LoadAllUsersMetadata mocks base method.
-func (m *MockStorage) LoadAllUsersMetadata(ctx context.Context) ([]model.UserInfo, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LoadAllUsersMetadata", ctx)
-	ret0, _ := ret[0].([]model.UserInfo)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// LoadAllUsersMetadata indicates an expected call of LoadAllUsersMetadata.
-func (mr *MockStorageMockRecorder) LoadAllUsersMetadata(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadAllUsersMetadata", reflect.TypeOf((*MockStorage)(nil).LoadAllUsersMetadata), ctx)
 }
 
 // LoadBannedIP mocks base method.
@@ -1093,6 +1091,21 @@ func (mr *MockStorageMockRecorder) LoadUserInfo(ctx, username any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadUserInfo", reflect.TypeOf((*MockStorage)(nil).LoadUserInfo), ctx, username)
 }
 
+// LoadUserInfoAndMetadataByUsername mocks base method.
+func (m *MockStorage) LoadUserInfoAndMetadataByUsername(ctx context.Context, username string) (model.UserInfo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadUserInfoAndMetadataByUsername", ctx, username)
+	ret0, _ := ret[0].(model.UserInfo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadUserInfoAndMetadataByUsername indicates an expected call of LoadUserInfoAndMetadataByUsername.
+func (mr *MockStorageMockRecorder) LoadUserInfoAndMetadataByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadUserInfoAndMetadataByUsername", reflect.TypeOf((*MockStorage)(nil).LoadUserInfoAndMetadataByUsername), ctx, username)
+}
+
 // LoadUserMetadataByUsername mocks base method.
 func (m *MockStorage) LoadUserMetadataByUsername(ctx context.Context, username string) (model.UserInfo, error) {
 	m.ctrl.T.Helper()
@@ -1356,6 +1369,20 @@ func (mr *MockStorageMockRecorder) RevokeOAuth2SessionByRequestID(ctx, sessionTy
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2SessionByRequestID", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2SessionByRequestID), ctx, sessionType, requestID)
 }
 
+// RevokeOAuth2SessionsByUsername mocks base method.
+func (m *MockStorage) RevokeOAuth2SessionsByUsername(ctx context.Context, username string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeOAuth2SessionsByUsername", ctx, username)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeOAuth2SessionsByUsername indicates an expected call of RevokeOAuth2SessionsByUsername.
+func (mr *MockStorageMockRecorder) RevokeOAuth2SessionsByUsername(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2SessionsByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2SessionsByUsername), ctx, username)
+}
+
 // RevokeOneTimeCode mocks base method.
 func (m *MockStorage) RevokeOneTimeCode(ctx context.Context, id uuid.UUID, ip model.IP) error {
 	m.ctrl.T.Helper()
@@ -1368,6 +1395,20 @@ func (m *MockStorage) RevokeOneTimeCode(ctx context.Context, id uuid.UUID, ip mo
 func (mr *MockStorageMockRecorder) RevokeOneTimeCode(ctx, id, ip any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOneTimeCode", reflect.TypeOf((*MockStorage)(nil).RevokeOneTimeCode), ctx, id, ip)
+}
+
+// RevokeOneTimeCodeByID mocks base method.
+func (m *MockStorage) RevokeOneTimeCodeByID(ctx context.Context, id int, ip model.IP) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeOneTimeCodeByID", ctx, id, ip)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeOneTimeCodeByID indicates an expected call of RevokeOneTimeCodeByID.
+func (mr *MockStorageMockRecorder) RevokeOneTimeCodeByID(ctx, id, ip any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOneTimeCodeByID", reflect.TypeOf((*MockStorage)(nil).RevokeOneTimeCodeByID), ctx, id, ip)
 }
 
 // RevokeRecoveryCodesByUsername mocks base method.
@@ -2125,17 +2166,17 @@ func (mr *MockStorageMockRecorder) UpdateOAuth2RefreshTokenSessionRequest(ctx, a
 }
 
 // UpdatePasswordChangedDateByUsername mocks base method.
-func (m *MockStorage) UpdatePasswordChangedDateByUsername(ctx context.Context, username string) error {
+func (m *MockStorage) UpdatePasswordChangedDateByUsername(ctx context.Context, username string, changedAt time.Time) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdatePasswordChangedDateByUsername", ctx, username)
+	ret := m.ctrl.Call(m, "UpdatePasswordChangedDateByUsername", ctx, username, changedAt)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdatePasswordChangedDateByUsername indicates an expected call of UpdatePasswordChangedDateByUsername.
-func (mr *MockStorageMockRecorder) UpdatePasswordChangedDateByUsername(ctx, username any) *gomock.Call {
+func (mr *MockStorageMockRecorder) UpdatePasswordChangedDateByUsername(ctx, username, changedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePasswordChangedDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdatePasswordChangedDateByUsername), ctx, username)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePasswordChangedDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdatePasswordChangedDateByUsername), ctx, username, changedAt)
 }
 
 // UpdateTOTPConfigurationSignIn mocks base method.
@@ -2153,17 +2194,17 @@ func (mr *MockStorageMockRecorder) UpdateTOTPConfigurationSignIn(ctx, id, lastUs
 }
 
 // UpdateUserSignInDateByUsername mocks base method.
-func (m *MockStorage) UpdateUserSignInDateByUsername(ctx context.Context, username string) error {
+func (m *MockStorage) UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateUserSignInDateByUsername", ctx, username)
+	ret := m.ctrl.Call(m, "UpdateUserSignInDateByUsername", ctx, username, signedInAt)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdateUserSignInDateByUsername indicates an expected call of UpdateUserSignInDateByUsername.
-func (mr *MockStorageMockRecorder) UpdateUserSignInDateByUsername(ctx, username any) *gomock.Call {
+func (mr *MockStorageMockRecorder) UpdateUserSignInDateByUsername(ctx, username, signedInAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUserSignInDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdateUserSignInDateByUsername), ctx, username)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUserSignInDateByUsername", reflect.TypeOf((*MockStorage)(nil).UpdateUserSignInDateByUsername), ctx, username, signedInAt)
 }
 
 // UpdateWebAuthnCredentialDescription mocks base method.

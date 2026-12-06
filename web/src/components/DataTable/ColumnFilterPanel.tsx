@@ -25,12 +25,30 @@ function truncate(value: string): string {
     return value.length > MAX_VALUE_LENGTH ? `${value.slice(0, MAX_VALUE_LENGTH)}…` : value;
 }
 
-function toDateInputValue(ms: null | number): string {
-    return ms == null ? "" : new Date(ms).toISOString().slice(0, 10);
+function pad(value: number): string {
+    return String(value).padStart(2, "0");
 }
 
-function fromDateInputValue(input: string): null | number {
-    return input === "" ? null : new Date(input).getTime();
+function toDateInputValue(ms: null | number): string {
+    if (ms == null) {
+        return "";
+    }
+
+    const date = new Date(ms);
+
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function fromDateInputValue(input: string, endOfDay: boolean): null | number {
+    if (input === "") {
+        return null;
+    }
+
+    const [year, month, day] = input.split("-").map(Number);
+
+    return endOfDay
+        ? new Date(year, month - 1, day, 23, 59, 59, 999).getTime()
+        : new Date(year, month - 1, day).getTime();
 }
 
 function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnFilterPanelProps<T>>) {
@@ -53,7 +71,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
                         onChange={(event) =>
                             column.setFilterValue({
                                 ...value,
-                                from: fromDateInputValue(event.target.value),
+                                from: fromDateInputValue(event.target.value, false),
                             } satisfies ColumnFilterValue)
                         }
                         type="date"
@@ -67,7 +85,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
                         onChange={(event) =>
                             column.setFilterValue({
                                 ...value,
-                                to: fromDateInputValue(event.target.value),
+                                to: fromDateInputValue(event.target.value, true),
                             } satisfies ColumnFilterValue)
                         }
                         type="date"
@@ -89,14 +107,12 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
 
     const selectedValues = filterValue?.mode === "values" ? filterValue.values : [];
     const facets = column.getFacetedUniqueValues() as Map<string, number>;
-    const allOptions = Array.from(facets.keys())
-        .filter((option) => option !== EMPTY_VALUE_PLACEHOLDER)
-        .sort((a, b) => a.localeCompare(b));
-    const loadedOptions = allOptions.slice(0, loadedCount);
-    const options = search.trim()
-        ? loadedOptions.filter((option) => option.toLowerCase().includes(search.trim().toLowerCase()))
-        : loadedOptions;
-    const hasMore = loadedOptions.length < allOptions.length;
+    const allOptions = Array.from(facets.keys()).sort((a, b) => a.localeCompare(b));
+    const matchingOptions = search.trim()
+        ? allOptions.filter((option) => option.toLowerCase().includes(search.trim().toLowerCase()))
+        : allOptions;
+    const options = matchingOptions.slice(0, loadedCount);
+    const hasMore = options.length < matchingOptions.length;
 
     const toggleValue = (option: string, checked: boolean) => {
         const next = checked ? [...selectedValues, option] : selectedValues.filter((value) => value !== option);
@@ -107,6 +123,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
     return (
         <div className="flex flex-col gap-2">
             <Input
+                aria-label={translate("Search values")}
                 className="h-9"
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={translate("Search values")}
@@ -129,7 +146,7 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
                                     onCheckedChange={(checked) => toggleValue(option, checked === true)}
                                 />
                                 <label className="flex-1 truncate" htmlFor={checkboxId}>
-                                    {truncate(option)}
+                                    {option === EMPTY_VALUE_PLACEHOLDER ? translate("No value") : truncate(option)}
                                 </label>
                                 <span className="text-xs text-muted-foreground">{facets.get(option)}</span>
                             </div>

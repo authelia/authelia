@@ -19,23 +19,38 @@ import (
 	"github.com/authelia/authelia/v4/internal/templates"
 )
 
-// MintTokenAndSendPasswordResetEmail mints an identity verification token and emails it to the user.
-func MintTokenAndSendPasswordResetEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity) (success bool, err error) {
-	jti, err := uuid.NewRandom()
-	if err != nil {
-		ctx.GetLogger().WithError(err).Error("Error occurred generating UUIDv4 jti for identity verification")
-		ctx.SetJSONError(messageOperationFailed)
+// IdentityVerificationSigner signs an identity verification token with the secret and returns the encoded token.
+type IdentityVerificationSigner func(token *jwt.Token, secret []byte) (signed string, err error)
 
-		return false, err
-	}
+func defaultIdentityVerificationSigner(token *jwt.Token, secret []byte) (signed string, err error) {
+	return token.SignedString(secret)
+}
 
+// MintTokenAndSendPasswordResetEmail mints an identity verification token and emails it to the user. It does not write
+// to the response, the caller is responsible for the response when an error is returned.
+func MintTokenAndSendPasswordResetEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity) (err error) {
+	return MintTokenWithSignerAndSendEmail(ctx, args, identity, defaultIdentityVerificationSigner)
+}
+
+// MintTokenWithSignerAndSendEmail is MintTokenAndSendPasswordResetEmail with an explicit token signer.
+func MintTokenWithSignerAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity, signer IdentityVerificationSigner) (err error) {
 	var issuerURL *url.URL
 
 	if issuerURL, err = ctx.IssuerURL(); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred determining issuer for identity verification")
-		ctx.SetJSONError(messageOperationFailed)
 
-		return false, err
+		return err
+	}
+
+	return mintTokenAndSendEmail(ctx, args, identity, issuerURL, signer)
+}
+
+func mintTokenAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity, issuerURL *url.URL, signer IdentityVerificationSigner) (err error) {
+	jti, err := uuid.NewRandom()
+	if err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred generating UUIDv4 jti for identity verification")
+
+		return err
 	}
 
 	verification := model.NewIdentityVerification(jti, identity.Username, args.ActionClaim, ctx.RemoteIP(), ctx.Configuration.IdentityValidation.ResetPassword.JWTExpiration)
@@ -58,19 +73,17 @@ func MintTokenAndSendPasswordResetEmail(ctx *AutheliaCtx, args IdentityVerificat
 
 	token := jwt.NewWithClaims(method, claims)
 
-	signedToken, err := token.SignedString([]byte(ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret))
+	signedToken, err := signer(token, []byte(ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret))
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred signing the identity verification token")
-		ctx.SetJSONError(messageOperationFailed)
 
-		return false, err
+		return err
 	}
 
 	if err = ctx.Providers.StorageProvider.SaveIdentityVerification(ctx, verification); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred saving the identity verification")
-		ctx.SetJSONError(messageOperationFailed)
 
-		return false, err
+		return err
 	}
 
 	linkURL := &url.URL{
@@ -112,17 +125,16 @@ func MintTokenAndSendPasswordResetEmail(ctx *AutheliaCtx, args IdentityVerificat
 		RemoteIP:           ctx.RemoteIP().String(),
 	}
 
-	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to confirm identity for registering a device.",
-		identity.Username, identity.Email)
+	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to confirm identity for %s.",
+		identity.Username, identity.Email, args.ActionClaim)
 
 	if err = ctx.Providers.Notifier.Send(ctx, identity.Address(), args.MailTitle, ctx.Providers.Templates.GetIdentityVerificationJWTEmailTemplate(), data); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred sending the identity verification email")
-		ctx.SetJSONError(messageOperationFailed)
 
-		return false, err
+		return err
 	}
 
-	return true, nil
+	return nil
 }
 
 // IdentityVerificationStart the handler for initiating the identity validation process.
@@ -132,7 +144,19 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 	}
 
 	return func(ctx *AutheliaCtx) {
-		if err := ctx.RegenerateSession(); err != nil {
+		var (
+			issuerURL *url.URL
+			err       error
+		)
+
+		if issuerURL, err = ctx.IssuerURL(); err != nil {
+			ctx.GetLogger().WithError(err).Error("Error occurred determining issuer for identity verification")
+			ctx.SetJSONError(messageOperationFailed)
+
+			return
+		}
+
+		if err = ctx.RegenerateSession(); err != nil {
 			ctx.GetLogger().WithError(err).Error("Error occurred regenerating user session")
 			ctx.SetJSONError(messageOperationFailed)
 
@@ -149,25 +173,19 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 		identity, err := args.IdentityRetrieverFunc(ctx)
 		if err != nil {
 			// In that case we reply ok to avoid user enumeration.
-			ctx.Logger.Error(err)
+			ctx.GetLogger().Error(err)
 			ctx.ReplyOK()
 
 			return
 		}
 
-		success, err = MintTokenAndSendPasswordResetEmail(ctx, args, identity)
-		if err != nil {
-			ctx.ReplyOK()
+		if err = mintTokenAndSendEmail(ctx, args, identity, issuerURL, defaultIdentityVerificationSigner); err != nil {
+			ctx.SetJSONError(messageOperationFailed)
 
 			return
 		}
 
-		if !success {
-			ctx.Logger.Errorf("Identity verification failed for user '%s'.", identity.Username)
-			ctx.ReplyOK()
-
-			return
-		}
+		success = true
 
 		ctx.ReplyOK()
 	}
@@ -176,7 +194,7 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 // IdentityVerificationFinish the middleware for finishing the identity validation process.
 //
 //nolint:gocyclo
-func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(ctx *AutheliaCtx, username string)) RequestHandler {
+func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(ctx *AutheliaCtx, username, action string)) RequestHandler {
 	return func(ctx *AutheliaCtx) {
 		var finishBody IdentityVerificationFinishBody
 
@@ -279,7 +297,15 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 		}
 
 		// Verify that the action claim in the token is the one expected for the given endpoint.
-		if claims.Action != args.ActionClaim {
+		switch {
+		case args.IsActionValidFunc != nil:
+			if !args.IsActionValidFunc(ctx, claims.Action) {
+				ctx.GetLogger().Errorf("Error occurred handling the identity verification token, the token action '%s' is not allowed by the endpoint", claims.Action)
+				ctx.SetJSONError(messageOperationFailed)
+
+				return
+			}
+		case claims.Action != args.ActionClaim:
 			ctx.GetLogger().Errorf("Error occurred handling the identity verification token, the token action '%s' does not match the endpoint action '%s' which is not allowed", claims.Action, args.ActionClaim)
 			ctx.SetJSONError(messageOperationFailed)
 
@@ -307,6 +333,6 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 			return
 		}
 
-		next(ctx, claims.Username)
+		next(ctx, claims.Username, claims.Action)
 	}
 }

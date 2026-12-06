@@ -50,3 +50,12 @@ it("calls onCancel when cancel is clicked", () => {
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
 });
+
+it("calls onCancel when dismissed", () => {
+    render(<VerifyExitDialog open={true} onConfirm={onConfirm} onCancel={onCancel} />);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+});

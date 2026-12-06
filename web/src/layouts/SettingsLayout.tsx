@@ -21,9 +21,10 @@ import {
     SettingsTwoFactorAuthenticationSubRoute,
     SettingsUserManagementSubRoute,
 } from "@constants/Routes";
+import AdminElevationContextProvider from "@contexts/AdminElevationContext";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useUserInfoGET } from "@hooks/UserInfo";
-import { useAdminConfigurationGET } from "@hooks/UserManagement";
+import { Administration } from "@models/UserInfo";
 import { getExternalIdentityLogin } from "@utils/Configuration";
 
 export interface Props {
@@ -38,12 +39,10 @@ const SettingsLayout = function (props: Props) {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
     const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
-    const [adminConfig, fetchAdminConfig, , fetchAdminConfigError] = useAdminConfigurationGET();
 
     useEffect(() => {
         fetchUserInfo();
-        fetchAdminConfig();
-    }, [fetchUserInfo, fetchAdminConfig]);
+    }, [fetchUserInfo]);
 
     useEffect(() => {
         document.title = translate("Settings - {{authelia}}", { authelia: atob(String.fromCodePoint(...EncodedName)) });
@@ -55,25 +54,15 @@ const SettingsLayout = function (props: Props) {
         (item: NavItem) => {
             if (item.keyname === "external-identity" && !getExternalIdentityLogin()) return false;
 
-            if (!item.requireAdmin && !item.requireGroupManagement) return true;
+            if (!item.requireAdministration) return true;
 
-            if (fetchAdminConfigError || !adminConfig || fetchUserInfoError || !userInfo) {
+            if (fetchUserInfoError || !userInfo) {
                 return false;
             }
 
-            const isAdmin = adminConfig?.enabled && userInfo?.groups?.includes(adminConfig?.admin_group);
-
-            if (item.requireAdmin && !isAdmin) {
-                return false;
-            }
-
-            if (item.requireGroupManagement && !adminConfig?.group_management_enabled) {
-                return false;
-            }
-
-            return true;
+            return userInfo.administration?.[item.requireAdministration] === true;
         },
-        [adminConfig, userInfo, fetchAdminConfigError, fetchUserInfoError],
+        [userInfo, fetchUserInfoError],
     );
 
     const handleToggleDrawer = (event: SyntheticEvent) => {
@@ -125,7 +114,9 @@ const SettingsLayout = function (props: Props) {
                     </div>
                 </SheetContent>
             </Sheet>
-            <main className="min-w-0 grow p-0 pt-14 sm:p-6 sm:pt-20">{props.children}</main>
+            <main className="min-w-0 grow p-0 pt-14 sm:p-6 sm:pt-20">
+                <AdminElevationContextProvider>{props.children}</AdminElevationContextProvider>
+            </main>
         </div>
     );
 };
@@ -135,8 +126,7 @@ interface NavItem {
     text: string;
     pathname: string;
     icon?: ReactNode;
-    requireAdmin?: boolean;
-    requireGroupManagement?: boolean;
+    requireAdministration?: keyof Administration;
 }
 
 const navItems: NavItem[] = [
@@ -168,15 +158,14 @@ const navItems: NavItem[] = [
         icon: <Users className="size-5 text-primary" />,
         keyname: "users",
         pathname: `${SettingsRoute}${SettingsUserManagementSubRoute}`,
-        requireAdmin: true,
+        requireAdministration: "user_management",
         text: "User Management",
     },
     {
         icon: <UsersRound className="size-5 text-primary" />,
         keyname: "groups",
         pathname: `${SettingsRoute}${SettingsGroupManagementSubRoute}`,
-        requireAdmin: true,
-        requireGroupManagement: true,
+        requireAdministration: "group_management",
         text: "Group Management",
     },
     { icon: <X className="size-5 text-destructive" />, keyname: "close", pathname: IndexRoute, text: "Close" },

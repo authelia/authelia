@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -11,18 +11,24 @@ import { Button } from "@components/UI/Button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@components/UI/Dialog";
 import { Field, FieldError, FieldLabel } from "@components/UI/Field";
 import { Input } from "@components/UI/Input";
-import { REGEX } from "@constants/Regex";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
+import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
+import { compileNameRule } from "@models/UserManagement";
 import { NewGroupRequest, postNewGroup } from "@services/GroupManagement";
 
 interface Props {
     open: boolean;
     onClose: () => void;
+    onSuccess: () => void;
 }
 
-const NewGroupDialog = ({ onClose, open }: Props) => {
+const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createSuccessNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
+    const [metadata, refetch] = useUserManagementAttributeMetadataGET();
+    const isValid = useMemo(() => compileNameRule(metadata?.group_rule), [metadata]);
 
     const {
         formState: { errors, isDirty },
@@ -36,33 +42,27 @@ const NewGroupDialog = ({ onClose, open }: Props) => {
     });
 
     useEffect(() => {
-        if (!open) {
-            reset();
-        }
+        if (open) refetch();
+    }, [open, refetch]);
+
+    useEffect(() => {
+        if (!open) reset();
     }, [open, reset]);
 
-    const onSubmit = async (data: NewGroupRequest) => {
-        try {
+    const onSubmit = (data: NewGroupRequest) =>
+        run(async () => {
             await postNewGroup(data);
             createSuccessNotification(translate("Group created successfully."));
-            reset();
+            onSuccess();
             onClose();
-        } catch {
-            createErrorNotification(translate("Error creating group"));
-        }
-    };
+        }, translate("Error creating group"));
 
     const handleClose = () => {
-        onClose();
+        if (!pending) onClose();
     };
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                if (!next) handleClose();
-            }}
-        >
+        <Dialog open={open} onOpenChange={() => handleClose()}>
             <DialogContent id="new-group-dialog" className="sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>{translate("New {{item}}", { item: translate("Group") })}</DialogTitle>
@@ -77,21 +77,29 @@ const NewGroupDialog = ({ onClose, open }: Props) => {
                             required
                             error={!!errors.name}
                             {...register("name", {
-                                pattern: {
-                                    message: translate("Invalid group name"),
-                                    value: REGEX.GROUP,
-                                },
                                 required: translate("Group name is required"),
+                                validate: (value: string) =>
+                                    !isValid ||
+                                    isValid(value) ||
+                                    translate(
+                                        "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+                                    ),
                             })}
                         />
                         {errors.name ? <FieldError>{errors.name.message}</FieldError> : null}
                     </Field>
 
                     <DialogFooter>
-                        <Button id="new-group-cancel" type="button" variant="ghost" onClick={handleClose}>
+                        <Button
+                            id="new-group-cancel"
+                            type="button"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={handleClose}
+                        >
                             {translate("Cancel")}
                         </Button>
-                        <Button id="new-group-submit" type="submit" color="primary" disabled={!isDirty}>
+                        <Button id="new-group-submit" type="submit" color="primary" disabled={!isDirty || pending}>
                             {translate("Save")}
                         </Button>
                     </DialogFooter>

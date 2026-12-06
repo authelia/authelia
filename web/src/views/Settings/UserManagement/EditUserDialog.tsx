@@ -10,21 +10,22 @@ import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription } from "@components/UI/Alert";
 import { Button } from "@components/UI/Button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@components/UI/Dialog";
-import { Field, FieldDescription, FieldLabel } from "@components/UI/Field";
-import { Input } from "@components/UI/Input";
 import { Spinner } from "@components/UI/Spinner";
 import UserFormField from "@components/UserInputField";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { UserDetailsExtended } from "@models/UserManagement";
-import { patchChangeUser } from "@services/UserManagement";
+import { UserDetailsExtended, addressFields, attributeLabel, nonMaskableFields } from "@models/UserManagement";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
+import { UserAttributeMetadataBody, patchChangeUser } from "@services/UserManagement";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
 
 interface Props {
-    user: null | UserDetailsExtended;
+    user: UserDetailsExtended;
     open: boolean;
     onClose: () => void;
+    onSuccess: () => void;
 }
 
 const basicFields = ["username", "groups", "mail"];
@@ -51,8 +52,6 @@ const standardOptionalFields = [
     "country",
 ];
 
-const addressFields = ["street_address", "locality", "region", "postal_code", "country"];
-
 // Fields that are excluded from editing
 const excludedFields = [
     "password",
@@ -65,27 +64,36 @@ const excludedFields = [
     "has_duo",
 ];
 
-const EditUserDialog = ({ onClose, open, user }: Props) => {
+const assignField = <K extends keyof UserDetailsExtended>(
+    target: Partial<UserDetailsExtended>,
+    key: K,
+    value: UserDetailsExtended[K],
+) => {
+    target[key] = value;
+};
+
+const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createSuccessNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
     const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
     const [showAdditional, setShowAdditional] = useState(false);
     const [verifyExitDialogOpen, setVerifyExitDialogOpen] = useState(false);
     const [wasOpen, setWasOpen] = useState(open);
+    const [loadedUser, setLoadedUser] = useState(user);
 
     // Check if groups field uses "groups" type (LDAP) or "text" type (file provider)
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
     useEffect(() => {
-        if (open) {
-            refetch();
-            if (shouldFetchGroups) {
-                groupsRefetch();
-            }
-        }
-    }, [open, refetch, groupsRefetch, shouldFetchGroups]);
+        if (open) refetch();
+    }, [open, refetch]);
+
+    useEffect(() => {
+        if (open && shouldFetchGroups) groupsRefetch();
+    }, [open, shouldFetchGroups, groupsRefetch]);
 
     const {
         control,
@@ -93,24 +101,24 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
         handleSubmit,
         register,
         reset,
-        setValue,
     } = useForm<UserDetailsExtended>({
-        defaultValues: user || {},
+        defaultValues: user,
     });
 
     useEffect(() => {
-        if (user) {
-            reset({ ...user, address: user.address || {} });
-        }
-    }, [user, reset]);
+        reset({ ...loadedUser, address: loadedUser.address || {} });
+    }, [loadedUser, reset]);
 
     if (open !== wasOpen) {
         setWasOpen(open);
-        if (!open && user) {
-            reset(user);
+        if (!open) {
             setShowAdditional(false);
             setVerifyExitDialogOpen(false);
         }
+    }
+
+    if (open && user !== loadedUser && !isDirty) {
+        setLoadedUser(user);
     }
 
     const categorizeFields = () => {
@@ -152,9 +160,7 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
 
     const { basic, extra, optional, required } = categorizeFields();
 
-    const buildFieldConfig = (fieldName: string) => {
-        if (!metadata) return null;
-
+    const buildFieldConfig = (attributes: UserAttributeMetadataBody, fieldName: string) => {
         const isAddressField = addressFields.includes(fieldName);
         // Extra attribute names from the backend already carry the "extra." prefix (e.g. "extra.test_flag"),
         // so they need no further prefixing here - only bare address subfields do.
@@ -162,38 +168,55 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
 
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
-            disabled: fieldName === "username",
-            label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
-            meta: metadata.supported_attributes[fieldName],
+            disabled: nonMaskableFields.includes(fieldName),
+            label: translate(`user_management.attributes.${fieldName}.label`, {
+                defaultValue: attributeLabel(fieldName),
+            }),
+            meta: attributes.supported_attributes[fieldName],
             name: fieldPath as Path<UserDetailsExtended>,
-            required: metadata.required_attributes.includes(fieldName),
+            required: attributes.required_attributes.includes(fieldName),
         };
     };
 
-    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)].filter(Boolean);
-    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)].filter(Boolean);
+    const buildFieldConfigs = (fieldNames: string[]) =>
+        metadata ? fieldNames.map((fieldName) => buildFieldConfig(metadata, fieldName)) : [];
 
-    const onSubmit = async (data: UserDetailsExtended) => {
-        if (!user) return;
+    const shownByDefaultFields = [...buildFieldConfigs(basic), ...buildFieldConfigs(required)];
+    const additionalFields = [...buildFieldConfigs(optional), ...buildFieldConfigs(extra)];
 
-        try {
+    const renderField = (field: ReturnType<typeof buildFieldConfig>) => (
+        <UserFormField
+            key={field.name}
+            idPrefix="edit-user"
+            field={field}
+            register={register}
+            control={control}
+            errors={errors}
+            options={groups}
+            usernameRule={metadata?.username_rule}
+            groupRule={metadata?.group_rule}
+        />
+    );
+
+    const onSubmit = (data: UserDetailsExtended) =>
+        run(async () => {
             const updateMask: string[] = [];
             const changedData: Partial<UserDetailsExtended> = {};
 
             (Object.keys(dirtyFields) as Array<keyof UserDetailsExtended>).forEach((key) => {
                 if (key === "extra" && dirtyFields.extra) {
-                    Object.keys(dirtyFields.extra || {}).forEach((extraKey) => {
+                    Object.keys(dirtyFields.extra).forEach((extraKey) => {
                         updateMask.push(`extra.${extraKey}`);
                     });
                     changedData.extra = data.extra;
                 } else if (key === "address" && dirtyFields.address) {
-                    Object.keys(dirtyFields.address || {}).forEach((addressKey) => {
-                        updateMask.push(`address.${addressKey}`);
+                    Object.keys(dirtyFields.address).forEach((addressKey) => {
+                        updateMask.push(addressKey);
                     });
                     changedData.address = data.address;
                 } else {
                     updateMask.push(key as string);
-                    changedData[key] = data[key] as any;
+                    assignField(changedData, key, data[key]);
                 }
             });
 
@@ -206,11 +229,9 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
             await patchChangeUser(user.username, changedData, updateMask);
             createSuccessNotification(translate("User modified successfully."));
             reset(data);
+            onSuccess();
             onClose();
-        } catch {
-            createErrorNotification(translate("Error modifying user"));
-        }
-    };
+        }, translate("Error modifying user"));
 
     const handleClose = () => {
         setVerifyExitDialogOpen(false);
@@ -218,6 +239,8 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
     };
 
     const handleSafeClose = () => {
+        if (pending) return;
+
         if (isDirty) {
             setVerifyExitDialogOpen(true);
         } else {
@@ -226,9 +249,7 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
     };
 
     const handleConfirmExit = () => {
-        if (user) {
-            reset(user);
-        }
+        reset();
         handleClose();
     };
 
@@ -238,16 +259,11 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
 
     return (
         <>
-            <Dialog
-                open={open}
-                onOpenChange={(next) => {
-                    if (!next) handleSafeClose();
-                }}
-            >
+            <Dialog open={open} onOpenChange={() => handleSafeClose()}>
                 <DialogContent id="edit-user-dialog" className="sm:max-w-lg" showCloseButton={false}>
                     <DialogHeader>
                         <DialogTitle>
-                            {translate("Edit {{item}}:", { item: translate("User") })} {user?.username}
+                            {translate("Edit {{item}}: {{name}}", { item: translate("User"), name: user.username })}
                         </DialogTitle>
                     </DialogHeader>
 
@@ -256,47 +272,29 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
                     {error && (
                         <Alert variant="destructive">
                             <AlertDescription>
-                                {translate("Error loading users")}: {error.message}
+                                {translateErrorCode(
+                                    translate,
+                                    getErrorCode(error),
+                                    translate("Error loading the user attributes"),
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
                     {groupsError && (
                         <Alert variant="destructive">
                             <AlertDescription>
-                                {translate("Error loading groups")}: {groupsError.message}
+                                {translateErrorCode(
+                                    translate,
+                                    getErrorCode(groupsError),
+                                    translate("Error loading groups"),
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
 
                     {!loading && !groupsLoading && !error && !groupsError && metadata && (
                         <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
-                            {shownByDefaultFields.map((field) =>
-                                field!.disabled ? (
-                                    <Field key={field!.name}>
-                                        <FieldLabel htmlFor={`edit-user-${field!.name}`}>{field!.label}</FieldLabel>
-                                        <Input
-                                            id={`edit-user-${field!.name}`}
-                                            type="text"
-                                            disabled
-                                            value={(user?.[field!.name as keyof UserDetailsExtended] as string) || ""}
-                                        />
-                                        {field!.description ? (
-                                            <FieldDescription>{field!.description}</FieldDescription>
-                                        ) : null}
-                                    </Field>
-                                ) : (
-                                    <UserFormField
-                                        key={field!.name}
-                                        idPrefix="edit-user"
-                                        field={field!}
-                                        register={register}
-                                        control={control}
-                                        errors={errors}
-                                        setValue={setValue}
-                                        options={groups}
-                                    />
-                                ),
-                            )}
+                            {shownByDefaultFields.map(renderField)}
 
                             {additionalFields.length > 0 && (
                                 <Button
@@ -313,24 +311,24 @@ const EditUserDialog = ({ onClose, open, user }: Props) => {
                                 </Button>
                             )}
 
-                            {showAdditional &&
-                                additionalFields.map((field) => (
-                                    <UserFormField
-                                        key={field!.name}
-                                        idPrefix="edit-user"
-                                        field={field!}
-                                        register={register}
-                                        control={control}
-                                        errors={errors}
-                                        setValue={setValue}
-                                    />
-                                ))}
+                            {showAdditional && additionalFields.map(renderField)}
 
                             <DialogFooter>
-                                <Button id="edit-user-cancel" type="button" variant="ghost" onClick={handleSafeClose}>
+                                <Button
+                                    id="edit-user-cancel"
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={pending}
+                                    onClick={handleSafeClose}
+                                >
                                     {translate("Cancel")}
                                 </Button>
-                                <Button id="edit-user-submit" type="submit" color="primary" disabled={!isDirty}>
+                                <Button
+                                    id="edit-user-submit"
+                                    type="submit"
+                                    color="primary"
+                                    disabled={!isDirty || pending}
+                                >
                                     {translate("Save")}
                                 </Button>
                             </DialogFooter>

@@ -608,6 +608,10 @@ func (s *StandaloneSuite) TestLanguageMenuScenario() {
 	suite.Run(s.T(), NewLanguageMenuScenario())
 }
 
+func (s *StandaloneSuite) TestUserManagementFileScenario() {
+	suite.Run(s.T(), NewUserManagementFileScenario())
+}
+
 func TestStandaloneSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

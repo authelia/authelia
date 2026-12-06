@@ -10,11 +10,13 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
@@ -492,6 +494,167 @@ func TestNewTemplatedFileOptions(t *testing.T) {
 			assert.Equal(t, tc.expectedTheme, opts.Theme)
 			assert.Equal(t, tc.expectedPasskeyLogin, opts.PasskeyLogin)
 			assert.Equal(t, tc.expectedExternalIdentityLogin, opts.ExternalIdentityLogin)
+		})
+	}
+}
+
+func TestNewTemplatedFileOptionsPasswordReset(t *testing.T) {
+	customURL := url.URL{Scheme: "https", Host: "reset.example.com"}
+
+	testCases := []struct {
+		Name                   string
+		Disable                bool
+		CustomURL              url.URL
+		Administration         schema.Administration
+		ExpectedStart          bool
+		ExpectedFinish         bool
+		ExpectedResetPassword  string
+		ExpectedResetCustomURL string
+	}{
+		{
+			Name:                  "ShouldEnableBothWhenResetEnabledWithoutAdministration",
+			ExpectedStart:         true,
+			ExpectedFinish:        true,
+			ExpectedResetPassword: "true",
+		},
+		{
+			Name:                  "ShouldEnableBothWhenResetEnabledWithUserManagement",
+			Administration:        schema.Administration{Enabled: true, EnableUserManagement: true},
+			ExpectedStart:         true,
+			ExpectedFinish:        true,
+			ExpectedResetPassword: "true",
+		},
+		{
+			Name:                  "ShouldDisableBothWhenResetDisabledWithoutAdministration",
+			Disable:               true,
+			ExpectedResetPassword: "false",
+		},
+		{
+			Name:                  "ShouldDisableBothWhenResetDisabledWithAdministrationWithoutUserManagement",
+			Disable:               true,
+			Administration:        schema.Administration{Enabled: true},
+			ExpectedResetPassword: "false",
+		},
+		{
+			Name:                  "ShouldEnableFinishOnlyWhenResetDisabledWithUserManagement",
+			Disable:               true,
+			Administration:        schema.Administration{Enabled: true, EnableUserManagement: true},
+			ExpectedFinish:        true,
+			ExpectedResetPassword: "false",
+		},
+		{
+			Name:                   "ShouldDisableBothWhenCustomURLWithoutAdministration",
+			CustomURL:              customURL,
+			ExpectedResetPassword:  "true",
+			ExpectedResetCustomURL: "https://reset.example.com",
+		},
+		{
+			Name:                   "ShouldEnableFinishOnlyWhenCustomURLWithUserManagement",
+			CustomURL:              customURL,
+			Administration:         schema.Administration{Enabled: true, EnableUserManagement: true},
+			ExpectedFinish:         true,
+			ExpectedResetPassword:  "true",
+			ExpectedResetCustomURL: "https://reset.example.com",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			opts := NewTemplatedFileOptions(&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset: schema.AuthenticationBackendPasswordReset{
+						Disable:   tc.Disable,
+						CustomURL: tc.CustomURL,
+					},
+				},
+				Administration: tc.Administration,
+			})
+
+			assert.Equal(t, tc.ExpectedStart, opts.EndpointsPasswordResetStart)
+			assert.Equal(t, tc.ExpectedFinish, opts.EndpointsPasswordResetFinish)
+			assert.Equal(t, tc.ExpectedResetPassword, opts.ResetPassword)
+			assert.Equal(t, tc.ExpectedResetCustomURL, opts.ResetPasswordCustomURL)
+
+			data := opts.OpenAPIData("/", "/api", "example.com", "", "nonce")
+
+			assert.Equal(t, tc.ExpectedStart, data.PasswordResetStart)
+			assert.Equal(t, tc.ExpectedFinish, data.PasswordResetFinish)
+		})
+	}
+}
+
+func TestServeTemplatedOpenAPI(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(&ReadFileOpenAPI{}))
+
+	start := []string{
+		"\n  /api/reset-password/identity/start:\n",
+		"\n    handlers.PasswordResetStep1RequestBody:\n",
+	}
+
+	finish := []string{
+		"\n  - name: Password Reset\n",
+		"\n  /api/reset-password/identity/finish:\n",
+		"\n  /api/reset-password:\n    post:\n",
+		"\n    delete:\n      operationId: deleteResetPassword\n",
+		"\n    handlers.PasswordResetStep2RequestBody:\n",
+		"\n    handlers.PasswordResetBodyDELETE:\n",
+		"\n    middlewares.IdentityVerificationFinishBody:\n",
+	}
+
+	testCases := []struct {
+		Name   string
+		Start  bool
+		Finish bool
+	}{
+		{Name: "ShouldRenderStartAndFinish", Start: true, Finish: true},
+		{Name: "ShouldRenderStartOnly", Start: true},
+		{Name: "ShouldRenderFinishOnly", Finish: true},
+		{Name: "ShouldRenderNeither"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			mock.Ctx.Configuration.Server = schema.DefaultServerConfiguration
+			mock.Ctx.Configuration.Session = schema.Session{
+				Cookies: []schema.SessionCookie{
+					{
+						Domain: "example.com",
+					},
+				},
+			}
+
+			mock.ResetSessionProvider()
+
+			opts := NewTemplatedFileOptions(&mock.Ctx.Configuration)
+			opts.EndpointsPasswordResetStart = tc.Start
+			opts.EndpointsPasswordResetFinish = tc.Finish
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "auth.example.com")
+			mock.Ctx.Request.Header.Set("X-Forwarded-URI", "/api/openapi.yml")
+
+			ServeTemplatedOpenAPI(provider.GetAssetOpenAPISpecTemplate(), opts)(mock.Ctx)
+
+			require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+			body := string(mock.Ctx.Response.Body())
+
+			var spec map[string]any
+
+			require.NoError(t, yaml.Unmarshal([]byte(body), &spec))
+
+			for _, expected := range start {
+				assert.Equal(t, tc.Start, strings.Contains(body, expected), expected)
+			}
+
+			for _, expected := range finish {
+				assert.Equal(t, tc.Finish, strings.Contains(body, expected), expected)
+			}
 		})
 	}
 }

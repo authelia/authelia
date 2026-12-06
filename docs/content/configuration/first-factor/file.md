@@ -33,6 +33,8 @@ authentication_backend:
     search:
       email: false
       case_insensitive: false
+    user_management:
+      required_attributes: []
     extra_attributes:
       extra_example:
         multi_valued: false
@@ -91,6 +93,13 @@ must therefore not change the extension of an existing file without also convert
 {{< confkey type="boolean" default="false" required="no" >}}
 
 Enables reloading the database by watching it for changes.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Changes made to the file by the command line user management commands or other external means while the server is
+running are picked up automatically by the running server when this option is enabled. Without it they are only picked
+up when the administration features next list or change users (subject to a short reload cooldown when listing) or when
+the server is restarted.
+{{< /callout >}}
 
 ### search {#config-search}
 
@@ -162,6 +171,49 @@ values are `string`, `integer`, or `boolean`.
 {{< confkey type="boolean" required="no" >}}
 
 This indicates the underlying type can have multiple values.
+
+### user_management
+
+These options configure how users are created when
+[administration and user management](../miscellaneous/administration.md) are enabled. They are validated at startup
+only when both are enabled.
+
+#### required_attributes
+
+{{< confkey type="list(string)" required="no" >}}
+
+The attributes which must be provided when an administrator creates a user. The `username`, `password`, `display_name`
+and `mail` attributes are always required; a user without a `display_name` is accepted when a `given_name` or
+`family_name` is provided. This option adds to them.
+
+The valid values are the user attribute names `username`, `password`, `display_name`, `given_name`, `family_name`,
+`middle_name`, `nickname`, `gender`, `birthdate`, `website`, `profile`, `picture`, `zoneinfo`, `locale`, `phone_number`,
+`phone_extension`, `mail`, `street_address`, `locality`, `region`, `postal_code` and `country`, and the name of an
+[extra attribute](#extra_attributes) prefixed with `extra.`, i.e. `extra.example_file_attribute`. Any other value is a
+startup error.
+
+```yaml
+authentication_backend:
+  file:
+    user_management:
+      required_attributes:
+        - 'given_name'
+        - 'family_name'
+        - 'extra.example_file_attribute'
+```
+
+#### Name rules
+
+The names of users and groups created by administration or the command line must follow these rules. This backend does
+not support creating a group on its own, a group comes into being when a user is assigned to it:
+
+- A username is 1 to 100 characters of letters, numbers, periods, underscores and hyphens, or it is an email address.
+- A group name is 1 to 100 characters of letters, numbers, periods, underscores and hyphens; spaces are permitted only
+  between other characters.
+- The names `.` and `..` are refused for new users and new groups. Existing users and groups with these names can still
+  be looked up and deleted.
+- A display name is 1 to 100 characters of letters, marks, numbers, punctuation, symbols or spaces, and is not only
+  spaces.
 
 ## Password Options
 

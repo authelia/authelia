@@ -48,7 +48,7 @@ func init() {
 		SetUpTimeout:    2 * time.Minute,
 		OnSetupTimeout:  displayAutheliaLogs,
 		OnError:         displayAutheliaLogs,
-		TestTimeout:     120 * time.Second,
+		TestTimeout:     5 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
 		Description:     "This suite has been created to test Authelia against an Active Directory implementation of LDAP, backed by a Samba domain controller.",

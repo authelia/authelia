@@ -3,27 +3,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SecondFactorMethod } from "@models/Methods";
-import { UserInfo } from "@models/UserInfo";
+import { Administration, UserInfo } from "@models/UserInfo";
 import { UserInfo2FAMethodPath, UserInfoPath } from "@services/Api";
 import { Get, Post, PostWithOptionalResponse } from "@services/Client";
+import { Translate } from "@services/ErrorCode";
 
 export type Method2FA = "mobile_push" | "totp" | "webauthn";
 
 export interface UserInfoPayload {
     display_name: string;
-    username: string;
     emails: string[];
-    groups: string[];
     disabled?: boolean;
-    last_logged_in?: Date;
+    last_logged_in?: string;
     password_change_required?: boolean;
-    last_password_change?: Date;
+    last_password_change?: string;
     logout_required?: boolean;
-    user_created_at?: Date;
+    user_created_at?: string;
     method: Method2FA;
     has_webauthn: boolean;
     has_totp: boolean;
     has_duo: boolean;
+    administration?: Administration;
 }
 
 export interface MethodPreferencePayload {
@@ -73,14 +73,14 @@ export function toMethod2FA(method: SecondFactorMethod): Method2FA {
     }
 }
 
-export function to2FAString(method: SecondFactorMethod): string {
+export function to2FAString(method: SecondFactorMethod, translate: Translate): string {
     switch (method) {
         case SecondFactorMethod.TOTP:
-            return "TOTP";
+            return translate("TOTP");
         case SecondFactorMethod.WebAuthn:
-            return "WebAuthn";
+            return translate("WebAuthn");
         case SecondFactorMethod.MobilePush:
-            return "Mobile Push";
+            return translate("Mobile Push");
     }
 }
 

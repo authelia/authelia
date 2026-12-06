@@ -6,6 +6,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import GroupManagementView from "@views/Settings/UserManagement/GroupManagementView";
 
+vi.mock("@hooks/State", () => ({
+    useAutheliaState: () => [{ username: "john" }, vi.fn(), false, undefined],
+}));
+
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({
         t: (key: string, opts?: any) => (opts ? `${key}:${Object.values(opts).join(",")}` : key),
@@ -35,6 +39,13 @@ vi.mock("@views/Settings/UserManagement/NewGroupDialog", () => ({
     default: (props: any) => (
         <div data-testid="new-group-dialog" data-open={String(props.open)}>
             <button data-testid="new-group-close" onClick={() => props.onClose()} />
+            <button
+                data-testid="new-group-success"
+                onClick={() => {
+                    props.onSuccess();
+                    props.onClose();
+                }}
+            />
         </div>
     ),
 }));
@@ -43,6 +54,13 @@ vi.mock("@views/Settings/UserManagement/VerifyDeleteGroupDialog", () => ({
     default: (props: any) => (
         <div data-testid="verify-delete-group-dialog" data-open={String(props.open)} data-group={props.groupName}>
             <button data-testid="verify-delete-group-close" onClick={() => props.onCancel()} />
+            <button
+                data-testid="verify-delete-group-success"
+                onClick={() => {
+                    props.onSuccess();
+                    props.onCancel();
+                }}
+            />
         </div>
     ),
 }));
@@ -100,7 +118,7 @@ it("renders no rows while the groups are not loaded", async () => {
     expect(mockCreateError).not.toHaveBeenCalled();
 });
 
-it("opens the new group dialog and refetches when it closes", async () => {
+it("opens and closes the new group dialog", async () => {
     await renderView();
 
     expect(dialog("new-group-dialog")).toHaveAttribute("data-open", "false");
@@ -110,10 +128,9 @@ it("opens the new group dialog and refetches when it closes", async () => {
 
     fireEvent.click(screen.getByTestId("new-group-close"));
     expect(dialog("new-group-dialog")).toHaveAttribute("data-open", "false");
-    expect(mocks.fetchGroups).toHaveBeenCalledTimes(2);
 });
 
-it("opens the delete confirmation for the row's group and refetches when it closes", async () => {
+it("opens and closes the delete confirmation for the row's group", async () => {
     await renderView();
 
     fireEvent.click(byId("group-row-dev-delete"));
@@ -124,5 +141,37 @@ it("opens the delete confirmation for the row's group and refetches when it clos
     fireEvent.click(screen.getByTestId("verify-delete-group-close"));
 
     expect(dialog("verify-delete-group-dialog")).toHaveAttribute("data-open", "false");
-    expect(mocks.fetchGroups).toHaveBeenCalledTimes(2);
+});
+
+const dialogCases = [
+    { dialog: "new-group", name: "new group", open: () => fireEvent.click(byId("group-management-add")) },
+    { dialog: "verify-delete-group", name: "delete group", open: () => fireEvent.click(byId("group-row-dev-delete")) },
+];
+
+describe("does not refetch when a dialog is cancelled", () => {
+    for (const tc of dialogCases) {
+        it(tc.name, async () => {
+            await renderView();
+
+            tc.open();
+            fireEvent.click(screen.getByTestId(`${tc.dialog}-close`));
+
+            expect(dialog(`${tc.dialog}-dialog`)).toHaveAttribute("data-open", "false");
+            expect(mocks.fetchGroups).toHaveBeenCalledOnce();
+        });
+    }
+});
+
+describe("refetches after success", () => {
+    for (const tc of dialogCases) {
+        it(tc.name, async () => {
+            await renderView();
+
+            tc.open();
+            fireEvent.click(screen.getByTestId(`${tc.dialog}-success`));
+
+            expect(dialog(`${tc.dialog}-dialog`)).toHaveAttribute("data-open", "false");
+            expect(mocks.fetchGroups).toHaveBeenCalledTimes(2);
+        });
+    }
 });

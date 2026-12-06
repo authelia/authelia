@@ -1,8 +1,9 @@
-import { type KeyboardEvent, useState } from "react";
+import { type ClipboardEvent, type KeyboardEvent, useState } from "react";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { Badge } from "@components/UI/Badge";
 
@@ -31,17 +32,22 @@ function Combobox({
     placeholder,
     value,
 }: ComboboxProps) {
+    const { t: translate } = useTranslation("settings");
     const [inputValue, setInputValue] = useState("");
 
-    function addValue(candidate: string) {
-        const trimmed = candidate.trim();
+    function addValues(candidates: string[]) {
+        const additions: string[] = [];
 
-        if (trimmed.length === 0) {
-            return;
+        for (const candidate of candidates) {
+            const trimmed = candidate.trim();
+
+            if (trimmed.length > 0 && !value.includes(trimmed) && !additions.includes(trimmed)) {
+                additions.push(trimmed);
+            }
         }
 
-        if (!value.includes(trimmed)) {
-            onChange([...value, trimmed]);
+        if (additions.length > 0) {
+            onChange([...value, ...additions]);
         }
 
         setInputValue("");
@@ -52,17 +58,28 @@ function Combobox({
     }
 
     function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-        if (!freeSolo) {
-            return;
-        }
-
-        if (event.key === "Enter" || event.key === ",") {
+        if (freeSolo && (event.key === "Enter" || event.key === ",")) {
             if (inputValue.trim().length > 0) {
                 event.preventDefault();
-                addValue(inputValue);
+                addValues([inputValue]);
             }
         } else if (event.key === "Backspace" && inputValue.length === 0 && value.length > 0) {
             removeValue(value[value.length - 1]);
+        }
+    }
+
+    function handleBlur() {
+        if (freeSolo && inputValue.trim().length > 0) {
+            addValues([inputValue]);
+        }
+    }
+
+    function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+        const text = event.clipboardData.getData("text");
+
+        if (freeSolo && /[,\r\n]/.test(text)) {
+            event.preventDefault();
+            addValues(text.split(/[,\r\n]+/));
         }
     }
 
@@ -89,10 +106,12 @@ function Combobox({
                     <Badge data-slot="combobox-badge" key={item} variant="secondary">
                         {item}
                         <button
-                            aria-label={`Remove ${item}`}
+                            aria-label={translate("Remove {{item}}", { item })}
                             data-slot="combobox-badge-remove"
                             disabled={disabled}
                             onClick={() => removeValue(item)}
+                            onMouseDown={(event) => event.preventDefault()}
+                            tabIndex={-1}
                             type="button"
                         >
                             <XIcon className="size-3" />
@@ -105,7 +124,9 @@ function Combobox({
                     data-slot="combobox-input"
                     disabled={disabled}
                     id={id}
+                    onBlur={handleBlur}
                     onKeyDown={handleKeyDown}
+                    onPaste={handlePaste}
                     placeholder={value.length === 0 ? placeholder : undefined}
                     role="combobox"
                 />
@@ -122,7 +143,7 @@ function Combobox({
                             className="px-2 py-1.5 text-sm text-muted-foreground"
                             data-slot="combobox-empty"
                         >
-                            No options
+                            {translate("No options")}
                         </ComboboxPrimitive.Empty>
                         <ComboboxPrimitive.List data-slot="combobox-list">
                             {(item: string) => (

@@ -17,6 +17,68 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestUserSessionDeepCopy(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Have   UserSession
+		Assert func(t *testing.T, have, actual UserSession)
+	}{
+		{
+			Name: "ShouldCopyAdminElevation",
+			Have: UserSession{Elevations: Elevations{Admin: &Elevation{ID: 5, RemoteIP: net.ParseIP("192.0.2.5"), Expires: time.Unix(1700000000, 0).UTC()}}},
+			Assert: func(t *testing.T, have, actual UserSession) {
+				require.NotNil(t, actual.Elevations.Admin)
+				assert.NotSame(t, have.Elevations.Admin, actual.Elevations.Admin)
+				assert.Equal(t, have.Elevations.Admin, actual.Elevations.Admin)
+
+				have.Elevations.Admin.RemoteIP[len(have.Elevations.Admin.RemoteIP)-1] = 9
+				have.Elevations.Admin.ID = 99
+
+				assert.Equal(t, 5, actual.Elevations.Admin.ID)
+				assert.Equal(t, "192.0.2.5", actual.Elevations.Admin.RemoteIP.String())
+				assert.Nil(t, actual.Elevations.User)
+			},
+		},
+		{
+			Name: "ShouldKeepAdminAndUserElevationsSeparate",
+			Have: UserSession{Elevations: Elevations{User: &Elevation{ID: 1}}},
+			Assert: func(t *testing.T, have, actual UserSession) {
+				assert.Nil(t, actual.Elevations.Admin)
+				require.NotNil(t, actual.Elevations.User)
+				assert.Equal(t, 1, actual.Elevations.User.ID)
+			},
+		},
+		{
+			Name: "ShouldCopyPossessionTimestamp",
+			Have: UserSession{SecondFactorAuthnTimestamp: 20000, SecondFactorPossessionAuthnTimestamp: 20000},
+			Assert: func(t *testing.T, have, actual UserSession) {
+				assert.Equal(t, int64(20000), actual.SecondFactorPossessionAuthnTimestamp)
+				assert.Equal(t, int64(20000), actual.SecondFactorAuthnTimestamp)
+			},
+		},
+		{
+			Name: "ShouldCopyPasswordResetAction",
+			Have: UserSession{PasswordResetUsername: new("john"), PasswordResetAction: "AdminResetPassword"},
+			Assert: func(t *testing.T, have, actual UserSession) {
+				require.NotNil(t, actual.PasswordResetUsername)
+				assert.NotSame(t, have.PasswordResetUsername, actual.PasswordResetUsername)
+				assert.Equal(t, "john", *actual.PasswordResetUsername)
+				assert.Equal(t, "AdminResetPassword", actual.PasswordResetAction)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			actual := tc.Have.deepCopy()
+
+			if tc.Assert != nil {
+				tc.Assert(t, tc.Have, actual)
+			}
+		})
+	}
+}
+
 func TestUserSessionDeepCopyShouldNotShareReferences(t *testing.T) {
 	original := newPopulatedUserSession()
 
@@ -105,8 +167,10 @@ func newPopulatedUserSession() (session UserSession) {
 	session.RemoteNetworkBits = 24
 	session.AuthenticationMethodRefs.Extra = []string{"extra"}
 	session.PasswordResetUsername = &reset
+	session.PasswordResetAction = "AdminResetPassword"
 	session.TOTP = &TOTP{Issuer: "issuer", Algorithm: "SHA1", Digits: 6, Period: 30, Secret: "secret"}
 	session.Elevations.User = &Elevation{ID: 1, RemoteIP: net.ParseIP("192.0.2.1"), Expires: time.Unix(1700000000, 0).UTC()}
+	session.Elevations.Admin = &Elevation{ID: 2, RemoteIP: net.ParseIP("192.0.2.2"), Expires: time.Unix(1700000600, 0).UTC()}
 	session.WebAuthn = &WebAuthn{
 		Description: "description",
 		SessionData: &webauthn.SessionData{

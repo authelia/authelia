@@ -48,3 +48,18 @@ it("uses the cryptographic random source", () => {
 
     spy.mockRestore();
 });
+
+it("rejects random values that would bias the selection and draws again", () => {
+    const spy = vi.spyOn(crypto, "getRandomValues").mockImplementation(((buffer: Uint32Array) => {
+        buffer[0] = spy.mock.calls.length === 1 ? 0xffffffff : 0;
+
+        return buffer;
+    }) as typeof crypto.getRandomValues);
+
+    try {
+        expect(generateRandomPassword(4)).toHaveLength(4);
+        expect(spy.mock.calls.length).toBeGreaterThan(4);
+    } finally {
+        spy.mockRestore();
+    }
+});

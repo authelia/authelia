@@ -53,3 +53,25 @@ it("calls onCancel when the cancel button is clicked", () => {
     expect(defaultProps.onCancel).toHaveBeenCalledOnce();
     expect(defaultProps.onConfirm).not.toHaveBeenCalled();
 });
+
+it("calls onCancel when dismissed", () => {
+    render(<VerifyActionDialog {...defaultProps} />);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(defaultProps.onCancel).toHaveBeenCalledOnce();
+    expect(defaultProps.onConfirm).not.toHaveBeenCalled();
+});
+
+it("disables the buttons and ignores dismissal while pending", () => {
+    render(<VerifyActionDialog {...defaultProps} pending={true} />);
+
+    expect(screen.getByRole("button", { name: "Keep" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Do it" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Do it" }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(defaultProps.onCancel).not.toHaveBeenCalled();
+    expect(defaultProps.onConfirm).not.toHaveBeenCalled();
+});

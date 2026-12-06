@@ -40,6 +40,7 @@ import {
 } from "@services/ConsentOpenIDConnect";
 import { postFirstFactorReauthenticate } from "@services/Password";
 import { AutheliaState, AuthenticationLevel } from "@services/State";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 import DecisionFormPreConfiguration from "@views/ConsentPortal/OpenIDConnect/DecisionFormPreConfiguration";
 import DecisionFormReauthentication, {
     Props as ReauthenticationProps,
@@ -202,6 +203,20 @@ function DecisionFormView({ state, userInfo }: Props) {
 
         if (password.length === 0) {
             setErrorPassword(true);
+
+            focusPassword();
+
+            return;
+        }
+
+        if (isPasswordTooLong(password)) {
+            setErrorPassword(true);
+            setFailure(
+                translate("The password must not be longer than {{max}} bytes", {
+                    max: PasswordMaxLength,
+                    ns: "portal",
+                }),
+            );
 
             focusPassword();
 

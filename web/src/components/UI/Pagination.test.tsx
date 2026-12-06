@@ -61,8 +61,8 @@ it("disables the previous button on the first page", () => {
             total={120}
         />,
     );
-    expect(document.getElementById("pagination-prev")).toBeDisabled();
-    expect(document.getElementById("pagination-next")).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).not.toBeDisabled();
 });
 
 it("disables the next button on the last page", () => {
@@ -75,8 +75,8 @@ it("disables the next button on the last page", () => {
             total={120}
         />,
     );
-    expect(document.getElementById("pagination-next")).toBeDisabled();
-    expect(document.getElementById("pagination-prev")).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous page" })).not.toBeDisabled();
 });
 
 it("calls onPageChange when clicking prev and next", () => {
@@ -89,10 +89,10 @@ it("calls onPageChange when clicking prev and next", () => {
             total={120}
         />,
     );
-    fireEvent.click(document.getElementById("pagination-prev")!);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
     expect(onPageChange).toHaveBeenCalledWith(1);
 
-    fireEvent.click(document.getElementById("pagination-next")!);
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(onPageChange).toHaveBeenCalledWith(3);
 });
 
@@ -106,7 +106,22 @@ it("calls onPageSizeChange when a new page size is selected", () => {
             total={120}
         />,
     );
-    fireEvent.click(document.getElementById("pagination-page-size")!);
+    fireEvent.click(screen.getByRole("button", { name: /\d+ \/ page/ }));
     fireEvent.click(screen.getByText("50 / page"));
     expect(onPageSizeChange).toHaveBeenCalledWith(50);
+});
+
+it("clamps an out-of-range page", () => {
+    render(
+        <Pagination
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            page={2}
+            pageSize={25}
+            total={10}
+        />,
+    );
+    expect(screen.getByText("1-10 of 10")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
 });

@@ -12,7 +12,6 @@ import (
 
 // UserInfo represents the user information required by the web UI.
 type UserInfo struct {
-
 	// The user's username.
 	Username string `db:"-" json:"username"`
 
@@ -50,17 +49,6 @@ type UserInfo struct {
 
 	// True if the user has 2 or fewer unused recovery codes (used by the frontend to show a low-codes nudge).
 	LowRecoveryCodes bool `db:"-" json:"low_recovery_codes"`
-}
-
-// UserInfoChanges represents the fields of a user's info that can change.
-type UserInfoChanges struct {
-	Username               string   `json:"username"`
-	DisplayName            string   `json:"display_name"`
-	Emails                 []string `json:"emails"`
-	Groups                 []string `json:"groups"`
-	PasswordChangeRequired bool     `json:"password_change_required"`
-	LogoutRequired         bool     `json:"logout_required"`
-	Disabled               bool     `json:"disabled"`
 }
 
 // SetDefaultPreferred2FAMethod configures the default method based on what is configured as available and the users available methods.

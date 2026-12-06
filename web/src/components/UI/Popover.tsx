@@ -13,10 +13,6 @@ function PopoverTrigger({ ...props }: ComponentProps<typeof PopoverPrimitive.Tri
     return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
-function PopoverClose({ ...props }: ComponentProps<typeof PopoverPrimitive.Close>) {
-    return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
-}
-
 function PopoverContent({
     align,
     children,
@@ -50,4 +46,4 @@ function PopoverContent({
     );
 }
 
-export { Popover, PopoverClose, PopoverContent, PopoverTrigger };
+export { Popover, PopoverContent, PopoverTrigger };

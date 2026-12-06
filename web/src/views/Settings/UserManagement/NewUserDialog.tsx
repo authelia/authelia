@@ -13,16 +13,19 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Spinner } from "@components/UI/Spinner";
 import UserFormField from "@components/UserInputField";
 import { useNotifications } from "@contexts/NotificationsContext";
+import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { CreateUserRequest } from "@models/UserManagement";
-import { postNewUser } from "@services/UserManagement";
+import { CreateUserRequest, addressFields, attributeLabel } from "@models/UserManagement";
+import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
+import { UserAttributeMetadataBody, postNewUser } from "@services/UserManagement";
 import { generateRandomPassword } from "@utils/GeneratePassword";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
 
 interface Props {
     open: boolean;
     onClose: () => void;
+    onSuccess: () => void;
 }
 
 const basicFields = ["username", "mail", "password", "groups"];
@@ -60,33 +63,31 @@ const excludedFields = [
     "has_duo",
 ];
 
-const NewUserDialog = ({ onClose, open }: Props) => {
+const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createSuccessNotification, createWarnNotification } = useNotifications();
+    const { pending, run } = useAdminAction();
     const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
     const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
     const [showAdditional, setShowAdditional] = useState(false);
     const [verifyExitDialogOpen, setVerifyExitDialogOpen] = useState(false);
-    const [wasOpen, setWasOpen] = useState(open);
 
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
     useEffect(() => {
-        if (open) {
-            refetch();
-            if (shouldFetchGroups) {
-                groupsRefetch();
-            }
-        }
-    }, [open, refetch, groupsRefetch, shouldFetchGroups]);
+        if (open) refetch();
+    }, [open, refetch]);
+
+    useEffect(() => {
+        if (open && shouldFetchGroups) groupsRefetch();
+    }, [open, shouldFetchGroups, groupsRefetch]);
 
     const {
         control,
         formState: { errors, isDirty },
         handleSubmit,
         register,
-        reset,
         setValue,
     } = useForm<CreateUserRequest>({
         defaultValues: {
@@ -94,15 +95,6 @@ const NewUserDialog = ({ onClose, open }: Props) => {
             username: "",
         },
     });
-
-    if (open !== wasOpen) {
-        setWasOpen(open);
-        if (!open) {
-            reset();
-            setShowAdditional(false);
-            setVerifyExitDialogOpen(false);
-        }
-    }
 
     const categorizeFields = () => {
         if (!metadata) return { basic: [], extra: [], optional: [], required: [] };
@@ -141,39 +133,43 @@ const NewUserDialog = ({ onClose, open }: Props) => {
         return { basic, extra, optional, required };
     };
 
-    const buildFieldConfig = (fieldName: string) => {
-        if (!metadata) return null;
-
+    const buildFieldConfig = (attributes: UserAttributeMetadataBody, fieldName: string) => {
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
-            label: translate(`user_management.attributes.${fieldName}.label`, { defaultValue: fieldName }),
-            meta: metadata.supported_attributes[fieldName],
-            name: fieldName as Path<CreateUserRequest>,
-            required: metadata.required_attributes.includes(fieldName),
+            label: translate(`user_management.attributes.${fieldName}.label`, {
+                defaultValue: attributeLabel(fieldName),
+            }),
+            meta: attributes.supported_attributes[fieldName],
+            name: (addressFields.includes(fieldName) ? `address.${fieldName}` : fieldName) as Path<CreateUserRequest>,
+            required: attributes.required_attributes.includes(fieldName),
         };
     };
 
-    const onSubmit = async (data: CreateUserRequest) => {
-        try {
+    const onSubmit = (data: CreateUserRequest) =>
+        run(async () => {
             // Extra attribute names from the backend already carry the "extra." prefix (e.g.
             // "extra.test_flag"), so react-hook-form nests their values under `data.extra` on its
             // own - no manual lifting of top-level fields into an `extra` object is needed here.
-            await postNewUser(data);
-            createSuccessNotification(translate("User created successfully."));
-            reset();
+            const { warning } = await postNewUser(data);
+
+            if (warning) {
+                createWarnNotification(translateErrorCode(translate, warning, translate("User created successfully.")));
+            } else {
+                createSuccessNotification(translate("User created successfully."));
+            }
+
+            onSuccess();
             onClose();
-        } catch {
-            createErrorNotification(translate("Error creating user"));
-        }
-    };
+        }, translate("Error creating user"));
 
     const handleClose = () => {
         setVerifyExitDialogOpen(false);
-        reset();
         onClose();
     };
 
     const handleSafeClose = () => {
+        if (pending) return;
+
         if (isDirty) {
             setVerifyExitDialogOpen(true);
         } else {
@@ -194,19 +190,17 @@ const NewUserDialog = ({ onClose, open }: Props) => {
         setValue("password", newPassword, { shouldDirty: true });
     };
 
-    const { basic = [], extra = [], optional = [], required = [] } = categorizeFields();
+    const { basic, extra, optional, required } = categorizeFields();
 
-    const shownByDefaultFields = [...basic.map(buildFieldConfig), ...required.map(buildFieldConfig)].filter(Boolean);
-    const additionalFields = [...optional.map(buildFieldConfig), ...extra.map(buildFieldConfig)].filter(Boolean);
+    const buildFieldConfigs = (fieldNames: string[]) =>
+        metadata ? fieldNames.map((fieldName) => buildFieldConfig(metadata, fieldName)) : [];
+
+    const shownByDefaultFields = [...buildFieldConfigs(basic), ...buildFieldConfigs(required)];
+    const additionalFields = [...buildFieldConfigs(optional), ...buildFieldConfigs(extra)];
 
     return (
         <>
-            <Dialog
-                open={open}
-                onOpenChange={(next) => {
-                    if (!next) handleSafeClose();
-                }}
-            >
+            <Dialog open={open} onOpenChange={() => handleSafeClose()}>
                 <DialogContent id="new-user-dialog" className="sm:max-w-lg" showCloseButton={false}>
                     <DialogHeader>
                         <DialogTitle>{translate("New {{item}}", { item: translate("User") })}</DialogTitle>
@@ -217,14 +211,22 @@ const NewUserDialog = ({ onClose, open }: Props) => {
                     {error && (
                         <Alert variant="destructive">
                             <AlertDescription>
-                                {translate("Error loading users")}: {error.message}
+                                {translateErrorCode(
+                                    translate,
+                                    getErrorCode(error),
+                                    translate("Error loading the user attributes"),
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
                     {groupsError && (
                         <Alert variant="destructive">
                             <AlertDescription>
-                                {translate("Error loading groups")}: {groupsError.message}
+                                {translateErrorCode(
+                                    translate,
+                                    getErrorCode(groupsError),
+                                    translate("Error loading groups"),
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
@@ -233,15 +235,16 @@ const NewUserDialog = ({ onClose, open }: Props) => {
                         <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
                             {shownByDefaultFields.map((field) => (
                                 <UserFormField
-                                    key={field!.name}
+                                    key={field.name}
                                     idPrefix="new-user"
-                                    field={field!}
+                                    field={field}
                                     register={register}
                                     control={control}
                                     errors={errors}
-                                    setValue={setValue}
                                     options={groups}
-                                    onGeneratePassword={field!.name === "password" ? generatePassword : undefined}
+                                    usernameRule={metadata.username_rule}
+                                    groupRule={metadata.group_rule}
+                                    onGeneratePassword={field.name === "password" ? generatePassword : undefined}
                                 />
                             ))}
 
@@ -263,22 +266,33 @@ const NewUserDialog = ({ onClose, open }: Props) => {
                             {showAdditional &&
                                 additionalFields.map((field) => (
                                     <UserFormField
-                                        key={field!.name}
+                                        key={field.name}
                                         idPrefix="new-user"
-                                        field={field!}
+                                        field={field}
                                         register={register}
                                         control={control}
                                         errors={errors}
-                                        setValue={setValue}
-                                        onGeneratePassword={field!.name === "password" ? generatePassword : undefined}
+                                        usernameRule={metadata.username_rule}
+                                        groupRule={metadata.group_rule}
                                     />
                                 ))}
 
                             <DialogFooter>
-                                <Button id="new-user-cancel" type="button" variant="ghost" onClick={handleSafeClose}>
+                                <Button
+                                    id="new-user-cancel"
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={pending}
+                                    onClick={handleSafeClose}
+                                >
                                     {translate("Cancel")}
                                 </Button>
-                                <Button id="new-user-submit" type="submit" color="primary" disabled={!isDirty}>
+                                <Button
+                                    id="new-user-submit"
+                                    type="submit"
+                                    color="primary"
+                                    disabled={!isDirty || pending}
+                                >
                                     {translate("Save")}
                                 </Button>
                             </DialogFooter>
@@ -289,6 +303,18 @@ const NewUserDialog = ({ onClose, open }: Props) => {
             <VerifyExitDialog open={verifyExitDialogOpen} onConfirm={handleConfirmExit} onCancel={handleCancelExit} />
         </>
     );
+};
+
+const NewUserDialog = (props: Props) => {
+    const [wasOpen, setWasOpen] = useState(props.open);
+    const [session, setSession] = useState(0);
+
+    if (props.open !== wasOpen) {
+        setWasOpen(props.open);
+        if (props.open) setSession(session + 1);
+    }
+
+    return <NewUserDialogSession key={session} {...props} />;
 };
 
 export default NewUserDialog;

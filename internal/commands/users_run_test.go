@@ -457,7 +457,6 @@ func TestUsersAddRunEFromJSON(t *testing.T) {
 			expected string
 		}{
 			{name: "ShouldRequireUsername", returned: authentication.ErrUsernameIsRequired, expected: "username is required"},
-			{name: "ShouldRequireFamilyName", returned: authentication.ErrFamilyNameIsRequired, expected: "family name (last name) is required for this backend"},
 			{name: "ShouldWrapOtherErrors", returned: errors.New("something else"), expected: "validation failed for user 'john': something else"},
 		}
 

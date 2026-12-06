@@ -61,8 +61,6 @@ type AuthenticationBackendFile struct {
 // AuthenticationBackendFileUserManagement represents the user management configuration for the file authentication backend.
 type AuthenticationBackendFileUserManagement struct {
 	RequiredAttributes []string `koanf:"required_attributes" yaml:"required_attributes,omitempty" toml:"required_attributes,omitempty" json:"required_attributes,omitempty" jsonschema:"title=Required Attributes" jsonschema_description:"The attributes required for new users."`
-
-	DefaultUserGroups []string `koanf:"default_user_groups" yaml:"default_user_groups,omitempty" toml:"default_user_groups,omitempty" json:"default_user_groups,omitempty" jsonschema:"title=Default Groups for Users" jsonschema_description:"Groups to add to new users."`
 }
 
 // AuthenticationBackendExtraAttribute represents the configuration of an extra user attribute.
@@ -193,10 +191,8 @@ type AuthenticationBackendLDAPUserManagement struct {
 
 	RequiredAttributes []string `koanf:"required_attributes" yaml:"required_attributes,omitempty" toml:"required_attributes,omitempty" json:"required_attributes,omitempty" jsonschema:"title=Required Attributes" jsonschema_description:"The attributes required for new users."`
 
-	UserObjectClasses  []string `koanf:"user_object_classes" yaml:"user_object_classes,omitempty" toml:"user_object_classes,omitempty" json:"user_object_classes,omitempty" jsonschema:"title=Additional Object Classes for Users" jsonschema_description:"Additional object classes for new users."`
-	GroupObjectClasses []string `koanf:"group_object_classes" yaml:"group_object_classes,omitempty" toml:"group_object_classes,omitempty" json:"group_object_classes,omitempty" jsonschema:"title=Additional Object Classes for Groups" jsonschema_description:"Additional object classes for new group."`
-
-	DefaultUserGroups []string `koanf:"default_user_groups" yaml:"default_user_groups,omitempty" toml:"default_user_groups,omitempty" json:"default_user_groups,omitempty" jsonschema:"title=Default Groups for Users" jsonschema_description:"Groups to add to new users."`
+	UserObjectClasses  []string `koanf:"user_object_classes" yaml:"user_object_classes,omitempty" toml:"user_object_classes,omitempty" json:"user_object_classes,omitempty" jsonschema:"title=Object Classes for Users" jsonschema_description:"The object classes assigned to created users, which replace the implementation defaults."`
+	GroupObjectClasses []string `koanf:"group_object_classes" yaml:"group_object_classes,omitempty" toml:"group_object_classes,omitempty" json:"group_object_classes,omitempty" jsonschema:"title=Object Classes for Groups" jsonschema_description:"The object classes assigned to created groups, which replace the implementation defaults."`
 }
 
 // AuthenticationBackendLDAPPooling represents the LDAP connection pooling configuration.
@@ -366,7 +362,6 @@ var DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory =
 		MinimumVersion: TLSVersion{tls.VersionTLS12},
 	},
 	UserManagement: AuthenticationBackendLDAPUserManagement{
-		CreatedUsersRDNAttribute: ldapAttrCommonName,
 		UserObjectClasses: []string{
 			"top",
 			"person",
@@ -399,7 +394,6 @@ var DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis = Auth
 		MinimumVersion: TLSVersion{tls.VersionTLS12},
 	},
 	UserManagement: AuthenticationBackendLDAPUserManagement{
-		CreatedUsersRDNAttribute: ldapAttrCommonName,
 		UserObjectClasses: []string{
 			"top",
 			"person",

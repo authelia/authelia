@@ -60,12 +60,12 @@ export const PasswordPolicyConfigurationPath = basePath + "/api/configuration/pa
 
 export const LocaleInformationPath = basePath + "/locales";
 
-export const AdminConfigPath = basePath + "/api/admin/config";
 export const AdminUserRestPath = basePath + "/api/admin/users";
 export const AdminChangePasswordRestSubPath = "/password/change";
 export const AdminSendResetPasswordEmailRestSubPath = "/password/reset";
 export const AdminGroupRestPath = basePath + "/api/admin/groups";
 export const AdminUserAttributeMetadataPath = basePath + "/api/admin/user-fields";
+export const AdminSessionElevationPath = basePath + "/api/admin/session/elevation";
 
 export interface AuthenticationErrorResponse extends ErrorResponse {
     authentication: boolean;
@@ -88,6 +88,11 @@ export interface OptionalDataResponse<T> extends OKResponse {
 
 export interface OKResponse {
     status: "OK";
+}
+
+export interface WarningResponse extends OKResponse {
+    code?: ErrorCode;
+    message?: string;
 }
 
 export type AuthenticationResponse<T> = AuthenticationErrorResponse | Response<T>;

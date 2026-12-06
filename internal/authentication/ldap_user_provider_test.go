@@ -7,6 +7,7 @@ package authentication
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"testing"
 	"time"
@@ -29,6 +30,88 @@ func TestNewLDAPUserProvider(t *testing.T) {
 	provider := NewLDAPUserProvider(schema.AuthenticationBackend{LDAP: &schema.AuthenticationBackendLDAP{}}, nil)
 
 	assert.NotNil(t, provider)
+}
+
+func TestNewLDAPUserProviderPasswordWrites(t *testing.T) {
+	const warning = "Your LDAP server implementation may not support a method for password hashing known to Authelia, it's strongly recommended you ensure your directory server hashes the password attribute when users reset their password via Authelia."
+
+	testCases := []struct {
+		Name     string
+		Disable  bool
+		Options  []LDAPUserProviderOption
+		Expected bool
+	}{
+		{
+			Name:     "ShouldWarnAboutHashingWhenResetEnabledWithoutUserManagement",
+			Options:  []LDAPUserProviderOption{WithAdminPasswordWrites(false)},
+			Expected: false,
+		},
+		{
+			Name:     "ShouldWarnAboutHashingWhenResetEnabledWithUserManagement",
+			Options:  []LDAPUserProviderOption{WithAdminPasswordWrites(true)},
+			Expected: false,
+		},
+		{
+			Name:     "ShouldNotWarnAboutHashingWhenResetDisabledWithoutUserManagement",
+			Disable:  true,
+			Options:  []LDAPUserProviderOption{WithAdminPasswordWrites(false)},
+			Expected: true,
+		},
+		{
+			Name:     "ShouldWarnAboutHashingWhenResetDisabledWithUserManagement",
+			Disable:  true,
+			Options:  []LDAPUserProviderOption{WithAdminPasswordWrites(true)},
+			Expected: false,
+		},
+		{
+			Name:     "ShouldNotWarnAboutHashingWhenResetDisabledWithoutOptions",
+			Disable:  true,
+			Expected: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			provider := NewLDAPUserProvider(schema.AuthenticationBackend{
+				PasswordReset: schema.AuthenticationBackendPasswordReset{Disable: tc.Disable},
+				LDAP:          &schema.AuthenticationBackendLDAP{Implementation: schema.LDAPImplementationCustom},
+			}, nil, tc.Options...)
+
+			assert.Equal(t, tc.Expected, provider.passwordWritesDisabled)
+
+			logger := logrus.New()
+			logger.SetOutput(io.Discard)
+
+			hook := test.NewLocal(logger)
+
+			factory := NewMockLDAPClientFactory(ctrl)
+			client := NewMockLDAPClient(ctrl)
+
+			provider.log = logger
+			provider.factory = factory
+
+			gomock.InOrder(
+				factory.EXPECT().Initialize().Return(nil),
+				factory.EXPECT().GetClient(gomock.Any()).Return(client, nil),
+				client.EXPECT().Discovery().Return(LDAPDiscovery{Successful: true, LDAPVersion: []int{3}}),
+				factory.EXPECT().ReleaseClient(client).Return(nil),
+			)
+
+			require.NoError(t, provider.StartupCheck())
+
+			var warned bool
+
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.WarnLevel && entry.Message == warning {
+					warned = true
+				}
+			}
+
+			assert.Equal(t, !tc.Expected, warned)
+		})
+	}
 }
 
 func TestShouldCreateRawConnectionWhenSchemeIsLDAP(t *testing.T) {

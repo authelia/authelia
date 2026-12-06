@@ -30,6 +30,7 @@ import { Input } from "@components/UI/Input";
 import { Pagination } from "@components/UI/Pagination";
 import { Spinner } from "@components/UI/Spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@components/UI/Table";
+import { useNotifications } from "@contexts/NotificationsContext";
 
 const SEARCH_DEBOUNCE_MS = 250;
 const DEFAULT_CONTAINER_HEIGHT = 400;
@@ -65,6 +66,7 @@ interface ColumnDef<T extends RowData> {
     resizable?: boolean;
     size?: number;
     sortable?: boolean;
+    text?: (row: T) => string;
     value: (row: T) => string;
 }
 
@@ -93,6 +95,18 @@ interface DataTableProps<T extends RowData> {
     toolbarEnd?: ReactNode;
 }
 
+function isDefined<V>(value: undefined | V): value is V {
+    return value !== undefined;
+}
+
+function ariaSort(sorted: "asc" | "desc" | false): "ascending" | "descending" | undefined {
+    if (sorted === false) {
+        return undefined;
+    }
+
+    return sorted === "asc" ? "ascending" : "descending";
+}
+
 function applyUpdater<S>(updater: Updater<S>, previous: S): S {
     return typeof updater === "function" ? (updater as (old: S) => S)(previous) : updater;
 }
@@ -114,6 +128,7 @@ function DataTable<T extends RowData>({
     toolbarEnd,
 }: Readonly<DataTableProps<T>>) {
     const { t: translate } = useTranslation("settings");
+    const { createErrorNotification } = useNotifications();
 
     const initialSorting = useMemo<SortingState>(
         () => (initialSort ? [{ desc: initialSort.direction === "desc", id: initialSort.field }] : []),
@@ -135,20 +150,29 @@ function DataTable<T extends RowData>({
     const containerRef = useRef<HTMLDivElement>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-    const lastGlobalFilterRef = useRef(persisted.globalFilter);
+    const [syncedFilter, setSyncedFilter] = useState(persisted.globalFilter);
 
-    if (lastGlobalFilterRef.current !== persisted.globalFilter) {
-        lastGlobalFilterRef.current = persisted.globalFilter;
+    if (syncedFilter !== persisted.globalFilter) {
+        setSyncedFilter(persisted.globalFilter);
         setSearchValue(persisted.globalFilter);
     }
 
-    const lastFiltersRef = useRef({ columnFilters: persisted.columnFilters, globalFilter: persisted.globalFilter });
+    const [resetKey, setResetKey] = useState({
+        columnFilters: persisted.columnFilters,
+        globalFilter: persisted.globalFilter,
+        sorting: persisted.sorting,
+    });
 
     if (
-        lastFiltersRef.current.columnFilters !== persisted.columnFilters ||
-        lastFiltersRef.current.globalFilter !== persisted.globalFilter
+        resetKey.columnFilters !== persisted.columnFilters ||
+        resetKey.globalFilter !== persisted.globalFilter ||
+        resetKey.sorting !== persisted.sorting
     ) {
-        lastFiltersRef.current = { columnFilters: persisted.columnFilters, globalFilter: persisted.globalFilter };
+        setResetKey({
+            columnFilters: persisted.columnFilters,
+            globalFilter: persisted.globalFilter,
+            sorting: persisted.sorting,
+        });
         setPageIndex(0);
     }
 
@@ -162,11 +186,7 @@ function DataTable<T extends RowData>({
     );
 
     useLayoutEffect(() => {
-        const el = containerRef.current;
-
-        if (!el) {
-            return;
-        }
+        const el = containerRef.current!;
 
         if (el.clientHeight > 0) {
             setContainerHeight(el.clientHeight);
@@ -192,13 +212,7 @@ function DataTable<T extends RowData>({
     const hasActions = Boolean(rowActions && rowActions.length > 0);
     const actionsLabel = translate("Actions");
 
-    const getRowIdRef = useRef(getRowId);
-
-    getRowIdRef.current = getRowId;
-
-    const rowActionsRef = useRef(rowActions);
-
-    rowActionsRef.current = rowActions;
+    const columnsByField = useMemo(() => new Map(columns.map((column) => [column.field, column])), [columns]);
 
     const tanstackColumns = useMemo(() => {
         const dataColumns = columns.map((column): TanStackColumnDef<typeof dataTableFeatures, T> => {
@@ -232,11 +246,11 @@ function DataTable<T extends RowData>({
         const actionsColumn: TanStackColumnDef<typeof dataTableFeatures, T> = {
             cell: ({ row }) => (
                 <div className="flex justify-end gap-1">
-                    {rowActionsRef.current!.map((action) => (
+                    {rowActions!.map((action) => (
                         <Button
                             aria-label={action.label}
                             color={action.destructive ? "destructive" : "default"}
-                            id={`${rowClassPrefix}${getRowIdRef.current(row.original)}-${action.id(row.original)}`}
+                            id={`${rowClassPrefix}${row.id}-${action.id(row.original)}`}
                             key={action.id(row.original)}
                             onClick={() => action.onClick(row.original)}
                             size="icon-sm"
@@ -254,11 +268,11 @@ function DataTable<T extends RowData>({
             enableSorting: false,
             header: actionsLabel,
             id: ACTIONS_COLUMN_ID,
-            size: rowActionsRef.current!.length * 32 + 16,
+            size: rowActions!.length * 32 + 16,
         };
 
         return [...dataColumns, actionsColumn];
-    }, [actionsLabel, columns, hasActions, rowClassPrefix]);
+    }, [actionsLabel, columns, hasActions, rowActions, rowClassPrefix]);
 
     const makeStateChange = <K extends keyof PersistedTableState>(key: K): OnChangeFn<PersistedTableState[K]> => {
         return (updater) => {
@@ -267,6 +281,7 @@ function DataTable<T extends RowData>({
     };
 
     const table = useTable({
+        autoResetPageIndex: false,
         columnResizeMode: "onChange",
         columns: tanstackColumns,
         data: rows,
@@ -300,6 +315,13 @@ function DataTable<T extends RowData>({
         },
     });
 
+    const filteredRowCount = table.getFilteredRowModel().rows.length;
+    const lastPageIndex = Math.max(0, Math.ceil(filteredRowCount / persisted.pageSize) - 1);
+
+    if (pageIndex > lastPageIndex) {
+        setPageIndex(lastPageIndex);
+    }
+
     const pageRows = table.getRowModel().rows;
 
     const { bottomSpacerHeight, endIndex, startIndex, topSpacerHeight } = useVirtualRows({
@@ -330,19 +352,30 @@ function DataTable<T extends RowData>({
         debounceRef.current = setTimeout(() => table.setGlobalFilter(value), SEARCH_DEBOUNCE_MS);
     };
 
-    const handleExport = async () => {
-        if (!csvFileName) {
-            return;
-        }
+    const handleClearFilters = () => {
+        clearTimeout(debounceRef.current);
 
+        setSearchValue("");
+        resetFilters();
+    };
+
+    const handleExport = async (fileName: string) => {
         setExporting(true);
 
         try {
             const exportRows = onExportAll
                 ? await onExportAll()
-                : table.getFilteredRowModel().rows.map((row) => row.original);
+                : table.getSortedRowModel().rows.map((row) => row.original);
 
-            downloadCsv(csvFileName, toCsv(columns, exportRows));
+            const exportColumns = table
+                .getVisibleLeafColumns()
+                .map((column) => columnsByField.get(column.id))
+                .filter(isDefined)
+                .map((column) => ({ header: column.header, value: column.text ?? column.value }));
+
+            downloadCsv(fileName, toCsv(exportColumns, exportRows));
+        } catch {
+            createErrorNotification(translate("Failed to export the data"));
         } finally {
             setExporting(false);
         }
@@ -352,6 +385,7 @@ function DataTable<T extends RowData>({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1" data-slot="data-table" id={id}>
             <div className="flex min-w-0 shrink-0 items-center justify-between gap-2">
                 <Input
+                    aria-label={translate("Search")}
                     className="h-10 min-w-0 flex-1 sm:w-[30%] sm:flex-none sm:min-w-[200px]"
                     id={`${id}-search`}
                     onChange={(event) => handleSearchChange(event.target.value)}
@@ -364,7 +398,7 @@ function DataTable<T extends RowData>({
                             aria-label={translate("Export CSV")}
                             disabled={exporting}
                             id={`${id}-export`}
-                            onClick={handleExport}
+                            onClick={() => handleExport(csvFileName)}
                             size="icon"
                             variant="outline"
                         >
@@ -391,25 +425,26 @@ function DataTable<T extends RowData>({
                             <TableRow>
                                 {table.getHeaderGroups()[0]?.headers.map((header, index, headers) => {
                                     const isActions = header.column.id === ACTIONS_COLUMN_ID;
-                                    const columnDef = columns.find((candidate) => candidate.field === header.column.id);
+                                    const column = columnsByField.get(header.column.id);
                                     const isLast = index === headers.length - 1;
 
                                     return (
                                         <TableHead
+                                            aria-sort={ariaSort(header.column.getIsSorted())}
                                             className={cn("relative", isActions && "text-right", !isLast && "border-r")}
                                             key={header.id}
                                         >
-                                            {isActions ? (
-                                                translate("Actions")
-                                            ) : (
+                                            {column ? (
                                                 <ColumnHeaderCell
                                                     columnOrder={persisted.columnOrder}
                                                     header={header}
-                                                    kind={columnDef?.kind ?? "string"}
-                                                    label={columnDef?.header ?? header.column.id}
+                                                    kind={column.kind ?? "string"}
+                                                    label={column.header}
                                                     onOpenManageColumns={() => setManageColumnsOpen(true)}
                                                     table={table}
                                                 />
+                                            ) : (
+                                                translate("Actions")
                                             )}
                                         </TableHead>
                                     );
@@ -426,7 +461,7 @@ function DataTable<T extends RowData>({
                                                     {translate("There are no results for the current filter(s).")}
                                                 </EmptyTitle>
                                                 <EmptyContent>
-                                                    <Button onClick={resetFilters} size="sm" variant="outline">
+                                                    <Button onClick={handleClearFilters} size="sm" variant="outline">
                                                         {translate("Clear Filters")}
                                                     </Button>
                                                 </EmptyContent>
@@ -473,7 +508,12 @@ function DataTable<T extends RowData>({
                     </Table>
                 </div>
                 {loading ? (
-                    <div className="absolute inset-0 flex items-center justify-center bg-background/60">
+                    <div
+                        aria-busy="true"
+                        aria-label={translate("Loading")}
+                        className="absolute inset-0 flex items-center justify-center bg-background/60"
+                        role="status"
+                    >
                         <Spinner size={32} />
                     </div>
                 ) : null}
@@ -484,7 +524,7 @@ function DataTable<T extends RowData>({
                     onPageSizeChange={(pageSize) => table.setPageSize(pageSize)}
                     page={pageIndex + 1}
                     pageSize={persisted.pageSize}
-                    total={table.getFilteredRowModel().rows.length}
+                    total={filteredRowCount}
                 />
             </div>
             <ManageColumnsDialog

@@ -417,8 +417,6 @@ func (ctx *CmdCtx) UsersAddRunE() func(cmd *cobra.Command, args []string) (err e
 			switch {
 			case errors.Is(err, authentication.ErrUsernameIsRequired):
 				return fmt.Errorf("username is required")
-			case errors.Is(err, authentication.ErrFamilyNameIsRequired):
-				return fmt.Errorf("family name (last name) is required for this backend")
 			default:
 				return fmt.Errorf("validation failed for user '%s': %w", newUser.GetUsername(), err)
 			}

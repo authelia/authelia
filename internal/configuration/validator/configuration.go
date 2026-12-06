@@ -51,6 +51,8 @@ func ValidateConfiguration(config *schema.Configuration, validator *schema.Struc
 
 	ValidateWebAuthn(config, validator)
 
+	validateAdministrationElevatedSessionSecondFactor(config, validator)
+
 	ValidateIdentityValidation(config, validator)
 
 	ValidateAuthenticationBackend(config, validator)

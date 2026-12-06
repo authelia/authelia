@@ -14,6 +14,7 @@ import {
 
 interface Props {
     open: boolean;
+    pending?: boolean;
     title: string;
     message: string;
     cancelText: string;
@@ -27,7 +28,7 @@ const VerifyActionDialog = (props: Props) => {
         <Dialog
             open={props.open}
             onOpenChange={(open) => {
-                if (!open) props.onCancel();
+                if (!open && !props.pending) props.onCancel();
             }}
         >
             <DialogContent id="verify-action-dialog" className="sm:max-w-md" showCloseButton={false}>
@@ -36,10 +37,15 @@ const VerifyActionDialog = (props: Props) => {
                     <DialogDescription>{props.message}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
-                    <Button id="verify-action-cancel" variant="ghost" onClick={props.onCancel}>
+                    <Button id="verify-action-cancel" variant="ghost" disabled={props.pending} onClick={props.onCancel}>
                         {props.cancelText}
                     </Button>
-                    <Button id="verify-action-confirm" color="destructive" onClick={props.onConfirm}>
+                    <Button
+                        id="verify-action-confirm"
+                        color="destructive"
+                        disabled={props.pending}
+                        onClick={props.onConfirm}
+                    >
                         {props.confirmText}
                     </Button>
                 </DialogFooter>

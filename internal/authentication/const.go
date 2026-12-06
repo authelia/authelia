@@ -85,14 +85,31 @@ const (
 	ldapAttributeUnicodePwd   = "unicodePwd"
 	ldapAttributeUserPassword = "userPassword"
 
-	ldapAttrMail        = "mail"
 	ldapAttrCommonName  = "cn"
-	ldapAttrMemberOf    = "memberOf"
 	ldapAttrObjectClass = "objectClass"
+
+	ldapAttributeMember         = "member"
+	ldapAttributeMemberUID      = "memberUid"
+	ldapAttributeUniqueMember   = "uniqueMember"
+	ldapAttributeSAMAccountName = "sAMAccountName"
+
+	ldapObjectClassGroupOfNames       = "groupOfNames"
+	ldapObjectClassGroupOfUniqueNames = "groupOfUniqueNames"
+	ldapObjectClassPosixGroup         = "posixGroup"
+	ldapObjectClassTop                = "top"
 )
 
 const (
 	ldapBaseObjectFilter = "(objectClass=*)"
+)
+
+const ldapSearchPagingSize uint32 = 500
+
+// The sentinels substituted for the user placeholders of the groups filter when deciding whether it can be batched.
+const (
+	ldapGroupsBatchSentinelDN       = "authelia-batch-sentinel-dn"
+	ldapGroupsBatchSentinelUsername = "authelia-batch-sentinel-username"
+	ldapGroupsBatchSentinelMemberOf = "authelia-batch-sentinel-memberof"
 )
 
 const (
@@ -134,6 +151,10 @@ var (
 	// ErrUserExists is returned when attempting to create a user that already exists in the authentication backend.
 	ErrUserExists = errors.New("user already exists")
 
+	// ErrUserInvalid is returned when the details supplied to create or update a user are invalid or would produce a
+	// user database that cannot be loaded.
+	ErrUserInvalid = errors.New("user details are invalid")
+
 	// ErrGroupNotFound indicates the group wasn't found in the authentication backend.
 	ErrGroupNotFound = errors.New("group not found")
 
@@ -154,15 +175,6 @@ var (
 
 	// ErrPasswordWeak is returned when the password provided does not meet the password policy requirements.
 	ErrPasswordWeak = errors.New("your supplied password does not meet the password policy requirements")
-
-	// ErrPasswordReuse is returned when the new password is the same as the existing password.
-	ErrPasswordReuse = errors.New("you cannot reuse your old password")
-
-	// ErrEmptyInput is returned when an empty string or nil value is used to set a value.
-	ErrEmptyInput = errors.New("empty input is not valid")
-
-	// ErrPasswordEmpty is returned when the password provided is blank.
-	ErrPasswordEmpty = errors.New("your password cannot be blank")
 
 	// ErrAuthenticationFailed is returned when authentication of a user fails.
 	ErrAuthenticationFailed = errors.New("authentication failed")
@@ -186,8 +198,26 @@ var (
 	// ErrUsernameIsRequired is returned when a username is required but was not provided.
 	ErrUsernameIsRequired = errors.New("username is required")
 
-	// ErrFamilyNameIsRequired is returned when a family name is required but was not provided.
-	ErrFamilyNameIsRequired = errors.New("family name is required")
+	// ErrUsernameInvalid is returned when a username does not satisfy the username rule.
+	ErrUsernameInvalid = errors.New("username is invalid")
+
+	// ErrPasswordIsRequired is returned when a password is required but was not provided.
+	ErrPasswordIsRequired = errors.New("password is required")
+
+	// ErrDisplayNameInvalid is returned when a display name contains characters which are not printable.
+	ErrDisplayNameInvalid = errors.New("display name is invalid")
+
+	// ErrGroupNameInvalid is returned when a group name does not satisfy the group rule.
+	ErrGroupNameInvalid = errors.New("group name is invalid")
+
+	// ErrEmailInvalid is returned when an email address is not valid.
+	ErrEmailInvalid = errors.New("email address is invalid")
+
+	// ErrGroupLookupFailed is returned when the groups available in the authentication backend could not be retrieved.
+	ErrGroupLookupFailed = errors.New("group lookup failed")
+
+	// ErrUserDataValidationFailed is returned when the authentication backend rejects the details of a new user.
+	ErrUserDataValidationFailed = errors.New("user data validation failed")
 )
 
 const fileAuthenticationMode = 0600
@@ -272,32 +302,8 @@ const (
 	PrefixAttributeAddress = "address."
 )
 
-// AttributeMetadataMap maps user management attribute names to their metadata.
-var AttributeMetadataMap = map[string]UserManagementAttributeMetadata{
-	AttributeUsername:             {Type: Text, Multiple: false, Label: "Username"},
-	AttributeGroups:               {Type: Groups, Multiple: true, Label: "Groups"},
-	AttributePassword:             {Type: Password, Multiple: false, Label: "Password"},
-	AttributeDisplayName:          {Type: Text, Multiple: false, Label: "Display Name"},
-	AttributeFamilyName:           {Type: Text, Multiple: false, Label: "Last Name"},
-	AttributeGivenName:            {Type: Text, Multiple: false, Label: "First Name"},
-	AttributeMiddleName:           {Type: Text, Multiple: false, Label: "Middle Name"},
-	AttributeNickname:             {Type: Text, Multiple: false, Label: "Nickname"},
-	AttributeGender:               {Type: Text, Multiple: false, Label: "Gender"},
-	AttributeBirthdate:            {Type: Date, Multiple: false, Label: "Birthdate"},
-	AttributeWebsite:              {Type: Url, Multiple: false, Label: "Website"},
-	AttributeProfile:              {Type: Url, Multiple: false, Label: "Profile"},
-	AttributePicture:              {Type: Url, Multiple: false, Label: "Picture"},
-	AttributeZoneInfo:             {Type: Text, Multiple: false, Label: "Timezone"},
-	AttributeLocale:               {Type: Text, Multiple: false, Label: "Locale"},
-	AttributePhoneNumber:          {Type: Telephone, Multiple: false, Label: "Phone"},
-	AttributePhoneExtension:       {Type: Text, Multiple: false, Label: "Phone Ext."},
-	AttributeAddressStreetAddress: {Type: Text, Multiple: false, Label: "Street"},
-	AttributeAddressLocality:      {Type: Text, Multiple: false, Label: "City"},
-	AttributeAddressRegion:        {Type: Text, Multiple: false, Label: "State"},
-	AttributeAddressPostalCode:    {Type: Text, Multiple: false, Label: "Zip"},
-	AttributeAddressCountry:       {Type: Text, Multiple: false, Label: "Country"},
-	AttributeMail:                 {Type: Email, Multiple: false, Label: "Email"},
-}
+// AttributeMetadataMap maps user management attribute names to their metadata. It is derived from UserAttributes.
+var AttributeMetadataMap = newAttributeMetadataMap()
 
 // Active Directory reports why a simple bind was refused in the diagnostic message of an Invalid Credentials
 // result, as a hexadecimal code following the literal "data ". These are the two which mean the password itself was

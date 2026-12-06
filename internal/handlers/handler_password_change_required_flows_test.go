@@ -319,10 +319,6 @@ func TestFirstFactorPasskeyPOSTShouldHoldAUserWhoMustChangeTheirPassword(t *test
 			mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil)
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
 
-			if !tc.flagged {
-				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testUsername)).Return(nil)
-			}
-
 			FirstFactorPasskeyPOST(mock.Ctx)
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -424,10 +420,6 @@ func TestFirstFactorPasswordPOSTShouldLookUpTheUserOnce(t *testing.T) {
 			mock.StorageMock.EXPECT().LoadBannedIP(gomock.Any(), gomock.Any()).Return(nil, nil)
 			mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil)
 			mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil)
-
-			if !tc.flagged {
-				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, gomock.Eq(testValue)).Return(nil)
-			}
 
 			mock.Ctx.Request.SetBodyString(`{"username": "test", "password": "hello"}`)
 

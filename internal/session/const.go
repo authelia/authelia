@@ -54,6 +54,8 @@ const (
 	sessionTouchDivisor = 10
 
 	csrfSecretEstablishAttempts = 3
+
+	destroyByUsernamePasses = 5
 )
 
 const (

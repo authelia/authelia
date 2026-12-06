@@ -88,11 +88,8 @@ it("passes the document configuration to the login portal", async () => {
 });
 
 it.each([
-    ["/reset-password/step1", "reset-password-step1"],
-    ["/reset-password/step2", "reset-password-step2"],
     ["/logout", "sign-out"],
     ["/revoke/one-time-code", "revoke-one-time-code"],
-    ["/revoke/reset-password", "revoke-reset-password"],
     ["/settings/two-factor-authentication", "settings-router"],
     ["/consent/openid", "consent-portal"],
 ])("renders %s", async (path, testId) => {
@@ -103,4 +100,35 @@ it.each([
 it("falls through to the login portal for unknown paths", async () => {
     await renderAt("/some/unknown/path");
     expect(screen.getByTestId("login-portal")).toBeInTheDocument();
+});
+
+describe.each([
+    { customURL: "", enabled: "true", name: "reset enabled", step1: "reset-password-step1" },
+    { customURL: "", enabled: "false", name: "reset disabled", step1: "login-portal" },
+    { customURL: "https://reset.example.com", enabled: "true", name: "custom url set", step1: "login-portal" },
+])("reset routes with $name", (tc) => {
+    beforeEach(() => {
+        document.body.dataset.resetpassword = tc.enabled;
+        document.body.dataset.resetpasswordcustomurl = tc.customURL;
+    });
+
+    afterEach(() => {
+        document.body.dataset.resetpassword = "true";
+        document.body.dataset.resetpasswordcustomurl = "";
+    });
+
+    it("renders or redirects the start page", async () => {
+        await renderAt("/reset-password/step1");
+        expect(screen.getByTestId(tc.step1)).toBeInTheDocument();
+    });
+
+    it("renders the finish page", async () => {
+        await renderAt("/reset-password/step2");
+        expect(screen.getByTestId("reset-password-step2")).toBeInTheDocument();
+    });
+
+    it("renders the revoke page", async () => {
+        await renderAt("/revoke/reset-password");
+        expect(screen.getByTestId("revoke-reset-password")).toBeInTheDocument();
+    });
 });

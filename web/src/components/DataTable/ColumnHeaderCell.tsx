@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { type DragEvent, useState } from "react";
+import { type DragEvent, type KeyboardEvent, useState } from "react";
 
 import { type Header, type RowData, type Table } from "@tanstack/react-table";
 import { cn } from "cn";
@@ -12,8 +12,8 @@ import { useTranslation } from "react-i18next";
 import { ColumnFilterPanel } from "@components/DataTable/ColumnFilterPanel";
 import { type ColumnKind, type DataTableFeatures } from "@components/DataTable/features";
 import { Button } from "@components/UI/Button";
-import { DropdownMenuSeparator } from "@components/UI/DropdownMenu";
 import { Popover, PopoverContent, PopoverTrigger } from "@components/UI/Popover";
+import { Separator } from "@components/UI/Separator";
 
 interface ColumnHeaderCellProps<T extends RowData> {
     columnOrder: string[];
@@ -23,6 +23,8 @@ interface ColumnHeaderCellProps<T extends RowData> {
     onOpenManageColumns: () => void;
     table: Table<DataTableFeatures, T>;
 }
+
+const RESIZE_STEP = 10;
 
 function reorderColumns<T extends RowData>(
     table: Table<DataTableFeatures, T>,
@@ -81,6 +83,20 @@ function ColumnHeaderCell<T extends RowData>({
         }
     };
 
+    const handleResizeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const delta = event.key === "ArrowRight" ? RESIZE_STEP : event.key === "ArrowLeft" ? -RESIZE_STEP : 0;
+
+        if (delta === 0) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const size = Math.min(column.columnDef.maxSize!, Math.max(column.columnDef.minSize!, column.getSize() + delta));
+
+        table.setColumnSizing((previous) => ({ ...previous, [column.id]: size }));
+    };
+
     return (
         <>
             <div
@@ -98,9 +114,17 @@ function ColumnHeaderCell<T extends RowData>({
                     >
                         {label}
                         {sortState === "asc" ? (
-                            <ArrowDownNarrowWide className="size-3.5" />
+                            <ArrowDownNarrowWide
+                                aria-label={translate("Sorted ascending")}
+                                className="size-3.5"
+                                role="img"
+                            />
                         ) : sortState === "desc" ? (
-                            <ArrowUpWideNarrow className="size-3.5" />
+                            <ArrowUpWideNarrow
+                                aria-label={translate("Sorted descending")}
+                                className="size-3.5"
+                                role="img"
+                            />
                         ) : null}
                     </button>
                 ) : (
@@ -164,13 +188,13 @@ function ColumnHeaderCell<T extends RowData>({
                                         {translate("Clear Sort")}
                                     </Button>
                                 ) : null}
-                                <DropdownMenuSeparator />
+                                <Separator />
                             </>
                         ) : null}
                         {canFilter ? (
                             <>
                                 <ColumnFilterPanel column={column} kind={kind} />
-                                <DropdownMenuSeparator />
+                                <Separator />
                             </>
                         ) : null}
                         <Button
@@ -200,10 +224,18 @@ function ColumnHeaderCell<T extends RowData>({
             </div>
             {column.getCanResize() ? (
                 <div
-                    className="absolute top-0 right-0 h-full w-1 cursor-col-resize touch-none select-none hover:bg-primary/50 data-[resizing]:bg-primary"
+                    aria-label={translate("Resize column")}
+                    aria-orientation="vertical"
+                    aria-valuemax={column.columnDef.maxSize}
+                    aria-valuemin={column.columnDef.minSize}
+                    aria-valuenow={column.getSize()}
+                    className="absolute top-0 right-0 h-full w-1 cursor-col-resize touch-none select-none hover:bg-primary/50 focus-visible:bg-primary data-[resizing]:bg-primary"
                     data-resizing={column.getIsResizing() || undefined}
+                    onKeyDown={handleResizeKeyDown}
                     onMouseDown={header.getResizeHandler()}
                     onTouchStart={header.getResizeHandler()}
+                    role="separator"
+                    tabIndex={0}
                 />
             ) : null}
         </>

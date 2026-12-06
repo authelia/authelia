@@ -5,15 +5,20 @@
 package suites
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
 )
+
+func TestUserManagementOpenLDAPScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewUserManagementOpenLDAPScenario())
+}
 
 type UserManagementOpenLDAPScenario struct {
 	UserManagementAPIScenario
@@ -31,100 +36,8 @@ func (s *UserManagementOpenLDAPScenario) SetupTest() {
 	s.UserManagementAPIScenario.SetupTest()
 }
 
-func TestUserManagementOpenLDAPScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementOpenLDAPScenario())
-}
-
-//nolint:unparam
-func (s *UserManagementOpenLDAPScenario) login(username, password string) {
-	loginURL := fmt.Sprintf("%s/api/firstfactor", AutheliaBaseURL)
-
-	loginData := map[string]interface{}{
-		"username":       username,
-		"password":       password,
-		"KeepMeLoggedIn": false,
-	}
-
-	body, err := json.Marshal(loginData)
-	s.Require().NoError(err)
-
-	req, err := http.NewRequest("POST", loginURL, bytes.NewBuffer(body))
-	s.Require().NoError(err)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	defer res.Body.Close()
-
-	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed")
-
-	s.storeCookies(res.Cookies())
-
-	s.Require().NotEmpty(s.cookies, "No cookies received")
-}
-
-// storeCookies updates the stored cookies, replacing existing ones with the same name.
-func (s *UserManagementOpenLDAPScenario) storeCookies(newCookies []*http.Cookie) {
-	for _, newCookie := range newCookies {
-		found := false
-
-		for i, existingCookie := range s.cookies {
-			if existingCookie.Name == newCookie.Name {
-				s.cookies[i] = newCookie
-				found = true
-
-				break
-			}
-		}
-
-		if !found {
-			s.cookies = append(s.cookies, newCookie)
-		}
-	}
-}
-
-func (s *UserManagementOpenLDAPScenario) apiRequest(method, path string, body interface{}) (*http.Response, []byte) {
-	url := fmt.Sprintf("%s%s", AutheliaBaseURL, path)
-
-	var reqBody io.Reader
-
-	if body != nil {
-		jsonBody, err := json.Marshal(body)
-		s.Require().NoError(err)
-
-		reqBody = bytes.NewBuffer(jsonBody)
-	}
-
-	req, err := http.NewRequest(method, url, reqBody)
-	s.Require().NoError(err)
-
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	for _, cookie := range s.cookies {
-		req.AddCookie(cookie)
-	}
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	s.storeCookies(res.Cookies())
-
-	responseBody, err := io.ReadAll(res.Body)
-	s.Require().NoError(err)
-	res.Body.Close()
-
-	return res, responseBody
-}
-
 func (s *UserManagementOpenLDAPScenario) Test_NewUserPOST_OpenLDAP_ShouldCreateNewUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := "testuser-create"
 
@@ -147,7 +60,7 @@ func (s *UserManagementOpenLDAPScenario) Test_NewUserPOST_OpenLDAP_ShouldCreateN
 }
 
 func (s *UserManagementOpenLDAPScenario) Test_ChangeUserPATCH_OpenLDAP_ShouldUpdateUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -165,7 +78,7 @@ func (s *UserManagementOpenLDAPScenario) Test_ChangeUserPATCH_OpenLDAP_ShouldUpd
 }
 
 func (s *UserManagementOpenLDAPScenario) Test_DeleteUserDELETE_OpenLDAP_ShouldDeleteUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := testUserUsername
 
@@ -194,7 +107,7 @@ func (s *UserManagementOpenLDAPScenario) Test_DeleteUserDELETE_OpenLDAP_ShouldDe
 }
 
 func (s *UserManagementOpenLDAPScenario) Test_NewUserPOST_OpenLDAP_ShouldFailWithMissingUsername() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    "",
@@ -210,7 +123,7 @@ func (s *UserManagementOpenLDAPScenario) Test_NewUserPOST_OpenLDAP_ShouldFailWit
 }
 
 func (s *UserManagementOpenLDAPScenario) Test_NewUserPOST_OpenLDAP_ShouldFailWithMissingSurname() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,

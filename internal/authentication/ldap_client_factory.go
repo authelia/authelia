@@ -605,13 +605,13 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 		err = client.Bind(options.Username, options.Password)
 	}
 
-	log.WithField("username", options.Username).WithField("rtt", time.Since(start)).Trace("Performed LDAP bind")
-
 	if err != nil {
 		_ = client.Close()
 
 		return nil, fmt.Errorf("error occurred performing bind: %w", err)
 	}
+
+	log.WithField("username", options.Username).WithField("rtt", time.Since(start)).Trace("Performed LDAP bind")
 
 	return client, nil
 }

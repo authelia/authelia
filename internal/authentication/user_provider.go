@@ -8,6 +8,11 @@ import (
 	"github.com/authelia/authelia/v4/internal/model"
 )
 
+// PasswordPolicyChecker checks a password against the configured password policy.
+type PasswordPolicyChecker interface {
+	Check(password string) (err error)
+}
+
 // UserProvider is the interface for interacting with the authentication backends.
 type UserProvider interface {
 	model.StartupCheck

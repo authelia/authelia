@@ -5,17 +5,24 @@
 package suites
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 )
+
+func TestUserManagementScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewUserManagementAPIScenario())
+}
 
 const adminUsername = "john"
 
@@ -37,20 +44,14 @@ const testGroupName = "testgroup"
 
 const testGroupName2 = "testgroup2"
 
-type UserManagementAPIScenario struct {
-	suite.Suite
+const adminGroupName = "authelia-admin"
 
-	client  *http.Client
-	cookies []*http.Cookie
+type UserManagementAPIScenario struct {
+	AdminAPIScenario
 }
 
 func NewUserManagementAPIScenario() *UserManagementAPIScenario {
 	return &UserManagementAPIScenario{}
-}
-
-func (s *UserManagementAPIScenario) SetupSuite() {
-	s.client = NewHTTPClient()
-	s.logout()
 }
 
 func (s *UserManagementAPIScenario) SetupTest() {
@@ -63,107 +64,11 @@ func (s *UserManagementAPIScenario) TearDownTest() {
 	s.cleanupTestFixtures()
 }
 
-func (s *UserManagementAPIScenario) logout() {
-	s.cookies = make([]*http.Cookie, 0)
-}
-
-func TestUserManagementScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementAPIScenario())
-}
-
 func (s *UserManagementAPIScenario) cleanupTestFixtures() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername2), nil)
 	s.logout()
-}
-
-//nolint:unparam
-func (s *UserManagementAPIScenario) login(username, password string) {
-	loginURL := fmt.Sprintf("%s/api/firstfactor", AutheliaBaseURL)
-
-	loginData := map[string]interface{}{
-		"username":       username,
-		"password":       password,
-		"KeepMeLoggedIn": false,
-	}
-
-	body, err := json.Marshal(loginData)
-	s.Require().NoError(err)
-
-	req, err := http.NewRequest("POST", loginURL, bytes.NewBuffer(body))
-	s.Require().NoError(err)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	defer res.Body.Close()
-
-	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed")
-
-	s.storeCookies(res.Cookies())
-
-	s.Require().NotEmpty(s.cookies, "No cookies received")
-}
-
-// storeCookies updates the stored cookies, replacing existing ones with the same name.
-func (s *UserManagementAPIScenario) storeCookies(newCookies []*http.Cookie) {
-	for _, newCookie := range newCookies {
-		found := false
-
-		for i, existingCookie := range s.cookies {
-			if existingCookie.Name == newCookie.Name {
-				s.cookies[i] = newCookie
-				found = true
-
-				break
-			}
-		}
-
-		if !found {
-			s.cookies = append(s.cookies, newCookie)
-		}
-	}
-}
-
-func (s *UserManagementAPIScenario) apiRequest(method, path string, body interface{}) (*http.Response, []byte) {
-	url := fmt.Sprintf("%s%s", AutheliaBaseURL, path)
-
-	var reqBody io.Reader
-
-	if body != nil {
-		jsonBody, err := json.Marshal(body)
-		s.Require().NoError(err)
-
-		reqBody = bytes.NewBuffer(jsonBody)
-	}
-
-	req, err := http.NewRequest(method, url, reqBody)
-	s.Require().NoError(err)
-
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	for _, cookie := range s.cookies {
-		req.AddCookie(cookie)
-	}
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	s.storeCookies(res.Cookies())
-
-	responseBody, err := io.ReadAll(res.Body)
-	s.Require().NoError(err)
-	res.Body.Close()
-
-	return res, responseBody
 }
 
 func (s *UserManagementAPIScenario) Test_AllUsersInfoGET_ShouldReturnUnauthorizedForAnonymous() {
@@ -172,7 +77,7 @@ func (s *UserManagementAPIScenario) Test_AllUsersInfoGET_ShouldReturnUnauthorize
 }
 
 func (s *UserManagementAPIScenario) Test_AllUsersInfoGET_ShouldReturnSuccessForAdmin() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	res, body := s.apiRequest("GET", "/api/admin/users", nil)
 
@@ -190,7 +95,7 @@ func (s *UserManagementAPIScenario) Test_AllUsersInfoGET_ShouldReturnSuccessForA
 }
 
 func (s *UserManagementAPIScenario) Test_GetUserGET_ShouldReturnUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	res, body := s.apiRequest("GET", fmt.Sprintf("/api/admin/users/%s", username), nil)
@@ -210,7 +115,7 @@ func (s *UserManagementAPIScenario) Test_GetUserGET_ShouldReturnUser() {
 }
 
 func (s *UserManagementAPIScenario) Test_GetUserGET_ShouldReturnUserGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	res, body := s.apiRequest("GET", fmt.Sprintf("/api/admin/users/%s", nonAdminUsername), nil)
 
@@ -272,7 +177,7 @@ func (s *UserManagementAPIScenario) Test_DeleteUserDELETE_ShouldReturnForbiddenF
 }
 
 func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldCreateUserWithNoGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -295,7 +200,7 @@ func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldCreateUserWithNoGroup
 }
 
 func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldCreateUserWithMultipleGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -318,7 +223,7 @@ func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldCreateUserWithMultipl
 }
 
 func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldErrorWhenCreatingUserWithNonexistentGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -333,14 +238,10 @@ func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldErrorWhenCreatingUser
 
 	res, _ := s.apiRequest("POST", "/api/admin/users", newUser)
 	s.Assert().Equal(http.StatusBadRequest, res.StatusCode)
-
-	res, body := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
-		fmt.Sprintf("Failed to delete user: %s", string(body)))
 }
 
 func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldFailWithInvalidEmail() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -356,7 +257,7 @@ func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldFailWithInvalidEmail(
 }
 
 func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldCreateUserWithExtraAttributes() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -398,7 +299,7 @@ func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldCreateUserWithExtraAt
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldFailWhenPasswordProvided() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -416,7 +317,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldFailWhenPasswordP
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldFailWithInvalidEmail() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -433,7 +334,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldFailWithInvalidEm
 }
 
 func (s *UserManagementAPIScenario) Test_GetUserGET_ShouldReturnNotFoundForNonexistentUser() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonExistentUsername
 	res, _ := s.apiRequest("GET", fmt.Sprintf("/api/admin/users/%s", username), nil)
@@ -441,20 +342,21 @@ func (s *UserManagementAPIScenario) Test_GetUserGET_ShouldReturnNotFoundForNonex
 	s.Assert().Equal(http.StatusNotFound, res.StatusCode)
 }
 
-func (s *UserManagementAPIScenario) Test_DeleteUserDELETE_ShouldSucceedForNonNonexistentUser() {
-	s.login(adminUsername, adminPassword)
+func (s *UserManagementAPIScenario) Test_DeleteUserDELETE_ShouldReturnNotFoundForNonexistentUser() {
+	s.loginAdmin()
 
-	username := nonExistentUsername
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", username), nil)
+	res, body := s.apiRequest(http.MethodDelete, fmt.Sprintf("/api/admin/users/%s", nonExistentUsername), nil)
 
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.Assert().Equal(http.StatusNotFound, res.StatusCode, string(body))
+
+	var response map[string]any
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Assert().Equal(map[string]any{"status": "KO", "code": "user_not_found", "message": "User not found."}, response)
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldAddUserToExistingGroups() {
-	s.login(adminUsername, adminPassword)
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -496,10 +398,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldAddUserToExisting
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRemoveUserFromGroups() {
-	s.login(adminUsername, adminPassword)
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -541,10 +440,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRemoveUserFromGro
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGroups() {
-	s.login(adminUsername, adminPassword)
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -566,7 +462,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGro
 	}
 
 	res, body = s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode, fmt.Sprintf("Failed to create group: %s", string(body)))
+	s.Assert().Equal(http.StatusCreated, res.StatusCode, fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	username := testUserUsername
 	updateData := map[string]interface{}{
@@ -595,10 +491,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGro
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldErrorWhenAddingNonexistentGroups() {
-	s.login(adminUsername, adminPassword)
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -640,7 +533,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldErrorWhenAddingNo
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateDisplayName() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -666,7 +559,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateDisplayName
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateGivenNameAndFamilyName() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	updateData := map[string]interface{}{
 		"given_name":  "Robert",
@@ -693,7 +586,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateGivenNameAn
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdatePhoneNumber() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -719,7 +612,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdatePhoneNumber
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateAddressFields() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -756,7 +649,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateAddressFiel
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateSingleAddressField() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 
@@ -802,7 +695,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateSingleAddre
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateMultipleAddressFields() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 
@@ -849,7 +742,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateMultipleAdd
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateProfileURLs() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -882,7 +775,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateProfileURLs
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateLocaleAndZoneInfo() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -911,7 +804,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateLocaleAndZo
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateExtraFields() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -978,7 +871,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateExtraFields
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldClearOptionalFields() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 
@@ -1017,7 +910,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldClearOptionalFiel
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRequireUpdateMask() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -1031,7 +924,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRequireUpdateMask
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRejectInvalidFieldInMask() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -1045,7 +938,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRejectInvalidFiel
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRejectPasswordInMask() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 	updateData := map[string]interface{}{
@@ -1059,7 +952,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRejectPasswordInM
 }
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldOnlyUpdateMaskedFields() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	username := nonAdminUsername
 
@@ -1098,4 +991,131 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldOnlyUpdateMaskedF
 	s.Assert().Equal("Bob", response.Data.GivenName)
 	s.Assert().Equal("Dylan", response.Data.FamilyName)
 	s.Assert().Equal("+1234567890", response.Data.PhoneNumber)
+}
+
+func (s *UserManagementAPIScenario) Test_AdminElevation_ShouldRefuseAdminRouteAtOneFactor() {
+	s.loginAdmin()
+	s.login(adminUsername, adminPassword)
+
+	res, body := s.apiRequest(http.MethodGet, "/api/admin/users", nil)
+	s.Require().Equal(http.StatusForbidden, res.StatusCode, string(body))
+
+	var response adminAPIResponse[adminAPIElevatedForbidden]
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Assert().Equal(adminAPIResponse[adminAPIElevatedForbidden]{Status: "KO", Data: adminAPIElevatedForbidden{Reauthentication: true}}, response)
+}
+
+func (s *UserManagementAPIScenario) Test_AdminElevation_ShouldRefuseAdminRouteWithUserElevationOnly() {
+	s.loginAdmin()
+	s.login(adminUsername, adminPassword)
+	s.doSecondFactor(adminUsername)
+	s.doUserElevation(s.doGetUserEmail(adminUsername))
+
+	res, body := s.apiRequest(http.MethodGet, "/api/admin/users", nil)
+	s.Require().Equal(http.StatusForbidden, res.StatusCode, string(body))
+
+	var response adminAPIResponse[adminAPIElevatedForbidden]
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Assert().Equal(adminAPIResponse[adminAPIElevatedForbidden]{Status: "KO", Data: adminAPIElevatedForbidden{AdminElevation: true}}, response)
+
+	res, body = s.apiRequest(http.MethodGet, "/api/admin/session/elevation", nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
+
+	var state adminAPIResponse[adminAPIElevationState]
+
+	s.Require().NoError(json.Unmarshal(body, &state))
+	s.Assert().False(state.Data.Elevated)
+}
+
+func (s *UserManagementAPIScenario) Test_AdminElevation_ShouldRefuseRequestWithNoCode() {
+	s.loginAdmin()
+	s.login(adminUsername, adminPassword)
+	s.doSecondFactor(adminUsername)
+
+	res, body := s.apiRequest(http.MethodPut, "/api/admin/session/elevation", map[string]any{})
+	s.Assert().Equal(http.StatusBadRequest, res.StatusCode, string(body))
+
+	res, body = s.apiRequest(http.MethodPut, "/api/admin/session/elevation", map[string]any{"otc": ""})
+	s.Assert().Equal(http.StatusBadRequest, res.StatusCode, string(body))
+
+	res, body = s.apiRequest(http.MethodGet, "/api/admin/users", nil)
+	s.Require().Equal(http.StatusForbidden, res.StatusCode, string(body))
+
+	var response adminAPIResponse[adminAPIElevatedForbidden]
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Assert().Equal(adminAPIResponse[adminAPIElevatedForbidden]{Status: "KO", Data: adminAPIElevatedForbidden{AdminElevation: true}}, response)
+}
+
+func (s *UserManagementAPIScenario) Test_AdminElevation_ShouldRefuseDemotedAdminOnNextRequest() {
+	s.loginAdmin()
+
+	res, body := s.apiRequest(http.MethodGet, fmt.Sprintf("/api/admin/users/%s", nonAdminUsername), nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
+
+	var user struct {
+		Status string                             `json:"status"`
+		Data   authentication.UserDetailsExtended `json:"data"`
+	}
+
+	s.Require().NoError(json.Unmarshal(body, &user))
+	s.Require().NotContains(user.Data.Groups, adminGroupName)
+
+	groups := user.Data.Groups
+
+	defer s.doSetUserGroups(nonAdminUsername, groups)
+
+	s.doSetUserGroups(nonAdminUsername, append(append([]string{}, groups...), adminGroupName))
+
+	s.login(nonAdminUsername, nonAdminPassword)
+	s.doAdminElevation(nonAdminUsername)
+
+	res, body = s.apiRequest(http.MethodGet, "/api/admin/users", nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
+
+	demoted := cloneCookies(s.cookies)
+
+	s.doSetUserGroups(nonAdminUsername, groups)
+
+	s.logout()
+	s.cookies = demoted
+
+	res, body = s.apiRequest(http.MethodGet, "/api/admin/users", nil)
+	s.Assert().Equal(http.StatusForbidden, res.StatusCode, string(body))
+
+	res, body = s.apiRequest(http.MethodGet, "/api/admin/session/elevation", nil)
+	s.Assert().Equal(http.StatusForbidden, res.StatusCode, string(body))
+}
+
+func (s *UserManagementAPIScenario) Test_DeleteUserDELETE_ShouldDeleteCanonicalUserByEmail() {
+	s.loginAdmin()
+
+	email := "testuser@example.com"
+
+	newUser := map[string]any{
+		"username":    testUserUsername,
+		"given_name":  "test",
+		"family_name": "user",
+		"mail":        []string{email},
+		"groups":      []string{"dev"},
+		"password":    testPassword,
+	}
+
+	res, body := s.apiRequest(http.MethodPost, "/api/admin/users", newUser)
+	s.Require().Equal(http.StatusCreated, res.StatusCode, string(body))
+
+	res, body = s.apiRequest(http.MethodDelete, fmt.Sprintf("/api/admin/users/%s", url.PathEscape(email)), nil)
+	s.Assert().Equal(http.StatusOK, res.StatusCode, string(body))
+
+	res, body = s.apiRequest(http.MethodGet, fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
+	s.Assert().Equal(http.StatusNotFound, res.StatusCode, string(body))
+}
+
+func (s *UserManagementAPIScenario) doSetUserGroups(username string, groups []string) {
+	s.loginAdmin()
+
+	res, body := s.apiRequest(http.MethodPatch, fmt.Sprintf("/api/admin/users/%s?update_mask=groups", username), map[string]any{"groups": groups})
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
 }

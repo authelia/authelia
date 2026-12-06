@@ -15,11 +15,7 @@ function TruncatedCellValue({ value }: Readonly<TruncatedCellValueProps>) {
     const [truncated, setTruncated] = useState(false);
 
     useLayoutEffect(() => {
-        const el = ref.current;
-
-        if (!el) {
-            return;
-        }
+        const el = ref.current!;
 
         if (el.scrollWidth > el.clientWidth) {
             setTruncated(true);

@@ -7,12 +7,12 @@ package suites
 import (
 	"context"
 	"log"
+	"testing"
 	"time"
+
+	"github.com/go-rod/rod"
 )
 
-// UserManagementUIScenario exercises the administrative user and group management settings pages through the
-// browser. It requires a suite with administration.enabled, enable_user_management and an admin user (john) in the
-// admin group, plus a directory backend for the group management page.
 type UserManagementUIScenario struct {
 	*RodSuite
 }
@@ -28,6 +28,21 @@ func (s *UserManagementUIScenario) SetupSuite() {
 	}
 
 	s.RodSession = browser
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+
+		s.collectCoverage(s.Page)
+		s.MustClose()
+	}()
+
+	s.Page = s.doCreateTab(s.T(), HomeBaseURL)
+	s.doLoginAndRegisterTOTP(s.T(), s.Context(ctx), adminUsername, adminPassword, false)
+
+	s.doUserManagementMarkAdminTOTPUsed(s.T())
 }
 
 func (s *UserManagementUIScenario) TearDownSuite() {
@@ -94,69 +109,52 @@ func (s *UserManagementUIScenario) TestShouldShowManagementItemsToAdmin() {
 }
 
 func (s *UserManagementUIScenario) TestShouldManageUserLifecycle() {
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 
 	defer func() {
 		cancel()
 		s.collectScreenshot(ctx.Err(), s.Page)
 	}()
 
-	// Create.
-	s.doLoginOneFactor(s.T(), s.Context(ctx), adminUsername, adminPassword, false, BaseDomain, "")
-	s.doOpenSettings(s.T(), s.Context(ctx))
-	s.doOpenSettingsMenuClickUsers(s.T(), s.Context(ctx))
+	s.doLoginAdminAndOpenUsers(s.T(), s.Context(ctx))
 	s.verifyUserRowExists(s.T(), s.Context(ctx), adminUsername)
+	s.registerUserCleanup(uiTestUserUsername)
 	s.doUserManagementAddUser(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserPassword, uiTestUserEmail, uiTestUserDisplayName, uiTestUserFamilyName)
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestUserUsername)
 
-	// Edit.
 	s.doUserManagementEditDisplayName(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserDisplayName2)
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestUserUsername)
 	s.MustElementR(rowSelector(userManagementTableID, "user-row-"+uiTestUserUsername), uiTestUserDisplayName2)
 
-	// Set password.
 	s.doUserManagementSetPassword(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserNewPassword)
 	s.doLogout(s.T(), s.Context(ctx))
 
-	// The new user can authenticate with the password set by the admin.
 	s.doLoginOneFactor(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserNewPassword, false, BaseDomain, "")
 	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "account-menu")
 	s.doLogout(s.T(), s.Context(ctx))
 
-	// Delete.
-	s.doLoginOneFactor(s.T(), s.Context(ctx), adminUsername, adminPassword, false, BaseDomain, "")
-	s.doOpenSettings(s.T(), s.Context(ctx))
-	s.doOpenSettingsMenuClickUsers(s.T(), s.Context(ctx))
+	s.doLoginAdminAndOpenUsers(s.T(), s.Context(ctx))
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestUserUsername)
 	s.doUserManagementDeleteUser(s.T(), s.Context(ctx), uiTestUserUsername)
 	s.verifyUserRowAbsent(s.T(), s.Context(ctx), uiTestUserUsername)
 	s.doLogout(s.T(), s.Context(ctx))
 }
 
-// TestShouldSendAndCompletePasswordResetEmail verifies that the admin-triggered "Send Password Reset Email"
-// action results in a real email being delivered to the target user, and that following the link in that email
-// through to completion lets the user authenticate with their new password. This is kept as its own test (rather
-// than folded into TestShouldManageUserLifecycle) because it exercises a distinct user and a full logout/email/
-// login round trip, and keeping it isolated makes the failure mode a lot easier to diagnose.
 func (s *UserManagementUIScenario) TestShouldSendAndCompletePasswordResetEmail() {
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 
 	defer func() {
 		cancel()
 		s.collectScreenshot(ctx.Err(), s.Page)
 	}()
 
-	// Create the target user as admin.
-	s.doLoginOneFactor(s.T(), s.Context(ctx), adminUsername, adminPassword, false, BaseDomain, "")
-	s.doOpenSettings(s.T(), s.Context(ctx))
-	s.doOpenSettingsMenuClickUsers(s.T(), s.Context(ctx))
+	s.doLoginAdminAndOpenUsers(s.T(), s.Context(ctx))
+	s.registerUserCleanup(uiTestResetUserUsername)
 	s.doUserManagementAddUser(s.T(), s.Context(ctx), uiTestResetUserUsername, uiTestResetUserPassword, uiTestResetUserEmail, uiTestResetUserDisplayName, uiTestResetUserFamilyName)
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestResetUserUsername)
 
-	// Trigger the password reset email as admin.
 	s.doUserManagementSendPasswordResetEmail(s.T(), s.Context(ctx), uiTestResetUserUsername)
 
-	// Verify a real email was actually sent to the target user, not just that a service function was called.
 	message := doGetLastEmailMessageWithSubject(s.T(), "[Authelia] Reset your password")
 
 	recipients := make([]string, 0, len(message.To))
@@ -169,16 +167,12 @@ func (s *UserManagementUIScenario) TestShouldSendAndCompletePasswordResetEmail()
 
 	s.doLogout(s.T(), s.Context(ctx))
 
-	// Prove the email is fully functional end to end: follow the link, set a new password, and log in with it.
 	s.doSuccessfullyCompletePasswordReset(s.T(), s.Context(ctx), uiTestResetUserNewPassword, uiTestResetUserNewPassword)
 	s.doLoginOneFactor(s.T(), s.Context(ctx), uiTestResetUserUsername, uiTestResetUserNewPassword, false, BaseDomain, "")
 	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "account-menu")
 	s.doLogout(s.T(), s.Context(ctx))
 
-	// Clean up.
-	s.doLoginOneFactor(s.T(), s.Context(ctx), adminUsername, adminPassword, false, BaseDomain, "")
-	s.doOpenSettings(s.T(), s.Context(ctx))
-	s.doOpenSettingsMenuClickUsers(s.T(), s.Context(ctx))
+	s.doLoginAdminAndOpenUsers(s.T(), s.Context(ctx))
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestResetUserUsername)
 	s.doUserManagementDeleteUser(s.T(), s.Context(ctx), uiTestResetUserUsername)
 	s.verifyUserRowAbsent(s.T(), s.Context(ctx), uiTestResetUserUsername)
@@ -186,20 +180,97 @@ func (s *UserManagementUIScenario) TestShouldSendAndCompletePasswordResetEmail()
 }
 
 func (s *UserManagementUIScenario) TestShouldManageGroupLifecycle() {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
 		cancel()
 		s.collectScreenshot(ctx.Err(), s.Page)
 	}()
 
-	s.doLoginOneFactor(s.T(), s.Context(ctx), adminUsername, adminPassword, false, BaseDomain, "")
+	s.doLoginAdmin(s.T(), s.Context(ctx))
 	s.doOpenSettings(s.T(), s.Context(ctx))
 	s.doOpenSettingsMenuClickGroups(s.T(), s.Context(ctx))
+	s.doUserManagementElevate(s.T(), s.Context(ctx))
 	s.verifyGroupRowExists(s.T(), s.Context(ctx), "dev")
+	s.registerGroupCleanup(uiTestGroupName)
 	s.doGroupManagementAddGroup(s.T(), s.Context(ctx), uiTestGroupName)
 	s.verifyGroupRowExists(s.T(), s.Context(ctx), uiTestGroupName)
 	s.doGroupManagementDeleteGroup(s.T(), s.Context(ctx), uiTestGroupName)
 	s.verifyGroupRowAbsent(s.T(), s.Context(ctx), uiTestGroupName)
 	s.doLogout(s.T(), s.Context(ctx))
+}
+
+func (s *UserManagementUIScenario) doLoginAdmin(t *testing.T, page *rod.Page) {
+	s.doLoginOneFactor(t, page, adminUsername, adminPassword, false, BaseDomain, "")
+	s.verifyIsSecondFactorPage(t, page)
+	s.doUserManagementEnterAdminTOTP(t, page)
+
+	page.WaitRequestIdle(time.Second, nil, nil, nil)()
+}
+
+func (s *UserManagementUIScenario) doLoginAdminAndOpenUsers(t *testing.T, page *rod.Page) {
+	s.doLoginAdmin(t, page)
+	s.doOpenSettings(t, page)
+	s.doOpenSettingsMenuClickUsers(t, page)
+	s.doUserManagementElevate(t, page)
+}
+
+func (s *UserManagementUIScenario) registerUserCleanup(username string) {
+	t := s.T()
+
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+
+		s.doWithAdminTab(t, func(page *rod.Page) {
+			s.doOpenSettingsMenuClickUsers(t, page)
+			s.doUserManagementElevate(t, page)
+			s.verifyUserRowExists(t, page, adminUsername)
+
+			if s.CheckElementExistsLocatedBySelector(t, page, rowSelector(userManagementTableID, "user-row-"+username)) {
+				s.doUserManagementDeleteUser(t, page, username)
+			}
+		})
+	})
+}
+
+func (s *UserManagementUIScenario) registerGroupCleanup(name string) {
+	t := s.T()
+
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+
+		s.doWithAdminTab(t, func(page *rod.Page) {
+			s.doOpenSettingsMenuClickGroups(t, page)
+			s.doUserManagementElevate(t, page)
+			s.verifyGroupRowExists(t, page, "dev")
+
+			if s.CheckElementExistsLocatedBySelector(t, page, rowSelector(groupManagementTableID, "group-row-"+name)) {
+				s.doGroupManagementDeleteGroup(t, page, name)
+			}
+		})
+	})
+}
+
+func (s *UserManagementUIScenario) doWithAdminTab(t *testing.T, action func(page *rod.Page)) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	page := s.doCreateTab(t, HomeBaseURL)
+
+	defer func() {
+		cancel()
+		page.MustClose()
+	}()
+
+	tab := page.Context(ctx)
+
+	s.doLoginAdmin(t, tab)
+	s.doOpenSettings(t, tab)
+
+	action(tab)
+
+	s.doLogout(t, tab)
 }

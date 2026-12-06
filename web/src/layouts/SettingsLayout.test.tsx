@@ -26,14 +26,15 @@ vi.mock("@constants/Routes", () => ({
     SettingsUserManagementSubRoute: "/users",
 }));
 
+vi.mock("@contexts/AdminElevationContext", () => ({
+    default: (props: any) => <div data-testid="admin-elevation-provider">{props.children}</div>,
+}));
+
 vi.mock("@hooks/RouterNavigate", () => ({
     useRouterNavigate: () => mockNavigate,
 }));
 
 const mocks = vi.hoisted(() => ({
-    adminConfig: undefined as any,
-    adminConfigError: undefined as Error | undefined,
-    fetchAdminConfig: vi.fn(),
     fetchUserInfo: vi.fn(),
     userInfo: undefined as any,
     userInfoError: undefined as Error | undefined,
@@ -43,17 +44,10 @@ vi.mock("@hooks/UserInfo", () => ({
     useUserInfoGET: () => [mocks.userInfo, mocks.fetchUserInfo, false, mocks.userInfoError],
 }));
 
-vi.mock("@hooks/UserManagement", () => ({
-    useAdminConfigurationGET: () => [mocks.adminConfig, mocks.fetchAdminConfig, false, mocks.adminConfigError],
-}));
-
 beforeEach(() => {
     mockNavigate.mockReset();
-    mocks.adminConfig = undefined;
-    mocks.adminConfigError = undefined;
     mocks.userInfo = undefined;
     mocks.userInfoError = undefined;
-    mocks.fetchAdminConfig.mockReset();
     mocks.fetchUserInfo.mockReset();
     document.body.dataset.externalidentitylogin = "false";
 });
@@ -81,6 +75,7 @@ it("renders children", async () => {
     });
 
     expect(screen.getByTestId("child")).toBeInTheDocument();
+    expect(screen.getByTestId("admin-elevation-provider")).toContainElement(screen.getByTestId("child"));
 });
 
 it("renders navigation items", async () => {
@@ -150,37 +145,17 @@ it("does not navigate when the selected nav item is clicked", async () => {
     });
 });
 
-const adminConfig = {
-    admin_group: "admins",
-    allow_admins_to_add_admins: false,
-    enabled: true,
-    group_management_enabled: true,
-};
-
-const userInfo = (groups: string[]) => ({
+const userInfo = (administration?: { user_management: boolean; group_management: boolean }) => ({
+    administration,
     display_name: "John",
     emails: [],
-    groups,
     has_duo: false,
     has_totp: false,
     has_webauthn: false,
     method: 1,
-    username: "john",
 });
 
-it("fetches the user info and the admin configuration on mount", async () => {
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    expect(mocks.fetchUserInfo).toHaveBeenCalledOnce();
-    expect(mocks.fetchAdminConfig).toHaveBeenCalledOnce();
-});
-
-it("shows the user and group management items to an admin", async () => {
-    mocks.adminConfig = adminConfig;
-    mocks.userInfo = userInfo(["admins", "dev"]);
-
+const openDrawer = async () => {
     await act(async () => {
         render(<SettingsLayout />);
     });
@@ -188,6 +163,20 @@ it("shows the user and group management items to an admin", async () => {
     await act(async () => {
         fireEvent.click(screen.getByLabelText("open drawer"));
     });
+};
+
+it("fetches only the user info on mount", async () => {
+    await act(async () => {
+        render(<SettingsLayout />);
+    });
+
+    expect(mocks.fetchUserInfo).toHaveBeenCalledOnce();
+});
+
+it("shows admin links from userInfo.administration", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: true });
+
+    await openDrawer();
 
     expect(screen.getByText("User Management")).toBeInTheDocument();
     expect(screen.getByText("Group Management")).toBeInTheDocument();
@@ -195,110 +184,55 @@ it("shows the user and group management items to an admin", async () => {
     expect(document.getElementById("settings-menu-groups")).toBeInTheDocument();
 });
 
-it("hides the management items from a user who is not in the admin group", async () => {
-    mocks.adminConfig = adminConfig;
-    mocks.userInfo = userInfo(["dev"]);
+it("hides the management items from a user without administration", async () => {
+    mocks.userInfo = userInfo();
 
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    await act(async () => {
-        fireEvent.click(screen.getByLabelText("open drawer"));
-    });
+    await openDrawer();
 
     expect(screen.queryByText("User Management")).not.toBeInTheDocument();
     expect(screen.queryByText("Group Management")).not.toBeInTheDocument();
     expect(screen.getByText("Security")).toBeInTheDocument();
 });
 
-it("hides the management items when administration is disabled", async () => {
-    mocks.adminConfig = { ...adminConfig, enabled: false };
-    mocks.userInfo = userInfo(["admins"]);
-
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    await act(async () => {
-        fireEvent.click(screen.getByLabelText("open drawer"));
-    });
-
-    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
-    expect(screen.queryByText("Group Management")).not.toBeInTheDocument();
-});
-
 it("hides only the group management item when group management is disabled", async () => {
-    mocks.adminConfig = { ...adminConfig, group_management_enabled: false };
-    mocks.userInfo = userInfo(["admins"]);
+    mocks.userInfo = userInfo({ group_management: false, user_management: true });
 
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    await act(async () => {
-        fireEvent.click(screen.getByLabelText("open drawer"));
-    });
+    await openDrawer();
 
     expect(screen.getByText("User Management")).toBeInTheDocument();
     expect(screen.queryByText("Group Management")).not.toBeInTheDocument();
 });
 
-it("hides the management items while the admin configuration is not loaded", async () => {
-    mocks.adminConfig = undefined;
-    mocks.userInfo = userInfo(["admins"]);
+it("hides only the user management item when user management is disabled", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: false });
 
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
+    await openDrawer();
 
-    await act(async () => {
-        fireEvent.click(screen.getByLabelText("open drawer"));
-    });
+    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
+    expect(screen.getByText("Group Management")).toBeInTheDocument();
+});
+
+it("hides the management items while the user info is not loaded", async () => {
+    mocks.userInfo = undefined;
+
+    await openDrawer();
 
     expect(screen.queryByText("User Management")).not.toBeInTheDocument();
 });
 
-it("hides the management items when either fetch fails", async () => {
-    mocks.adminConfig = adminConfig;
-    mocks.userInfo = userInfo(["admins"]);
+it("hides the management items when the user info fetch fails", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: true });
     mocks.userInfoError = new Error("boom");
 
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    await act(async () => {
-        fireEvent.click(screen.getByLabelText("open drawer"));
-    });
-
-    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
-
-    mocks.userInfoError = undefined;
-    mocks.adminConfigError = new Error("boom");
-
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    await act(async () => {
-        fireEvent.click(screen.getAllByLabelText("open drawer")[1]);
-    });
+    await openDrawer();
 
     expect(screen.queryByText("User Management")).not.toBeInTheDocument();
 });
 
 it("navigates to the user management route when its item is clicked", async () => {
-    mocks.adminConfig = adminConfig;
-    mocks.userInfo = userInfo(["admins"]);
+    mocks.userInfo = userInfo({ group_management: true, user_management: true });
 
-    await act(async () => {
-        render(<SettingsLayout />);
-    });
-
-    await act(async () => {
-        fireEvent.click(screen.getByLabelText("open drawer"));
-    });
+    await openDrawer();
 
     await act(async () => {
         fireEvent.click(screen.getByText("User Management"));

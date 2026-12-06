@@ -12,11 +12,14 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/go-crypt/crypt"
 	"github.com/pelletier/go-toml/v2"
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -1606,4 +1609,500 @@ func TestDatabaseModel_WriteShouldOmitUnsetFields(t *testing.T) {
 			assert.Equal(t, map[string]any{"password": validHash, "displayname": "Jane", "address": map[string]any{"country": "AU"}}, raw["users"]["jane"])
 		})
 	}
+}
+
+func TestFileDatabaseModelWrite(t *testing.T) {
+	const validHash = "$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng"
+
+	original := []byte("original content")
+
+	testCases := []struct {
+		Name       string
+		mode       os.FileMode
+		symlink    bool
+		temp       func(file *os.File) fileDatabaseTempFile
+		createTemp error
+		rename     error
+		writeFile  error
+		err        func(tmp, target string) string
+		expect     func(t *testing.T, target string, before os.FileInfo, hook *test.Hook)
+	}{
+		{
+			Name: "ShouldReplaceAtomically",
+			mode: 0600,
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.False(t, os.SameFile(before, after))
+				assert.Equal(t, os.FileMode(0600), after.Mode().Perm())
+				assert.Empty(t, hook.AllEntries())
+			},
+		},
+		{
+			Name: "ShouldCreateWithDefaultMode",
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.Equal(t, os.FileMode(fileAuthenticationMode), after.Mode().Perm())
+			},
+		},
+		{
+			Name: "ShouldPreserveMode",
+			mode: 0640,
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.Equal(t, os.FileMode(0640), after.Mode().Perm())
+			},
+		},
+		{
+			Name: "ShouldPreserveOwner",
+			mode: 0600,
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				uidBefore, gidBefore, ok := fileOwner(before)
+				require.True(t, ok)
+
+				uidAfter, gidAfter, ok := fileOwner(after)
+				require.True(t, ok)
+
+				assert.Equal(t, uidBefore, uidAfter)
+				assert.Equal(t, gidBefore, gidAfter)
+			},
+		},
+		{
+			Name:    "ShouldReplaceSymlinkTarget",
+			mode:    0640,
+			symlink: true,
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				info, err := os.Lstat(filepath.Join(filepath.Dir(target), "link.yml"))
+				require.NoError(t, err)
+
+				assert.Equal(t, os.ModeSymlink, info.Mode()&os.ModeSymlink)
+
+				after, err := os.Lstat(target)
+				require.NoError(t, err)
+
+				assert.True(t, after.Mode().IsRegular())
+				assert.Equal(t, os.FileMode(0640), after.Mode().Perm())
+			},
+		},
+		{
+			Name: "ShouldIgnoreChownPermissionError",
+			mode: 0600,
+			temp: func(file *os.File) fileDatabaseTempFile {
+				return &testFileDatabaseTempFile{File: file, errChown: &os.PathError{Op: "chown", Path: file.Name(), Err: syscall.EPERM}}
+			},
+		},
+		{
+			Name:   "ShouldFallBackToInPlaceWriteOnEXDEV",
+			mode:   0640,
+			rename: &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.EXDEV},
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.True(t, os.SameFile(before, after))
+				assert.Equal(t, os.FileMode(0640), after.Mode().Perm())
+
+				require.Len(t, hook.AllEntries(), 1)
+
+				entry := hook.LastEntry()
+
+				assert.Equal(t, logrus.DebugLevel, entry.Level)
+				assert.Equal(t, fmt.Sprintf("Failed to atomically replace the authentication database at '%s', falling back to an in-place write", target), entry.Message)
+				assert.EqualError(t, entry.Data[logrus.ErrorKey].(error), "rename a b: "+syscall.EXDEV.Error())
+			},
+		},
+		{
+			Name:   "ShouldFallBackToInPlaceWriteOnEBUSY",
+			mode:   0600,
+			rename: &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.EBUSY},
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.True(t, os.SameFile(before, after))
+				require.Len(t, hook.AllEntries(), 1)
+				assert.Equal(t, logrus.DebugLevel, hook.LastEntry().Level)
+			},
+		},
+		{
+			Name:   "ShouldFallBackToInPlaceWriteOnEPERM",
+			mode:   0600,
+			rename: &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.EPERM},
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.True(t, os.SameFile(before, after))
+				require.Len(t, hook.AllEntries(), 1)
+				assert.Equal(t, logrus.DebugLevel, hook.LastEntry().Level)
+			},
+		},
+		{
+			Name:      "ShouldReturnErrorWhenInPlaceWriteFails",
+			mode:      0600,
+			rename:    &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.EXDEV},
+			writeFile: fmt.Errorf("write failed"),
+			err: func(tmp, target string) string {
+				return "failed to write the authentication database in place: write failed"
+			},
+		},
+		{
+			Name:   "ShouldReturnRenameError",
+			mode:   0600,
+			rename: &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.ENOENT},
+			err: func(tmp, target string) string {
+				return "failed to replace the authentication database: rename a b: " + syscall.ENOENT.Error()
+			},
+		},
+		{
+			Name:       "ShouldFallBackToInPlaceWriteWhenCreateTempFailsWithEACCES",
+			mode:       0640,
+			createTemp: &os.PathError{Op: "open", Path: "tmp", Err: syscall.EACCES},
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.True(t, os.SameFile(before, after))
+				assert.Equal(t, os.FileMode(0640), after.Mode().Perm())
+
+				require.Len(t, hook.AllEntries(), 1)
+
+				entry := hook.LastEntry()
+
+				assert.Equal(t, logrus.DebugLevel, entry.Level)
+				assert.Equal(t, fmt.Sprintf("Failed to create a temporary file to atomically replace the authentication database at '%s', falling back to an in-place write", target), entry.Message)
+				assert.EqualError(t, entry.Data[logrus.ErrorKey].(error), "open tmp: "+syscall.EACCES.Error())
+			},
+		},
+		{
+			Name:       "ShouldFallBackToInPlaceWriteWhenCreateTempFailsWithEPERM",
+			mode:       0640,
+			createTemp: &os.PathError{Op: "open", Path: "tmp", Err: syscall.EPERM},
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.True(t, os.SameFile(before, after))
+				assert.Equal(t, os.FileMode(0640), after.Mode().Perm())
+
+				require.Len(t, hook.AllEntries(), 1)
+
+				entry := hook.LastEntry()
+
+				assert.Equal(t, logrus.DebugLevel, entry.Level)
+				assert.Equal(t, fmt.Sprintf("Failed to create a temporary file to atomically replace the authentication database at '%s', falling back to an in-place write", target), entry.Message)
+				assert.EqualError(t, entry.Data[logrus.ErrorKey].(error), "open tmp: "+syscall.EPERM.Error())
+			},
+		},
+		{
+			Name:       "ShouldFallBackToInPlaceWriteWhenCreateTempFailsWithEROFS",
+			mode:       0640,
+			createTemp: &os.PathError{Op: "open", Path: "tmp", Err: syscall.EROFS},
+			expect: func(t *testing.T, target string, before os.FileInfo, hook *test.Hook) {
+				after, err := os.Stat(target)
+				require.NoError(t, err)
+
+				assert.True(t, os.SameFile(before, after))
+				assert.Equal(t, os.FileMode(0640), after.Mode().Perm())
+
+				require.Len(t, hook.AllEntries(), 1)
+
+				entry := hook.LastEntry()
+
+				assert.Equal(t, logrus.DebugLevel, entry.Level)
+				assert.Equal(t, fmt.Sprintf("Failed to create a temporary file to atomically replace the authentication database at '%s', falling back to an in-place write", target), entry.Message)
+				assert.EqualError(t, entry.Data[logrus.ErrorKey].(error), "open tmp: "+syscall.EROFS.Error())
+			},
+		},
+		{
+			Name:       "ShouldReturnErrorWhenInPlaceWriteFailsAfterCreateTempFails",
+			mode:       0600,
+			createTemp: &os.PathError{Op: "open", Path: "tmp", Err: syscall.EROFS},
+			writeFile:  fmt.Errorf("write failed"),
+			err: func(tmp, target string) string {
+				return "failed to write the authentication database in place: write failed"
+			},
+		},
+		{
+			Name:       "ShouldReturnErrorWhenCreateTempFails",
+			mode:       0600,
+			createTemp: fmt.Errorf("create failed"),
+			err: func(tmp, target string) string {
+				return "failed to create a temporary file to write the authentication database: create failed"
+			},
+		},
+		{
+			Name: "ShouldLeaveOriginalWhenWriteFails",
+			mode: 0600,
+			temp: func(file *os.File) fileDatabaseTempFile {
+				return &testFileDatabaseTempFile{File: file, errWrite: fmt.Errorf("disk full")}
+			},
+			err: func(tmp, target string) string {
+				return fmt.Sprintf("failed to write the temporary file '%s' for the authentication database: disk full", tmp)
+			},
+		},
+		{
+			Name: "ShouldLeaveOriginalWhenChmodFails",
+			mode: 0600,
+			temp: func(file *os.File) fileDatabaseTempFile {
+				return &testFileDatabaseTempFile{File: file, errChmod: fmt.Errorf("chmod failed")}
+			},
+			err: func(tmp, target string) string {
+				return fmt.Sprintf("failed to write the temporary file '%s' for the authentication database: chmod failed", tmp)
+			},
+		},
+		{
+			Name: "ShouldLeaveOriginalWhenChownFails",
+			mode: 0600,
+			temp: func(file *os.File) fileDatabaseTempFile {
+				return &testFileDatabaseTempFile{File: file, errChown: fmt.Errorf("chown failed")}
+			},
+			err: func(tmp, target string) string {
+				return fmt.Sprintf("failed to write the temporary file '%s' for the authentication database: chown failed", tmp)
+			},
+		},
+		{
+			Name: "ShouldLeaveOriginalWhenSyncFails",
+			mode: 0600,
+			temp: func(file *os.File) fileDatabaseTempFile {
+				return &testFileDatabaseTempFile{File: file, errSync: fmt.Errorf("sync failed")}
+			},
+			err: func(tmp, target string) string {
+				return fmt.Sprintf("failed to write the temporary file '%s' for the authentication database: sync failed", tmp)
+			},
+		},
+		{
+			Name: "ShouldLeaveOriginalWhenCloseFails",
+			mode: 0600,
+			temp: func(file *os.File) fileDatabaseTempFile {
+				return &testFileDatabaseTempFile{File: file, errClose: fmt.Errorf("close failed")}
+			},
+			err: func(tmp, target string) string {
+				return fmt.Sprintf("failed to close the temporary file '%s' for the authentication database: close failed", tmp)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "users.yml")
+			path := target
+
+			var before os.FileInfo
+
+			if tc.mode != 0 {
+				require.NoError(t, os.WriteFile(target, original, tc.mode))
+				require.NoError(t, os.Chmod(target, tc.mode))
+
+				var err error
+
+				before, err = os.Stat(target)
+				require.NoError(t, err)
+			}
+
+			if tc.symlink {
+				path = filepath.Join(dir, "link.yml")
+
+				require.NoError(t, os.Symlink(target, path))
+			}
+
+			resolvedDir, err := filepath.EvalSymlinks(dir)
+			require.NoError(t, err)
+
+			resolved := filepath.Join(resolvedDir, "users.yml")
+
+			logger, hook := test.NewNullLogger()
+			logger.SetLevel(logrus.TraceLevel)
+
+			var tmp string
+
+			writer := newFileDatabaseWriter()
+			writer.log = logrus.NewEntry(logger)
+			writer.createTemp = func(dir, pattern string) (fileDatabaseTempFile, error) {
+				if tc.createTemp != nil {
+					return nil, tc.createTemp
+				}
+
+				file, err := os.CreateTemp(dir, pattern)
+				if err != nil {
+					return nil, err
+				}
+
+				tmp = file.Name()
+
+				if tc.temp != nil {
+					return tc.temp(file), nil
+				}
+
+				return file, nil
+			}
+
+			if tc.rename != nil {
+				writer.rename = func(oldpath, newpath string) error {
+					return tc.rename
+				}
+			}
+
+			if tc.writeFile != nil {
+				writer.writeFile = func(name string, data []byte, perm os.FileMode) error {
+					return tc.writeFile
+				}
+			}
+
+			model := &FileDatabaseModel{
+				Users: map[string]FileDatabaseUserDetailsModel{
+					"john": {Password: validHash, DisplayName: "John"},
+				},
+			}
+
+			err = model.write(path, writer)
+
+			entries, errDir := os.ReadDir(dir)
+			require.NoError(t, errDir)
+
+			names := make([]string, 0, len(entries))
+
+			for _, entry := range entries {
+				names = append(names, entry.Name())
+			}
+
+			if tc.symlink {
+				assert.ElementsMatch(t, []string{"users.yml", "link.yml"}, names)
+			} else {
+				assert.Equal(t, []string{"users.yml"}, names)
+			}
+
+			if tc.err != nil {
+				assert.EqualError(t, err, tc.err(tmp, resolved))
+
+				data, errRead := os.ReadFile(target)
+				require.NoError(t, errRead)
+
+				assert.Equal(t, original, data)
+			} else {
+				require.NoError(t, err)
+
+				actual := &FileDatabaseModel{}
+
+				require.NoError(t, actual.Read(target))
+				require.Contains(t, actual.Users, "john")
+				assert.Equal(t, "John", actual.Users["john"].DisplayName)
+			}
+
+			if tc.expect != nil {
+				tc.expect(t, resolved, before, hook)
+			}
+		})
+	}
+}
+
+func TestFileOwner(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		info     func(t *testing.T) os.FileInfo
+		expected bool
+	}{
+		{
+			Name: "ShouldReturnOwnerOfFile",
+			info: func(t *testing.T) os.FileInfo {
+				path := filepath.Join(t.TempDir(), "users.yml")
+
+				require.NoError(t, os.WriteFile(path, []byte("x"), 0600))
+
+				info, err := os.Stat(path)
+				require.NoError(t, err)
+
+				return info
+			},
+			expected: true,
+		},
+		{
+			Name: "ShouldNotReturnOwnerWithoutStat",
+			info: func(t *testing.T) os.FileInfo {
+				return testFileInfo{}
+			},
+			expected: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			uid, gid, ok := fileOwner(tc.info(t))
+
+			assert.Equal(t, tc.expected, ok)
+
+			if tc.expected {
+				assert.Equal(t, os.Getuid(), uid)
+				assert.Equal(t, os.Getgid(), gid)
+			} else {
+				assert.Equal(t, 0, uid)
+				assert.Equal(t, 0, gid)
+			}
+		})
+	}
+}
+
+type testFileDatabaseTempFile struct {
+	*os.File
+
+	errWrite, errChmod, errChown, errSync, errClose error
+}
+
+func (f *testFileDatabaseTempFile) Write(b []byte) (n int, err error) {
+	if f.errWrite != nil {
+		return 0, f.errWrite
+	}
+
+	return f.File.Write(b)
+}
+
+func (f *testFileDatabaseTempFile) Chmod(mode os.FileMode) error {
+	if f.errChmod != nil {
+		return f.errChmod
+	}
+
+	return f.File.Chmod(mode)
+}
+
+func (f *testFileDatabaseTempFile) Chown(uid, gid int) error {
+	if f.errChown != nil {
+		return f.errChown
+	}
+
+	return f.File.Chown(uid, gid)
+}
+
+func (f *testFileDatabaseTempFile) Sync() error {
+	if f.errSync != nil {
+		return f.errSync
+	}
+
+	return f.File.Sync()
+}
+
+func (f *testFileDatabaseTempFile) Close() error {
+	err := f.File.Close()
+
+	if f.errClose != nil {
+		return f.errClose
+	}
+
+	return err
+}
+
+type testFileInfo struct {
+	os.FileInfo
+}
+
+func (testFileInfo) Sys() any {
+	return nil
 }

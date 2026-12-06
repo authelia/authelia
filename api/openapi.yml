@@ -40,7 +40,13 @@ tags:
     description: User configuration endpoints
   - name: User Elevation
     description: User session elevation endpoints
-  {{- if .PasswordReset }}
+  - name: Administration
+    description: >
+      Administrator session elevation and user and group management endpoints, available to members of the
+      administrator group while administration is enabled. The user and group management endpoints require user
+      management to be enabled, and the group management endpoints an authentication backend other than the file
+      backend.
+  {{- if .PasswordResetFinish }}
   - name: Password Reset
     description: Password reset endpoints
   {{- end }}
@@ -1026,7 +1032,7 @@ paths:
         - authelia_auth: []
           csrf_token: []
   {{- end }}
-  {{- if .PasswordReset }}
+  {{- if .PasswordResetStart }}
   /api/reset-password/identity/start:
     post:
       operationId: postResetPasswordIdentityStart
@@ -1077,6 +1083,8 @@ paths:
         - {}
         - authelia_auth: []
           csrf_token: []
+  {{- end }}
+  {{- if .PasswordResetFinish }}
   /api/reset-password/identity/finish:
     post:
       operationId: postResetPasswordIdentityFinish
@@ -1085,6 +1093,12 @@ paths:
         This endpoint is step 2 of 3 in the password reset process.
 
         It validates the user session and reset token.
+
+        This endpoint accepts the token of a reset the user started themselves only while the self-service password
+        reset is enabled, meaning authentication_backend.password_reset.disable is false and no custom_url is set, and
+        accepts the token of a reset an administrator started with the administrator password reset endpoint only
+        while administration and user management are enabled. Any other token is refused. The endpoint is available
+        when either kind of token is accepted.
 
         The same session cookie must be used for all steps in this process.
       tags:
@@ -1131,7 +1145,8 @@ paths:
       operationId: postResetPassword
       summary: Password Reset
       description: >
-        The password reset endpoint validates the user session and changes the password.
+        The password reset endpoint validates the user session and changes the password. It also completes the resets
+        started by an administrator, subject to the token kinds accepted by the identity verification finish endpoint.
         The same session cookie must be used for all steps in this process.
 
         This endpoint is step 3 of 3 in the password reset process.
@@ -1166,7 +1181,7 @@ paths:
       summary: Password Reset
       description: >
         The password reset endpoint revokes a JWT associated with a password reset
-        operation.
+        operation, including one started by an administrator.
       tags:
         - Password Reset
       requestBody:
@@ -1437,6 +1452,638 @@ paths:
                   - '403 Forbidden'
       security:
         - {}
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/session/elevation:
+    get:
+      operationId: getAdminSessionElevation
+      summary: Administrator Session Elevation
+      description: >
+        The administrator session elevation endpoint returns the state of the administrator elevation of the current
+        session. It is available to members of the administrator group.
+
+        When the elevation has expired the response is still a 200 with elevated set to false and expires set to zero
+        or a negative number, and the elevation is destroyed. When the elevation was created from a different remote IP
+        it is destroyed and expires is zero.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AdminElevationStatus.Response'
+        "403":
+          $ref: '#/components/responses/admin.SessionForbidden'
+      security:
+        - authelia_auth: []
+    post:
+      operationId: postAdminSessionElevation
+      summary: Administrator Session Elevation
+      description: >
+        The administrator session elevation endpoint generates a new One-Time Code for the purpose of elevating the
+        administrator session. The One-Time Code is sent to the email address of the administrator.
+
+        The request is refused with a 403 and the reauthentication property set when the administrator must
+        reauthenticate first, or the second_factor property set when administration.elevated_session.require_second_factor
+        is true and the session has not performed second factor authentication.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.ElevationStart.Response'
+        "403":
+          $ref: '#/components/responses/admin.SessionForbidden'
+        "429":
+          $ref: '#/components/responses/admin.TooManyRequests'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+    put:
+      operationId: putAdminSessionElevation
+      summary: Administrator Session Elevation
+      description: >
+        The administrator session elevation endpoint verifies and consumes a One-Time Code, and elevates the
+        administrator session for the configured elevation lifespan from the remote IP of the request.
+
+        The request is refused with a 403 and the reauthentication property set when the administrator must
+        reauthenticate first, or the second_factor property set when administration.elevated_session.require_second_factor
+        is true and the session has not performed second factor authentication.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminElevationVerify.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: >
+            Bad Request. The body could not be parsed or the One-Time Code was empty or longer than 20 characters. The
+            code is operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          $ref: '#/components/responses/admin.SessionForbidden'
+        "429":
+          $ref: '#/components/responses/admin.TooManyRequests'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+    delete:
+      operationId: deleteAdminSessionElevation
+      summary: Administrator Session Elevation
+      description: The administrator session elevation endpoint ends the administrator elevation of the current session.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "403":
+          $ref: '#/components/responses/admin.SessionForbidden'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/user-fields:
+    get:
+      operationId: getAdminUserFields
+      summary: User Management Fields
+      description: >
+        The user fields endpoint returns the metadata of the user attributes the user management of the configured
+        authentication backend supports, which attributes are required, and the rules usernames and group names must
+        satisfy. It requires an elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AdminUserFields.Response'
+        "403":
+          $ref: '#/components/responses/admin.Forbidden'
+      security:
+        - authelia_auth: []
+  /api/admin/users:
+    get:
+      operationId: getAdminUsers
+      summary: List Users
+      description: >
+        The users endpoint lists every user of the authentication backend merged with their user metadata. It requires
+        an elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AdminUsers.Response'
+        "403":
+          $ref: '#/components/responses/admin.Forbidden'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    post:
+      operationId: postAdminUser
+      summary: Create User
+      description: >
+        The users endpoint creates a user. It requires an elevated administrator session and user management to be
+        enabled. The password is required, must satisfy the password policy, and is never returned.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminUser.Create'
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The user was created but their user metadata could not be created or their canonical username
+            could not be retrieved. The status is OK and the code is user_create_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: >
+            Bad Request. The code is one of invalid_request, user_username_required, user_username_invalid,
+            password_policy (the password is missing or does not satisfy the password policy, or the backend refused it
+            while setting the password), user_display_name_invalid, group_name_invalid, user_email_invalid,
+            group_not_found, user_invalid or operation_failed. The usernames . and .. are refused with
+            user_username_invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          $ref: '#/components/responses/admin.Forbidden'
+        "409":
+          description: Conflict. The user already exists. The code is user_already_exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/users/{username}:
+    parameters:
+      - $ref: '#/components/parameters/admin.username'
+    get:
+      operationId: getAdminUser
+      summary: Get User
+      description: >
+        The user endpoint returns a user of the authentication backend merged with their user metadata. It requires an
+        elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AdminUser.Response'
+        "400":
+          $ref: '#/components/responses/admin.BadUsername'
+        "403":
+          $ref: '#/components/responses/admin.Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    patch:
+      operationId: patchAdminUser
+      summary: Update User
+      description: >
+        The user endpoint updates the attributes of a user named in the update_mask query parameter, which is required.
+        Only the attributes named in the mask are changed, an attribute named in the mask and absent from the body is
+        cleared, unless it is a required attribute or display_name or mail, which is refused with a 400 and the code
+        user_attribute_required. The username, password, common_name and any attribute the backend does not
+        support can't be named in the mask. The password is changed with the password change endpoint. It requires an
+        elevated administrator session and user management to be enabled.
+
+        The mask is a comma separated list of the names given by the user fields endpoint. The address attributes are
+        named by their bare names (street_address, locality, region, postal_code and country), mail is a single address,
+        and the extra attributes are named extra.name.
+      tags:
+        - Administration
+      parameters:
+        - in: query
+          name: update_mask
+          required: true
+          description: The comma separated names of the attributes to update.
+          schema:
+            type: string
+            examples:
+              - display_name,mail,groups
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminUser.Update'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: >
+            Bad Request. The code is one of invalid_request, user_username_required, user_username_invalid,
+            user_update_mask_invalid (the mask is missing or names an unsupported attribute),
+            user_password_modify_unsupported, user_attribute_required (a required attribute can't be cleared),
+            user_display_name_invalid, user_email_multiple, user_email_invalid, group_name_invalid, group_not_found
+            or user_invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code user_self_demote_forbidden
+            when the administrator removes themselves from the administrator group.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "409":
+          description: Conflict. The change collides with an existing user. The code is user_already_exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "500":
+          description: Internal Server Error. The code is user_modify_failed or operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+    delete:
+      operationId: deleteAdminUser
+      summary: Delete User
+      description: >
+        The user endpoint deletes a user, their user data, their pending password reset links, and their sessions. An
+        administrator can't delete their own account. It requires an elevated administrator session and user management
+        to be enabled.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The user was deleted but some of their data or sessions could not be removed. The status is OK
+            and the code is user_delete_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          $ref: '#/components/responses/admin.BadUsername'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code user_self_delete_forbidden
+            when the user is the account of the administrator making the request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "500":
+          description: Internal Server Error. The code is user_delete_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/users/{username}/password/change:
+    parameters:
+      - $ref: '#/components/parameters/admin.username'
+    post:
+      operationId: postAdminUserPasswordChange
+      summary: Change User Password
+      description: >
+        The password change endpoint sets the password of a user without knowing their current password, ends every
+        session of the user, and emails the user if they have an email address. It applies whatever the
+        authentication_backend.password_change.disable option is. An administrator can't change their own password
+        with it. It requires an elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminUserPasswordChange.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: >
+            Bad Request. The code is user_username_required, user_username_invalid, invalid_request or password_policy.
+            The code password_policy is returned when the password is empty, does not satisfy the password policy, or
+            the backend refused the password for its complexity requirements. Any other backend failure is a 500.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code
+            user_self_password_change_forbidden when the user is the account of the administrator making the request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "500":
+          description: Internal Server Error. The code is password_change_failed or operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/users/{username}/password/reset:
+    parameters:
+      - $ref: '#/components/parameters/admin.username'
+    post:
+      operationId: postAdminUserPasswordReset
+      summary: Send User Password Reset
+      description: >
+        The password reset endpoint emails the user a password reset link which the user completes with the
+        password reset finish, reset and revoke endpoints. It is available whatever the
+        authentication_backend.password_reset options are, but the user must have an email address and an administrator
+        can't send themselves a reset. It requires an elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          $ref: '#/components/responses/admin.BadUsername'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code user_self_reset_forbidden
+            when the user is the account of the administrator making the request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "409":
+          description: Conflict. The user has no email address. The code is user_no_email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "429":
+          $ref: '#/components/responses/admin.TooManyRequests'
+        "500":
+          description: Internal Server Error. The code is user_password_reset_email_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/groups:
+    get:
+      operationId: getAdminGroups
+      summary: List Groups
+      description: >
+        The groups endpoint lists the names of every group. It requires an elevated administrator session, user
+        management to be enabled, and an authentication backend which supports group management (not the file backend).
+      tags:
+        - Administration
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/handlers.AdminGroups.Response'
+        "403":
+          $ref: '#/components/responses/admin.Forbidden'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    post:
+      operationId: postAdminGroup
+      summary: Create Group
+      description: >
+        The groups endpoint creates a group. It requires an elevated administrator session, user management to be
+        enabled, and an authentication backend which supports group management (not the file backend). The names . and
+        .. are refused.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminGroup.Create'
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: Bad Request. The code is invalid_request, group_name_required or group_name_invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          $ref: '#/components/responses/admin.Forbidden'
+        "409":
+          description: Conflict. The group already exists. The code is group_already_exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "500":
+          description: Internal Server Error. The code is group_create_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/groups/{group}:
+    delete:
+      operationId: deleteAdminGroup
+      summary: Delete Group
+      description: >
+        The group endpoint deletes a group. The administrator group can't be deleted, and neither can a group an access
+        control rule or an OpenID Connect 1.0 authorization policy refers to. It requires an elevated administrator
+        session, user management to be enabled, and an authentication backend which supports group management (not the
+        file backend).
+      tags:
+        - Administration
+      parameters:
+        - in: path
+          name: group
+          description: The percent encoded name of the group.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "400":
+          description: Bad Request. The code is group_name_invalid (the path is not correctly encoded) or group_name_required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code group_protected when the
+            group is the administrator group.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          description: Not Found. The code is group_not_found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "409":
+          description: Conflict. The group is referenced by the configuration. The code is group_in_use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
         - authelia_auth: []
           csrf_token: []
   {{- if .TOTP }}
@@ -3441,7 +4088,76 @@ paths:
           csrf_token: []
   {{- end }}
 components:
+  responses:
+    admin.SessionForbidden:
+      description: >
+        Forbidden. A plain text 403 is returned when the session is anonymous or not an administrator, or when the
+        request is not same origin or lacks a valid CSRF token, which are only checked for methods other than GET and
+        HEAD. A coded body with the code operation_failed is returned when the session can't be read, regenerated or
+        saved, and by POST when the user has no email address or the One-Time Code can't be sent or stored, and by PUT
+        when the One-Time Code is wrong, expired, revoked or already consumed. POST and PUT also return the elevation
+        body with only reauthentication or second_factor set when the administrator must reauthenticate or perform
+        second factor authentication first. These endpoints never return the admin_elevation or first_factor properties.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+              - $ref: '#/components/schemas/middlewares.Response.KO'
+        text/plain:
+          schema:
+            type: string
+            examples:
+              - '403 Forbidden'
+    admin.Forbidden:
+      description: >
+        Forbidden. A plain text 403 is returned when the session is an authenticated user who is not an administrator,
+        or when the request is not same origin or lacks a valid CSRF token, which are only checked for methods other
+        than GET and HEAD. The elevation body is returned when the request has no authenticated session (first_factor), or the administrator must
+        reauthenticate, perform second factor authentication, or elevate their session.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+              - $ref: '#/components/schemas/middlewares.Response.KO'
+        text/plain:
+          schema:
+            type: string
+            examples:
+              - '403 Forbidden'
+    admin.TooManyRequests:
+      description: Too Many Requests
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/middlewares.Response.KO'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 0
+          description: The number of seconds to wait before the request can be retried.
+    admin.BadUsername:
+      description: Bad Request. The code is user_username_required or user_username_invalid (the path is not correctly encoded).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/middlewares.Response.KO'
+    admin.UserNotFound:
+      description: Not Found. The code is user_not_found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/middlewares.Response.KO'
   parameters:
+    admin.username:
+      in: path
+      name: username
+      required: true
+      description: The percent encoded username of the user.
+      schema:
+        type: string
     credentialID:
       in: path
       name: credentialID
@@ -4040,7 +4756,7 @@ components:
           examples:
             - new_password456
     {{- end }}
-    {{- if .PasswordReset }}
+    {{- if .PasswordResetStart }}
     handlers.PasswordResetStep1RequestBody:
       required:
         - 'username'
@@ -4050,6 +4766,8 @@ components:
           type: string
           examples:
             - john
+    {{- end }}
+    {{- if .PasswordResetFinish }}
     handlers.PasswordResetStep2RequestBody:
       required:
         - 'password'
@@ -4177,10 +4895,18 @@ components:
             - 'external_identity_link_none_pending'
             - 'external_identity_login_failed'
             - 'external_identity_unlink_failed'
+            - 'group_already_exists'
+            - 'group_create_failed'
+            - 'group_in_use'
+            - 'group_name_invalid'
+            - 'group_name_required'
+            - 'group_not_found'
+            - 'group_protected'
             - 'identity_token_expired'
             - 'identity_token_invalid_signature'
             - 'identity_token_not_yet_valid'
             - 'identity_token_used'
+            - 'invalid_request'
             - 'mfa_validation_failed'
             - 'operation_failed'
             - 'password_backend_complexity'
@@ -4194,6 +4920,27 @@ components:
             - 'totp_options_failed'
             - 'totp_register_failed'
             - 'totp_register_session_delete_failed'
+            - 'user_already_exists'
+            - 'user_attribute_required'
+            - 'user_create_incomplete'
+            - 'user_delete_failed'
+            - 'user_delete_incomplete'
+            - 'user_display_name_invalid'
+            - 'user_email_invalid'
+            - 'user_email_multiple'
+            - 'user_invalid'
+            - 'user_modify_failed'
+            - 'user_no_email'
+            - 'user_not_found'
+            - 'user_password_modify_unsupported'
+            - 'user_password_reset_email_failed'
+            - 'user_self_delete_forbidden'
+            - 'user_self_demote_forbidden'
+            - 'user_self_password_change_forbidden'
+            - 'user_self_reset_forbidden'
+            - 'user_update_mask_invalid'
+            - 'user_username_invalid'
+            - 'user_username_required'
             - 'webauthn_duplicate_name'
             - 'webauthn_register_failed'
           examples:
@@ -4233,6 +4980,359 @@ components:
             second_factor:
               type: boolean
               description: The user must authenticate with the second factor.
+    middlewares.Response.Warning:
+      type: object
+      description: >
+        The response of an operation which completed but left follow up work incomplete. The status is OK and the code
+        names what is incomplete.
+      required:
+        - 'status'
+        - 'code'
+      properties:
+        status:
+          enum:
+            - 'OK'
+          type: string
+          examples:
+            - 'OK'
+        code:
+          type: string
+          enum:
+            - 'user_create_incomplete'
+            - 'user_delete_incomplete'
+          examples:
+            - 'user_delete_incomplete'
+        message:
+          type: string
+    middlewares.Response.AdminElevation:
+      type: object
+      description: >
+        The response to a request which requires an elevated administrator session. The properties of data are
+        evaluated in the order reauthentication, second_factor and admin_elevation, and the first unmet requirement is
+        true. The first_factor property is true when the request has no authenticated session.
+      required:
+        - 'status'
+        - 'data'
+      properties:
+        status:
+          enum:
+            - 'KO'
+          type: string
+          examples:
+            - 'KO'
+        data:
+          type: object
+          required:
+            - 'admin_elevation'
+            - 'first_factor'
+            - 'second_factor'
+            - 'reauthentication'
+          properties:
+            admin_elevation:
+              type: boolean
+              description: The administrator must elevate their session with a One-Time Code.
+            first_factor:
+              type: boolean
+              description: The administrator must authenticate with the first factor.
+            second_factor:
+              type: boolean
+              description: >
+                The administrator must authenticate with the second factor. It is reported only while
+                administration.elevated_session.require_second_factor is true.
+            reauthentication:
+              type: boolean
+              description: >
+                The administrator must reauthenticate before the elevated session can be used. This requirement is
+                checked before any of the other elevation requirements.
+    handlers.AdminElevationStatus.Response:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            elevated:
+              description: Indicates if the administrator session is elevated.
+              type: boolean
+            expires:
+              description: >
+                The number of seconds, rounded up, the elevation is still valid for. It is zero when there is no
+                elevation, and zero or negative when the elevation has expired in which case elevated is false.
+              type: integer
+              examples:
+                - 300
+            second_factor:
+              description: >
+                Indicates if the administrator must perform second factor authentication. It is reported only while
+                administration.elevated_session.require_second_factor is true.
+              type: boolean
+            has_second_factor:
+              description: Indicates if the administrator has a configured and available second factor method.
+              type: boolean
+            require_reauthentication:
+              description: >
+                Indicates if the user must reauthenticate before the elevated session can be used. This requirement is
+                checked before any of the other elevation requirements.
+              type: boolean
+            reauthentication_methods:
+              description: >
+                The methods the user may use to reauthenticate. Empty when reauthentication is not required.
+              type: array
+              items:
+                type: string
+                enum:
+                  - 'password'
+                  - 'second_factor'
+              examples:
+                - ['password', 'second_factor']
+    handlers.AdminElevationVerify.Request:
+      type: object
+      required:
+        - 'otc'
+      properties:
+        otc:
+          description: The One-Time Code sent to the email address of the administrator.
+          type: string
+    handlers.AdminUserFields.Response:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            required_attributes:
+              description: The names of the attributes which are required to create a user.
+              type: array
+              items:
+                type: string
+              examples:
+                - ['username', 'password', 'display_name', 'mail']
+            supported_attributes:
+              description: >
+                The metadata of every supported attribute by name. An attribute can be named in an update mask when it
+                is listed here, except for username and password. The address attributes are listed by their bare names
+                and the configured extra attributes as extra.name.
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/handlers.AdminUserField'
+            username_rule:
+              $ref: '#/components/schemas/handlers.AdminNameRule'
+            group_rule:
+              $ref: '#/components/schemas/handlers.AdminNameRule'
+    handlers.AdminUserField:
+      type: object
+      required:
+        - 'type'
+      properties:
+        type:
+          type: string
+          enum:
+            - 'text'
+            - 'number'
+            - 'email'
+            - 'password'
+            - 'tel'
+            - 'url'
+            - 'date'
+            - 'checkbox'
+            - 'groups'
+        multiple:
+          type: boolean
+          description: Indicates the attribute accepts several values. Omitted when false.
+    handlers.AdminNameRule:
+      type: object
+      description: The rule a username or group name must satisfy.
+      properties:
+        pattern:
+          type: string
+          description: A regular expression valid in both Go and JavaScript.
+          examples:
+            - '^[a-zA-Z0-9._-]{1,100}$'
+        email_pattern:
+          type: string
+          description: The regular expression a username must match instead if it is an email address. Usernames only.
+        min_length:
+          type: integer
+          examples:
+            - 1
+        max_length:
+          type: integer
+          examples:
+            - 100
+    handlers.AdminUser:
+      type: object
+      description: >
+        A user. Properties are omitted when empty. The attribute names are the names used by the user fields endpoint
+        and the update mask.
+      properties:
+        username:
+          type: string
+          examples:
+            - john
+        display_name:
+          type: string
+          examples:
+            - John Doe
+        mail:
+          description: The email addresses of the user. At most one address is supported when updating.
+          type: array
+          items:
+            type: string
+          examples:
+            - ['john@{{ .Domain | default "example.com" }}']
+        groups:
+          type: array
+          items:
+            type: string
+          examples:
+            - ['dev']
+        given_name:
+          type: string
+        family_name:
+          type: string
+        middle_name:
+          type: string
+        common_name:
+          type: string
+          description: The common name of the user. It can't be named in an update mask.
+        nickname:
+          type: string
+        profile:
+          type: string
+          format: uri
+        picture:
+          type: string
+          format: uri
+        website:
+          type: string
+          format: uri
+        gender:
+          type: string
+        birthdate:
+          type: string
+        zoneinfo:
+          type: string
+        locale:
+          type: string
+        phone_number:
+          type: string
+        phone_extension:
+          type: string
+        address:
+          type: object
+          properties:
+            street_address:
+              type: string
+            locality:
+              type: string
+            region:
+              type: string
+            postal_code:
+              type: string
+            country:
+              type: string
+        extra:
+          description: The configured extra attributes of the user by name.
+          type: object
+          additionalProperties: true
+    handlers.AdminUser.Create:
+      description: A user to create. The password is required and is never returned.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AdminUser'
+        - type: object
+          required:
+            - 'username'
+            - 'password'
+          properties:
+            password:
+              type: string
+              format: password
+    handlers.AdminUser.Update:
+      description: >
+        The attribute values of an update. Only the attributes named in the update_mask query parameter are read. The
+        password can't be sent.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AdminUser'
+    handlers.AdminUserDetails:
+      description: A user merged with their user metadata.
+      allOf:
+        - $ref: '#/components/schemas/handlers.AdminUser'
+        - type: object
+          properties:
+            last_logged_in:
+              type: string
+              format: date-time
+            last_password_change:
+              type: string
+              format: date-time
+            user_created_at:
+              type: string
+              format: date-time
+            method:
+              type: string
+              description: The preferred second factor method of the user.
+            has_totp:
+              type: boolean
+            has_webauthn:
+              type: boolean
+            has_duo:
+              type: boolean
+    handlers.AdminUser.Response:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          $ref: '#/components/schemas/handlers.AdminUserDetails'
+    handlers.AdminUsers.Response:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/handlers.AdminUserDetails'
+    handlers.AdminUserPasswordChange.Request:
+      type: object
+      required:
+        - 'password'
+      properties:
+        password:
+          type: string
+          format: password
+    handlers.AdminGroups.Response:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: array
+          items:
+            type: string
+          examples:
+            - ['admins', 'dev']
+    handlers.AdminGroup.Create:
+      type: object
+      required:
+        - 'name'
+      properties:
+        name:
+          type: string
+          examples:
+            - dev
     handlers.UserInfo:
       type: object
       properties:
@@ -4284,6 +5384,21 @@ components:
               type: boolean
               examples:
                 - false
+            administration:
+              description: >
+                The administration features available to the user. It is only present in the GET response, and only
+                when administration is enabled and the user is a member of the administrator group. It is a display
+                hint and authorizes nothing. New properties may be added.
+              type: object
+              properties:
+                user_management:
+                  description: Indicates user management is enabled.
+                  type: boolean
+                group_management:
+                  description: >
+                    Indicates group management is available, which requires user management and an authentication
+                    backend which supports it.
+                  type: boolean
     handlers.UserInfo.MethodBody:
       required:
         - 'method'

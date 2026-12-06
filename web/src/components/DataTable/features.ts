@@ -28,7 +28,7 @@ import { columnFilterFn, globalFilterFn } from "@components/DataTable/filters";
 type ColumnKind = "date" | "number" | "string";
 
 interface DataTableColumnMeta {
-    display: (row: any) => string;
+    display(row: unknown): string;
     kind: ColumnKind;
 }
 

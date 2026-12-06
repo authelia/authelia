@@ -25,6 +25,7 @@ import { getPasswordPolicyConfiguration } from "@services/PasswordPolicyConfigur
 import { RateLimitedError } from "@services/RateLimit";
 import { completeResetPasswordProcess, resetPassword } from "@services/ResetPassword";
 import { ServiceError } from "@services/ServiceError";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 const uninitiated = Symbol("uninitiated");
 
@@ -121,6 +122,14 @@ const ResetPasswordStep2 = function () {
             if (password2 === "") {
                 setErrorPassword2(true);
             }
+            return;
+        }
+
+        if (isPasswordTooLong(password1)) {
+            setErrorPassword1(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
             return;
         }
 

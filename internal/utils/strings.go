@@ -335,6 +335,8 @@ func IsEmptyValue(value interface{}) bool {
 		return v == ""
 	case []string:
 		return len(v) == 0
+	case []any:
+		return len(v) == 0
 	default:
 		return false
 	}
