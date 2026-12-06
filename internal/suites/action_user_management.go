@@ -36,7 +36,7 @@ var userManagementTOTPSteps = struct {
 func (rs *RodSession) doOpenSettingsMenuClickUsers(t *testing.T, page *rod.Page) {
 	rs.doOpenSettingsMenu(t, page)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "settings-menu-users").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "settings-menu-users")
 
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
 }
@@ -44,7 +44,7 @@ func (rs *RodSession) doOpenSettingsMenuClickUsers(t *testing.T, page *rod.Page)
 func (rs *RodSession) doOpenSettingsMenuClickGroups(t *testing.T, page *rod.Page) {
 	rs.doOpenSettingsMenu(t, page)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "settings-menu-groups").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "settings-menu-groups")
 
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
 }
@@ -82,7 +82,7 @@ func (rs *RodSession) doClickIfPresent(t *testing.T, page *rod.Page, id string) 
 		return
 	}
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, id).Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, id)
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
 }
 
@@ -129,9 +129,22 @@ func (rs *RodSession) doUserManagementElevate(t *testing.T, page *rod.Page) {
 }
 
 func (rs *RodSession) doUserManagementElevateSecondFactor(t *testing.T, page *rod.Page, dialogID string) {
-	button, err := page.Timeout(elementLocateBudget).ElementR(fmt.Sprintf("#%s button", dialogID), "^One-Time Password$")
-	require.NoError(t, err)
-	require.NoError(t, button.Click("left", 1))
+	deadline := time.Now().Add(elementActionBudget)
+
+	for {
+		button, err := page.Timeout(elementLocateBudget).ElementR(fmt.Sprintf("#%s button", dialogID), "^One-Time Password$")
+		if err == nil {
+			if err = button.Click("left", 1); err == nil {
+				break
+			}
+		}
+
+		if time.Now().After(deadline) {
+			require.NoError(t, err)
+		}
+
+		time.Sleep(100 * time.Millisecond)
+	}
 
 	rs.doUserManagementEnterAdminTOTP(t, page)
 
@@ -230,7 +243,7 @@ func (rs *RodSession) verifyGroupRowAbsent(t *testing.T, page *rod.Page, name st
 }
 
 func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, username, password, email, displayName, familyName string) {
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "user-management-add").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "user-management-add")
 
 	rs.WaitElementLocatedByID(t, page, "new-user-dialog")
 	rs.WaitElementLocatedByID(t, page, "new-user-username")
@@ -244,7 +257,7 @@ func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, user
 	rs.doFillTextInputByIDIfPresent(t, page, "new-user-family_name", familyName)
 	rs.doFillTextInputByIDIfPresent(t, page, "new-user-display_name", displayName)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "new-user-submit").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "new-user-submit")
 
 	rs.verifyNotificationDisplayed(t, page, "User created successfully")
 }
@@ -252,7 +265,7 @@ func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, user
 func (rs *RodSession) doUserManagementEditDisplayName(t *testing.T, page *rod.Page, username, displayName string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-edit", username)).Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-edit", username))
 
 	rs.WaitElementLocatedByID(t, page, "edit-user-dialog")
 	rs.WaitElementLocatedByID(t, page, "edit-user-username")
@@ -263,7 +276,7 @@ func (rs *RodSession) doUserManagementEditDisplayName(t *testing.T, page *rod.Pa
 
 	rs.doFillTextInputByID(t, page, "edit-user-display_name", displayName)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "edit-user-submit").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "edit-user-submit")
 
 	rs.verifyNotificationDisplayed(t, page, "User modified successfully")
 }
@@ -271,15 +284,15 @@ func (rs *RodSession) doUserManagementEditDisplayName(t *testing.T, page *rod.Pa
 func (rs *RodSession) doUserManagementSetPassword(t *testing.T, page *rod.Page, username, password string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-more", username)).Click("left", 1))
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "user-menu-change-password").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-more", username))
+	rs.ClickElementLocatedByID(t, page, "user-menu-change-password")
 
 	rs.WaitElementLocatedByID(t, page, "set-password-dialog")
 
 	rs.doFillTextInputByID(t, page, "set-password-password", password)
 	rs.doFillTextInputByID(t, page, "set-password-confirm", password)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "set-password-submit").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "set-password-submit")
 
 	rs.verifyNotificationDisplayed(t, page, "Password updated successfully")
 }
@@ -287,12 +300,12 @@ func (rs *RodSession) doUserManagementSetPassword(t *testing.T, page *rod.Page, 
 func (rs *RodSession) doUserManagementSendPasswordResetEmail(t *testing.T, page *rod.Page, username string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-more", username)).Click("left", 1))
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "user-menu-reset-email").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-more", username))
+	rs.ClickElementLocatedByID(t, page, "user-menu-reset-email")
 
 	rs.WaitElementLocatedByID(t, page, "verify-action-dialog")
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "verify-action-confirm").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "verify-action-confirm")
 
 	rs.verifyNotificationDisplayed(t, page, "Password reset email sent successfully")
 }
@@ -300,7 +313,7 @@ func (rs *RodSession) doUserManagementSendPasswordResetEmail(t *testing.T, page 
 func (rs *RodSession) doUserManagementDeleteUser(t *testing.T, page *rod.Page, username string) {
 	rs.doScrollTableRight(t, page, userManagementTableID)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-delete", username)).Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, fmt.Sprintf("user-row-%s-delete", username))
 
 	rs.WaitElementLocatedByID(t, page, "verify-delete-user-dialog")
 
@@ -310,19 +323,19 @@ func (rs *RodSession) doUserManagementDeleteUser(t *testing.T, page *rod.Page, u
 
 	rs.doFillTextInputByID(t, page, "verify-delete-user-input", username)
 
-	require.NoError(t, confirm.Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "verify-delete-user-confirm")
 
 	rs.verifyNotificationDisplayed(t, page, "User deleted successfully")
 }
 
 func (rs *RodSession) doGroupManagementAddGroup(t *testing.T, page *rod.Page, name string) {
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "group-management-add").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "group-management-add")
 
 	rs.WaitElementLocatedByID(t, page, "new-group-dialog")
 
 	rs.doFillTextInputByID(t, page, "new-group-name", name)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "new-group-submit").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "new-group-submit")
 
 	rs.verifyNotificationDisplayed(t, page, "Group created successfully")
 }
@@ -330,13 +343,13 @@ func (rs *RodSession) doGroupManagementAddGroup(t *testing.T, page *rod.Page, na
 func (rs *RodSession) doGroupManagementDeleteGroup(t *testing.T, page *rod.Page, name string) {
 	rs.doScrollTableRight(t, page, groupManagementTableID)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, fmt.Sprintf("group-row-%s-delete", name)).Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, fmt.Sprintf("group-row-%s-delete", name))
 
 	rs.WaitElementLocatedByID(t, page, "verify-delete-group-dialog")
 
 	rs.doFillTextInputByID(t, page, "verify-delete-group-input", name)
 
-	require.NoError(t, rs.WaitElementLocatedByID(t, page, "verify-delete-group-confirm").Click("left", 1))
+	rs.ClickElementLocatedByID(t, page, "verify-delete-group-confirm")
 
 	rs.verifyNotificationDisplayed(t, page, "Group deleted successfully")
 }
