@@ -50,7 +50,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldCreateGroup() {
 
 	res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
 
-	s.Assert().Equal(http.StatusOK, res.StatusCode, fmt.Sprintf("Failed to create group: %s", string(body)))
+	s.Assert().Equal(http.StatusCreated, res.StatusCode, fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	var postResponse struct {
 		Status string   `json:"status"`
@@ -97,7 +97,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldFailWithDuplicateGr
 	}
 
 	res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
+	s.Assert().Equal(http.StatusCreated, res.StatusCode,
 		fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	res, _ = s.apiRequest("POST", "/api/admin/groups", groupPostBody)
@@ -151,7 +151,7 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroup() 
 	}
 
 	res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
+	s.Assert().Equal(http.StatusCreated, res.StatusCode,
 		fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	res, body = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
@@ -172,14 +172,14 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroup() 
 	s.Assert().NotContains(response.Data, testGroupName)
 }
 
-func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldSucceedForNonexistentGroup() {
+func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldReturnNotFoundForNonexistentGroup() {
 	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", nonExistentGroupName), nil)
 
 	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", nonExistentGroupName), nil)
 
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.Assert().Equal(http.StatusNotFound, res.StatusCode)
 }
 
 func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldReturnForbiddenForNonAdmin() {
@@ -243,7 +243,7 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldRemoveGroupFro
 	}
 
 	res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
+	s.Assert().Equal(http.StatusCreated, res.StatusCode,
 		fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	newUser := map[string]interface{}{
@@ -304,7 +304,7 @@ func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldShowGroupMemberCoun
 	}
 
 	res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
+	s.Assert().Equal(http.StatusCreated, res.StatusCode,
 		fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	newUserPostBody := map[string]interface{}{
@@ -407,7 +407,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldHandleSpecialCharac
 		res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
 
 		if tc.shouldSucceed {
-			s.Assert().Equal(http.StatusOK, res.StatusCode,
+			s.Assert().Equal(http.StatusCreated, res.StatusCode,
 				fmt.Sprintf("%s failed: %s", tc.description, string(body)))
 
 			res, body = s.apiRequest("GET", "/api/admin/groups", nil)
@@ -424,7 +424,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldHandleSpecialCharac
 
 			s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", tc.groupName), nil)
 		} else {
-			s.Assert().NotEqual(http.StatusOK, res.StatusCode, tc.description)
+			s.Assert().Equal(http.StatusBadRequest, res.StatusCode, tc.description)
 		}
 	}
 }
@@ -454,7 +454,7 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldEscapeLDAPSpecialCh
 		res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
 
 		if tc.shouldSucceed {
-			s.Assert().Equal(http.StatusOK, res.StatusCode,
+			s.Assert().Equal(http.StatusCreated, res.StatusCode,
 				fmt.Sprintf("%s failed: %s", tc.description, string(body)))
 
 			s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", tc.groupName), nil)
@@ -477,7 +477,7 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldCleanupGroupMe
 	}
 
 	res, body := s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
+	s.Assert().Equal(http.StatusCreated, res.StatusCode,
 		fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	res, body = s.apiRequest("GET", "/api/admin/groups", nil)
@@ -504,5 +504,5 @@ func (s *GroupManagementAPIScenario) Test_DeleteGroupDELETE_ShouldCleanupGroupMe
 	s.Assert().NotContains(getGroupsResponse.Data, testGroupName, "Group should not exist after deletion")
 
 	res, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/groups/%s", testGroupName), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode, "Deleting non-existent group should succeed")
+	s.Assert().Equal(http.StatusNotFound, res.StatusCode, "Deleting a non-existent group should return not found")
 }

@@ -35,9 +35,6 @@ func (s *UserManagementFileScenario) Test_NewUserPOST_ShouldErrorWhenCreatingUse
 func (s *UserManagementFileScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGroups() {
 	s.loginAdmin()
 
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
-
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
 		"given_name":  "test",
@@ -106,9 +103,6 @@ func (s *UserManagementFileScenario) Test_NewUserPOST_File_ShouldCreateUserWithA
 
 func (s *UserManagementFileScenario) Test_ChangeUserPATCH_File_ShouldUpdateToArbitraryGroups() {
 	s.loginAdmin()
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,

@@ -238,10 +238,6 @@ func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldErrorWhenCreatingUser
 
 	res, _ := s.apiRequest("POST", "/api/admin/users", newUser)
 	s.Assert().Equal(http.StatusBadRequest, res.StatusCode)
-
-	res, body := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
-		fmt.Sprintf("Failed to delete user: %s", string(body)))
 }
 
 func (s *UserManagementAPIScenario) Test_NewUserPOST_ShouldFailWithInvalidEmail() {
@@ -362,9 +358,6 @@ func (s *UserManagementAPIScenario) Test_DeleteUserDELETE_ShouldReturnNotFoundFo
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldAddUserToExistingGroups() {
 	s.loginAdmin()
 
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
-
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
 		"given_name":  "test",
@@ -406,9 +399,6 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldAddUserToExisting
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRemoveUserFromGroups() {
 	s.loginAdmin()
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -452,9 +442,6 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldRemoveUserFromGro
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGroups() {
 	s.loginAdmin()
 
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
-
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
 		"given_name":  "test",
@@ -475,7 +462,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGro
 	}
 
 	res, body = s.apiRequest("POST", "/api/admin/groups", groupPostBody)
-	s.Assert().Equal(http.StatusOK, res.StatusCode, fmt.Sprintf("Failed to create group: %s", string(body)))
+	s.Assert().Equal(http.StatusCreated, res.StatusCode, fmt.Sprintf("Failed to create group: %s", string(body)))
 
 	username := testUserUsername
 	updateData := map[string]interface{}{
@@ -505,9 +492,6 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGro
 
 func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldErrorWhenAddingNonexistentGroups() {
 	s.loginAdmin()
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
