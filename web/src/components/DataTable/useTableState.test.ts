@@ -6,6 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 
 import { clearTableState, storageKey, useTableState } from "@components/DataTable/useTableState";
 import { useAutheliaState } from "@hooks/State";
+import { mockQueryResult } from "@utils/Testing";
 
 vi.mock("@hooks/State", () => ({
     useAutheliaState: vi.fn(),
@@ -15,16 +16,9 @@ const columns = [{ field: "a" }, { field: "b", hidden: true }, { field: "c" }];
 const initialSort = [{ desc: false, id: "a" }];
 
 function setUser(username: string | undefined) {
-    const fetchState = vi.fn();
-
-    vi.mocked(useAutheliaState).mockReturnValue([
-        username === undefined ? undefined : { username },
-        fetchState,
-        false,
-        undefined,
-    ] as any);
-
-    return fetchState;
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult(username === undefined ? undefined : ({ username } as any)),
+    );
 }
 
 function storedKeys(): string[] {
@@ -57,13 +51,11 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it("returns the defaults and fetches the state when nothing is stored", () => {
-    const fetchState = setUser("john");
-
+it("returns the defaults and reads the state when nothing is stored", () => {
     const { result } = render();
 
     expect(result.current.state).toEqual(defaults());
-    expect(fetchState).toHaveBeenCalled();
+    expect(useAutheliaState).toHaveBeenCalled();
 });
 
 it.each([

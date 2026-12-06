@@ -24,20 +24,25 @@ import WebAuthnCredentialsPanel from "@views/Settings/TwoFactorAuthentication/We
 const TwoFactorAuthenticationView = function () {
     const { t: translate } = useTranslation("settings");
 
-    const [refreshState, setRefreshState] = useState(0);
-    const [refreshWebAuthnState, setRefreshWebAuthnState] = useState(0);
-    const [refreshTOTPState, setRefreshTOTPState] = useState(0);
     const { createErrorNotification } = useNotifications();
 
-    const [configuration, fetchConfiguration, , fetchConfigurationError] = useConfiguration();
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoPOST();
-    const [userTOTPConfig, fetchUserTOTPConfig, , fetchUserTOTPConfigError] = useUserInfoTOTPConfigurationOptional();
+    const { data: configuration, error: fetchConfigurationError, refetch: refetchConfiguration } = useConfiguration();
+    const { data: userInfo, error: fetchUserInfoError, refetch: refetchUserInfo } = useUserInfoPOST();
     const { localStorageMethodAvailable, setLocalStorageMethod } = useLocalStorageMethodContext();
-    const [userWebAuthnCredentials, fetchUserWebAuthnCredentials, , fetchUserWebAuthnCredentialsError] =
-        useUserWebAuthnCredentials();
 
-    const hasTOTP = userInfo?.has_totp ?? false;
-    const hasWebAuthn = userInfo?.has_webauthn ?? false;
+    const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn) ?? false;
+    const enabledTOTP = configuration?.available_methods.has(SecondFactorMethod.TOTP) ?? false;
+
+    const {
+        data: userTOTPConfig,
+        error: fetchUserTOTPConfigError,
+        refetch: refetchUserTOTPConfig,
+    } = useUserInfoTOTPConfigurationOptional(enabledTOTP);
+    const {
+        data: userWebAuthnCredentials,
+        error: fetchUserWebAuthnCredentialsError,
+        refetch: refetchUserWebAuthnCredentials,
+    } = useUserWebAuthnCredentials(enabledWebAuthn);
 
     const [redirectDialogOpen, setRedirectDialogOpen] = useState(false);
     const hadDevicesBeforeRef = useRef<boolean | null>(null);
@@ -74,44 +79,22 @@ const TwoFactorAuthenticationView = function () {
     }, []);
 
     const handleRefreshWebAuthnState = () => {
-        setRefreshState((refreshState) => refreshState + 1);
-        setRefreshWebAuthnState((refreshWebAuthnState) => refreshWebAuthnState + 1);
+        void refetchConfiguration();
+        void refetchUserInfo();
+        void refetchUserWebAuthnCredentials();
     };
 
     const handleRefreshTOTPState = () => {
-        setRefreshState((refreshState) => refreshState + 1);
-        setRefreshTOTPState((refreshTOTPState) => refreshTOTPState + 1);
+        void refetchConfiguration();
+        void refetchUserInfo();
+        void refetchUserTOTPConfig();
     };
-
-    const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn);
-    const enabledTOTP = configuration?.available_methods.has(SecondFactorMethod.TOTP);
-
-    useEffect(() => {
-        fetchConfiguration();
-        fetchUserInfo();
-    }, [fetchConfiguration, fetchUserInfo, refreshState]);
 
     useEffect(() => {
         if (localStorageMethodAvailable && configuration?.available_methods.size === 1) {
             setLocalStorageMethod([...configuration.available_methods][0]);
         }
     }, [configuration, localStorageMethodAvailable, setLocalStorageMethod]);
-
-    useEffect(() => {
-        if (!enabledTOTP) {
-            return;
-        }
-
-        fetchUserTOTPConfig();
-    }, [enabledTOTP, fetchUserTOTPConfig, hasTOTP, refreshTOTPState]);
-
-    useEffect(() => {
-        if (!enabledWebAuthn) {
-            return;
-        }
-
-        fetchUserWebAuthnCredentials();
-    }, [enabledWebAuthn, fetchUserWebAuthnCredentials, hasWebAuthn, refreshWebAuthnState]);
 
     useEffect(() => {
         if (fetchConfigurationError) {
@@ -152,7 +135,7 @@ const TwoFactorAuthenticationView = function () {
     }, [fetchUserWebAuthnCredentialsError, createErrorNotification, translate]);
 
     const handleRefreshUserInfo = () => {
-        fetchUserInfo();
+        void refetchUserInfo();
     };
 
     const renderSecondFactorDisabled = () => {

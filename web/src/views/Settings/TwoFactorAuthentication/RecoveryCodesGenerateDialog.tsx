@@ -54,7 +54,12 @@ function buildDownloadBody(codes: string[], generatedAt: Date): string {
 const RecoveryCodesGenerateDialog = function (props: Props) {
     const { t: translate } = useTranslation("settings");
 
-    const [response, triggerGenerate, inProgress, hookError] = useGenerateRecoveryCodes();
+    const {
+        data: response,
+        error: hookError,
+        isPending: inProgress,
+        mutate: triggerGenerate,
+    } = useGenerateRecoveryCodes();
     const [confirmInput, setConfirmInput] = useState("");
     const triggeredRef = useRef(false);
 

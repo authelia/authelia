@@ -32,13 +32,9 @@ import UserManagementView from "@views/Settings/UserManagement/UserManagementVie
 
 const SettingsRouter = function () {
     const navigate = useRouterNavigate();
-    const [state, fetchState, , fetchStateError] = useAutheliaState();
+    const { data: state, error: fetchStateError } = useAutheliaState();
 
     const externalIdentityLogin = getExternalIdentityLogin();
-
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
 
     useEffect(() => {
         if (fetchStateError || (state && state.authentication_level < AuthenticationLevel.OneFactor)) {
@@ -84,13 +80,9 @@ interface AdminRouteProps {
 const AdminRoute = function (props: AdminRouteProps) {
     const navigate = useRouterNavigate();
 
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoGET();
 
-    useEffect(() => {
-        fetchUserInfo();
-    }, [fetchUserInfo]);
-
-    const loaded = userInfo !== undefined || fetchUserInfoError !== undefined;
+    const loaded = userInfo !== undefined || fetchUserInfoError !== null;
 
     const isAdmin = !fetchUserInfoError && userInfo?.administration?.[props.requires] === true;
 

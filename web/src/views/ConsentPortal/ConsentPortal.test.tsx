@@ -5,14 +5,14 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
+import { useAutheliaState } from "@hooks/State";
+import { useUserInfoGET } from "@hooks/UserInfo";
 import ConsentPortal from "@views/ConsentPortal/ConsentPortal";
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
-    fetchState: vi.fn(),
-    fetchUserInfo: vi.fn(),
     resetNotification: vi.fn(),
-    state: null as any,
+    state: undefined as any,
     stateError: null as Error | null,
     userInfo: undefined as any,
     userInfoError: null as Error | null,
@@ -34,13 +34,21 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [mocks.state, mocks.fetchState, false, mocks.stateError],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
 
-vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoGET: () => [mocks.userInfo, mocks.fetchUserInfo, false, mocks.userInfoError],
-}));
+    return {
+        useAutheliaState: vi.fn(() => mockQueryResult(mocks.state, { error: mocks.stateError })),
+    };
+});
+
+vi.mock("@hooks/UserInfo", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useUserInfoGET: vi.fn(() => mockQueryResult(mocks.userInfo, { error: mocks.userInfoError })),
+    };
+});
 
 vi.mock("@views/LoadingPage/LoadingPage", () => ({
     default: () => <div data-testid="loading-page" />,
@@ -72,21 +80,21 @@ function renderPortal(route = "/openid") {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    mocks.state = null;
+    mocks.state = undefined;
     mocks.stateError = null;
     mocks.userInfo = undefined;
     mocks.userInfoError = null;
 });
 
 describe("loading", () => {
-    it("renders loading page when state is null", () => {
+    it("renders loading page when state is undefined", () => {
         renderPortal();
         expect(screen.getByTestId("loading-page")).toBeInTheDocument();
     });
 
     it("fetches the state on mount", () => {
         renderPortal();
-        expect(mocks.fetchState).toHaveBeenCalled();
+        expect(useAutheliaState).toHaveBeenCalled();
     });
 
     it("keeps loading while the user info is still pending", () => {
@@ -104,7 +112,7 @@ describe("loading", () => {
         renderPortal();
 
         expect(await screen.findByTestId("openid-consent")).toBeInTheDocument();
-        expect(mocks.fetchUserInfo).not.toHaveBeenCalled();
+        expect(useUserInfoGET).toHaveBeenLastCalledWith(false);
     });
 
     it("fetches the user info once authenticated", () => {
@@ -112,7 +120,7 @@ describe("loading", () => {
 
         renderPortal();
 
-        expect(mocks.fetchUserInfo).toHaveBeenCalled();
+        expect(useUserInfoGET).toHaveBeenLastCalledWith(true);
     });
 });
 

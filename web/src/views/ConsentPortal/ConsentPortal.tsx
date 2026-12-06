@@ -21,22 +21,11 @@ const CompletionView = lazy(() => import("@views/ConsentPortal/CompletionView"))
 function ConsentPortal() {
     const { t: translate } = useTranslation();
 
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
-    const [state, fetchState, , fetchStateError] = useAutheliaState();
-    const loading = !state || (state.authentication_level >= AuthenticationLevel.OneFactor && !userInfo);
+    const { data: state, error: fetchStateError } = useAutheliaState();
+    const authenticated = state !== undefined && state.authentication_level >= AuthenticationLevel.OneFactor;
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoGET(authenticated);
+    const loading = !state || (authenticated && !userInfo);
     const { createErrorNotification, resetNotification } = useNotifications();
-
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
-
-    useEffect(() => {
-        if (state) {
-            if (state.authentication_level >= AuthenticationLevel.OneFactor) {
-                fetchUserInfo();
-            }
-        }
-    }, [state, fetchUserInfo]);
 
     useEffect(() => {
         if (fetchUserInfoError) {

@@ -2,8 +2,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
+import { useConfiguration } from "@hooks/Configuration";
+import { useUserInfoPOST } from "@hooks/UserInfo";
+import { useUserInfoTOTPConfigurationOptional } from "@hooks/UserInfoTOTPConfiguration";
+import { useUserWebAuthnCredentials } from "@hooks/WebAuthnCredentials";
 import { SecondFactorMethod } from "@models/Methods";
 import TwoFactorAuthenticationView from "@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView";
 
@@ -13,11 +17,11 @@ const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
     credentials: [] as any,
     credentialsError: null as Error | null,
-    fetchConfiguration: vi.fn(),
-    fetchCredentials: vi.fn(),
-    fetchTOTPConfig: vi.fn(),
-    fetchUserInfo: vi.fn(),
     localStorageMethodAvailable: false,
+    refetchConfiguration: vi.fn(),
+    refetchCredentials: vi.fn(),
+    refetchTOTPConfig: vi.fn(),
+    refetchUserInfo: vi.fn(),
     setLocalStorageMethod: vi.fn(),
     totpConfig: { digits: 6, period: 30 } as any,
     totpConfigError: null as Error | null,
@@ -43,21 +47,48 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/Configuration", () => ({
-    useConfiguration: () => [mocks.configuration, mocks.fetchConfiguration, false, mocks.configurationError],
-}));
+vi.mock("@hooks/Configuration", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
 
-vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoPOST: () => [mocks.userInfo, mocks.fetchUserInfo, false, mocks.userInfoError],
-}));
+    return {
+        useConfiguration: vi.fn(() =>
+            mockQueryResult(mocks.configuration, {
+                error: mocks.configurationError,
+                refetch: mocks.refetchConfiguration,
+            }),
+        ),
+    };
+});
 
-vi.mock("@hooks/UserInfoTOTPConfiguration", () => ({
-    useUserInfoTOTPConfigurationOptional: () => [mocks.totpConfig, mocks.fetchTOTPConfig, false, mocks.totpConfigError],
-}));
+vi.mock("@hooks/UserInfo", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
 
-vi.mock("@hooks/WebAuthnCredentials", () => ({
-    useUserWebAuthnCredentials: () => [mocks.credentials, mocks.fetchCredentials, false, mocks.credentialsError],
-}));
+    return {
+        useUserInfoPOST: vi.fn(() =>
+            mockQueryResult(mocks.userInfo, { error: mocks.userInfoError, refetch: mocks.refetchUserInfo }),
+        ),
+    };
+});
+
+vi.mock("@hooks/UserInfoTOTPConfiguration", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useUserInfoTOTPConfigurationOptional: vi.fn(() =>
+            mockQueryResult(mocks.totpConfig, { error: mocks.totpConfigError, refetch: mocks.refetchTOTPConfig }),
+        ),
+    };
+});
+
+vi.mock("@hooks/WebAuthnCredentials", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useUserWebAuthnCredentials: vi.fn(() =>
+            mockQueryResult(mocks.credentials, { error: mocks.credentialsError, refetch: mocks.refetchCredentials }),
+        ),
+    };
+});
 
 vi.mock("@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel", () => ({
     default: (props: any) => (
@@ -128,10 +159,10 @@ describe("rendering", () => {
         expect(screen.getByTestId("options-panel")).toBeInTheDocument();
     });
 
-    it("fetches the configuration and user info on mount", () => {
+    it("queries the configuration and user info", () => {
         render(<TwoFactorAuthenticationView />);
-        expect(mocks.fetchConfiguration).toHaveBeenCalled();
-        expect(mocks.fetchUserInfo).toHaveBeenCalled();
+        expect(useConfiguration).toHaveBeenCalledWith();
+        expect(useUserInfoPOST).toHaveBeenCalledWith();
     });
 
     it("hides the OTP panel when TOTP is not an available method", () => {
@@ -183,30 +214,43 @@ describe("rendering", () => {
 });
 
 describe("credential fetching", () => {
-    it("fetches the TOTP configuration when TOTP is enabled", () => {
+    it("enables the TOTP configuration query when TOTP is enabled", () => {
         render(<TwoFactorAuthenticationView />);
-        expect(mocks.fetchTOTPConfig).toHaveBeenCalled();
+        expect(useUserInfoTOTPConfigurationOptional).toHaveBeenCalledWith(true);
+        expect(useUserInfoTOTPConfigurationOptional).not.toHaveBeenCalledWith(false);
     });
 
-    it("does not fetch the TOTP configuration when TOTP is disabled", () => {
+    it("disables the TOTP configuration query when TOTP is disabled", () => {
         mocks.configuration = { available_methods: new Set([SecondFactorMethod.WebAuthn]) };
 
         render(<TwoFactorAuthenticationView />);
 
-        expect(mocks.fetchTOTPConfig).not.toHaveBeenCalled();
+        expect(useUserInfoTOTPConfigurationOptional).toHaveBeenCalledWith(false);
+        expect(useUserInfoTOTPConfigurationOptional).not.toHaveBeenCalledWith(true);
     });
 
-    it("fetches the WebAuthn credentials when WebAuthn is enabled", () => {
+    it("disables the TOTP configuration query while the configuration is unavailable", () => {
+        mocks.configuration = undefined;
+
         render(<TwoFactorAuthenticationView />);
-        expect(mocks.fetchCredentials).toHaveBeenCalled();
+
+        expect(useUserInfoTOTPConfigurationOptional).toHaveBeenCalledWith(false);
+        expect(useUserInfoTOTPConfigurationOptional).not.toHaveBeenCalledWith(true);
     });
 
-    it("does not fetch the WebAuthn credentials when WebAuthn is disabled", () => {
+    it("enables the WebAuthn credentials query when WebAuthn is enabled", () => {
+        render(<TwoFactorAuthenticationView />);
+        expect(useUserWebAuthnCredentials).toHaveBeenCalledWith(true);
+        expect(useUserWebAuthnCredentials).not.toHaveBeenCalledWith(false);
+    });
+
+    it("disables the WebAuthn credentials query when WebAuthn is disabled", () => {
         mocks.configuration = { available_methods: new Set([SecondFactorMethod.TOTP]) };
 
         render(<TwoFactorAuthenticationView />);
 
-        expect(mocks.fetchCredentials).not.toHaveBeenCalled();
+        expect(useUserWebAuthnCredentials).toHaveBeenCalledWith(false);
+        expect(useUserWebAuthnCredentials).not.toHaveBeenCalledWith(true);
     });
 });
 
@@ -273,42 +317,40 @@ describe("fetch errors", () => {
 });
 
 describe("refreshing", () => {
-    it("refetches everything when the TOTP panel asks for a refresh", async () => {
+    it("refetches everything when the TOTP panel asks for a refresh", () => {
         render(<TwoFactorAuthenticationView />);
 
-        mocks.fetchConfiguration.mockClear();
-        mocks.fetchUserInfo.mockClear();
-        mocks.fetchTOTPConfig.mockClear();
+        expect(mocks.refetchTOTPConfig).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByTestId("otp-refresh"));
 
-        await waitFor(() => expect(mocks.fetchTOTPConfig).toHaveBeenCalled());
-        expect(mocks.fetchConfiguration).toHaveBeenCalled();
-        expect(mocks.fetchUserInfo).toHaveBeenCalled();
+        expect(mocks.refetchTOTPConfig).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchConfiguration).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchUserInfo).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchCredentials).not.toHaveBeenCalled();
     });
 
-    it("refetches everything when the WebAuthn panel asks for a refresh", async () => {
+    it("refetches everything when the WebAuthn panel asks for a refresh", () => {
         render(<TwoFactorAuthenticationView />);
 
-        mocks.fetchConfiguration.mockClear();
-        mocks.fetchUserInfo.mockClear();
-        mocks.fetchCredentials.mockClear();
+        expect(mocks.refetchCredentials).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByTestId("webauthn-refresh"));
 
-        await waitFor(() => expect(mocks.fetchCredentials).toHaveBeenCalled());
-        expect(mocks.fetchConfiguration).toHaveBeenCalled();
-        expect(mocks.fetchUserInfo).toHaveBeenCalled();
+        expect(mocks.refetchCredentials).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchConfiguration).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchUserInfo).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchTOTPConfig).not.toHaveBeenCalled();
     });
 
-    it("refetches the user info when the options panel asks for a refresh", async () => {
+    it("refetches the user info when the options panel asks for a refresh", () => {
         render(<TwoFactorAuthenticationView />);
 
-        mocks.fetchUserInfo.mockClear();
+        expect(mocks.refetchUserInfo).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByTestId("options-refresh"));
 
-        await waitFor(() => expect(mocks.fetchUserInfo).toHaveBeenCalled());
+        expect(mocks.refetchUserInfo).toHaveBeenCalledTimes(1);
     });
 });
 

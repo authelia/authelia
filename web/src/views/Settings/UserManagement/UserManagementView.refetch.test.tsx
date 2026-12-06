@@ -5,6 +5,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { getAllUserInfo } from "@services/UserManagement";
+import { createQueryWrapper } from "@utils/Testing";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
 
 vi.mock("react-i18next", () => ({
@@ -23,9 +24,12 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [{ username: "admin" }, vi.fn(), false, undefined],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult({ username: "admin" });
+
+    return { useAutheliaState: () => result };
+});
 
 vi.mock("@services/UserManagement", () => ({
     getAllUserInfo: vi.fn(),
@@ -68,7 +72,7 @@ it("keeps the page after the users are refetched", async () => {
     vi.mocked(getAllUserInfo).mockImplementation(async () => makeUsers(60) as never);
 
     await act(async () => {
-        render(<UserManagementView />);
+        render(<UserManagementView />, { wrapper: createQueryWrapper() });
     });
 
     await waitFor(() => expect(rangeText()).toBe("1-25 of 60"));
@@ -94,7 +98,7 @@ it("moves to the last page when the refetch returns fewer users", async () => {
         .mockImplementation(async () => makeUsers(30) as never);
 
     await act(async () => {
-        render(<UserManagementView />);
+        render(<UserManagementView />, { wrapper: createQueryWrapper() });
     });
 
     await waitFor(() => expect(rangeText()).toBe("1-25 of 60"));

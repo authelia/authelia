@@ -4,7 +4,9 @@
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
+import { useUserInfoGET } from "@hooks/UserInfo";
 import SettingsLayout from "@layouts/SettingsLayout";
+import { mockQueryResult } from "@utils/Testing";
 
 const mockNavigate = vi.fn();
 
@@ -35,20 +37,19 @@ vi.mock("@hooks/RouterNavigate", () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-    fetchUserInfo: vi.fn(),
     userInfo: undefined as any,
-    userInfoError: undefined as Error | undefined,
+    userInfoError: null as Error | null,
 }));
 
 vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoGET: () => [mocks.userInfo, mocks.fetchUserInfo, false, mocks.userInfoError],
+    useUserInfoGET: vi.fn(() => mockQueryResult(mocks.userInfo, { error: mocks.userInfoError })),
 }));
 
 beforeEach(() => {
     mockNavigate.mockReset();
     mocks.userInfo = undefined;
-    mocks.userInfoError = undefined;
-    mocks.fetchUserInfo.mockReset();
+    mocks.userInfoError = null;
+    vi.mocked(useUserInfoGET).mockClear();
     document.body.dataset.externalidentitylogin = "false";
 });
 
@@ -170,7 +171,7 @@ it("fetches only the user info on mount", async () => {
         render(<SettingsLayout />);
     });
 
-    expect(mocks.fetchUserInfo).toHaveBeenCalledOnce();
+    expect(useUserInfoGET).toHaveBeenCalledWith();
 });
 
 it("shows admin links from userInfo.administration", async () => {

@@ -4,6 +4,7 @@
 
 import { act, render, screen, waitFor } from "@testing-library/react";
 
+import { queryClient } from "@services/QueryClient";
 import { signOut } from "@services/SignOut";
 import SignOut from "@views/LoginPortal/SignOut/SignOut";
 
@@ -223,5 +224,30 @@ describe("failures", () => {
         await advance(2000);
 
         expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+});
+
+describe("cached session data", () => {
+    beforeEach(() => {
+        queryClient.setQueryData(["state"], { username: "john" });
+    });
+
+    afterEach(() => {
+        queryClient.clear();
+    });
+
+    it("clears the cache once signed out", async () => {
+        render(<SignOut />);
+
+        await waitFor(() => expect(queryClient.getQueryData(["state"])).toBeUndefined());
+    });
+
+    it("keeps the cache when sign out fails", async () => {
+        signOutMock.mockRejectedValue(new Error("failed"));
+
+        render(<SignOut />);
+
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalled());
+        expect(queryClient.getQueryData(["state"])).toEqual({ username: "john" });
     });
 });

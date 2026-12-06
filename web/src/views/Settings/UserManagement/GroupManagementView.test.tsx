@@ -4,11 +4,16 @@
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
+import { useAllGroupsGET } from "@hooks/GroupManagement";
+import { mockQueryResult } from "@utils/Testing";
 import GroupManagementView from "@views/Settings/UserManagement/GroupManagementView";
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [{ username: "john" }, vi.fn(), false, undefined],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult({ username: "john" });
+
+    return { useAutheliaState: () => result };
+});
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({
@@ -25,15 +30,15 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-const mocks = vi.hoisted(() => ({
-    error: undefined as Error | undefined,
-    fetchGroups: vi.fn(),
-    groups: undefined as string[] | undefined,
+vi.mock("@hooks/GroupManagement", () => ({
+    useAllGroupsGET: vi.fn(),
 }));
 
-vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [mocks.groups, mocks.fetchGroups, false, mocks.error],
-}));
+const refetch = vi.fn();
+
+const mockGroups = (groups: string[] | undefined, error: Error | null = null) => {
+    vi.mocked(useAllGroupsGET).mockReturnValue(mockQueryResult(groups, { error, refetch }));
+};
 
 vi.mock("@views/Settings/UserManagement/NewGroupDialog", () => ({
     default: (props: any) => (
@@ -76,22 +81,21 @@ const renderView = async () => {
 
 beforeEach(() => {
     mockCreateError.mockReset();
-    mocks.error = undefined;
-    mocks.fetchGroups.mockReset();
-    mocks.groups = ["dev", "admins"];
+    refetch.mockReset();
+    mockGroups(["dev", "admins"]);
 });
 
-it("fetches the groups on mount and renders the heading", async () => {
+it("requests the groups and renders the heading", async () => {
     await renderView();
 
-    expect(mocks.fetchGroups).toHaveBeenCalledOnce();
+    expect(useAllGroupsGET).toHaveBeenLastCalledWith();
+    expect(refetch).not.toHaveBeenCalled();
     expect(screen.getByText("Group Management")).toBeInTheDocument();
     expect(byId("group-management-add")).toHaveTextContent("Add a {{item}}:group");
 });
 
 it("notifies when the groups cannot be fetched", async () => {
-    mocks.groups = undefined;
-    mocks.error = new Error("boom");
+    mockGroups(undefined, new Error("boom"));
 
     await renderView();
 
@@ -110,7 +114,7 @@ it("renders one row per group sorted by name", async () => {
 });
 
 it("renders no rows while the groups are not loaded", async () => {
-    mocks.groups = undefined;
+    mockGroups(undefined);
 
     await renderView();
 
@@ -157,7 +161,7 @@ describe("does not refetch when a dialog is cancelled", () => {
             fireEvent.click(screen.getByTestId(`${tc.dialog}-close`));
 
             expect(dialog(`${tc.dialog}-dialog`)).toHaveAttribute("data-open", "false");
-            expect(mocks.fetchGroups).toHaveBeenCalledOnce();
+            expect(refetch).not.toHaveBeenCalled();
         });
     }
 });
@@ -171,7 +175,7 @@ describe("refetches after success", () => {
             fireEvent.click(screen.getByTestId(`${tc.dialog}-success`));
 
             expect(dialog(`${tc.dialog}-dialog`)).toHaveAttribute("data-open", "false");
-            expect(mocks.fetchGroups).toHaveBeenCalledTimes(2);
+            expect(refetch).toHaveBeenCalledOnce();
         });
     }
 });

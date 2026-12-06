@@ -49,8 +49,8 @@ const UserManagementView = () => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createInfoNotification, createSuccessNotification } = useNotifications();
 
-    const [users, fetchUsers, loading, fetchUsersError] = useAllUserInfoGET();
-    const [state, fetchState] = useAutheliaState();
+    const { data: users, error: fetchUsersError, isFetching: loading, refetch: refetchUsers } = useAllUserInfoGET();
+    const { data: state } = useAutheliaState();
     const { pending: sendingResetEmail, run } = useAdminAction();
 
     const [selectedUser, setSelectedUser] = useState<null | UserDetailsExtended>(null);
@@ -66,13 +66,9 @@ const UserManagementView = () => {
 
     const [moreMenuAnchor, setMoreMenuAnchor] = useState<MoreMenuAnchor | null>(null);
 
-    useEffect(() => {
-        fetchUsers();
-    }, [fetchUsers]);
-
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
+    const fetchUsers = useCallback(() => {
+        void refetchUsers();
+    }, [refetchUsers]);
 
     useEffect(() => {
         if (fetchUsersError) {

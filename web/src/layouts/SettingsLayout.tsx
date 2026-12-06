@@ -38,11 +38,7 @@ const SettingsLayout = function (props: Props) {
     const { t: translate } = useTranslation("settings");
     const [drawerOpen, setDrawerOpen] = useState(false);
 
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
-
-    useEffect(() => {
-        fetchUserInfo();
-    }, [fetchUserInfo]);
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoGET();
 
     useEffect(() => {
         document.title = translate("Settings - {{authelia}}", { authelia: atob(String.fromCodePoint(...EncodedName)) });

@@ -2,36 +2,42 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 
-import { useRemoteCall } from "@hooks/RemoteCall";
 import { useAllUserInfoGET, useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { getAllUserInfo, getUserAttributeMetadata } from "@services/UserManagement";
-
-vi.mock("@hooks/RemoteCall", () => ({
-    useRemoteCall: vi.fn(),
-}));
+import { createQueryWrapper } from "@utils/Testing";
 
 vi.mock("@services/UserManagement", () => ({
-    getAllUserInfo: vi.fn(),
-    getUserAttributeMetadata: vi.fn(),
+    getAllUserInfo: vi.fn().mockResolvedValue("users"),
+    getUserAttributeMetadata: vi.fn().mockResolvedValue("metadata"),
 }));
 
 beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useRemoteCall).mockReturnValue("result" as any);
 });
 
-it("calls useRemoteCall with getAllUserInfo", () => {
-    const { result } = renderHook(() => useAllUserInfoGET());
+it("fetches all users", async () => {
+    const { result } = renderHook(() => useAllUserInfoGET(), { wrapper: createQueryWrapper() });
 
-    expect(useRemoteCall).toHaveBeenCalledWith(getAllUserInfo);
-    expect(result.current).toBe("result");
+    await waitFor(() => expect(result.current.data).toBe("users"));
+    expect(getAllUserInfo).toHaveBeenCalledTimes(1);
 });
 
-it("calls useRemoteCall with getUserAttributeMetadata", () => {
-    const { result } = renderHook(() => useUserManagementAttributeMetadataGET());
+it("fetches the attribute metadata separately from the users", async () => {
+    const { result } = renderHook(() => [useAllUserInfoGET(), useUserManagementAttributeMetadataGET()], {
+        wrapper: createQueryWrapper(),
+    });
 
-    expect(useRemoteCall).toHaveBeenCalledWith(getUserAttributeMetadata);
-    expect(result.current).toBe("result");
+    await waitFor(() => expect(result.current[1].data).toBe("metadata"));
+    expect(result.current[0].data).toBe("users");
+    expect(getUserAttributeMetadata).toHaveBeenCalledTimes(1);
+});
+
+it("does not fetch the attribute metadata while disabled", async () => {
+    renderHook(() => useUserManagementAttributeMetadataGET(false), { wrapper: createQueryWrapper() });
+
+    await Promise.resolve();
+
+    expect(getUserAttributeMetadata).not.toHaveBeenCalled();
 });

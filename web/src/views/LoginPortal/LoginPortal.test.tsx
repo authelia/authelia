@@ -11,7 +11,11 @@ import { useConfiguration } from "@hooks/Configuration";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoPOST } from "@hooks/UserInfo";
+import type { Configuration } from "@models/Configuration";
+import type { UserInfo } from "@models/UserInfo";
 import { checkSafeRedirection } from "@services/SafeRedirection";
+import type { AutheliaState } from "@services/State";
+import { mockQueryResult } from "@utils/Testing";
 import LoginPortal from "@views/LoginPortal/LoginPortal";
 
 const mocks = vi.hoisted(() => ({
@@ -154,9 +158,11 @@ beforeEach(() => {
         localStorageMethodAvailable: false,
         setLocalStorageMethod: vi.fn(),
     });
-    vi.mocked(useAutheliaState).mockReturnValue([undefined, mocks.fetchState, false, undefined]);
-    vi.mocked(useConfiguration).mockReturnValue([undefined, vi.fn(), false, undefined]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([undefined, mocks.fetchUserInfo, false, undefined]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult<AutheliaState>(undefined, { refetch: mocks.fetchState }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(mockQueryResult<Configuration>(undefined));
+    vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult<UserInfo>(undefined, { refetch: mocks.fetchUserInfo }));
     mocks.redirectionURL = null;
     mocks.redirector.mockClear();
     mocks.fetchState.mockClear();
@@ -179,12 +185,9 @@ it("renders loading page when state is not loaded", () => {
 });
 
 it("unauthenticated state navigates to IndexRoute", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 0, factor_knowledge: false, username: "" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 0, factor_knowledge: false, username: "" }),
+    );
 
     render(
         <MemoryRouter>
@@ -199,36 +202,27 @@ it("unauthenticated state navigates to IndexRoute", async () => {
 });
 
 it("OneFactor with no 2FA methods navigates to /authenticated", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set(),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: false,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -243,36 +237,27 @@ it("OneFactor with no 2FA methods navigates to /authenticated", async () => {
 });
 
 it("OneFactor with TOTP preferred navigates to /2fa/totp", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -287,36 +272,27 @@ it("OneFactor with TOTP preferred navigates to /2fa/totp", async () => {
 });
 
 it("OneFactor with unavailable WebAuthn preferred navigates to the registered available method", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1, 3]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: true,
             has_totp: false,
             has_webauthn: true,
             method: 2,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -331,36 +307,27 @@ it("OneFactor with unavailable WebAuthn preferred navigates to the registered av
 });
 
 it("OneFactor with unavailable WebAuthn preferred and no registered available method navigates to the first available method", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1, 3]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: false,
             has_webauthn: true,
             method: 2,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -375,36 +342,27 @@ it("OneFactor with unavailable WebAuthn preferred and no registered available me
 });
 
 it("OneFactor with WebAuthn preferred navigates to /2fa/webauthn", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([2]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: false,
             has_webauthn: true,
             method: 2,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -419,36 +377,27 @@ it("OneFactor with WebAuthn preferred navigates to /2fa/webauthn", async () => {
 });
 
 it("OneFactor with MobilePush preferred navigates to /2fa/push", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([3]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: true,
             has_totp: false,
             has_webauthn: false,
             method: 3,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -463,36 +412,27 @@ it("OneFactor with MobilePush preferred navigates to /2fa/push", async () => {
 });
 
 it("OneFactor with factor_knowledge false navigates to /2fa/password", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: false, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: false, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -507,36 +447,27 @@ it("OneFactor with factor_knowledge false navigates to /2fa/password", async () 
 });
 
 it("localStorageMethod overrides userInfo.method", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1, 2]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
     vi.mocked(useLocalStorageMethodContext).mockReturnValue({
         localStorageMethod: 2,
         localStorageMethodAvailable: true,
@@ -559,36 +490,27 @@ it("resumes the external identity link on the link page", async () => {
     mockQueryParams = { link_provider: "google" };
     mockPostOpenIDConnectStart.mockResolvedValue({ authorization_url: "https://op.example.com/authorize?x=1" });
 
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 2, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 2, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter initialEntries={["/external-identity/link"]}>
@@ -619,36 +541,27 @@ it("does not redirect or navigate while the external identity link start is pend
         }),
     );
 
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 2, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 2, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     const ui = () => (
         <MemoryRouter initialEntries={["/external-identity/link"]}>
@@ -660,12 +573,9 @@ it("does not redirect or navigate while the external identity link start is pend
 
     await waitFor(() => expect(mockPostOpenIDConnectStart).toHaveBeenCalledTimes(1));
 
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 2, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 2, factor_knowledge: true, username: "test" }),
+    );
 
     await act(async () => {
         rerender(ui());
@@ -685,36 +595,27 @@ it("does not redirect or navigate while the external identity link start is pend
 });
 
 it("does not resume the OpenID Connect linking flow when the parameter is absent", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 2, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 2, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -732,36 +633,27 @@ it("does not resume the external identity link while a second factor is owed", a
     mockQueryParams = { link_provider: "google" };
     mockPostOpenIDConnectStart.mockResolvedValue({ authorization_url: "https://op.example.com/authorize?x=1" });
 
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter initialEntries={["/external-identity/link"]}>
@@ -778,36 +670,27 @@ it("does not resume the external identity link while a second factor is owed", a
 it("ignores the external identity link parameter on the index page", async () => {
     mockQueryParams = { link_provider: "google" };
 
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 2, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([
-        {
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 2, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult({
             available_methods: new Set([1]),
             password_change_disabled: false,
             password_reset_disabled: false,
             recovery_codes_disabled: false,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([
-        {
+        }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult({
             display_name: "test",
             emails: [],
             has_duo: false,
             has_totp: true,
             has_webauthn: false,
             method: 1,
-        },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+        }),
+    );
 
     render(
         <MemoryRouter>
@@ -822,7 +705,9 @@ it("ignores the external identity link parameter on the index page", async () =>
 });
 
 it("fetchStateError triggers createErrorNotification", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([undefined, vi.fn(), false, new Error("state error")]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult<AutheliaState>(undefined, { error: new Error("state error") }),
+    );
 
     render(
         <MemoryRouter>
@@ -836,13 +721,12 @@ it("fetchStateError triggers createErrorNotification", async () => {
 });
 
 it("fetchConfigurationError triggers createErrorNotification", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useConfiguration).mockReturnValue([undefined, vi.fn(), false, new Error("config error")]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useConfiguration).mockReturnValue(
+        mockQueryResult<Configuration>(undefined, { error: new Error("config error") }),
+    );
 
     render(
         <MemoryRouter>
@@ -856,13 +740,12 @@ it("fetchConfigurationError triggers createErrorNotification", async () => {
 });
 
 it("fetchUserInfoError triggers createErrorNotification", async () => {
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
-    vi.mocked(useUserInfoPOST).mockReturnValue([undefined, vi.fn(), false, new Error("userinfo error")]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
+    vi.mocked(useUserInfoPOST).mockReturnValue(
+        mockQueryResult<UserInfo>(undefined, { error: new Error("userinfo error") }),
+    );
 
     render(
         <MemoryRouter>
@@ -902,7 +785,7 @@ describe("safe redirection", () => {
     it("redirects to a safe target once fully authenticated", async () => {
         mocks.redirectionURL = "https://app.example.com";
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true } as any);
-        vi.mocked(useAutheliaState).mockReturnValue([twoFactor, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -913,7 +796,7 @@ describe("safe redirection", () => {
     it("notifies when the target is rejected as unsafe", async () => {
         mocks.redirectionURL = "https://evil.example.com";
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: false } as any);
-        vi.mocked(useAutheliaState).mockReturnValue([twoFactor, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -924,7 +807,7 @@ describe("safe redirection", () => {
     it("notifies when the safety check throws", async () => {
         mocks.redirectionURL = "https://app.example.com";
         vi.mocked(checkSafeRedirection).mockRejectedValue(new Error("boom"));
-        vi.mocked(useAutheliaState).mockReturnValue([twoFactor, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -935,19 +818,16 @@ describe("safe redirection", () => {
     it("redirects at one factor level when no second factor methods exist", async () => {
         mocks.redirectionURL = "https://app.example.com";
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true } as any);
-        vi.mocked(useAutheliaState).mockReturnValue([oneFactor, mocks.fetchState, false, undefined]);
-        vi.mocked(useConfiguration).mockReturnValue([
-            {
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(oneFactor, { refetch: mocks.fetchState }));
+        vi.mocked(useConfiguration).mockReturnValue(
+            mockQueryResult({
                 available_methods: new Set(),
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
-            },
-            vi.fn(),
-            false,
-            undefined,
-        ]);
-        vi.mocked(useUserInfoPOST).mockReturnValue([userInfo, mocks.fetchUserInfo, false, undefined]);
+            }),
+        );
+        vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult(userInfo, { refetch: mocks.fetchUserInfo }));
 
         renderPortal();
 
@@ -957,7 +837,7 @@ describe("safe redirection", () => {
     it("does not redirect while still unauthenticated", async () => {
         mocks.redirectionURL = "https://app.example.com";
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true } as any);
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -966,11 +846,12 @@ describe("safe redirection", () => {
     });
 
     it("does not check safety without a redirection URL", async () => {
-        vi.mocked(useAutheliaState).mockReturnValue([twoFactor, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
         renderPortal();
 
-        await waitFor(() => expect(mocks.fetchState).toHaveBeenCalled());
+        await act(async () => {});
+        expect(useAutheliaState).toHaveBeenCalled();
         expect(checkSafeRedirection).not.toHaveBeenCalled();
     });
 });
@@ -979,7 +860,7 @@ describe("first factor callbacks", () => {
     const unauthenticated = { authentication_level: 0, factor_knowledge: false, username: "test" };
 
     function renderUnauthenticated() {
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         return render(
             <MemoryRouter initialEntries={["/"]}>
@@ -1057,19 +938,16 @@ describe("second factor route", () => {
     };
 
     function renderSecondFactor() {
-        vi.mocked(useAutheliaState).mockReturnValue([oneFactor, mocks.fetchState, false, undefined]);
-        vi.mocked(useConfiguration).mockReturnValue([
-            {
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(oneFactor, { refetch: mocks.fetchState }));
+        vi.mocked(useConfiguration).mockReturnValue(
+            mockQueryResult({
                 available_methods: new Set([1]),
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
-            },
-            vi.fn(),
-            false,
-            undefined,
-        ]);
-        vi.mocked(useUserInfoPOST).mockReturnValue([userInfo, mocks.fetchUserInfo, false, undefined]);
+            }),
+        );
+        vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult(userInfo, { refetch: mocks.fetchUserInfo }));
 
         return render(
             <MemoryRouter initialEntries={["/2fa/totp"]}>
@@ -1113,18 +991,15 @@ describe("second factor route", () => {
     });
 
     it("renders nothing without the user info", async () => {
-        vi.mocked(useAutheliaState).mockReturnValue([oneFactor, mocks.fetchState, false, undefined]);
-        vi.mocked(useConfiguration).mockReturnValue([
-            {
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(oneFactor, { refetch: mocks.fetchState }));
+        vi.mocked(useConfiguration).mockReturnValue(
+            mockQueryResult({
                 available_methods: new Set([1]),
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
-            },
-            vi.fn(),
-            false,
-            undefined,
-        ]);
+            }),
+        );
 
         render(
             <MemoryRouter initialEntries={["/2fa/totp"]}>
@@ -1152,24 +1027,21 @@ describe("authenticated route", () => {
     };
 
     it("renders the authenticated view", async () => {
-        vi.mocked(useAutheliaState).mockReturnValue([
-            { authentication_level: 1, factor_knowledge: true, username: "test" },
-            mocks.fetchState,
-            false,
-            undefined,
-        ]);
-        vi.mocked(useConfiguration).mockReturnValue([
-            {
+        vi.mocked(useAutheliaState).mockReturnValue(
+            mockQueryResult(
+                { authentication_level: 1, factor_knowledge: true, username: "test" },
+                { refetch: mocks.fetchState },
+            ),
+        );
+        vi.mocked(useConfiguration).mockReturnValue(
+            mockQueryResult({
                 available_methods: new Set(),
                 password_change_disabled: false,
                 password_reset_disabled: false,
                 recovery_codes_disabled: false,
-            },
-            vi.fn(),
-            false,
-            undefined,
-        ]);
-        vi.mocked(useUserInfoPOST).mockReturnValue([userInfo, mocks.fetchUserInfo, false, undefined]);
+            }),
+        );
+        vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult(userInfo, { refetch: mocks.fetchUserInfo }));
 
         render(
             <MemoryRouter initialEntries={["/authenticated"]}>
@@ -1181,12 +1053,12 @@ describe("authenticated route", () => {
     });
 
     it("renders nothing without the user info", async () => {
-        vi.mocked(useAutheliaState).mockReturnValue([
-            { authentication_level: 1, factor_knowledge: true, username: "test" },
-            mocks.fetchState,
-            false,
-            undefined,
-        ]);
+        vi.mocked(useAutheliaState).mockReturnValue(
+            mockQueryResult(
+                { authentication_level: 1, factor_knowledge: true, username: "test" },
+                { refetch: mocks.fetchState },
+            ),
+        );
 
         render(
             <MemoryRouter initialEntries={["/authenticated"]}>
@@ -1215,7 +1087,7 @@ describe("external identity notifications and link page", () => {
 
     it("notifies a generic error when the external sign in was rejected", async () => {
         mockQueryParams = { external_identity_error: "true" };
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -1229,7 +1101,7 @@ describe("external identity notifications and link page", () => {
     });
 
     it("does not notify an error without the parameter", async () => {
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -1240,7 +1112,7 @@ describe("external identity notifications and link page", () => {
 
     it("shows the link page for the provider without a notification", async () => {
         mockQueryParams = { link_provider: "google" };
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal("/external-identity/link");
 
@@ -1255,7 +1127,7 @@ describe("external identity notifications and link page", () => {
 
     it("shows the plain login page when the link parameter is on the index page", async () => {
         mockQueryParams = { link_provider: "google" };
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal();
 
@@ -1267,7 +1139,7 @@ describe("external identity notifications and link page", () => {
     });
 
     it("sends the user to the index page when the link page has no provider", async () => {
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal("/external-identity/link");
 
@@ -1276,7 +1148,7 @@ describe("external identity notifications and link page", () => {
 
     it("sends the user to the index page when the link page has an empty provider", async () => {
         mockQueryParams = { link_provider: "" };
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal("/external-identity/link");
 
@@ -1286,7 +1158,7 @@ describe("external identity notifications and link page", () => {
     it("continues the link when a signed in user reaches the link page", async () => {
         mockQueryParams = { link_provider: "google" };
         mockPostOpenIDConnectStart.mockResolvedValue({ authorization_url: "https://op.example.com/authorize" });
-        vi.mocked(useAutheliaState).mockReturnValue([twoFactor, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
         renderPortal("/external-identity/link");
 
@@ -1296,7 +1168,7 @@ describe("external identity notifications and link page", () => {
 
     it("refreshes the state rather than redirecting after signing in on the link page", async () => {
         mockQueryParams = { link_provider: "google" };
-        vi.mocked(useAutheliaState).mockReturnValue([unauthenticated, mocks.fetchState, false, undefined]);
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
         renderPortal("/external-identity/link");
 

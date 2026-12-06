@@ -6,7 +6,10 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { useAutheliaState } from "@hooks/State";
+import { useUserInfoGET } from "@hooks/UserInfo";
 import type { UserInfo } from "@models/UserInfo";
+import type { AutheliaState } from "@services/State";
+import { mockQueryResult } from "@utils/Testing";
 import SettingsRouter from "@views/Settings/SettingsRouter";
 
 const mockNavigate = vi.fn();
@@ -71,13 +74,12 @@ const mocks = vi.hoisted(() => ({
         has_webauthn: false,
         method: 1,
     } as UserInfo,
-    fetchUserInfo: vi.fn(),
     userInfo: undefined as undefined | UserInfo,
-    userInfoError: undefined as Error | undefined,
+    userInfoError: null as Error | null,
 }));
 
 vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoGET: () => [mocks.userInfo, mocks.fetchUserInfo, false, mocks.userInfoError],
+    useUserInfoGET: vi.fn(() => mockQueryResult(mocks.userInfo, { error: mocks.userInfoError })),
 }));
 
 vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
@@ -87,8 +89,8 @@ vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
 beforeEach(() => {
     mockNavigate.mockReset();
     mocks.userInfo = { ...mocks.baseUserInfo };
-    mocks.userInfoError = undefined;
-    mocks.fetchUserInfo.mockReset();
+    mocks.userInfoError = null;
+    vi.mocked(useUserInfoGET).mockClear();
     document.body.dataset.externalidentitylogin = "false";
 });
 
@@ -102,12 +104,9 @@ afterEach(() => {
 
 it("renders without crashing", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/settings"]}>
@@ -119,12 +118,9 @@ it("renders without crashing", async () => {
 
 it("unauthenticated state calls navigate to index route", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 0, factor_knowledge: false, username: "" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 0, factor_knowledge: false, username: "" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/settings"]}>
@@ -137,7 +133,9 @@ it("unauthenticated state calls navigate to index route", async () => {
 
 it("fetchStateError calls navigate to index route", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([undefined, vi.fn(), false, new Error("test")]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult<AutheliaState>(undefined, { error: new Error("test") }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/settings"]}>
@@ -150,12 +148,9 @@ it("fetchStateError calls navigate to index route", async () => {
 
 it("authenticated state does not call navigate", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/settings"]}>
@@ -168,12 +163,9 @@ it("authenticated state does not call navigate", async () => {
 
 it("renders the user management view on its route", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/users"]}>
@@ -187,12 +179,9 @@ it("renders the user management view on its route", async () => {
 
 it("renders the group management view on its route", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/groups"]}>
@@ -206,12 +195,9 @@ it("renders the group management view on its route", async () => {
 
 it("redirects a non-admin", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     mocks.userInfo = { ...mocks.baseUserInfo, administration: undefined };
 
     await act(async () => {
@@ -228,12 +214,9 @@ it("redirects a non-admin", async () => {
 
 it("redirects the groups route when group management is disabled", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     mocks.userInfo = { ...mocks.baseUserInfo, administration: { group_management: false, user_management: true } };
 
     await act(async () => {
@@ -250,12 +233,9 @@ it("redirects the groups route when group management is disabled", async () => {
 
 it("redirects the users route when user management is disabled", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     mocks.userInfo = { ...mocks.baseUserInfo, administration: { group_management: true, user_management: false } };
 
     await act(async () => {
@@ -272,12 +252,9 @@ it("redirects the users route when user management is disabled", async () => {
 
 it("redirects when the user info fetch fails", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     mocks.userInfo = undefined;
     mocks.userInfoError = new Error("boom");
 
@@ -298,12 +275,9 @@ it("makes no admin request for a non-admin", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
 
     await act(async () => {
         render(
@@ -314,19 +288,16 @@ it("makes no admin request for a non-admin", async () => {
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(mocks.fetchUserInfo).toHaveBeenCalledOnce();
+    expect(useUserInfoGET).toHaveBeenCalled();
 
     vi.unstubAllGlobals();
 });
 
 it("does not register the linked accounts route when no provider is configured", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/external-identity"]}>
@@ -342,12 +313,9 @@ it("registers the linked accounts route when a provider is configured", async ()
     document.body.dataset.externalidentitylogin = "true";
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue([
-        { authentication_level: 1, factor_knowledge: true, username: "test" },
-        vi.fn(),
-        false,
-        undefined,
-    ]);
+    vi.mocked(useAutheliaState).mockReturnValue(
+        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+    );
     await act(async () => {
         render(
             <MemoryRouter initialEntries={["/external-identity"]}>

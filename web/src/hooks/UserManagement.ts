@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRemoteCall } from "@hooks/RemoteCall";
+import { useQuery } from "@tanstack/react-query";
+
 import { getAllUserInfo, getUserAttributeMetadata } from "@services/UserManagement";
 
 export function useAllUserInfoGET() {
-    return useRemoteCall(getAllUserInfo);
+    return useQuery({ queryFn: getAllUserInfo, queryKey: ["admin", "users"] });
 }
 
-export function useUserManagementAttributeMetadataGET() {
-    return useRemoteCall(getUserAttributeMetadata);
+export function useUserManagementAttributeMetadataGET(enabled: boolean = true) {
+    return useQuery({ enabled, queryFn: getUserAttributeMetadata, queryKey: ["admin", "users", "attributes"] });
 }

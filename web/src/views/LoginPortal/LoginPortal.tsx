@@ -90,22 +90,16 @@ const LoginPortal = function (props: Props) {
     const { localStorageMethod } = useLocalStorageMethodContext();
     const { t: translate } = useTranslation();
 
-    const [state, fetchState, , fetchStateError] = useAutheliaState();
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoPOST();
-    const [configuration, fetchConfiguration, , fetchConfigurationError] = useConfiguration();
+    const { data: state, error: fetchStateError, refetch: refetchState } = useAutheliaState();
+    const authenticated = state !== undefined && state.authentication_level >= AuthenticationLevel.OneFactor;
+    const { data: userInfo, error: fetchUserInfoError, refetch: refetchUserInfo } = useUserInfoPOST(authenticated);
+    const { data: configuration, error: fetchConfigurationError } = useConfiguration(authenticated);
 
     const navigate = useRouterNavigate();
 
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
-
-    useEffect(() => {
-        if (state && state.authentication_level >= AuthenticationLevel.OneFactor) {
-            fetchUserInfo();
-            fetchConfiguration();
-        }
-    }, [state, fetchUserInfo, fetchConfiguration]);
+    const fetchState = useCallback(() => {
+        void refetchState();
+    }, [refetchState]);
 
     useEffect(() => {
         if (fetchStateError) {
@@ -339,7 +333,7 @@ const LoginPortal = function (props: Props) {
                             userInfo={userInfo}
                             configuration={configuration}
                             duoSelfEnrollment={props.duoSelfEnrollment}
-                            onMethodChanged={() => fetchUserInfo()}
+                            onMethodChanged={() => void refetchUserInfo()}
                             onAuthenticationSuccess={handleAuthSuccess}
                         />
                     ) : null

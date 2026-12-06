@@ -36,7 +36,12 @@ const RecoveryCodesPanel = function (props: Props) {
 
     const { createErrorNotification } = useNotifications();
 
-    const [status, fetchStatus, loading, fetchStatusError] = useRecoveryCodesStatus();
+    const {
+        data: status,
+        error: fetchStatusError,
+        isFetching: loading,
+        refetch: refetchStatus,
+    } = useRecoveryCodesStatus();
 
     const [elevation, setElevation] = useState<UserSessionElevation>();
     const [dialogSFOpening, setDialogSFOpening] = useState(false);
@@ -44,10 +49,6 @@ const RecoveryCodesPanel = function (props: Props) {
     const [dialogConfirmOpen, setDialogConfirmOpen] = useState(false);
     const [dialogGenerateOpen, setDialogGenerateOpen] = useState(false);
     const [dialogGenerateOpening, setDialogGenerateOpening] = useState(false);
-
-    useEffect(() => {
-        fetchStatus();
-    }, [fetchStatus]);
 
     useEffect(() => {
         if (fetchStatusError) {
@@ -155,13 +156,13 @@ const RecoveryCodesPanel = function (props: Props) {
     const handleGenerateDialogClosed = () => {
         setDialogGenerateOpen(false);
         setDialogGenerateOpening(false);
-        fetchStatus();
+        void refetchStatus();
     };
 
     const hasCodes = status !== undefined && status.codes_total > 0;
     const codesUsed = status ? status.codes_total - status.codes_remaining : 0;
     const lowCodes = status !== undefined && status.codes_remaining > 0 && status.codes_remaining <= 2;
-    const statusUnknown = status === undefined && fetchStatusError !== undefined;
+    const statusUnknown = status === undefined && fetchStatusError !== null;
 
     return (
         <Fragment>

@@ -27,7 +27,7 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createSuccessNotification } = useNotifications();
     const { pending, run } = useAdminAction();
-    const [metadata, refetch] = useUserManagementAttributeMetadataGET();
+    const { data: metadata } = useUserManagementAttributeMetadataGET(open);
     const isValid = useMemo(() => compileNameRule(metadata?.group_rule), [metadata]);
 
     const {
@@ -40,10 +40,6 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
             name: "",
         },
     });
-
-    useEffect(() => {
-        if (open) refetch();
-    }, [open, refetch]);
 
     useEffect(() => {
         if (!open) reset();

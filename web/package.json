@@ -10,6 +10,9 @@
   "dependencies": {
     "@base-ui/react": "1.9.0",
     "@simplewebauthn/browser": "14.0.0",
+    "@tanstack/react-form": "1.33.6",
+    "@tanstack/react-query": "5.108.5",
+    "@tanstack/react-router": "1.171.0",
     "@tanstack/react-table": "9.3.1",
     "axios": "1.22.0",
     "broadcast-channel": "7.4.0",

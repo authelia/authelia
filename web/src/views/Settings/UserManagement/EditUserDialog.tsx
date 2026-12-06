@@ -86,8 +86,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createSuccessNotification } = useNotifications();
     const { pending, run } = useAdminAction();
-    const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
-    const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
+    const { data: metadata, error, isFetching: loading } = useUserManagementAttributeMetadataGET(open);
     const [showAdditional, setShowAdditional] = useState(false);
     const [verifyExitDialogOpen, setVerifyExitDialogOpen] = useState(false);
     const [wasOpen, setWasOpen] = useState(open);
@@ -97,13 +96,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
-    useEffect(() => {
-        if (open) refetch();
-    }, [open, refetch]);
-
-    useEffect(() => {
-        if (open && shouldFetchGroups) groupsRefetch();
-    }, [open, shouldFetchGroups, groupsRefetch]);
+    const { data: groups, error: groupsError, isFetching: groupsLoading } = useAllGroupsGET(open && shouldFetchGroups);
 
     const {
         control,
@@ -296,7 +289,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                         </Alert>
                     )}
 
-                    {!loading && !groupsLoading && !error && !groupsError && metadata && (
+                    {!error && !groupsError && metadata && (!shouldFetchGroups || groups) && (
                         <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
                             {shownByDefaultFields.map(renderField)}
 

@@ -15,6 +15,7 @@ import { useQueryParam } from "@hooks/QueryParam";
 import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import MinimalLayout from "@layouts/MinimalLayout";
+import { queryClient } from "@services/QueryClient";
 import { signOut } from "@services/SignOut";
 
 const SignOut = function () {
@@ -61,6 +62,7 @@ const SignOut = function () {
         (async () => {
             try {
                 const res = await signOut(redirectionURL, controller.signal, flowID);
+                queryClient.clear();
                 if (res?.safeTargetURL) {
                     setSafeRedirect(true);
                 }
