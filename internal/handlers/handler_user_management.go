@@ -58,6 +58,14 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	if err = validatePasswordLength(newUserRequest.Password); err != nil {
+		ctx.Logger.WithError(err).Debugf("Unable to create user '%s' as their password does not meet the password policy", newUserRequest.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messagePasswordWeak)
+
+		return
+	}
+
 	var userData *authentication.UserDetailsExtended
 
 	if userData, err = authentication.ValidateNewUser(ctx.Providers.UserProvider, ctx.Providers.PasswordPolicy, newUserRequest); err != nil {
@@ -477,6 +485,16 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if changePasswordRequestBody.Password == "" {
 		ctx.Logger.WithFields(map[string]any{"username": username}).
 			Debug("Unable to change password for user as the request body did not include a password")
+		ctx.SetJSONError(messagePasswordWeak)
+		ctx.SetStatusCode(http.StatusBadRequest)
+
+		return
+	}
+
+	if err = validatePasswordLength(changePasswordRequestBody.Password); err != nil {
+		ctx.Logger.WithError(err).
+			WithFields(map[string]any{"username": username}).
+			Debug("Unable to change password for user as their new password was weak or empty")
 		ctx.SetJSONError(messagePasswordWeak)
 		ctx.SetStatusCode(http.StatusBadRequest)
 

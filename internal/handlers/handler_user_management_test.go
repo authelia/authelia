@@ -769,6 +769,8 @@ func TestUserManagementAttributesGET(t *testing.T) {
 }
 
 func TestNewUserPOST(t *testing.T) {
+	bodyPolicyRejected := `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`
+
 	testCases := []struct {
 		Name   string
 		Setup  func(t *testing.T, mock *mocks.MockAutheliaCtx)
@@ -937,11 +939,41 @@ func TestNewUserPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+				assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyPolicyRejected, string(mock.Ctx.Response.Body()))
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user 'john' as their password does not meet the password policy", map[string]any{
 					"error": "the supplied password does not met the security policy",
 				})
+			},
+		},
+		{
+			Name: "ShouldRejectPasswordTooLong",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Providers.PasswordPolicy = nil
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"username":"john","password":"%s","mail":"john@example.com"}`, strings.Repeat("a", passwordMaxLength+1)))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyPolicyRejected, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to create user 'john' as their password does not meet the password policy", map[string]any{
+					"error": "password exceeds the maximum length of 256 bytes",
+				})
+			},
+		},
+		{
+			Name: "ShouldAcceptPasswordAtMaximumLength",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"username":"john","password":"%s","mail":"john@example.com"}`, strings.Repeat("a", passwordMaxLength)))
+
+				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
+				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(errors.New("backend down"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 			},
 		},
 		{
@@ -2154,6 +2186,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 	destroyed := 0
 
 	bodyOK := `{"status":"OK"}`
+	bodyPolicyRejected := `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`
 	bodyForbidden := `{"status":"KO","code":"user_self_password_change_forbidden","message":"An administrator cannot change their own password here. Use the password change in the user settings."}`
 	password := `{"password":"Sup3rS3cret!Passw0rd"}`
 
@@ -2215,7 +2248,39 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertKO(t, middlewares.ErrorMessagePasswordPolicy, fasthttp.StatusBadRequest)
+				assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyPolicyRejected, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldRejectPasswordTooLong",
+			Body: fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("a", passwordMaxLength+1)),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Providers.PasswordPolicy = nil
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusBadRequest, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyPolicyRejected, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to change password for user as their new password was weak or empty", map[string]any{
+					"username": "john",
+					"error":    "password exceeds the maximum length of 256 bytes",
+				})
+			},
+		},
+		{
+			Name: "ShouldAcceptPasswordAtMaximumLength",
+			Body: fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("a", passwordMaxLength)),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", strings.Repeat("a", passwordMaxLength)).Return(errors.New("backend unavailable"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 			},
 		},
 		{
