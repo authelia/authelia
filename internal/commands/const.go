@@ -105,8 +105,8 @@ accepted and override the storage configuration.
 
 When the file authentication backend is used, changes made with these commands are only visible to a running Authelia
 instance when authentication_backend.file.watch is true, otherwise the instance must be restarted.
-The instance must also be restarted when authentication_backend.file.path is a symbolic link to a file in another
-directory, as the watch only observes the directory which contains the configured path.
+The instance must also be restarted when authentication_backend.file.path is a symbolic link, as the watch only
+observes changes made to the file at the configured path.
 `
 
 	cmdAutheliaUsersExample = `authelia users --help`
@@ -147,8 +147,8 @@ belongs to --file; it is not a shorthand for --format.
 
 When the file authentication backend is used, a running Authelia instance only sees the new user when
 authentication_backend.file.watch is true, otherwise the instance must be restarted.
-The instance must also be restarted when authentication_backend.file.path is a symbolic link to a file in another
-directory, as the watch only observes the directory which contains the configured path.
+The instance must also be restarted when authentication_backend.file.path is a symbolic link, as the watch only
+observes changes made to the file at the configured path.
 `
 
 	cmdAutheliaUsersAddExample = `authelia users add
@@ -163,8 +163,8 @@ The command asks for confirmation before deleting the user unless the --force fl
 
 When the file authentication backend is used, a running Authelia instance only sees the change when
 authentication_backend.file.watch is true, otherwise the instance must be restarted.
-The instance must also be restarted when authentication_backend.file.path is a symbolic link to a file in another
-directory, as the watch only observes the directory which contains the configured path.
+The instance must also be restarted when authentication_backend.file.path is a symbolic link, as the watch only
+observes changes made to the file at the configured path.
 `
 
 	cmdAutheliaUsersDeleteExample = `authelia users delete <username>

@@ -352,6 +352,10 @@ func loadXNormalizedPaths(paths []string, result XEnvCLIResult) ([]string, error
 	var stat os.FileInfo
 
 	for _, path := range paths {
+		if !isNotBlank(path) {
+			continue
+		}
+
 		if path, err = filepath.Abs(path); err != nil {
 			return nil, fmt.Errorf("failed to determine absolute path for '%s': %w", path, err)
 		}

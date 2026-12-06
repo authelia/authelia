@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -361,6 +362,7 @@ func TestConfigRequireExplicitRunE(t *testing.T) {
 	testCases := []struct {
 		Name  string
 		flags bool
+		files []string
 		set   string
 		env   string
 		err   string
@@ -396,11 +398,46 @@ func TestConfigRequireExplicitRunE(t *testing.T) {
 			flags: true,
 			env:   "/config/configuration.yml",
 		},
+		{
+			Name:  "ShouldAllowExplicitFlagWithBlankEntry",
+			flags: true,
+			set:   " ,/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldAllowEnvironmentWithBlankEntry",
+			flags: true,
+			env:   ",/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldErrorWhenExplicitDirectoryEmpty",
+			flags: true,
+			set:   "{dir}",
+			err:   "the configuration directory '{dir}' does not contain any configuration files",
+		},
+		{
+			Name:  "ShouldErrorWhenEnvironmentDirectoryHasNoSupportedFiles",
+			flags: true,
+			files: []string{"notes.txt"},
+			env:   "{dir}",
+			err:   "the configuration directory '{dir}' does not contain any configuration files",
+		},
+		{
+			Name:  "ShouldAllowExplicitDirectoryWithConfigurationFile",
+			flags: true,
+			files: []string{"configuration.yml"},
+			set:   "{dir}",
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			t.Setenv(cmdFlagEnvNameConfig, tc.env)
+			dir := t.TempDir()
+
+			for _, file := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, file), nil, 0600))
+			}
+
+			t.Setenv(cmdFlagEnvNameConfig, strings.ReplaceAll(tc.env, "{dir}", dir))
 
 			cmd := &cobra.Command{}
 
@@ -409,7 +446,7 @@ func TestConfigRequireExplicitRunE(t *testing.T) {
 			}
 
 			if tc.set != "" {
-				require.NoError(t, cmd.Flags().Set(cmdFlagNameConfig, tc.set))
+				require.NoError(t, cmd.Flags().Set(cmdFlagNameConfig, strings.ReplaceAll(tc.set, "{dir}", dir)))
 			}
 
 			ctx := NewCmdCtx()
@@ -419,7 +456,7 @@ func TestConfigRequireExplicitRunE(t *testing.T) {
 			if tc.err == "" {
 				assert.NoError(t, err)
 			} else {
-				assert.EqualError(t, err, tc.err)
+				assert.EqualError(t, err, strings.ReplaceAll(tc.err, "{dir}", dir))
 			}
 		})
 	}

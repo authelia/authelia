@@ -690,6 +690,20 @@ func TestUsersGetRunE(t *testing.T) {
 			stdout: "+----------+--------------+\n| Username | Display Name |\n+----------+--------------+\n| john     | John Doe     |\n+----------+--------------+\n",
 		},
 		{
+			Name: "ShouldResolveBareRequiredExtraInDefaultFields",
+			arg:  "john",
+			expect: func(up *mocks.MockUserProvider, sp *mocks.MockStorage) {
+				user := john()
+				user.Extra = map[string]any{"employee_id": "123"}
+
+				up.EXPECT().GetRequiredAttributes().Return([]string{authentication.AttributeUsername, "employee_id"})
+				up.EXPECT().GetSupportedAttributes().Return(newTestSupportedAttributes())
+				up.EXPECT().GetUser("john").Return(user, nil)
+				sp.EXPECT().LoadUserInfoAndMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{}, sql.ErrNoRows)
+			},
+			stdout: "+----------+-------------+\n| Username | Employee Id |\n+----------+-------------+\n| john     | 123         |\n+----------+-------------+\n",
+		},
+		{
 			Name:  "ShouldIncludeMetadataInJSON",
 			arg:   "JOHN",
 			flags: map[string]string{cmdFlagNameFormat: cmdFlagValueFormatJSON},
@@ -930,6 +944,58 @@ func TestUsersListRunE(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.stdout, stdout.String())
+		})
+	}
+}
+
+func TestUsersResolveRequiredAttributes(t *testing.T) {
+	supported := map[string]authentication.UserManagementAttributeMetadata{
+		authentication.AttributeUsername:                        {},
+		authentication.AttributeFamilyName:                      {},
+		authentication.PrefixAttributeExtra + "employee_number": {},
+		"cost_center": {},
+	}
+
+	testCases := []struct {
+		Name     string
+		required []string
+		expected []string
+	}{
+		{
+			Name:     "ShouldKeepBuiltInAttributes",
+			required: []string{authentication.AttributeUsername, authentication.AttributePassword, authentication.AttributeFamilyName},
+			expected: []string{authentication.AttributeUsername, authentication.AttributePassword, authentication.AttributeFamilyName},
+		},
+		{
+			Name:     "ShouldPrefixBareExtraAttributes",
+			required: []string{authentication.AttributeUsername, "employee_number"},
+			expected: []string{authentication.AttributeUsername, authentication.PrefixAttributeExtra + "employee_number"},
+		},
+		{
+			Name:     "ShouldKeepPrefixedExtraAttributes",
+			required: []string{authentication.PrefixAttributeExtra + "employee_number"},
+			expected: []string{authentication.PrefixAttributeExtra + "employee_number"},
+		},
+		{
+			Name:     "ShouldKeepSupportedNames",
+			required: []string{"cost_center"},
+			expected: []string{"cost_center"},
+		},
+		{
+			Name:     "ShouldKeepUnsupportedNames",
+			required: []string{"unknown"},
+			expected: []string{"unknown"},
+		},
+		{
+			Name:     "ShouldHandleNil",
+			required: nil,
+			expected: []string{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, usersResolveRequiredAttributes(tc.required, supported))
 		})
 	}
 }

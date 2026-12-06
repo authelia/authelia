@@ -9,10 +9,11 @@ import (
 	"io"
 	"strings"
 	"unicode"
-	"unicode/utf8"
+
+	"golang.org/x/text/width"
 )
 
-// RenderTable renders headers and rows as a bordered, fixed-width text table. Cell widths are measured in runes, rows
+// RenderTable renders headers and rows as a bordered, fixed-width text table. Cell widths are measured in terminal columns, rows
 // longer than the headers extend the table with blank headers, rows shorter than the headers are padded with blank
 // cells, and any non-printable rune in a header or cell is replaced with a question mark.
 func RenderTable(w io.Writer, headers []string, rows [][]string) error {
@@ -34,7 +35,7 @@ func RenderTable(w io.Writer, headers []string, rows [][]string) error {
 
 	for _, r := range append([][]string{headers}, normalized...) {
 		for i, cell := range r {
-			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
+			widths[i] = max(widths[i], displayWidth(cell))
 		}
 	}
 
@@ -59,7 +60,7 @@ func RenderTable(w io.Writer, headers []string, rows [][]string) error {
 		for i, cell := range cells {
 			sb.WriteString(" ")
 			sb.WriteString(cell)
-			sb.WriteString(strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell)+1))
+			sb.WriteString(strings.Repeat(" ", widths[i]-displayWidth(cell)+1))
 			sb.WriteString("|")
 		}
 
@@ -99,4 +100,19 @@ func normalizeTableCells(cells []string, columns int) []string {
 	}
 
 	return out
+}
+
+func displayWidth(value string) (columns int) {
+	for _, r := range value {
+		switch {
+		case unicode.In(r, unicode.Mn, unicode.Me):
+			continue
+		case width.LookupRune(r).Kind() == width.EastAsianWide, width.LookupRune(r).Kind() == width.EastAsianFullwidth:
+			columns += 2
+		default:
+			columns++
+		}
+	}
+
+	return columns
 }

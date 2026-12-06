@@ -132,6 +132,34 @@ func (ctx *CmdCtx) usersCloseProviders(err error) error {
 	return errors.Join(errs...)
 }
 
+func usersIsNotStandardAttribute(name string) bool {
+	_, ok := authentication.LookupUserAttribute(name)
+
+	return !ok
+}
+
+func usersResolveRequiredAttributes(required []string, supported map[string]authentication.UserManagementAttributeMetadata) (resolved []string) {
+	resolved = make([]string, len(required))
+
+	for i, name := range required {
+		resolved[i] = name
+
+		if !usersIsNotStandardAttribute(name) {
+			continue
+		}
+
+		if _, ok := supported[name]; ok {
+			continue
+		}
+
+		if _, ok := supported[authentication.PrefixAttributeExtra+name]; ok {
+			resolved[i] = authentication.PrefixAttributeExtra + name
+		}
+	}
+
+	return resolved
+}
+
 func usersFormatFlag(cmd *cobra.Command) (format string, err error) {
 	if format, err = cmd.Flags().GetString(cmdFlagNameFormat); err != nil {
 		return "", err
@@ -151,7 +179,13 @@ func (ctx *CmdCtx) usersOutputOptions(cmd *cobra.Command) (format string, fields
 	}
 
 	if !cmd.Flags().Changed(cmdFlagNameFields) {
-		for _, f := range ctx.providers.UserProvider.GetRequiredAttributes() {
+		required := ctx.providers.UserProvider.GetRequiredAttributes()
+
+		if slices.ContainsFunc(required, usersIsNotStandardAttribute) {
+			required = usersResolveRequiredAttributes(required, ctx.providers.UserProvider.GetSupportedAttributes())
+		}
+
+		for _, f := range required {
 			if f != authentication.AttributePassword {
 				fields = append(fields, f)
 			}
@@ -221,7 +255,7 @@ func (ctx *CmdCtx) UsersSchemaPrintRunE() func(cmd *cobra.Command, args []string
 		}()
 
 		supported := ctx.providers.UserProvider.GetSupportedAttributes()
-		required := ctx.providers.UserProvider.GetRequiredAttributes()
+		required := usersResolveRequiredAttributes(ctx.providers.UserProvider.GetRequiredAttributes(), supported)
 
 		requiredSet := make(map[string]struct{}, len(required))
 		for _, r := range required {
@@ -740,6 +774,8 @@ func usersCheckKeys(raw map[string]json.RawMessage, known []string, prefix strin
 func (ctx *CmdCtx) usersAddInteractive(cmd *cobra.Command) (user *authentication.UserDetailsExtended, err error) {
 	required := ctx.providers.UserProvider.GetRequiredAttributes()
 	supported := ctx.providers.UserProvider.GetSupportedAttributes()
+
+	required = usersResolveRequiredAttributes(required, supported)
 
 	user = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 

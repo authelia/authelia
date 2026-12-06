@@ -9,7 +9,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"os"
 	"os/user"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -410,7 +412,44 @@ func (ctx *CmdCtx) ConfigRequireExplicitRunE(cmd *cobra.Command, _ []string) (er
 		return fmt.Errorf("command requires a configuration file to be explicitly specified via the --%s flag or the %s environment variable", cmdFlagNameConfig, cmdFlagEnvNameConfig)
 	}
 
+	for _, config := range configs {
+		if !isNotBlank(config) {
+			continue
+		}
+
+		if err = configRequireDirectoryFiles(config); err != nil {
+			return err
+		}
+	}
+
 	return nil
+}
+
+func configRequireDirectoryFiles(path string) (err error) {
+	var info os.FileInfo
+
+	if info, err = os.Stat(path); err != nil || !info.IsDir() {
+		return nil
+	}
+
+	var entries []os.DirEntry
+
+	if entries, err = os.ReadDir(path); err != nil {
+		return fmt.Errorf("error occurred reading the configuration directory '%s': %w", path, err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		switch filepath.Ext(entry.Name()) {
+		case utils.ExtYAML, utils.ExtYML, utils.ExtTOML, utils.ExtJSON:
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the configuration directory '%s' does not contain any configuration files", path)
 }
 
 // ConfigEnsureExistsRunE logs the warnings and errors detected during the validations that have ran.

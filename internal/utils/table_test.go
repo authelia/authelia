@@ -74,8 +74,20 @@ func TestRenderTable(t *testing.T) {
 				"| Name | City    |\n" +
 				"+------+---------+\n" +
 				"| Zoë  | München |\n" +
-				"| 日本   | x       |\n" +
+				"| 日本 | x       |\n" +
 				"+------+---------+\n",
+		},
+		{
+			Name:    "ShouldAlignCombiningAndFullwidth",
+			headers: []string{"A"},
+			rows:    [][]string{{"e\u0301"}, {"\uff21\uff22"}},
+			expected: "" +
+				"+------+\n" +
+				"| A    |\n" +
+				"+------+\n" +
+				"| e\u0301    |\n" +
+				"| \uff21\uff22 |\n" +
+				"+------+\n",
 		},
 		{
 			Name:    "ShouldHandleRowLongerThanHeader",
