@@ -7,6 +7,7 @@ package authentication
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-ldap/ldap/v3"
 
@@ -14,7 +15,8 @@ import (
 )
 
 const (
-	rfc2307bisGroupObjectClassFilter = "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
+	rfc2307bisGroupObjectClassTerms  = "(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup)"
+	rfc2307bisGroupObjectClassFilter = "(|" + rfc2307bisGroupObjectClassTerms + ")"
 	rfc2307bisUserObjectClassFilter  = "(|(objectClass=person)(objectClass=posixAccount))"
 )
 
@@ -28,7 +30,7 @@ func newRFC2307bisUserManagement(provider *LDAPUserProvider) *RFC2307bisUserMana
 		ldapUserManagement: ldapUserManagement{
 			provider:                               provider,
 			implementation:                         schema.LDAPImplementationRFC2307bis,
-			groupObjectClassFilter:                 rfc2307bisGroupObjectClassFilter,
+			groupObjectClassFilter:                 rfc2307bisGroupFilter(provider.config.UserManagement.GroupObjectClasses),
 			userObjectClassFilter:                  rfc2307bisUserObjectClassFilter,
 			addUserErrorPrefix:                     "failed to add",
 			removeUserFromGroupErrorIncludesUserDN: true,
@@ -43,7 +45,35 @@ func newRFC2307bisUserManagement(provider *LDAPUserProvider) *RFC2307bisUserMana
 	return r
 }
 
+func rfc2307bisGroupFilter(groupObjectClasses []string) string {
+	var classes []string
+
+	for _, class := range groupObjectClasses {
+		switch {
+		case strings.EqualFold(class, ldapObjectClassTop):
+			continue
+		case strings.EqualFold(class, ldapObjectClassGroupOfNames), strings.EqualFold(class, ldapObjectClassGroupOfUniqueNames), strings.EqualFold(class, ldapObjectClassPosixGroup):
+			return rfc2307bisGroupObjectClassFilter
+		}
+
+		classes = append(classes, fmt.Sprintf("(%s=%s)", ldapAttrObjectClass, ldap.EscapeFilter(class)))
+	}
+
+	switch len(classes) {
+	case 0:
+		return rfc2307bisGroupObjectClassFilter
+	case 1:
+		return fmt.Sprintf("(|%s%s)", rfc2307bisGroupObjectClassTerms, classes[0])
+	default:
+		return fmt.Sprintf("(|%s(&%s))", rfc2307bisGroupObjectClassTerms, strings.Join(classes, ""))
+	}
+}
+
 func (r *RFC2307bisUserManagement) newAddUserRequest(_ LDAPExtendedClient, userDN string, userData *UserDetailsExtended) (*ldap.AddRequest, error) {
+	if err := r.validateUsernameRDN(userDN, userData.GetUsername()); err != nil {
+		return nil, err
+	}
+
 	addRequest := ldap.NewAddRequest(userDN, nil)
 
 	addRequest.Attribute(ldapAttrObjectClass, r.GetDefaultUserObjectClasses())
@@ -79,6 +109,21 @@ func (r *RFC2307bisUserManagement) newAddUserRequest(_ LDAPExtendedClient, userD
 	return addRequest, nil
 }
 
+func (r *RFC2307bisUserManagement) validateUsernameRDN(userDN, username string) error {
+	dn, err := ldap.ParseDN(userDN)
+	if err != nil || len(dn.RDNs) == 0 {
+		return nil
+	}
+
+	for _, attribute := range dn.RDNs[0].Attributes {
+		if strings.EqualFold(attribute.Type, r.provider.config.Attributes.Username) && attribute.Value != username {
+			return fmt.Errorf("%w: the relative distinguished name value '%s' for the username attribute '%s' differs from the username '%s'", ErrUserInvalid, attribute.Value, r.provider.config.Attributes.Username, username)
+		}
+	}
+
+	return nil
+}
+
 func (r *RFC2307bisUserManagement) rollbackAddUser(client LDAPExtendedClient, userDN, username, stage string, cause error) error {
 	if stage == ldapAddUserStagePassword {
 		if err := r.provider.del(client, ldap.NewDelRequest(userDN, nil)); err != nil {
@@ -88,17 +133,15 @@ func (r *RFC2307bisUserManagement) rollbackAddUser(client LDAPExtendedClient, us
 		return cause
 	}
 
-	errs := []error{cause}
-
-	if err := r.removeAllMemberships(client, userDN); err != nil {
-		errs = append(errs, fmt.Errorf("failed to remove group memberships of user '%s' after group assignment failure: %w", username, err))
+	if err := r.removeAllMemberships(client, r.groupMemberValue(userDN, username)); err != nil {
+		return errors.Join(cause, fmt.Errorf("failed to remove group memberships of user '%s' after group assignment failure, the entry '%s' was left behind: %w", username, userDN, err))
 	}
 
 	if err := r.provider.del(client, ldap.NewDelRequest(userDN, nil)); err != nil {
-		errs = append(errs, fmt.Errorf("failed to remove user '%s' after group assignment failure: %w", username, err))
+		return errors.Join(cause, fmt.Errorf("failed to remove user '%s' after group assignment failure: %w", username, err))
 	}
 
-	return errors.Join(errs...)
+	return cause
 }
 
 func (r *RFC2307bisUserManagement) enableUser(_ LDAPExtendedClient, _, _ string) error {
@@ -111,8 +154,8 @@ func (r *RFC2307bisUserManagement) addGroupAttributes(addRequest *ldap.AddReques
 	}
 }
 
-func (r *RFC2307bisUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
-	isMember, err := r.searchGroupMembership(client, userDN, groupDN)
+func (r *RFC2307bisUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, member, groupDN string) (bool, error) {
+	isMember, err := r.searchGroupMembership(client, member, groupDN)
 	if err != nil {
 		return false, fmt.Errorf("error occurred searching for group '%s': %w", groupDN, err)
 	}

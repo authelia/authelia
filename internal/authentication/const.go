@@ -89,11 +89,14 @@ const (
 	ldapAttrObjectClass = "objectClass"
 
 	ldapAttributeMember         = "member"
+	ldapAttributeMemberUID      = "memberUid"
 	ldapAttributeUniqueMember   = "uniqueMember"
 	ldapAttributeSAMAccountName = "sAMAccountName"
 
 	ldapObjectClassGroupOfNames       = "groupOfNames"
 	ldapObjectClassGroupOfUniqueNames = "groupOfUniqueNames"
+	ldapObjectClassPosixGroup         = "posixGroup"
+	ldapObjectClassTop                = "top"
 )
 
 const (

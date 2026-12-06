@@ -44,7 +44,7 @@ type ldapUserManagement struct {
 }
 
 type ldapUserManagementHooks interface {
-	isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error)
+	isUserMemberOfGroup(client LDAPExtendedClient, member, groupDN string) (bool, error)
 	newAddUserRequest(client LDAPExtendedClient, userDN string, userData *UserDetailsExtended) (*ldap.AddRequest, error)
 	rollbackAddUser(client LDAPExtendedClient, userDN, username, stage string, cause error) error
 	enableUser(client LDAPExtendedClient, userDN, username string) error
@@ -320,6 +320,10 @@ func (b *ldapUserManagement) ValidatePartialUpdate(userData *UserDetailsExtended
 	}
 
 	if maskSet[AttributeMail] && userData.UserDetails != nil && len(userData.GetEmails()) > 0 {
+		if len(userData.GetEmails()) > 1 {
+			return fmt.Errorf("multiple emails not supported, only one email address is allowed")
+		}
+
 		for _, email := range userData.GetEmails() {
 			if !utils.ValidateEmailString(email) {
 				return fmt.Errorf("invalid email address: %s", email)
@@ -346,6 +350,10 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 	for _, field := range updateMask {
 		if err = validateUserDataURI(userData, field); err != nil {
 			return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, username, err)
+		}
+
+		if field == AttributeMail && len(userData.Emails) > 1 {
+			return fmt.Errorf("%w for user '%s': multiple emails not supported, only one email address is allowed", ErrUserInvalid, username)
 		}
 	}
 
@@ -431,6 +439,14 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 		}
 	}
 
+	var add, remove []string
+
+	if updateGroups {
+		if add, remove, err = b.planUserGroups(client, profile, username, userData.GetGroups()); err != nil {
+			return fmt.Errorf("unable to update groups for user '%s': %w", username, err)
+		}
+	}
+
 	if len(modifyRequest.Changes) != 0 {
 		if err = b.provider.modify(client, modifyRequest); err != nil {
 			if errorCode := getLDAPResultCode(err); errorCode != -1 {
@@ -447,7 +463,11 @@ func (b *ldapUserManagement) UpdateUserWithMask(username string, userData *UserD
 	}
 
 	if updateGroups {
-		if err = b.updateUserGroups(client, profile, username, userData.GetGroups()); err != nil {
+		if err = b.applyUserGroups(client, b.groupMemberValue(profile.DN, profile.Username), username, add, remove); err != nil {
+			if len(modifyRequest.Changes) != 0 {
+				return fmt.Errorf("unable to update groups for user '%s' after the profile attributes were updated: %w", username, err)
+			}
+
 			return fmt.Errorf("unable to update groups for user '%s': %w", username, err)
 		}
 	}
@@ -474,7 +494,7 @@ func (b *ldapUserManagement) DeleteUser(username string) (err error) {
 	}
 
 	if b.removeMembershipsOnDelete {
-		if err = b.removeAllMemberships(client, profile.DN); err != nil {
+		if err = b.removeAllMemberships(client, b.groupMemberValue(profile.DN, profile.Username)); err != nil {
 			return fmt.Errorf("unable to remove group memberships before deletion of user '%s': %w", username, err)
 		}
 	}
@@ -489,15 +509,15 @@ func (b *ldapUserManagement) DeleteUser(username string) (err error) {
 	return nil
 }
 
-func (b *ldapUserManagement) removeAllMemberships(client LDAPExtendedClient, userDN string) (err error) {
+func (b *ldapUserManagement) removeAllMemberships(client LDAPExtendedClient, member string) (err error) {
 	var groups []string
 
-	if groups, err = b.getCurrentUserGroups(client, userDN); err != nil {
+	if groups, err = b.getCurrentUserGroups(client, member); err != nil {
 		return fmt.Errorf("unable to retrieve current groups: %w", err)
 	}
 
 	for _, group := range groups {
-		if err = b.removeUserFromGroup(client, userDN, group); err != nil {
+		if err = b.removeUserFromGroup(client, member, group); err != nil {
 			return err
 		}
 	}
@@ -769,13 +789,19 @@ func (b *ldapUserManagement) UpdateUserGroups(username string, groups []string) 
 	return b.updateUserGroups(client, profile, username, groups)
 }
 
-//nolint:gocyclo
 func (b *ldapUserManagement) updateUserGroups(client LDAPExtendedClient, profile *ldapUserProfile, username string, groups []string) error {
-	userDN := profile.DN
+	add, remove, err := b.planUserGroups(client, profile, username, groups)
+	if err != nil {
+		return err
+	}
 
+	return b.applyUserGroups(client, b.groupMemberValue(profile.DN, profile.Username), username, add, remove)
+}
+
+func (b *ldapUserManagement) planUserGroups(client LDAPExtendedClient, profile *ldapUserProfile, username string, groups []string) (add, remove []string, err error) {
 	currentUserGroups, err := b.getUserGroupsForUpdate(client, username, profile)
 	if err != nil {
-		return fmt.Errorf("unable to retrieve current groups for user '%s': %w", username, err)
+		return nil, nil, fmt.Errorf("unable to retrieve current groups for user '%s': %w", username, err)
 	}
 
 	currentGroupsMap := make(map[string]bool)
@@ -791,48 +817,50 @@ func (b *ldapUserManagement) updateUserGroups(client LDAPExtendedClient, profile
 		}
 	}
 
-	var groupsToAdd, groupsToRemove []string
-
 	for group := range targetGroupsMap {
 		if !currentGroupsMap[group] {
-			groupsToAdd = append(groupsToAdd, group)
+			add = append(add, group)
 		}
 	}
 
 	for group := range currentGroupsMap {
 		if !targetGroupsMap[group] {
-			groupsToRemove = append(groupsToRemove, group)
+			remove = append(remove, group)
 		}
 	}
 
-	slices.Sort(groupsToAdd)
-	slices.Sort(groupsToRemove)
+	slices.Sort(add)
+	slices.Sort(remove)
 
-	for _, groupName := range groupsToAdd {
+	for _, groupName := range add {
 		exists, err := b.groupExists(client, groupName)
 		if err != nil {
-			return fmt.Errorf("failed to check group existence for group '%s': %w", groupName, err)
+			return nil, nil, fmt.Errorf("failed to check group existence for group '%s': %w", groupName, err)
 		}
 
 		if !exists {
-			return fmt.Errorf("group '%s' does not exist: %w", groupName, ErrGroupNotFound)
+			return nil, nil, fmt.Errorf("group '%s' does not exist: %w", groupName, ErrGroupNotFound)
 		}
 	}
 
+	return add, remove, nil
+}
+
+func (b *ldapUserManagement) applyUserGroups(client LDAPExtendedClient, member, username string, add, remove []string) error {
 	b.provider.log.Debugf("Group update for user '%s': adding %d groups, removing %d groups",
-		username, len(groupsToAdd), len(groupsToRemove))
+		username, len(add), len(remove))
 
 	var errs []error
 
-	for _, groupName := range groupsToRemove {
-		if err := b.removeUserFromGroup(client, userDN, groupName); err != nil {
+	for _, groupName := range remove {
+		if err := b.removeUserFromGroup(client, member, groupName); err != nil {
 			b.provider.log.WithError(err).Errorf("Failed to remove user '%s' from group '%s'", username, groupName)
 			errs = append(errs, err)
 		}
 	}
 
-	for _, groupName := range groupsToAdd {
-		if err := b.addUserToGroup(client, groupName, userDN); err != nil {
+	for _, groupName := range add {
+		if err := b.addUserToGroup(client, groupName, member); err != nil {
 			b.provider.log.WithError(err).Errorf("Failed to add user '%s' in group '%s'", username, groupName)
 			errs = append(errs, err)
 		}
@@ -942,7 +970,7 @@ func (b *ldapUserManagement) DeleteGroup(groupName string) error {
 
 	defer b.releaseClient(client)
 
-	groupDN, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter)
+	groupDN, name, err := b.getGroup(client, groupName)
 	if err != nil {
 		if errors.Is(err, ErrGroupNotFound) {
 			b.provider.log.Debugf("Group '%s' doesn't exist, nothing to delete", groupName)
@@ -950,6 +978,11 @@ func (b *ldapUserManagement) DeleteGroup(groupName string) error {
 		}
 
 		return fmt.Errorf("failed to check if group '%s' exists: %w", groupName, err)
+	}
+
+	if name != groupName {
+		b.provider.log.Debugf("Group '%s' doesn't exactly match the group name '%s' of the entry '%s', nothing to delete", groupName, name, groupDN)
+		return ErrGroupNotFound
 	}
 
 	deleteRequest := ldap.NewDelRequest(groupDN, nil)
@@ -961,6 +994,36 @@ func (b *ldapUserManagement) DeleteGroup(groupName string) error {
 	b.provider.log.Debugf("Successfully deleted group '%s'", groupName)
 
 	return nil
+}
+
+func (b *ldapUserManagement) getGroup(client LDAPExtendedClient, groupName string) (dn, name string, err error) {
+	searchRequest := ldap.NewSearchRequest(
+		b.provider.groupsBaseDN,
+		ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
+		1, 0, false,
+		fmt.Sprintf("(&%s(%s=%s))", b.groupObjectClassFilter, b.provider.config.Attributes.GroupName, ldap.EscapeFilter(groupName)),
+		[]string{b.provider.config.Attributes.GroupName},
+		nil,
+	)
+
+	result, err := b.provider.search(client, searchRequest)
+	if err != nil {
+		return "", "", fmt.Errorf("error searching for group '%s': %w", groupName, err)
+	}
+
+	if len(result.Entries) == 0 {
+		return "", "", fmt.Errorf("group '%s' not found: %w", groupName, ErrGroupNotFound)
+	}
+
+	return result.Entries[0].DN, b.provider.getUserGroupFromEntry(result.Entries[0]), nil
+}
+
+func (b *ldapUserManagement) groupMemberValue(userDN, username string) string {
+	if strings.EqualFold(b.provider.config.Attributes.GroupMember, ldapAttributeMemberUID) {
+		return username
+	}
+
+	return userDN
 }
 
 func (b *ldapUserManagement) groupExists(client LDAPExtendedClient, groupName string) (bool, error) {
@@ -975,33 +1038,33 @@ func (b *ldapUserManagement) groupExists(client LDAPExtendedClient, groupName st
 	return true, nil
 }
 
-func (b *ldapUserManagement) addUserToGroup(client LDAPExtendedClient, groupName, userDN string) error {
+func (b *ldapUserManagement) addUserToGroup(client LDAPExtendedClient, groupName, member string) error {
 	groupDN, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter)
 	if err != nil {
 		return fmt.Errorf("failed to find group '%s': %w", groupName, err)
 	}
 
-	if ldapDNEqualFold(userDN, groupDN) {
-		return fmt.Errorf("failed to add user '%s' to group '%s': %w", userDN, groupName, errGroupOwnDNAsMember)
+	if ldapDNEqualFold(member, groupDN) {
+		return fmt.Errorf("failed to add user '%s' to group '%s': %w", member, groupName, errGroupOwnDNAsMember)
 	}
 
 	if !b.isGroupMemberRequired() {
-		return b.addUserToGroupModify(client, groupName, userDN, groupDN, "")
+		return b.addUserToGroupModify(client, groupName, member, groupDN, "")
 	}
 
 	for attempt := 0; ; attempt++ {
 		own, members, err := b.readGroupMembers(client, groupDN)
 		if err != nil {
-			return fmt.Errorf("failed to add user '%s' to group '%s': %w", userDN, groupName, err)
+			return fmt.Errorf("failed to add user '%s' to group '%s': %w", member, groupName, err)
 		}
 
-		if ldapDNInSliceFold(userDN, members) {
+		if ldapDNInSliceFold(member, members) {
 			b.provider.log.Debugf("User is already a member of group '%s', nothing to add", groupName)
 
 			return nil
 		}
 
-		if err = b.addUserToGroupModify(client, groupName, userDN, groupDN, own); err != nil && own != "" && attempt == 0 && isLDAPGroupMemberSwapConflict(err) {
+		if err = b.addUserToGroupModify(client, groupName, member, groupDN, own); err != nil && own != "" && attempt == 0 && isLDAPGroupMemberSwapConflict(err) {
 			continue
 		}
 
@@ -1009,9 +1072,9 @@ func (b *ldapUserManagement) addUserToGroup(client LDAPExtendedClient, groupName
 	}
 }
 
-func (b *ldapUserManagement) addUserToGroupModify(client LDAPExtendedClient, groupName, userDN, groupDN, own string) error {
+func (b *ldapUserManagement) addUserToGroupModify(client LDAPExtendedClient, groupName, member, groupDN, own string) error {
 	modifyRequest := ldap.NewModifyRequest(groupDN, nil)
-	modifyRequest.Add(b.provider.config.Attributes.GroupMember, []string{userDN})
+	modifyRequest.Add(b.provider.config.Attributes.GroupMember, []string{member})
 
 	if own != "" {
 		modifyRequest.Delete(b.provider.config.Attributes.GroupMember, []string{own})
@@ -1024,13 +1087,13 @@ func (b *ldapUserManagement) addUserToGroupModify(client LDAPExtendedClient, gro
 			return nil
 		}
 
-		return fmt.Errorf("failed to add user '%s' to group '%s': %w", userDN, groupName, err)
+		return fmt.Errorf("failed to add user '%s' to group '%s': %w", member, groupName, err)
 	}
 
 	return nil
 }
 
-func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, userDN, groupName string) error {
+func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, member, groupName string) error {
 	groupDN, err := b.provider.getGroupDN(client, groupName, b.groupObjectClassFilter)
 	if err != nil {
 		if errors.Is(err, ErrGroupNotFound) {
@@ -1041,12 +1104,12 @@ func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, user
 		return fmt.Errorf("failed to check if group '%s' exists: %w", groupName, err)
 	}
 
-	if ldapDNEqualFold(userDN, groupDN) {
-		return b.removeUserFromGroupError(userDN, groupName, errGroupOwnDNAsMember)
+	if ldapDNEqualFold(member, groupDN) {
+		return b.removeUserFromGroupError(member, groupName, errGroupOwnDNAsMember)
 	}
 
 	if !b.isGroupMemberRequired() {
-		return b.removeUserFromGroupWithoutPlaceholder(client, userDN, groupName, groupDN)
+		return b.removeUserFromGroupWithoutPlaceholder(client, member, groupName, groupDN)
 	}
 
 	for attempt := 0; ; attempt++ {
@@ -1057,17 +1120,17 @@ func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, user
 				return nil
 			}
 
-			return fmt.Errorf("failed to check group membership for group '%s' on user '%s': %w", groupDN, userDN, err)
+			return fmt.Errorf("failed to check group membership for group '%s' on user '%s': %w", groupDN, member, err)
 		}
 
-		if !ldapDNInSliceFold(userDN, members) {
+		if !ldapDNInSliceFold(member, members) {
 			b.provider.log.Debugf("User is not a member of group '%s', nothing to remove", groupName)
 			return nil
 		}
 
-		swap := own == "" && ldapDNCountOtherFold(userDN, members) == 0
+		swap := own == "" && ldapDNCountOtherFold(member, members) == 0
 
-		if err = b.removeUserFromGroupModify(client, userDN, groupName, groupDN, swap); err != nil && swap && attempt == 0 && isLDAPGroupMemberSwapConflict(err) {
+		if err = b.removeUserFromGroupModify(client, member, groupName, groupDN, swap); err != nil && swap && attempt == 0 && isLDAPGroupMemberSwapConflict(err) {
 			continue
 		}
 
@@ -1075,10 +1138,10 @@ func (b *ldapUserManagement) removeUserFromGroup(client LDAPExtendedClient, user
 	}
 }
 
-func (b *ldapUserManagement) removeUserFromGroupWithoutPlaceholder(client LDAPExtendedClient, userDN, groupName, groupDN string) error {
-	isMember, err := b.hooks.isUserMemberOfGroup(client, userDN, groupDN)
+func (b *ldapUserManagement) removeUserFromGroupWithoutPlaceholder(client LDAPExtendedClient, member, groupName, groupDN string) error {
+	isMember, err := b.hooks.isUserMemberOfGroup(client, member, groupDN)
 	if err != nil {
-		return fmt.Errorf("failed to check group membership for group '%s' on user '%s': %w", groupDN, userDN, err)
+		return fmt.Errorf("failed to check group membership for group '%s' on user '%s': %w", groupDN, member, err)
 	}
 
 	if !isMember {
@@ -1086,20 +1149,20 @@ func (b *ldapUserManagement) removeUserFromGroupWithoutPlaceholder(client LDAPEx
 		return nil
 	}
 
-	return b.removeUserFromGroupModify(client, userDN, groupName, groupDN, false)
+	return b.removeUserFromGroupModify(client, member, groupName, groupDN, false)
 }
 
-func (b *ldapUserManagement) removeUserFromGroupModify(client LDAPExtendedClient, userDN, groupName, groupDN string, swap bool) error {
+func (b *ldapUserManagement) removeUserFromGroupModify(client LDAPExtendedClient, member, groupName, groupDN string, swap bool) error {
 	modifyRequest := ldap.NewModifyRequest(groupDN, nil)
 
 	if swap {
 		modifyRequest.Add(b.provider.config.Attributes.GroupMember, []string{groupDN})
 	}
 
-	modifyRequest.Delete(b.provider.config.Attributes.GroupMember, []string{userDN})
+	modifyRequest.Delete(b.provider.config.Attributes.GroupMember, []string{member})
 
 	if err := b.provider.modify(client, modifyRequest); err != nil {
-		return b.removeUserFromGroupError(userDN, groupName, err)
+		return b.removeUserFromGroupError(member, groupName, err)
 	}
 
 	if b.removeUserFromGroupLogsSuccess {
@@ -1109,9 +1172,9 @@ func (b *ldapUserManagement) removeUserFromGroupModify(client LDAPExtendedClient
 	return nil
 }
 
-func (b *ldapUserManagement) removeUserFromGroupError(userDN, groupName string, err error) error {
+func (b *ldapUserManagement) removeUserFromGroupError(member, groupName string, err error) error {
 	if b.removeUserFromGroupErrorIncludesUserDN {
-		return fmt.Errorf("failed to remove user '%s' from group '%s': %w", userDN, groupName, err)
+		return fmt.Errorf("failed to remove user '%s' from group '%s': %w", member, groupName, err)
 	}
 
 	return fmt.Errorf("failed to remove user from group '%s': %w", groupName, err)
@@ -1228,13 +1291,13 @@ func ldapDNCountOtherFold(dn string, values []string) (count int) {
 	return count
 }
 
-func (b *ldapUserManagement) searchGroupMembership(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
+func (b *ldapUserManagement) searchGroupMembership(client LDAPExtendedClient, member, groupDN string) (bool, error) {
 	searchRequest := ldap.NewSearchRequest(
 		groupDN,
 		ldap.ScopeBaseObject,
 		ldap.NeverDerefAliases,
 		0, 0, false,
-		fmt.Sprintf("(%s=%s)", b.provider.config.Attributes.GroupMember, ldap.EscapeFilter(userDN)),
+		fmt.Sprintf("(%s=%s)", b.provider.config.Attributes.GroupMember, ldap.EscapeFilter(member)),
 		[]string{"dn"},
 		nil,
 	)
@@ -1345,13 +1408,13 @@ func (b *ldapUserManagement) getUserGroupsForUpdate(client LDAPExtendedClient, u
 	return groups, nil
 }
 
-func (b *ldapUserManagement) getCurrentUserGroups(client LDAPExtendedClient, userDN string) ([]string, error) {
+func (b *ldapUserManagement) getCurrentUserGroups(client LDAPExtendedClient, member string) ([]string, error) {
 	searchRequest := ldap.NewSearchRequest(
 		b.provider.groupsBaseDN,
 		ldap.ScopeWholeSubtree,
 		ldap.NeverDerefAliases,
 		0, 0, false,
-		fmt.Sprintf("(%s=%s)", b.provider.config.Attributes.GroupMember, ldap.EscapeFilter(userDN)),
+		fmt.Sprintf("(%s=%s)", b.provider.config.Attributes.GroupMember, ldap.EscapeFilter(member)),
 		[]string{b.provider.config.Attributes.GroupName},
 		nil,
 	)

@@ -129,6 +129,6 @@ func (a *ActiveDirectoryUserManagement) addGroupAttributes(addRequest *ldap.AddR
 	addRequest.Attribute(ldapAttributeSAMAccountName, []string{groupName})
 }
 
-func (a *ActiveDirectoryUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, userDN, groupDN string) (bool, error) {
-	return a.searchGroupMembership(client, userDN, groupDN)
+func (a *ActiveDirectoryUserManagement) isUserMemberOfGroup(client LDAPExtendedClient, member, groupDN string) (bool, error) {
+	return a.searchGroupMembership(client, member, groupDN)
 }
