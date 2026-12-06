@@ -354,5 +354,8 @@ func getPathUsername(ctx *middlewares.AutheliaCtx) (username string, ok bool) {
 func setUserInfoJSONBody(ctx *middlewares.AutheliaCtx, value any) {
 	if err := ctx.SetJSONBody(value); err != nil {
 		ctx.Logger.Errorf("Unable to set user info response in body: %+v", err)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
 	}
 }

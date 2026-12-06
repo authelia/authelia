@@ -134,15 +134,14 @@ func TestGetUserGET(t *testing.T) {
 			},
 		},
 		{
-			Name:     "ShouldLogErrorWhenResponseCannotBeEncoded",
+			Name:     "ShouldReturnErrorWhenResponseCannotBeEncoded",
 			Username: "john",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(authentication.NewUser("john", "").WithExtra("score", math.Inf(1)).Build(), nil)
 				mock.StorageMock.EXPECT().LoadUserInfoAndMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{Username: "john"}, nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, "", string(mock.Ctx.Response.Body()))
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: +Inf", nil)
 			},
@@ -788,14 +787,13 @@ func TestAllUsersInfoGET(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldLogErrorWhenResponseCannotBeEncoded",
+			Name: "ShouldReturnErrorWhenResponseCannotBeEncoded",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").WithExtra("score", math.NaN()).Build()}, nil)
 				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, "", string(mock.Ctx.Response.Body()))
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: NaN", nil)
 			},
