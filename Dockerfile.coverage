@@ -5,7 +5,7 @@
 # ========================================
 # ===== Build image for the frontend =====
 # ========================================
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS builder-frontend
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS builder-frontend
 
 WORKDIR /node/src/app
 
@@ -16,7 +16,7 @@ ENV \
 COPY --link web ./
 
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-	wget -qO /tmp/pnpm-install.sh https://raw.githubusercontent.com/pnpm/get.pnpm.io/56ac18ea4330ca4f6a6fa73438197b294db2925f/install.sh && \
+	wget -qO /tmp/pnpm-install.sh https://raw.githubusercontent.com/pnpm/get.pnpm.io/03bd13d9583430df07092e0d7090dbfb43150a02/install.sh && \
     ENV="/root/.profile" sh /tmp/pnpm-install.sh && \
     pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm/store && \
     pnpm coverage
@@ -50,7 +50,7 @@ RUN \
 # ===================================
 # ===== Authelia official image =====
 # ===================================
-FROM authelia/base:latest@sha256:abae8fa8c2a1831fe92edf5a344d9e2d103e447d2898edafc433c47fb27fbc87
+FROM authelia/base:latest@sha256:3a0118106263dffb409ae925c84ec1b4d03a9b65b6e31fd9068a355da2aece89
 
 WORKDIR /app
 

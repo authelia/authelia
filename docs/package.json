@@ -15,7 +15,7 @@
   "dependencies": {
     "@docsearch/css": "5.2.0",
     "@docsearch/js": "5.2.0",
-    "@tabler/icons": "3.53.0",
+    "@tabler/icons": "3.55.0",
     "@thulite/core": "2.0.4",
     "@thulite/doks-core": "1.9.4",
     "@thulite/images": "3.3.4",
@@ -25,10 +25,10 @@
     "thulite": "3.0.3"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "2.0.0",
+    "@changesets/changelog-github": "2.0.1",
     "@changesets/cli": "3.1.0",
     "@eslint/css": "2.0.1",
-    "@eslint/json": "2.1.1",
+    "@eslint/json": "2.1.2",
     "@eslint/markdown": "9.0.0",
     "@fullhuman/postcss-purgecss": "9.1.0",
     "autoprefixer": "10.7.1",
@@ -42,18 +42,18 @@
     "flexsearch": "0.8.212",
     "postcss": "8.5.34",
     "postcss-cli": "12.0.0",
-    "prettier": "3.10.1",
-    "vite": "8.4.0"
+    "prettier": "3.10.2",
+    "vite": "8.4.1"
   },
   "optionalDependencies": {
-    "hugo-extended": "0.170.1",
+    "hugo-extended": "0.171.0",
     "sass-embedded": "1.108.2"
   },
   "engines": {
     "node": ">=24.13.0",
     "pnpm": "12"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.26.0",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

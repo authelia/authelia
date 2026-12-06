@@ -5,16 +5,32 @@
 package model
 
 import (
+	"time"
+
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // UserInfo represents the user information required by the web UI.
 type UserInfo struct {
+	// The user's username.
+	Username string `db:"-" json:"username"`
+
 	// The users display name.
 	DisplayName string `db:"-" json:"display_name"`
 
 	// The users email address.
 	Emails []string `db:"-" json:"emails"`
+
+	Groups []string `db:"-" json:"groups"`
+
+	// The last time the user logged in successfully.
+	LastLoggedIn *time.Time `db:"last_logged_in" json:"last_logged_in"`
+
+	// The last time the user changed their password.
+	LastPasswordChange *time.Time `db:"last_password_change" json:"last_password_change"`
+
+	// The time when the user was created.
+	UserCreatedAt *time.Time `db:"user_created_at" json:"user_created_at"`
 
 	// The preferred 2FA method.
 	Method string `db:"second_factor_method" json:"method" valid:"required"`

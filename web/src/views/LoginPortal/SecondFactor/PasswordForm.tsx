@@ -22,6 +22,7 @@ import { useRateLimit } from "@hooks/RateLimit";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postSecondFactor } from "@services/Password";
 import { RateLimitedError } from "@services/RateLimit";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 export interface Props {
     onAuthenticationSuccess: (_redirectURL: string | undefined) => void;
@@ -79,6 +80,15 @@ const PasswordForm = function (props: Props) {
 
         if (password === "") {
             setPasswordError(true);
+
+            return;
+        }
+
+        if (isPasswordTooLong(password)) {
+            setPasswordError(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
 
             return;
         }

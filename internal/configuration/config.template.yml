@@ -418,7 +418,8 @@ identity_validation:
     ## the duration common syntax.
     # elevation_lifespan: '10 minutes'
 
-    ## Number of characters the one-time password contains.
+    ## Number of characters the one-time password contains. The value must be between 6 and 12, any other value
+    ## including 0 is an error.
     # characters: 8
 
     ## In addition to the One-Time Code requires the user performs a second factor authentication.
@@ -432,6 +433,61 @@ identity_validation:
     ## than the one the elevation was created with. See:
     ## https://www.authelia.com/configuration/identity-validation/elevated-session/#experimental_insecure_disable_remote_ip_check
     # experimental_insecure_disable_remote_ip_check: false
+
+##
+## Administration Configuration
+##
+## This configuration enables the administration features and tunes the administrator elevated session. A user in the
+## admin_group who has obtained an administrator elevated session can use the administration features. This is
+## separate from the identity_validation elevated_session option, which does not apply to administrators.
+# administration:
+  ## Enables the administration features. When this is false the administration features are not available; the
+  ## options below are still validated.
+  # enabled: false
+
+  ## The group which grants a user access to the administration features. Group names may only contain letters,
+  ## numbers, periods, underscores, hyphens, and spaces between other characters.
+  # admin_group: 'authelia-admin'
+
+  ## Enables the user management features for administrators. This requires 'enabled' to also be true. When enabled the
+  ## identity_validation reset_password jwt_secret is required, even if the password reset functionality is disabled,
+  ## as administrators send password reset links to users which are signed with it. When using the LDAP backend the
+  ## permit_unauthenticated_bind option must not be enabled.
+  # enable_user_management: false
+
+  ## Administrator Elevated Session flow. Adjusts the flow which requires administrators to obtain an elevated session
+  ## before they can use the administration features.
+  # elevated_session:
+    ## Maximum allowed lifetime after the One-Time Code is generated that it is considered valid.
+    # code_lifespan: '5 minutes'
+
+    ## Maximum allowed lifetime after the administrator uses the One-Time Code and the administrator must perform the
+    ## validation again in the duration common syntax.
+    # elevation_lifespan: '30 minutes'
+
+    ## Number of characters the one-time password contains. The value must be between 6 and 12, any other value
+    ## including 0 is an error.
+    # characters: 8
+
+    ## In addition to the One-Time Code requires the administrator performs a second factor authentication. It is an
+    ## error to enable this when no second factor method is enabled and administration is enabled.
+    # require_second_factor: true
+
+    ## Requires the administrator has recently authenticated using the specified method before the elevated session can
+    ## be obtained or used. Unlike the identity_validation elevated_session option of the same name this cannot be
+    ## 'disabled', administrator elevation always requires reauthentication.
+    ## Options are as follows:
+    ## - 'password' - the administrator must have recently authenticated with their password.
+    ## - 'second_factor' - the administrator must have recently authenticated with a second factor.
+    ## - 'any' - the administrator must have recently authenticated with either a password or a second factor.
+    ## When this line is left commented the value is 'second_factor' if a second factor is required and a second factor
+    ## method is enabled, otherwise it is 'password'.
+    # require_reauthentication: 'second_factor'
+
+    ## The duration after an authentication during which it satisfies the reauthentication requirement in the duration
+    ## common syntax. The value must not be lower than elevation_lifespan. When this line is left commented the value is
+    ## the same as elevation_lifespan.
+    # reauthentication_lifespan: '30 minutes'
 
 ##
 ## NTP Configuration
@@ -698,6 +754,46 @@ identity_validation:
       ## The attribute holding the name of the group.
       # group_name: 'cn'
 
+    ## User Management options. These only have an effect when administration and user management are enabled.
+    # user_management:
+      ## The distinguished name which is prefixed to the users base (additional_users_dn and base_dn) and delimited by a
+      ## comma when creating users, i.e. with this set to 'ou=new' the users are created in 'ou=new,ou=users,dc=...'.
+      # created_users_dn: ''
+
+      ## The distinguished name which is prefixed to the groups base (additional_groups_dn and base_dn) and delimited by
+      ## a comma when creating groups.
+      # created_groups_dn: ''
+
+      ## The attribute used as the relative distinguished name of created users. The default is 'cn' for the
+      ## 'activedirectory' implementation and the username attribute for all others. It's required when
+      ## created_users_rdn_format is configured.
+      # created_users_rdn_attribute: ''
+
+      ## The template used to generate the value of the relative distinguished name of created users. Fields are
+      ## referenced by the user attribute name and the delimiters are [[ and ]], for example
+      ## '[[.given_name]] [[.family_name]]'. Every field must be an attribute which is required, either by default or
+      ## via required_attributes. When this is empty the value is the username.
+      # created_users_rdn_format: ''
+
+      ## The attributes which must be provided when an administrator creates a user, in addition to the username,
+      ## password, family_name and mail attributes which are always required. Extra attributes are referenced by their
+      ## name without a prefix.
+      # required_attributes: []
+
+      ## The object classes assigned to created users. The default is determined by the implementation and is required
+      ## for implementations other than 'activedirectory' and 'rfc2307bis'.
+      # user_object_classes:
+        # - 'top'
+        # - 'person'
+        # - 'organizationalPerson'
+        # - 'inetOrgPerson'
+
+      ## The object classes assigned to created groups. The default is determined by the implementation and is
+      ## required for implementations other than 'activedirectory' and 'rfc2307bis'.
+      # group_object_classes:
+        # - 'top'
+        # - 'groupOfNames'
+
   ##
   ## File (Authentication Provider)
   ##
@@ -716,6 +812,11 @@ identity_validation:
     # search:
       # email: false
       # case_insensitive: false
+    # user_management:
+      ## The attributes which must be provided when an administrator creates a user, in addition to the username,
+      ## password, display_name and mail attributes which are always required. Extra attributes must be prefixed with
+      ## 'extra.' and must be configured in the extra_attributes section.
+      # required_attributes: []
     # password:
       # algorithm: 'argon2'
       # argon2:
@@ -756,7 +857,8 @@ identity_validation:
     ## Require a minimum length for passwords.
     # min_length: 8
 
-    ## Require a maximum length for passwords.
+    ## Require a maximum length for passwords. Can't be greater than 256 (bytes). Passwords longer than 256 bytes are
+    ## always rejected.
     # max_length: 0
 
     ## Require uppercase characters.

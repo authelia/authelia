@@ -39,7 +39,7 @@ spec:
             - name: OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED
               value: "{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0"
             - name: OPENLDAP_BOOTSTRAP_SCHEMAS
-              value: core.ldif cosine.ldif inetorgperson.ldif nis.ldif openldap.ldif
+              value: core.ldif cosine.ldif inetorgperson.ldif nis.ldif openldap.ldif authelia.ldif
             - name: OPENLDAP_BOOTSTRAP_MEMBEROF
               value: "true"
             - name: OPENLDAP_BOOTSTRAP_PPOLICY
@@ -79,6 +79,9 @@ spec:
             - name: ldap-data
               mountPath: /container/services/openldap-bootstrap/assets/ldif/data/custom
               readOnly: true
+            - name: ldap-schema
+              mountPath: /container/services/openldap/assets/schema
+              readOnly: true
             - name: ldap-pki
               mountPath: /pki
               readOnly: true
@@ -94,6 +97,10 @@ spec:
         - name: ldap-pki
           hostPath:
             path: /configmaps/authelia/ssl
+            type: Directory
+        - name: ldap-schema
+          hostPath:
+            path: /configmaps/ldap-schema
             type: Directory
 ...
 ---

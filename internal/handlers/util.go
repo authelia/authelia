@@ -7,6 +7,8 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -32,6 +34,9 @@ const (
 	eventEmailActionPasswordReset        = "Password Reset"
 	eventEmailActionPasswordChange       = "Password Change"
 	eventEmailActionPasswordModifySuffix = "was successful."
+
+	eventEmailActionAdminPasswordModifyPrefix = "an admin completed a"
+	eventEmailActionAdminPasswordModifySuffix = "for your account."
 
 	eventLogActionPasswordResetFailure = "Password reset was unsuccessful"
 
@@ -177,4 +182,81 @@ func isRegulatorSkippedErr(err error) bool {
 	}
 
 	return false
+}
+
+func validatePasswordLength(passwords ...string) (err error) {
+	for _, password := range passwords {
+		if len(password) > passwordMaxLength {
+			return fmt.Errorf("password exceeds the maximum length of %d bytes", passwordMaxLength)
+		}
+	}
+
+	return nil
+}
+
+// GenerateUserChangeLogWithMask returns the names, in the API vocabulary, of the fields in the provider update mask
+// which differ between the old and new user details. It never returns the values of the fields.
+func GenerateUserChangeLogWithMask(oldUser, newUser *authentication.UserDetailsExtended, providerMask []string) (changed []string) {
+	changed = []string{}
+
+	if oldUser == nil || newUser == nil {
+		return changed
+	}
+
+	for _, field := range providerMask {
+		name := strings.TrimPrefix(field, authentication.PrefixAttributeAddress)
+
+		if userFieldChanged(oldUser, newUser, name) {
+			changed = append(changed, name)
+		}
+	}
+
+	return changed
+}
+
+func userFieldChanged(oldUser, newUser *authentication.UserDetailsExtended, name string) bool {
+	if key, ok := strings.CutPrefix(name, authentication.PrefixAttributeExtra); ok {
+		oldValue, newValue := oldUser.GetExtra()[key], newUser.GetExtra()[key]
+
+		if utils.IsEmptyValue(oldValue) && utils.IsEmptyValue(newValue) {
+			return false
+		}
+
+		return !reflect.DeepEqual(oldValue, newValue)
+	}
+
+	switch name {
+	case authentication.AttributeGroups:
+		return !slices.Equal(oldUser.GetGroups(), newUser.GetGroups())
+	case authentication.AttributeMail:
+		return !slices.Equal(oldUser.GetEmails(), newUser.GetEmails())
+	}
+
+	attribute, ok := authentication.LookupUserAttribute(name)
+
+	return ok && attribute.Value != nil && attribute.Value(oldUser) != attribute.Value(newUser)
+}
+
+func newAdminAuditFields(ctx *middlewares.AutheliaCtx, admin, key, value string) map[string]any {
+	return map[string]any{"admin": admin, key: value, "remote_ip": ctx.RemoteIP().String()}
+}
+
+func recordUserSignIn(ctx *middlewares.AutheliaCtx, username string) {
+	if !ctx.Configuration.Administration.Enabled {
+		return
+	}
+
+	if err := ctx.Providers.StorageProvider.UpdateUserSignInDateByUsername(ctx, username, ctx.GetClock().Now()); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("failed to update user sign in date for user '%s'", username)
+	}
+}
+
+func recordUserPasswordChanged(ctx *middlewares.AutheliaCtx, username string) {
+	if !ctx.Configuration.Administration.Enabled {
+		return
+	}
+
+	if err := ctx.Providers.StorageProvider.UpdatePasswordChangedDateByUsername(ctx, username, ctx.GetClock().Now()); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("failed to update user password changed date for user '%s'", username)
+	}
 }

@@ -764,3 +764,20 @@ describe("passkey integration", () => {
         expect(screen.getByTestId("passkey-form")).toHaveAttribute("data-remember-me", "true");
     });
 });
+
+describe("password length", () => {
+    it("rejects a password longer than the maximum bytes without a request", async () => {
+        const { props } = renderForm();
+
+        fireEvent.change(getUsername(), { target: { value: "john" } });
+        fireEvent.change(getPassword(), { target: { value: "é".repeat(129) } });
+        fireEvent.click(screen.getByRole("button", { name: /Sign in/ }));
+
+        await waitFor(() => expect(getPassword()).toHaveAttribute("aria-invalid", "true"));
+        expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+            "The password must not be longer than {{max}} bytes",
+        );
+        expect(postFirstFactorMock).not.toHaveBeenCalled();
+        expect(props.onAuthenticationStart).not.toHaveBeenCalled();
+    });
+});

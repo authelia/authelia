@@ -30,6 +30,14 @@ const localStorageMock: LocalStorageMock = (function () {
             return store[key];
         },
 
+        key(index: number) {
+            return Object.keys(store)[index] ?? null;
+        },
+
+        get length() {
+            return Object.keys(store).length;
+        },
+
         removeItem(key: number | string) {
             delete store[key];
         },

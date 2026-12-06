@@ -286,7 +286,9 @@ const WebAuthnCredentialsPanel = function (props: Props) {
                                             variant={"outline"}
                                             color={"primary"}
                                             onClick={handleRegister}
-                                            disabled={dialogRegisterOpening || dialogRegisterOpen}
+                                            disabled={
+                                                props.info === undefined || dialogRegisterOpening || dialogRegisterOpen
+                                            }
                                         >
                                             {dialogRegisterOpening ? <Spinner size={20} /> : null}
                                             {translate("Add")}

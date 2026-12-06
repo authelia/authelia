@@ -403,6 +403,54 @@ func TestMigrationsShouldNotBeDuplicatedSQLite(t *testing.T) {
 	}
 }
 
+func TestSQLProviderMigrationV0037(t *testing.T) {
+	testCases := []struct {
+		name string
+		down int
+	}{
+		{"ShouldCreateTableAndNamedUniqueIndexOnUp", 0},
+		{"ShouldRemoveTableAndIndexOnDown", 36},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := newTestSQLiteProviderWithEncryption(t)
+
+			ctx := context.Background()
+
+			require.NoError(t, provider.SchemaMigrate(ctx, true, 37))
+
+			var tables, indexes []string
+
+			require.NoError(t, provider.db.SelectContext(ctx, &tables, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_metadata';"))
+			assert.Equal(t, []string{"user_metadata"}, tables)
+
+			require.NoError(t, provider.db.SelectContext(ctx, &indexes, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'user_metadata' AND name = 'user_metadata_username_key';"))
+			assert.Equal(t, []string{"user_metadata_username_key"}, indexes)
+
+			_, err := provider.db.ExecContext(ctx, "INSERT INTO user_metadata (username) VALUES ('john');")
+			require.NoError(t, err)
+
+			_, err = provider.db.ExecContext(ctx, "INSERT INTO user_metadata (username) VALUES ('john');")
+			assert.Error(t, err)
+
+			if tc.down == 0 {
+				return
+			}
+
+			require.NoError(t, provider.SchemaMigrate(ctx, false, tc.down))
+
+			tables, indexes = nil, nil
+
+			require.NoError(t, provider.db.SelectContext(ctx, &tables, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_metadata';"))
+			assert.Empty(t, tables)
+
+			require.NoError(t, provider.db.SelectContext(ctx, &indexes, "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'user_metadata_username_key';"))
+			assert.Empty(t, indexes)
+		})
+	}
+}
+
 const (
-	LatestVersion = 36
+	LatestVersion = 37
 )

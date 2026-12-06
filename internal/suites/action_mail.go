@@ -284,27 +284,74 @@ func findOneTimeCodeForRecipient(recipient string) (code string, err error) {
 			continue
 		}
 
-		reader, err := message.GetContentReader()
-		if err != nil {
-			return "", err
-		}
-
-		node, err := html.Parse(reader)
-
-		_ = reader.Close()
-
-		if err != nil {
-			return "", err
-		}
-
-		if element := getHTMLNodeWithID(node, "one-time-code"); element != nil && element.FirstChild != nil {
-			return strings.TrimSpace(element.FirstChild.Data), nil
-		}
-
-		return "", fmt.Errorf("the '%s' email sent to '%s' has no one-time code", emailSubjectConfirmIdentity, recipient)
+		return getOneTimeCodeFromMessage(message, recipient)
 	}
 
 	return "", nil
+}
+
+func getOneTimeCodeFromMessage(message EmailMessage, recipient string) (code string, err error) {
+	reader, err := message.GetContentReader()
+	if err != nil {
+		return "", err
+	}
+
+	node, err := html.Parse(reader)
+
+	_ = reader.Close()
+
+	if err != nil {
+		return "", err
+	}
+
+	if element := getHTMLNodeWithID(node, "one-time-code"); element != nil && element.FirstChild != nil {
+		return strings.TrimSpace(element.FirstChild.Data), nil
+	}
+
+	return "", fmt.Errorf("the '%s' email sent to '%s' has no one-time code", message.Subject, recipient)
+}
+
+func doGetEmailMessageIDsForRecipient(subject, recipient string) (ids map[string]struct{}, err error) {
+	messages, err := doGetEmailMessages()
+	if err != nil {
+		return nil, err
+	}
+
+	ids = map[string]struct{}{}
+
+	for _, message := range messages {
+		if message.Subject == subject && isEmailAddressedTo(message, recipient) {
+			ids[message.ID] = struct{}{}
+		}
+	}
+
+	return ids, nil
+}
+
+func doAwaitNewOneTimeCodeForRecipient(subject, recipient string, exclude map[string]struct{}, timeout time.Duration) (code string, err error) {
+	deadline := time.Now().Add(timeout)
+
+	for time.Now().Before(deadline) {
+		var messages []EmailMessage
+
+		if messages, err = doGetEmailMessages(); err == nil {
+			for _, message := range messages {
+				if _, seen := exclude[message.ID]; seen || message.Subject != subject || !isEmailAddressedTo(message, recipient) {
+					continue
+				}
+
+				return getOneTimeCodeFromMessage(message, recipient)
+			}
+		}
+
+		time.Sleep(emailRecipientPollInterval)
+	}
+
+	if err == nil {
+		err = fmt.Errorf("no new '%s' email was sent to '%s' within %s", subject, recipient, timeout)
+	}
+
+	return "", err
 }
 
 func isEmailAddressedTo(message EmailMessage, recipient string) bool {

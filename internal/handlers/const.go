@@ -19,10 +19,18 @@ import (
 const (
 	// ActionResetPassword is the string representation of the action for which the token has been produced.
 	ActionResetPassword = "ResetPassword"
+
+	// ActionAdminResetPassword is the string representation of the action for which the token has been produced when
+	// an administrator initiated the password reset.
+	ActionAdminResetPassword = "AdminResetPassword"
 )
 
 const (
 	anonymous = "<anonymous>"
+)
+
+const (
+	passwordMaxLength = schema.PasswordMaxLength
 )
 
 var (
@@ -110,6 +118,39 @@ var (
 	messageExternalIdentityLinkNonePending       = middlewares.ErrorMessageExternalIdentityLinkNonePending
 	messageExternalIdentityLinkConflict          = middlewares.ErrorMessageExternalIdentityLinkConflict
 	messageExternalIdentityUnlinkFailed          = middlewares.ErrorMessageExternalIdentityUnlinkFailed
+	messageInvalidRequest                        = middlewares.ErrorMessageInvalidRequest
+	messageUserNotFound                          = middlewares.ErrorMessageUserNotFound
+	messageUserAlreadyExists                     = middlewares.ErrorMessageUserAlreadyExists
+	messageUsernameRequired                      = middlewares.ErrorMessageUserUsernameRequired
+	messageUsernameInvalid                       = middlewares.ErrorMessageUserUsernameInvalid
+	messageDisplayNameInvalid                    = middlewares.ErrorMessageUserDisplayNameInvalid
+	messageGroupNameInvalid                      = middlewares.ErrorMessageGroupNameInvalid
+	messageUserInvalid                           = middlewares.ErrorMessageUserInvalid
+	messageInvalidEmailAddress                   = middlewares.ErrorMessageUserEmailInvalid
+	messageEmailMultiple                         = middlewares.ErrorMessageUserEmailMultiple
+	messageUserAttributeRequired                 = middlewares.ErrorMessageUserAttributeRequired
+	messageIncompleteUserCreation                = middlewares.ErrorMessageUserCreateIncomplete
+	messageUnableToUpdateUser                    = middlewares.ErrorMessageUserModifyFailed
+	messageUnableToDeleteUser                    = middlewares.ErrorMessageUserDeleteFailed
+	messageUserSelfPasswordChangeForbidden       = middlewares.ErrorMessageUserSelfPasswordChangeForbidden
+	messageUserSelfDeleteForbidden               = middlewares.ErrorMessageUserSelfDeleteForbidden
+	messageUserSelfDemoteForbidden               = middlewares.ErrorMessageUserSelfDemoteForbidden
+	messageGroupProtected                        = middlewares.ErrorMessageGroupProtected
+	messageGroupInUse                            = middlewares.ErrorMessageGroupInUse
+	messageIncompleteUserDeletion                = middlewares.ErrorMessageUserDeleteIncomplete
+	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
+	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported
+	messageUserSelfResetForbidden                = middlewares.ErrorMessageUserSelfResetForbidden
+	messageUserNoEmail                           = middlewares.ErrorMessageUserNoEmail
+	messageUnableToSendPasswordResetEmail        = middlewares.ErrorMessageUserPasswordResetEmailFailed
+	messageGroupNotFound                         = middlewares.ErrorMessageGroupNotFound
+	messageGroupAlreadyExists                    = middlewares.ErrorMessageGroupAlreadyExists
+	messageGroupNameRequired                     = middlewares.ErrorMessageGroupNameRequired
+	messageUnableToCreateGroup                   = middlewares.ErrorMessageGroupCreateFailed
+)
+
+const (
+	messageInvalidEmail = "invalid email address"
 )
 
 const (
@@ -215,6 +256,14 @@ const (
 	errStrUserSessionDataSave             = "error occurred saving the user session data"
 	errStrExternalIdentityProviderUnknown = "the external provider is not configured"
 	errStrSessionProvider                 = "error occurred retrieving the session provider"
+)
+
+const (
+	titleUserSessionElevation  = "Confirm your identity"
+	titleAdminSessionElevation = "Confirm your identity for administration"
+
+	descriptionUserSessionElevation  = "user session elevation"
+	descriptionAdminSessionElevation = "administrator session elevation"
 )
 
 const (

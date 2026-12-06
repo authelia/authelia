@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+olcAccess: to *
+  by dn.exact="uid=pwmanager,dc=example,dc=com" write
+  by * break

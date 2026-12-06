@@ -11,6 +11,7 @@ import { Card } from "@components/UI/Card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@components/UI/Tooltip";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
+import { useAutheliaState } from "@hooks/State";
 import { useUserInfoGET } from "@hooks/UserInfo";
 import { Configuration } from "@models/Configuration";
 import { UserSessionElevation, getUserSessionElevation } from "@services/UserSessionElevation";
@@ -54,6 +55,7 @@ const SettingsView = function () {
     const { createErrorNotification } = useNotifications();
 
     const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
+    const [state, fetchState] = useAutheliaState();
     const [elevation, setElevation] = useState<UserSessionElevation>();
     const [dialogSFOpening, setDialogSFOpening] = useState(false);
     const [dialogIVOpening, setDialogIVOpening] = useState(false);
@@ -178,8 +180,9 @@ const SettingsView = function () {
 
     useEffect(() => {
         fetchUserInfo();
+        fetchState();
         fetchConfiguration();
-    }, [fetchUserInfo, fetchConfiguration]);
+    }, [fetchUserInfo, fetchState, fetchConfiguration]);
 
     return (
         <Fragment>
@@ -214,6 +217,12 @@ const SettingsView = function () {
                                 </p>
                             </div>
                             <div className="border border-muted-foreground/50 rounded mb-2 p-2.5 w-full">
+                                <p>
+                                    {translate("Username")}: {state?.username || ""}
+                                </p>
+                                <p>
+                                    {translate("Display Name")}: {userInfo?.display_name || ""}
+                                </p>
                                 <div className="flex items-center">
                                     <p className="mr-2">{translate("Email")}:</p>
                                     <p>{userInfo?.emails?.[0] || ""}</p>

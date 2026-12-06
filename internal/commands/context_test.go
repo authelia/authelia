@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -355,4 +356,114 @@ func TestConfigEnsureExistsRunE(t *testing.T) {
 	assert.NoError(t, ctx.ConfigEnsureExistsRunE(cmd, nil))
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "dir"), 0000))
+}
+
+func TestConfigRequireExplicitRunE(t *testing.T) {
+	testCases := []struct {
+		Name  string
+		flags bool
+		files []string
+		set   string
+		env   string
+		err   string
+	}{
+		{
+			Name: "ShouldErrorWhenFlagNotDefined",
+			err:  "flag \"config\" does not exist",
+		},
+		{
+			Name:  "ShouldErrorWhenImplicit",
+			flags: true,
+			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
+		},
+		{
+			Name:  "ShouldErrorWhenExplicitFlagBlank",
+			flags: true,
+			set:   " , ",
+			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
+		},
+		{
+			Name:  "ShouldErrorWhenEnvironmentBlank",
+			flags: true,
+			env:   ",",
+			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
+		},
+		{
+			Name:  "ShouldAllowExplicitFlag",
+			flags: true,
+			set:   "/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldAllowEnvironment",
+			flags: true,
+			env:   "/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldAllowExplicitFlagWithBlankEntry",
+			flags: true,
+			set:   " ,/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldAllowEnvironmentWithBlankEntry",
+			flags: true,
+			env:   ",/config/configuration.yml",
+		},
+		{
+			Name:  "ShouldErrorWhenExplicitDirectoryEmpty",
+			flags: true,
+			set:   "{dir}",
+			err:   "the configuration directory '{dir}' does not contain any configuration files",
+		},
+		{
+			Name:  "ShouldErrorWhenExplicitDirectoryEmptyAfterNormalization",
+			flags: true,
+			set:   "{dir}/missing/..",
+			err:   "the configuration directory '{dir}' does not contain any configuration files",
+		},
+		{
+			Name:  "ShouldErrorWhenEnvironmentDirectoryHasNoSupportedFiles",
+			flags: true,
+			files: []string{"notes.txt"},
+			env:   "{dir}",
+			err:   "the configuration directory '{dir}' does not contain any configuration files",
+		},
+		{
+			Name:  "ShouldAllowExplicitDirectoryWithConfigurationFile",
+			flags: true,
+			files: []string{"configuration.yml"},
+			set:   "{dir}",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			dir := t.TempDir()
+
+			for _, file := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, file), nil, 0600))
+			}
+
+			t.Setenv(cmdFlagEnvNameConfig, strings.ReplaceAll(tc.env, "{dir}", dir))
+
+			cmd := &cobra.Command{}
+
+			if tc.flags {
+				cmd.Flags().StringSliceP(cmdFlagNameConfig, "c", []string{"configuration.yml"}, "")
+			}
+
+			if tc.set != "" {
+				require.NoError(t, cmd.Flags().Set(cmdFlagNameConfig, strings.ReplaceAll(tc.set, "{dir}", dir)))
+			}
+
+			ctx := NewCmdCtx()
+
+			err := ctx.ConfigRequireExplicitRunE(cmd, nil)
+
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, strings.ReplaceAll(tc.err, "{dir}", dir))
+			}
+		})
+	}
 }

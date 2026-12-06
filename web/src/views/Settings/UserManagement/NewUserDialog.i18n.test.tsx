@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import { fireEvent, render } from "@testing-library/react";
+
+import { untagged } from "@utils/TaggedTranslation";
+import NewUserDialog from "@views/Settings/UserManagement/NewUserDialog";
+
+vi.mock("react-i18next", async () => {
+    const { tagged } = await import("@utils/TaggedTranslation");
+
+    return { useTranslation: () => ({ t: tagged }) };
+});
+
+vi.mock("@contexts/NotificationsContext", () => ({
+    useNotifications: () => ({
+        createErrorNotification: vi.fn(),
+        createInfoNotification: vi.fn(),
+        createSuccessNotification: vi.fn(),
+        createWarnNotification: vi.fn(),
+    }),
+}));
+
+vi.mock("@hooks/UserManagement", () => ({
+    useUserManagementAttributeMetadataGET: () => [
+        {
+            required_attributes: ["username"],
+            supported_attributes: {
+                "extra.test_flag": { type: "text" },
+                "extra.user_ref": { type: "text" },
+                mail: { multiple: true, type: "email" },
+                username: { type: "text" },
+            },
+        },
+        vi.fn(),
+        false,
+        undefined,
+    ],
+}));
+
+vi.mock("@hooks/GroupManagement", () => ({
+    useAllGroupsGET: () => [[], vi.fn(), false, undefined],
+}));
+
+it("tags every user visible string and labels extra attributes readably", () => {
+    render(<NewUserDialog onClose={vi.fn()} onSuccess={vi.fn()} open={true} />);
+
+    fireEvent.click(document.getElementById("new-user-toggle-additional")!);
+
+    expect(untagged(document.body.textContent ?? "")).toBe("");
+    expect(document.body.textContent).toContain('"defaultValue":"Test Flag"');
+    expect(document.body.textContent).toContain('"defaultValue":"User Ref"');
+});

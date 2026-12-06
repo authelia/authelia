@@ -6,8 +6,10 @@ package handlers
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -836,6 +838,115 @@ func (s *AuthzSuite) TestShouldVerifyErrorToCheckPasswordUsingBasicSchemeCached(
 		s.Equal(fasthttp.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
 		s.Equal([]byte(nil), mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate))
 		s.Equal(`Basic realm="Authorization Required"`, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderProxyAuthenticate)))
+	}
+}
+
+func (s *AuthzSuite) TestShouldTreatPasswordTooLongAsIncorrectUsingBasicScheme() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	testCases := []struct {
+		Name     string
+		Password string
+		Check    bool
+	}{
+		{
+			Name:     "ShouldRejectIncorrectPassword",
+			Password: "password",
+			Check:    true,
+		},
+		{
+			Name:     "ShouldRejectPasswordTooLong",
+			Password: strings.Repeat("a", passwordMaxLength+1),
+			Check:    false,
+		},
+		{
+			Name:     "ShouldRejectPasswordTooLongMultiByte",
+			Password: strings.Repeat("é", passwordMaxLength/2) + "a",
+			Check:    false,
+		},
+		{
+			Name:     "ShouldCheckPasswordAtMaximumLengthMultiByte",
+			Password: strings.Repeat("é", passwordMaxLength/2),
+			Check:    true,
+		},
+	}
+
+	expected := s.doBasicSchemePasswordAttempt("password", true)
+
+	s.Contains([]int{fasthttp.StatusUnauthorized, fasthttp.StatusProxyAuthRequired}, expected.status)
+
+	for _, tc := range testCases {
+		s.Run(tc.Name, func() {
+			s.Equal(expected, s.doBasicSchemePasswordAttempt(tc.Password, tc.Check))
+		})
+	}
+}
+
+func (s *AuthzSuite) doBasicSchemePasswordAttempt(password string, check bool) (response authzBasicSchemeResponse) {
+	authz := s.BuilderWithBearerScheme().Build()
+
+	delayer := &testDelayer{}
+
+	for _, strategy := range authz.strategies {
+		switch v := strategy.(type) {
+		case *HeaderAuthnStrategy:
+			v.delay = delayer
+		case *HeaderLegacyAuthnStrategy:
+			v.delay = delayer
+		}
+	}
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic "+base64.StdEncoding.EncodeToString([]byte("john:"+password)))
+
+	attempt := model.AuthenticationAttempt{
+		Time:          mock.Ctx.Providers.Clock.Now(),
+		Successful:    false,
+		Banned:        false,
+		Username:      "john",
+		Type:          regulation.AuthType1FA,
+		RemoteIP:      model.NewNullIP(mock.Ctx.RemoteIP()),
+		RequestURI:    "https://one-factor.example.com",
+		RequestMethod: fasthttp.MethodGet,
+	}
+
+	calls := []any{
+		mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil),
+		mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),
+		mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq("john")).Return(nil, nil),
+	}
+
+	if check {
+		calls = append(calls, mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq(password)).Return(false, nil))
+	}
+
+	calls = append(calls, mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil))
+
+	gomock.InOrder(calls...)
+
+	handleAuthzRequest(authz, mock.Ctx)
+
+	s.True(delayer.cached)
+	s.False(delayer.successful)
+
+	return authzBasicSchemeResponse{
+		status:            mock.Ctx.Response.StatusCode(),
+		body:              string(mock.Ctx.Response.Body()),
+		contentType:       string(mock.Ctx.Response.Header.ContentType()),
+		location:          string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)),
+		wwwAuthenticate:   string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)),
+		proxyAuthenticate: string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderProxyAuthenticate)),
 	}
 }
 
@@ -3427,4 +3538,13 @@ func handleAuthzRequest(authz *Authz, ctx *middlewares.AutheliaCtx) {
 	withAuthzRequest(ctx, func() {
 		authz.Handler(ctx)
 	})
+}
+
+type authzBasicSchemeResponse struct {
+	status            int
+	body              string
+	contentType       string
+	location          string
+	wwwAuthenticate   string
+	proxyAuthenticate string
 }

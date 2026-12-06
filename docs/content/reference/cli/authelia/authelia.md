@@ -60,4 +60,5 @@ authelia --config /etc/authelia/config/
 * [authelia crypto](authelia_crypto.md)	 - Perform cryptographic operations
 * [authelia debug](authelia_debug.md)	 - Perform debug functions
 * [authelia storage](authelia_storage.md)	 - Manage the Authelia storage
+* [authelia users](authelia_users.md)	 - Manage users
 

@@ -104,9 +104,18 @@ const credentials = [
     { description: "Key 2", id: 2 },
 ] as any;
 
+const loadedInfo = {
+    display_name: "John",
+    emails: ["john@example.com"],
+    has_duo: false,
+    has_totp: false,
+    has_webauthn: false,
+    method: 1,
+} as any;
+
 function renderPanel(props: Partial<{ credentials: any; handleRefreshState: () => void; info: any }> = {}) {
     const handleRefreshState = props.handleRefreshState ?? vi.fn();
-    const merged = { credentials, info: undefined, ...props, handleRefreshState };
+    const merged = { credentials, info: loadedInfo, ...props, handleRefreshState };
 
     return { ...render(<WebAuthnCredentialsPanel {...merged} />), handleRefreshState };
 }
@@ -151,6 +160,18 @@ describe("rendering", () => {
     it("renders credentials grid when credentials are provided", () => {
         renderPanel();
         expect(screen.getByTestId("credentials-grid")).toHaveAttribute("data-count", "2");
+    });
+
+    it("disables registering until the user info has loaded", () => {
+        renderPanel({ info: undefined });
+
+        expect(document.getElementById("webauthn-credential-add")).toBeDisabled();
+    });
+
+    it("enables registering once the user info has loaded", () => {
+        renderPanel();
+
+        expect(document.getElementById("webauthn-credential-add")).not.toBeDisabled();
     });
 
     it("starts with every dialog closed", () => {

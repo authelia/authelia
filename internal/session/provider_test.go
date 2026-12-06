@@ -5,6 +5,7 @@
 package session
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -81,6 +82,86 @@ func TestDefaultProvider_StartupCheck(t *testing.T) {
 
 	_, err = defaultProvider.GetStrategy(testDomain)
 	assert.EqualError(t, err, "not found")
+}
+
+func TestDefaultProviderDestroyByUsername(t *testing.T) {
+	testCases := []struct {
+		Name       string
+		Repository func(base *testRepository) Repository
+		Exclude    bool
+		Expected   string
+		Remaining  int
+	}{
+		{
+			Name:       "ShouldDestroySessionsOnEveryDomain",
+			Repository: nil,
+			Exclude:    false,
+			Expected:   "",
+			Remaining:  1,
+		},
+		{
+			Name:       "ShouldKeepTheExcludedSession",
+			Repository: nil,
+			Exclude:    true,
+			Expected:   "",
+			Remaining:  2,
+		},
+		{
+			Name: "ShouldAttemptEveryDomainAndJoinTheFailures",
+			Repository: func(base *testRepository) Repository {
+				return &destroyFailingRepository{testRepository: base, lookup: true}
+			},
+			Exclude: false,
+			Expected: "error destroying the sessions on the cookie domain 'example.com': error occurred retrieving the sessions from backend: lookup failed\n" +
+				"error destroying the sessions on the cookie domain 'example.org': error occurred retrieving the sessions from backend: lookup failed",
+			Remaining: 3,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			base := newTestRepository()
+
+			var repository Repository = base
+
+			if tc.Repository != nil {
+				repository = tc.Repository(base)
+			}
+
+			provider := &DefaultProvider{strategies: map[string]Strategy{}}
+
+			for _, domain := range []string{"example.org", testDomain} {
+				provider.strategies[domain] = newTestStrategyWithRepository(t, repository, func(config *schema.SessionCookie) {
+					config.Domain = domain
+				})
+			}
+
+			var exclude []string
+
+			for _, session := range []struct{ domain, username string }{{testDomain, testUsername}, {"example.org", testUsername}, {"example.org", "fred"}} {
+				strategy, err := provider.GetStrategy(session.domain)
+				require.NoError(t, err)
+
+				userSession := strategy.New(session.username)
+
+				require.NoError(t, strategy.Save(newTestContext(), &userSession))
+
+				if tc.Exclude && session.domain == "example.org" && session.username == testUsername {
+					exclude = append(exclude, userSession.PublicID)
+				}
+			}
+
+			err := provider.DestroyByUsername(context.Background(), testUsername, exclude...)
+
+			if tc.Expected == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Expected)
+			}
+
+			assert.Len(t, base.data, tc.Remaining)
+		})
+	}
 }
 
 func TestNewProviderShouldReturnCodecErrors(t *testing.T) {

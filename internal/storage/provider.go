@@ -27,6 +27,31 @@ type Provider interface {
 	Close() (err error)
 
 	/*
+		Implementation for Basic User Metadata
+	*/
+
+	// CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date,
+	// replacing any existing record for the user so the last sign in and last password change dates are cleared.
+	CreateNewUserMetadata(ctx context.Context, username string) (err error)
+
+	// LoadUserMetadataByUsername load the user metadata for a specific user.
+	LoadUserMetadataByUsername(ctx context.Context, username string) (userMetadata model.UserInfo, err error)
+
+	// UpdateUserSignInDateByUsername saves the provided time as the last time a user logged in successfully, creating
+	// the user metadata record if it does not exist.
+	UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) (err error)
+
+	// DeleteUserByUsername deletes a specific user from the storage provider.
+	DeleteUserByUsername(ctx context.Context, username string) (err error)
+
+	// DeleteUserPreferencesByUsername deletes the preferences of a specific user from the storage provider.
+	DeleteUserPreferencesByUsername(ctx context.Context, username string) (err error)
+
+	// UpdatePasswordChangedDateByUsername saves the provided time as the last time a user changed their password,
+	// creating the user metadata record if it does not exist.
+	UpdatePasswordChangedDateByUsername(ctx context.Context, username string, changedAt time.Time) (err error)
+
+	/*
 		Implementation for Basic User Information.
 	*/
 
@@ -36,8 +61,15 @@ type Provider interface {
 	// LoadPreferred2FAMethod load the preferred method for 2FA for a username from the storage provider.
 	LoadPreferred2FAMethod(ctx context.Context, username string) (method string, err error)
 
-	// LoadUserInfo loads the model.UserInfo from the storage provider.
+	// LoadUserInfo loads the model.UserInfo from the storage provider for a specific user.
 	LoadUserInfo(ctx context.Context, username string) (info model.UserInfo, err error)
+
+	// LoadAllUserInfoAndMetadata loads the model.UserInfo from the storage provider for all users.
+	LoadAllUserInfoAndMetadata(ctx context.Context) (info []model.UserInfo, err error)
+
+	// LoadUserInfoAndMetadataByUsername loads the model.UserInfo from the storage provider for a specific user including
+	// the metadata dates, returning [sql.ErrNoRows] when the user has no stored data.
+	LoadUserInfoAndMetadataByUsername(ctx context.Context, username string) (info model.UserInfo, err error)
 
 	/*
 		Implementation for User Opaque Identifiers.
@@ -122,6 +154,10 @@ type Provider interface {
 	// LoadWebAuthnUserByUserID loads a registered WebAuthn user from the storage provider.
 	LoadWebAuthnUserByUserID(ctx context.Context, rpid, userID string) (user *model.WebAuthnUser, err error)
 
+	// DeleteWebAuthnUsersByUsername deletes the WebAuthn user handles of a specific user for every relying party from
+	// the storage provider.
+	DeleteWebAuthnUsersByUsername(ctx context.Context, username string) (err error)
+
 	/*
 		Implementation for User WebAuthn Device Registrations.
 	*/
@@ -180,6 +216,10 @@ type Provider interface {
 	// RevokeIdentityVerification marks an identity verification record in the storage provider as revoked.
 	RevokeIdentityVerification(ctx context.Context, jti string, ip model.NullIP) (err error)
 
+	// DeleteIdentityVerificationsByUsername deletes every identity verification record of a specific user which has not
+	// been consumed from the storage provider.
+	DeleteIdentityVerificationsByUsername(ctx context.Context, username string) (err error)
+
 	// FindIdentityVerification checks if an identity verification record is in the storage provider and active.
 	FindIdentityVerification(ctx context.Context, jti string) (found bool, err error)
 
@@ -200,6 +240,10 @@ type Provider interface {
 
 	// RevokeOneTimeCode revokes a one-time code in the storage provider using the public ID.
 	RevokeOneTimeCode(ctx context.Context, id uuid.UUID, ip model.IP) (err error)
+
+	// RevokeOneTimeCodeByID revokes a one-time code in the storage provider using the id regardless of whether it has
+	// been consumed. Revoking a one-time code which has already been revoked or doesn't exist is not an error.
+	RevokeOneTimeCodeByID(ctx context.Context, id int, ip model.IP) (err error)
 
 	// LoadOneTimeCode loads a one-time code from the storage provider given a username, intent, and code.
 	LoadOneTimeCode(ctx context.Context, username string, ip model.IP, intent, raw string) (code *model.OneTimeCode, err error)
@@ -330,6 +374,11 @@ type Provider interface {
 
 	// RevokeOAuth2SessionByRequestID marks an OAuth2.0 session as revoked in the storage provider.
 	RevokeOAuth2SessionByRequestID(ctx context.Context, sessionType OAuth2SessionType, requestID string) (err error)
+
+	// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session, revokes every OAuth 2.0 consent
+	// pre-configuration, and expires every OAuth 2.0 consent session of every opaque identifier of a specific user in a
+	// single transaction. The opaque identifiers themselves are retained.
+	RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error)
 
 	// DeactivateOAuth2Session marks an OAuth2.0 session as inactive in the storage provider.
 	DeactivateOAuth2Session(ctx context.Context, sessionType OAuth2SessionType, signature string) (err error)

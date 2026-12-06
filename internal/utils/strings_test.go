@@ -13,6 +13,95 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestIsEmptyValue(t *testing.T) {
+	empty := ""
+	value := "value"
+
+	testCases := []struct {
+		Name     string
+		have     any
+		expected bool
+	}{
+		{Name: "ShouldBeEmptyWhenNil", have: nil, expected: true},
+		{Name: "ShouldBeEmptyWhenEmptyString", have: "", expected: true},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyString", have: "value", expected: false},
+		{Name: "ShouldBeEmptyWhenEmptyStringSlice", have: []string{}, expected: true},
+		{Name: "ShouldBeEmptyWhenNilStringSlice", have: []string(nil), expected: true},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyStringSlice", have: []string{"value"}, expected: false},
+		{Name: "ShouldBeEmptyWhenEmptyAnySlice", have: []any{}, expected: true},
+		{Name: "ShouldBeEmptyWhenNilAnySlice", have: []any(nil), expected: true},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyAnySlice", have: []any{"a"}, expected: false},
+		{Name: "ShouldNotBeEmptyWhenFalse", have: false, expected: false},
+		{Name: "ShouldNotBeEmptyWhenEmptyMap", have: map[string]any{}, expected: false},
+		{Name: "ShouldNotBeEmptyWhenNonEmptyMap", have: map[string]any{"a": "b"}, expected: false},
+		{Name: "ShouldNotBeEmptyWhenZeroNumber", have: 0, expected: false},
+		{Name: "ShouldNotBeEmptyWhenNonZeroNumber", have: 1, expected: false},
+		{Name: "ShouldNotBeEmptyWhenPointerToEmptyString", have: &empty, expected: false},
+		{Name: "ShouldNotBeEmptyWhenPointerToString", have: &value, expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, IsEmptyValue(tc.have))
+		})
+	}
+}
+
+func TestStripEmpty(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     map[string]any
+		expected map[string]any
+	}{
+		{
+			name:     "ShouldRemoveEmptyString",
+			have:     map[string]any{"a": "value", "b": ""},
+			expected: map[string]any{"a": "value"},
+		},
+		{
+			name:     "ShouldRemoveNil",
+			have:     map[string]any{"a": "value", "b": nil},
+			expected: map[string]any{"a": "value"},
+		},
+		{
+			name:     "ShouldRemoveEmptySlice",
+			have:     map[string]any{"a": "value", "b": []any{}},
+			expected: map[string]any{"a": "value"},
+		},
+		{
+			name:     "ShouldKeepNonEmptySlice",
+			have:     map[string]any{"a": []any{"x"}},
+			expected: map[string]any{"a": []any{"x"}},
+		},
+		{
+			name:     "ShouldRemoveEmptyNestedMap",
+			have:     map[string]any{"a": "value", "b": map[string]any{"c": ""}},
+			expected: map[string]any{"a": "value"},
+		},
+		{
+			name:     "ShouldKeepNonEmptyNestedMap",
+			have:     map[string]any{"a": map[string]any{"b": "value"}},
+			expected: map[string]any{"a": map[string]any{"b": "value"}},
+		},
+		{
+			name:     "ShouldKeepZeroValueNumbersAndFalse",
+			have:     map[string]any{"a": 0, "b": false},
+			expected: map[string]any{"a": 0, "b": false},
+		},
+		{
+			name:     "ShouldHandleEmptyMap",
+			have:     map[string]any{},
+			expected: map[string]any{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, StripEmpty(tc.have))
+		})
+	}
+}
+
 func TestIsStringAbsURL(t *testing.T) {
 	testCases := []struct {
 		name string

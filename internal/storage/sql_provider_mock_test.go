@@ -314,6 +314,26 @@ func TestSQLProviderSimpleExecErrors(t *testing.T) {
 			expectErr: "error deleting preferred duo device for user 'john': boom",
 		},
 		{
+			name: "ShouldReturnErrDeleteUserPreferencesByUsername",
+			setup: func(db *mocks.MockSQLXDB) {
+				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), "john").Return(nil, errors.New("boom"))
+			},
+			invoke: func(p *storage.SQLProvider) error {
+				return p.DeleteUserPreferencesByUsername(context.Background(), "john")
+			},
+			expectErr: "error deleting preferences for user 'john': boom",
+		},
+		{
+			name: "ShouldReturnErrDeleteWebAuthnUsersByUsername",
+			setup: func(db *mocks.MockSQLXDB) {
+				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), "john").Return(nil, errors.New("boom"))
+			},
+			invoke: func(p *storage.SQLProvider) error {
+				return p.DeleteWebAuthnUsersByUsername(context.Background(), "john")
+			},
+			expectErr: "error deleting WebAuthn user handles for user 'john': boom",
+		},
+		{
 			name: "ShouldReturnErrConsumeIdentityVerification",
 			setup: func(db *mocks.MockSQLXDB) {
 				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), "jti").Return(nil, errors.New("boom"))
