@@ -88,15 +88,20 @@ func (rs *RodSession) doClickIfPresent(t *testing.T, page *rod.Page, id string) 
 }
 
 func (rs *RodSession) doShowAdditionalFields(t *testing.T, page *rod.Page, toggleID, fieldID string) {
+	var (
+		text string
+		last error
+	)
+
 	deadline := time.Now().Add(elementActionBudget)
 
 	for !rs.CheckElementExistsLocatedByID(t, page, fieldID) {
-		require.False(t, time.Now().After(deadline), "field '%s' was not shown by '%s'", fieldID, toggleID)
+		require.False(t, time.Now().After(deadline), "field '%s' was not shown by '%s' reading '%s': %v", fieldID, toggleID, text, last)
 
-		if toggle, err := page.Sleeper(rod.NotFoundSleeper).Element("#" + toggleID); err == nil {
-			if text, err := toggle.Text(); err == nil && strings.HasPrefix(text, "Show") {
-				_ = toggle.Timeout(elementLocateBudget).Click("left", 1)
-			}
+		if toggle, err := page.Sleeper(rod.NotFoundSleeper).Element("#" + toggleID); err != nil {
+			last = err
+		} else if text, last = toggle.Text(); last == nil && strings.HasPrefix(strings.ToLower(text), "show") {
+			last = toggle.Timeout(elementLocateBudget).Click("left", 1)
 		}
 
 		time.Sleep(200 * time.Millisecond)
