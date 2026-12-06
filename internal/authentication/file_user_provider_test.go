@@ -48,6 +48,11 @@ func TestFileUserProviderConcurrentWritesShouldSerializeSave(t *testing.T) {
 
 		done := make(chan struct{})
 
+		var (
+			addMu     sync.Mutex
+			addErrors []error
+		)
+
 		go func() {
 			defer close(done)
 
@@ -77,7 +82,7 @@ func TestFileUserProviderConcurrentWritesShouldSerializeSave(t *testing.T) {
 
 					username := fmt.Sprintf("concurrent%d", i)
 
-					_ = provider.Management.AddUser(&UserDetailsExtended{
+					err := provider.Management.AddUser(&UserDetailsExtended{
 						UserDetails: &UserDetails{
 							Username:    username,
 							DisplayName: username,
@@ -85,6 +90,12 @@ func TestFileUserProviderConcurrentWritesShouldSerializeSave(t *testing.T) {
 						},
 						Password: "apple123",
 					})
+
+					addMu.Lock()
+
+					addErrors = append(addErrors, err)
+
+					addMu.Unlock()
 				}(i)
 
 				wg.Add(1)
@@ -104,6 +115,22 @@ func TestFileUserProviderConcurrentWritesShouldSerializeSave(t *testing.T) {
 		case <-time.After(timeout):
 			t.Fatalf("deadlock detected: the concurrent workload did not complete within %s", timeout)
 		}
+
+		addMu.Lock()
+
+		assert.Len(t, addErrors, concurrency)
+
+		for _, err := range addErrors {
+			assert.NoError(t, err)
+		}
+
+		addMu.Unlock()
+
+		detector.mu.Lock()
+
+		assert.GreaterOrEqual(t, detector.saves, concurrency)
+
+		detector.mu.Unlock()
 
 		assert.False(t, detector.overlapped, "two Save() calls ran concurrently: writes are not properly serialized by the provider mutex")
 	})
@@ -391,11 +418,15 @@ func TestFileUserProviderListUsers(t *testing.T) {
 		setup    func(t *testing.T, provider *FileUserProvider, path string)
 		err      string
 		expected []string
+
+		displayName string
 	}{
 		{
 			Name:     "ShouldListAllUsersIncludingDisabled",
 			content:  UserDatabaseContent,
 			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+
+			displayName: "Harry Potter",
 		},
 		{
 			Name:    "ShouldReloadChangedDatabase",
@@ -404,6 +435,8 @@ func TestFileUserProviderListUsers(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
 			},
 			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+
+			displayName: "Harry External",
 		},
 		{
 			Name:    "ShouldReturnReloadError",
@@ -422,6 +455,8 @@ func TestFileUserProviderListUsers(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
 			},
 			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+
+			displayName: "Harry Potter",
 		},
 	}
 
@@ -449,9 +484,17 @@ func TestFileUserProviderListUsers(t *testing.T) {
 
 				actual := make([]string, 0, len(users))
 
+				var displayName string
+
 				for _, user := range users {
 					actual = append(actual, user.Username)
+
+					if user.Username == "harry" {
+						displayName = user.DisplayName
+					}
 				}
+
+				assert.Equal(t, tc.displayName, displayName)
 
 				assert.ElementsMatch(t, tc.expected, actual)
 			})
@@ -1402,6 +1445,7 @@ type concurrentSaveDetectingDatabase struct {
 	mu         sync.Mutex
 	busy       bool
 	overlapped bool
+	saves      int
 }
 
 func (d *concurrentSaveDetectingDatabase) Save() (err error) {
@@ -1411,6 +1455,7 @@ func (d *concurrentSaveDetectingDatabase) Save() (err error) {
 	}
 
 	d.busy = true
+	d.saves++
 	d.mu.Unlock()
 
 	time.Sleep(5 * time.Millisecond)

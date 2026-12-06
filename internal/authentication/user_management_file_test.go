@@ -711,9 +711,8 @@ func TestFileUserManagementAddUser(t *testing.T) {
 			search: schema.AuthenticationBackendFileSearch{CaseInsensitive: true},
 			modify: func(t *testing.T, user *UserDetailsExtended) {
 				user.Emails = []string{"other@example.com"}
-				user.Profile = mustParseURL(t, "ftp://example.com/profile")
 			},
-			err:     "user details are invalid for user 'harry.potter@authelia.com': error occurred parsing user details for 'harry.potter@authelia.com': failed to parse the 'profile' attribute with value 'ftp://example.com/profile': invalid URL scheme 'ftp' for the attribute",
+			err:     "user details are invalid for user 'harry.potter@authelia.com': error loading authentication database: username 'harry.potter@authelia.com' is configured as an email for user with username 'harry' which isn't allowed when case-insensitive search is enabled",
 			invalid: true,
 			expect: func(t *testing.T, provider *FileUserProvider, path string) {
 				assertTestFileUserManagementRemaining(t, provider, []string{"bob", "dis", "enumeration", "harry", "james", "john"}, 6)
