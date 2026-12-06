@@ -46,6 +46,27 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldSweepRefreshAndAccessTokensFirstAndLast",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataOAuth2State(t, ctx, provider, "john", testUserMetadataSubjectJohn, time.Now().Add(time.Hour))
+
+				provider.db = &testUserMetadataSQLXDB{SQLXDB: provider.db}
+			},
+			Err: "",
+			Assert: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				db, ok := provider.db.(*testUserMetadataSQLXDB)
+				require.True(t, ok)
+				require.Len(t, db.queries, 10)
+
+				assert.Equal(t, provider.sqlRevokeOAuth2RefreshTokenSessionsByUsername, db.queries[0])
+				assert.Equal(t, provider.sqlRevokeOAuth2AccessTokenSessionsByUsername, db.queries[1])
+				assert.Equal(t, provider.sqlRevokeOAuth2RefreshTokenSessionsByUsername, db.queries[8])
+				assert.Equal(t, provider.sqlRevokeOAuth2AccessTokenSessionsByUsername, db.queries[9])
+
+				assertTestUserMetadataOAuth2StateRevoked(t, ctx, provider, testUserMetadataSubjectJohn)
+			},
+		},
+		{
 			Name: "ShouldNotExtendExpiredConsentSession",
 			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
 				newTestUserMetadataOAuth2State(t, ctx, provider, "john", testUserMetadataSubjectJohn, testUserMetadataExpired)
@@ -1076,6 +1097,7 @@ type testUserMetadataSQLXDB struct {
 	beginErr    error
 	commitErr   error
 	rollbackErr error
+	queries     []string
 }
 
 func (db *testUserMetadataSQLXDB) BeginTxx(ctx context.Context, opts *sql.TxOptions) (tx SQLXTx, err error) {
@@ -1087,14 +1109,21 @@ func (db *testUserMetadataSQLXDB) BeginTxx(ctx context.Context, opts *sql.TxOpti
 		return nil, err
 	}
 
-	return &testUserMetadataSQLXTx{SQLXTx: tx, commitErr: db.commitErr, rollbackErr: db.rollbackErr}, nil
+	return &testUserMetadataSQLXTx{SQLXTx: tx, db: db, commitErr: db.commitErr, rollbackErr: db.rollbackErr}, nil
 }
 
 type testUserMetadataSQLXTx struct {
 	SQLXTx
 
+	db          *testUserMetadataSQLXDB
 	commitErr   error
 	rollbackErr error
+}
+
+func (tx *testUserMetadataSQLXTx) ExecContext(ctx context.Context, query string, args ...any) (result sql.Result, err error) {
+	tx.db.queries = append(tx.db.queries, query)
+
+	return tx.SQLXTx.ExecContext(ctx, query, args...)
 }
 
 func (tx *testUserMetadataSQLXTx) Commit() (err error) {

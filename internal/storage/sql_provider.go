@@ -740,7 +740,10 @@ func (p *SQLProvider) DeleteWebAuthnUsersByUsername(ctx context.Context, usernam
 
 // RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session, revokes every OAuth 2.0 consent
 // pre-configuration, and expires every OAuth 2.0 consent session of every opaque identifier of a specific user in a
-// single transaction. The opaque identifiers themselves are retained.
+// single transaction. The opaque identifiers themselves are retained. The refresh token sessions and then the access
+// token sessions are revoked first, so a refresh token rotation that is in flight is blocked by or invalidated by the
+// revocation, and they are revoked again last, so tokens a rotation committed while the other statements ran are
+// revoked as well.
 func (p *SQLProvider) RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error) {
 	var tx SQLXTx
 
@@ -755,14 +758,16 @@ func (p *SQLProvider) RevokeOAuth2SessionsByUsername(ctx context.Context, userna
 		query string
 		args  []any
 	}{
+		{"refresh token sessions", p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, []any{username}},
 		{"access token sessions", p.sqlRevokeOAuth2AccessTokenSessionsByUsername, []any{username}},
 		{"authorize code sessions", p.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername, []any{username}},
 		{"device code sessions", p.sqlRevokeOAuth2DeviceCodeSessionsByUsername, []any{username}},
 		{"openid connect sessions", p.sqlRevokeOAuth2OpenIDConnectSessionsByUsername, []any{username}},
 		{"pkce request sessions", p.sqlRevokeOAuth2PKCERequestSessionsByUsername, []any{username}},
-		{"refresh token sessions", p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, []any{username}},
 		{"consent pre-configurations", p.sqlRevokeOAuth2ConsentPreConfigurationsByUsername, []any{username}},
 		{"consent sessions", p.sqlExpireOAuth2ConsentSessionsByUsername, []any{now, now, username}},
+		{"refresh token sessions", p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, []any{username}},
+		{"access token sessions", p.sqlRevokeOAuth2AccessTokenSessionsByUsername, []any{username}},
 	}
 
 	for _, q := range queries {
