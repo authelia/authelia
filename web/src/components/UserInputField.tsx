@@ -108,7 +108,7 @@ const UserFormField = <T extends CreateUserRequest | UserDetailsExtended = Creat
 }: UserFormFieldProps<T>) => {
     const generatedId = useId();
     const idPrefix = explicitIdPrefix ?? generatedId;
-    const error = get(errors, field.name);
+    const error = get(errors, field.name) as FormFieldError | undefined;
 
     switch (field.name as string) {
         case "username":
