@@ -6,6 +6,7 @@ package suites
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -84,6 +85,22 @@ func (rs *RodSession) doClickIfPresent(t *testing.T, page *rod.Page, id string) 
 
 	rs.ClickElementLocatedByID(t, page, id)
 	require.NoError(t, page.WaitStable(time.Millisecond*100))
+}
+
+func (rs *RodSession) doShowAdditionalFields(t *testing.T, page *rod.Page, toggleID, fieldID string) {
+	deadline := time.Now().Add(elementActionBudget)
+
+	for !rs.CheckElementExistsLocatedByID(t, page, fieldID) {
+		require.False(t, time.Now().After(deadline), "field '%s' was not shown by '%s'", fieldID, toggleID)
+
+		if toggle, err := page.Sleeper(rod.NotFoundSleeper).Element("#" + toggleID); err == nil {
+			if text, err := toggle.Text(); err == nil && strings.HasPrefix(text, "Show") {
+				_ = toggle.Timeout(elementLocateBudget).Click("left", 1)
+			}
+		}
+
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 func (rs *RodSession) doScrollTableRight(t *testing.T, page *rod.Page, tableID string) {
@@ -271,9 +288,7 @@ func (rs *RodSession) doUserManagementEditDisplayName(t *testing.T, page *rod.Pa
 	rs.WaitElementLocatedByID(t, page, "edit-user-dialog")
 	rs.WaitElementLocatedByID(t, page, "edit-user-username")
 
-	if !rs.CheckElementExistsLocatedByID(t, page, "edit-user-display_name") {
-		rs.doClickIfPresent(t, page, "edit-user-toggle-additional")
-	}
+	rs.doShowAdditionalFields(t, page, "edit-user-toggle-additional", "edit-user-display_name")
 
 	rs.doFillTextInputByID(t, page, "edit-user-display_name", displayName)
 
