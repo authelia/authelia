@@ -577,11 +577,9 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
-		Type:        events.TypeUserPasswordChanged,
-		Username:    username,
-		DisplayName: userInfo.DisplayName,
-		Emails:      userInfo.Emails,
-		RemoteIP:    ctx.RemoteIP().String(),
+		Type:    events.TypeAdminUserPasswordChanged,
+		Subject: subjectFromDetails(username, userInfo),
+		Actor:   newEventActorAdministrator(ctx, userSession.Username),
 		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
 			BodyPrefix: data.BodyPrefix,
 			BodyEvent:  data.BodyEvent,
@@ -670,6 +668,10 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ActionClaim:             ActionAdminResetPassword,
 		IdentityRetrieverFunc:   nil,
 	}
+
+	actor := newEventActorAdministrator(ctx, userSession.Username)
+
+	ivArgs.Actor = &actor
 
 	if err = middlewares.MintTokenAndSendPasswordResetEmail(ctx, ivArgs, userIdentity); err != nil {
 		ctx.Logger.WithError(err).WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).Errorf("unable to send reset password email")
@@ -927,4 +929,16 @@ func applyUpdateMaskField(partial, body *authentication.UserDetailsExtended, fie
 
 func isActingAdministrator(userSession session.UserSession, username string) bool {
 	return strings.EqualFold(userSession.Username, username)
+}
+
+func newEventActorAdministrator(ctx *middlewares.AutheliaCtx, username string) events.Actor {
+	subject := events.Subject{Username: username}
+
+	if details, err := ctx.Providers.UserProvider.GetDetailsCached(username); err == nil && details != nil {
+		subject.DisplayName, subject.Emails = details.DisplayName, details.Emails
+	} else {
+		ctx.Logger.WithError(err).Debugf("Unable to look up the details of administrator '%s' for the webhook event actor", username)
+	}
+
+	return events.NewActorAdministrator(subject, ctx.RemoteIP().String())
 }

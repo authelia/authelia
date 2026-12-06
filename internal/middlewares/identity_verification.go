@@ -131,12 +131,23 @@ func mintTokenAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs,
 
 	err = ctx.Providers.Notifier.Send(ctx, identity.Address(), args.MailTitle, ctx.Providers.Templates.GetIdentityVerificationJWTEmailTemplate(), data)
 
-	ctx.EmitEvent(events.NewEvent(&events.DataIdentityVerification{
-		Action:      args.ActionClaim,
+	subject := events.Subject{
 		Username:    identity.Username,
 		DisplayName: identity.DisplayName,
 		Emails:      []string{identity.Email},
-		RemoteIP:    ctx.RemoteIP().String(),
+	}
+
+	eventType := events.TypeUserIdentityVerificationStarted
+
+	if args.Actor != nil && args.Actor.Role == events.ActorRoleAdministrator {
+		eventType = events.TypeAdminUserIdentityVerificationStarted
+	}
+
+	ctx.EmitEvent(events.NewEvent(&events.DataIdentityVerification{
+		Type:    eventType,
+		Action:  args.ActionClaim,
+		Subject: subject,
+		Actor:   newEventIdentityVerificationActor(args.Actor, subject, ctx.RemoteIP().String()),
 		Notification: ctx.NewNotification(err, args.MailTitle, []events.Recipient{
 			{Email: identity.Email, Username: identity.Username, DisplayName: identity.DisplayName},
 		}, &events.NotificationValues{
@@ -354,4 +365,12 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 
 		next(ctx, claims.Username, claims.Action)
 	}
+}
+
+func newEventIdentityVerificationActor(actor *events.Actor, subject events.Subject, remoteIP string) events.Actor {
+	if actor != nil {
+		return *actor
+	}
+
+	return events.NewActorUser(subject, remoteIP)
 }

@@ -133,10 +133,12 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving user details")
 
+		subject := events.Subject{Username: username}
+
 		ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
 			Type:         events.TypeUserPasswordChanged,
-			Username:     username,
-			RemoteIP:     ctx.RemoteIP().String(),
+			Subject:      subject,
+			Actor:        events.NewActorUser(subject, ctx.RemoteIP().String()),
 			Notification: ctx.NewNotification(err, "Password changed successfully", nil, nil),
 		}))
 
@@ -178,12 +180,12 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
 	}
 
+	subject := subjectFromDetails(username, userInfo)
+
 	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
-		Type:        events.TypeUserPasswordChanged,
-		Username:    username,
-		DisplayName: userInfo.DisplayName,
-		Emails:      userInfo.Emails,
-		RemoteIP:    ctx.RemoteIP().String(),
+		Type:    events.TypeUserPasswordChanged,
+		Subject: subject,
+		Actor:   events.NewActorUser(subject, ctx.RemoteIP().String()),
 		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
 			BodyPrefix: data.BodyPrefix,
 			BodyEvent:  data.BodyEvent,

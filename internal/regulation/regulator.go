@@ -108,7 +108,7 @@ func (r *Regulator) handleAttemptPossibleBannedIP(ctx Context, since time.Time) 
 
 	ctx.EmitEvent(events.NewEvent(&events.DataBan{
 		Type:       events.TypeSecurityBanApplied,
-		RemoteIP:   ctx.RemoteIP().String(),
+		Actor:      events.NewActorUser(events.Subject{}, ctx.RemoteIP().String()),
 		Target:     ip.String(),
 		TargetType: events.TargetTypeIP,
 		Expires:    formatExpiresRFC3339(banexp),
@@ -155,7 +155,7 @@ func (r *Regulator) handleAttemptPossibleBannedUser(ctx Context, since time.Time
 	ctx.EmitEvent(events.NewEvent(&events.DataBan{
 		Type:       events.TypeSecurityBanApplied,
 		Username:   username,
-		RemoteIP:   ctx.RemoteIP().String(),
+		Actor:      events.NewActorUser(events.Subject{Username: username}, ctx.RemoteIP().String()),
 		Target:     username,
 		TargetType: events.TargetTypeUser,
 		Expires:    formatExpiresRFC3339(banexp),

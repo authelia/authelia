@@ -57,7 +57,13 @@ Every payload is a [CloudEvents] 1.0 document in structured JSON mode.
     "username": "john",
     "display_name": "John Smith",
     "emails": ["john@example.com"],
-    "remote_ip": "198.51.100.12",
+    "actor": {
+      "username": "john",
+      "display_name": "John Smith",
+      "emails": ["john@example.com"],
+      "remote_ip": "198.51.100.12",
+      "role": "user"
+    },
     "notification": {
       "sent": true,
       "recipients": [
@@ -511,7 +517,7 @@ receiver acts on. A destination whose queue fills drops events.
 
 | Type                                                    | Notification | Description                                                                        |
 | :------------------------------------------------------ | :----------: | :--------------------------------------------------------------------------------- |
-| `com.authelia.user.password.changed`                    |     yes      | A user changed their own password, or an administrator changed it for them.        |
+| `com.authelia.user.password.changed`                    |     yes      | A user changed their own password from the settings area.                          |
 | `com.authelia.user.password.reset`                      |     yes      | A user completed a password reset.                                                 |
 | `com.authelia.user.password.reset_failed`               |     yes      | A password reset was refused by the password policy or the authentication backend. |
 | `com.authelia.user.credential.totp.added`               |     yes      | A user registered a One-Time Password configuration.                               |
@@ -521,14 +527,17 @@ receiver acts on. A destination whose queue fills drops events.
 | `com.authelia.user.credential.recovery_codes.generated` |     yes      | A user generated a new set of recovery codes.                                      |
 | `com.authelia.user.credential.recovery_code.used`       |     yes      | A user signed in with a recovery code.                                             |
 | `com.authelia.user.identity_verification.started`       |     yes      | An identity verification was started.                                              |
-| `com.authelia.user.session.elevation.requested`         |     yes      | A user or administrator session elevation was requested.                           |
+| `com.authelia.user.session.elevation.requested`         |     yes      | A session elevation was requested.                                                 |
+| `com.authelia.admin.user.password.changed`              |     yes      | An administrator changed the password of a user.                                   |
+| `com.authelia.admin.user.identity_verification.started` |     yes      | An administrator sent a user a password reset.                                     |
+| `com.authelia.admin.user.session.elevation.requested`   |     yes      | An administrator requested the elevation user management requires.                 |
 | `com.authelia.security.authentication.succeeded`        |      no      | An authentication attempt succeeded. See [Event volume](#event-volume).            |
 | `com.authelia.security.authentication.failed`           |      no      | An authentication attempt failed.                                                  |
 | `com.authelia.security.ban.applied`                     |      no      | Regulation banned a user or an address.                                            |
 | `com.authelia.security.ban.expired`                     |      no      | **Never emitted.** See [below](#comautheliasecuritybanexpired-is-never-emitted).   |
 | `com.authelia.system.startup_check`                     |      no      | A connectivity probe. See [below](#the-startup-check-probe).                       |
 
-The eleven notification types correspond to the notifications documented in
+The eleven `com.authelia.user.*` notification types correspond to the notifications documented in
 [Events](../../configuration/notifications/events.md). That page lists seven, because its "Second factor registered" and
 "Second factor removed" rows each map to a TOTP type and a WebAuthn type here, and it does not list the two recovery code
 notifications.
@@ -537,11 +546,23 @@ An occurrence produces one event. The email which accompanies it is described in
 [notification object](#the-notification-object), and the event is emitted after the attempt to send that email, whether
 or not it succeeded.
 
-An occurrence caused by an administrator through user management produces the same type as its self-service
-counterpart: changing a user's password produces `com.authelia.user.password.changed`, sending a user a password reset
-produces `com.authelia.user.identity_verification.started` with the `AdminResetPassword` action, and the administrator
-session elevation produces `com.authelia.user.session.elevation.requested`. The `username` is the user the occurrence
-concerns, while the `remote_ip` is the address of the administrator.
+### Administrator actions
+
+An occurrence caused through user management has its own type in the `com.authelia.admin.*` namespace, which is the
+type of its self-service counterpart with `admin.` inserted after `com.authelia.`, and carries the same payload. This
+keeps administrator actions out of a destination which selects `com.authelia.user.*`, and lets a destination select them
+all with `com.authelia.admin.*`. See [events](../../configuration/miscellaneous/webhooks.md#events).
+
+|                   Administrator type                    |             Self-service counterpart              | Occurrence                                                         |
+| :-----------------------------------------------------: | :-----------------------------------------------: | :----------------------------------------------------------------- |
+|       `com.authelia.admin.user.password.changed`        |       `com.authelia.user.password.changed`        | An administrator changed the password of a user.                   |
+| `com.authelia.admin.user.identity_verification.started` | `com.authelia.user.identity_verification.started` | An administrator sent a user a password reset.                     |
+|  `com.authelia.admin.user.session.elevation.requested`  |  `com.authelia.user.session.elevation.requested`  | An administrator requested the elevation user management requires. |
+
+The `username` of an administrator type is the user the occurrence concerns, and the [actor](#the-actor-object) names
+the administrator with the `administrator` role. The exception is the elevation, which the administrator requests for
+themselves, so both name the administrator and the actor has the `user` role. An administrator password reset has the
+`AdminResetPassword` action.
 
 {{< callout context="note" title="Note" icon="outline/info-circle" >}}
 A password reset requested for a user which does not exist, or which has no email address, produces no
@@ -550,15 +571,42 @@ A password reset requested for a user which does not exist, or which has no emai
 
 ## Common data fields
 
-|     Field      |    Type    | Presence                    | Notes                                                           |
-| :------------: | :--------: | :-------------------------- | :-------------------------------------------------------------- |
-|   `username`   |  `string`  | Always present, may be `""` | The username the occurrence concerns.                           |
-| `display_name` |  `string`  | Omitted when unavailable    | Only on the notification types.                                 |
-|    `emails`    | `[]string` | Omitted when unavailable    | Only on the notification types.                                 |
-|  `remote_ip`   |  `string`  | Omitted when unavailable    | The client address, as determined by remote address resolution. |
+|     Field      |    Type    | Presence                    | Notes                                                      |
+| :------------: | :--------: | :-------------------------- | :--------------------------------------------------------- |
+|   `username`   |  `string`  | Always present, may be `""` | The username the occurrence concerns.                      |
+| `display_name` |  `string`  | Omitted when unavailable    | Only on the notification types.                            |
+|    `emails`    | `[]string` | Omitted when unavailable    | Only on the notification types.                            |
+|    `actor`     |  `object`  | Always present              | Who caused the occurrence. See [below](#the-actor-object). |
 
-Of these fields the `com.authelia.security.*` types carry `username` and `remote_ip` only, and `username` may be empty.
-The fields each of them adds are documented under [Authentication](#authentication) and [Bans](#bans).
+Of the fields describing the user, the `com.authelia.security.*` types carry `username` only, and it may be empty. The
+fields each of them adds are documented under [Authentication](#authentication) and [Bans](#bans).
+
+### The actor object
+
+The `actor` describes who caused the occurrence, with the same fields as the user the occurrence concerns plus the
+client address and a role. The client address is only ever found here.
+
+|     Field      |    Type    | Presence                    | Notes                                                                       |
+| :------------: | :--------: | :-------------------------- | :-------------------------------------------------------------------------- |
+|   `username`   |  `string`  | Always present, may be `""` | The username of the actor.                                                  |
+| `display_name` |  `string`  | Omitted when unavailable    | The display name of the actor.                                              |
+|    `emails`    | `[]string` | Omitted when unavailable    | The email addresses of the actor.                                           |
+|  `remote_ip`   |  `string`  | Omitted when unavailable    | The client address, as determined by remote address resolution.             |
+|     `role`     |  `string`  | Always present              | `user`, `administrator`, or `system`. See the table below for their values. |
+
+|      Role       | Meaning                                                                                                      |
+| :-------------: | :----------------------------------------------------------------------------------------------------------- |
+|     `user`      | The user the occurrence concerns caused it themselves. The actor names the same user as the event.           |
+| `administrator` | An administrator caused it on behalf of the user through user management. The actor names the administrator. |
+|    `system`     | Authelia caused it without a client, which is only the [startup check probe](#the-startup-check-probe).      |
+
+Test `role` to tell an administrator's action from the user's own rather than comparing usernames.
+
+On the `com.authelia.security.*` types the actor is the client which made the attempt. Its `username` is the user named
+by the attempt, which is empty when nobody was named or the user could not be resolved, and its `display_name` and
+`emails` are omitted. A password reset is requested without signing in, so the actor of a self-service
+`com.authelia.user.identity_verification.started` is the user the reset was requested for, at the address which
+requested it.
 
 ### Presence versus value
 
@@ -566,6 +614,7 @@ These fields are always serialized, even when the value is `""` or `false`, and 
 published schemas:
 
 - `username`, on every event type.
+- `actor`, and its `username` and `role`, on every event type.
 - `stage` and `method`, on the `com.authelia.security.authentication.*` types.
 - `target` and `target_type`, on the `com.authelia.security.ban.*` types.
 - `probe`, on `com.authelia.system.startup_check`.
@@ -658,25 +707,29 @@ The populated fields of `values` depend on the event type.
 
 \* Redacted by default. See [Redaction](#redaction).
 
-The published schemas permit every one of these fields on all eleven types, because the types share one `values`
-structure. This table describes what each type carries.
+Each `com.authelia.admin.*` type carries the fields of its self-service counterpart.
+
+The published schemas permit every one of these fields on all of the notification types, because the types share one
+`values` structure. This table describes what each type carries.
 
 ### Per-type additional fields
 
-| Type                                              | Field         |   Type   | Notes                                                                                        |
-| :------------------------------------------------ | :------------ | :------: | :------------------------------------------------------------------------------------------- |
-| `com.authelia.user.credential.*`                  | `description` | `string` | The user supplied description of a WebAuthn credential. Omitted for other credentials.       |
-| `com.authelia.user.identity_verification.started` | `action`      | `string` | The action the verification authorizes. The only value currently emitted is `ResetPassword`. |
+| Type                                              | Field         |   Type   | Notes                                                                                                                |
+| :------------------------------------------------ | :------------ | :------: | :------------------------------------------------------------------------------------------------------------------- |
+| `com.authelia.user.credential.*`                  | `description` | `string` | The user supplied description of a WebAuthn credential. Omitted for other credentials.                               |
+| `com.authelia.user.identity_verification.started` | `action`      | `string` | The action the verification authorizes. `ResetPassword`, or `AdminResetPassword` on the `com.authelia.admin.*` type. |
 
 ## Redaction
 
-Two event types carry credential equivalent values. These fields are omitted, not nulled or masked, unless the
+Four event types carry credential equivalent values. These fields are omitted, not nulled or masked, unless the
 destination sets [disable_redaction](../../configuration/miscellaneous/webhooks.md#disable_redaction).
 
-| Type                                              | Redacted fields                        |
-| :------------------------------------------------ | :------------------------------------- |
-| `com.authelia.user.identity_verification.started` | `link_url`, `revocation_link_url`      |
-| `com.authelia.user.session.elevation.requested`   | `one_time_code`, `revocation_link_url` |
+| Type                                                    | Redacted fields                        |
+| :------------------------------------------------------ | :------------------------------------- |
+| `com.authelia.user.identity_verification.started`       | `link_url`, `revocation_link_url`      |
+| `com.authelia.user.session.elevation.requested`         | `one_time_code`, `revocation_link_url` |
+| `com.authelia.admin.user.identity_verification.started` | `link_url`, `revocation_link_url`      |
+| `com.authelia.admin.user.session.elevation.requested`   | `one_time_code`, `revocation_link_url` |
 
 {{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
 A receiver of unredacted payloads holds values which complete a password reset or a session elevation for the named
@@ -746,7 +799,7 @@ happens on two paths:
 - **Passkey failures.** Every passkey failure carries an empty username, except a refusal because the user is banned
   and a failure to regenerate the session.
 
-Correlate these events on `remote_ip`.
+Correlate these events on `actor.remote_ip`.
 
 ### Bans
 
@@ -758,10 +811,10 @@ Correlate these events on `remote_ip`.
 | `target_type` | `string` | `user` or `ip`.                                    |
 |   `expires`   | `string` | RFC 3339 timestamp. Present on `applied` only.     |
 
-| `target_type` | `target`     | `username`   | `remote_ip`                         |
-| :-----------: | :----------- | :----------- | :---------------------------------- |
-|     `ip`      | The address  | `""`         | The address                         |
-|    `user`     | The username | The username | The address which triggered the ban |
+| `target_type` | `target`     | `username`   | `actor.username` | `actor.remote_ip`                   |
+| :-----------: | :----------- | :----------- | :--------------- | :---------------------------------- |
+|     `ip`      | The address  | `""`         | `""`             | The address                         |
+|    `user`     | The username | The username | The username     | The address which triggered the ban |
 
 The envelope [subject](#subject) is the `target`.
 
@@ -778,7 +831,7 @@ To track active bans, schedule the expiry from the `expires` field of `com.authe
 
 When an attempt is refused because the address is banned, the `username` on the
 `com.authelia.security.authentication.failed` event is the user who made the attempt, and the address is in
-`remote_ip`. The address is never placed in `username`.
+`actor.remote_ip`. The address is never placed in `username`.
 
 When the user cannot be resolved the `username` is empty, as described under
 [An empty username on a failure is normal](#an-empty-username-on-a-failure-is-normal).
@@ -807,11 +860,12 @@ the credentials. It is always sent as a single event request, regardless of the 
 the handshake or has not confirmed it. A failed check is logged as a warning and never prevents startup.
 
 It does not describe an occurrence, so a receiver must not record it as an authentication, a security signal, or an
-audit entry. Its `data` object carries `probe` set to `true`. Acknowledge it with a `2xx` and discard it.
+audit entry. Its `data` object carries `probe` set to `true`, and its actor has the `system` role. Acknowledge it with a
+`2xx` and discard it.
 
 ## Schemas
 
-Fifteen [JSON Schema] documents are published: one per event type, one for the envelope, and one for the batched array.
+A [JSON Schema] document is published for each event type, plus one for the envelope and one for the batched array.
 
 ```text
 https://www.authelia.com/schemas/webhooks/v1/envelope.json

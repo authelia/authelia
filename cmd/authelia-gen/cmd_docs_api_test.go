@@ -116,7 +116,7 @@ func TestOpenAPIWebhookSchemaDocumentsShouldCoverEveryPayload(t *testing.T) {
 
 	assert.True(t, sort.StringsAreSorted(names), "The documents must be in a deterministic order so the generated block is stable.")
 
-	for _, name := range []string{"Envelope", "EnvelopeBatch", "Notification", "NotificationValues", "Recipient"} {
+	for _, name := range []string{"Actor", "Envelope", "EnvelopeBatch", "Notification", "NotificationValues", "Recipient"} {
 		assert.Contains(t, names, name)
 	}
 }

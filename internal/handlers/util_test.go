@@ -276,7 +276,7 @@ func condAuthentication(mock *mocks.MockAutheliaCtx, username, eventType, stage,
 		}
 
 		return event.Type == eventType && data.Username == username &&
-			data.RemoteIP == mock.Ctx.RemoteIP().String() &&
+			data.Actor.RemoteIP == mock.Ctx.RemoteIP().String() && data.Actor.Username == username && data.Actor.Role == events.ActorRoleUser &&
 			data.Stage == stage && data.Method == method && data.Reason == reason
 	}
 }
@@ -345,7 +345,7 @@ func condUserPassword(eventType string, sent bool) func(event *events.Event) boo
 	}
 }
 
-func condSessionElevation(sent bool) func(event *events.Event) bool {
+func condSessionElevation(eventType string, sent bool) func(event *events.Event) bool {
 	return func(event *events.Event) bool {
 		data, ok := event.Data.(*events.DataSessionElevation)
 		if !ok {
@@ -358,7 +358,42 @@ func condSessionElevation(sent bool) func(event *events.Event) bool {
 
 		recipients := data.Notification.Recipients
 
-		return event.Type == events.TypeUserSessionElevationRequested && data.Username == testUsername &&
+		return event.Type == eventType && data.Username == testUsername &&
+			data.Actor.Username == testUsername && data.Actor.Role == events.ActorRoleUser &&
 			len(recipients) == 1 && recipients[0].Email == testEmail
 	}
+}
+
+func condActorAdministrator(cond func(event *events.Event) bool) func(event *events.Event) bool {
+	return func(event *events.Event) bool {
+		if !cond(event) {
+			return false
+		}
+
+		var actor events.Actor
+
+		switch data := event.Data.(type) {
+		case *events.DataUserPassword:
+			actor = data.Actor
+		case *events.DataIdentityVerification:
+			actor = data.Actor
+		case *events.DataSessionElevation:
+			actor = data.Actor
+		case *events.DataUserCredential:
+			actor = data.Actor
+		default:
+			return false
+		}
+
+		return actor.Username == "admin" && actor.Role == events.ActorRoleAdministrator && actor.RemoteIP != ""
+	}
+}
+
+func condAdminIdentityVerification(sent bool) func(event *events.Event) bool {
+	return condActorAdministrator(func(event *events.Event) bool {
+		data, ok := event.Data.(*events.DataIdentityVerification)
+
+		return ok && event.Type == events.TypeAdminUserIdentityVerificationStarted && data.Action == ActionAdminResetPassword &&
+			condNotification(data.Notification, sent)
+	})
 }

@@ -855,7 +855,7 @@ func (dispatcher *Dispatcher) StartupCheck() (err error) {
 			continue
 		}
 
-		event := events.NewEvent(&events.DataStartupCheck{Probe: true})
+		event := events.NewEvent(&events.DataStartupCheck{Actor: events.NewActorSystem(), Probe: true})
 
 		if e := d.deliver(event); e != nil {
 			err = fmt.Errorf("destination '%s': %w", d.config.Name, e)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -738,7 +739,7 @@ func TestAdminSessionElevationPOST(t *testing.T) {
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Confirm your identity for administration", gomock.Any(), gomock.Any()).
 						Return(fmt.Errorf("rejected")),
 					mock.EventsMock.EXPECT().
-						Emit(mock.Ctx, gomock.Cond(condSessionElevation(false))),
+						Emit(mock.Ctx, gomock.Cond(condSessionElevation(events.TypeAdminUserSessionElevationRequested, false))),
 				)
 			},
 			Expected:       `{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
@@ -1896,7 +1897,7 @@ func expectTestAdminElevationCodeSent(mock *mocks.MockAutheliaCtx, characters in
 			}).
 			Return(nil),
 		mock.EventsMock.EXPECT().
-			Emit(mock.Ctx, gomock.Cond(condSessionElevation(true))),
+			Emit(mock.Ctx, gomock.Cond(condSessionElevation(events.TypeAdminUserSessionElevationRequested, true))),
 	)
 }
 

@@ -77,7 +77,7 @@ func Match(selector string) (names []string) {
 
 //nolint:gochecknoinits // The registry must be complete before configuration validation runs.
 func init() {
-	for _, name := range []string{TypeUserPasswordChanged, TypeUserPasswordReset, TypeUserPasswordResetFailed} {
+	for _, name := range []string{TypeUserPasswordChanged, TypeUserPasswordReset, TypeUserPasswordResetFailed, TypeAdminUserPasswordChanged} {
 		Register(Descriptor{Type: name, New: func() Data { return &DataUserPassword{Type: name} }})
 	}
 
@@ -89,8 +89,14 @@ func init() {
 		Register(Descriptor{Type: name, New: func() Data { return &DataUserCredential{Type: name} }})
 	}
 
-	Register(Descriptor{Type: TypeUserIdentityVerificationStarted, New: func() Data { return &DataIdentityVerification{} }})
-	Register(Descriptor{Type: TypeUserSessionElevationRequested, New: func() Data { return &DataSessionElevation{} }})
+	for _, name := range []string{TypeUserIdentityVerificationStarted, TypeAdminUserIdentityVerificationStarted} {
+		Register(Descriptor{Type: name, New: func() Data { return &DataIdentityVerification{Type: name} }})
+	}
+
+	for _, name := range []string{TypeUserSessionElevationRequested, TypeAdminUserSessionElevationRequested} {
+		Register(Descriptor{Type: name, New: func() Data { return &DataSessionElevation{Type: name} }})
+	}
+
 	Register(Descriptor{Type: TypeSystemStartupCheck, New: func() Data { return &DataStartupCheck{} }})
 
 	for _, name := range []string{TypeSecurityAuthenticationSucceeded, TypeSecurityAuthenticationFailed} {

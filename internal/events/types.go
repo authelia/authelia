@@ -20,7 +20,6 @@ type Subject struct {
 	Username    string   `json:"username" jsonschema:"title=Username" jsonschema_description:"The username the occurrence concerns."`
 	DisplayName string   `json:"display_name,omitempty" jsonschema:"title=Display Name" jsonschema_description:"The display name recorded in the authentication backend."`
 	Emails      []string `json:"emails,omitempty" jsonschema:"title=Emails" jsonschema_description:"The email addresses recorded in the authentication backend."`
-	RemoteIP    string   `json:"remote_ip,omitempty" jsonschema:"title=Remote IP" jsonschema_description:"The client address which caused the occurrence."`
 }
 
 // Recipient describes one addressee of a notification.
@@ -28,6 +27,41 @@ type Recipient struct {
 	Email       string `json:"email" jsonschema:"title=Email" jsonschema_description:"The address the notification was addressed to."`
 	Username    string `json:"username,omitempty" jsonschema:"title=Username" jsonschema_description:"The username the address belongs to when known."`
 	DisplayName string `json:"display_name,omitempty" jsonschema:"title=Display Name" jsonschema_description:"The display name recorded in the authentication backend."`
+}
+
+// Actor describes who caused an occurrence: the user it concerns, an administrator acting on their behalf, or Authelia
+// itself. It has the fields of the Subject, the address of the client, and the role of the actor.
+type Actor struct {
+	Username    string   `json:"username" jsonschema:"title=Username" jsonschema_description:"The username of the actor. Empty when the actor is Authelia itself or a client which named no user."`
+	DisplayName string   `json:"display_name,omitempty" jsonschema:"title=Display Name" jsonschema_description:"The display name of the actor recorded in the authentication backend."`
+	Emails      []string `json:"emails,omitempty" jsonschema:"title=Emails" jsonschema_description:"The email addresses of the actor recorded in the authentication backend."`
+	RemoteIP    string   `json:"remote_ip,omitempty" jsonschema:"title=Remote IP" jsonschema_description:"The address of the client which caused the occurrence."`
+	Role        string   `json:"role" jsonschema:"enum=user,enum=administrator,enum=system,title=Role" jsonschema_description:"Whether the actor is the user the occurrence concerns, an administrator acting on their behalf, or Authelia itself."`
+}
+
+// NewActorUser returns an Actor for a user acting on their own behalf.
+func NewActorUser(subject Subject, remoteIP string) Actor {
+	return newActor(subject, remoteIP, ActorRoleUser)
+}
+
+// NewActorAdministrator returns an Actor for an administrator acting on behalf of another user.
+func NewActorAdministrator(subject Subject, remoteIP string) Actor {
+	return newActor(subject, remoteIP, ActorRoleAdministrator)
+}
+
+// NewActorSystem returns an Actor for an occurrence caused by Authelia itself rather than by a client.
+func NewActorSystem() Actor {
+	return Actor{Role: ActorRoleSystem}
+}
+
+func newActor(subject Subject, remoteIP, role string) Actor {
+	return Actor{
+		Username:    subject.Username,
+		DisplayName: subject.DisplayName,
+		Emails:      subject.Emails,
+		RemoteIP:    remoteIP,
+		Role:        role,
+	}
 }
 
 // NotificationValues are the template attribute values of a notification. The rendered HTML and text bodies are never
@@ -55,11 +89,13 @@ type Notification struct {
 	Values     *NotificationValues `json:"values,omitempty" jsonschema:"title=Values"`
 }
 
-// DataUserPassword is the payload for the com.authelia.user.password.changed and com.authelia.user.password.reset events.
+// DataUserPassword is the payload for the com.authelia.user.password.*, and com.authelia.admin.user.password.changed
+// events.
 type DataUserPassword struct {
 	Subject
 
 	Type         string        `json:"-"`
+	Actor        Actor         `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
 	Notification *Notification `json:"notification,omitempty" jsonschema:"title=Notification"`
 }
 
@@ -74,6 +110,7 @@ type DataUserCredential struct {
 
 	Type         string        `json:"-"`
 	Description  string        `json:"description,omitempty" jsonschema:"title=Description" jsonschema_description:"The description of the credential."`
+	Actor        Actor         `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
 	Notification *Notification `json:"notification,omitempty" jsonschema:"title=Notification"`
 }
 
@@ -82,35 +119,50 @@ func (d *DataUserCredential) EventType() string {
 	return d.Type
 }
 
-// DataIdentityVerification is the payload for the com.authelia.user.identity_verification.started event.
+// DataIdentityVerification is the payload for the com.authelia.user.identity_verification.started and
+// com.authelia.admin.user.identity_verification.started events.
 type DataIdentityVerification struct {
 	Subject
 
+	Type         string        `json:"-"`
 	Action       string        `json:"action,omitempty" jsonschema:"title=Action" jsonschema_description:"The action the verification authorizes."`
+	Actor        Actor         `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
 	Notification *Notification `json:"notification,omitempty" jsonschema:"title=Notification"`
 }
 
 // EventType returns the registered type name.
 func (d *DataIdentityVerification) EventType() string {
-	return TypeUserIdentityVerificationStarted
+	if d.Type == "" {
+		return TypeUserIdentityVerificationStarted
+	}
+
+	return d.Type
 }
 
-// DataSessionElevation is the payload for the com.authelia.user.session.elevation.requested event.
+// DataSessionElevation is the payload for the com.authelia.user.session.elevation.requested and
+// com.authelia.admin.user.session.elevation.requested events.
 type DataSessionElevation struct {
 	Subject
 
+	Type         string        `json:"-"`
+	Actor        Actor         `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
 	Notification *Notification `json:"notification,omitempty" jsonschema:"title=Notification"`
 }
 
 // EventType returns the registered type name.
 func (d *DataSessionElevation) EventType() string {
-	return TypeUserSessionElevationRequested
+	if d.Type == "" {
+		return TypeUserSessionElevationRequested
+	}
+
+	return d.Type
 }
 
 // DataAuthentication is the payload for the com.authelia.security.authentication.* events.
 type DataAuthentication struct {
 	Subject
 
+	Actor  Actor  `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
 	Type   string `json:"-"`
 	Stage  string `json:"stage" jsonschema:"enum=first_factor,enum=second_factor,title=Stage"`
 	Method string `json:"method" jsonschema:"enum=password,enum=totp,enum=webauthn,enum=duo,enum=recovery_code,title=Method"`
@@ -128,7 +180,8 @@ func (d *DataAuthentication) EventType() string {
 type DataStartupCheck struct {
 	Subject
 
-	Probe bool `json:"probe" jsonschema:"const=true,title=Probe" jsonschema_description:"Always true. Marks this as a connectivity probe rather than an occurrence, so a receiver can discard it."`
+	Actor Actor `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
+	Probe bool  `json:"probe" jsonschema:"const=true,title=Probe" jsonschema_description:"Always true. Marks this as a connectivity probe rather than an occurrence, so a receiver can discard it."`
 }
 
 // EventType returns the registered type name.
@@ -140,6 +193,7 @@ func (d *DataStartupCheck) EventType() string {
 type DataBan struct {
 	Subject
 
+	Actor      Actor  `json:"actor" jsonschema:"title=Actor" jsonschema_description:"Who caused the occurrence."`
 	Type       string `json:"-"`
 	Target     string `json:"target" jsonschema:"title=Target" jsonschema_description:"The banned value, a username or an IP address."`
 	TargetType string `json:"target_type" jsonschema:"enum=user,enum=ip,title=Target Type"`

@@ -97,7 +97,7 @@ func ctxLogEvent(ctx *middlewares.AutheliaCtx, eventType, username, description 
 	if details, err = ctx.Providers.UserProvider.GetDetailsCached(username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred looking up user details for user '%s' while attempting to alert them of an important event", username)
 
-		ctx.EmitEvent(events.NewEvent(newUserEventData(eventType, events.Subject{Username: username, RemoteIP: ctx.RemoteIP().String()},
+		ctx.EmitEvent(events.NewEvent(newUserEventData(ctx, eventType, events.Subject{Username: username},
 			eventCredentialDescription(eventDetails), ctx.NewNotification(err, description, nil, nil))))
 
 		return
@@ -129,7 +129,7 @@ func ctxLogEvent(ctx *middlewares.AutheliaCtx, eventType, username, description 
 		err = ctx.Providers.Notifier.Send(ctx, addresses[0], description, ctx.Providers.Templates.GetEventEmailTemplate(), data)
 	}
 
-	ctx.EmitEvent(events.NewEvent(newUserEventData(eventType, subjectFromDetails(ctx, username, details), eventCredentialDescription(eventDetails),
+	ctx.EmitEvent(events.NewEvent(newUserEventData(ctx, eventType, subjectFromDetails(username, details), eventCredentialDescription(eventDetails),
 		ctx.NewNotification(err, description, recipientsFromDetails(username, details), &events.NotificationValues{
 			BodyPrefix: body.Prefix,
 			BodyEvent:  body.Body,
@@ -170,21 +170,20 @@ func recipientsFromDetails(username string, details *authentication.UserDetails)
 	}
 }
 
-func newUserEventData(eventType string, subject events.Subject, description string, notification *events.Notification) events.Data {
+func newUserEventData(ctx *middlewares.AutheliaCtx, eventType string, subject events.Subject, description string, notification *events.Notification) events.Data {
 	switch eventType {
 	case events.TypeUserPasswordChanged, events.TypeUserPasswordReset, events.TypeUserPasswordResetFailed:
-		return &events.DataUserPassword{Type: eventType, Subject: subject, Notification: notification}
+		return &events.DataUserPassword{Type: eventType, Subject: subject, Actor: events.NewActorUser(subject, ctx.RemoteIP().String()), Notification: notification}
 	default:
-		return &events.DataUserCredential{Type: eventType, Subject: subject, Description: description, Notification: notification}
+		return &events.DataUserCredential{Type: eventType, Subject: subject, Actor: events.NewActorUser(subject, ctx.RemoteIP().String()), Description: description, Notification: notification}
 	}
 }
 
-func subjectFromDetails(ctx *middlewares.AutheliaCtx, username string, details *authentication.UserDetails) events.Subject {
+func subjectFromDetails(username string, details *authentication.UserDetails) events.Subject {
 	return events.Subject{
 		Username:    username,
 		DisplayName: details.DisplayName,
 		Emails:      details.Emails,
-		RemoteIP:    ctx.RemoteIP().String(),
 	}
 }
 
@@ -192,7 +191,7 @@ func ctxNotifyEvent(ctx *middlewares.AutheliaCtx, eventType, username, descripti
 	var details *authentication.UserDetails
 
 	if details, err = ctx.Providers.UserProvider.GetDetails(username); err != nil {
-		ctx.EmitEvent(events.NewEvent(newUserEventData(eventType, events.Subject{Username: username, RemoteIP: ctx.RemoteIP().String()},
+		ctx.EmitEvent(events.NewEvent(newUserEventData(ctx, eventType, events.Subject{Username: username},
 			eventCredentialDescription(eventDetails), ctx.NewNotification(err, description, nil, nil))))
 
 		return fmt.Errorf("failed to look up user details: %w", err)
@@ -208,7 +207,7 @@ func ctxNotifyEvent(ctx *middlewares.AutheliaCtx, eventType, username, descripti
 	if len(details.Emails) == 0 {
 		err = errors.New("user has no email address")
 
-		ctx.EmitEvent(events.NewEvent(newUserEventData(eventType, subjectFromDetails(ctx, username, details),
+		ctx.EmitEvent(events.NewEvent(newUserEventData(ctx, eventType, subjectFromDetails(username, details),
 			eventCredentialDescription(eventDetails), ctx.NewNotification(err, description, nil, values))))
 
 		return err
@@ -228,7 +227,7 @@ func ctxNotifyEvent(ctx *middlewares.AutheliaCtx, eventType, username, descripti
 
 	err = ctx.Providers.Notifier.Send(ctx, addresses[0], description, ctx.Providers.Templates.GetEventEmailTemplate(), data)
 
-	ctx.EmitEvent(events.NewEvent(newUserEventData(eventType, subjectFromDetails(ctx, username, details),
+	ctx.EmitEvent(events.NewEvent(newUserEventData(ctx, eventType, subjectFromDetails(username, details),
 		eventCredentialDescription(eventDetails), ctx.NewNotification(err, description, recipientsFromDetails(username, details), values))))
 
 	if err != nil {

@@ -13,6 +13,9 @@ import (
 
 func TestRegistryShouldContainEveryEventType(t *testing.T) {
 	expected := []string{
+		TypeAdminUserIdentityVerificationStarted,
+		TypeAdminUserPasswordChanged,
+		TypeAdminUserSessionElevationRequested,
 		TypeSecurityAuthenticationFailed,
 		TypeSecurityAuthenticationSucceeded,
 		TypeSecurityBanApplied,
@@ -36,6 +39,18 @@ func TestRegistryShouldContainEveryEventType(t *testing.T) {
 
 func TestMatchShouldResolveExactNames(t *testing.T) {
 	assert.Equal(t, []string{TypeUserPasswordChanged}, Match(TypeUserPasswordChanged))
+}
+
+func TestMatchShouldSeparateAdministratorTypes(t *testing.T) {
+	assert.Equal(t, []string{
+		TypeAdminUserIdentityVerificationStarted,
+		TypeAdminUserPasswordChanged,
+		TypeAdminUserSessionElevationRequested,
+	}, Match("com.authelia.admin.*"))
+
+	for _, name := range Match("com.authelia.user.*") {
+		assert.NotContains(t, name, ".admin.")
+	}
 }
 
 func TestMatchShouldResolveGlobs(t *testing.T) {

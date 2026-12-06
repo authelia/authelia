@@ -161,6 +161,10 @@ webhooks:
 
 A selector which matches no event type is a startup error, as it is almost always a typo.
 
+Actions an administrator takes through user management have their own types under `com.authelia.admin.*`, so
+`com.authelia.user.*` does not select them. Add `com.authelia.admin.*` to receive them as well. See
+[Administrator actions](../../reference/guides/webhook-events.md#administrator-actions).
+
 Select only the types the receiver acts on, as some can be
 [very high volume](../../reference/guides/webhook-events.md#event-volume).
 

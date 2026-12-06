@@ -42,7 +42,8 @@ func condIdentityVerification(sent bool) func(event *events.Event) bool {
 			return false
 		}
 
-		return event.Type == events.TypeUserIdentityVerificationStarted && data.Action == "Claim" && data.Username == "john"
+		return event.Type == events.TypeUserIdentityVerificationStarted && data.Action == "Claim" && data.Username == "john" &&
+			data.Actor.Username == "john" && data.Actor.Role == events.ActorRoleUser
 	}
 }
 
