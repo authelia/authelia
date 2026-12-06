@@ -75,7 +75,7 @@
     "eslint-config-prettier": "10.1.9",
     "eslint-formatter-rdjson": "1.0.6",
     "eslint-formatter-visualstudio": "9.0.1",
-    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-import-resolver-typescript": "4.4.6",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-perfectionist": "5.14.0",
     "eslint-plugin-prettier": "5.5.7",
