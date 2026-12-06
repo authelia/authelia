@@ -242,7 +242,7 @@ func (rs *RodSession) verifyGroupRowAbsent(t *testing.T, page *rod.Page, name st
 	rs.waitRowAbsent(t, page, rowSelector(groupManagementTableID, "group-row-"+name))
 }
 
-func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, username, password, email, displayName, familyName string) {
+func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, username, password, email, displayName, givenName, familyName string) {
 	rs.ClickElementLocatedByID(t, page, "user-management-add")
 
 	rs.WaitElementLocatedByID(t, page, "new-user-dialog")
@@ -254,6 +254,7 @@ func (rs *RodSession) doUserManagementAddUser(t *testing.T, page *rod.Page, user
 
 	rs.doClickIfPresent(t, page, "new-user-toggle-additional")
 
+	rs.doFillTextInputByIDIfPresent(t, page, "new-user-given_name", givenName)
 	rs.doFillTextInputByIDIfPresent(t, page, "new-user-family_name", familyName)
 	rs.doFillTextInputByIDIfPresent(t, page, "new-user-display_name", displayName)
 
