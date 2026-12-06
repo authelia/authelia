@@ -100,58 +100,102 @@ export default function AdminElevationContextProvider(props: Props) {
     const [lapses, setLapses] = useState(0);
     const [info, setInfo] = useState<UserInfo>();
     const [pending, setPending] = useState<Pending>();
+    const pendingRef = useRef<Pending>(undefined);
     const flowRef = useRef<Flow>(undefined);
+    const generationRef = useRef(0);
+    const elevatedRef = useRef(false);
+    const mountedRef = useRef(true);
 
-    const load = useCallback(async () => {
-        const next = await getAdminSessionElevation();
-
-        setStatus(next);
-        setElevated(isElevated(next));
-        setExpiresAt(isElevated(next) ? Date.now() + next.expires * 1000 : 0);
-
-        return next;
+    const applyElevated = useCallback((value: boolean) => {
+        elevatedRef.current = value;
+        setElevated(value);
     }, []);
 
+    const load = useCallback(async () => {
+        const generation = ++generationRef.current;
+        const next = await getAdminSessionElevation();
+
+        if (generation !== generationRef.current) return { accepted: false, status: next };
+
+        setStatus(next);
+        applyElevated(isElevated(next));
+        setExpiresAt(isElevated(next) ? Date.now() + next.expires * 1000 : 0);
+
+        return { accepted: true, status: next };
+    }, [applyElevated]);
+
+    const loadAccepted = useCallback(async () => {
+        for (;;) {
+            const { accepted, status } = await load();
+
+            if (accepted || !mountedRef.current) return status;
+        }
+    }, [load]);
+
     const prompt = useCallback(
-        (stage: Stage) => new Promise<AdminElevationDialogResult>((resolve) => setPending({ resolve, stage })),
+        (stage: Stage) =>
+            new Promise<AdminElevationDialogResult>((resolve) => {
+                if (!mountedRef.current) {
+                    resolve("cancelled");
+
+                    return;
+                }
+
+                const next = { resolve, stage };
+
+                pendingRef.current = next;
+                setPending(next);
+            }),
         [],
     );
 
     const settle = (current: Pending, result: AdminElevationDialogResult) => {
-        setPending(undefined);
+        if (pendingRef.current === current) pendingRef.current = undefined;
+
+        setPending((latest) => (latest === current ? undefined : latest));
         current.resolve(result);
     };
 
     const run = useCallback(async (): Promise<Outcome> => {
         try {
-            const [user, initial] = await Promise.all([getUserInfo(), load()]);
+            const [user, initial] = await Promise.all([getUserInfo(), loadAccepted()]);
+
+            if (!mountedRef.current) return "cancelled";
 
             setInfo(user);
 
             let current = initial;
 
-            for (let stage = nextStage(current); stage !== undefined; stage = nextStage(current)) {
-                const result = await prompt(stage);
+            for (;;) {
+                const stage = nextStage(current);
 
-                if (result === "cancelled") {
-                    setStatus({ ...current, elevated: false });
-                    setElevated(false);
-                    setExpiresAt(0);
+                if (stage === undefined && elevatedRef.current) return "elevated";
 
-                    return "cancelled";
+                if (stage !== undefined) {
+                    const result = await prompt(stage);
+
+                    if (result === "cancelled") {
+                        if (!mountedRef.current) return "cancelled";
+
+                        setStatus({ ...current, elevated: false });
+                        applyElevated(false);
+                        setExpiresAt(0);
+
+                        return "cancelled";
+                    }
                 }
 
-                current = await load();
-            }
+                current = await loadAccepted();
 
-            return "elevated";
+                if (!mountedRef.current) return "cancelled";
+            }
         } catch (err) {
             console.error(err);
             createErrorNotification(translate("Failed to get the administrator session elevation status"));
 
             return "failed";
         }
-    }, [createErrorNotification, load, prompt, translate]);
+    }, [applyElevated, createErrorNotification, loadAccepted, prompt, translate]);
 
     const elevate = useCallback(() => {
         if (!flowRef.current) {
@@ -179,8 +223,10 @@ export default function AdminElevationContextProvider(props: Props) {
         try {
             await deleteAdminSessionElevation();
 
+            generationRef.current++;
+
             setStatus(undefined);
-            setElevated(false);
+            applyElevated(false);
             setExpiresAt(0);
 
             return true;
@@ -190,11 +236,20 @@ export default function AdminElevationContextProvider(props: Props) {
 
             return false;
         }
-    }, [createErrorNotification, translate]);
+    }, [applyElevated, createErrorNotification, translate]);
 
     const refresh = useCallback(async () => {
         await load().catch(console.error);
     }, [load]);
+
+    useEffect(() => {
+        mountedRef.current = true;
+
+        return () => {
+            mountedRef.current = false;
+            pendingRef.current?.resolve("cancelled");
+        };
+    }, []);
 
     useEffect(() => {
         setAdminElevationHandler(handleElevation);
@@ -220,7 +275,7 @@ export default function AdminElevationContextProvider(props: Props) {
                     return;
                 }
 
-                setElevated(false);
+                applyElevated(false);
                 setExpiresAt(0);
                 setLapses((count) => count + 1);
             }, delay);
@@ -229,7 +284,7 @@ export default function AdminElevationContextProvider(props: Props) {
         arm();
 
         return () => clearTimeout(timeout);
-    }, [status]);
+    }, [applyElevated, status]);
 
     const value = useMemo<AdminElevationContextValue>(
         () => ({ elevated, endSession, ensureElevated, expiresAt, lapses, refresh }),

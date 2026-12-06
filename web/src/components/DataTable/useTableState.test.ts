@@ -271,3 +271,21 @@ it.each([
 
     expect(() => clearTableState()).not.toThrow();
 });
+
+it("keeps the updated state when the browser rejects the write", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const setItem = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+
+    const { result } = render();
+
+    act(() => {
+        result.current.update((previous) => ({ ...previous, pageSize: 50 }));
+    });
+
+    expect(setItem).toHaveBeenCalled();
+    expect(result.current.state.pageSize).toBe(50);
+
+    setItem.mockRestore();
+});

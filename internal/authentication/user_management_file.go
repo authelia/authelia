@@ -259,19 +259,6 @@ func (f *FileUserManagement) UpdateUserWithMask(username string, userData *UserD
 
 	updatedDetails := existingDetails
 
-	if existingDetails.Address != nil {
-		address := *existingDetails.Address
-		updatedDetails.Address = &address
-	}
-
-	if existingDetails.Extra != nil {
-		updatedDetails.Extra = make(map[string]any, len(existingDetails.Extra))
-
-		for k, v := range existingDetails.Extra {
-			updatedDetails.Extra[k] = v
-		}
-	}
-
 	for _, field := range updateMask {
 		switch {
 		case field == AttributeGivenName:
@@ -379,19 +366,16 @@ func (f *FileUserManagement) UpdateUserWithMask(username string, userData *UserD
 		}
 	}
 
-	if err = f.validateCandidateLocked(existingDetails.Username, &updatedDetails); err != nil {
+	var invalid *errFileUserDatabaseInvalid
+
+	switch err = f.provider.replaceUserLocked(updatedDetails); {
+	case err == nil:
+		return nil
+	case errors.As(err, &invalid):
 		return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, username, err)
-	}
-
-	f.provider.database.SetUserDetails(existingDetails.Username, &updatedDetails)
-
-	if err = f.provider.saveLocked(); err != nil {
-		f.provider.database.SetUserDetails(existingDetails.Username, &existingDetails)
-
+	default:
 		return fmt.Errorf("unable to save user '%s': %w", username, err)
 	}
-
-	return nil
 }
 
 // AddUser creates a new user.
@@ -510,19 +494,16 @@ func (f *FileUserManagement) AddUser(userData *UserDetailsExtended) (err error) 
 		return err
 	}
 
-	if err = f.validateCandidateLocked(username, &details); err != nil {
+	var invalid *errFileUserDatabaseInvalid
+
+	switch err = f.provider.replaceUserLocked(details); {
+	case err == nil:
+		return nil
+	case errors.As(err, &invalid):
 		return fmt.Errorf("%w for user '%s': %w", ErrUserInvalid, userData.Username, err)
-	}
-
-	f.provider.database.SetUserDetails(username, &details)
-
-	if err = f.provider.saveLocked(); err != nil {
-		f.provider.database.DeleteUserDetails(username)
-
+	default:
 		return fmt.Errorf("failed to save user '%s': %w", userData.Username, err)
 	}
-
-	return nil
 }
 
 // DeleteUser deletes a user.
@@ -540,11 +521,7 @@ func (f *FileUserManagement) DeleteUser(username string) (err error) {
 		return fmt.Errorf("unable to retrieve user for deletion of user '%s': %w", username, err)
 	}
 
-	f.provider.database.DeleteUserDetails(details.Username)
-
-	if err = f.provider.saveLocked(); err != nil {
-		f.provider.database.SetUserDetails(details.Username, &details)
-
+	if err = f.provider.deleteUserLocked(details.Username); err != nil {
 		return fmt.Errorf("unable to delete user '%s': %w", username, err)
 	}
 
@@ -585,24 +562,6 @@ func (f *FileUserManagement) AddGroup(groupName string) error {
 // DeleteGroup deletes a group by returning an error - file backend doesn't have standalone groups.
 func (f *FileUserManagement) DeleteGroup(groupName string) error {
 	return fmt.Errorf("standalone group deletion is not supported for file-based authentication - groups are managed as user attributes")
-}
-
-func (f *FileUserManagement) validateCandidateLocked(username string, details *FileUserDatabaseUserDetails) (err error) {
-	config := f.provider.config
-	extra := getExtra(config)
-
-	candidate := NewFileUserDatabase(config.Path, config.Search.Email, config.Search.CaseInsensitive, extra)
-
-	candidate.Users = f.provider.database.GetAllUsers()
-	candidate.Users[username] = *details
-
-	scratch := NewFileUserDatabase(config.Path, config.Search.Email, config.Search.CaseInsensitive, extra)
-
-	if err = candidate.ToDatabaseModel().ReadToFileUserDatabase(scratch, extra); err != nil {
-		return err
-	}
-
-	return scratch.LoadAliases()
 }
 
 func (f *FileUserManagement) convertExtraAttributeValue(attrName string, value any) (any, error) {

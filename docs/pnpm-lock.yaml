@@ -191,7 +191,7 @@ overrides:
   postcss-selector-parser: 7.2.1
   semver: 7.8.6
   shell-quote: 1.12.0
-  tar: 8.1.2
+  tar: 8.1.3
 
 importers:
 
@@ -238,8 +238,8 @@ importers:
         specifier: 2.0.1
         version: 2.0.1
       '@eslint/json':
-        specifier: 2.1.1
-        version: 2.1.1
+        specifier: 2.1.2
+        version: 2.1.2
       '@eslint/markdown':
         specifier: 9.0.0
         version: 9.0.0(supports-color@8.1.1)
@@ -897,8 +897,8 @@ packages:
     resolution: {integrity: sha512-1qIQFzuFeTaHF3ewzsj/HUDC9RTDwfBHGWdFvpmOG0R/Tb3Mt+17yltbE10/LK+oglS1fP9+tiG5UzMvWgQY9g==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@eslint/json@2.1.1':
-    resolution: {integrity: sha512-ffVzPZALaJzxuo46ggBtJ9c8YBWKLMh/R35aFBHk/dRobmFNortJlHJfBWbHGuydoFeVZbvPy0PLX2wvCI9T9w==}
+  '@eslint/json@2.1.2':
+    resolution: {integrity: sha512-PwlV4KEEAD+Yni9wBIFb7/Pv/Hl0QoncfgkrDV5QixenlOFSzuNA9OCq4TXwbQxaII6ouMWSdAxvpvA/frW7OA==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
   '@eslint/markdown@9.0.0':
@@ -2313,8 +2313,8 @@ packages:
     resolution: {integrity: sha512-U+/AXT6LWsxnj2vz9HeUuPWBNgdWxjyIEjEPdbJARC9txmgPzo2VEdqnFo4hHaNyMPtycyVJrSaQYeQv/PoyyA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  tar@8.1.2:
-    resolution: {integrity: sha512-yzdgDKPqRFlEYBtTJVP91hT2zyTwadRzAALlGccmGhNYucV2iJyShQLTdSAh/YY9efLmjNjkktsvAwhVg6Sifw==}
+  tar@8.1.3:
+    resolution: {integrity: sha512-fHIMw03Uyq1N9ZKZhNjz3lEgr/vvZ8FtkVMxkXVSNFnNGZiSeEelLsP3RkVEq8kZbyT7u8schJSKAuMZpyOIEg==}
     engines: {node: '>=22'}
 
   thenby@1.4.1:
@@ -3230,7 +3230,7 @@ snapshots:
       '@eslint/css-tree': 4.1.5
       '@eslint/plugin-kit': 0.7.3
 
-  '@eslint/json@2.1.1':
+  '@eslint/json@2.1.2':
     dependencies:
       '@eslint/core': 1.2.1
       '@eslint/plugin-kit': 0.7.3
@@ -3853,7 +3853,7 @@ snapshots:
   hugo-extended@0.171.0:
     dependencies:
       adm-zip: 0.6.1
-      tar: 8.1.2
+      tar: 8.1.3
     optional: true
 
   human-id@4.2.2: {}
@@ -4664,7 +4664,7 @@ snapshots:
       '@dual-bundle/import-meta-resolve': 4.2.1
       '@pkgr/core': 0.3.6
 
-  tar@8.1.2:
+  tar@8.1.3:
     optional: true
 
   thenby@1.4.1: {}

@@ -131,3 +131,33 @@ it("displays stored date bounds in local time and clears them", () => {
 
     expect(setFilterValue).toHaveBeenLastCalledWith(undefined);
 });
+
+it("lists numeric and missing values in numeric order and searches them", () => {
+    const setFilterValue = vi.fn();
+    const column = {
+        getFacetedUniqueValues: () =>
+            new Map<unknown, number>([
+                [30, 2],
+                [null, 1],
+                [4, 1],
+            ]),
+        getFilterValue: () => undefined,
+        id: "age",
+        setFilterValue,
+    } as any;
+
+    render(<ColumnFilterPanel column={column} kind="number" />);
+
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getByText("No value")).toBeInTheDocument();
+    expect(Array.from(document.querySelectorAll("label")).map((label) => label.textContent)).toEqual([
+        "No value",
+        "4",
+        "30",
+    ]);
+
+    fireEvent.change(screen.getByPlaceholderText("Search values"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+
+    expect(setFilterValue).toHaveBeenCalledWith({ mode: "values", values: ["30"] });
+});

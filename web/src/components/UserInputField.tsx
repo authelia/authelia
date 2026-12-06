@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import {
@@ -32,6 +32,24 @@ import { CreateUserRequest, UserDetailsExtended, compileNameRule } from "@models
 import { AttributeMetadata, NameRuleBody } from "@services/UserManagement";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
+const INTEGER_PATTERN = /^-?\d+$/;
+const INTEGRAL_DECIMAL_PATTERN = /^(-?\d+)\.0*$/;
+
+const toNumberValue = (input: unknown): number | string => {
+    if (typeof input !== "string") return Number(input);
+
+    const trimmed = input.trim();
+    const integral = INTEGRAL_DECIMAL_PATTERN.exec(trimmed)?.[1] ?? trimmed;
+    const parsed = Number(integral);
+
+    if (INTEGER_PATTERN.test(integral)) return Number.isSafeInteger(parsed) ? parsed : integral;
+
+    return Number.isInteger(parsed) && !Number.isSafeInteger(parsed) ? trimmed : parsed;
+};
+
+const isNumberValue = (entry: unknown) =>
+    typeof entry === "number" ? Number.isFinite(entry) : typeof entry === "string" && INTEGER_PATTERN.test(entry);
+
 interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest> {
     field: {
         name: Path<T>;
@@ -54,17 +72,42 @@ interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended =
 const fieldId = (idPrefix: string | undefined, name: string) =>
     idPrefix ? `${idPrefix}-${name.replaceAll(".", "-")}` : undefined;
 
+const describedBy = (id: string | undefined, error: FormFieldError | undefined, description: string) => {
+    if (!id) return undefined;
+
+    if (error?.message) return `${id}-error`;
+
+    return error || !description ? undefined : `${id}-description`;
+};
+
+const FieldGuidance = ({
+    description,
+    error,
+    id,
+}: {
+    description: string;
+    error: FormFieldError | undefined;
+    id: string | undefined;
+}) =>
+    error ? (
+        <FieldError id={id && `${id}-error`}>{error.message?.toString()}</FieldError>
+    ) : (
+        <FieldDescription id={id && `${id}-description`}>{description}</FieldDescription>
+    );
+
 const UserFormField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
     control,
     errors,
     field,
     groupRule,
-    idPrefix,
+    idPrefix: explicitIdPrefix,
     onGeneratePassword,
     options,
     register,
     usernameRule,
 }: UserFormFieldProps<T>) => {
+    const generatedId = useId();
+    const idPrefix = explicitIdPrefix ?? generatedId;
     const error = get(errors, field.name);
 
     switch (field.name as string) {
@@ -273,6 +316,7 @@ const TextField = <T extends CreateUserRequest | UserDetailsExtended = CreateUse
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="text"
                 error={!!error}
                 required={field.required}
@@ -285,11 +329,7 @@ const TextField = <T extends CreateUserRequest | UserDetailsExtended = CreateUse
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -316,11 +356,11 @@ const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended 
                 defaultValue={initialValue<T>([])}
                 rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: string[]) => {
+                    validate: (value: null | string[]) => {
                         if (!isValid) return true;
 
                         return (
-                            value.every((entry) => isValid(entry)) ||
+                            (value ?? []).every((entry) => isValid(entry)) ||
                             translate(
                                 "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
                             )
@@ -330,6 +370,7 @@ const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended 
                 render={({ field: { onChange, value } }) => (
                     <Combobox
                         id={id}
+                        aria-describedby={describedBy(id, error, field.description)}
                         freeSolo
                         options={[]}
                         value={Array.isArray(value) ? value : []}
@@ -340,11 +381,7 @@ const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended 
                     />
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -371,19 +408,20 @@ const MultiValuedTypedField = <T extends CreateUserRequest | UserDetailsExtended
                 defaultValue={initialValue<T>([])}
                 rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: number[]) =>
+                    validate: (value: unknown) =>
                         !isNumber ||
-                        value.every((entry) => Number.isFinite(entry)) ||
+                        (Array.isArray(value) && value.every((entry) => isNumberValue(entry))) ||
                         translate("Invalid {{item}}", { item: field.label }),
                 })}
                 render={({ field: { onChange, value } }) => (
                     <Combobox
                         id={id}
+                        aria-describedby={describedBy(id, error, field.description)}
                         freeSolo={isNumber}
                         options={isNumber ? [] : ["true", "false"]}
                         value={Array.isArray(value) ? value.map(String) : []}
                         onChange={(entries) =>
-                            onChange(entries.map((entry) => (isNumber ? Number(entry) : entry === "true")))
+                            onChange(entries.map((entry) => (isNumber ? toNumberValue(entry) : entry === "true")))
                         }
                         error={!!error}
                         disabled={field.disabled}
@@ -391,11 +429,7 @@ const MultiValuedTypedField = <T extends CreateUserRequest | UserDetailsExtended
                     />
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -436,6 +470,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                                 controllerField.onChange(event);
                             }}
                             id={id}
+                            aria-describedby={describedBy(id, error, field.description)}
                             type={visible ? "text" : "password"}
                             autoComplete="new-password"
                             error={!!error}
@@ -456,6 +491,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
             />
             {onGeneratePassword && (
                 <Button
+                    disabled={field.disabled}
                     id={idPrefix ? `${idPrefix}-generate-password` : undefined}
                     onClick={() => {
                         setVisible(true);
@@ -473,11 +509,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                     {translate("Copy")}
                 </CopyButton>
             )}
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -505,6 +537,7 @@ const GroupsField = <T extends CreateUserRequest | UserDetailsExtended = CreateU
                 render={({ field: { onChange, value } }) => (
                     <Combobox
                         id={id}
+                        aria-describedby={describedBy(id, error, field.description)}
                         options={options}
                         value={Array.isArray(value) ? value : []}
                         onChange={onChange}
@@ -514,11 +547,7 @@ const GroupsField = <T extends CreateUserRequest | UserDetailsExtended = CreateU
                     />
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -541,6 +570,7 @@ const CheckboxField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                     render={({ field: { onChange, value, ...rest } }) => (
                         <Checkbox
                             id={id}
+                            aria-describedby={describedBy(id, error, field.description)}
                             disabled={field.disabled}
                             checked={!!value}
                             onCheckedChange={(checked) => onChange(!!checked)}
@@ -550,10 +580,8 @@ const CheckboxField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                 />
                 <Label htmlFor={id}>{field.label}</Label>
             </div>
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : field.description ? (
-                <FieldDescription>{field.description}</FieldDescription>
+            {error || field.description ? (
+                <FieldGuidance id={id} error={error} description={field.description} />
             ) : null}
         </div>
     );
@@ -573,6 +601,7 @@ const EmailField = <T extends CreateUserRequest | UserDetailsExtended = CreateUs
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="email"
                 error={!!error}
                 required={field.required}
@@ -588,11 +617,7 @@ const EmailField = <T extends CreateUserRequest | UserDetailsExtended = CreateUs
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -613,6 +638,7 @@ const UsernameField = <T extends CreateUserRequest | UserDetailsExtended = Creat
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="text"
                 error={!!error}
                 required={field.required}
@@ -634,11 +660,7 @@ const UsernameField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -657,6 +679,7 @@ const NumberField = <T extends CreateUserRequest | UserDetailsExtended = CreateU
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="number"
                 error={!!error}
                 required={field.required}
@@ -665,15 +688,16 @@ const NumberField = <T extends CreateUserRequest | UserDetailsExtended = CreateU
                     field.name,
                     rulesFor(field, {
                         required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                        setValueAs: (value: string) => (value === "" ? undefined : Number(value)),
+                        setValueAs: (value: unknown) => (value === "" ? undefined : toNumberValue(value)),
+                        validate: (value: unknown) =>
+                            value === undefined ||
+                            value === null ||
+                            isNumberValue(value) ||
+                            translate("Invalid {{item}}", { item: field.label }),
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -692,6 +716,7 @@ const PhoneField = <T extends CreateUserRequest | UserDetailsExtended = CreateUs
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="tel"
                 error={!!error}
                 required={field.required}
@@ -707,11 +732,7 @@ const PhoneField = <T extends CreateUserRequest | UserDetailsExtended = CreateUs
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -730,6 +751,7 @@ const UrlField = <T extends CreateUserRequest | UserDetailsExtended = CreateUser
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="url"
                 error={!!error}
                 required={field.required}
@@ -750,11 +772,7 @@ const UrlField = <T extends CreateUserRequest | UserDetailsExtended = CreateUser
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -773,6 +791,7 @@ const DateField = <T extends CreateUserRequest | UserDetailsExtended = CreateUse
             <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
             <Input
                 id={id}
+                aria-describedby={describedBy(id, error, field.description)}
                 type="date"
                 error={!!error}
                 required={field.required}
@@ -784,11 +803,7 @@ const DateField = <T extends CreateUserRequest | UserDetailsExtended = CreateUse
                     }),
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };
@@ -823,6 +838,7 @@ const MultiEmailField = <T extends CreateUserRequest | UserDetailsExtended = Cre
                 render={({ field: { onChange, value } }) => (
                     <Combobox
                         id={id}
+                        aria-describedby={describedBy(id, error, field.description)}
                         freeSolo
                         options={[]}
                         value={Array.isArray(value) ? value : []}
@@ -833,11 +849,7 @@ const MultiEmailField = <T extends CreateUserRequest | UserDetailsExtended = Cre
                     />
                 )}
             />
-            {error ? (
-                <FieldError>{error?.message?.toString()}</FieldError>
-            ) : (
-                <FieldDescription>{field.description}</FieldDescription>
-            )}
+            <FieldGuidance id={id} error={error} description={field.description} />
         </Field>
     );
 };

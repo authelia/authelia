@@ -157,13 +157,17 @@ function persistState(key: string | undefined, state: PersistedTableState): void
         return;
     }
 
-    persistentStorage.setItem(key, {
-        columnOrder: state.columnOrder,
-        columnSizing: state.columnSizing,
-        columnVisibility: state.columnVisibility,
-        pageSize: state.pageSize,
-        sorting: state.sorting,
-    });
+    try {
+        persistentStorage.setItem(key, {
+            columnOrder: state.columnOrder,
+            columnSizing: state.columnSizing,
+            columnVisibility: state.columnVisibility,
+            pageSize: state.pageSize,
+            sorting: state.sorting,
+        });
+    } catch (err) {
+        console.error(err);
+    }
 }
 
 function useTableState(id: string, columns: PersistableColumn[], initialSort: SortingState, initialPageSize: number) {

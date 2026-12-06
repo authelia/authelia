@@ -378,32 +378,79 @@ it("logs a failure revoking the code", async () => {
     await waitFor(() => expect(console.error).toHaveBeenCalledWith(err));
 });
 
-it("stale result ignored after reopen", async () => {
+it("ignores Escape while the verification is pending", async () => {
     let resolveVerify: (_value: "ok") => void = () => undefined;
     verifyMock.mockReturnValueOnce(new Promise((resolve) => (resolveVerify = resolve)));
 
-    const { handleClosed, rerender } = renderDialog();
+    const { handleClosed } = renderDialog();
     await enterCode();
     fireEvent.click(getVerify());
 
     expect(getCancel()).toBeDisabled();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
-    await waitFor(() => expect(handleClosed).toHaveBeenCalledWith("cancelled"));
-
-    rerender(<AdminElevationDialog opening={false} handleClosed={handleClosed} />);
-    rerender(<AdminElevationDialog opening={true} handleClosed={handleClosed} />);
-
-    await waitFor(() => expect(generateMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(getCode()).toBeInTheDocument());
+    expect(handleClosed).not.toHaveBeenCalled();
+    expect(deleteMock).not.toHaveBeenCalled();
 
     await act(async () => {
         resolveVerify("ok");
     });
 
-    expect(screen.queryByTestId("success-icon")).not.toBeInTheDocument();
-    expect(handleClosed).toHaveBeenCalledTimes(1);
-    expect(getCode()).toHaveValue("");
+    expect(screen.getByTestId("success-icon")).toBeInTheDocument();
+});
+
+it("allows cancelling again after a failed verification", async () => {
+    verifyMock.mockRejectedValueOnce(new Error("failed"));
+
+    const { handleClosed } = renderDialog();
+    await enterCode();
+    fireEvent.click(getVerify());
+
+    await waitFor(() => expect(getCancel()).not.toBeDisabled());
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    await waitFor(() => expect(handleClosed).toHaveBeenCalledWith("cancelled"));
+    expect(deleteMock).toHaveBeenCalledWith("delete-id");
+});
+
+it("revokes the code when unmounted before it is verified", async () => {
+    const { unmount } = renderDialog();
+
+    await waitFor(() => expect(getCode()).toBeInTheDocument());
+    unmount();
+
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+    expect(deleteMock).toHaveBeenCalledWith("delete-id");
+});
+
+it("does not revoke the code again when unmounted after cancelling", async () => {
+    const { unmount } = renderDialog();
+
+    await waitFor(() => expect(getCode()).toBeInTheDocument());
+    fireEvent.click(getCancel());
+    unmount();
+
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+});
+
+it("does not revoke the code when unmounted after it is verified", async () => {
+    const { unmount } = renderDialog();
+    await enterCode();
+    fireEvent.click(getVerify());
+
+    await waitFor(() => expect(screen.getByTestId("success-icon")).toBeInTheDocument());
+    unmount();
+
+    expect(deleteMock).not.toHaveBeenCalled();
+});
+
+it("does not revoke anything when unmounted before a code is generated", () => {
+    generateMock.mockReturnValueOnce(new Promise(() => undefined));
+
+    const { unmount } = renderDialog();
+    unmount();
+
+    expect(deleteMock).not.toHaveBeenCalled();
 });
 
 it("verifies on Enter", async () => {

@@ -48,7 +48,7 @@ func TestFileUserManagementUpdateUserWithMaskExtraAttributes(t *testing.T) {
 			name:          "ShouldRemoveExtraAttributeWhenValueIsEmptyString",
 			updateMask:    []string{"extra.example"},
 			extra:         map[string]any{"example": ""},
-			expectedExtra: map[string]any{},
+			expectedExtra: nil,
 		},
 		{
 			name:          "ShouldIgnoreExtraWhenNotInUpdateMask",
@@ -94,7 +94,7 @@ func TestFileUserManagementUpdateUserWithMaskExtraAttributeConversion(t *testing
 	details, err := provider.database.GetUserDetails("john")
 	require.NoError(t, err)
 
-	assert.Equal(t, int64(456), details.Extra["example"])
+	assert.Equal(t, 456, details.Extra["example"])
 }
 
 func TestFileUserManagementUpdateUserWithMaskExtraAttributeConversionError(t *testing.T) {
@@ -293,7 +293,7 @@ func TestFileUserManagementUpdateUserWithMaskGroups(t *testing.T) {
 
 		details, err := provider.database.GetUserDetails("john")
 		require.NoError(t, err)
-		assert.Equal(t, []string{}, details.Groups)
+		assert.Empty(t, details.Groups)
 	})
 
 	t.Run("ShouldNotUpdateWhenGroupsNil", func(t *testing.T) {
@@ -633,7 +633,7 @@ func TestFileUserManagementAddUser(t *testing.T) {
 				details, err := provider.database.GetUserDetails("new")
 				require.NoError(t, err)
 
-				assert.Equal(t, map[string]any{"count": int64(2), "flag": true, "ids": []any{int64(1), int64(2)}}, details.Extra)
+				assert.Equal(t, map[string]any{"count": 2, "flag": true, "ids": []any{1, 2}}, details.Extra)
 			},
 		},
 		{
@@ -1031,7 +1031,7 @@ func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
 				details, err := provider.database.GetUserDetails("john")
 				require.NoError(t, err)
 
-				assert.Equal(t, map[string]any{"ids": []any{int64(1), int64(2)}}, details.Extra)
+				assert.Equal(t, map[string]any{"ids": []any{1, 2}}, details.Extra)
 			},
 		},
 		{
@@ -1119,7 +1119,11 @@ func TestFileUserManagementUpdateUserWithMask(t *testing.T) {
 
 				details.Address = &FileUserDatabaseUserDetailsAddressModel{StreetAddress: "1 Example St", Locality: "Melbourne"}
 
-				provider.database.SetUserDetails("john", &details)
+				users := provider.database.GetAllUsers()
+
+				users["john"] = details
+
+				require.NoError(t, provider.database.Replace(users))
 			},
 			expect: func(t *testing.T, provider *FileUserProvider, path string) {
 				details, err := provider.database.GetUserDetails("john")
@@ -1672,7 +1676,7 @@ type saveErrorDatabase struct {
 	FileUserProviderDatabase
 }
 
-func (d *saveErrorDatabase) Save() (err error) {
+func (d *saveErrorDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
 	return errors.New("save failed")
 }
 

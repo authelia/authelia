@@ -236,6 +236,7 @@ const OneTimePasswordPanel = function (props: Props) {
                                                 color={"primary"}
                                                 onClick={handleRegister}
                                                 disabled={
+                                                    props.info === undefined ||
                                                     props.config === undefined ||
                                                     registered ||
                                                     dialogRegisterOpening ||

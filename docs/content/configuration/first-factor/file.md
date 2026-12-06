@@ -94,13 +94,6 @@ must therefore not change the extension of an existing file without also convert
 
 Enables reloading the database by watching it for changes.
 
-{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-Changes made to the file by the command line user management commands or other external means while the server is
-running are picked up automatically by the running server when this option is enabled. Without it they are only picked
-up when the administration features next list or change users (subject to a short reload cooldown when listing) or when
-the server is restarted.
-{{< /callout >}}
-
 ### search {#config-search}
 
 Username searching functionality options.

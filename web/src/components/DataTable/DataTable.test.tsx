@@ -659,6 +659,21 @@ it("windows the rows to the scroll position", () => {
     expect(document.querySelector('tr[aria-hidden="true"]')).not.toBeNull();
 });
 
+it("returns to the top of the rows when the page changes", () => {
+    render(<DataTable {...baseProps()} initialPageSize={500} rows={manyRowsOf(1000)} />);
+
+    const container = document.querySelector<HTMLElement>('[data-slot="table-container"]')!;
+
+    fireEvent.scroll(container, { target: { scrollTop: 4000 } });
+
+    expect(tableBodyRowTexts().find((text) => text.startsWith("user"))).toContain("user95");
+
+    goToPage(2);
+
+    expect(container.scrollTop).toBe(0);
+    expect(tableBodyRowTexts().find((text) => text.startsWith("user"))).toContain("user500");
+});
+
 it("changes the page size from the pagination menu", async () => {
     render(<DataTable {...baseProps()} initialPageSize={25} rows={manyRowsOf(60)} />);
 
@@ -716,4 +731,20 @@ it("announces loading with a busy status", () => {
     rerender(<DataTable {...baseProps()} loading />);
 
     expect(screen.getByRole("status", { name: "Loading" })).toHaveAttribute("aria-busy", "true");
+});
+
+it("opens the Manage Columns dialog from the toolbar after every data column is hidden", async () => {
+    window.localStorage.setItem(
+        "datatable:john:user-management-table:v3",
+        JSON.stringify({ columnVisibility: { displayName: false, secret: false, username: false } }),
+    );
+
+    render(<DataTable {...baseProps()} />);
+
+    expect(screen.queryByText("Username")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage Columns" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Username" }));
+
+    expect(screen.getAllByText("Username").length).toBeGreaterThan(0);
 });

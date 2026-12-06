@@ -28,7 +28,7 @@
     "@changesets/changelog-github": "2.0.1",
     "@changesets/cli": "3.1.0",
     "@eslint/css": "2.0.1",
-    "@eslint/json": "2.1.1",
+    "@eslint/json": "2.1.2",
     "@eslint/markdown": "9.0.0",
     "@fullhuman/postcss-purgecss": "9.1.0",
     "autoprefixer": "10.7.1",

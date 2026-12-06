@@ -131,3 +131,18 @@ it("keeps a double click on the tooltip from reaching the row", async () => {
 
     expect(onDoubleClick).not.toHaveBeenCalled();
 });
+
+it("is keyboard focusable only when the value overflows", () => {
+    const { unmount } = renderValue();
+
+    expect(screen.getByText("a long value")).not.toHaveAttribute("tabindex");
+
+    unmount();
+
+    scrollWidth = 200;
+    clientWidth = 100;
+
+    renderValue();
+
+    expect(screen.getByText("a long value")).toHaveAttribute("tabindex", "0");
+});

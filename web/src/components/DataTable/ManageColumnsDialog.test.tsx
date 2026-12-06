@@ -111,6 +111,16 @@ it("skips an entry of the order that is not a column", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
 });
 
+it("moves a column past an entry of the order that is not a column", () => {
+    render(<Harness initialOrder={["a", "zzz", "b", "c"]} />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Move Down" })[0]);
+
+    expect(screen.getByTestId("order")).toHaveTextContent("b,a,c");
+    expect(dialogOrder()).toEqual(["b", "a", "c"]);
+    expect(screen.getAllByRole("button", { name: "Move Down" })[2]).toBeDisabled();
+});
+
 it("does not move a column past either end", () => {
     render(<Harness initialOrder={["a"]} />);
 

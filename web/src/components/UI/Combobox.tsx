@@ -16,11 +16,13 @@ interface ComboboxProps {
     placeholder?: string;
     disabled?: boolean;
     error?: boolean;
+    "aria-describedby"?: string;
     "aria-invalid"?: boolean;
     className?: string;
 }
 
 function Combobox({
+    "aria-describedby": ariaDescribedBy,
     "aria-invalid": ariaInvalid,
     className,
     disabled,
@@ -58,11 +60,14 @@ function Combobox({
     }
 
     function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            return;
+        }
+
         if (freeSolo && (event.key === "Enter" || event.key === ",")) {
-            if (inputValue.trim().length > 0) {
-                event.preventDefault();
-                addValues([inputValue]);
-            }
+            if (event.key === "," || inputValue.trim().length > 0) event.preventDefault();
+
+            if (inputValue.trim().length > 0) addValues([inputValue]);
         } else if (event.key === "Backspace" && inputValue.length === 0 && value.length > 0) {
             removeValue(value[value.length - 1]);
         }
@@ -111,7 +116,6 @@ function Combobox({
                             disabled={disabled}
                             onClick={() => removeValue(item)}
                             onMouseDown={(event) => event.preventDefault()}
-                            tabIndex={-1}
                             type="button"
                         >
                             <XIcon className="size-3" />
@@ -119,6 +123,7 @@ function Combobox({
                     </Badge>
                 ))}
                 <ComboboxPrimitive.Input
+                    aria-describedby={ariaDescribedBy}
                     aria-invalid={ariaInvalid || error || undefined}
                     className="h-7 min-w-20 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
                     data-slot="combobox-input"

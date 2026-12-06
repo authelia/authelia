@@ -90,7 +90,7 @@ export function getAdminElevationForbidden(err: unknown): AdminElevationForbidde
 export function isAdminElevationRequired(err: unknown) {
     const forbidden = getAdminElevationForbidden(err);
 
-    return Boolean(forbidden?.admin_elevation || forbidden?.reauthentication);
+    return Boolean(forbidden?.admin_elevation || forbidden?.reauthentication || forbidden?.second_factor);
 }
 
 export function setAdminElevationHandler(handler: AdminElevationHandler | undefined) {

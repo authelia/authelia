@@ -164,9 +164,6 @@ var (
 	// ErrWatcherNoContent is returned when the file is empty.
 	ErrWatcherNoContent = errors.New("no file content")
 
-	// ErrWatcherCooldown is returned when the file watcher is on cooldown.
-	ErrWatcherCooldown = errors.New("watcher on cooldown")
-
 	// ErrOperationFailed is returned when an operation against the user provider fails.
 	ErrOperationFailed = errors.New("operation failed")
 

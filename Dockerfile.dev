@@ -16,7 +16,7 @@ ENV \
 COPY --link web ./
 
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-	wget -qO /tmp/pnpm-install.sh https://raw.githubusercontent.com/pnpm/get.pnpm.io/56ac18ea4330ca4f6a6fa73438197b294db2925f/install.sh && \
+	wget -qO /tmp/pnpm-install.sh https://raw.githubusercontent.com/pnpm/get.pnpm.io/03bd13d9583430df07092e0d7090dbfb43150a02/install.sh && \
     ENV="/root/.profile" sh /tmp/pnpm-install.sh && \
 	pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm/store && \
 	pnpm coverage
@@ -50,7 +50,7 @@ RUN \
 # ===================================
 # ===== Authelia official image =====
 # ===================================
-FROM authelia/base:latest@sha256:26220175d60554380f0481a0dd19fe98534f74ccde28b269a9ffc3881e885e0a
+FROM authelia/base:latest@sha256:20136b9389f4fb2ea9e053f96590c04896b4e0d163310aae340cda5a949856cb
 
 WORKDIR /app
 

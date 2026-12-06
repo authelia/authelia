@@ -86,3 +86,109 @@ export function attributeLabel(name: string): string {
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join(" ");
 }
+
+const extraAttributePrefix = "extra.";
+
+const reservedFormKeys = new Set(["__proto__", "constructor", "prototype"]);
+
+const encodeFormKeyCharacter = (char: string) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`;
+
+const encodeExtraFormKey = (name: string) => {
+    const encoded = name.replaceAll(/[%.[\]"'|]/g, encodeFormKeyCharacter);
+
+    return reservedFormKeys.has(encoded) ? `${encodeFormKeyCharacter(encoded.charAt(0))}${encoded.slice(1)}` : encoded;
+};
+
+const decodeExtraFormKey = (key: string) =>
+    key.replaceAll(/%([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+
+/**
+ * Returns the form path for an attribute name, keeping the name of an extra attribute as one literal key so a name
+ * such as "extra.cost.center" is not read as a nested path.
+ */
+export function attributeFormPath(name: string): string {
+    if (addressFields.includes(name)) return `address.${name}`;
+
+    if (name.startsWith(extraAttributePrefix)) {
+        return `${extraAttributePrefix}${encodeExtraFormKey(name.slice(extraAttributePrefix.length))}`;
+    }
+
+    return name;
+}
+
+/**
+ * Converts extra attribute values keyed by attribute name into values keyed by form key.
+ */
+export function toExtraFormValues(extra: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+    if (!extra) return extra;
+
+    return Object.fromEntries(Object.entries(extra).map(([name, value]) => [encodeExtraFormKey(name), value]));
+}
+
+/**
+ * Converts extra attribute values keyed by form key back into values keyed by attribute name.
+ */
+export function fromExtraFormValues(extra: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+    if (!extra) return extra;
+
+    return Object.fromEntries(Object.entries(extra).map(([key, value]) => [decodeExtraFormKey(key), value]));
+}
+
+/**
+ * Returns the attribute name for a form key of an extra attribute.
+ */
+export function extraAttributeName(key: string): string {
+    return decodeExtraFormKey(key);
+}
+
+const standardAttributes = new Set([
+    "username",
+    "password",
+    "common_name",
+    "display_name",
+    "given_name",
+    "family_name",
+    "middle_name",
+    "nickname",
+    "gender",
+    "birthdate",
+    "website",
+    "profile",
+    "picture",
+    "zoneinfo",
+    "locale",
+    "phone_number",
+    "phone_extension",
+    "mail",
+    "groups",
+    ...addressFields,
+]);
+
+/**
+ * Returns true if the attribute is required, accepting the bare name of an extra attribute as the LDAP backend
+ * reports it and the prefixed name as the file backend reports it. A bare name which is also the name of a standard
+ * attribute refers to that attribute, not to the extra attribute.
+ */
+export function isRequiredAttribute(required: string[], name: string): boolean {
+    if (required.includes(name)) return true;
+
+    if (!name.startsWith(extraAttributePrefix)) return false;
+
+    const bare = name.slice(extraAttributePrefix.length);
+
+    return !standardAttributes.has(bare) && required.includes(bare);
+}
+
+/**
+ * Sorts the required fields with the standard fields first in their usual order, followed by the extra attributes by
+ * name.
+ */
+export function sortRequiredFields(fields: string[], standardFields: string[]): string[] {
+    const rank = (name: string) => {
+        const index = standardFields.indexOf(name);
+
+        return index === -1 ? standardFields.length : index;
+    };
+
+    return [...fields].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}

@@ -68,6 +68,7 @@ const (
 	uiTestUserNewPassword  = "UiTestNewPassw0rd!"
 	uiTestUserEmail        = "uitestuser@example.com"
 	uiTestUserDisplayName  = "UI Test User"
+	uiTestUserGivenName    = "Ui"
 	uiTestUserFamilyName   = "Tester"
 	uiTestUserDisplayName2 = "UI Test User Renamed"
 	uiTestGroupName        = "uitestgroup"
@@ -77,6 +78,7 @@ const (
 	uiTestResetUserNewPassword = "UiTestResetNewPassw0rd!"
 	uiTestResetUserEmail       = "uitestresetuser@example.com"
 	uiTestResetUserDisplayName = "UI Test Reset User"
+	uiTestResetUserGivenName   = "Ui"
 	uiTestResetUserFamilyName  = "Resetter"
 )
 
@@ -119,7 +121,7 @@ func (s *UserManagementUIScenario) TestShouldManageUserLifecycle() {
 	s.doLoginAdminAndOpenUsers(s.T(), s.Context(ctx))
 	s.verifyUserRowExists(s.T(), s.Context(ctx), adminUsername)
 	s.registerUserCleanup(uiTestUserUsername)
-	s.doUserManagementAddUser(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserPassword, uiTestUserEmail, uiTestUserDisplayName, uiTestUserFamilyName)
+	s.doUserManagementAddUser(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserPassword, uiTestUserEmail, uiTestUserDisplayName, uiTestUserGivenName, uiTestUserFamilyName)
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestUserUsername)
 
 	s.doUserManagementEditDisplayName(s.T(), s.Context(ctx), uiTestUserUsername, uiTestUserDisplayName2)
@@ -150,7 +152,7 @@ func (s *UserManagementUIScenario) TestShouldSendAndCompletePasswordResetEmail()
 
 	s.doLoginAdminAndOpenUsers(s.T(), s.Context(ctx))
 	s.registerUserCleanup(uiTestResetUserUsername)
-	s.doUserManagementAddUser(s.T(), s.Context(ctx), uiTestResetUserUsername, uiTestResetUserPassword, uiTestResetUserEmail, uiTestResetUserDisplayName, uiTestResetUserFamilyName)
+	s.doUserManagementAddUser(s.T(), s.Context(ctx), uiTestResetUserUsername, uiTestResetUserPassword, uiTestResetUserEmail, uiTestResetUserDisplayName, uiTestResetUserGivenName, uiTestResetUserFamilyName)
 	s.verifyUserRowExists(s.T(), s.Context(ctx), uiTestResetUserUsername)
 
 	s.doUserManagementSendPasswordResetEmail(s.T(), s.Context(ctx), uiTestResetUserUsername)
@@ -204,6 +206,8 @@ func (s *UserManagementUIScenario) doLoginAdmin(t *testing.T, page *rod.Page) {
 	s.doLoginOneFactor(t, page, adminUsername, adminPassword, false, BaseDomain, "")
 	s.verifyIsSecondFactorPage(t, page)
 	s.doUserManagementEnterAdminTOTP(t, page)
+	s.verifyIsHome(t, page)
+	s.doVisit(t, page, GetLoginBaseURL(BaseDomain))
 
 	page.WaitRequestIdle(time.Second, nil, nil, nil)()
 }

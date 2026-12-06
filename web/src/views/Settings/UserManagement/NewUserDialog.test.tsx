@@ -207,6 +207,9 @@ it("ignores a second submit while pending", async () => {
     await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
     expect(submit()).toBeDisabled();
     expect(byId("new-user-cancel")).toBeDisabled();
+    expect(byId("new-user-password")).toBeDisabled();
+    expect(byId("new-user-generate-password")).toBeDisabled();
+    expect(byId("new-user-username")).toBeDisabled();
 
     await act(async () => {
         fireEvent.submit(form());
@@ -783,4 +786,63 @@ it("creates a user whose password is exactly the maximum bytes", async () => {
     });
 
     await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
+});
+
+describe("required extra attributes", () => {
+    const testCases = [
+        { name: "shows a required extra named with the prefix", required: "extra.custom_field" },
+        { name: "shows a required extra named without the prefix", required: "custom_field" },
+    ];
+
+    for (const tc of testCases) {
+        it(tc.name, async () => {
+            mocks.metadata = { ...ldapMetadata, required_attributes: ["username", "password", tc.required] };
+
+            render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+            const field = byId("new-user-extra-custom_field");
+
+            expect(field).toBeInTheDocument();
+            expect(field).toBeRequired();
+            expect(byId("new-user-display_name")).toBeNull();
+            expect(
+                byId("new-user-password").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+            ).toBeTruthy();
+
+            fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+            fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+
+            await act(async () => {
+                fireEvent.submit(form());
+            });
+
+            expect(postNewUser).not.toHaveBeenCalled();
+        });
+    }
+});
+
+it("submits an extra attribute whose name contains a period under its literal name", async () => {
+    vi.mocked(postNewUser).mockResolvedValue({});
+    mocks.metadata = {
+        ...ldapMetadata,
+        supported_attributes: { ...ldapMetadata.supported_attributes, "extra.cost.center": { type: "text" } },
+    };
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("new-user-extra-cost%2Ecenter"), { target: { value: "42" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
+
+    const extra = vi.mocked(postNewUser).mock.calls[0][0].extra;
+
+    expect(extra).toHaveProperty(["cost.center"], "42");
+    expect(extra).not.toHaveProperty("cost");
 });

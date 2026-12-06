@@ -51,6 +51,39 @@ function fromDateInputValue(input: string, endOfDay: boolean): null | number {
         : new Date(year, month - 1, day).getTime();
 }
 
+interface FacetOption {
+    count: number;
+    raw: unknown;
+}
+
+function compareFacetOptions(a: string, b: string, options: Map<string, FacetOption>): number {
+    const rawA = options.get(a)?.raw;
+    const rawB = options.get(b)?.raw;
+
+    if (typeof rawA === "number" && typeof rawB === "number") {
+        return rawA - rawB;
+    }
+
+    return a.localeCompare(b);
+}
+
+function getFacetOptions(facets: Map<unknown, number>): Map<string, FacetOption> {
+    const options = new Map<string, FacetOption>();
+
+    for (const [raw, count] of facets) {
+        const key = String(raw ?? "");
+        const existing = options.get(key);
+
+        if (existing) {
+            existing.count += count;
+        } else {
+            options.set(key, { count, raw });
+        }
+    }
+
+    return options;
+}
+
 function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnFilterPanelProps<T>>) {
     const { t: translate } = useTranslation("settings");
     const filterValue = column.getFilterValue() as ColumnFilterValue | undefined;
@@ -106,8 +139,8 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
     }
 
     const selectedValues = filterValue?.mode === "values" ? filterValue.values : [];
-    const facets = column.getFacetedUniqueValues() as Map<string, number>;
-    const allOptions = Array.from(facets.keys()).sort((a, b) => a.localeCompare(b));
+    const facets = getFacetOptions(column.getFacetedUniqueValues() as Map<unknown, number>);
+    const allOptions = Array.from(facets.keys()).sort((a, b) => compareFacetOptions(a, b, facets));
     const matchingOptions = search.trim()
         ? allOptions.filter((option) => option.toLowerCase().includes(search.trim().toLowerCase()))
         : allOptions;
@@ -146,9 +179,11 @@ function ColumnFilterPanel<T extends RowData>({ column, kind }: Readonly<ColumnF
                                     onCheckedChange={(checked) => toggleValue(option, checked === true)}
                                 />
                                 <label className="flex-1 truncate" htmlFor={checkboxId}>
-                                    {option === EMPTY_VALUE_PLACEHOLDER ? translate("No value") : truncate(option)}
+                                    {option === EMPTY_VALUE_PLACEHOLDER || option === ""
+                                        ? translate("No value")
+                                        : truncate(option)}
                                 </label>
-                                <span className="text-xs text-muted-foreground">{facets.get(option)}</span>
+                                <span className="text-xs text-muted-foreground">{facets.get(option)?.count}</span>
                             </div>
                         );
                     })

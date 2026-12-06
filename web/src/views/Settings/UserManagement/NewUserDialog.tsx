@@ -16,7 +16,14 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { CreateUserRequest, addressFields, attributeLabel } from "@models/UserManagement";
+import {
+    CreateUserRequest,
+    attributeFormPath,
+    attributeLabel,
+    fromExtraFormValues,
+    isRequiredAttribute,
+    sortRequiredFields,
+} from "@models/UserManagement";
 import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { UserAttributeMetadataBody, postNewUser } from "@services/UserManagement";
 import { generateRandomPassword } from "@utils/GeneratePassword";
@@ -109,7 +116,7 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
         allSupportedFields.forEach((fieldName) => {
             if (excludedFields.includes(fieldName)) return;
 
-            const isRequiredField = metadata.required_attributes.includes(fieldName);
+            const isRequiredField = isRequiredAttribute(metadata.required_attributes, fieldName);
             const isBasicField = basicFields.includes(fieldName);
             const isStandardOptionalField = standardOptionalFields.includes(fieldName);
 
@@ -117,7 +124,7 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
 
             if (isBasicField) {
                 basic.push(fieldName);
-            } else if (isRequiredField && !isExtra) {
+            } else if (isRequiredField) {
                 required.push(fieldName);
             } else if (isExtra) {
                 extra.push(fieldName);
@@ -127,30 +134,27 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
         });
 
         basic.sort((a, b) => basicFields.indexOf(a) - basicFields.indexOf(b));
-        required.sort((a, b) => standardOptionalFields.indexOf(a) - standardOptionalFields.indexOf(b));
         optional.sort((a, b) => standardOptionalFields.indexOf(a) - standardOptionalFields.indexOf(b));
 
-        return { basic, extra, optional, required };
+        return { basic, extra, optional, required: sortRequiredFields(required, standardOptionalFields) };
     };
 
     const buildFieldConfig = (attributes: UserAttributeMetadataBody, fieldName: string) => {
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
+            disabled: pending,
             label: translate(`user_management.attributes.${fieldName}.label`, {
                 defaultValue: attributeLabel(fieldName),
             }),
             meta: attributes.supported_attributes[fieldName],
-            name: (addressFields.includes(fieldName) ? `address.${fieldName}` : fieldName) as Path<CreateUserRequest>,
-            required: attributes.required_attributes.includes(fieldName),
+            name: attributeFormPath(fieldName) as Path<CreateUserRequest>,
+            required: isRequiredAttribute(attributes.required_attributes, fieldName),
         };
     };
 
     const onSubmit = (data: CreateUserRequest) =>
         run(async () => {
-            // Extra attribute names from the backend already carry the "extra." prefix (e.g.
-            // "extra.test_flag"), so react-hook-form nests their values under `data.extra` on its
-            // own - no manual lifting of top-level fields into an `extra` object is needed here.
-            const { warning } = await postNewUser(data);
+            const { warning } = await postNewUser({ ...data, extra: fromExtraFormValues(data.extra) });
 
             if (warning) {
                 createWarnNotification(translateErrorCode(translate, warning, translate("User created successfully.")));

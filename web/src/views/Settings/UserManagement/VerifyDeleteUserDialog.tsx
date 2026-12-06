@@ -36,6 +36,12 @@ const VerifyDeleteUserDialog = (props: Props) => {
     const { pending, run } = useAdminAction();
 
     const [usernameInput, setUsernameInput] = useState<string>("");
+    const [target, setTarget] = useState({ open: props.open, username: props.username });
+
+    if (target.open !== props.open || target.username !== props.username) {
+        setTarget({ open: props.open, username: props.username });
+        setUsernameInput("");
+    }
 
     const canDelete = usernameInput === props.username;
 
