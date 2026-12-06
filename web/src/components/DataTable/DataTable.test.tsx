@@ -717,3 +717,19 @@ it("announces loading with a busy status", () => {
 
     expect(screen.getByRole("status", { name: "Loading" })).toHaveAttribute("aria-busy", "true");
 });
+
+it("opens the Manage Columns dialog from the toolbar after every data column is hidden", async () => {
+    window.localStorage.setItem(
+        "datatable:john:user-management-table:v3",
+        JSON.stringify({ columnVisibility: { displayName: false, secret: false, username: false } }),
+    );
+
+    render(<DataTable {...baseProps()} />);
+
+    expect(screen.queryByText("Username")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage Columns" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Username" }));
+
+    expect(screen.getAllByText("Username").length).toBeGreaterThan(0);
+});

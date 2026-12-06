@@ -136,3 +136,52 @@ it("discards the previous data while a new call is in flight when resetDataOnCal
 
     expect(result.current[0]).toBe("second");
 });
+
+it("ignores the result of a call that a later call superseded", async () => {
+    let resolveFirst: (value: string) => void = () => {};
+    const mockFn = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveFirst = resolve)))
+        .mockResolvedValueOnce("second");
+    const { result } = renderHook(() => useRemoteCall(mockFn));
+
+    await act(async () => {
+        result.current[1]();
+        result.current[1]();
+    });
+
+    expect(result.current[0]).toBe("second");
+    expect(result.current[2]).toBe(false);
+
+    await act(async () => {
+        resolveFirst("first");
+    });
+
+    expect(result.current[0]).toBe("second");
+    expect(result.current[2]).toBe(false);
+});
+
+it("ignores the error of a call that a later call superseded", async () => {
+    let rejectFirst: (err: Error) => void = () => {};
+    const mockFn = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<string>((_, reject) => (rejectFirst = reject)))
+        .mockResolvedValueOnce("second");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { result } = renderHook(() => useRemoteCall(mockFn));
+
+    await act(async () => {
+        result.current[1]();
+        result.current[1]();
+    });
+
+    await act(async () => {
+        rejectFirst(new Error("stale"));
+    });
+
+    expect(result.current[0]).toBe("second");
+    expect(result.current[3]).toBeUndefined();
+
+    vi.mocked(console.error).mockRestore();
+});

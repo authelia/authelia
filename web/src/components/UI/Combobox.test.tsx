@@ -233,6 +233,29 @@ it("freeSolo: Enter on typed text is kept from submitting the form and Enter on 
     expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
 });
 
+it("freeSolo: Enter and comma during IME composition do not commit the typed text", () => {
+    const testCases = [
+        { event: { isComposing: true, key: "Enter" }, name: "Enter while composing" },
+        { event: { isComposing: true, key: "," }, name: "comma while composing" },
+        { event: { key: "Enter", keyCode: 229 }, name: "Enter with the composition key code" },
+    ];
+
+    for (const tc of testCases) {
+        const onChange = vi.fn();
+        const { unmount } = render(<ControlledCombobox freeSolo onChange={onChange} />);
+
+        const input = document.getElementById("my-combobox")!;
+
+        fireEvent.change(input, { target: { value: "Typed" } });
+
+        expect(fireEvent.keyDown(input, tc.event), tc.name).toBe(true);
+        expect(onChange, tc.name).not.toHaveBeenCalled();
+        expect(input, tc.name).toHaveValue("Typed");
+
+        unmount();
+    }
+});
+
 it("freeSolo: pressing a badge remove button keeps focus in the input and the pending text", () => {
     const onChange = vi.fn();
     render(<ControlledCombobox freeSolo initial={["Alpha"]} onChange={onChange} />);
@@ -243,7 +266,7 @@ it("freeSolo: pressing a badge remove button keeps focus in the input and the pe
     input.focus();
     fireEvent.change(input, { target: { value: "Pending" } });
 
-    expect(remove).toHaveAttribute("tabindex", "-1");
+    expect(remove).not.toHaveAttribute("tabindex");
     expect(fireEvent.mouseDown(remove)).toBe(false);
 
     fireEvent.click(remove);

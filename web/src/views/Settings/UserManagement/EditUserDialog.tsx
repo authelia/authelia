@@ -16,7 +16,17 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { useAllGroupsGET } from "@hooks/GroupManagement";
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
-import { UserDetailsExtended, addressFields, attributeLabel, nonMaskableFields } from "@models/UserManagement";
+import {
+    UserDetailsExtended,
+    attributeFormPath,
+    attributeLabel,
+    extraAttributeName,
+    fromExtraFormValues,
+    isRequiredAttribute,
+    nonMaskableFields,
+    sortRequiredFields,
+    toExtraFormValues,
+} from "@models/UserManagement";
 import { getErrorCode, translateErrorCode } from "@services/ErrorCode";
 import { UserAttributeMetadataBody, patchChangeUser } from "@services/UserManagement";
 import VerifyExitDialog from "@views/Settings/Common/VerifyExitDialog";
@@ -102,11 +112,11 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         register,
         reset,
     } = useForm<UserDetailsExtended>({
-        defaultValues: user,
+        defaultValues: { ...user, extra: toExtraFormValues(user.extra) },
     });
 
     useEffect(() => {
-        reset({ ...loadedUser, address: loadedUser.address || {} });
+        reset({ ...loadedUser, address: loadedUser.address || {}, extra: toExtraFormValues(loadedUser.extra) });
     }, [loadedUser, reset]);
 
     if (open !== wasOpen) {
@@ -134,7 +144,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         allSupportedFields.forEach((fieldName) => {
             if (excludedFields.includes(fieldName)) return;
 
-            const isRequiredField = metadata.required_attributes.includes(fieldName);
+            const isRequiredField = isRequiredAttribute(metadata.required_attributes, fieldName);
             const isBasicField = basicFields.includes(fieldName);
             const isStandardOptionalField = standardOptionalFields.includes(fieldName);
 
@@ -142,7 +152,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
 
             if (isBasicField) {
                 basic.push(fieldName);
-            } else if (isRequiredField && !isExtra) {
+            } else if (isRequiredField) {
                 required.push(fieldName);
             } else if (isExtra) {
                 extra.push(fieldName);
@@ -152,29 +162,23 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         });
 
         basic.sort((a, b) => basicFields.indexOf(a) - basicFields.indexOf(b));
-        required.sort((a, b) => standardOptionalFields.indexOf(a) - standardOptionalFields.indexOf(b));
         optional.sort((a, b) => standardOptionalFields.indexOf(a) - standardOptionalFields.indexOf(b));
 
-        return { basic, extra, optional, required };
+        return { basic, extra, optional, required: sortRequiredFields(required, standardOptionalFields) };
     };
 
     const { basic, extra, optional, required } = categorizeFields();
 
     const buildFieldConfig = (attributes: UserAttributeMetadataBody, fieldName: string) => {
-        const isAddressField = addressFields.includes(fieldName);
-        // Extra attribute names from the backend already carry the "extra." prefix (e.g. "extra.test_flag"),
-        // so they need no further prefixing here - only bare address subfields do.
-        const fieldPath = isAddressField ? `address.${fieldName}` : fieldName;
-
         return {
             description: translate(`user_management.attributes.${fieldName}.description`, { defaultValue: "" }),
-            disabled: nonMaskableFields.includes(fieldName),
+            disabled: pending || nonMaskableFields.includes(fieldName),
             label: translate(`user_management.attributes.${fieldName}.label`, {
                 defaultValue: attributeLabel(fieldName),
             }),
             meta: attributes.supported_attributes[fieldName],
-            name: fieldPath as Path<UserDetailsExtended>,
-            required: attributes.required_attributes.includes(fieldName),
+            name: attributeFormPath(fieldName) as Path<UserDetailsExtended>,
+            required: isRequiredAttribute(attributes.required_attributes, fieldName),
         };
     };
 
@@ -206,9 +210,9 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             (Object.keys(dirtyFields) as Array<keyof UserDetailsExtended>).forEach((key) => {
                 if (key === "extra" && dirtyFields.extra) {
                     Object.keys(dirtyFields.extra).forEach((extraKey) => {
-                        updateMask.push(`extra.${extraKey}`);
+                        updateMask.push(`extra.${extraAttributeName(extraKey)}`);
                     });
-                    changedData.extra = data.extra;
+                    changedData.extra = fromExtraFormValues(data.extra);
                 } else if (key === "address" && dirtyFields.address) {
                     Object.keys(dirtyFields.address).forEach((addressKey) => {
                         updateMask.push(addressKey);

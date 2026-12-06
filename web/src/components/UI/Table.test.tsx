@@ -43,8 +43,8 @@ it("wraps the table in a data-slot table-container", () => {
 });
 
 it("merges a passed className on the table element", () => {
-    const { container } = renderTable();
-    expect(container.querySelector('[data-slot="table"]')).toHaveClass("custom-table");
+    renderTable();
+    expect(screen.getByRole("table", { name: "Caption" })).toHaveClass("custom-table");
 });
 
 it("renders the header, body, footer and caption with their data-slot attributes", () => {

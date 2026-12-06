@@ -19,6 +19,7 @@ import { getUserInfo } from "@services/UserInfo";
 import { getUserSessionElevation } from "@services/UserSessionElevation";
 
 const mocks = vi.hoisted(() => ({
+    codeClosers: [] as ((_result: string) => void)[],
     createErrorNotification: vi.fn(),
     navigate: vi.fn(),
     real: new Set<string>(),
@@ -103,8 +104,10 @@ vi.mock("@views/Settings/Common/AdminElevationDialog", async (importOriginal) =>
     const actual = await importOriginal<typeof import("@views/Settings/Common/AdminElevationDialog")>();
 
     return {
-        default: (props: any) =>
-            mocks.real.has("code") ? (
+        default: (props: any) => {
+            mocks.codeClosers.push(props.handleClosed);
+
+            return mocks.real.has("code") ? (
                 <actual.default {...props} />
             ) : (
                 <div data-testid="stub-code">
@@ -112,7 +115,8 @@ vi.mock("@views/Settings/Common/AdminElevationDialog", async (importOriginal) =>
                     <button onClick={() => props.handleClosed("cancelled")}>code-cancel</button>
                     <button onClick={() => props.handleClosed("reauthentication")}>code-reauthentication</button>
                 </div>
-            ),
+            );
+        },
     };
 });
 
@@ -188,6 +192,7 @@ function click(text: string) {
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.real.clear();
+    mocks.codeClosers.length = 0;
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(getUserInfo).mockResolvedValue(info);
     vi.mocked(generateAdminSessionElevation).mockResolvedValue({ delete_id: "delete-id" });
@@ -802,4 +807,113 @@ it("prompts again for a later admin request after a cancelled elevation", async 
     await expect(later).resolves.toBe("result");
     expect(second).toHaveBeenCalledTimes(2);
     expect(getAdminSessionElevation).toHaveBeenCalledTimes(3);
+});
+
+it("cancels an open prompt when the provider unmounts", async () => {
+    statuses(status());
+    const { unmount } = renderProvider();
+
+    const { promise } = await start();
+
+    await waitFor(() => expect(screen.getByTestId("stub-code")).toBeInTheDocument());
+
+    unmount();
+
+    await expect(promise).resolves.toBe(false);
+});
+
+it("keeps a newer prompt open when an older prompt settles late", async () => {
+    statuses(status(), status());
+    renderProvider();
+
+    const first = await start();
+
+    await waitFor(() => expect(screen.getByTestId("stub-code")).toBeInTheDocument());
+
+    const stale = mocks.codeClosers[0];
+
+    click("code-cancel");
+
+    await expect(first.promise).resolves.toBe(false);
+    await waitFor(() => expect(screen.queryByTestId("stub-code")).not.toBeInTheDocument());
+
+    await start();
+
+    await waitFor(() => expect(screen.getByTestId("stub-code")).toBeInTheDocument());
+
+    act(() => stale("ok"));
+
+    expect(screen.getByTestId("stub-code")).toBeInTheDocument();
+});
+
+it("ignores a status response that a later load superseded", async () => {
+    let resolveSlow: (value: AdminSessionElevation) => void = () => {};
+
+    vi.mocked(getAdminSessionElevation).mockImplementationOnce(
+        () => new Promise<AdminSessionElevation>((resolve) => (resolveSlow = resolve)),
+    );
+    statuses(status({ elevated: true, expires: 60 }));
+    renderProvider();
+
+    let slow: Promise<void> = Promise.resolve();
+
+    await act(async () => {
+        slow = context.refresh();
+        await context.refresh();
+    });
+
+    expect(screen.getByTestId("elevated")).toHaveTextContent("true");
+
+    await act(async () => {
+        resolveSlow(status());
+        await slow;
+    });
+
+    expect(screen.getByTestId("elevated")).toHaveTextContent("true");
+});
+
+it("ignores a status response that was pending when the session ended", async () => {
+    let resolveSlow: (value: AdminSessionElevation) => void = () => {};
+
+    vi.mocked(getAdminSessionElevation).mockImplementationOnce(
+        () => new Promise<AdminSessionElevation>((resolve) => (resolveSlow = resolve)),
+    );
+    vi.mocked(deleteAdminSessionElevation).mockResolvedValue(undefined);
+    renderProvider();
+
+    let slow: Promise<void> = Promise.resolve();
+
+    await act(async () => {
+        slow = context.refresh();
+        await context.endSession();
+    });
+
+    await act(async () => {
+        resolveSlow(status({ elevated: true, expires: 60 }));
+        await slow;
+    });
+
+    expect(screen.getByTestId("elevated")).toHaveTextContent("false");
+});
+
+it("prompts for an admin request that needs only a second factor", async () => {
+    statuses(status({ second_factor: true }), status({ elevated: true, expires: 60 }));
+    renderProvider();
+
+    const request = vi
+        .fn()
+        .mockRejectedValueOnce(forbidden({ second_factor: true }))
+        .mockResolvedValueOnce("result");
+
+    let promise: Promise<unknown> = Promise.resolve();
+
+    await act(async () => {
+        promise = withAdminElevation(request);
+    });
+
+    await waitFor(() => expect(screen.getByTestId("stub-second-factor")).toBeInTheDocument());
+    click("second-factor-ok");
+
+    await expect(promise).resolves.toBe("result");
+    expect(request).toHaveBeenCalledTimes(2);
 });

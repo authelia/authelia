@@ -2,7 +2,16 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { attributeLabel, compileNameRule } from "@models/UserManagement";
+import {
+    attributeFormPath,
+    attributeLabel,
+    compileNameRule,
+    extraAttributeName,
+    fromExtraFormValues,
+    isRequiredAttribute,
+    sortRequiredFields,
+    toExtraFormValues,
+} from "@models/UserManagement";
 import { NameRuleBody } from "@services/UserManagement";
 
 const usernameRule: NameRuleBody = {
@@ -91,4 +100,69 @@ describe("attributeLabel", () => {
             expect(attributeLabel(tc.value)).toBe(tc.expected);
         });
     }
+});
+
+describe("attributeFormPath", () => {
+    const testCases = [
+        { expected: "display_name", name: "keeps a standard attribute", value: "display_name" },
+        { expected: "address.locality", name: "nests an address field", value: "locality" },
+        { expected: "extra.custom_field", name: "keeps an ordinary extra attribute", value: "extra.custom_field" },
+        {
+            expected: "extra.cost%2Ecenter",
+            name: "keeps a dotted extra attribute as one key",
+            value: "extra.cost.center",
+        },
+        { expected: "extra.a%5B0%5D%25", name: "encodes brackets and percent signs", value: "extra.a[0]%" },
+    ];
+
+    for (const tc of testCases) {
+        it(tc.name, () => {
+            expect(attributeFormPath(tc.value)).toBe(tc.expected);
+        });
+    }
+});
+
+describe("extra form values", () => {
+    it("round trips the attribute names", () => {
+        const extra = { "a[0]%": 2, "cost.center": "x", custom_field: true };
+        const form = toExtraFormValues(extra);
+
+        expect(form).toEqual({ "a%5B0%5D%25": 2, "cost%2Ecenter": "x", custom_field: true });
+        expect(fromExtraFormValues(form)).toEqual(extra);
+        expect(extraAttributeName("cost%2Ecenter")).toBe("cost.center");
+    });
+
+    it("keeps missing values", () => {
+        expect(toExtraFormValues(undefined)).toBeUndefined();
+        expect(fromExtraFormValues(undefined)).toBeUndefined();
+    });
+});
+
+describe("isRequiredAttribute", () => {
+    const testCases = [
+        { expected: true, name: "matches a standard attribute", required: ["given_name"], value: "given_name" },
+        { expected: true, name: "matches a prefixed extra attribute", required: ["extra.id"], value: "extra.id" },
+        { expected: true, name: "matches a bare extra attribute", required: ["id"], value: "extra.id" },
+        { expected: false, name: "does not match another attribute", required: ["id"], value: "extra.other" },
+        {
+            expected: false,
+            name: "does not strip a prefix from the required name",
+            required: ["extra.id"],
+            value: "id",
+        },
+    ];
+
+    for (const tc of testCases) {
+        it(tc.name, () => {
+            expect(isRequiredAttribute(tc.required, tc.value)).toBe(tc.expected);
+        });
+    }
+});
+
+describe("sortRequiredFields", () => {
+    it("orders the standard fields first and the extra attributes by name", () => {
+        expect(
+            sortRequiredFields(["extra.b", "family_name", "extra.a", "given_name"], ["given_name", "family_name"]),
+        ).toEqual(["given_name", "family_name", "extra.a", "extra.b"]);
+    });
 });

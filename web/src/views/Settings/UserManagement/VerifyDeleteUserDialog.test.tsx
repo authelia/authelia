@@ -156,6 +156,32 @@ it("resets the typed name when the dialog is closed", () => {
     expect(confirmButton()).toBeDisabled();
 });
 
+it("resets the typed name when the parent closes the dialog", () => {
+    const { rerender } = render(
+        <VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />,
+    );
+
+    fireEvent.change(input(), { target: { value: "john" } });
+
+    rerender(<VerifyDeleteUserDialog open={false} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+    rerender(<VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    expect(input().value).toBe("");
+    expect(confirmButton()).toBeDisabled();
+});
+
+it("resets the typed name when the target user changes", () => {
+    const { rerender } = render(
+        <VerifyDeleteUserDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />,
+    );
+
+    fireEvent.change(input(), { target: { value: "john" } });
+
+    rerender(<VerifyDeleteUserDialog open={true} username="harry" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    expect(input().value).toBe("");
+});
+
 const failureCodeCases = [
     {
         code: "user_self_delete_forbidden",

@@ -46,7 +46,11 @@ function TruncatedCellValue({ value }: Readonly<TruncatedCellValueProps>) {
             <TooltipTrigger
                 disabled={!truncated}
                 render={
-                    <span className="inline-block max-w-full truncate select-text" ref={ref}>
+                    <span
+                        className="inline-block max-w-full truncate select-text"
+                        ref={ref}
+                        tabIndex={truncated ? 0 : undefined}
+                    >
                         {value}
                     </span>
                 }

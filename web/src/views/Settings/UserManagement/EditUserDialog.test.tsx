@@ -204,6 +204,8 @@ it("ignores a second submit while pending", async () => {
     await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
     expect(submit()).toBeDisabled();
     expect(cancel()).toBeDisabled();
+    expect(byId("edit-user-display_name")).toBeDisabled();
+    expect(byId("edit-user-extra-custom_field")).toBeDisabled();
 
     await act(async () => {
         fireEvent.submit(form());
@@ -468,6 +470,41 @@ it("prefixes extra fields in the update mask and nests them under extra", async 
     expect(patchChangeUser).toHaveBeenCalledWith("john", { extra: { custom_field: "b" } }, ["extra.custom_field"]);
 });
 
+it("keeps an extra attribute whose name contains a period as one key in the update", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+    mocks.metadata = {
+        ...metadata,
+        required_attributes: ["username", "custom_field"],
+        supported_attributes: { ...metadata.supported_attributes, "extra.cost.center": { type: "text" } },
+    };
+
+    render(
+        <EditUserDialog
+            open={true}
+            user={{ ...user, extra: { "cost.center": "10", custom_field: "a" } }}
+            onClose={onClose}
+            onSuccess={onSuccess}
+        />,
+    );
+
+    expect(byId("edit-user-extra-custom_field")).toBeRequired();
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+
+    expect(byId("edit-user-extra-cost%2Ecenter").value).toBe("10");
+
+    fireEvent.change(byId("edit-user-extra-cost%2Ecenter"), { target: { value: "20" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("john", { extra: { "cost.center": "20", custom_field: "a" } }, [
+        "extra.cost.center",
+    ]);
+});
+
 it("submits the correct JS type for every additional field type when edited", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
     mocks.metadata = allTypesMetadata;
@@ -538,6 +575,7 @@ it("notifies an error and keeps the dialog open when the patch fails", async () 
     expect(onClose).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(byId("edit-user-display_name").value).toBe("Johnny");
+    expect(byId("edit-user-display_name")).toBeEnabled();
     expect(submit()).toBeEnabled();
     expect(cancel()).toBeEnabled();
 });

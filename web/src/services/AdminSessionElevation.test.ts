@@ -197,8 +197,8 @@ describe("isAdminElevationRequired", () => {
         { err: forbidden({ data: {}, status: "KO" }), expected: false, name: "is false for a 403 without a flag" },
         {
             err: forbidden({ data: { second_factor: true }, status: "KO" }),
-            expected: false,
-            name: "is false for a 403 asking only for a second factor",
+            expected: true,
+            name: "is true for a 403 asking only for a second factor",
         },
         {
             err: forbidden({ data: { admin_elevation: true }, status: "KO" }),

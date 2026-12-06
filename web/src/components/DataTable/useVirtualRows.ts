@@ -41,7 +41,8 @@ function useVirtualRows({
         }
 
         const visibleCount = Math.ceil(containerHeight / rowHeight);
-        const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
+        const lastStartIndex = Math.max(0, rowCount - visibleCount - overscan);
+        const startIndex = Math.min(lastStartIndex, Math.max(0, Math.floor(scrollTop / rowHeight) - overscan));
         const endIndex = Math.min(rowCount, startIndex + visibleCount + overscan * 2);
 
         return {

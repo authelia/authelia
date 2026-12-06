@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
     type OnChangeFn,
@@ -14,7 +14,7 @@ import {
     useTable,
 } from "@tanstack/react-table";
 import { cn } from "cn";
-import { Download } from "lucide-react";
+import { Columns3, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ColumnHeaderCell } from "@components/DataTable/ColumnHeaderCell";
@@ -23,7 +23,7 @@ import { type ColumnKind, dataTableFeatures } from "@components/DataTable/featur
 import { ManageColumnsDialog } from "@components/DataTable/ManageColumnsDialog";
 import { TruncatedCellValue } from "@components/DataTable/TruncatedCellValue";
 import { type PersistedTableState, useTableState } from "@components/DataTable/useTableState";
-import { useVirtualRows } from "@components/DataTable/useVirtualRows";
+import { DEFAULT_ROW_HEIGHT, useVirtualRows } from "@components/DataTable/useVirtualRows";
 import { Button } from "@components/UI/Button";
 import { Empty, EmptyContent, EmptyTitle } from "@components/UI/Empty";
 import { Input } from "@components/UI/Input";
@@ -145,6 +145,7 @@ function DataTable<T extends RowData>({
     const [searchValue, setSearchValue] = useState(persisted.globalFilter);
     const [scrollTop, setScrollTop] = useState(0);
     const [containerHeight, setContainerHeight] = useState(DEFAULT_CONTAINER_HEIGHT);
+    const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
     const [exporting, setExporting] = useState(false);
 
     const containerRef = useRef<HTMLDivElement>(null);
@@ -207,6 +208,16 @@ function DataTable<T extends RowData>({
         observer.observe(el);
 
         return () => observer.disconnect();
+    }, []);
+
+    const measureRow = useCallback((el: HTMLTableRowElement | null) => {
+        if (!el) return;
+
+        const height = el.getBoundingClientRect().height;
+
+        if (height > 0) {
+            setRowHeight((previous) => (Math.abs(previous - height) < 0.5 ? previous : height));
+        }
     }, []);
 
     const hasActions = Boolean(rowActions && rowActions.length > 0);
@@ -327,6 +338,7 @@ function DataTable<T extends RowData>({
     const { bottomSpacerHeight, endIndex, startIndex, topSpacerHeight } = useVirtualRows({
         containerHeight,
         rowCount: pageRows.length,
+        rowHeight,
         scrollTop,
     });
 
@@ -405,6 +417,15 @@ function DataTable<T extends RowData>({
                             <Download />
                         </Button>
                     ) : null}
+                    <Button
+                        aria-label={translate("Manage Columns")}
+                        id={`${id}-manage-columns`}
+                        onClick={() => setManageColumnsOpen(true)}
+                        size="icon"
+                        variant="outline"
+                    >
+                        <Columns3 />
+                    </Button>
                     {toolbarEnd}
                 </div>
             </div>
@@ -478,10 +499,11 @@ function DataTable<T extends RowData>({
                                             <td colSpan={columnCount} />
                                         </tr>
                                     ) : null}
-                                    {visibleRows.map((row) => (
+                                    {visibleRows.map((row, index) => (
                                         <TableRow
                                             className={`${rowClassPrefix}${row.id}`}
                                             key={row.id}
+                                            ref={index === 0 ? measureRow : undefined}
                                             onDoubleClick={() => onRowDoubleClick?.(row.original)}
                                         >
                                             {row.getVisibleCells().map((cell, index, cells) => (

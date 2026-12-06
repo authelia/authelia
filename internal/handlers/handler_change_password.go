@@ -8,15 +8,32 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
 
-// ChangePasswordPOST handles the change password request.
-func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
+// ChangePasswordPOST handles the change password request. The old password check is regulated and every
+// unsuccessful request is delayed using the provided delayer.
+func ChangePasswordPOST(delayer middlewares.Delayer) middlewares.RequestHandler {
+	return func(ctx *middlewares.AutheliaCtx) {
+		var successful bool
+
+		requestTime := time.Now()
+
+		if delayer != nil {
+			defer delayer.Delay(ctx, requestTime, &successful)
+		}
+
+		handleChangePasswordPOST(ctx, &successful)
+	}
+}
+
+func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 	var (
 		userSession session.UserSession
 		provider    session.Strategy
@@ -85,17 +102,11 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = validatePasswordLength(requestBody.OldPassword); err != nil {
-		handleChangePasswordError(ctx, username, fmt.Errorf("%w: %w", authentication.ErrIncorrectPassword, err))
-
+	if !handleChangePasswordAttempt(ctx, username, requestBody) {
 		return
 	}
 
-	if err = ctx.Providers.UserProvider.ChangePassword(username, requestBody.OldPassword, requestBody.NewPassword); err != nil {
-		handleChangePasswordError(ctx, username, err)
-
-		return
-	}
+	*successful = true
 
 	ctx.GetLogger().
 		WithFields(map[string]any{"username": username}).
@@ -196,6 +207,52 @@ func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.
 
 		return false
 	}
+
+	return true
+}
+
+func handleChangePasswordAttempt(ctx *middlewares.AutheliaCtx, username string, requestBody changePasswordRequestBody) (ok bool) {
+	var (
+		ban     regulation.BanType
+		value   string
+		expires *time.Time
+		err     error
+	)
+
+	if ban, value, expires, err = ctx.Providers.Regulator.BanCheck(ctx, username); err != nil {
+		if errors.Is(err, regulation.ErrUserIsBanned) {
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(ban, value, expires), regulation.AuthType1FA, nil)
+
+			ctx.SetJSONError(messageIncorrectPassword)
+			ctx.SetStatusCode(http.StatusUnauthorized)
+
+			return false
+		}
+
+		ctx.GetLogger().WithError(err).Errorf(logFmtErrRegulationFail, regulation.AuthType1FA, username)
+		ctx.SetJSONError(messageIncorrectPassword)
+		ctx.SetStatusCode(http.StatusUnauthorized)
+
+		return false
+	}
+
+	if err = validatePasswordLength(requestBody.OldPassword); err != nil {
+		err = fmt.Errorf("%w: %w", authentication.ErrIncorrectPassword, err)
+	} else {
+		err = ctx.Providers.UserProvider.ChangePassword(username, requestBody.OldPassword, requestBody.NewPassword)
+	}
+
+	if err != nil {
+		if errors.Is(err, authentication.ErrIncorrectPassword) || errors.Is(err, authentication.ErrAuthenticationFailed) {
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, username, nil), regulation.AuthType1FA, err)
+		}
+
+		handleChangePasswordError(ctx, username, err)
+
+		return false
+	}
+
+	doMarkAuthenticationAttempt(ctx, true, regulation.NewBan(regulation.BanTypeNone, username, nil), regulation.AuthType1FA, nil)
 
 	return true
 }

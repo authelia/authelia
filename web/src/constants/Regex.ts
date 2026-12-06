@@ -7,5 +7,5 @@
  **/
 export const REGEX = {
     EMAIL: /^[a-zA-Z0-9+_~!#$%&'*/=?^{|}\-.]+@[a-zA-Z0-9-.]+\.[a-zA-Z0-9-]+$/,
-    TELEPHONE_NUMBER: /^\+?[0-9 ().-]{3,32}$/,
+    TELEPHONE_NUMBER: /^\+?[0-9 ()./-]{3,32}$/,
 };

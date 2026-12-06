@@ -100,10 +100,15 @@ export default function AdminElevationContextProvider(props: Props) {
     const [lapses, setLapses] = useState(0);
     const [info, setInfo] = useState<UserInfo>();
     const [pending, setPending] = useState<Pending>();
+    const pendingRef = useRef<Pending>(undefined);
     const flowRef = useRef<Flow>(undefined);
+    const generationRef = useRef(0);
 
     const load = useCallback(async () => {
+        const generation = ++generationRef.current;
         const next = await getAdminSessionElevation();
+
+        if (generation !== generationRef.current) return next;
 
         setStatus(next);
         setElevated(isElevated(next));
@@ -113,12 +118,20 @@ export default function AdminElevationContextProvider(props: Props) {
     }, []);
 
     const prompt = useCallback(
-        (stage: Stage) => new Promise<AdminElevationDialogResult>((resolve) => setPending({ resolve, stage })),
+        (stage: Stage) =>
+            new Promise<AdminElevationDialogResult>((resolve) => {
+                const next = { resolve, stage };
+
+                pendingRef.current = next;
+                setPending(next);
+            }),
         [],
     );
 
     const settle = (current: Pending, result: AdminElevationDialogResult) => {
-        setPending(undefined);
+        if (pendingRef.current === current) pendingRef.current = undefined;
+
+        setPending((latest) => (latest === current ? undefined : latest));
         current.resolve(result);
     };
 
@@ -179,6 +192,8 @@ export default function AdminElevationContextProvider(props: Props) {
         try {
             await deleteAdminSessionElevation();
 
+            generationRef.current++;
+
             setStatus(undefined);
             setElevated(false);
             setExpiresAt(0);
@@ -195,6 +210,8 @@ export default function AdminElevationContextProvider(props: Props) {
     const refresh = useCallback(async () => {
         await load().catch(console.error);
     }, [load]);
+
+    useEffect(() => () => pendingRef.current?.resolve("cancelled"), []);
 
     useEffect(() => {
         setAdminElevationHandler(handleElevation);

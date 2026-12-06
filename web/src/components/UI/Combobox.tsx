@@ -58,6 +58,10 @@ function Combobox({
     }
 
     function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            return;
+        }
+
         if (freeSolo && (event.key === "Enter" || event.key === ",")) {
             if (inputValue.trim().length > 0) {
                 event.preventDefault();
@@ -111,7 +115,6 @@ function Combobox({
                             disabled={disabled}
                             onClick={() => removeValue(item)}
                             onMouseDown={(event) => event.preventDefault()}
-                            tabIndex={-1}
                             type="button"
                         >
                             <XIcon className="size-3" />

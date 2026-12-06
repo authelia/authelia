@@ -939,3 +939,78 @@ describe("field branches by type", () => {
         expect(container.querySelector('[data-slot="field-description"]')).toBeNull();
     });
 });
+
+it("submits a free-entry groups field that was loaded as null", async () => {
+    const onSubmit = vi.fn();
+    render(
+        <Harness
+            name="groups"
+            meta={{ multiple: true, type: "text" }}
+            groupRule={groupRule}
+            defaultValues={{ groups: null }}
+            onSubmit={onSubmit}
+        />,
+    );
+
+    await submitForm();
+
+    expect(onSubmit).toHaveBeenCalledWith({ groups: null }, expect.anything());
+});
+
+it("reports an error instead of throwing for a scalar stored in a multi-valued number extra", async () => {
+    const onSubmit = vi.fn();
+    render(
+        <Harness
+            name="extra.nums"
+            meta={{ multiple: true, type: "number" }}
+            label="Nums"
+            defaultValues={{ extra: { nums: 5 } }}
+            onSubmit={onSubmit}
+        />,
+    );
+
+    await submitForm();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Invalid {{item}}:Nums")).toBeInTheDocument();
+});
+
+describe("integers outside the safe range", () => {
+    const testCases = [
+        { expected: 9007199254740991, name: "submits the largest safe integer as a number", value: "9007199254740991" },
+        { expected: "9007199254740993", name: "submits a larger integer as a string", value: "9007199254740993" },
+        { expected: "-9007199254740993", name: "submits a smaller integer as a string", value: "-9007199254740993" },
+        { expected: 1.5, name: "submits a fraction as a number", value: "1.5" },
+    ];
+
+    for (const tc of testCases) {
+        it(`${tc.name} from a number input`, async () => {
+            const onSubmit = vi.fn();
+            render(<Harness name="age" meta={{ type: "number" }} onSubmit={onSubmit} />);
+
+            fireEvent.change(byId("t-age"), { target: { value: tc.value } });
+            await submitForm();
+
+            expect(onSubmit).toHaveBeenCalledWith({ age: tc.expected }, expect.anything());
+        });
+
+        it(`${tc.name} from a multi-valued number extra`, async () => {
+            const onSubmit = vi.fn();
+            render(<Harness name="extra.nums" meta={{ multiple: true, type: "number" }} onSubmit={onSubmit} />);
+
+            const input = byId("t-extra-nums");
+            fireEvent.change(input, { target: { value: tc.value } });
+            fireEvent.keyDown(input, { key: "Enter" });
+            await submitForm();
+
+            expect(onSubmit).toHaveBeenCalledWith({ extra: { nums: [tc.expected] } }, expect.anything());
+        });
+    }
+});
+
+it("disables the generate password button with the field", () => {
+    render(<Harness name="password" meta={{ type: "password" }} disabled onGeneratePassword={vi.fn()} />);
+
+    expect(byId("t-generate-password")).toBeDisabled();
+    expect(byId("t-password")).toBeDisabled();
+});

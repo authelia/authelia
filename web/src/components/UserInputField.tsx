@@ -32,6 +32,20 @@ import { CreateUserRequest, UserDetailsExtended, compileNameRule } from "@models
 import { AttributeMetadata, NameRuleBody } from "@services/UserManagement";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
+const INTEGER_PATTERN = /^-?\d+$/;
+
+const toNumberValue = (input: unknown): number | string => {
+    if (typeof input !== "string") return Number(input);
+
+    const trimmed = input.trim();
+    const parsed = Number(trimmed);
+
+    return INTEGER_PATTERN.test(trimmed) && !Number.isSafeInteger(parsed) ? trimmed : parsed;
+};
+
+const isNumberValue = (entry: unknown) =>
+    typeof entry === "number" ? Number.isFinite(entry) : typeof entry === "string" && INTEGER_PATTERN.test(entry);
+
 interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest> {
     field: {
         name: Path<T>;
@@ -316,11 +330,11 @@ const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended 
                 defaultValue={initialValue<T>([])}
                 rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: string[]) => {
+                    validate: (value: null | string[]) => {
                         if (!isValid) return true;
 
                         return (
-                            value.every((entry) => isValid(entry)) ||
+                            (value ?? []).every((entry) => isValid(entry)) ||
                             translate(
                                 "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
                             )
@@ -371,9 +385,9 @@ const MultiValuedTypedField = <T extends CreateUserRequest | UserDetailsExtended
                 defaultValue={initialValue<T>([])}
                 rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: number[]) =>
+                    validate: (value: unknown) =>
                         !isNumber ||
-                        value.every((entry) => Number.isFinite(entry)) ||
+                        (Array.isArray(value) && value.every((entry) => isNumberValue(entry))) ||
                         translate("Invalid {{item}}", { item: field.label }),
                 })}
                 render={({ field: { onChange, value } }) => (
@@ -383,7 +397,7 @@ const MultiValuedTypedField = <T extends CreateUserRequest | UserDetailsExtended
                         options={isNumber ? [] : ["true", "false"]}
                         value={Array.isArray(value) ? value.map(String) : []}
                         onChange={(entries) =>
-                            onChange(entries.map((entry) => (isNumber ? Number(entry) : entry === "true")))
+                            onChange(entries.map((entry) => (isNumber ? toNumberValue(entry) : entry === "true")))
                         }
                         error={!!error}
                         disabled={field.disabled}
@@ -456,6 +470,7 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
             />
             {onGeneratePassword && (
                 <Button
+                    disabled={field.disabled}
                     id={idPrefix ? `${idPrefix}-generate-password` : undefined}
                     onClick={() => {
                         setVisible(true);
@@ -665,7 +680,7 @@ const NumberField = <T extends CreateUserRequest | UserDetailsExtended = CreateU
                     field.name,
                     rulesFor(field, {
                         required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                        setValueAs: (value: string) => (value === "" ? undefined : Number(value)),
+                        setValueAs: (value: unknown) => (value === "" ? undefined : toNumberValue(value)),
                     }),
                 )}
             />
