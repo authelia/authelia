@@ -81,9 +81,18 @@ const elevated = { elevated: true, skip_second_factor: false } as any;
 const notElevated = { elevated: false, skip_second_factor: false } as any;
 const skipSecondFactor = { elevated: false, skip_second_factor: true } as any;
 
+const loadedInfo = {
+    display_name: "John",
+    emails: ["john@example.com"],
+    has_duo: false,
+    has_totp: false,
+    has_webauthn: false,
+    method: 1,
+} as any;
+
 function renderPanel(props: Partial<{ config: any; handleRefreshState: () => void; info: any }> = {}) {
     const handleRefreshState = props.handleRefreshState ?? vi.fn();
-    const merged = { config: null, info: undefined, ...props, handleRefreshState };
+    const merged = { config: null, info: loadedInfo, ...props, handleRefreshState };
 
     return { ...render(<OneTimePasswordPanel {...merged} />), handleRefreshState };
 }
@@ -153,6 +162,12 @@ describe("rendering", () => {
 });
 
 describe("registration flow", () => {
+    it("disables registering until the user info has loaded", () => {
+        renderPanel({ config: null, info: undefined });
+
+        expect(getAdd()).toBeDisabled();
+    });
+
     it("requests elevation when adding", async () => {
         renderPanel({ config: null });
 
