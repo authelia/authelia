@@ -147,6 +147,25 @@ func TestLDAPUserManagementRequiredAttributesValidation(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldRejectExtraAttributesWithDuplicateNames",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["badge"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "employee_id", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: employeeNumber: attribute name 'employee_id' can't be used when user management is enabled: the name is already used by the attribute 'badge'",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributeNameMatchingAnotherKey",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["employeeNumber"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "description", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: employeeNumber: attribute name 'description' can't be used when user management is enabled: the name is already used by the attribute 'description'",
+			},
+		},
+		{
 			Name: "ShouldAcceptExtraAttributeKeyedAsUnmappedAttribute",
 			Setup: func(config *schema.Configuration) {
 				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}

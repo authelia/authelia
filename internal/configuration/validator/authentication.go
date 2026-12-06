@@ -693,6 +693,8 @@ func isLDAPUserManagementRequiredAttributeSupported(config *schema.Authenticatio
 func validateLDAPAuthenticationBackendUserManagementExtraAttributes(config *schema.Configuration, validator *schema.StructValidator) {
 	mappings := ldapAttributeMappings(&config.AuthenticationBackend.LDAP.Attributes)
 
+	seen := map[string]string{}
+
 	for _, attribute := range slices.Sorted(maps.Keys(config.AuthenticationBackend.LDAP.Attributes.Extra)) {
 		for _, protected := range ldapUserManagementProtectedAttributes {
 			if strings.EqualFold(attribute, protected) {
@@ -710,6 +712,12 @@ func validateLDAPAuthenticationBackendUserManagementExtraAttributes(config *sche
 
 		if extra := config.AuthenticationBackend.LDAP.Attributes.Extra[attribute]; extra.Name != "" {
 			name = extra.Name
+		}
+
+		if first, ok := seen[name]; ok {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeDuplicateName, attribute, name, first))
+		} else {
+			seen[name] = attribute
 		}
 
 		if expression.IsReservedAttribute(name) {
