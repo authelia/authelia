@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -45,6 +47,8 @@ type CachedUserProvider struct {
 
 // GetDetails retrieves the user's information skipping the cache but ensuring the cache is updated.
 func (p *CachedUserProvider) GetDetails(username string) (details *UserDetails, err error) {
+	generation := p.generation.Load()
+
 	if details, err = p.UserProvider.GetDetails(username); err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			p.invalidate(username)
@@ -55,9 +59,9 @@ func (p *CachedUserProvider) GetDetails(username string) (details *UserDetails, 
 
 	key := canonicalUsername(username, details)
 
-	p.retire(username, key)
+	valid := p.renew(generation, username, key)
 
-	p.details.set(key, details, time.Now().Add(p.lifespan.Value()), nil)
+	p.details.replace(key, details, time.Now().Add(p.lifespan.Value()), valid)
 	p.extended.delete(key)
 
 	return details, nil
@@ -70,6 +74,8 @@ func (p *CachedUserProvider) GetDetailsCached(username string) (details *UserDet
 
 // GetDetailsExtended retrieves the user's extended information skipping the cache but ensuring the cache is updated.
 func (p *CachedUserProvider) GetDetailsExtended(username string) (details *UserDetailsExtended, err error) {
+	generation := p.generation.Load()
+
 	if details, err = p.UserProvider.GetDetailsExtended(username); err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			p.invalidate(username)
@@ -81,12 +87,12 @@ func (p *CachedUserProvider) GetDetailsExtended(username string) (details *UserD
 	expires := time.Now().Add(p.lifespan.Value())
 	key := canonicalUsername(username, details.UserDetails)
 
-	p.retire(username, key)
+	valid := p.renew(generation, username, key)
 
-	p.extended.set(key, details, expires, nil)
+	p.extended.replace(key, details, expires, valid)
 
 	if details.UserDetails != nil {
-		p.details.set(key, details.UserDetails, expires, nil)
+		p.details.replace(key, details.UserDetails, expires, valid)
 	}
 
 	return details, nil
@@ -97,9 +103,87 @@ func (p *CachedUserProvider) GetDetailsExtendedCached(username string) (details 
 	return getCached(p, &p.extended, username, p.UserProvider.GetDetailsExtended, extendedUserDetails, cloneUserDetailsExtended)
 }
 
+// AddUser adds a user to the backend and invalidates any cached details for the user, even when the backend fails as
+// the change may have been partially applied.
+func (p *CachedUserProvider) AddUser(userData *UserDetailsExtended) (err error) {
+	err = p.UserProvider.AddUser(userData)
+
+	var username string
+
+	if userData != nil {
+		username = userData.UserDetails.GetUsername()
+	}
+
+	p.invalidateMatching(username)
+
+	return err
+}
+
+// UpdateUserWithMask updates a user in the backend and invalidates any cached details for the user, even when the
+// backend fails as the change may have been partially applied.
+func (p *CachedUserProvider) UpdateUserWithMask(username string, userData *UserDetailsExtended, updateMask []string) (err error) {
+	err = p.UserProvider.UpdateUserWithMask(username, userData, updateMask)
+
+	p.invalidateMatching(username)
+
+	return err
+}
+
+// DeleteUser deletes a user from the backend and invalidates any cached details for the user, even when the backend
+// fails as the change may have been partially applied.
+func (p *CachedUserProvider) DeleteUser(username string) (err error) {
+	err = p.UserProvider.DeleteUser(username)
+
+	p.invalidateMatching(username)
+
+	return err
+}
+
+// UpdatePassword updates a user's password in the backend and invalidates any cached details for the user, even when
+// the backend fails as the change may have been partially applied.
+func (p *CachedUserProvider) UpdatePassword(username string, newPassword string) (err error) {
+	err = p.UserProvider.UpdatePassword(username, newPassword)
+
+	p.invalidateMatching(username)
+
+	return err
+}
+
+// ChangePassword changes a user's password in the backend and invalidates any cached details for the user, even when
+// the backend fails as the change may have been partially applied.
+func (p *CachedUserProvider) ChangePassword(username string, oldPassword string, newPassword string) (err error) {
+	err = p.UserProvider.ChangePassword(username, oldPassword, newPassword)
+
+	p.invalidateMatching(username)
+
+	return err
+}
+
+// AddGroup adds a group to the backend and clears the cached details of every user, even when the backend fails as
+// the change may have been partially applied.
+func (p *CachedUserProvider) AddGroup(newGroup string) (err error) {
+	err = p.UserProvider.AddGroup(newGroup)
+
+	p.clear()
+
+	return err
+}
+
+// DeleteGroup deletes a group from the backend and clears the cached details of every user, even when the backend
+// fails as the change may have been partially applied.
+func (p *CachedUserProvider) DeleteGroup(group string) (err error) {
+	err = p.UserProvider.DeleteGroup(group)
+
+	p.clear()
+
+	return err
+}
+
 func getCached[T any](p *CachedUserProvider, cache *CachedUserValues[T], username string, fetch func(string) (*T, error), details func(*T) *UserDetails, clone func(*T) *T) (value *T, err error) {
-	result, err, _ := cache.Do(username, func() (any, error) {
-		now, generation := time.Now(), p.generation.Load()
+	generation := p.generation.Load()
+
+	result, err, _ := cache.Do(flightKey(generation, username), func() (any, error) {
+		now := time.Now()
 
 		if cached, ok := cache.get(username, now, p.lifespan.Never()); ok {
 			return cached, nil
@@ -147,8 +231,20 @@ func (c *CachedUserValues[T]) set(key string, value *T, expires time.Time, valid
 
 	defer c.Unlock()
 
-	if valid == nil || valid() {
+	if valid() {
 		c.values[key] = CachedUserValue[T]{value: value, expires: expires}
+	}
+}
+
+func (c *CachedUserValues[T]) replace(key string, value *T, expires time.Time, valid func() bool) {
+	c.Lock()
+
+	defer c.Unlock()
+
+	if valid() {
+		c.values[key] = CachedUserValue[T]{value: value, expires: expires}
+	} else {
+		delete(c.values, key)
 	}
 }
 
@@ -160,20 +256,77 @@ func (c *CachedUserValues[T]) delete(key string) {
 	delete(c.values, key)
 }
 
-func (p *CachedUserProvider) retire(usernames ...string) {
+func (c *CachedUserValues[T]) clear() {
+	c.Lock()
+
+	defer c.Unlock()
+
+	clear(c.values)
+}
+
+func (c *CachedUserValues[T]) matching(identifier string, details func(*T) *UserDetails) (keys []string) {
+	c.Lock()
+
+	defer c.Unlock()
+
+	matches := func(value string) bool {
+		return strings.EqualFold(value, identifier)
+	}
+
+	for key, item := range c.values {
+		if matches(key) || slices.ContainsFunc(details(item.value).GetEmails(), matches) {
+			keys = append(keys, key)
+		}
+	}
+
+	return keys
+}
+
+func (p *CachedUserProvider) retire() {
 	p.generation.Add(1)
+}
+
+func (p *CachedUserProvider) renew(generation uint64, usernames ...string) (valid func() bool) {
+	renewed := p.generation.CompareAndSwap(generation, generation+1)
+
+	current := p.generation.Load()
 
 	for _, username := range usernames {
-		p.details.Forget(username)
-		p.extended.Forget(username)
+		p.details.Forget(flightKey(current, username))
+		p.extended.Forget(flightKey(current, username))
+	}
+
+	return func() bool {
+		return renewed && p.generation.Load() == generation+1
 	}
 }
 
-func (p *CachedUserProvider) invalidate(username string) {
-	p.retire(username)
+func (p *CachedUserProvider) invalidate(usernames ...string) {
+	p.retire()
 
-	p.details.delete(username)
-	p.extended.delete(username)
+	for _, username := range usernames {
+		p.details.delete(username)
+		p.extended.delete(username)
+	}
+}
+
+func (p *CachedUserProvider) invalidateMatching(identifier string) {
+	p.retire()
+
+	usernames := append([]string{identifier}, p.details.matching(identifier, identityUserDetails)...)
+
+	p.invalidate(append(usernames, p.extended.matching(identifier, extendedUserDetails)...)...)
+}
+
+func (p *CachedUserProvider) clear() {
+	p.generation.Add(1)
+
+	p.details.clear()
+	p.extended.clear()
+}
+
+func flightKey(generation uint64, username string) string {
+	return strconv.FormatUint(generation, 10) + ":" + username
 }
 
 func canonicalUsername(input string, details *UserDetails) string {

@@ -38,15 +38,6 @@ const (
 )
 
 const (
-	queryFmtSelectAllUserInfo = `
-	SELECT
-		u.username,
-		u.second_factor_method,
-		EXISTS (SELECT id FROM %s WHERE username = u.username) AS has_totp,
-		EXISTS (SELECT id FROM %s WHERE username = u.username) AS has_webauthn,
-		EXISTS (SELECT id FROM %s WHERE username = u.username) AS has_duo
-	FROM %s u;`
-
 	queryFmtSelectUserInfoByUsername = `
 		SELECT
 			second_factor_method,
@@ -64,6 +55,11 @@ const (
 	queryFmtUpsertPreferred2FAMethod = `
 		REPLACE INTO %s (username, second_factor_method)
 		VALUES (?, ?);`
+
+	queryFmtDeleteUserPreferencesByUsername = `
+		DELETE
+		FROM %s
+		WHERE username = ?;`
 
 	queryFmtUpsertPreferred2FAMethodPostgreSQL = `
 		INSERT INTO %s (username, second_factor_method)
@@ -91,6 +87,10 @@ const (
 		UPDATE %s
 		SET revoked = ?, revoked_ip = ?
 		WHERE jti = ? AND revoked IS NULL AND revoked_ip IS NULL;`
+
+	queryFmtDeleteIdentityVerificationsByUsername = `
+		DELETE FROM %s
+		WHERE username = ? AND consumed IS NULL;`
 )
 
 const (
@@ -127,6 +127,11 @@ const (
 		UPDATE %s
 		SET revoked = ?, revoked_ip = ?
 		WHERE public_id = ? AND consumed IS NULL AND revoked IS NULL;`
+
+	queryFmtRevokeOTCByID = `
+		UPDATE %s
+		SET revoked = ?, revoked_ip = ?
+		WHERE id = ? AND revoked IS NULL;`
 
 	queryFmtSelectOTCEncryptedData = `
 		SELECT id, signature, code
@@ -345,6 +350,11 @@ const (
 		SELECT id, rpid, username, userid
 		FROM %s
 		WHERE rpid = ? AND userid = ?;`
+
+	queryFmtDeleteWebAuthnUsersByUsername = `
+		DELETE
+		FROM %s
+		WHERE username = ?;`
 )
 
 const (
@@ -615,63 +625,95 @@ const (
 
 //nolint:gosec // The following queries are not hard coded credentials.
 const (
-	queryFmtInsertUserMetadata = `
-	INSERT INTO %s (username)
-	VALUES (?);`
-
-	queryFmtInsertNewUserMetadata = `
+	queryFmtUpsertNewUserMetadata = `
 	INSERT INTO %s (username, user_created_at)
-	VALUES (?, ?);`
+	VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE user_created_at = VALUES(user_created_at), last_logged_in = NULL, last_password_change = NULL;`
 
-	queryFmtInsertNewUserAtLoginMetadata = `
-	INSERT INTO %s (username, last_logged_in)
-	VALUES (?, ?);`
+	queryFmtUpsertNewUserMetadataSQLite = `
+	INSERT INTO %s (username, user_created_at)
+	VALUES (?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET user_created_at = excluded.user_created_at, last_logged_in = NULL, last_password_change = NULL;`
 
-	queryFmtInsertExistingUserAtPasswordChangeMetadata = `
-	INSERT INTO %s (username, last_password_change)
-	VALUES (?, ?);`
-
-	queryFmtSelectUserMetadata = `
-	SELECT username, last_logged_in, last_password_change, user_created_at
-	FROM %s
-	ORDER BY id ASC;`
-
-	queryFmtSelectMultipleUserMetadataByUsername = `
-	SELECT username, last_logged_in, last_password_change, user_created_at
-	FROM %s
-	WHERE username IN (?);`
+	queryFmtUpsertNewUserMetadataPostgreSQL = `
+	INSERT INTO %s (username, user_created_at)
+	VALUES ($1, $2)
+		ON CONFLICT (username)
+		DO UPDATE SET user_created_at = $2, last_logged_in = NULL, last_password_change = NULL;`
 
 	queryFmtSelectUserByUsername = `
 	SELECT username, last_logged_in, last_password_change, user_created_at
 	FROM %s
 	WHERE username = ?;`
 
-	queryFmtSelectAllUserInfoAndMetadata = `
+	queryFmtSelectUserInfoAndMetadata = `
 	SELECT
-		COALESCE(preferences.username, metadata.username) as username,
-		COALESCE(preferences.second_factor_method, '') as second_factor_method,
+		usernames.username AS username,
+		COALESCE(preferences.second_factor_method, '') AS second_factor_method,
 		metadata.last_logged_in AS last_logged_in,
 		metadata.last_password_change AS last_password_change,
 		metadata.user_created_at AS user_created_at,
-		EXISTS (SELECT id FROM %s WHERE username = COALESCE(preferences.username, metadata.username)) AS has_totp,
-		EXISTS (SELECT id FROM %s WHERE username = COALESCE(preferences.username, metadata.username)) AS has_webauthn,
-		EXISTS (SELECT id FROM %s WHERE username = COALESCE(preferences.username, metadata.username)) AS has_duo
-	FROM %s metadata
-	LEFT JOIN %s preferences ON metadata.username = preferences.username;`
+		EXISTS (SELECT id FROM %[3]s WHERE username = usernames.username) AS has_totp,
+		EXISTS (SELECT id FROM %[4]s WHERE username = usernames.username) AS has_webauthn,
+		EXISTS (SELECT id FROM %[5]s WHERE username = usernames.username) AS has_duo
+	FROM (
+		SELECT username FROM %[1]s
+		UNION
+		SELECT username FROM %[2]s
+		UNION
+		SELECT username FROM %[3]s
+		UNION
+		SELECT username FROM %[4]s
+		UNION
+		SELECT username FROM %[5]s
+	) usernames
+	LEFT JOIN %[1]s metadata ON metadata.username = usernames.username
+	LEFT JOIN %[2]s preferences ON preferences.username = usernames.username`
 
-	queryFmtUpdateUserRecordSignInByUsername = `
-	UPDATE %s
-	SET last_logged_in = ?
-	WHERE username = ?;`
+	queryFmtSelectAllUserInfoAndMetadata = queryFmtSelectUserInfoAndMetadata + `
+	ORDER BY usernames.username;`
+
+	queryFmtSelectUserInfoAndMetadataByUsername = queryFmtSelectUserInfoAndMetadata + `
+	WHERE usernames.username = ?;`
+
+	queryFmtUpsertUserMetadataSignInByUsername = `
+	INSERT INTO %s (username, last_logged_in)
+	VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE last_logged_in = VALUES(last_logged_in);`
+
+	queryFmtUpsertUserMetadataSignInByUsernameSQLite = `
+	INSERT INTO %s (username, last_logged_in)
+	VALUES (?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET last_logged_in = excluded.last_logged_in;`
+
+	queryFmtUpsertUserMetadataSignInByUsernamePostgreSQL = `
+	INSERT INTO %s (username, last_logged_in)
+	VALUES ($1, $2)
+		ON CONFLICT (username)
+		DO UPDATE SET last_logged_in = $2;`
 
 	queryFmtDeleteUserMetadataByUsername = `
 	DELETE FROM %s
 	WHERE username = ?;`
 
-	queryFmtUpdateUserRecordPasswordChangedAtByUsername = `
-	UPDATE %s
-	SET last_password_change = ?
-	WHERE username = ?`
+	queryFmtUpsertUserMetadataPasswordChangedByUsername = `
+	INSERT INTO %s (username, last_password_change)
+	VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE last_password_change = VALUES(last_password_change);`
+
+	queryFmtUpsertUserMetadataPasswordChangedByUsernameSQLite = `
+	INSERT INTO %s (username, last_password_change)
+	VALUES (?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET last_password_change = excluded.last_password_change;`
+
+	queryFmtUpsertUserMetadataPasswordChangedByUsernamePostgreSQL = `
+	INSERT INTO %s (username, last_password_change)
+	VALUES ($1, $2)
+		ON CONFLICT (username)
+		DO UPDATE SET last_password_change = $2;`
 )
 
 const (
@@ -711,6 +753,11 @@ const (
 		WHERE client_id = ? AND subject = ? AND
 			  revoked = FALSE AND (expires_at IS NULL OR expires_at >= ?);`
 
+	queryFmtRevokeOAuth2ConsentPreConfigurationsByUsername = `
+		UPDATE %s
+		SET revoked = TRUE
+		WHERE revoked = FALSE AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
+
 	queryFmtInsertOAuth2ConsentPreConfiguration = `
 		INSERT INTO %s (client_id, subject, created_at, expires_at, revoked, scopes, audience, resource, requested_claims, signature_claims, granted_claims)
 		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
@@ -725,6 +772,11 @@ const (
 		form_data, requested_scopes, granted_scopes, requested_audience, granted_audience, requested_resource, granted_resource, granted_claims, preconfiguration
 		FROM %s
 		WHERE challenge_id = ?;`
+
+	queryFmtExpireOAuth2ConsentSessionsByUsername = `
+		UPDATE %s
+		SET expires_at = ?
+		WHERE expires_at > ? AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
 
 	queryFmtInsertOAuth2ConsentSession = `
 		INSERT INTO %s (challenge_id, client_id, subject, binding, authorized, granted, requested_at, expires_at, responded_at,
@@ -857,6 +909,11 @@ const (
 		UPDATE %s
 		SET revoked = TRUE
 		WHERE request_id = ? AND revoked = FALSE;`
+
+	queryFmtRevokeOAuth2SessionsByUsername = `
+		UPDATE %s
+		SET active = FALSE, revoked = TRUE
+		WHERE (active = TRUE OR revoked = FALSE) AND subject IN (SELECT identifier FROM %s WHERE username = ?);`
 
 	queryFmtDeactivateOAuth2Session = `
 		UPDATE %s

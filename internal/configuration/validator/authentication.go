@@ -7,10 +7,11 @@ package validator
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
-	"regexp"
+	"slices"
 	"strings"
-	"text/template"
+	"text/template/parse"
 
 	"github.com/go-crypt/crypt/algorithm/argon2"
 	"github.com/go-crypt/crypt/algorithm/bcrypt"
@@ -67,6 +68,8 @@ func ValidateAuthenticationBackend(config *schema.Configuration, validator *sche
 	if config.AuthenticationBackend.LDAP != nil {
 		validateLDAPAuthenticationBackend(config, validator)
 	}
+
+	validateAuthenticationBackendUserManagement(config, validator)
 
 	if config.AuthenticationBackend.ExternalIdentity != nil {
 		ValidateAuthenticationBackendExternalIdentity(config.AuthenticationBackend.ExternalIdentity, validator)
@@ -403,13 +406,31 @@ func validateLDAPAuthenticationBackend(config *schema.Configuration, validator *
 
 	validateLDAPExtraAttributes(config, validator)
 	validateLDAPRequiredParameters(config, validator)
+}
 
-	if config.Administration.Enabled && config.Administration.EnableUserManagement {
-		validateLDAPAuthenticationBackendUserManagement(config, validator)
+func validateAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.Administration.IsUserManagementEnabled() {
+		ValidateAuthenticationBackendUserManagement(config, validator)
 	}
 }
 
-func validateLDAPAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+// ValidateAuthenticationBackendUserManagement validates the file and LDAP user management options regardless of the
+// administration settings, so that callers such as the CLI can run the same checks the server runs at startup. It is a
+// no-op when the configuration is nil or neither authentication backend is configured.
+func ValidateAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+	if config == nil {
+		return
+	}
+
+	if config.AuthenticationBackend.File != nil {
+		validateFileAuthenticationBackendUserManagement(config.AuthenticationBackend.File, validator)
+	}
+
+	if config.AuthenticationBackend.LDAP == nil {
+		return
+	}
+
+	validateLDAPAuthenticationBackendUserManagementExtraAttributes(config, validator)
 	validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
 	validateLDAPAuthenticationBackendUserManagementRequiredAttributes(config, validator)
 	validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)
@@ -532,6 +553,10 @@ func validateLDAPRequiredParameters(config *schema.Configuration, validator *sch
 		if !config.AuthenticationBackend.PasswordReset.Disable {
 			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled))
 		}
+
+		if config.Administration.IsUserManagementEnabled() {
+			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithUserManagement))
+		}
 	} else {
 		if config.AuthenticationBackend.LDAP.User == "" {
 			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendMissingOption, "user"))
@@ -642,352 +667,258 @@ func validateLDAPAuthenticationBackendUserManagementObjectClasses(config *schema
 }
 
 func validateLDAPAuthenticationBackendUserManagementRequiredAttributes(config *schema.Configuration, validator *schema.StructValidator) {
-	if len(config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes) == 0 {
-		return
-	}
+	ldap := config.AuthenticationBackend.LDAP
 
-	supportedAttributes := getSupportedLDAPUserProfileAttributes(config.AuthenticationBackend.LDAP)
-
-	for _, requiredAttr := range config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes {
-		if !utils.IsStringInSlice(requiredAttr, supportedAttributes) {
-			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRequiredAttributeNotSupported, requiredAttr))
+	for _, name := range ldap.UserManagement.RequiredAttributes {
+		if !isLDAPUserManagementRequiredAttributeSupported(ldap, name) {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRequiredAttributeNotSupported, name))
 		}
 	}
 }
 
-// toSnakeCase converts a PascalCase string to snake_case.
-func toSnakeCase(s string) string {
-	var result strings.Builder
-
-	for i, r := range s {
-		if i > 0 && r >= 'A' && r <= 'Z' {
-			result.WriteRune('_')
-		}
-
-		result.WriteRune(r)
+func isLDAPUserManagementRequiredAttributeSupported(config *schema.AuthenticationBackendLDAP, name string) bool {
+	if name == "" {
+		return false
 	}
 
-	return strings.ToLower(result.String())
+	if attribute, ok := authentication.LookupUserAttribute(name); ok {
+		return attribute.RequiredLDAP && attribute.IsMappedLDAP(&config.Attributes)
+	}
+
+	for attribute, extra := range config.Attributes.Extra {
+		if extra.Name == name || (extra.Name == "" && attribute == name) {
+			return true
+		}
+	}
+
+	return false
 }
 
-// getFieldNamesFromStruct extracts field names in snake_case from a struct using reflection.
-func getFieldNamesFromStruct(t reflect.Type) map[string]string {
-	fieldMap := make(map[string]string)
+func validateLDAPAuthenticationBackendUserManagementExtraAttributes(config *schema.Configuration, validator *schema.StructValidator) {
+	mappings := ldapAttributeMappings(&config.AuthenticationBackend.LDAP.Attributes)
 
-	for i := 0; i < t.NumField(); i++ {
-		field := t.Field(i)
+	seen := map[string]string{}
 
-		if !field.IsExported() {
+	for _, attribute := range slices.Sorted(maps.Keys(config.AuthenticationBackend.LDAP.Attributes.Extra)) {
+		for _, protected := range ldapUserManagementProtectedAttributes {
+			if strings.EqualFold(attribute, protected) {
+				validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeProtected, attribute))
+			}
+		}
+
+		for _, mapping := range mappings {
+			if strings.EqualFold(attribute, mapping[1]) {
+				validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeMapped, attribute, mapping[0]))
+			}
+		}
+
+		name := attribute
+
+		if extra := config.AuthenticationBackend.LDAP.Attributes.Extra[attribute]; extra.Name != "" {
+			name = extra.Name
+		}
+
+		if first, ok := seen[name]; ok {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeDuplicateName, attribute, name, first))
+		} else {
+			seen[name] = attribute
+		}
+
+		if expression.IsReservedAttribute(name) {
 			continue
 		}
 
-		fieldMap[field.Name] = toSnakeCase(field.Name)
+		if _, ok := authentication.LookupUserAttribute(name); ok {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeName, attribute, name))
+		}
 	}
-
-	return fieldMap
 }
 
-// getSupportedLDAPUserProfileAttributes returns a list of all attributes that are supported based on the LDAP configuration's attribute mappings and extra attributes.
-//
-//nolint:gocyclo
-func getSupportedLDAPUserProfileAttributes(config *schema.AuthenticationBackendLDAP) []string {
-	var attributes []string
-
-	if config.Attributes.Username != "" {
-		attributes = append(attributes, "username")
-	}
-
-	if config.Attributes.DisplayName != "" {
-		attributes = append(attributes, "display_name")
-	}
-
-	if config.Attributes.Mail != "" {
-		attributes = append(attributes, "mail")
-	}
-
-	if config.Attributes.GivenName != "" {
-		attributes = append(attributes, "given_name")
-	}
-
-	if config.Attributes.FamilyName != "" {
-		attributes = append(attributes, "family_name")
-	}
-
-	if config.Attributes.MiddleName != "" {
-		attributes = append(attributes, "middle_name")
-	}
-
-	if config.Attributes.Nickname != "" {
-		attributes = append(attributes, "nickname")
-	}
-
-	if config.Attributes.Profile != "" {
-		attributes = append(attributes, "profile")
-	}
-
-	if config.Attributes.Picture != "" {
-		attributes = append(attributes, "picture")
-	}
-
-	if config.Attributes.Website != "" {
-		attributes = append(attributes, "website")
-	}
-
-	if config.Attributes.Gender != "" {
-		attributes = append(attributes, "gender")
-	}
-
-	if config.Attributes.Birthdate != "" {
-		attributes = append(attributes, "birthdate")
-	}
-
-	if config.Attributes.ZoneInfo != "" {
-		attributes = append(attributes, "zoneinfo")
-	}
-
-	if config.Attributes.Locale != "" {
-		attributes = append(attributes, "locale")
-	}
-
-	if config.Attributes.PhoneNumber != "" {
-		attributes = append(attributes, "phone_number")
-	}
-
-	if config.Attributes.PhoneExtension != "" {
-		attributes = append(attributes, "phone_extension")
-	}
-
-	if config.Attributes.StreetAddress != "" {
-		attributes = append(attributes, "address", "address.street_address")
-	}
-
-	if config.Attributes.Locality != "" {
-		attributes = append(attributes, "address", "address.locality")
-	}
-
-	if config.Attributes.Region != "" {
-		attributes = append(attributes, "address", "address.region")
-	}
-
-	if config.Attributes.PostalCode != "" {
-		attributes = append(attributes, "address", "address.postal_code")
-	}
-
-	if config.Attributes.Country != "" {
-		attributes = append(attributes, "address", "address.country")
-	}
-
-	if config.Attributes.MemberOf != "" || config.Attributes.GroupName != "" {
-		attributes = append(attributes, "groups")
-	}
-
-	for name := range config.Attributes.Extra {
-		attributes = append(attributes, name)
-	}
-
-	attributes = append(attributes, "password", "full_name")
-
-	seen := make(map[string]bool)
-	unique := make([]string, 0, len(attributes))
-
-	for _, attr := range attributes {
-		if !seen[attr] {
-			seen[attr] = true
-			unique = append(unique, attr)
+func ldapAttributeMappings(attributes *schema.AuthenticationBackendLDAPAttributes) (mappings [][2]string) {
+	for _, mapping := range [][2]string{
+		{"distinguished_name", attributes.DistinguishedName},
+		{"username", attributes.Username},
+		{"display_name", attributes.DisplayName},
+		{"family_name", attributes.FamilyName},
+		{"given_name", attributes.GivenName},
+		{"middle_name", attributes.MiddleName},
+		{"nickname", attributes.Nickname},
+		{"gender", attributes.Gender},
+		{"birthdate", attributes.Birthdate},
+		{"website", attributes.Website},
+		{"profile", attributes.Profile},
+		{"picture", attributes.Picture},
+		{"zoneinfo", attributes.ZoneInfo},
+		{"locale", attributes.Locale},
+		{"phone_number", attributes.PhoneNumber},
+		{"phone_extension", attributes.PhoneExtension},
+		{"street_address", attributes.StreetAddress},
+		{"locality", attributes.Locality},
+		{"region", attributes.Region},
+		{"postal_code", attributes.PostalCode},
+		{"country", attributes.Country},
+		{"mail", attributes.Mail},
+		{"member_of", attributes.MemberOf},
+		{"group_name", attributes.GroupName},
+		{"group_member", attributes.GroupMember},
+	} {
+		if mapping[1] != "" {
+			mappings = append(mappings, mapping)
 		}
 	}
 
-	return unique
+	return mappings
 }
 
-// getSupportedLDAPRDNTemplateFields returns a list of all fields that are supported in RDN templates
-// based on the LDAP configuration's attribute mappings and extra attributes.
-// Field names are derived from the ldapUserProfileExtended struct and converted to snake_case for template usage.
-//
-//nolint:gocyclo
-func getSupportedLDAPRDNTemplateFields(config *schema.AuthenticationBackendLDAP) []string {
-	var attributes []string
-
-	// Map LDAP attribute configuration to template field names (snake_case versions of struct fields)
-	// These correspond to fields in ldapUserProfileExtended and its embedded ldapUserProfile.
-	if config.Attributes.Username != "" {
-		attributes = append(attributes, "username")
-	}
-
-	if config.Attributes.DisplayName != "" {
-		attributes = append(attributes, "display_name")
-	}
-
-	if config.Attributes.Mail != "" {
-		attributes = append(attributes, "mail")
-	}
-
-	if config.Attributes.GivenName != "" {
-		attributes = append(attributes, "given_name")
-	}
-
-	if config.Attributes.FamilyName != "" {
-		attributes = append(attributes, "family_name")
-	}
-
-	if config.Attributes.MiddleName != "" {
-		attributes = append(attributes, "middle_name")
-	}
-
-	if config.Attributes.Nickname != "" {
-		attributes = append(attributes, "nickname")
-	}
-
-	if config.Attributes.Profile != "" {
-		attributes = append(attributes, "profile")
-	}
-
-	if config.Attributes.Picture != "" {
-		attributes = append(attributes, "picture")
-	}
-
-	if config.Attributes.Website != "" {
-		attributes = append(attributes, "website")
-	}
-
-	if config.Attributes.Gender != "" {
-		attributes = append(attributes, "gender")
-	}
-
-	if config.Attributes.Birthdate != "" {
-		attributes = append(attributes, "birthdate")
-	}
-
-	if config.Attributes.ZoneInfo != "" {
-		attributes = append(attributes, "zoneinfo")
-	}
-
-	if config.Attributes.Locale != "" {
-		attributes = append(attributes, "locale")
-	}
-
-	if config.Attributes.PhoneNumber != "" {
-		attributes = append(attributes, "phone_number")
-	}
-
-	if config.Attributes.PhoneExtension != "" {
-		attributes = append(attributes, "phone_extension")
-	}
-
-	addressType := reflect.TypeOf(authentication.UserDetailsAddress{})
-	addressFieldMap := getFieldNamesFromStruct(addressType)
-
-	if config.Attributes.StreetAddress != "" {
-		if addrField, exists := addressFieldMap["StreetAddress"]; exists {
-			attributes = append(attributes, "address", "address."+addrField)
+func validateFileAuthenticationBackendUserManagement(config *schema.AuthenticationBackendFile, validator *schema.StructValidator) {
+	for _, name := range config.UserManagement.RequiredAttributes {
+		if attribute, ok := authentication.LookupUserAttribute(name); ok && attribute.RequiredFile {
+			continue
 		}
-	}
 
-	if config.Attributes.Locality != "" {
-		if addrField, exists := addressFieldMap["Locality"]; exists {
-			attributes = append(attributes, "address", "address."+addrField)
+		if extra, ok := strings.CutPrefix(name, authentication.PrefixAttributeExtra); ok {
+			if _, ok = config.ExtraAttributes[extra]; ok {
+				continue
+			}
 		}
+
+		validator.Push(fmt.Errorf(errFmtFileAuthBackendUserManagementRequiredAttributeNotSupported, name))
 	}
-
-	if config.Attributes.Region != "" {
-		if addrField, exists := addressFieldMap["Region"]; exists {
-			attributes = append(attributes, "address", "address."+addrField)
-		}
-	}
-
-	if config.Attributes.PostalCode != "" {
-		if addrField, exists := addressFieldMap["PostalCode"]; exists {
-			attributes = append(attributes, "address", "address."+addrField)
-		}
-	}
-
-	if config.Attributes.Country != "" {
-		if addrField, exists := addressFieldMap["Country"]; exists {
-			attributes = append(attributes, "address", "address."+addrField)
-		}
-	}
-
-	if config.Attributes.MemberOf != "" || config.Attributes.GroupName != "" {
-		attributes = append(attributes, "groups")
-	}
-
-	for name := range config.Attributes.Extra {
-		attributes = append(attributes, name)
-	}
-
-	attributes = append(attributes, "password", "full_name")
-
-	seen := make(map[string]bool)
-	unique := make([]string, 0, len(attributes))
-
-	for _, attr := range attributes {
-		if !seen[attr] {
-			seen[attr] = true
-			unique = append(unique, attr)
-		}
-	}
-
-	return unique
 }
 
 func validateLDAPAuthenticationBackendUserManagementRDNTemplate(config *schema.Configuration, validator *schema.StructValidator) {
-	if config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNFormat == "" {
+	ldap := config.AuthenticationBackend.LDAP
+
+	if ldap.UserManagement.CreatedUsersRDNFormat == "" {
 		return
 	}
 
-	tmpl, err := template.New("rdn").Delims("[[", "]]").Funcs(template.FuncMap{}).Parse(config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNFormat)
+	tmpl, err := authentication.NewRDNTemplate(ldap.UserManagement.CreatedUsersRDNFormat)
 	if err != nil {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateInvalid, err))
+
 		return
 	}
 
-	supportedFields := getSupportedLDAPRDNTemplateFields(config.AuthenticationBackend.LDAP)
-	fields := extractTemplateFields(config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNFormat)
+	walker := &rdnTemplateWalker{}
 
-	// Get the base required attributes for the implementation.
-	requiredAttributes := authentication.GetBaseRequiredAttributesForImplementation(config.AuthenticationBackend.LDAP.Implementation)
-	requiredAttributes = append(requiredAttributes, config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes...)
+	walker.walk(tmpl.Root)
 
-	for _, field := range fields {
-		if !utils.IsStringInSlice(field, supportedFields) {
-			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported, field))
-		}
-
-		if !utils.IsStringInSlice(field, requiredAttributes) {
-			validator.Push(fmt.Errorf("authentication: ldap: user_management: created_users_rdn_format: field '%s' must be in required_attributes when used in RDN template", field))
-		}
+	for _, action := range walker.actions {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateActionUnsupported, action))
 	}
 
-	_ = tmpl
+	if len(walker.fields) == 0 && len(walker.actions) == 0 {
+		validator.Push(errors.New(errFmtLDAPAuthBackendUserManagementRDNTemplateNoFields))
+	}
+
+	required := append(authentication.GetBaseRequiredAttributesForImplementation(ldap.Implementation), ldap.UserManagement.RequiredAttributes...)
+
+	for _, field := range walker.fields {
+		if attribute, ok := authentication.LookupUserAttribute(field); !ok || attribute.Value == nil || !attribute.IsMappedLDAP(&ldap.Attributes) {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported, field))
+
+			continue
+		}
+
+		if !slices.Contains(required, field) {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateFieldNotRequired, field))
+		}
+	}
 }
 
 func validateLDAPAuthenticationBackendUserManagementRDNAttribute(config *schema.Configuration, validator *schema.StructValidator) {
-	if config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNFormat == "" {
-		config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute = ""
+	um := &config.AuthenticationBackend.LDAP.UserManagement
 
-		return
-	}
+	if um.CreatedUsersRDNAttribute == "" {
+		if um.CreatedUsersRDNFormat != "" {
+			validator.Push(errors.New(errFmtLDAPAuthBackendUserManagementRDNAttributeRequired))
 
-	if config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute == "" {
-		validator.Push(fmt.Errorf("authentication_backend: ldap: user_management: rdn_attribute must be set when using created_users_rdn_format"))
-		return
-	}
-}
+			return
+		}
 
-// extractTemplateFields extracts field names from a Go template string.
-func extractTemplateFields(tmplStr string) []string {
-	var fields []string
-
-	re := regexp.MustCompile(`\[\[\s*\.(\w+)\s*\]\]`)
-	matches := re.FindAllStringSubmatch(tmplStr, -1)
-
-	for _, match := range matches {
-		if len(match) > 1 {
-			fields = append(fields, match[1])
+		if config.AuthenticationBackend.LDAP.Implementation == schema.LDAPImplementationActiveDirectory {
+			um.CreatedUsersRDNAttribute = "cn"
+		} else {
+			um.CreatedUsersRDNAttribute = config.AuthenticationBackend.LDAP.Attributes.Username
 		}
 	}
 
-	return fields
+	if um.CreatedUsersRDNAttribute != "" && !reLDAPAttributeName.MatchString(um.CreatedUsersRDNAttribute) {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid, um.CreatedUsersRDNAttribute))
+	}
+}
+
+type rdnTemplateWalker struct {
+	fields  []string
+	actions []string
+}
+
+func (w *rdnTemplateWalker) walk(node parse.Node) {
+	switch n := node.(type) {
+	case *parse.ListNode:
+		if n == nil {
+			return
+		}
+
+		for _, child := range n.Nodes {
+			w.walk(child)
+		}
+	case *parse.ActionNode:
+		w.pipe(n.Pipe)
+	case *parse.IfNode:
+		w.pipe(n.Pipe)
+		w.walk(n.List)
+		w.walk(n.ElseList)
+	case *parse.RangeNode:
+		w.actions = append(w.actions, "range")
+	case *parse.WithNode:
+		w.actions = append(w.actions, "with")
+	case *parse.TemplateNode:
+		w.actions = append(w.actions, "template")
+	}
+}
+
+func (w *rdnTemplateWalker) pipe(pipe *parse.PipeNode) {
+	for _, cmd := range pipe.Cmds {
+		for _, arg := range cmd.Args {
+			w.arg(arg)
+		}
+	}
+}
+
+func (w *rdnTemplateWalker) arg(node parse.Node) {
+	switch n := node.(type) {
+	case *parse.PipeNode:
+		w.pipe(n)
+	case *parse.ChainNode:
+		w.arg(n.Node)
+		w.field(n.String())
+	case *parse.FieldNode:
+		w.field(strings.Join(n.Ident, "."))
+	case *parse.VariableNode:
+		if n.Ident[0] != "$" {
+			if len(n.Ident) > 1 {
+				w.field(strings.Join(n.Ident, "."))
+			}
+
+			return
+		}
+
+		if name := strings.Join(n.Ident[1:], "."); name != "" {
+			w.field(name)
+		} else {
+			w.field(".")
+		}
+	case *parse.DotNode:
+		w.field(".")
+	}
+}
+
+func (w *rdnTemplateWalker) field(name string) {
+	if !slices.Contains(w.fields, name) {
+		w.fields = append(w.fields, name)
+	}
 }
 
 func validateAuthenticationBackendPasswordChange(config *schema.Configuration, validator *schema.StructValidator) {

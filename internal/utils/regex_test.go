@@ -5,192 +5,298 @@
 package utils
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidatePrintableUnicodeString(t *testing.T) {
 	testCases := []struct {
-		name       string
-		input      string
-		shouldPass bool
+		Name     string
+		Input    string
+		Expected bool
 	}{
-		// Valid cases.
-		{"ValidAlphanumeric", "abc123", true},
-		{"ValidWithSpaces", "hello world", true},
-		{"ValidUnicode", "café🌟", true},
-		{"ValidPunctuation", "Hello, World!", true},
-		{"ValidSymbols", "!@#$%^&*()", true},
-		{"ValidTabAndNewline", "hello\tworld\n", true},
-		{"SingleCharacter", "a", true},
-		{"Exactly100Chars", strings.Repeat("a", 100), true},
-
-		// Invalid cases.
-		{"EmptyString", "", false},
-		{"Over100Chars", strings.Repeat("a", 101), false},
-		{"ControlCharacter", "hello\x00world", false},
-		{"ControlCharacterTab", "hello\x08world", false}, {"ControlCharacterTab", "hello\x08world", false}, // backspace.
-		{"OnlyControlChar", "\x00", false},
+		{Name: "ShouldAcceptAlphanumeric", Input: "abc123", Expected: true},
+		{Name: "ShouldAcceptSpaces", Input: "hello world", Expected: true},
+		{Name: "ShouldAcceptUnicode", Input: "café🌟", Expected: true},
+		{Name: "ShouldAcceptPunctuation", Input: "Hello, World!", Expected: true},
+		{Name: "ShouldAcceptSymbols", Input: "!@#$%^&*()", Expected: true},
+		{Name: "ShouldAcceptSingleCharacter", Input: "a", Expected: true},
+		{Name: "ShouldAcceptExactly100Characters", Input: strings.Repeat("a", 100), Expected: true},
+		{Name: "ShouldAcceptExactly100MultiByteCharacters", Input: strings.Repeat("é", 100), Expected: true},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldRejectOnlySpaces", Input: "   ", Expected: false},
+		{Name: "ShouldRejectOnlyWhitespace", Input: " \t\n ", Expected: false},
+		{Name: "ShouldReject101Characters", Input: strings.Repeat("a", 101), Expected: false},
+		{Name: "ShouldReject101MultiByteCharacters", Input: strings.Repeat("é", 101), Expected: false},
+		{Name: "ShouldRejectNull", Input: "hello\x00world", Expected: false},
+		{Name: "ShouldRejectBackspace", Input: "hello\x08world", Expected: false},
+		{Name: "ShouldRejectTab", Input: "hello\tworld", Expected: false},
+		{Name: "ShouldRejectTrailingNewline", Input: "hello world\n", Expected: false},
+		{Name: "ShouldRejectCarriageReturn", Input: "hello\rworld", Expected: false},
+		{Name: "ShouldRejectLineSeparator", Input: "hello world", Expected: false},
+		{Name: "ShouldRejectNoBreakSpace", Input: "hello world", Expected: false},
+		{Name: "ShouldRejectOnlyControlCharacter", Input: "\x00", Expected: false},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := ValidatePrintableUnicodeString(tc.input)
-			assert.Equal(t, tc.shouldPass, result)
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidatePrintableUnicodeString(tc.Input))
 		})
 	}
 }
 
 func TestValidateEmailString(t *testing.T) {
 	testCases := []struct {
-		name       string
-		input      string
-		shouldPass bool
+		Name     string
+		Input    string
+		Expected bool
 	}{
-		{"SimpleEmail", "test@example.com", true},
-		{"EmailWithPlus", "user+tag@example.com", true},
-		{"EmailWithDot", "first.last@example.com", true},
-		{"EmailWithUnderscore", "user_name@example.com", true},
-		{"EmailWithDash", "user-name@example.com", true},
-		{"EmailWithTilde", "user~name@example.com", true},
-		{"EmailWithSpecialChars", "user!#$%&'*/=?^{|}-@example.com", true},
-		{"NumbersInLocal", "user123@example.com", true},
-		{"NumbersInDomain", "user@example123.com", true},
-		{"SubDomain", "user@mail.example.com", true},
-		{"DashInDomain", "user@ex-ample.com", true},
-
-		{"EmptyString", "", false},
-		{"NoAtSign", "userexample.com", false},
-		{"MultipleAtSigns", "user@@example.com", false},
-		{"NoLocal", "@example.com", false},
-		{"NoDomain", "user@", false},
-		{"NoTLD", "user@example", false},
-		{"SpaceInEmail", "user @example.com", false},
-		{"InvalidCharInLocal", "user@example.com@", false},
-		{"EmptyLocal", "@example.com", false},
-		{"EmptyDomain", "user@.com", false},
-		{"EndWithDot", "user@example.com.", false},
+		{Name: "ShouldAcceptSimple", Input: "test@example.com", Expected: true},
+		{Name: "ShouldAcceptPlus", Input: "user+tag@example.com", Expected: true},
+		{Name: "ShouldAcceptDot", Input: "first.last@example.com", Expected: true},
+		{Name: "ShouldAcceptUnderscore", Input: "user_name@example.com", Expected: true},
+		{Name: "ShouldAcceptDash", Input: "user-name@example.com", Expected: true},
+		{Name: "ShouldAcceptTilde", Input: "user~name@example.com", Expected: true},
+		{Name: "ShouldAcceptSpecialCharacters", Input: "user!#$%&'*/=?^{|}-@example.com", Expected: true},
+		{Name: "ShouldAcceptNumbersInLocal", Input: "user123@example.com", Expected: true},
+		{Name: "ShouldAcceptNumbersInDomain", Input: "user@example123.com", Expected: true},
+		{Name: "ShouldAcceptSubDomain", Input: "user@mail.example.com", Expected: true},
+		{Name: "ShouldAcceptDashInDomain", Input: "user@ex-ample.com", Expected: true},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldRejectNoAtSign", Input: "userexample.com", Expected: false},
+		{Name: "ShouldRejectMultipleAtSigns", Input: "user@@example.com", Expected: false},
+		{Name: "ShouldRejectNoLocal", Input: "@example.com", Expected: false},
+		{Name: "ShouldRejectNoDomain", Input: "user@", Expected: false},
+		{Name: "ShouldRejectNoTLD", Input: "user@example", Expected: false},
+		{Name: "ShouldRejectSpace", Input: "user @example.com", Expected: false},
+		{Name: "ShouldRejectTrailingAtSign", Input: "user@example.com@", Expected: false},
+		{Name: "ShouldRejectEmptyDomainLabel", Input: "user@.com", Expected: false},
+		{Name: "ShouldRejectTrailingDot", Input: "user@example.com.", Expected: false},
+		{Name: "ShouldRejectEmptyInnerDomainLabel", Input: "user@ex..ample.com", Expected: false},
+		{Name: "ShouldRejectLeadingDotLocal", Input: ".user@example.com", Expected: false},
+		{Name: "ShouldRejectTrailingDotLocal", Input: "user.@example.com", Expected: false},
+		{Name: "ShouldRejectConsecutiveDotsLocal", Input: "a..b@example.com", Expected: false},
+		{Name: "ShouldAcceptMultipleDotsLocal", Input: "a.b.c@d.e.f", Expected: true},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := ValidateEmailString(tc.input)
-			assert.Equal(t, tc.shouldPass, result)
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateEmailString(tc.Input))
 		})
 	}
 }
 
 func TestValidateGroup(t *testing.T) {
 	testCases := []struct {
-		name       string
-		input      string
-		shouldPass bool
+		Name     string
+		Input    string
+		Expected bool
 	}{
-		// Valid groups.
-		{"SimpleGroup", "mygroup", true},
-		{"GroupWithNumbers", "group123", true},
-		{"GroupWithDash", "my-group", true},
-		{"GroupWithUnderscore", "my_group", true},
-		{"GroupWithDot", "my.group", true},
-		{"GroupWithPlus", "my+group", true},
-		{"SingleChar", "a", true},
-		{"NumbersOnly", "123", true},
-		{"Exactly100Chars", strings.Repeat("a", 100), true},
-
-		// Invalid groups.
-		{"EmptyString", "", false},
-		{"Over100Chars", strings.Repeat("a", 101), false},
-		{"WithSpace", "my group", false},
-		{"WithAtSign", "my@group", false},
-		{"WithSpecialChars", "my#group", false},
-		{"WithSlash", "my/group", false},
-		{"WithParens", "my(group)", false},
-		{"Unicode", "café", false},
-		{"Emoji", "group🌟", false},
+		{Name: "ShouldAcceptSimple", Input: "mygroup", Expected: true},
+		{Name: "ShouldAcceptNumbers", Input: "group123", Expected: true},
+		{Name: "ShouldAcceptDash", Input: "my-group", Expected: true},
+		{Name: "ShouldAcceptUnderscore", Input: "my_group", Expected: true},
+		{Name: "ShouldAcceptDot", Input: "my.group", Expected: true},
+		{Name: "ShouldAcceptSingleCharacter", Input: "a", Expected: true},
+		{Name: "ShouldAcceptNumbersOnly", Input: "123", Expected: true},
+		{Name: "ShouldAcceptInnerSpace", Input: "my group", Expected: true},
+		{Name: "ShouldAcceptRunOfInnerSpaces", Input: "a  b", Expected: true},
+		{Name: "ShouldAcceptTwoCharacters", Input: "ab", Expected: true},
+		{Name: "ShouldAcceptExactly100Characters", Input: strings.Repeat("a", 100), Expected: true},
+		{Name: "ShouldAcceptExactly100CharactersWithSpaces", Input: "a" + strings.Repeat(" ", 98) + "b", Expected: true},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldReject101Characters", Input: strings.Repeat("a", 101), Expected: false},
+		{Name: "ShouldReject101CharactersWithSpaces", Input: "a" + strings.Repeat(" ", 99) + "b", Expected: false},
+		{Name: "ShouldRejectLeadingSpace", Input: " group", Expected: false},
+		{Name: "ShouldRejectTrailingSpace", Input: "group ", Expected: false},
+		{Name: "ShouldRejectOnlySpaces", Input: "   ", Expected: false},
+		{Name: "ShouldRejectSingleSpace", Input: " ", Expected: false},
+		{Name: "ShouldRejectInnerTab", Input: "my\tgroup", Expected: false},
+		{Name: "ShouldRejectInnerNoBreakSpace", Input: "my group", Expected: false},
+		{Name: "ShouldRejectInnerNewline", Input: "my\ngroup", Expected: false},
+		{Name: "ShouldRejectTrailingNewline", Input: "group\n", Expected: false},
+		{Name: "ShouldRejectPlus", Input: "my+group", Expected: false},
+		{Name: "ShouldRejectComma", Input: "my,group", Expected: false},
+		{Name: "ShouldRejectEquals", Input: "my=group", Expected: false},
+		{Name: "ShouldRejectDoubleQuote", Input: `my"group`, Expected: false},
+		{Name: "ShouldRejectBackslash", Input: `my\group`, Expected: false},
+		{Name: "ShouldRejectLessThan", Input: "my<group", Expected: false},
+		{Name: "ShouldRejectGreaterThan", Input: "my>group", Expected: false},
+		{Name: "ShouldRejectSemicolon", Input: "my;group", Expected: false},
+		{Name: "ShouldRejectLeadingHash", Input: "#group", Expected: false},
+		{Name: "ShouldRejectAtSign", Input: "my@group", Expected: false},
+		{Name: "ShouldRejectSlash", Input: "my/group", Expected: false},
+		{Name: "ShouldRejectParentheses", Input: "my(group)", Expected: false},
+		{Name: "ShouldRejectAmpersand", Input: "R&D", Expected: false},
+		{Name: "ShouldRejectUnicode", Input: "café", Expected: false},
+		{Name: "ShouldRejectEmoji", Input: "group🌟", Expected: false},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := ValidateGroup(tc.input)
-			assert.Equal(t, tc.shouldPass, result)
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateGroup(tc.Input))
 		})
 	}
 }
 
 func TestValidateGroups(t *testing.T) {
 	testCases := []struct {
-		name            string
-		input           []string
-		shouldPass      bool
-		expectedInvalid string
+		Name            string
+		Input           []string
+		Expected        bool
+		ExpectedInvalid string
 	}{
-		// Valid cases.
-		{"EmptySlice", []string{}, true, ""},
-		{"SingleValidGroup", []string{"group1"}, true, ""},
-		{"MultipleValidGroups", []string{"group1", "group2", "test123"}, true, ""},
-		{"ValidGroupsWithSpecialChars", []string{"group-1", "group_2", "group.3"}, true, ""},
-
-		// Invalid cases.
-		{"SingleInvalidGroup", []string{"invalid group"}, false, "invalid group"},
-		{"FirstGroupInvalid", []string{"invalid@group", "validgroup"}, false, "invalid@group"},
-		{"LastGroupInvalid", []string{"validgroup", "invalid group"}, false, "invalid group"},
-		{"MiddleGroupInvalid", []string{"valid1", "invalid@group", "valid2"}, false, "invalid@group"},
-		{"MultipleInvalidGroups", []string{"invalid@1", "invalid 2"}, false, "invalid@1"}, {"MultipleInvalidGroups", []string{"invalid@1", "invalid 2"}, false, "invalid@1"}, // Returns first invalid.
-		{"EmptyStringInGroup", []string{"valid", "", "alsovalid"}, false, ""},
-		{"TooLongGroup", []string{"valid", strings.Repeat("a", 101)}, false, strings.Repeat("a", 101)},
+		{Name: "ShouldAcceptNil", Input: nil, Expected: true},
+		{Name: "ShouldAcceptEmptySlice", Input: []string{}, Expected: true},
+		{Name: "ShouldAcceptSingle", Input: []string{"group1"}, Expected: true},
+		{Name: "ShouldAcceptMultiple", Input: []string{"group1", "group2", "test123"}, Expected: true},
+		{Name: "ShouldAcceptSpecialCharacters", Input: []string{"group-1", "group_2", "group.3"}, Expected: true},
+		{Name: "ShouldAcceptInnerSpace", Input: []string{"group one", "group-2"}, Expected: true},
+		{Name: "ShouldRejectLeadingSpace", Input: []string{" group"}, ExpectedInvalid: " group"},
+		{Name: "ShouldRejectFirstInvalid", Input: []string{"invalid@group", "validgroup"}, ExpectedInvalid: "invalid@group"},
+		{Name: "ShouldRejectLastInvalid", Input: []string{"validgroup", "invalid@"}, ExpectedInvalid: "invalid@"},
+		{Name: "ShouldRejectMiddleInvalid", Input: []string{"valid1", "invalid@group", "valid2"}, ExpectedInvalid: "invalid@group"},
+		{Name: "ShouldReportFirstOfMultipleInvalid", Input: []string{"invalid@1", "invalid@2"}, ExpectedInvalid: "invalid@1"},
+		{Name: "ShouldRejectEmptyString", Input: []string{"valid", "", "alsovalid"}, ExpectedInvalid: ""},
+		{Name: "ShouldRejectTooLong", Input: []string{"valid", strings.Repeat("a", 101)}, ExpectedInvalid: strings.Repeat("a", 101)},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			isValid, invalidGroup := ValidateGroups(tc.input)
-			assert.Equal(t, tc.shouldPass, isValid)
-			assert.Equal(t, tc.expectedInvalid, invalidGroup)
+		t.Run(tc.Name, func(t *testing.T) {
+			valid, invalid := ValidateGroups(tc.Input)
+
+			assert.Equal(t, tc.Expected, valid)
+			assert.Equal(t, tc.ExpectedInvalid, invalid)
 		})
 	}
 }
 
 func TestValidateUsername(t *testing.T) {
+	email100 := strings.Repeat("a", 100-len("@example.com")) + "@example.com"
+	email101 := "a" + email100
+
+	require.Len(t, email100, 100)
+	require.Len(t, email101, 101)
+
 	testCases := []struct {
-		name       string
-		input      string
-		shouldPass bool
+		Name     string
+		Input    string
+		Expected bool
 	}{
-		// Valid usernames (non-email format).
-		{"SimpleUsername", "john", true},
-		{"UsernameWithNumbers", "user123", true},
-		{"UnicodeUsername", "café", true},
-		{"UsernameWithSpaces", "john doe", true},
-		{"UsernameWithPunctuation", "user-name_test.123", true},
-		{"EmojiUsername", "user🌟", true},
-
-		// Valid usernames (email format).
-		{"ValidEmail", "user@example.com", true},
-		{"EmailWithPlus", "user+tag@example.com", true},
-		{"ComplexEmail", "test.user+label@sub.example.com", true},
-
-		// Invalid usernames (non-email format - violates printable unicode rules).
-		{"EmptyUsername", "", false},
-		{"TooLongUsername", strings.Repeat("a", 101), false},
-		{"ControlCharacter", "user\x00name", false},
-
-		// Invalid usernames (email format - violates email rules).
-		{"InvalidEmailNoTLD", "user@example", false},
-		{"InvalidEmailMultipleAt", "user@@example.com", false},
-		{"InvalidEmailNoLocal", "@example.com", false},
-		{"InvalidEmailSpaceInDomain", "user@exam ple.com", false},
-
-		// Edge case: @ sign handling.
-		{"AtSignAlone", "@", false}, {"AtSignAlone", "@", false}, // Treated as email, but invalid.
-		{"AtSignInMiddle", "user@middle@example.com", false}, {"AtSignInMiddle", "user@middle@example.com", false}, // Invalid email.
-		{"ValidAtInNonEmail", "user@company", false}, {"ValidAtInNonEmail", "user@company", false}, // Contains @, so treated as email, but invalid.
+		{Name: "ShouldAcceptSimple", Input: "john", Expected: true},
+		{Name: "ShouldAcceptNumbers", Input: "user123", Expected: true},
+		{Name: "ShouldAcceptPunctuation", Input: "user-name_test.123", Expected: true},
+		{Name: "ShouldAcceptSingleCharacter", Input: "a", Expected: true},
+		{Name: "ShouldAcceptExactly100Characters", Input: strings.Repeat("a", 100), Expected: true},
+		{Name: "ShouldAcceptEmail", Input: "user@example.com", Expected: true},
+		{Name: "ShouldAcceptEmailWithPlus", Input: "user+tag@example.com", Expected: true},
+		{Name: "ShouldAcceptComplexEmail", Input: "test.user+label@sub.example.com", Expected: true},
+		{Name: "ShouldAcceptEmailOf100Characters", Input: email100, Expected: true},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldReject101Characters", Input: strings.Repeat("a", 101), Expected: false},
+		{Name: "ShouldRejectEmailOf101Characters", Input: email101, Expected: false},
+		{Name: "ShouldRejectNewline", Input: "user\nname", Expected: false},
+		{Name: "ShouldRejectTrailingNewline", Input: "username\n", Expected: false},
+		{Name: "ShouldRejectTab", Input: "user\tname", Expected: false},
+		{Name: "ShouldRejectSpace", Input: "john doe", Expected: false},
+		{Name: "ShouldRejectLeadingSpace", Input: " john", Expected: false},
+		{Name: "ShouldRejectComma", Input: "user,name", Expected: false},
+		{Name: "ShouldRejectEquals", Input: "user=name", Expected: false},
+		{Name: "ShouldRejectPlus", Input: "user+name", Expected: false},
+		{Name: "ShouldRejectDoubleQuote", Input: `user"name`, Expected: false},
+		{Name: "ShouldRejectBackslash", Input: `user\name`, Expected: false},
+		{Name: "ShouldRejectLessThan", Input: "user<name", Expected: false},
+		{Name: "ShouldRejectGreaterThan", Input: "user>name", Expected: false},
+		{Name: "ShouldRejectSemicolon", Input: "user;name", Expected: false},
+		{Name: "ShouldRejectLeadingHash", Input: "#user", Expected: false},
+		{Name: "ShouldRejectNull", Input: "user\x00name", Expected: false},
+		{Name: "ShouldRejectUnicode", Input: "café", Expected: false},
+		{Name: "ShouldRejectEmoji", Input: "user🌟", Expected: false},
+		{Name: "ShouldRejectEmailWithoutTLD", Input: "user@example", Expected: false},
+		{Name: "ShouldRejectEmailWithMultipleAtSigns", Input: "user@@example.com", Expected: false},
+		{Name: "ShouldRejectEmailWithoutLocal", Input: "@example.com", Expected: false},
+		{Name: "ShouldRejectEmailWithSpaceInDomain", Input: "user@exam ple.com", Expected: false},
+		{Name: "ShouldRejectEmailWithComma", Input: "us,er@example.com", Expected: false},
+		{Name: "ShouldRejectAtSignAlone", Input: "@", Expected: false},
+		{Name: "ShouldRejectTwoAtSigns", Input: "user@middle@example.com", Expected: false},
+		{Name: "ShouldRejectEmailWithEmptyInnerDomainLabel", Input: "user@ex..ample.com", Expected: false},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := ValidateUsername(tc.input)
-			assert.Equal(t, tc.shouldPass, result, "Expected %v for input: %s", tc.shouldPass, tc.input)
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateUsername(tc.Input))
+		})
+	}
+}
+
+func TestValidateNewGroup(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Input    string
+		Expected bool
+	}{
+		{Name: "ShouldAcceptSimple", Input: "mygroup", Expected: true},
+		{Name: "ShouldAcceptLeadingDot", Input: ".group", Expected: true},
+		{Name: "ShouldAcceptThreeDots", Input: "...", Expected: true},
+		{Name: "ShouldAcceptDotWithSpace", Input: ". .", Expected: true},
+		{Name: "ShouldRejectSingleDot", Input: ".", Expected: false},
+		{Name: "ShouldRejectDoubleDot", Input: "..", Expected: false},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldRejectLeadingSpace", Input: " group", Expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateNewGroup(tc.Input))
+		})
+	}
+}
+
+func TestValidateNewUsername(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Input    string
+		Expected bool
+	}{
+		{Name: "ShouldAcceptSimple", Input: "john", Expected: true},
+		{Name: "ShouldAcceptLeadingDot", Input: ".john", Expected: true},
+		{Name: "ShouldAcceptThreeDots", Input: "...", Expected: true},
+		{Name: "ShouldAcceptEmail", Input: "john@example.com", Expected: true},
+		{Name: "ShouldRejectSingleDot", Input: ".", Expected: false},
+		{Name: "ShouldRejectDoubleDot", Input: "..", Expected: false},
+		{Name: "ShouldRejectEmpty", Input: "", Expected: false},
+		{Name: "ShouldRejectSpace", Input: "john doe", Expected: false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, ValidateNewUsername(tc.Input))
+		})
+	}
+}
+
+func TestNamePatternsShouldMatchValidators(t *testing.T) {
+	testCases := []struct {
+		Name      string
+		Pattern   string
+		Validator func(string) bool
+		Inputs    []string
+	}{
+		{Name: "ShouldMatchUsername", Pattern: UsernamePattern, Validator: ValidateUsername, Inputs: []string{"john", "a.b-c_d", "john doe", "user\n", "", strings.Repeat("a", 101)}},
+		{Name: "ShouldMatchGroup", Pattern: GroupPattern, Validator: ValidateGroup, Inputs: []string{"group", "my group", "a  b", " a", "a ", "a\n", "", strings.Repeat("a", 101)}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			pattern := regexp.MustCompile(tc.Pattern)
+
+			for _, input := range tc.Inputs {
+				assert.Equal(t, tc.Validator(input), pattern.MatchString(input), input)
+			}
 		})
 	}
 }

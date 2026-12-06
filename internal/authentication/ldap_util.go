@@ -211,13 +211,6 @@ func getExtraValueFromEntry(entry *ldap.Entry, attribute string, properties sche
 
 	switch properties.ValueType {
 	case ValueTypeString:
-		// TODO: This changes behavior for consumers relying on empty string extra attributes.
-		// being present in API responses (e.g. {"employee_id": ""} becomes absent entirely).
-		// Does this require a changelog mention? "Empty string extra LDAP attributes are no longer included in API responses.".
-		if str == "" {
-			return nil, nil
-		}
-
 		value = str
 	case ValueTypeInteger:
 		if str == "" {

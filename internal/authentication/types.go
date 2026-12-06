@@ -219,10 +219,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	// Marshal back to JSON without special fields.
-	remaining, err := json.Marshal(raw)
-	if err != nil {
-		return err
-	}
+	remaining, _ := json.Marshal(raw)
 
 	type Alias UserDetailsExtended
 
@@ -258,7 +255,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if profile != "" {
-		parsedURL, err := url.Parse(profile)
+		parsedURL, err := parseAttributeURI(d.GetUsername(), "", AttributeProfile, profile)
 		if err != nil {
 			return fmt.Errorf("invalid profile URL: %w", err)
 		}
@@ -267,7 +264,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if picture != "" {
-		parsedURL, err := url.Parse(picture)
+		parsedURL, err := parseAttributeURI(d.GetUsername(), "", AttributePicture, picture)
 		if err != nil {
 			return fmt.Errorf("invalid picture URL: %w", err)
 		}
@@ -276,7 +273,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if website != "" {
-		parsedURL, err := url.Parse(website)
+		parsedURL, err := parseAttributeURI(d.GetUsername(), "", AttributeWebsite, website)
 		if err != nil {
 			return fmt.Errorf("invalid website URL: %w", err)
 		}
@@ -690,45 +687,29 @@ func (b *UserDetailsExtendedBuilder) WithZoneInfo(zoneInfo string) *UserDetailsE
 }
 
 // WithProfile sets the profile URL.
-func (b *UserDetailsExtendedBuilder) WithProfile(profileURL string) *UserDetailsExtendedBuilder {
-	if profileURL != "" {
-		if uri, err := url.Parse(profileURL); err == nil {
-			b.data.Profile = uri
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithProfile(profile *url.URL) *UserDetailsExtendedBuilder {
+	b.data.Profile = profile
 
 	return b
 }
 
 // WithPicture sets the picture URL.
-func (b *UserDetailsExtendedBuilder) WithPicture(pictureURL string) *UserDetailsExtendedBuilder {
-	if pictureURL != "" {
-		if uri, err := url.Parse(pictureURL); err == nil {
-			b.data.Picture = uri
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithPicture(picture *url.URL) *UserDetailsExtendedBuilder {
+	b.data.Picture = picture
 
 	return b
 }
 
 // WithWebsite sets the website URL.
-func (b *UserDetailsExtendedBuilder) WithWebsite(websiteURL string) *UserDetailsExtendedBuilder {
-	if websiteURL != "" {
-		if uri, err := url.Parse(websiteURL); err == nil {
-			b.data.Website = uri
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithWebsite(website *url.URL) *UserDetailsExtendedBuilder {
+	b.data.Website = website
 
 	return b
 }
 
 // WithLocale sets the BCP47 locale.
-func (b *UserDetailsExtendedBuilder) WithLocale(locale string) *UserDetailsExtendedBuilder {
-	if locale != "" {
-		if tag, err := language.Parse(locale); err == nil {
-			b.data.Locale = &tag
-		}
-	}
+func (b *UserDetailsExtendedBuilder) WithLocale(locale *language.Tag) *UserDetailsExtendedBuilder {
+	b.data.Locale = locale
 
 	return b
 }
@@ -798,8 +779,8 @@ const (
 	// Telephone represents a phone number attribute type.
 	Telephone AttributeType = "tel"
 
-	// Url represents a URL attribute type.
-	Url AttributeType = "url"
+	// URL represents a URL attribute type.
+	URL AttributeType = "url"
 
 	// Date represents a date attribute type.
 	Date AttributeType = "date"

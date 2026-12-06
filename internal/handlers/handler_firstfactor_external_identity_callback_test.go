@@ -86,6 +86,33 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Location: "https://app.example.com/",
 		},
 		{
+			Name:     "ShouldNotCarryAdminElevationIntoNewSession",
+			Provider: "example",
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				userSession, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				userSession.Elevations.User = &session.Elevation{ID: 1, RemoteIP: net.ParseIP("127.0.0.1"), Expires: mock.Ctx.GetClock().Now().Add(time.Minute * 10)}
+				userSession.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: net.ParseIP("127.0.0.1"), Expires: mock.Ctx.GetClock().Now().Add(time.Minute * 30)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+				setupTestOpenIDConnectCallbackLinked(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				userSession, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				assert.Equal(t, "john", userSession.Username)
+				assert.Equal(t, authentication.OneFactor, userSession.AuthenticationLevel(false))
+				assert.Nil(t, userSession.Elevations.Admin)
+				assert.Nil(t, userSession.Elevations.User)
+			},
+			Location: "https://app.example.com/",
+		},
+		{
 			Name:     "ShouldNotAdoptUntrustedAuthenticationMethodsReference",
 			Provider: "example",
 			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
@@ -236,6 +263,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 
 				assert.Equal(t, "harry", userSession.Username, "the session must never be switched to the user the identity is linked to")
 				assert.NotNil(t, userSession.Elevations.User, "the session must not be reset")
+				assert.NotNil(t, userSession.Elevations.Admin, "the session must not be reset")
 				assert.Nil(t, userSession.ExternalIdentityPending)
 				assert.Nil(t, userSession.ExternalIdentity)
 			},
@@ -253,6 +281,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 
 				assert.Equal(t, "harry", userSession.Username)
 				assert.NotNil(t, userSession.Elevations.User, "the session must not be reset")
+				assert.NotNil(t, userSession.Elevations.Admin, "the session must not be reset")
 				assert.Nil(t, userSession.ExternalIdentityPending)
 				assert.Nil(t, userSession.ExternalIdentity)
 			},
@@ -275,6 +304,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 
 				assert.Equal(t, "harry", userSession.Username)
 				assert.NotNil(t, userSession.Elevations.User, "the session must not be reset")
+				assert.NotNil(t, userSession.Elevations.Admin, "the session must not be reset")
 				assert.Equal(t, authorization.AuthenticationMethodsReferences{KnowledgeBasedAuthentication: true, UsernameAndPassword: true}, userSession.AuthenticationMethodRefs, "the session must not be re-authenticated")
 				assert.Nil(t, userSession.ExternalIdentityPending)
 				assert.Nil(t, userSession.ExternalIdentity)
@@ -679,6 +709,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				userSession.Username = "harry"
 				userSession.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
 				userSession.Elevations.User = &session.Elevation{ID: 1, RemoteIP: net.ParseIP("127.0.0.1"), Expires: mock.Ctx.GetClock().Now().Add(time.Minute * 10)}
+				userSession.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: net.ParseIP("127.0.0.1"), Expires: mock.Ctx.GetClock().Now().Add(time.Minute * 30)}
 			}
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))

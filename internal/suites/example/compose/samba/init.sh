@@ -58,11 +58,13 @@ EOF
     DOMAIN_DN="DC=${LDOMAIN//./,DC=}"
     if [[ -f /schema-attributes.ldif ]]; then
       sed "s/DC=X/${DOMAIN_DN}/g" /schema-attributes.ldif > /tmp/schema-attributes-ready.ldif
-      LDB_MODULES_PATH=/usr/lib/samba/ldb ldbadd -H /var/lib/samba/private/sam.ldb /tmp/schema-attributes-ready.ldif -o "dsdb:schema update allowed=true" && echo "Schema attributes loaded successfully" || echo "Schema attributes loading failed"
+      LDB_MODULES_PATH=/usr/lib/samba/ldb ldbadd -H /var/lib/samba/private/sam.ldb /tmp/schema-attributes-ready.ldif -o "dsdb:schema update allowed=true" || { echo "Schema attributes loading failed"; exit 1; }
+      echo "Schema attributes loaded successfully"
     fi
     if [[ -f /schema-classes.ldif ]]; then
       sed "s/DC=X/${DOMAIN_DN}/g" /schema-classes.ldif > /tmp/schema-classes-ready.ldif
-      LDB_MODULES_PATH=/usr/lib/samba/ldb ldbadd -H /var/lib/samba/private/sam.ldb /tmp/schema-classes-ready.ldif -o "dsdb:schema update allowed=true" && echo "Schema classes loaded successfully" || echo "Schema classes loading failed"
+      LDB_MODULES_PATH=/usr/lib/samba/ldb ldbadd -H /var/lib/samba/private/sam.ldb /tmp/schema-classes-ready.ldif -o "dsdb:schema update allowed=true" || { echo "Schema classes loading failed"; exit 1; }
+      echo "Schema classes loaded successfully"
     fi
 
     # Once we are set up, we'll make a file so that we know to use it if we ever spin this up again

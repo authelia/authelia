@@ -18,10 +18,14 @@ const (
 	// OTCIntentUserSessionElevation is the intent value for a one-time code indicating it's used for user session
 	// elevation.
 	OTCIntentUserSessionElevation = "use"
+
+	// OTCIntentAdminSessionElevation is the intent value for a one-time code indicating it's used for administrator
+	// session elevation.
+	OTCIntentAdminSessionElevation = "ase"
 )
 
 // NewOneTimeCode returns a new OneTimeCode.
-func NewOneTimeCode(ctx Context, username string, characters int, duration time.Duration) (otp *OneTimeCode, err error) {
+func NewOneTimeCode(ctx Context, username, intent string, characters int, duration time.Duration) (otp *OneTimeCode, err error) {
 	var (
 		publicID uuid.UUID
 		code     []byte
@@ -43,7 +47,7 @@ func NewOneTimeCode(ctx Context, username string, characters int, duration time.
 		IssuedIP:  NewIP(ctx.RemoteIP()),
 		ExpiresAt: ctx.GetClock().Now().Add(duration),
 		Username:  username,
-		Intent:    OTCIntentUserSessionElevation,
+		Intent:    intent,
 		Code:      code,
 	}, nil
 }

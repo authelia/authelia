@@ -27,6 +27,8 @@ func ValidatePasswordPolicy(config *schema.PasswordPolicy, validator *schema.Str
 
 		if config.Standard.MaxLength == 0 {
 			config.Standard.MaxLength = schema.DefaultPasswordPolicyConfiguration.Standard.MaxLength
+		} else if config.Standard.MaxLength > schema.PasswordMaxLength {
+			validator.Push(fmt.Errorf(errFmtPasswordPolicyStandardMaxLengthTooLarge, schema.PasswordMaxLength, config.Standard.MaxLength))
 		}
 	}
 

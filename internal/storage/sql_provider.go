@@ -93,17 +93,13 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectCachedData: fmt.Sprintf(queryFmtSelectCachedData, tableCachedData),
 		sqlDeleteCachedData: fmt.Sprintf(queryFmtDeleteCachedData, tableCachedData),
 
-		sqlInsertUserMetadata:                          fmt.Sprintf(queryFmtInsertUserMetadata, tableUserMetadata),
-		sqlInsertNewUserMetadata:                       fmt.Sprintf(queryFmtInsertNewUserMetadata, tableUserMetadata),
-		sqlInsertExistingUserAtLoginMetadata:           fmt.Sprintf(queryFmtInsertNewUserAtLoginMetadata, tableUserMetadata),
-		sqlInsertExistingUserAtPasswordChangeMetadata:  fmt.Sprintf(queryFmtInsertExistingUserAtPasswordChangeMetadata, tableUserMetadata),
-		sqlSelectUserMetadata:                          fmt.Sprintf(queryFmtSelectUserMetadata, tableUserMetadata),
-		sqlSelectMultipleUserMetadataByUsername:        fmt.Sprintf(queryFmtSelectMultipleUserMetadataByUsername, tableUserMetadata),
+		sqlUpsertNewUserMetadata:                       fmt.Sprintf(queryFmtUpsertNewUserMetadata, tableUserMetadata),
 		sqlSelectUserMetadataByUsername:                fmt.Sprintf(queryFmtSelectUserByUsername, tableUserMetadata),
-		sqlSelectAllUserInfoAndMetadata:                fmt.Sprintf(queryFmtSelectAllUserInfoAndMetadata, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserMetadata, tableUserPreferences),
-		sqlUpdateUserRecordSignInByUsername:            fmt.Sprintf(queryFmtUpdateUserRecordSignInByUsername, tableUserMetadata),
+		sqlSelectAllUserInfoAndMetadata:                fmt.Sprintf(queryFmtSelectAllUserInfoAndMetadata, tableUserMetadata, tableUserPreferences, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices),
+		sqlSelectUserInfoAndMetadataByUsername:         fmt.Sprintf(queryFmtSelectUserInfoAndMetadataByUsername, tableUserMetadata, tableUserPreferences, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices),
+		sqlUpsertUserMetadataSignInByUsername:          fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsername, tableUserMetadata),
 		sqlDeleteUserMetadataByUsername:                fmt.Sprintf(queryFmtDeleteUserMetadataByUsername, tableUserMetadata),
-		sqlUpdateUserRecordPasswordChangedAtByUsername: fmt.Sprintf(queryFmtUpdateUserRecordPasswordChangedAtByUsername, tableUserMetadata),
+		sqlUpsertUserMetadataPasswordChangedByUsername: fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsername, tableUserMetadata),
 
 		sqlUpsertSession:                     fmt.Sprintf(queryFmtUpsertSession, tableSession),
 		sqlSelectSession:                     fmt.Sprintf(queryFmtSelectSession, tableSession),
@@ -123,9 +119,12 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeIdentityVerification:  fmt.Sprintf(queryFmtRevokeIdentityVerification, tableIdentityVerification),
 		sqlSelectIdentityVerification:  fmt.Sprintf(queryFmtSelectIdentityVerification, tableIdentityVerification),
 
+		sqlDeleteIdentityVerificationsByUsername: fmt.Sprintf(queryFmtDeleteIdentityVerificationsByUsername, tableIdentityVerification),
+
 		sqlInsertOneTimeCode:            fmt.Sprintf(queryFmtInsertOTC, tableOneTimeCode),
 		sqlConsumeOneTimeCode:           fmt.Sprintf(queryFmtConsumeOTC, tableOneTimeCode),
 		sqlRevokeOneTimeCode:            fmt.Sprintf(queryFmtRevokeOTC, tableOneTimeCode),
+		sqlRevokeOneTimeCodeByID:        fmt.Sprintf(queryFmtRevokeOTCByID, tableOneTimeCode),
 		sqlSelectOneTimeCode:            fmt.Sprintf(queryFmtSelectOTCBySignatureAndUsername, tableOneTimeCode),
 		sqlSelectOneTimeCodeBySignature: fmt.Sprintf(queryFmtSelectOTCBySignature, tableOneTimeCode),
 		sqlSelectOneTimeCodeByID:        fmt.Sprintf(queryFmtSelectOTCByID, tableOneTimeCode),
@@ -153,9 +152,10 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertTOTPHistory: fmt.Sprintf(queryFmtInsertTOTPHistory, tableTOTPHistory),
 		sqlSelectTOTPHistory: fmt.Sprintf(queryFmtSelectTOTPHistory, tableTOTPHistory),
 
-		sqlInsertWebAuthnUser:         fmt.Sprintf(queryFmtInsertWebAuthnUser, tableWebAuthnUsers),
-		sqlSelectWebAuthnUser:         fmt.Sprintf(queryFmtSelectWebAuthnUser, tableWebAuthnUsers),
-		sqlSelectWebAuthnUserByUserID: fmt.Sprintf(queryFmtSelectWebAuthnUserByUserID, tableWebAuthnUsers),
+		sqlInsertWebAuthnUser:            fmt.Sprintf(queryFmtInsertWebAuthnUser, tableWebAuthnUsers),
+		sqlSelectWebAuthnUser:            fmt.Sprintf(queryFmtSelectWebAuthnUser, tableWebAuthnUsers),
+		sqlSelectWebAuthnUserByUserID:    fmt.Sprintf(queryFmtSelectWebAuthnUserByUserID, tableWebAuthnUsers),
+		sqlDeleteWebAuthnUsersByUsername: fmt.Sprintf(queryFmtDeleteWebAuthnUsersByUsername, tableWebAuthnUsers),
 
 		sqlInsertWebAuthnCredential:                           fmt.Sprintf(queryFmtInsertWebAuthnCredential, tableWebAuthnCredentials),
 		sqlSelectWebAuthnCredentials:                          fmt.Sprintf(queryFmtSelectWebAuthnCredentials, tableWebAuthnCredentials),
@@ -172,10 +172,10 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlDeleteDuoDevice: fmt.Sprintf(queryFmtDeleteDuoDevice, tableDuoDevices),
 		sqlSelectDuoDevice: fmt.Sprintf(queryFmtSelectDuoDevice, tableDuoDevices),
 
-		sqlUpsertPreferred2FAMethod: fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
-		sqlSelectPreferred2FAMethod: fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
-		sqlSelectUserInfo:           fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
-		sqlSelectAllUserInfo:        fmt.Sprintf(queryFmtSelectAllUserInfo, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
+		sqlUpsertPreferred2FAMethod:        fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
+		sqlSelectPreferred2FAMethod:        fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
+		sqlDeleteUserPreferencesByUsername: fmt.Sprintf(queryFmtDeleteUserPreferencesByUsername, tableUserPreferences),
+		sqlSelectUserInfo:                  fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
 
 		sqlInsertUserOpaqueIdentifier:            fmt.Sprintf(queryFmtInsertUserOpaqueIdentifier, tableUserOpaqueIdentifier),
 		sqlSelectUserOpaqueIdentifier:            fmt.Sprintf(queryFmtSelectUserOpaqueIdentifier, tableUserOpaqueIdentifier),
@@ -203,10 +203,12 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectOAuth2PARContext: fmt.Sprintf(queryFmtSelectOAuth2PARContext, tableOAuth2PARContext),
 		sqlRevokeOAuth2PARContext: fmt.Sprintf(queryFmtRevokeOAuth2Session, tableOAuth2PARContext),
 
-		sqlInsertOAuth2ConsentPreConfiguration:  fmt.Sprintf(queryFmtInsertOAuth2ConsentPreConfiguration, tableOAuth2ConsentPreConfiguration),
-		sqlSelectOAuth2ConsentPreConfigurations: fmt.Sprintf(queryFmtSelectOAuth2ConsentPreConfigurations, tableOAuth2ConsentPreConfiguration),
+		sqlInsertOAuth2ConsentPreConfiguration:            fmt.Sprintf(queryFmtInsertOAuth2ConsentPreConfiguration, tableOAuth2ConsentPreConfiguration),
+		sqlSelectOAuth2ConsentPreConfigurations:           fmt.Sprintf(queryFmtSelectOAuth2ConsentPreConfigurations, tableOAuth2ConsentPreConfiguration),
+		sqlRevokeOAuth2ConsentPreConfigurationsByUsername: fmt.Sprintf(queryFmtRevokeOAuth2ConsentPreConfigurationsByUsername, tableOAuth2ConsentPreConfiguration, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2ConsentSession:                      fmt.Sprintf(queryFmtInsertOAuth2ConsentSession, tableOAuth2ConsentSession),
+		sqlExpireOAuth2ConsentSessionsByUsername:           fmt.Sprintf(queryFmtExpireOAuth2ConsentSessionsByUsername, tableOAuth2ConsentSession, tableUserOpaqueIdentifier),
 		sqlUpdateOAuth2ConsentSessionResponseByID:          fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByID, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionResponseByChallengeID: fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionResponseByChallengeID, tableOAuth2ConsentSession),
 		sqlUpdateOAuth2ConsentSessionGranted:               fmt.Sprintf(queryFmtUpdateOAuth2ConsentSessionGranted, tableOAuth2ConsentSession),
@@ -223,6 +225,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2AccessTokenSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2AccessTokenSession),
 		sqlDeactivateOAuth2AccessTokenSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2AccessTokenSession),
 		sqlDeactivateOAuth2AccessTokenSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2AccessTokenSession),
+		sqlRevokeOAuth2AccessTokenSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2AccessTokenSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2AuthorizeCodeSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2AuthorizeCodeSession),
 		sqlSelectOAuth2AuthorizeCodeSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2AuthorizeCodeSession),
@@ -230,6 +233,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2AuthorizeCodeSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2AuthorizeCodeSession),
 		sqlDeactivateOAuth2AuthorizeCodeSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2AuthorizeCodeSession),
 		sqlDeactivateOAuth2AuthorizeCodeSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2AuthorizeCodeSession),
+		sqlRevokeOAuth2AuthorizeCodeSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2AuthorizeCodeSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtInsertOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
 		sqlSelectOAuth2DeviceCodeSession:              fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
@@ -239,6 +243,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlDeactivateOAuth2DeviceCodeSession:          fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2DeviceCodeSession),
 		sqlSelectOAuth2DeviceCodeSessionByUserCode:    fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByUserCode, tableOAuth2DeviceCodeSession),
 		sqlSelectOAuth2DeviceCodeSessionByChallengeID: fmt.Sprintf(queryFmtSelectOAuth2DeviceCodeSessionByChallengeID, tableOAuth2DeviceCodeSession),
+		sqlRevokeOAuth2DeviceCodeSessionsByUsername:   fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2DeviceCodeSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2OpenIDConnectSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2OpenIDConnectSession),
 		sqlSelectOAuth2OpenIDConnectSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2OpenIDConnectSession),
@@ -246,6 +251,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2OpenIDConnectSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2OpenIDConnectSession),
 		sqlDeactivateOAuth2OpenIDConnectSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2OpenIDConnectSession),
 		sqlDeactivateOAuth2OpenIDConnectSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2OpenIDConnectSession),
+		sqlRevokeOAuth2OpenIDConnectSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2OpenIDConnectSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2PKCERequestSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2PKCERequestSession),
 		sqlSelectOAuth2PKCERequestSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2PKCERequestSession),
@@ -253,6 +259,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2PKCERequestSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2PKCERequestSession),
 		sqlDeactivateOAuth2PKCERequestSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2PKCERequestSession),
 		sqlDeactivateOAuth2PKCERequestSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2PKCERequestSession),
+		sqlRevokeOAuth2PKCERequestSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2PKCERequestSession, tableUserOpaqueIdentifier),
 
 		sqlInsertOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtInsertOAuth2RefreshTokenSession, tableOAuth2RefreshTokenSession),
 		sqlSelectOAuth2RefreshTokenSessionAccessSignature: fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionAccessSignature, tableOAuth2RefreshTokenSession),
@@ -261,6 +268,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlRevokeOAuth2RefreshTokenSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2RefreshTokenSession),
 		sqlDeactivateOAuth2RefreshTokenSession:            fmt.Sprintf(queryFmtDeactivateOAuth2Session, tableOAuth2RefreshTokenSession),
 		sqlDeactivateOAuth2RefreshTokenSessionByRequestID: fmt.Sprintf(queryFmtDeactivateOAuth2SessionByRequestID, tableOAuth2RefreshTokenSession),
+		sqlRevokeOAuth2RefreshTokenSessionsByUsername:     fmt.Sprintf(queryFmtRevokeOAuth2SessionsByUsername, tableOAuth2RefreshTokenSession, tableUserOpaqueIdentifier),
 
 		sqlInsertMigration:       fmt.Sprintf(queryFmtInsertMigration, tableMigrations),
 		sqlSelectMigrations:      fmt.Sprintf(queryFmtSelectMigrations, tableMigrations),
@@ -321,17 +329,13 @@ type SQLProvider struct {
 	sqlDeleteCachedData string
 
 	// Table: user_metadata.
-	sqlInsertUserMetadata                          string
-	sqlInsertNewUserMetadata                       string
-	sqlInsertExistingUserAtLoginMetadata           string
-	sqlInsertExistingUserAtPasswordChangeMetadata  string
-	sqlSelectUserMetadata                          string
-	sqlSelectMultipleUserMetadataByUsername        string
+	sqlUpsertNewUserMetadata                       string
 	sqlSelectUserMetadataByUsername                string
 	sqlSelectAllUserInfoAndMetadata                string
+	sqlSelectUserInfoAndMetadataByUsername         string
 	sqlDeleteUserMetadataByUsername                string
-	sqlUpdateUserRecordPasswordChangedAtByUsername string
-	sqlUpdateUserRecordSignInByUsername            string
+	sqlUpsertUserMetadataPasswordChangedByUsername string
+	sqlUpsertUserMetadataSignInByUsername          string
 
 	// Table: session.
 	sqlUpsertSession                     string
@@ -353,10 +357,13 @@ type SQLProvider struct {
 	sqlRevokeIdentityVerification  string
 	sqlSelectIdentityVerification  string
 
+	sqlDeleteIdentityVerificationsByUsername string
+
 	// Table: one_time_code.
 	sqlInsertOneTimeCode            string
 	sqlConsumeOneTimeCode           string
 	sqlRevokeOneTimeCode            string
+	sqlRevokeOneTimeCodeByID        string
 	sqlSelectOneTimeCode            string
 	sqlSelectOneTimeCodeBySignature string
 	sqlSelectOneTimeCodeByID        string
@@ -388,9 +395,10 @@ type SQLProvider struct {
 	sqlSelectTOTPHistory string
 
 	// Table: webauthn_users.
-	sqlInsertWebAuthnUser         string
-	sqlSelectWebAuthnUser         string
-	sqlSelectWebAuthnUserByUserID string
+	sqlInsertWebAuthnUser            string
+	sqlSelectWebAuthnUser            string
+	sqlSelectWebAuthnUserByUserID    string
+	sqlDeleteWebAuthnUsersByUsername string
 
 	// Table: webauthn_credentials.
 	sqlInsertWebAuthnCredential                  string
@@ -412,10 +420,10 @@ type SQLProvider struct {
 	sqlSelectDuoDevice string
 
 	// Table: user_preferences.
-	sqlUpsertPreferred2FAMethod string
-	sqlSelectPreferred2FAMethod string
-	sqlSelectUserInfo           string
-	sqlSelectAllUserInfo        string
+	sqlUpsertPreferred2FAMethod        string
+	sqlSelectPreferred2FAMethod        string
+	sqlSelectUserInfo                  string
+	sqlDeleteUserPreferencesByUsername string
 
 	// Table: user_opaque_identifier.
 	sqlInsertUserOpaqueIdentifier            string
@@ -442,11 +450,13 @@ type SQLProvider struct {
 	sqlSelectEncryptionValue string
 
 	// Table: oauth2_consent_preconfiguration.
-	sqlInsertOAuth2ConsentPreConfiguration  string
-	sqlSelectOAuth2ConsentPreConfigurations string
+	sqlInsertOAuth2ConsentPreConfiguration            string
+	sqlSelectOAuth2ConsentPreConfigurations           string
+	sqlRevokeOAuth2ConsentPreConfigurationsByUsername string
 
 	// Table: oauth2_consent_session.
 	sqlInsertOAuth2ConsentSession                      string
+	sqlExpireOAuth2ConsentSessionsByUsername           string
 	sqlUpdateOAuth2ConsentSessionResponseByID          string
 	sqlUpdateOAuth2ConsentSessionResponseByChallengeID string
 	sqlUpdateOAuth2ConsentSessionGranted               string
@@ -464,6 +474,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2AuthorizeCodeSessionByRequestID     string
 	sqlDeactivateOAuth2AuthorizeCodeSession            string
 	sqlDeactivateOAuth2AuthorizeCodeSessionByRequestID string
+	sqlRevokeOAuth2AuthorizeCodeSessionsByUsername     string
 
 	// Table: oauth2_device_code_session.
 	sqlInsertOAuth2DeviceCodeSession              string
@@ -474,6 +485,7 @@ type SQLProvider struct {
 	sqlDeactivateOAuth2DeviceCodeSession          string
 	sqlSelectOAuth2DeviceCodeSessionByUserCode    string
 	sqlSelectOAuth2DeviceCodeSessionByChallengeID string
+	sqlRevokeOAuth2DeviceCodeSessionsByUsername   string
 
 	// Table: oauth2_access_token_session.
 	sqlInsertOAuth2AccessTokenSession                string
@@ -482,6 +494,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2AccessTokenSessionByRequestID     string
 	sqlDeactivateOAuth2AccessTokenSession            string
 	sqlDeactivateOAuth2AccessTokenSessionByRequestID string
+	sqlRevokeOAuth2AccessTokenSessionsByUsername     string
 
 	// Table: oauth2_openid_connect_session.
 	sqlInsertOAuth2OpenIDConnectSession                string
@@ -490,6 +503,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2OpenIDConnectSessionByRequestID     string
 	sqlDeactivateOAuth2OpenIDConnectSession            string
 	sqlDeactivateOAuth2OpenIDConnectSessionByRequestID string
+	sqlRevokeOAuth2OpenIDConnectSessionsByUsername     string
 
 	// Table: oauth2_par_context.
 	sqlInsertOAuth2PARContext string
@@ -504,6 +518,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2PKCERequestSessionByRequestID     string
 	sqlDeactivateOAuth2PKCERequestSession            string
 	sqlDeactivateOAuth2PKCERequestSessionByRequestID string
+	sqlRevokeOAuth2PKCERequestSessionsByUsername     string
 
 	// Table: oauth2_refresh_token_session.
 	sqlInsertOAuth2RefreshTokenSession                string
@@ -513,6 +528,7 @@ type SQLProvider struct {
 	sqlRevokeOAuth2RefreshTokenSessionByRequestID     string
 	sqlDeactivateOAuth2RefreshTokenSession            string
 	sqlDeactivateOAuth2RefreshTokenSessionByRequestID string
+	sqlRevokeOAuth2RefreshTokenSessionsByUsername     string
 
 	sqlInsertOAuth2BlacklistedJTI string
 	sqlInsertOAuth2RequestReplay  string
@@ -647,141 +663,14 @@ func (p *SQLProvider) Close() (err error) {
 	return p.db.Close()
 }
 
-// CreateExistingUserMetadata add an existing user's metadata record to the storage provider without setting creation date.
-func (p *SQLProvider) CreateExistingUserMetadata(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertUserMetadata, username); err != nil {
-		return fmt.Errorf("error creating exiting user Metadata for user '%s': %w", username, err)
-	}
-
-	return nil
-}
-
-// CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date.
+// CreateNewUserMetadata adds a new user's metadata record to the storage provider along with the user's creation date,
+// replacing any existing record for the user so the last sign in and last password change dates are cleared.
 func (p *SQLProvider) CreateNewUserMetadata(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertNewUserMetadata, username, time.Now()); err != nil {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertNewUserMetadata, username, time.Now()); err != nil {
 		return fmt.Errorf("error creating new user Metadata for user '%s': %w", username, err)
 	}
 
 	return nil
-}
-
-// CreateExistingUserMetadataAtLogin adds a new user's attribute record to the storage provider, and sets their last login time.
-func (p *SQLProvider) CreateExistingUserMetadataAtLogin(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertExistingUserAtLoginMetadata, username, time.Now()); err != nil {
-		return fmt.Errorf("error creating new user Metadata for user '%s': %w", username, err)
-	}
-
-	return nil
-}
-
-// CreateExistingUserMetadataAtPasswordChange adds an existing user's metadata record to the storage provider, and sets their last password change time.
-func (p *SQLProvider) CreateExistingUserMetadataAtPasswordChange(ctx context.Context, username string) (err error) {
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertExistingUserAtPasswordChangeMetadata, username, time.Now()); err != nil {
-		return fmt.Errorf("error creating new user Metadata for user '%s': %w", username, err)
-	}
-
-	return nil
-}
-
-// LoadAllUsersMetadata load all user Metadata from the database.
-func (p *SQLProvider) LoadAllUsersMetadata(ctx context.Context) (allUserMetadata []model.UserInfo, err error) {
-	rows, err := p.conn(ctx).QueryContext(ctx, p.sqlSelectUserMetadata)
-	if err != nil {
-		return nil, fmt.Errorf("error querying user Metadata: %w", err)
-	}
-	defer rows.Close()
-
-	var users []model.UserInfo
-
-	for rows.Next() {
-		var user model.UserInfo
-
-		var lastLoggedIn, lastPasswordChange, userCreatedAt sql.NullTime
-
-		err := rows.Scan(
-			&user.Username,
-			&lastLoggedIn,
-			&lastPasswordChange,
-			&userCreatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("error scanning user Metadata: %w", err)
-		}
-
-		if lastLoggedIn.Valid {
-			user.LastLoggedIn = &lastLoggedIn.Time
-		}
-
-		if lastPasswordChange.Valid {
-			user.LastPasswordChange = &lastPasswordChange.Time
-		}
-
-		if userCreatedAt.Valid {
-			user.UserCreatedAt = &userCreatedAt.Time
-		}
-
-		users = append(users, user)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating user Metadata: %w", err)
-	}
-
-	return users, nil
-}
-
-// LoadMultipleUsersMetadataByUsername loads multiple users' metadata from the database.
-func (p *SQLProvider) LoadMultipleUsersMetadataByUsername(ctx context.Context, usernames []string) (allUserMetadata []model.UserInfo, err error) {
-	query, args, err := sqlx.In(fmt.Sprintf(queryFmtSelectMultipleUserMetadataByUsername, tableUserMetadata), usernames)
-	if err != nil {
-		return nil, fmt.Errorf("error expanding user Metadata query: %w", err)
-	}
-
-	conn := p.conn(ctx)
-
-	rows, err := conn.QueryContext(ctx, conn.Rebind(query), args...)
-	if err != nil {
-		return nil, fmt.Errorf("error querying user Metadata: %w", err)
-	}
-	defer rows.Close()
-
-	var users []model.UserInfo
-
-	for rows.Next() {
-		var user model.UserInfo
-
-		var lastLoggedIn, lastPasswordChange, userCreatedAt sql.NullTime
-
-		err := rows.Scan(
-			&user.Username,
-			&lastLoggedIn,
-			&lastPasswordChange,
-			&userCreatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("error scanning user Metadata: %w", err)
-		}
-
-		if lastLoggedIn.Valid {
-			user.LastLoggedIn = &lastLoggedIn.Time
-		}
-
-		if lastPasswordChange.Valid {
-			user.LastPasswordChange = &lastPasswordChange.Time
-		}
-
-		if userCreatedAt.Valid {
-			user.UserCreatedAt = &userCreatedAt.Time
-		}
-
-		users = append(users, user)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating user Metadata: %w", err)
-	}
-
-	return users, nil
 }
 
 // LoadUserMetadataByUsername load the user Metadata for a specific user.
@@ -817,22 +706,11 @@ func (p *SQLProvider) LoadUserMetadataByUsername(ctx context.Context, username s
 	}
 }
 
-// UpdateUserSignInDateByUsername save the current time as the last time a user logged in successfully.
-func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, username string) (err error) {
-	result, err := p.conn(ctx).ExecContext(ctx, p.sqlUpdateUserRecordSignInByUsername, time.Now(), username)
-	if err != nil {
-		return fmt.Errorf("error updating latest sign in time for user '%s: %w", username, err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected for user '%s': %w", username, err)
-	}
-
-	if rowsAffected == 0 {
-		if err := p.CreateExistingUserMetadataAtLogin(ctx, username); err != nil {
-			return err
-		}
+// UpdateUserSignInDateByUsername saves the provided time as the last time a user logged in successfully, creating
+// the user metadata record if it does not exist.
+func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertUserMetadataSignInByUsername, username, signedInAt); err != nil {
+		return fmt.Errorf("error updating latest sign in time for user '%s': %w", username, err)
 	}
 
 	return nil
@@ -841,30 +719,87 @@ func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, userna
 // DeleteUserByUsername deletes a specific user from the storage provider.
 func (p *SQLProvider) DeleteUserByUsername(ctx context.Context, username string) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteUserMetadataByUsername, username); err != nil {
-		return fmt.Errorf("error deleting user Metadata for user '%s: %w", username, err)
+		return fmt.Errorf("error deleting user Metadata for user '%s': %w", username, err)
 	}
 
 	return nil
 }
 
-// UpdatePasswordChangedDateByUsername save the current time as the last time a user changed their password.
-func (p *SQLProvider) UpdatePasswordChangedDateByUsername(ctx context.Context, username string) (err error) {
-	result, err := p.conn(ctx).ExecContext(ctx, p.sqlUpdateUserRecordPasswordChangedAtByUsername, time.Now(), username)
-	if err != nil {
-		return fmt.Errorf("error updating 'latest password change date' for user '%s: %w", username, err)
+// DeleteUserPreferencesByUsername deletes the preferences of a specific user from the storage provider.
+func (p *SQLProvider) DeleteUserPreferencesByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteUserPreferencesByUsername, username); err != nil {
+		return fmt.Errorf("error deleting preferences for user '%s': %w", username, err)
 	}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error getting rows affected for user '%s': %w", username, err)
+	return nil
+}
+
+// DeleteWebAuthnUsersByUsername deletes the WebAuthn user handles of a specific user for every relying party from the
+// storage provider.
+func (p *SQLProvider) DeleteWebAuthnUsersByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteWebAuthnUsersByUsername, username); err != nil {
+		return fmt.Errorf("error deleting WebAuthn user handles for user '%s': %w", username, err)
 	}
 
-	if rowsAffected == 0 {
-		p.log.Infof(("CreateExistingUserMetadataAtPasswordChange"))
+	return nil
+}
 
-		if err := p.CreateExistingUserMetadataAtPasswordChange(ctx, username); err != nil {
+// RevokeOAuth2SessionsByUsername deactivates and revokes every OAuth 2.0 session, revokes every OAuth 2.0 consent
+// pre-configuration, and expires every OAuth 2.0 consent session of every opaque identifier of a specific user in a
+// single transaction. The opaque identifiers themselves are retained. The refresh token sessions and then the access
+// token sessions are revoked first, so a refresh token rotation that is in flight is blocked by or invalidated by the
+// revocation, and they are revoked again last, so tokens a rotation committed while the other statements ran are
+// revoked as well.
+func (p *SQLProvider) RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error) {
+	var tx SQLXTx
+
+	if tx, err = p.db.BeginTxx(ctx, nil); err != nil {
+		return fmt.Errorf("error beginning transaction to revoke oauth2 sessions for user '%s': %w", username, err)
+	}
+
+	now := time.Now()
+
+	queries := []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{"refresh token sessions", p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, []any{username}},
+		{"access token sessions", p.sqlRevokeOAuth2AccessTokenSessionsByUsername, []any{username}},
+		{"authorize code sessions", p.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername, []any{username}},
+		{"device code sessions", p.sqlRevokeOAuth2DeviceCodeSessionsByUsername, []any{username}},
+		{"openid connect sessions", p.sqlRevokeOAuth2OpenIDConnectSessionsByUsername, []any{username}},
+		{"pkce request sessions", p.sqlRevokeOAuth2PKCERequestSessionsByUsername, []any{username}},
+		{"consent pre-configurations", p.sqlRevokeOAuth2ConsentPreConfigurationsByUsername, []any{username}},
+		{"consent sessions", p.sqlExpireOAuth2ConsentSessionsByUsername, []any{now, now, username}},
+		{"refresh token sessions", p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, []any{username}},
+		{"access token sessions", p.sqlRevokeOAuth2AccessTokenSessionsByUsername, []any{username}},
+	}
+
+	for _, q := range queries {
+		if _, err = tx.ExecContext(ctx, q.query, q.args...); err != nil {
+			err = fmt.Errorf("error revoking oauth2 %s for user '%s': %w", q.name, username, err)
+
+			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				return fmt.Errorf("%w: error rolling back transaction: %w", err, rollbackErr)
+			}
+
 			return err
 		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("error committing transaction to revoke oauth2 sessions for user '%s': %w", username, err)
+	}
+
+	return nil
+}
+
+// UpdatePasswordChangedDateByUsername saves the provided time as the last time a user changed their password,
+// creating the user metadata record if it does not exist.
+func (p *SQLProvider) UpdatePasswordChangedDateByUsername(ctx context.Context, username string, changedAt time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertUserMetadataPasswordChangedByUsername, username, changedAt); err != nil {
+		return fmt.Errorf("error updating latest password change time for user '%s': %w", username, err)
 	}
 
 	return nil
@@ -905,41 +840,6 @@ func (p *SQLProvider) LoadUserInfo(ctx context.Context, username string) (info m
 	}
 }
 
-// LoadAllUserInfo loads the model.UserInfo from the storage provider for all users.
-func (p *SQLProvider) LoadAllUserInfo(ctx context.Context) (info []model.UserInfo, err error) {
-	rows, err := p.conn(ctx).QueryContext(ctx, p.sqlSelectAllUserInfo)
-	if err != nil {
-		return nil, fmt.Errorf("error selecting user info for all users: %w", err)
-	}
-
-	defer rows.Close()
-
-	var users []model.UserInfo
-
-	for rows.Next() {
-		var user model.UserInfo
-
-		err := rows.Scan(
-			&user.Username,
-			&user.Method,
-			&user.HasTOTP,
-			&user.HasWebAuthn,
-			&user.HasDuo,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("error scanning all user info: %w", err)
-		}
-
-		users = append(users, user)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating user info: %w", err)
-	}
-
-	return users, nil
-}
-
 // LoadAllUserInfoAndMetadata loads the model.UserInfo from the storage provider for all users.
 func (p *SQLProvider) LoadAllUserInfoAndMetadata(ctx context.Context) (info []model.UserInfo, err error) {
 	rows, err := p.conn(ctx).QueryContext(ctx, p.sqlSelectAllUserInfoAndMetadata)
@@ -965,7 +865,7 @@ func (p *SQLProvider) LoadAllUserInfoAndMetadata(ctx context.Context) (info []mo
 			&user.HasDuo,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("error scanning all user info and metadata : %w", err)
+			return nil, fmt.Errorf("error scanning all user info and metadata: %w", err)
 		}
 
 		users = append(users, user)
@@ -976,6 +876,30 @@ func (p *SQLProvider) LoadAllUserInfoAndMetadata(ctx context.Context) (info []mo
 	}
 
 	return users, nil
+}
+
+// LoadUserInfoAndMetadataByUsername loads the model.UserInfo from the storage provider for a specific user, returning
+// [sql.ErrNoRows] when the user has no stored data.
+func (p *SQLProvider) LoadUserInfoAndMetadataByUsername(ctx context.Context, username string) (info model.UserInfo, err error) {
+	err = p.conn(ctx).QueryRowxContext(ctx, p.sqlSelectUserInfoAndMetadataByUsername, username).Scan(
+		&info.Username,
+		&info.Method,
+		&info.LastLoggedIn,
+		&info.LastPasswordChange,
+		&info.UserCreatedAt,
+		&info.HasTOTP,
+		&info.HasWebAuthn,
+		&info.HasDuo,
+	)
+
+	switch {
+	case err == nil:
+		return info, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return model.UserInfo{}, sql.ErrNoRows
+	default:
+		return model.UserInfo{}, fmt.Errorf("error selecting user info and metadata for user '%s': %w", username, err)
+	}
 }
 
 // SaveUserOpaqueIdentifier saves a new opaque user identifier to the storage provider.
@@ -1546,6 +1470,16 @@ func (p *SQLProvider) RevokeIdentityVerification(ctx context.Context, jti string
 	return checkSingleUpdateResult(result)
 }
 
+// DeleteIdentityVerificationsByUsername deletes every identity verification record of a specific user which has not
+// been consumed from the storage provider.
+func (p *SQLProvider) DeleteIdentityVerificationsByUsername(ctx context.Context, username string) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteIdentityVerificationsByUsername, username); err != nil {
+		return fmt.Errorf("error deleting pending identity verifications for user '%s': %w", username, err)
+	}
+
+	return nil
+}
+
 // FindIdentityVerification checks if an identity verification record is in the storage provider and active.
 func (p *SQLProvider) FindIdentityVerification(ctx context.Context, jti string) (found bool, err error) {
 	verification := model.IdentityVerification{}
@@ -1624,6 +1558,16 @@ func (p *SQLProvider) RevokeOneTimeCode(ctx context.Context, publicID uuid.UUID,
 
 	if err = checkSingleUpdateResult(result); err != nil {
 		return fmt.Errorf("error revoking one-time code: %w", err)
+	}
+
+	return nil
+}
+
+// RevokeOneTimeCodeByID revokes a one-time code in the storage provider using the id regardless of whether it has been
+// consumed. Revoking a one-time code which has already been revoked or doesn't exist is not an error.
+func (p *SQLProvider) RevokeOneTimeCodeByID(ctx context.Context, id int, ip model.IP) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlRevokeOneTimeCodeByID, time.Now(), ip, id); err != nil {
+		return fmt.Errorf("error revoking one-time code with id '%d': %w", id, err)
 	}
 
 	return nil

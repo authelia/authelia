@@ -21,6 +21,7 @@ func TestNewOneTimeCode(t *testing.T) {
 	testCases := []struct {
 		name       string
 		username   string
+		intent     string
 		characters int
 		duration   time.Duration
 		expected   *OneTimeCode
@@ -29,12 +30,28 @@ func TestNewOneTimeCode(t *testing.T) {
 		{
 			"Success",
 			"username",
+			OTCIntentUserSessionElevation,
 			1,
 			time.Hour,
 			&OneTimeCode{
 				Username:  "username",
 				ExpiresAt: time.Unix(1000000000, 0).Add(time.Hour),
 				Intent:    OTCIntentUserSessionElevation,
+				IssuedAt:  time.Unix(1000000000, 0),
+				IssuedIP:  NewIP(net.ParseIP("127.0.0.1")),
+			},
+			"",
+		},
+		{
+			"ShouldSetAdminIntent",
+			"username",
+			OTCIntentAdminSessionElevation,
+			1,
+			time.Hour,
+			&OneTimeCode{
+				Username:  "username",
+				ExpiresAt: time.Unix(1000000000, 0).Add(time.Hour),
+				Intent:    OTCIntentAdminSessionElevation,
 				IssuedAt:  time.Unix(1000000000, 0),
 				IssuedIP:  NewIP(net.ParseIP("127.0.0.1")),
 			},
@@ -51,7 +68,7 @@ func TestNewOneTimeCode(t *testing.T) {
 				random:  random.NewMathematical(),
 			}
 
-			actual, err := NewOneTimeCode(ctx, tc.username, tc.characters, tc.duration)
+			actual, err := NewOneTimeCode(ctx, tc.username, tc.intent, tc.characters, tc.duration)
 
 			if tc.err != "" {
 				assert.EqualError(t, err, tc.err)

@@ -6,10 +6,13 @@ package handlers
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
 func TestRedactEmail(t *testing.T) {
@@ -27,6 +30,36 @@ func TestRedactEmail(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.testName, func(t *testing.T) {
 			require.Equal(t, tc.expected, redactEmail(tc.input))
+		})
+	}
+}
+
+func TestValidatePasswordLength(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Have     []string
+		Expected string
+	}{
+		{"ShouldPassNone", nil, ""},
+		{"ShouldPassEmpty", []string{""}, ""},
+		{"ShouldPassMaximum", []string{strings.Repeat("a", passwordMaxLength)}, ""},
+		{"ShouldPassMaximumMultiByte", []string{strings.Repeat("é", passwordMaxLength/2)}, ""},
+		{"ShouldPassMultipleMaximum", []string{"abc", strings.Repeat("a", passwordMaxLength)}, ""},
+		{"ShouldFailExceedsMaximum", []string{strings.Repeat("a", passwordMaxLength+1)}, "password exceeds the maximum length of 256 bytes"},
+		{"ShouldFailMultipleExceedsMaximum", []string{"abc", strings.Repeat("a", passwordMaxLength+1)}, "password exceeds the maximum length of 256 bytes"},
+		{"ShouldFailExceedsMaximumMultiByte", []string{strings.Repeat("é", passwordMaxLength/2+1)}, "password exceeds the maximum length of 256 bytes"},
+		{"ShouldFailExceedsMaximumMultiByteBoundary", []string{strings.Repeat("é", passwordMaxLength/2) + "a"}, "password exceeds the maximum length of 256 bytes"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			err := validatePasswordLength(tc.Have...)
+
+			if tc.Expected == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Expected)
+			}
 		})
 	}
 }
@@ -92,6 +125,142 @@ func TestPasswordResetFailureReason(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.expected, passwordResetFailureReason(tc.have))
+		})
+	}
+}
+
+func TestGenerateUserChangeLogWithMask(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Mask     []string
+		Old      *authentication.UserDetailsExtended
+		New      *authentication.UserDetailsExtended
+		Expected []string
+	}{
+		{
+			Name:     "ShouldReturnEmptyWhenOldIsNil",
+			Mask:     []string{"given_name"},
+			Old:      nil,
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}},
+			Expected: []string{},
+		},
+		{
+			Name:     "ShouldReturnEmptyWhenNewIsNil",
+			Mask:     []string{"given_name"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}},
+			New:      nil,
+			Expected: []string{},
+		},
+		{
+			Name:     "ShouldLogCommonName",
+			Mask:     []string{"common_name"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, CommonName: "John"},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, CommonName: "Johnny"},
+			Expected: []string{"common_name"},
+		},
+		{
+			Name:     "ShouldLogMailOnlyMask",
+			Mask:     []string{"mail"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"a@example.com"}}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"b@example.com"}}},
+			Expected: []string{"mail"},
+		},
+		{
+			Name:     "ShouldLogGroups",
+			Mask:     []string{"groups"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Groups: []string{"a"}}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Groups: []string{"a", "b"}}},
+			Expected: []string{"groups"},
+		},
+		{
+			Name:     "ShouldLogDisplayName",
+			Mask:     []string{"display_name"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{DisplayName: "John"}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{DisplayName: "Johnny"}},
+			Expected: []string{"display_name"},
+		},
+		{
+			Name:     "ShouldLogGivenName",
+			Mask:     []string{"given_name"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, GivenName: "John"},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, GivenName: "Johnny"},
+			Expected: []string{"given_name"},
+		},
+		{
+			Name:     "ShouldLogPhoneNumber",
+			Mask:     []string{"phone_number"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, PhoneNumber: "+1"},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, PhoneNumber: "+2"},
+			Expected: []string{"phone_number"},
+		},
+		{
+			Name:     "ShouldLogAddressFieldsWithAPINames",
+			Mask:     []string{"address.street_address", "address.locality", "address.region", "address.postal_code", "address.country"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Address: &authentication.UserDetailsAddress{StreetAddress: "1", Locality: "a", Region: "b", PostalCode: "c", Country: "d"}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Address: &authentication.UserDetailsAddress{StreetAddress: "2", Locality: "e", Region: "f", PostalCode: "g", Country: "h"}},
+			Expected: []string{"street_address", "locality", "region", "postal_code", "country"},
+		},
+		{
+			Name:     "ShouldLogAddressFieldSetFromNothing",
+			Mask:     []string{"address.locality"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Address: &authentication.UserDetailsAddress{Locality: "Paris"}},
+			Expected: []string{"locality"},
+		},
+		{
+			Name:     "ShouldLogExtraAttributeChange",
+			Mask:     []string{"extra.employee_id"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Extra: map[string]any{"employee_id": "1"}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Extra: map[string]any{"employee_id": "2"}},
+			Expected: []string{"extra.employee_id"},
+		},
+		{
+			Name:     "ShouldLogExtraAttributeAdded",
+			Mask:     []string{"extra.employee_id"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Extra: map[string]any{"employee_id": "2"}},
+			Expected: []string{"extra.employee_id"},
+		},
+		{
+			Name:     "ShouldNotLogExtraAttributeClearedWhenAlreadyEmpty",
+			Mask:     []string{"extra.employee_id"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, Extra: map[string]any{"employee_id": ""}},
+			Expected: []string{},
+		},
+		{
+			Name:     "ShouldNotLogUnchangedFields",
+			Mask:     []string{"given_name", "mail", "groups", "extra.employee_id"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"a@example.com"}, Groups: []string{"g"}}, GivenName: "John", Extra: map[string]any{"employee_id": "1"}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"a@example.com"}, Groups: []string{"g"}}, GivenName: "John", Extra: map[string]any{"employee_id": "1"}},
+			Expected: []string{},
+		},
+		{
+			Name:     "ShouldNotLogFieldsOutsideTheMask",
+			Mask:     []string{"given_name"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, GivenName: "John", FamilyName: "Doe"},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}, GivenName: "John", FamilyName: "Roe"},
+			Expected: []string{},
+		},
+		{
+			Name:     "ShouldNotIncludeValues",
+			Mask:     []string{"given_name", "mail", "address.locality", "extra.secret"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"old@example.com"}}, GivenName: "OldName", Address: &authentication.UserDetailsAddress{Locality: "OldCity"}, Extra: map[string]any{"secret": "OldSecret"}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"new@example.com"}}, GivenName: "NewName", Address: &authentication.UserDetailsAddress{Locality: "NewCity"}, Extra: map[string]any{"secret": "NewSecret"}},
+			Expected: []string{"given_name", "mail", "locality", "extra.secret"},
+		},
+		{
+			Name:     "ShouldIgnoreUnknownMaskFields",
+			Mask:     []string{"unknown", "full_name", "emails"},
+			Old:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"a@example.com"}}},
+			New:      &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Emails: []string{"b@example.com"}}},
+			Expected: []string{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, GenerateUserChangeLogWithMask(tc.Old, tc.New, tc.Mask))
 		})
 	}
 }

@@ -50,11 +50,21 @@ It is **strongly recommended** this is a
 [Random Alphanumeric String](../../reference/guides/generating-secure-values.md#generating-a-random-alphanumeric-string) with 64 or more
 characters.
 
+This option is also required when [password reset is disabled](../first-factor/introduction.md#disable) and
+[user management](../miscellaneous/administration.md) is enabled, as the password reset links administrators send to
+users are signed with it. Startup fails with the error that the option is required when user management is enabled even
+if the reset password functionality is disabled.
+
 ### jwt_lifespan
 
 {{< confkey type="string,integer" syntax="duration" default="5 minutes" required="no" >}}
 
 The lifespan of the JSON Web Token after it's initially generated after which it's considered invalid.
+
+This is also how long a link an administrator sent to a user stays valid.
+
+A link a user requested stops working as soon as the self-service password reset is disabled, and a link an administrator
+sent stops working if user management is disabled.
 
 ### jwt_algorithm
 

@@ -5,14 +5,9 @@
 package suites
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"testing"
-
-	"github.com/stretchr/testify/suite"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 )
@@ -33,106 +28,12 @@ func (s *UserManagementFileScenario) SetupTest() {
 	s.UserManagementAPIScenario.SetupTest()
 }
 
-func TestUserManagementFileScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementFileScenario())
-}
-
-func (s *UserManagementFileScenario) login(username, password string) {
-	loginURL := fmt.Sprintf("%s/api/firstfactor", AutheliaBaseURL)
-
-	loginData := map[string]interface{}{
-		"username":       username,
-		"password":       password,
-		"KeepMeLoggedIn": false,
-	}
-
-	body, err := json.Marshal(loginData)
-	s.Require().NoError(err)
-
-	req, err := http.NewRequest("POST", loginURL, bytes.NewBuffer(body))
-	s.Require().NoError(err)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	defer res.Body.Close()
-
-	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed")
-
-	s.storeCookies(res.Cookies())
-
-	s.Require().NotEmpty(s.cookies, "No cookies received")
-}
-
-// storeCookies updates the stored cookies, replacing existing ones with the same name.
-func (s *UserManagementFileScenario) storeCookies(newCookies []*http.Cookie) {
-	for _, newCookie := range newCookies {
-		found := false
-
-		for i, existingCookie := range s.cookies {
-			if existingCookie.Name == newCookie.Name {
-				s.cookies[i] = newCookie
-				found = true
-
-				break
-			}
-		}
-
-		if !found {
-			s.cookies = append(s.cookies, newCookie)
-		}
-	}
-}
-
-func (s *UserManagementFileScenario) apiRequest(method, path string, body interface{}) (*http.Response, []byte) {
-	url := fmt.Sprintf("%s%s", AutheliaBaseURL, path)
-
-	var reqBody io.Reader
-
-	if body != nil {
-		jsonBody, err := json.Marshal(body)
-		s.Require().NoError(err)
-
-		reqBody = bytes.NewBuffer(jsonBody)
-	}
-
-	req, err := http.NewRequest(method, url, reqBody)
-	s.Require().NoError(err)
-
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	for _, cookie := range s.cookies {
-		req.AddCookie(cookie)
-	}
-
-	res, err := s.client.Do(req)
-	s.Require().NoError(err)
-
-	s.storeCookies(res.Cookies())
-
-	responseBody, err := io.ReadAll(res.Body)
-	s.Require().NoError(err)
-	res.Body.Close()
-
-	return res, responseBody
-}
-
 func (s *UserManagementFileScenario) Test_NewUserPOST_ShouldErrorWhenCreatingUserWithNonexistentGroups() {
 	s.T().Skip("File provider allows arbitrary group names")
 }
 
 func (s *UserManagementFileScenario) Test_ChangeUserPATCH_ShouldReplaceAllUserGroups() {
-	s.login(adminUsername, adminPassword)
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -178,7 +79,7 @@ func (s *UserManagementFileScenario) Test_ChangeUserPATCH_ShouldErrorWhenAddingN
 }
 
 func (s *UserManagementFileScenario) Test_NewUserPOST_File_ShouldCreateUserWithArbitraryGroups() {
-	s.login(adminUsername, adminPassword)
+	s.loginAdmin()
 
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 
@@ -201,10 +102,7 @@ func (s *UserManagementFileScenario) Test_NewUserPOST_File_ShouldCreateUserWithA
 }
 
 func (s *UserManagementFileScenario) Test_ChangeUserPATCH_File_ShouldUpdateToArbitraryGroups() {
-	s.login(adminUsername, adminPassword)
-
-	res, _ := s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Assert().Equal(http.StatusOK, res.StatusCode)
+	s.loginAdmin()
 
 	newUser := map[string]interface{}{
 		"username":    testUserUsername,
@@ -231,4 +129,8 @@ func (s *UserManagementFileScenario) Test_ChangeUserPATCH_File_ShouldUpdateToArb
 
 	res, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 	s.Assert().Equal(http.StatusOK, res.StatusCode)
+}
+
+func (s *UserManagementFileScenario) Test_DeleteUserDELETE_ShouldDeleteCanonicalUserByEmail() {
+	s.T().Skip("File provider resolves users by email only when search by email is enabled")
 }

@@ -5,7 +5,10 @@
 package session
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"sort"
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -52,6 +55,28 @@ func (d DefaultProvider) GetStrategy(domain string) (strategy Strategy, err erro
 	}
 
 	return nil, errors.New("not found")
+}
+
+// DestroyByUsername implements the Provider interface. The domains are visited in a sorted order so the joined
+// failures are reported deterministically.
+func (d DefaultProvider) DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error) {
+	domains := make([]string, 0, len(d.strategies))
+
+	for domain := range d.strategies {
+		domains = append(domains, domain)
+	}
+
+	sort.Strings(domains)
+
+	var errs []error
+
+	for _, domain := range domains {
+		if err = d.strategies[domain].DestroyByUsername(ctx, username, exclude...); err != nil {
+			errs = append(errs, fmt.Errorf("error destroying the sessions on the cookie domain '%s': %w", domain, err))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 var (

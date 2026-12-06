@@ -568,7 +568,7 @@ func TestCachedUserProvider_ShouldReturnErrorOnUnexpectedSharedResultType(t *tes
 				started, release := make(chan struct{}), make(chan struct{})
 
 				go func() {
-					_, _, _ = tc.group(provider).Do("john", func() (any, error) {
+					_, _, _ = tc.group(provider).Do(flightKey(provider.generation.Load(), "john"), func() (any, error) {
 						close(started)
 
 						<-release

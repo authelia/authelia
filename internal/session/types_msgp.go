@@ -49,6 +49,8 @@ type UserSession struct {
 	FirstFactorAuthnTimestamp  int64 `msg:"ffa,omitempty"`
 	SecondFactorAuthnTimestamp int64 `msg:"mfa,omitempty"`
 
+	SecondFactorPossessionAuthnTimestamp int64 `msg:"mfap,omitempty"`
+
 	AuthenticationMethodRefs authorization.AuthenticationMethodsReferences `msg:"amr"`
 
 	// WebAuthn holds the session registration data for this session.
@@ -63,6 +65,10 @@ type UserSession struct {
 
 	// PasswordResetUsername is given a value when a session exists where the password is being reset.
 	PasswordResetUsername *string `msg:"pru,omitempty"`
+
+	// PasswordResetAction is the action of the identity verification token which granted PasswordResetUsername. An
+	// empty value is a grant written before the action was recorded, which was always a self-service reset.
+	PasswordResetAction string `msg:"pra,omitempty"`
 
 	// PasswordChangeRequiredUsername is set when a user has proven their password but the authentication backend
 	// says it must be changed before they go any further. The session deliberately holds no authentication level
@@ -89,7 +95,8 @@ type WebAuthn struct {
 
 // Elevations describes various session elevations.
 type Elevations struct {
-	User *Elevation `msg:"u,omitempty"`
+	User  *Elevation `msg:"u,omitempty"`
+	Admin *Elevation `msg:"a,omitempty"`
 }
 
 // Elevation is an individual elevation.

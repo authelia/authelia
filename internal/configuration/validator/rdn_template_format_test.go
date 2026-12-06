@@ -5,336 +5,178 @@
 package validator
 
 import (
-	"strings"
 	"testing"
-	"text/template"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	"github.com/authelia/authelia/v4/internal/templates"
 )
 
 func TestRDNTemplateFormats(t *testing.T) {
-	_ = schema.AuthenticationBackendLDAPAttributes{
-		Username:       "uid",
-		DisplayName:    "displayName",
-		Mail:           "mail",
-		GivenName:      "givenName",
-		FamilyName:     "sn",
-		MiddleName:     "middleName",
-		Nickname:       "nickname",
-		Profile:        "profileURL",
-		Picture:        "jpegPhoto",
-		Website:        "labeledURI",
-		Gender:         "gender",
-		Birthdate:      "birthdate",
-		ZoneInfo:       "timezone",
-		Locale:         "preferredLanguage",
-		PhoneNumber:    "telephoneNumber",
-		PhoneExtension: "extension",
-		MemberOf:       "memberOf",
-		StreetAddress:  "street",
-		Locality:       "l",
-		Region:         "st",
-		PostalCode:     "postalCode",
-		Country:        "c",
-	}
-
 	testCases := []struct {
-		name           string
-		dn             string
-		format         string
-		templateData   map[string]interface{}
-		expectedOutput string
-		shouldFail     bool
+		Name      string
+		Attribute string
+		Format    string
+		Required  []string
+		Expected  string
+		Err       string
 	}{
 		{
-			name:   "SimpleGivenAndFamilyName",
-			dn:     "cn",
-			format: "[[ .given_name ]] [[ .family_name ]]",
-			templateData: map[string]interface{}{
-				"given_name":  "John",
-				"family_name": "Doe",
-			},
-			expectedOutput: "cn=John Doe",
+			Name:      "ShouldRenderGivenAndFamilyName",
+			Attribute: "cn",
+			Format:    "[[ .given_name ]] [[ .family_name ]]",
+			Required:  []string{"given_name"},
+			Expected:  "cn=John Doe",
 		},
 		{
-			name:   "UsernameOnly",
-			dn:     "uid",
-			format: "[[ .username ]]",
-			templateData: map[string]interface{}{
-				"username": "jdoe",
-			},
-			expectedOutput: "uid=jdoe",
+			Name:      "ShouldRenderUsername",
+			Attribute: "uid",
+			Format:    "[[ .username ]]",
+			Expected:  "uid=JDoe",
 		},
 		{
-			name:   "FullNameComplex",
-			dn:     "cn",
-			format: "[[ .given_name ]] [[ .middle_name ]] [[ .family_name ]]",
-			templateData: map[string]interface{}{
-				"given_name":  "John",
-				"middle_name": "Q",
-				"family_name": "Doe",
-			},
-			expectedOutput: "cn=John Q Doe",
+			Name:      "ShouldRenderMail",
+			Attribute: "cn",
+			Format:    "[[ .mail ]]",
+			Expected:  "cn=john.doe@example.com",
 		},
 		{
-			name:   "WithEmail",
-			dn:     "cn",
-			format: "[[ .given_name ]] [[ .family_name ]]",
-			templateData: map[string]interface{}{
-				"given_name":  "John",
-				"family_name": "Doe",
-				"emails":      []string{"john.doe@example.com"},
-			},
-			expectedOutput: "cn=John Doe",
+			Name:      "ShouldRenderMiddleName",
+			Attribute: "cn",
+			Format:    "[[ .given_name ]] [[ .middle_name ]] [[ .family_name ]]",
+			Required:  []string{"given_name", "middle_name"},
+			Expected:  "cn=John Q Doe",
 		},
 		{
-			name:   "DottedFormat",
-			dn:     "uid",
-			format: "[[ .given_name ]].[[ .family_name ]]",
-			templateData: map[string]interface{}{
-				"given_name":  "John",
-				"family_name": "Doe",
-			},
-			expectedOutput: "uid=John.Doe",
+			Name:      "ShouldRenderDottedFormat",
+			Attribute: "uid",
+			Format:    "[[ .given_name ]].[[ .family_name ]]",
+			Required:  []string{"given_name"},
+			Expected:  "uid=John.Doe",
 		},
 		{
-			name:   "LowercaseTransform",
-			dn:     "uid",
-			format: "[[ .username | lower ]]",
-			templateData: map[string]interface{}{
-				"username": "JDoe",
-			},
-			expectedOutput: "uid=jdoe",
+			Name:      "ShouldRenderDisplayName",
+			Attribute: "cn",
+			Format:    "[[ .display_name ]]",
+			Required:  []string{"display_name"},
+			Expected:  "cn=John Doe",
 		},
 		{
-			name:   "WithDisplayName",
-			dn:     "cn",
-			format: "[[ .display_name ]]",
-			templateData: map[string]interface{}{
-				"display_name": "John Doe",
-			},
-			expectedOutput: "cn=John Doe",
+			Name:      "ShouldRenderCommonName",
+			Attribute: "cn",
+			Format:    "[[ .common_name ]]",
+			Required:  []string{"common_name"},
+			Expected:  "cn=John Q Doe",
 		},
 		{
-			name:   "MultipleAttributes",
-			dn:     "cn",
-			format: "[[ .full_name ]]",
-			templateData: map[string]interface{}{
-				"full_name":    "John Doe",
-				"phone_number": "+1-555-0123",
-			},
-			expectedOutput: "cn=John Doe",
+			Name:      "ShouldRenderCondition",
+			Attribute: "cn",
+			Format:    "[[ if .nickname ]][[ .nickname ]][[ else ]][[ .given_name ]][[ end ]]",
+			Required:  []string{"nickname", "given_name"},
+			Expected:  "cn=Johnny",
 		},
 		{
-			name:   "WithNickname",
-			dn:     "cn",
-			format: "[[ .nickname ]]",
-			templateData: map[string]interface{}{
-				"nickname": "Johnny",
-			},
-			expectedOutput: "cn=Johnny",
+			Name:      "ShouldRenderAddressField",
+			Attribute: "l",
+			Format:    "[[ .locality ]]",
+			Required:  []string{"locality"},
+			Expected:  "l=San Francisco",
 		},
 		{
-			name:   "ConditionalWithField",
-			dn:     "cn",
-			format: "[[ if .given_name ]][[ .given_name ]][[ else ]]Unknown[[ end ]]",
-			templateData: map[string]interface{}{
-				"given_name": "John",
-			},
-			expectedOutput: "cn=John",
+			Name:      "ShouldRejectLowerFunction",
+			Attribute: "uid",
+			Format:    "[[ .username | lower ]]",
+			Err:       "authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: function \"lower\" not defined",
 		},
 		{
-			name:   "ConditionalEmpty",
-			dn:     "cn",
-			format: "[[ if .given_name ]][[ .given_name ]][[ else ]]Unknown[[ end ]]",
-			templateData: map[string]interface{}{
-				"given_name": "",
-			},
-			expectedOutput: "cn=Unknown",
+			Name:      "ShouldRejectFullName",
+			Attribute: "cn",
+			Format:    "[[ .full_name ]]",
+			Required:  []string{"full_name"},
+			Err:       "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'full_name' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
 		},
 		{
-			name:   "AddressField",
-			dn:     "l",
-			format: "[[ .address.locality ]]",
-			templateData: map[string]interface{}{
-				"address": map[string]interface{}{
-					"locality": "San Francisco",
-				},
-			},
-			expectedOutput: "l=San Francisco",
+			Name:      "ShouldRejectEmails",
+			Attribute: "cn",
+			Format:    "[[ index .emails 0 ]]",
+			Err:       "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'emails' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
 		},
 		{
-			name:   "MultipleAddressFields",
-			dn:     "street",
-			format: "[[ .address.street_address ]]",
-			templateData: map[string]interface{}{
-				"address": map[string]interface{}{
-					"street_address": "123 Main St",
-					"locality":       "San Francisco",
-					"region":         "CA",
-				},
-			},
-			expectedOutput: "street=123 Main St",
+			Name:      "ShouldRejectPrefixedAddressField",
+			Attribute: "l",
+			Format:    "[[ .address.locality ]]",
+			Err:       "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'address.locality' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
 		},
 		{
-			name:   "CompleteRDN",
-			dn:     "cn",
-			format: "[[ .given_name ]] [[ .family_name ]]",
-			templateData: map[string]interface{}{
-				"given_name":  "John",
-				"family_name": "Doe",
-			},
-			expectedOutput: "cn=John Doe",
+			Name:      "ShouldRejectFieldNotRequired",
+			Attribute: "cn",
+			Format:    "[[ .nickname ]]",
+			Err:       "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'nickname' which is not a required attribute: add it to the option 'required_attributes'",
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			tmpl, err := template.New("rdn").Delims("[[", "]]").Funcs(templates.FuncMap()).Parse(tc.format)
-
-			if tc.shouldFail {
-				if err != nil {
-					return
-				}
-
-				var output strings.Builder
-
-				err = tmpl.Execute(&output, tc.templateData)
-				assert.Error(t, err, "Expected template execution to fail")
-
-				return
-			}
-
-			require.NoError(t, err, "Template parsing should succeed")
-
-			var rdnValue strings.Builder
-
-			err = tmpl.Execute(&rdnValue, tc.templateData)
-			require.NoError(t, err, "Template execution should succeed")
-
-			fullRDN := tc.dn + "=" + rdnValue.String()
-
-			assert.Equal(t, tc.expectedOutput, fullRDN, "Template output should match expected")
-		})
-	}
-}
-
-func TestRDNTemplateValidation(t *testing.T) {
-	testCases := []struct {
-		name               string
-		ldapAttributes     schema.AuthenticationBackendLDAPAttributes
-		requiredAttributes []string
-		rdnFormat          string
-		shouldHaveErrors   bool
-		expectedErrorText  string
-	}{
-		{
-			name: "ValidFieldsWithMapping",
-			ldapAttributes: schema.AuthenticationBackendLDAPAttributes{
-				GivenName:  "givenName",
-				FamilyName: "sn",
-			},
-			rdnFormat:          "cn=[[ .given_name ]] [[ .family_name ]]",
-			requiredAttributes: []string{"given_name", "family_name"},
-			shouldHaveErrors:   false,
-		},
-		{
-			name: "InvalidFieldWithoutMapping",
-			ldapAttributes: schema.AuthenticationBackendLDAPAttributes{
-				GivenName: "givenName",
-			},
-			rdnFormat:         "cn=[[ .given_name ]] [[ .phone_number ]]",
-			shouldHaveErrors:  true,
-			expectedErrorText: "phone_number",
-		},
-		{
-			name: "AllStandardFields",
-			ldapAttributes: schema.AuthenticationBackendLDAPAttributes{
-				Username:       "uid",
-				DisplayName:    "displayName",
-				Mail:           "mail",
-				GivenName:      "givenName",
-				FamilyName:     "sn",
-				MiddleName:     "middleName",
-				Nickname:       "nickname",
-				PhoneNumber:    "telephoneNumber",
-				PhoneExtension: "extension",
-			},
-			rdnFormat: "cn=[[ .given_name ]] [[ .middle_name ]] [[ .family_name ]],uid=[[ .username ]],mail=[[ index .mail 0 ]]",
-			requiredAttributes: []string{
-				"given_name",
-				"middle_name",
-				"family_name",
-				"username",
-				"mail",
-			},
-			shouldHaveErrors: false,
-		},
-		{
-			name: "AddressFieldsValid",
-			ldapAttributes: schema.AuthenticationBackendLDAPAttributes{
-				StreetAddress: "street",
-				Locality:      "l",
-				Region:        "st",
-			},
-			rdnFormat:        "street=[[ .address.street_address ]],l=[[ .address.locality ]]",
-			shouldHaveErrors: false,
-		},
-		{
-			name: "MixedValidAndInvalid",
-			ldapAttributes: schema.AuthenticationBackendLDAPAttributes{
-				GivenName: "givenName",
-			},
-			rdnFormat:         "cn=[[ .given_name ]] [[ .undefined_field ]]",
-			shouldHaveErrors:  true,
-			expectedErrorText: "undefined_field",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
 			config := &schema.Configuration{
 				AuthenticationBackend: schema.AuthenticationBackend{
 					LDAP: &schema.AuthenticationBackendLDAP{
-						Address:      mustParseAddress("ldap://127.0.0.1"),
-						User:         "cn=admin,dc=example,dc=com",
-						Password:     "password",
-						UsersFilter:  "(&(|({username_attribute}={input})({mail_attribute}={input}))(objectClass=person))",
-						GroupsFilter: "(member={dn})",
-						Attributes:   tc.ldapAttributes,
+						Implementation: schema.LDAPImplementationRFC2307bis,
+						Attributes:     newRDNTemplateTestAttributes(),
 						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
-							CreatedUsersRDNFormat: tc.rdnFormat,
-							RequiredAttributes:    tc.requiredAttributes,
+							CreatedUsersRDNFormat:    tc.Format,
+							CreatedUsersRDNAttribute: tc.Attribute,
+							RequiredAttributes:       tc.Required,
 						},
 					},
 				},
 			}
 
 			validator := schema.NewStructValidator()
+
 			validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)
 
-			if tc.shouldHaveErrors {
-				assert.NotEmpty(t, validator.Errors(), "Expected validation errors")
+			if tc.Err != "" {
+				require.Len(t, validator.Errors(), 1)
+				assert.EqualError(t, validator.Errors()[0], tc.Err)
+				assert.Len(t, validator.Warnings(), 0)
 
-				if tc.expectedErrorText != "" {
-					found := false
-
-					for _, err := range validator.Errors() {
-						if strings.Contains(err.Error(), tc.expectedErrorText) {
-							found = true
-							break
-						}
-					}
-
-					assert.True(t, found, "Expected error message to contain '%s'", tc.expectedErrorText)
-				}
-			} else {
-				assert.Empty(t, validator.Errors(), "Expected no validation errors, got: %v", validator.Errors())
+				return
 			}
+
+			assert.Len(t, validator.Errors(), 0)
+			assert.Len(t, validator.Warnings(), 0)
+
+			provider := authentication.NewLDAPUserProviderWithFactory(config.AuthenticationBackend.LDAP, false, nil)
+
+			actual, err := provider.BuildRDNFromTemplate(newRDNTemplateTestUser())
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.Expected, actual)
+			assert.NotContains(t, actual, "no value")
 		})
+	}
+}
+
+func newRDNTemplateTestUser() *authentication.UserDetailsExtended {
+	return &authentication.UserDetailsExtended{
+		UserDetails: &authentication.UserDetails{
+			Username:    "JDoe",
+			DisplayName: "John Doe",
+			Emails:      []string{"john.doe@example.com"},
+		},
+		Password:    "password",
+		GivenName:   "John",
+		MiddleName:  "Q",
+		FamilyName:  "Doe",
+		CommonName:  "John Q Doe",
+		Nickname:    "Johnny",
+		PhoneNumber: "+1-555-0123",
+		Address: &authentication.UserDetailsAddress{
+			StreetAddress: "123 Main St",
+			Locality:      "San Francisco",
+			Region:        "CA",
+		},
 	}
 }

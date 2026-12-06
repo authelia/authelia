@@ -6,6 +6,7 @@ package authentication
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -13,16 +14,19 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/asaskevich/govalidator/v12"
 	"github.com/go-crypt/crypt"
 	"github.com/go-crypt/crypt/algorithm"
 	"github.com/pelletier/go-toml/v2"
+	"github.com/sirupsen/logrus"
 	"go.yaml.in/yaml/v4"
 	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -31,7 +35,6 @@ type FileUserProviderDatabase interface {
 	Save() (err error)
 	Load() (err error)
 	GetUserDetails(username string) (user FileUserDatabaseUserDetails, err error)
-	GetAllUserDetails() (users []UserDetails, err error)
 	SetUserDetails(username string, details *FileUserDatabaseUserDetails)
 	DeleteUserDetails(username string)
 	GetAllUsers() map[string]FileUserDatabaseUserDetails
@@ -222,32 +225,6 @@ func (m *FileUserDatabase) GetAllUsers() map[string]FileUserDatabaseUserDetails 
 	return usersCopy
 }
 
-// GetAllUserDetails get a FileUserDatabaseUserDetails given a username as a value type where the username must be the users actual
-// username.
-func (m *FileUserDatabase) GetAllUserDetails() ([]UserDetails, error) {
-	m.RLock()
-
-	defer m.RUnlock()
-
-	allUsers := make([]UserDetails, 0, len(m.Users))
-
-	for username, details := range m.Users {
-		publicDetails := UserDetails{
-			Username:    username,
-			DisplayName: details.DisplayName,
-			Emails:      []string{details.Email},
-			Groups:      details.Groups,
-		}
-		allUsers = append(allUsers, publicDetails)
-	}
-
-	if len(allUsers) == 0 {
-		return []UserDetails{}, nil
-	}
-
-	return allUsers, nil
-}
-
 // SetUserDetails sets the FileUserDatabaseUserDetails for a given user.
 func (m *FileUserDatabase) SetUserDetails(username string, details *FileUserDatabaseUserDetails) {
 	if details == nil {
@@ -261,20 +238,6 @@ func (m *FileUserDatabase) SetUserDetails(username string, details *FileUserData
 	m.setUserDetails(username, details)
 }
 
-// AddUserDetails adds the FileUserDatabaseUserDetails for a given user.
-func (m *FileUserDatabase) AddUserDetails(username string, details *FileUserDatabaseUserDetails) {
-	if details == nil {
-		return
-	}
-
-	m.Lock()
-
-	defer m.Unlock()
-
-	m.setUserDetails(username, details)
-}
-
-// setUserDetails updates the user record along with the Emails and Aliases indexes. Callers must hold the write lock.
 func (m *FileUserDatabase) setUserDetails(username string, details *FileUserDatabaseUserDetails) {
 	if m.SearchEmail {
 		if existing, ok := m.Users[username]; ok && existing.Email != "" {
@@ -531,6 +494,10 @@ func (m *FileDatabaseModel) Read(filePath string) (err error) {
 
 // Write a FileDatabaseModel to disk.
 func (m *FileDatabaseModel) Write(fileName string) (err error) {
+	return m.write(fileName, newFileDatabaseWriter())
+}
+
+func (m *FileDatabaseModel) write(fileName string, writer *fileDatabaseWriter) (err error) {
 	var (
 		data []byte
 	)
@@ -550,7 +517,123 @@ func (m *FileDatabaseModel) Write(fileName string) (err error) {
 		}
 	}
 
-	return os.WriteFile(fileName, data, fileAuthenticationMode)
+	return writer.write(fileName, data)
+}
+
+type fileDatabaseTempFile interface {
+	Name() string
+	Write(b []byte) (n int, err error)
+	Chmod(mode os.FileMode) error
+	Chown(uid, gid int) error
+	Sync() error
+	Close() error
+}
+
+type fileDatabaseWriter struct {
+	createTemp func(dir, pattern string) (fileDatabaseTempFile, error)
+	rename     func(oldpath, newpath string) error
+	writeFile  func(name string, data []byte, perm os.FileMode) error
+	log        *logrus.Entry
+}
+
+func newFileDatabaseWriter() *fileDatabaseWriter {
+	return &fileDatabaseWriter{
+		createTemp: func(dir, pattern string) (fileDatabaseTempFile, error) {
+			return os.CreateTemp(dir, pattern)
+		},
+		rename:    os.Rename,
+		writeFile: os.WriteFile,
+		log:       logging.Logger().WithFields(map[string]any{"provider": "file"}),
+	}
+}
+
+func (w *fileDatabaseWriter) write(fileName string, data []byte) (err error) {
+	target := fileName
+
+	if resolved, errResolve := filepath.EvalSymlinks(fileName); errResolve == nil {
+		target = resolved
+	}
+
+	var (
+		mode     os.FileMode = fileAuthenticationMode
+		uid, gid int
+		hasOwner bool
+	)
+
+	if info, errStat := os.Stat(target); errStat == nil {
+		mode = info.Mode().Perm()
+		uid, gid, hasOwner = fileOwner(info)
+	}
+
+	var file fileDatabaseTempFile
+
+	if file, err = w.createTemp(filepath.Dir(target), "."+filepath.Base(target)+".tmp*"); err != nil {
+		if !errors.Is(err, syscall.EACCES) && !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.EROFS) {
+			return fmt.Errorf("failed to create a temporary file to write the authentication database: %w", err)
+		}
+
+		w.log.WithError(err).Debugf("Failed to create a temporary file to atomically replace the authentication database at '%s', falling back to an in-place write", target)
+
+		return w.writeInPlace(target, data, mode)
+	}
+
+	tmp := file.Name()
+
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+
+	if err = w.writeTemp(file, data, mode, uid, gid, hasOwner); err != nil {
+		_ = file.Close()
+
+		return fmt.Errorf("failed to write the temporary file '%s' for the authentication database: %w", tmp, err)
+	}
+
+	if err = file.Close(); err != nil {
+		return fmt.Errorf("failed to close the temporary file '%s' for the authentication database: %w", tmp, err)
+	}
+
+	if err = w.rename(tmp, target); err == nil {
+		return nil
+	}
+
+	if !errors.Is(err, syscall.EXDEV) && !errors.Is(err, syscall.EBUSY) && !errors.Is(err, syscall.EPERM) {
+		return fmt.Errorf("failed to replace the authentication database: %w", err)
+	}
+
+	w.log.WithError(err).Debugf("Failed to atomically replace the authentication database at '%s', falling back to an in-place write", target)
+
+	_ = os.Remove(tmp)
+
+	return w.writeInPlace(target, data, mode)
+}
+
+func (w *fileDatabaseWriter) writeInPlace(target string, data []byte, mode os.FileMode) (err error) {
+	if err = w.writeFile(target, data, mode); err != nil {
+		return fmt.Errorf("failed to write the authentication database in place: %w", err)
+	}
+
+	return nil
+}
+
+func (w *fileDatabaseWriter) writeTemp(file fileDatabaseTempFile, data []byte, mode os.FileMode, uid, gid int, hasOwner bool) (err error) {
+	if _, err = file.Write(data); err != nil {
+		return err
+	}
+
+	if err = file.Chmod(mode); err != nil {
+		return err
+	}
+
+	if hasOwner {
+		if err = file.Chown(uid, gid); err != nil && !errors.Is(err, syscall.EPERM) {
+			return err
+		}
+	}
+
+	return file.Sync()
 }
 
 // FileDatabaseUserDetailsModel is the model of user details in the file database.
