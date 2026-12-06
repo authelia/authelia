@@ -5,6 +5,7 @@
 package authentication
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,18 +34,24 @@ import (
 
 // FileUserProviderDatabase is the interface implemented by the file user provider databases.
 type FileUserProviderDatabase interface {
-	Save() (err error)
+	// Load the database from disk, leaving the database unchanged when the content can't be loaded.
 	Load() (err error)
+
+	// Reload the database from disk when the content differs from the content last loaded or written, leaving the
+	// database unchanged when the content can't be loaded.
+	Reload() (reloaded bool, err error)
+
+	// Replace validates the users and writes them to disk, and only once they're written makes them the content of the
+	// database. Callers must serialize calls which modify the database.
+	Replace(users map[string]FileUserDatabaseUserDetails) (err error)
+
 	GetUserDetails(username string) (user FileUserDatabaseUserDetails, err error)
-	SetUserDetails(username string, details *FileUserDatabaseUserDetails)
-	DeleteUserDetails(username string)
 	GetAllUsers() map[string]FileUserDatabaseUserDetails
 }
 
 // NewFileUserDatabase creates a new FileUserDatabase.
 func NewFileUserDatabase(filePath string, searchEmail, searchCI bool, extra map[string]expression.ExtraAttribute) (database *FileUserDatabase) {
 	return &FileUserDatabase{
-		RWMutex:     &sync.RWMutex{},
 		Path:        filePath,
 		Users:       map[string]FileUserDatabaseUserDetails{},
 		Emails:      map[string]string{},
@@ -56,7 +64,9 @@ func NewFileUserDatabase(filePath string, searchEmail, searchCI bool, extra map[
 
 // FileUserDatabase is a user details database that is concurrency safe database and can be reloaded.
 type FileUserDatabase struct {
-	*sync.RWMutex `json:"-"`
+	mu     sync.RWMutex
+	digest *[sha256.Size]byte
+	writer *fileDatabaseWriter
 
 	Users map[string]FileUserDatabaseUserDetails `json:"users" jsonschema:"required,title=Users" jsonschema_description:"The dictionary of users."`
 
@@ -71,32 +81,164 @@ type FileUserDatabase struct {
 	Extra map[string]expression.ExtraAttribute `json:"-"`
 }
 
+type errFileUserDatabaseInvalid struct {
+	err error
+}
+
+func (e *errFileUserDatabaseInvalid) Error() string {
+	return e.err.Error()
+}
+
+func (e *errFileUserDatabaseInvalid) Unwrap() error {
+	return e.err
+}
+
 // Save the database to disk.
 func (m *FileUserDatabase) Save() (err error) {
-	if err = m.ToDatabaseModel().Write(m.Path); err != nil {
+	var data []byte
+
+	if data, err = m.ToDatabaseModel().marshal(m.Path); err != nil {
 		return err
 	}
+
+	if err = m.getWriter().write(m.Path, data); err != nil {
+		return err
+	}
+
+	m.setDigest(sha256.Sum256(data))
 
 	return nil
 }
 
-// Load the database from disk.
+// Load the database from disk, leaving the database unchanged when the content can't be loaded.
 func (m *FileUserDatabase) Load() (err error) {
-	yml := &FileDatabaseModel{Users: map[string]FileDatabaseUserDetailsModel{}}
+	_, err = m.load(false)
 
-	if err = yml.Read(m.Path); err != nil {
-		return fmt.Errorf("error reading the authentication database: %w", err)
+	return err
+}
+
+// Reload the database from disk when the content differs from the content last loaded or written, leaving the
+// database unchanged when the content can't be loaded.
+func (m *FileUserDatabase) Reload() (reloaded bool, err error) {
+	return m.load(true)
+}
+
+// Replace validates the users and writes them to disk, and only once they're written makes them the content of the
+// database. The content held in memory is parsed from the written content so it's identical to what a subsequent load
+// produces. Callers must serialize calls which modify the database.
+func (m *FileUserDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
+	model := &FileDatabaseModel{Users: make(map[string]FileDatabaseUserDetailsModel, len(users))}
+
+	m.mu.RLock()
+
+	model.Schema = m.Schema
+
+	m.mu.RUnlock()
+
+	for username, details := range users {
+		model.Users[username] = details.ToUserDetailsModel()
 	}
 
-	m.Lock()
+	var data []byte
 
-	defer m.Unlock()
-
-	if err = yml.ReadToFileUserDatabase(m, m.Extra); err != nil {
-		return fmt.Errorf("error decoding the authentication database: %w", err)
+	if data, err = model.marshal(m.Path); err != nil {
+		return err
 	}
 
-	return m.LoadAliases()
+	parsed := &FileDatabaseModel{Users: map[string]FileDatabaseUserDetailsModel{}}
+
+	if err = parsed.parse(m.Path, data); err != nil {
+		return &errFileUserDatabaseInvalid{err: err}
+	}
+
+	candidate := m.candidate()
+
+	if err = parsed.ReadToFileUserDatabase(candidate, m.Extra); err != nil {
+		return &errFileUserDatabaseInvalid{err: err}
+	}
+
+	if err = candidate.LoadAliases(); err != nil {
+		return &errFileUserDatabaseInvalid{err: err}
+	}
+
+	if err = m.getWriter().write(m.Path, data); err != nil {
+		return err
+	}
+
+	m.swap(candidate, sha256.Sum256(data))
+
+	return nil
+}
+
+func (m *FileUserDatabase) load(changed bool) (loaded bool, err error) {
+	var data []byte
+
+	if data, err = readFileDatabase(m.Path); err != nil {
+		return false, fmt.Errorf("error reading the authentication database: %w", err)
+	}
+
+	digest := sha256.Sum256(data)
+
+	if changed && m.isDigest(digest) {
+		return false, nil
+	}
+
+	model := &FileDatabaseModel{Users: map[string]FileDatabaseUserDetailsModel{}}
+
+	if err = model.parse(m.Path, data); err != nil {
+		return false, fmt.Errorf("error reading the authentication database: %w", err)
+	}
+
+	candidate := m.candidate()
+
+	if err = model.ReadToFileUserDatabase(candidate, m.Extra); err != nil {
+		return false, fmt.Errorf("error decoding the authentication database: %w", err)
+	}
+
+	if err = candidate.LoadAliases(); err != nil {
+		return false, err
+	}
+
+	m.swap(candidate, digest)
+
+	return true, nil
+}
+
+func (m *FileUserDatabase) candidate() *FileUserDatabase {
+	return NewFileUserDatabase(m.Path, m.SearchEmail, m.SearchCI, m.Extra)
+}
+
+func (m *FileUserDatabase) swap(candidate *FileUserDatabase, digest [sha256.Size]byte) {
+	m.mu.Lock()
+
+	defer m.mu.Unlock()
+
+	m.Users, m.Emails, m.Aliases, m.Schema = candidate.Users, candidate.Emails, candidate.Aliases, candidate.Schema
+	m.digest = &digest
+}
+
+func (m *FileUserDatabase) isDigest(digest [sha256.Size]byte) bool {
+	m.mu.RLock()
+
+	defer m.mu.RUnlock()
+
+	return m.digest != nil && *m.digest == digest
+}
+
+func (m *FileUserDatabase) setDigest(digest [sha256.Size]byte) {
+	m.mu.Lock()
+
+	defer m.mu.Unlock()
+
+	m.digest = &digest
+}
+
+func (m *FileUserDatabase) getWriter() *fileDatabaseWriter {
+	if m.writer == nil {
+		return newFileDatabaseWriter()
+	}
+
+	return m.writer
 }
 
 // LoadAliases performs the loading of alias information from the database.
@@ -177,16 +319,16 @@ func (m *FileUserDatabase) loadAliasEmail(k string, user FileUserDatabaseUserDet
 // GetUserDetails get a FileUserDatabaseUserDetails given a username as a value type where the username must be the users actual
 // username.
 func (m *FileUserDatabase) GetUserDetails(username string) (user FileUserDatabaseUserDetails, err error) {
-	m.RLock()
+	m.mu.RLock()
 
-	defer m.RUnlock()
+	defer m.mu.RUnlock()
 
 	u := strings.ToLower(username)
 
 	if m.SearchEmail {
 		if key, ok := m.Emails[u]; ok {
 			if user, ok = m.Users[key]; ok {
-				return user, nil
+				return user.clone(), nil
 			}
 
 			return FileUserDatabaseUserDetails{}, ErrUserNotFound
@@ -196,7 +338,7 @@ func (m *FileUserDatabase) GetUserDetails(username string) (user FileUserDatabas
 	if m.SearchCI {
 		if key, ok := m.Aliases[u]; ok {
 			if user, ok = m.Users[key]; ok {
-				return user, nil
+				return user.clone(), nil
 			}
 
 			return FileUserDatabaseUserDetails{}, ErrUserNotFound
@@ -204,7 +346,7 @@ func (m *FileUserDatabase) GetUserDetails(username string) (user FileUserDatabas
 	}
 
 	if details, ok := m.Users[username]; ok {
-		return details, nil
+		return details.clone(), nil
 	}
 
 	return user, ErrUserNotFound
@@ -212,14 +354,14 @@ func (m *FileUserDatabase) GetUserDetails(username string) (user FileUserDatabas
 
 // GetAllUsers returns a copy of the map of all users keyed by username.
 func (m *FileUserDatabase) GetAllUsers() map[string]FileUserDatabaseUserDetails {
-	m.RLock()
+	m.mu.RLock()
 
-	defer m.RUnlock()
+	defer m.mu.RUnlock()
 
-	// Create a copy of the users map to avoid concurrent access issues.
 	usersCopy := make(map[string]FileUserDatabaseUserDetails, len(m.Users))
+
 	for username, details := range m.Users {
-		usersCopy[username] = details
+		usersCopy[username] = details.clone()
 	}
 
 	return usersCopy
@@ -231,9 +373,9 @@ func (m *FileUserDatabase) SetUserDetails(username string, details *FileUserData
 		return
 	}
 
-	m.Lock()
+	m.mu.Lock()
 
-	defer m.Unlock()
+	defer m.mu.Unlock()
 
 	m.setUserDetails(username, details)
 }
@@ -258,8 +400,8 @@ func (m *FileUserDatabase) setUserDetails(username string, details *FileUserData
 
 // DeleteUserDetails deletes a user from the database.
 func (m *FileUserDatabase) DeleteUserDetails(username string) {
-	m.Lock()
-	defer m.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
 	email := strings.ToLower(m.Users[username].Email)
 
@@ -281,9 +423,9 @@ func (m *FileUserDatabase) ToDatabaseModel() (model *FileDatabaseModel) {
 		Users: map[string]FileDatabaseUserDetailsModel{},
 	}
 
-	m.RLock()
+	m.mu.RLock()
 
-	defer m.RUnlock()
+	defer m.mu.RUnlock()
 
 	model.Schema = m.Schema
 
@@ -328,6 +470,49 @@ type FileUserDatabaseUserDetailsAddressModel struct {
 	Region        string `yaml:"region,omitempty" toml:"region,omitempty" json:"region,omitempty" jsonschema:"title=Region" jsonschema_description:"The region for the user."`
 	PostalCode    string `yaml:"postal_code,omitempty" toml:"postal_code,omitempty" json:"postal_code,omitempty" jsonschema:"title=Postal Code" jsonschema_description:"The postal code or postcode for the user."`
 	Country       string `yaml:"country,omitempty" toml:"country,omitempty" json:"country,omitempty" jsonschema:"title=Country" jsonschema_description:"The country for the user."`
+}
+
+func (m FileUserDatabaseUserDetails) clone() FileUserDatabaseUserDetails {
+	m.Groups = slices.Clone(m.Groups)
+	m.Website = cloneURL(m.Website)
+	m.Profile = cloneURL(m.Profile)
+	m.Picture = cloneURL(m.Picture)
+
+	if m.Locale != nil {
+		locale := *m.Locale
+		m.Locale = &locale
+	}
+
+	if m.Address != nil {
+		address := *m.Address
+		m.Address = &address
+	}
+
+	if m.Extra != nil {
+		extra := make(map[string]any, len(m.Extra))
+
+		for name, value := range m.Extra {
+			if values, ok := value.([]any); ok {
+				value = slices.Clone(values)
+			}
+
+			extra[name] = value
+		}
+
+		m.Extra = extra
+	}
+
+	return m
+}
+
+func cloneURL(u *url.URL) *url.URL {
+	if u == nil {
+		return nil
+	}
+
+	clone := *u
+
+	return &clone
 }
 
 // ToUserDetails converts FileUserDatabaseUserDetails into a *UserDetails.
@@ -453,18 +638,32 @@ func (m *FileDatabaseModel) ReadToFileUserDatabase(db *FileUserDatabase, extra m
 
 // Read a FileDatabaseModel from disk.
 func (m *FileDatabaseModel) Read(filePath string) (err error) {
-	var (
-		content []byte
-		ok      bool
-	)
+	var content []byte
 
-	if content, err = os.ReadFile(filePath); err != nil {
-		return fmt.Errorf("failed to read the '%s' file: %w", filePath, err)
+	if content, err = readFileDatabase(filePath); err != nil {
+		return err
 	}
 
-	if len(content) == 0 {
-		return ErrWatcherNoContent
+	return m.parse(filePath, content)
+}
+
+// Write a FileDatabaseModel to disk.
+func (m *FileDatabaseModel) Write(fileName string) (err error) {
+	return m.write(fileName, newFileDatabaseWriter())
+}
+
+func (m *FileDatabaseModel) write(fileName string, writer *fileDatabaseWriter) (err error) {
+	var data []byte
+
+	if data, err = m.marshal(fileName); err != nil {
+		return err
 	}
+
+	return writer.write(fileName, data)
+}
+
+func (m *FileDatabaseModel) parse(filePath string, content []byte) (err error) {
+	var ok bool
 
 	switch filepath.Ext(filePath) {
 	case utils.ExtTOML:
@@ -492,32 +691,35 @@ func (m *FileDatabaseModel) Read(filePath string) (err error) {
 	return nil
 }
 
-// Write a FileDatabaseModel to disk.
-func (m *FileDatabaseModel) Write(fileName string) (err error) {
-	return m.write(fileName, newFileDatabaseWriter())
-}
-
-func (m *FileDatabaseModel) write(fileName string, writer *fileDatabaseWriter) (err error) {
-	var (
-		data []byte
-	)
-
+func (m *FileDatabaseModel) marshal(fileName string) (data []byte, err error) {
 	switch filepath.Ext(fileName) {
 	case utils.ExtTOML:
 		if data, err = toml.Marshal(m); err != nil {
-			return fmt.Errorf("could not marshal the TOML database: %w", err)
+			return nil, fmt.Errorf("could not marshal the TOML database: %w", err)
 		}
 	case utils.ExtJSON:
 		if data, err = json.MarshalIndent(m, "", "  "); err != nil {
-			return fmt.Errorf("could not marshal the JSON database: %w", err)
+			return nil, fmt.Errorf("could not marshal the JSON database: %w", err)
 		}
 	default:
 		if data, err = yaml.Marshal(m); err != nil {
-			return fmt.Errorf("could not marshal the YAML database: %w", err)
+			return nil, fmt.Errorf("could not marshal the YAML database: %w", err)
 		}
 	}
 
-	return writer.write(fileName, data)
+	return data, nil
+}
+
+func readFileDatabase(filePath string) (content []byte, err error) {
+	if content, err = os.ReadFile(filePath); err != nil {
+		return nil, fmt.Errorf("failed to read the '%s' file: %w", filePath, err)
+	}
+
+	if len(content) == 0 {
+		return nil, ErrWatcherNoContent
+	}
+
+	return content, nil
 }
 
 type fileDatabaseTempFile interface {
