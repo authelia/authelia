@@ -935,6 +935,19 @@ func TestNewUserPOST(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldRejectMultipleEmails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.SetLogLevel(logrus.DebugLevel)
+
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","mail":["john@example.com","alt@example.com"]}`)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.AssertKO(t, middlewares.ErrorMessageUserEmailMultiple, fasthttp.StatusBadRequest)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to add user 'john': only one email address is allowed", nil)
+			},
+		},
+		{
 			Name: "ShouldReturnBadRequestWhenPasswordDoesNotMeetPolicy",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{Standard: schema.PasswordPolicyStandard{Enabled: true, MinLength: 20}})
@@ -1191,7 +1204,7 @@ func TestNewUserPOST(t *testing.T) {
 		{
 			Name: "ShouldPassBuiltUserDataToAddUser",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","display_name":"John Smith","mail":["john@example.com","alt@example.com"],"groups":["admins"],"given_name":"John","family_name":"Smith","address":{"locality":"Melbourne"},"extra":{"count":1.5}}`)
+				mock.Ctx.Request.SetBodyString(`{"username":"john","password":"apple123","display_name":"John Smith","mail":["john@example.com"],"groups":["admins"],"given_name":"John","family_name":"Smith","address":{"locality":"Melbourne"},"extra":{"count":1.5}}`)
 
 				expected := &authentication.UserDetailsExtended{
 					UserDetails: &authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}, Groups: []string{"admins"}},

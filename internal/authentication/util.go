@@ -207,7 +207,10 @@ func validateNewUserDetails(provider UserProvider, details *UserDetailsExtended)
 		}
 	}
 
-	if len(details.Emails) > 0 && !utils.ValidateEmailString(details.Emails[0]) {
+	switch {
+	case len(details.Emails) > 1:
+		return &NewUserError{Reason: ErrEmailMultiple}
+	case len(details.Emails) == 1 && !utils.ValidateEmailString(details.Emails[0]):
 		return &NewUserError{Reason: ErrEmailInvalid}
 	}
 

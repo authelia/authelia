@@ -169,6 +169,10 @@ func handleNewUserValidationError(ctx *middlewares.AutheliaCtx, newUserRequest *
 		ctx.Logger.Debugf("Unable to add user '%s': %s", newUserRequest.GetUsername(), messageInvalidEmail)
 		ctx.SetStatusCode(fasthttp.StatusBadRequest)
 		ctx.SetJSONError(messageInvalidEmailAddress)
+	case authentication.ErrEmailMultiple:
+		ctx.Logger.Debugf("Unable to add user '%s': only one email address is allowed", newUserRequest.GetUsername())
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageEmailMultiple)
 	case authentication.ErrGroupNotFound:
 		ctx.Logger.Debugf("Group validation failed: %s", nerr.Err)
 		ctx.SetStatusCode(fasthttp.StatusBadRequest)

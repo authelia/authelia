@@ -11,6 +11,31 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestFormatBool(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		have     bool
+		expected string
+	}{
+		{
+			Name:     "ShouldFormatTrueAsYes",
+			have:     true,
+			expected: "yes",
+		},
+		{
+			Name:     "ShouldFormatFalseAsNo",
+			have:     false,
+			expected: "no",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, FormatBool(tc.have))
+		})
+	}
+}
+
 func TestIsBoolCountLessThanN(t *testing.T) {
 	type h struct {
 		n    int

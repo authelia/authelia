@@ -283,6 +283,14 @@ func TestValidateNewUser(t *testing.T) {
 			ExpectedErr:    "email address is invalid",
 		},
 		{
+			Name:           "ShouldErrorWhenMultipleEmails",
+			Provider:       &newUserProvider{},
+			Policy:         &newUserPolicy{},
+			Details:        &UserDetailsExtended{UserDetails: &UserDetails{Username: "john", Emails: []string{"john@example.com", "alt@example.com"}}, Password: "apple123"},
+			ExpectedReason: ErrEmailMultiple,
+			ExpectedErr:    "only one email address is allowed",
+		},
+		{
 			Name:           "ShouldReportEmailBeforeMissingGroup",
 			Provider:       &newUserProvider{groups: []string{"admins"}},
 			Policy:         &newUserPolicy{},
@@ -334,7 +342,7 @@ func TestValidateNewUser(t *testing.T) {
 			Provider: &newUserProvider{groups: []string{"admins", "dev"}},
 			Policy:   &newUserPolicy{},
 			Details: &UserDetailsExtended{
-				UserDetails:    &UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com", "alt@example.com"}, Groups: []string{"admins", "dev"}},
+				UserDetails:    &UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}, Groups: []string{"admins", "dev"}},
 				Password:       "apple123",
 				GivenName:      "John",
 				FamilyName:     "Smith",

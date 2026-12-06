@@ -210,6 +210,9 @@ var (
 	// ErrEmailInvalid is returned when an email address is not valid.
 	ErrEmailInvalid = errors.New("email address is invalid")
 
+	// ErrEmailMultiple is returned when more than one email address is provided.
+	ErrEmailMultiple = errors.New("only one email address is allowed")
+
 	// ErrGroupLookupFailed is returned when the groups available in the authentication backend could not be retrieved.
 	ErrGroupLookupFailed = errors.New("group lookup failed")
 
