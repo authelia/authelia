@@ -833,6 +833,29 @@ func TestChangePasswordPOSTRegulation(t *testing.T) {
 			Error:      nil,
 		},
 		{
+			Name:        "ShouldRejectBannedIPRecordingTheUsername",
+			OldPassword: testPasswordOld,
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, _ string) {
+				gomock.InOrder(
+					mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return([]model.BannedIP{{ID: 1, IP: model.IP{IP: mock.Ctx.RemoteIP()}, Source: "regulation"}}, nil),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(model.AuthenticationAttempt{
+						Username:   testUsername,
+						Successful: false,
+						Banned:     true,
+						Time:       mock.Clock.Now(),
+						Type:       regulation.AuthType1FA,
+						RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
+					})).Return(nil),
+				)
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Unsuccessful 1FA authentication attempt by user 'john' and they are banned until never expires",
+			Error:      nil,
+		},
+		{
 			Name:        "ShouldFailWhenRegulationCheckFails",
 			OldPassword: testPasswordOld,
 			Session:     nil,

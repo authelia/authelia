@@ -214,14 +214,13 @@ func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.
 func handleChangePasswordAttempt(ctx *middlewares.AutheliaCtx, username string, requestBody changePasswordRequestBody) (ok bool) {
 	var (
 		ban     regulation.BanType
-		value   string
 		expires *time.Time
 		err     error
 	)
 
-	if ban, value, expires, err = ctx.Providers.Regulator.BanCheck(ctx, username); err != nil {
+	if ban, _, expires, err = ctx.Providers.Regulator.BanCheck(ctx, username); err != nil {
 		if errors.Is(err, regulation.ErrUserIsBanned) {
-			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(ban, value, expires), regulation.AuthType1FA, nil)
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(ban, username, expires), regulation.AuthType1FA, nil)
 
 			ctx.SetJSONError(messageIncorrectPassword)
 			ctx.SetStatusCode(http.StatusUnauthorized)
