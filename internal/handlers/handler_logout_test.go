@@ -26,12 +26,14 @@ import (
 func TestLogoutPOST(t *testing.T) {
 	testCases := []struct {
 		name      string
+		setup     func(t *testing.T, mock *mocks.MockAutheliaCtx)
 		have      string
 		expected  string
 		expectedf func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
 		{
 			"ShouldHandleBodyParseError",
+			nil,
 			"not a valid json",
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -40,27 +42,54 @@ func TestLogoutPOST(t *testing.T) {
 		},
 		{
 			"ShouldHandleNoTargetURL",
+			nil,
 			`{}`,
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			nil,
 		},
 		{
 			"ShouldHandleSafeTargetURL",
+			nil,
 			`{"targetURL":"https://www.example.com"}`,
 			`{"status":"OK","data":{"safeTargetURL":true}}`,
 			nil,
 		},
 		{
 			"ShouldHandleUnsafeTargetURL",
+			nil,
 			`{"targetURL":"https://www.notexample.com"}`,
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			nil,
 		},
 		{
 			"ShouldHandleMalformedTargetURL",
+			nil,
 			`{"targetURL":"https//www.example.com"}`,
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			nil,
+		},
+		{
+			"ShouldDestroySessionWithAdminElevation",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+				us.SetTwoFactorTOTP(mock.Ctx.GetClock().Now())
+				us.Elevations.Admin = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+			},
+			`{}`,
+			`{"status":"OK","data":{"safeTargetURL":false}}`,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Empty(t, us.Username)
+				assert.Nil(t, us.Elevations.Admin)
+			},
 		},
 	}
 
@@ -77,6 +106,10 @@ func TestLogoutPOST(t *testing.T) {
 			us.Username = testUsername
 
 			require.NoError(t, mock.Ctx.SaveSession(&us))
+
+			if tc.setup != nil {
+				tc.setup(t, mock)
+			}
 
 			mock.Ctx.Request.SetBodyString(tc.have)
 

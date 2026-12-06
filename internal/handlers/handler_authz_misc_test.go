@@ -477,13 +477,25 @@ func TestAuthzShouldNotHonorTheSessionCookieAlone(t *testing.T) {
 }
 
 type testDelayer struct {
-	cached bool
+	cached     bool
+	delayed    bool
+	successful bool
 }
 
-func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, _ *bool) {}
+func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, successful *bool) {
+	d.delayed = true
 
-func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, _ *bool) {
+	if successful != nil {
+		d.successful = *successful
+	}
+}
+
+func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, successful *bool) {
 	d.cached = true
+
+	if successful != nil {
+		d.successful = *successful
+	}
 }
 
 type mismatchedCookieDomainManager struct {

@@ -256,12 +256,16 @@ See [Common Options](#common-options) for the individual options for this sectio
 Configures the rate limiter which applies to the [Elevated Session](../identity-validation/elevated-session.md) endpoint
 which initializes the code generation and notification for the elevated session flow.
 
+This limit also applies to the administrator elevation, which is counted separately from the user elevation.
+
 See [Common Options](#common-options) for the individual options for this section.
 
 ### session_elevation_finish
 
 Configures the rate limiter which applies to the [Elevated Session](../identity-validation/elevated-session.md) endpoint
 which consumes the code for the elevated session flow.
+
+This limit also applies to the administrator elevation, which is counted separately from the user elevation.
 
 See [Common Options](#common-options) for the individual options for this section.
 

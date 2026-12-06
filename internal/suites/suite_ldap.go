@@ -5,6 +5,7 @@
 package suites
 
 import (
+	"os"
 	"time"
 )
 
@@ -41,6 +42,8 @@ func init() {
 
 	teardown := func(suitePath string) error {
 		err := dockerEnvironment.Down()
+		_ = os.Remove(SuiteTmpPath("db.sqlite3"))
+
 		return err
 	}
 
@@ -49,7 +52,7 @@ func init() {
 		SetUpTimeout:    2 * time.Minute,
 		OnSetupTimeout:  displayAutheliaLogs,
 		OnError:         displayAutheliaLogs,
-		TestTimeout:     150 * time.Second,
+		TestTimeout:     3 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
 		Description: `This suite has been created to test Authelia against an OpenLDAP backend, including the

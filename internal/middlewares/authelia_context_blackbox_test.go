@@ -2116,3 +2116,41 @@ func TestAutheliaCtx_RecordAuthn(t *testing.T) {
 		ctx.RecordAuthn(true, true, "password")
 	})
 }
+
+func TestPathParam(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Value    any
+		Expected string
+		Err      string
+	}{
+		{Name: "ShouldReturnPlainValue", Value: "john", Expected: "john"},
+		{Name: "ShouldDecodeEmail", Value: "john%40example.com", Expected: "john@example.com"},
+		{Name: "ShouldDecodeSpace", Value: "my%20group", Expected: "my group"},
+		{Name: "ShouldReturnEmptyWhenMissing", Value: nil, Expected: ""},
+		{Name: "ShouldReturnEmptyWhenNotString", Value: 1, Expected: ""},
+		{Name: "ShouldErrorOnBadEscape", Value: "jo%zzhn", Err: `invalid URL escape "%zz"`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.Value != nil {
+				mock.Ctx.SetUserValue("name", tc.Value)
+			}
+
+			actual, err := middlewares.PathParam(mock.Ctx, "name")
+
+			if tc.Err != "" {
+				assert.EqualError(t, err, tc.Err)
+			} else {
+				assert.NoError(t, err)
+			}
+
+			assert.Equal(t, tc.Expected, actual)
+		})
+	}
+}

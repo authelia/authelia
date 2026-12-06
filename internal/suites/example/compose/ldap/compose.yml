@@ -10,7 +10,7 @@ services:
     mem_limit: 1g
     hostname: 'ldap.example.com'
     healthcheck:
-      test: ['CMD-SHELL', 'ldapsearch -x -H ldap://localhost -D "cn=pwmanager,dc=example,dc=com" -w password -b "dc=example,dc=com" -s base dn | grep -q "^dn:" || exit 1']  # yamllint disable-line rule:line-length
+      test: ['CMD-SHELL', 'ldapsearch -x -H ldap://localhost -D "uid=pwmanager,dc=example,dc=com" -w password -b "dc=example,dc=com" -s base dn | grep -q "^dn:" || exit 1']  # yamllint disable-line rule:line-length
       interval: '5s'
       timeout: '10s'
       retries: 6
@@ -21,7 +21,7 @@ services:
       OPENLDAP_BOOTSTRAP_SUFFIX: 'dc=example,dc=com'
       OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: '{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0'
       OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: '{SSHA}xaQwiLLZSB0gopd41dB88zGgDF707jD0'
-      OPENLDAP_BOOTSTRAP_SCHEMAS: 'core.ldif cosine.ldif inetorgperson.ldif nis.ldif openldap.ldif'
+      OPENLDAP_BOOTSTRAP_SCHEMAS: 'core.ldif cosine.ldif inetorgperson.ldif nis.ldif openldap.ldif authelia.ldif'
       OPENLDAP_BOOTSTRAP_MEMBEROF: 'true'
       OPENLDAP_BOOTSTRAP_PPOLICY: 'true'
       OPENLDAP_BOOTSTRAP_PPOLICY_DEFAULT_POLICY_DN: 'cn=password,ou=policies,dc=example,dc=com'
@@ -42,6 +42,7 @@ services:
       - './common/pki:/pki:ro'
       - './example/compose/ldap/ldif/config:/container/services/openldap-bootstrap/assets/ldif/config/custom:ro'
       - './example/compose/ldap/ldif/data:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro'
+      - './example/compose/ldap/schema:/container/services/openldap/assets/schema:ro'
     command:
       - '--log-level'
       - 'debug'

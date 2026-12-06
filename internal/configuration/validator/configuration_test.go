@@ -54,6 +54,8 @@ func newDefaultConfig() schema.Configuration {
 			Filename: "/tmp/file",
 		},
 	}
+	config.IdentityValidation.ElevatedSession.Characters = 8
+	config.Administration.ElevatedSession.Characters = 8
 
 	return config
 }

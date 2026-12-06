@@ -7,8 +7,11 @@ package validator
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
+	"text/template/parse"
 
 	"github.com/go-crypt/crypt/algorithm/argon2"
 	"github.com/go-crypt/crypt/algorithm/bcrypt"
@@ -23,51 +26,53 @@ import (
 )
 
 // ValidateAuthenticationBackend validates and updates the authentication backend configuration.
-func ValidateAuthenticationBackend(config *schema.AuthenticationBackend, validator *schema.StructValidator) {
-	if config.LDAP == nil && config.File == nil {
+func ValidateAuthenticationBackend(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.AuthenticationBackend.LDAP == nil && config.AuthenticationBackend.File == nil {
 		validator.Push(errors.New(errFmtAuthBackendNotConfigured))
 	}
 
-	if !config.RefreshInterval.Valid() {
-		if config.File != nil && config.File.Watch {
-			config.RefreshInterval = schema.NewRefreshIntervalDurationAlways()
+	if !config.AuthenticationBackend.RefreshInterval.Valid() {
+		if config.AuthenticationBackend.File != nil && config.AuthenticationBackend.File.Watch {
+			config.AuthenticationBackend.RefreshInterval = schema.NewRefreshIntervalDurationAlways()
 		} else {
-			config.RefreshInterval = schema.NewRefreshIntervalDuration(schema.RefreshIntervalDefault)
+			config.AuthenticationBackend.RefreshInterval = schema.NewRefreshIntervalDuration(schema.RefreshIntervalDefault)
 		}
 	}
 
-	if config.PasswordReset.CustomURL.String() != "" {
-		switch config.PasswordReset.CustomURL.Scheme {
+	if config.AuthenticationBackend.PasswordReset.CustomURL.String() != "" {
+		switch config.AuthenticationBackend.PasswordReset.CustomURL.Scheme {
 		case schemeHTTP, schemeHTTPS:
-			config.PasswordReset.Disable = false
+			config.AuthenticationBackend.PasswordReset.Disable = false
 		default:
-			validator.Push(fmt.Errorf(errFmtAuthBackendPasswordResetCustomURLScheme, config.PasswordReset.CustomURL.String(), config.PasswordReset.CustomURL.Scheme))
+			validator.Push(fmt.Errorf(errFmtAuthBackendPasswordResetCustomURLScheme, config.AuthenticationBackend.PasswordReset.CustomURL.String(), config.AuthenticationBackend.PasswordReset.CustomURL.Scheme))
 		}
 	}
 
-	if config.Registration.CustomURL.String() != "" {
-		switch config.Registration.CustomURL.Scheme {
+	if config.AuthenticationBackend.Registration.CustomURL.String() != "" {
+		switch config.AuthenticationBackend.Registration.CustomURL.Scheme {
 		case schemeHTTP, schemeHTTPS:
 			break
 		default:
-			validator.Push(fmt.Errorf(errFmtAuthBackendRegistrationCustomURLScheme, config.Registration.CustomURL.String(), config.Registration.CustomURL.Scheme))
+			validator.Push(fmt.Errorf(errFmtAuthBackendRegistrationCustomURLScheme, config.AuthenticationBackend.Registration.CustomURL.String(), config.AuthenticationBackend.Registration.CustomURL.Scheme))
 		}
 	}
 
-	if config.LDAP != nil && config.File != nil {
+	if config.AuthenticationBackend.LDAP != nil && config.AuthenticationBackend.File != nil {
 		validator.Push(errors.New(errFmtAuthBackendMultipleConfigured))
 	}
 
-	if config.File != nil {
-		validateFileAuthenticationBackend(config.File, validator)
+	if config.AuthenticationBackend.File != nil {
+		validateFileAuthenticationBackend(config.AuthenticationBackend.File, validator)
 	}
 
-	if config.LDAP != nil {
+	if config.AuthenticationBackend.LDAP != nil {
 		validateLDAPAuthenticationBackend(config, validator)
 	}
 
-	if config.ExternalIdentity != nil {
-		ValidateAuthenticationBackendExternalIdentity(config.ExternalIdentity, validator)
+	validateAuthenticationBackendUserManagement(config, validator)
+
+	if config.AuthenticationBackend.ExternalIdentity != nil {
+		ValidateAuthenticationBackendExternalIdentity(config.AuthenticationBackend.ExternalIdentity, validator)
 	}
 }
 
@@ -356,46 +361,46 @@ func validateFileAuthenticationBackendPasswordConfigLegacy(config *schema.Authen
 	}
 }
 
-func validateLDAPAuthenticationBackend(config *schema.AuthenticationBackend, validator *schema.StructValidator) {
-	if config.LDAP.Implementation == "" {
-		config.LDAP.Implementation = schema.LDAPImplementationCustom
+func validateLDAPAuthenticationBackend(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.AuthenticationBackend.LDAP.Implementation == "" {
+		config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationCustom
 	}
 
 	defaultTLS := validateLDAPAuthenticationBackendImplementation(config, validator)
 
-	defaultTLS.ServerName = validateLDAPAuthenticationAddress(config.LDAP, validator)
+	defaultTLS.ServerName = validateLDAPAuthenticationAddress(config.AuthenticationBackend.LDAP, validator)
 
-	if config.LDAP.TLS == nil {
-		config.LDAP.TLS = &schema.TLS{}
+	if config.AuthenticationBackend.LDAP.TLS == nil {
+		config.AuthenticationBackend.LDAP.TLS = &schema.TLS{}
 	}
 
-	if err := ValidateTLSConfig(config.LDAP.TLS, defaultTLS); err != nil {
+	if err := ValidateTLSConfig(config.AuthenticationBackend.LDAP.TLS, defaultTLS); err != nil {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendTLSConfigInvalid, err))
 	}
 
-	if config.LDAP.Pooling.Enable {
-		if config.LDAP.Pooling.Count < 1 {
-			config.LDAP.Pooling.Count = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Count
+	if config.AuthenticationBackend.LDAP.Pooling.Enable {
+		if config.AuthenticationBackend.LDAP.Pooling.Count < 1 {
+			config.AuthenticationBackend.LDAP.Pooling.Count = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Count
 		}
 
-		if config.LDAP.Pooling.Retries < 1 {
-			config.LDAP.Pooling.Retries = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Retries
+		if config.AuthenticationBackend.LDAP.Pooling.Retries < 1 {
+			config.AuthenticationBackend.LDAP.Pooling.Retries = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Retries
 		}
 
-		if config.LDAP.Pooling.Timeout < 1 {
-			config.LDAP.Pooling.Timeout = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Timeout
+		if config.AuthenticationBackend.LDAP.Pooling.Timeout < 1 {
+			config.AuthenticationBackend.LDAP.Pooling.Timeout = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Timeout
 		}
 	}
 
-	if strings.Contains(config.LDAP.UsersFilter, "{0}") {
+	if strings.Contains(config.AuthenticationBackend.LDAP.UsersFilter, "{0}") {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterReplacedPlaceholders, "users_filter", "{0}", "{input}"))
 	}
 
-	if strings.Contains(config.LDAP.GroupsFilter, "{0}") {
+	if strings.Contains(config.AuthenticationBackend.LDAP.GroupsFilter, "{0}") {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterReplacedPlaceholders, "groups_filter", "{0}", "{input}"))
 	}
 
-	if strings.Contains(config.LDAP.GroupsFilter, "{1}") {
+	if strings.Contains(config.AuthenticationBackend.LDAP.GroupsFilter, "{1}") {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterReplacedPlaceholders, "groups_filter", "{1}", "{username}"))
 	}
 
@@ -403,10 +408,39 @@ func validateLDAPAuthenticationBackend(config *schema.AuthenticationBackend, val
 	validateLDAPRequiredParameters(config, validator)
 }
 
-func validateLDAPAuthenticationBackendImplementation(config *schema.AuthenticationBackend, validator *schema.StructValidator) *schema.TLS {
+func validateAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.Administration.IsUserManagementEnabled() {
+		ValidateAuthenticationBackendUserManagement(config, validator)
+	}
+}
+
+// ValidateAuthenticationBackendUserManagement validates the file and LDAP user management options regardless of the
+// administration settings, so that callers such as the CLI can run the same checks the server runs at startup. It is a
+// no-op when the configuration is nil or neither authentication backend is configured.
+func ValidateAuthenticationBackendUserManagement(config *schema.Configuration, validator *schema.StructValidator) {
+	if config == nil {
+		return
+	}
+
+	if config.AuthenticationBackend.File != nil {
+		validateFileAuthenticationBackendUserManagement(config.AuthenticationBackend.File, validator)
+	}
+
+	if config.AuthenticationBackend.LDAP == nil {
+		return
+	}
+
+	validateLDAPAuthenticationBackendUserManagementExtraAttributes(config, validator)
+	validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
+	validateLDAPAuthenticationBackendUserManagementRequiredAttributes(config, validator)
+	validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)
+	validateLDAPAuthenticationBackendUserManagementRDNAttribute(config, validator)
+}
+
+func validateLDAPAuthenticationBackendImplementation(config *schema.Configuration, validator *schema.StructValidator) *schema.TLS {
 	var implementation *schema.AuthenticationBackendLDAP
 
-	switch config.LDAP.Implementation {
+	switch config.AuthenticationBackend.LDAP.Implementation {
 	case schema.LDAPImplementationCustom:
 		implementation = &schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom
 	case schema.LDAPImplementationActiveDirectory:
@@ -420,14 +454,14 @@ func validateLDAPAuthenticationBackendImplementation(config *schema.Authenticati
 	case schema.LDAPImplementationGLAuth:
 		implementation = &schema.DefaultLDAPAuthenticationBackendConfigurationImplementationGLAuth
 	default:
-		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendOptionMustBeOneOf, "implementation", utils.StringJoinOr(validLDAPImplementations), config.LDAP.Implementation))
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendOptionMustBeOneOf, "implementation", utils.StringJoinOr(validLDAPImplementations), config.AuthenticationBackend.LDAP.Implementation))
 	}
 
 	tlsconfig := &schema.TLS{}
 
 	if implementation != nil {
-		if config.LDAP.Timeout == 0 {
-			config.LDAP.Timeout = implementation.Timeout
+		if config.AuthenticationBackend.LDAP.Timeout == 0 {
+			config.AuthenticationBackend.LDAP.Timeout = implementation.Timeout
 		}
 
 		tlsconfig = &schema.TLS{
@@ -435,12 +469,12 @@ func validateLDAPAuthenticationBackendImplementation(config *schema.Authenticati
 			MaximumVersion: implementation.TLS.MaximumVersion,
 		}
 
-		if config.LDAP.Implementation == schema.LDAPImplementationActiveDirectory && config.PasswordChange.Disable &&
-			config.LDAP.UsersFilter == "" {
-			config.LDAP.UsersFilter = schema.LDAPUsersFilterActiveDirectoryExcludeMustChange
+		if config.AuthenticationBackend.LDAP.Implementation == schema.LDAPImplementationActiveDirectory && config.AuthenticationBackend.PasswordChange.Disable &&
+			config.AuthenticationBackend.LDAP.UsersFilter == "" {
+			config.AuthenticationBackend.LDAP.UsersFilter = schema.LDAPUsersFilterActiveDirectoryExcludeMustChange
 		}
 
-		setDefaultImplementationLDAPAuthenticationBackendProfileAttributes(config.LDAP, implementation)
+		setDefaultImplementationLDAPAuthenticationBackendProfileAttributes(config.AuthenticationBackend.LDAP, implementation)
 	}
 
 	return tlsconfig
@@ -510,53 +544,57 @@ func validateLDAPAuthenticationAddress(config *schema.AuthenticationBackendLDAP,
 	return config.Address.Hostname()
 }
 
-func validateLDAPRequiredParameters(config *schema.AuthenticationBackend, validator *schema.StructValidator) {
-	if config.LDAP.PermitUnauthenticatedBind {
-		if config.LDAP.Password != "" {
+func validateLDAPRequiredParameters(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.AuthenticationBackend.LDAP.PermitUnauthenticatedBind {
+		if config.AuthenticationBackend.LDAP.Password != "" {
 			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithPassword))
 		}
 
-		if !config.PasswordReset.Disable {
+		if !config.AuthenticationBackend.PasswordReset.Disable {
 			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled))
 		}
+
+		if config.Administration.IsUserManagementEnabled() {
+			validator.Push(errors.New(errFmtLDAPAuthBackendUnauthenticatedBindWithUserManagement))
+		}
 	} else {
-		if config.LDAP.User == "" {
+		if config.AuthenticationBackend.LDAP.User == "" {
 			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendMissingOption, "user"))
 		}
 
-		if config.LDAP.Password == "" {
+		if config.AuthenticationBackend.LDAP.Password == "" {
 			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendMissingOption, "password"))
 		}
 	}
 
-	if config.LDAP.UsersFilter == "" {
+	if config.AuthenticationBackend.LDAP.UsersFilter == "" {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendMissingOption, "users_filter"))
 	} else {
-		if !strings.HasPrefix(config.LDAP.UsersFilter, "(") || !strings.HasSuffix(config.LDAP.UsersFilter, ")") {
-			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterEnclosingParenthesis, "users_filter", config.LDAP.UsersFilter, config.LDAP.UsersFilter))
+		if !strings.HasPrefix(config.AuthenticationBackend.LDAP.UsersFilter, "(") || !strings.HasSuffix(config.AuthenticationBackend.LDAP.UsersFilter, ")") {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterEnclosingParenthesis, "users_filter", config.AuthenticationBackend.LDAP.UsersFilter, config.AuthenticationBackend.LDAP.UsersFilter))
 		}
 
-		if !strings.Contains(config.LDAP.UsersFilter, "{username_attribute}") {
+		if !strings.Contains(config.AuthenticationBackend.LDAP.UsersFilter, "{username_attribute}") {
 			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingPlaceholder, "users_filter", "username_attribute"))
 		}
 
 		// This test helps the user know that users_filter is broken after the breaking change induced by this commit.
-		if !strings.Contains(config.LDAP.UsersFilter, "{input}") {
+		if !strings.Contains(config.AuthenticationBackend.LDAP.UsersFilter, "{input}") {
 			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingPlaceholder, "users_filter", "input"))
 		}
 	}
 
-	if config.LDAP.GroupsFilter == "" {
+	if config.AuthenticationBackend.LDAP.GroupsFilter == "" {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendMissingOption, "groups_filter"))
-	} else if !strings.HasPrefix(config.LDAP.GroupsFilter, "(") || !strings.HasSuffix(config.LDAP.GroupsFilter, ")") {
-		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterEnclosingParenthesis, "groups_filter", config.LDAP.GroupsFilter, config.LDAP.GroupsFilter))
+	} else if !strings.HasPrefix(config.AuthenticationBackend.LDAP.GroupsFilter, "(") || !strings.HasSuffix(config.AuthenticationBackend.LDAP.GroupsFilter, ")") {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterEnclosingParenthesis, "groups_filter", config.AuthenticationBackend.LDAP.GroupsFilter, config.AuthenticationBackend.LDAP.GroupsFilter))
 	}
 
 	validateLDAPGroupFilter(config, validator)
 }
 
-func validateLDAPExtraAttributes(config *schema.AuthenticationBackend, validator *schema.StructValidator) {
-	for name, attr := range config.LDAP.Attributes.Extra {
+func validateLDAPExtraAttributes(config *schema.Configuration, validator *schema.StructValidator) {
+	for name, attr := range config.AuthenticationBackend.LDAP.Attributes.Extra {
 		switch attr.ValueType {
 		case authentication.ValueTypeString, authentication.ValueTypeInteger, authentication.ValueTypeBoolean:
 			break
@@ -578,29 +616,308 @@ func validateLDAPExtraAttributes(config *schema.AuthenticationBackend, validator
 	}
 }
 
-func validateLDAPGroupFilter(config *schema.AuthenticationBackend, validator *schema.StructValidator) {
-	if config.LDAP.GroupSearchMode == "" {
-		config.LDAP.GroupSearchMode = schema.LDAPGroupSearchModeFilter
+func validateLDAPGroupFilter(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.AuthenticationBackend.LDAP.GroupSearchMode == "" {
+		config.AuthenticationBackend.LDAP.GroupSearchMode = schema.LDAPGroupSearchModeFilter
 	}
 
-	if !utils.IsStringInSlice(config.LDAP.GroupSearchMode, validLDAPGroupSearchModes) {
-		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendOptionMustBeOneOf, "group_search_mode", utils.StringJoinOr(validLDAPGroupSearchModes), config.LDAP.GroupSearchMode))
+	if !utils.IsStringInSlice(config.AuthenticationBackend.LDAP.GroupSearchMode, validLDAPGroupSearchModes) {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendOptionMustBeOneOf, "group_search_mode", utils.StringJoinOr(validLDAPGroupSearchModes), config.AuthenticationBackend.LDAP.GroupSearchMode))
 	}
 
-	pMemberOfDN, pMemberOfRDN := strings.Contains(config.LDAP.GroupsFilter, "{memberof:dn}"), strings.Contains(config.LDAP.GroupsFilter, "{memberof:rdn}")
+	pMemberOfDN, pMemberOfRDN := strings.Contains(config.AuthenticationBackend.LDAP.GroupsFilter, "{memberof:dn}"), strings.Contains(config.AuthenticationBackend.LDAP.GroupsFilter, "{memberof:rdn}")
 
-	if config.LDAP.GroupSearchMode == schema.LDAPGroupSearchModeMemberOf {
+	if config.AuthenticationBackend.LDAP.GroupSearchMode == schema.LDAPGroupSearchModeMemberOf {
 		if !pMemberOfDN && !pMemberOfRDN {
-			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingPlaceholderGroupSearchMode, "groups_filter", utils.StringJoinOr([]string{"{memberof:rdn}", "{memberof:dn}"}), config.LDAP.GroupSearchMode))
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingPlaceholderGroupSearchMode, "groups_filter", utils.StringJoinOr([]string{"{memberof:rdn}", "{memberof:dn}"}), config.AuthenticationBackend.LDAP.GroupSearchMode))
 		}
 	}
 
-	if pMemberOfDN && config.LDAP.Attributes.DistinguishedName == "" {
+	if pMemberOfDN && config.AuthenticationBackend.LDAP.Attributes.DistinguishedName == "" {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingAttribute, "distinguished_name", utils.StringJoinOr([]string{"{memberof:dn}"})))
 	}
 
-	if (pMemberOfDN || pMemberOfRDN) && config.LDAP.Attributes.MemberOf == "" {
+	if (pMemberOfDN || pMemberOfRDN) && config.AuthenticationBackend.LDAP.Attributes.MemberOf == "" {
 		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendFilterMissingAttribute, "member_of", utils.StringJoinOr([]string{"{memberof:rdn}", "{memberof:dn}"})))
+	}
+}
+
+func validateLDAPAuthenticationBackendUserManagementObjectClasses(config *schema.Configuration, validator *schema.StructValidator) {
+	if len(config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses) == 0 {
+		switch config.AuthenticationBackend.LDAP.Implementation {
+		case schema.LDAPImplementationRFC2307bis:
+			config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.UserObjectClasses
+		case schema.LDAPImplementationActiveDirectory:
+			config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.UserObjectClasses
+		default:
+			validator.Push(errors.New(errFmtAuthBackendUserManagementUserObjectClassesRequiredForCustom))
+		}
+	}
+
+	if len(config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses) == 0 {
+		switch config.AuthenticationBackend.LDAP.Implementation {
+		case schema.LDAPImplementationRFC2307bis:
+			config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.GroupObjectClasses
+		case schema.LDAPImplementationActiveDirectory:
+			config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.GroupObjectClasses
+		default:
+			validator.Push(errors.New(errFmtAuthBackendUserManagementGroupObjectClassesRequiredForCustom))
+		}
+	}
+}
+
+func validateLDAPAuthenticationBackendUserManagementRequiredAttributes(config *schema.Configuration, validator *schema.StructValidator) {
+	ldap := config.AuthenticationBackend.LDAP
+
+	for _, name := range ldap.UserManagement.RequiredAttributes {
+		if !isLDAPUserManagementRequiredAttributeSupported(ldap, name) {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRequiredAttributeNotSupported, name))
+		}
+	}
+}
+
+func isLDAPUserManagementRequiredAttributeSupported(config *schema.AuthenticationBackendLDAP, name string) bool {
+	if name == "" {
+		return false
+	}
+
+	if attribute, ok := authentication.LookupUserAttribute(name); ok {
+		return attribute.RequiredLDAP && attribute.IsMappedLDAP(&config.Attributes)
+	}
+
+	for attribute, extra := range config.Attributes.Extra {
+		if extra.Name == name || (extra.Name == "" && attribute == name) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func validateLDAPAuthenticationBackendUserManagementExtraAttributes(config *schema.Configuration, validator *schema.StructValidator) {
+	mappings := ldapAttributeMappings(&config.AuthenticationBackend.LDAP.Attributes)
+
+	seen := map[string]string{}
+
+	for _, attribute := range slices.Sorted(maps.Keys(config.AuthenticationBackend.LDAP.Attributes.Extra)) {
+		for _, protected := range ldapUserManagementProtectedAttributes {
+			if strings.EqualFold(attribute, protected) {
+				validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeProtected, attribute))
+			}
+		}
+
+		for _, mapping := range mappings {
+			if strings.EqualFold(attribute, mapping[1]) {
+				validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeMapped, attribute, mapping[0]))
+			}
+		}
+
+		name := attribute
+
+		if extra := config.AuthenticationBackend.LDAP.Attributes.Extra[attribute]; extra.Name != "" {
+			name = extra.Name
+		}
+
+		if first, ok := seen[name]; ok {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeDuplicateName, attribute, name, first))
+		} else {
+			seen[name] = attribute
+		}
+
+		if expression.IsReservedAttribute(name) {
+			continue
+		}
+
+		if _, ok := authentication.LookupUserAttribute(name); ok {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementExtraAttributeName, attribute, name))
+		}
+	}
+}
+
+func ldapAttributeMappings(attributes *schema.AuthenticationBackendLDAPAttributes) (mappings [][2]string) {
+	for _, mapping := range [][2]string{
+		{"distinguished_name", attributes.DistinguishedName},
+		{"username", attributes.Username},
+		{"display_name", attributes.DisplayName},
+		{"family_name", attributes.FamilyName},
+		{"given_name", attributes.GivenName},
+		{"middle_name", attributes.MiddleName},
+		{"nickname", attributes.Nickname},
+		{"gender", attributes.Gender},
+		{"birthdate", attributes.Birthdate},
+		{"website", attributes.Website},
+		{"profile", attributes.Profile},
+		{"picture", attributes.Picture},
+		{"zoneinfo", attributes.ZoneInfo},
+		{"locale", attributes.Locale},
+		{"phone_number", attributes.PhoneNumber},
+		{"phone_extension", attributes.PhoneExtension},
+		{"street_address", attributes.StreetAddress},
+		{"locality", attributes.Locality},
+		{"region", attributes.Region},
+		{"postal_code", attributes.PostalCode},
+		{"country", attributes.Country},
+		{"mail", attributes.Mail},
+		{"member_of", attributes.MemberOf},
+		{"group_name", attributes.GroupName},
+		{"group_member", attributes.GroupMember},
+	} {
+		if mapping[1] != "" {
+			mappings = append(mappings, mapping)
+		}
+	}
+
+	return mappings
+}
+
+func validateFileAuthenticationBackendUserManagement(config *schema.AuthenticationBackendFile, validator *schema.StructValidator) {
+	for _, name := range config.UserManagement.RequiredAttributes {
+		if attribute, ok := authentication.LookupUserAttribute(name); ok && attribute.RequiredFile {
+			continue
+		}
+
+		if extra, ok := strings.CutPrefix(name, authentication.PrefixAttributeExtra); ok {
+			if _, ok = config.ExtraAttributes[extra]; ok {
+				continue
+			}
+		}
+
+		validator.Push(fmt.Errorf(errFmtFileAuthBackendUserManagementRequiredAttributeNotSupported, name))
+	}
+}
+
+func validateLDAPAuthenticationBackendUserManagementRDNTemplate(config *schema.Configuration, validator *schema.StructValidator) {
+	ldap := config.AuthenticationBackend.LDAP
+
+	if ldap.UserManagement.CreatedUsersRDNFormat == "" {
+		return
+	}
+
+	tmpl, err := authentication.NewRDNTemplate(ldap.UserManagement.CreatedUsersRDNFormat)
+	if err != nil {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateInvalid, err))
+
+		return
+	}
+
+	walker := &rdnTemplateWalker{}
+
+	walker.walk(tmpl.Root)
+
+	for _, action := range walker.actions {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateActionUnsupported, action))
+	}
+
+	if len(walker.fields) == 0 && len(walker.actions) == 0 {
+		validator.Push(errors.New(errFmtLDAPAuthBackendUserManagementRDNTemplateNoFields))
+	}
+
+	required := append(authentication.GetBaseRequiredAttributesForImplementation(ldap.Implementation), ldap.UserManagement.RequiredAttributes...)
+
+	for _, field := range walker.fields {
+		if attribute, ok := authentication.LookupUserAttribute(field); !ok || attribute.Value == nil || !attribute.IsMappedLDAP(&ldap.Attributes) {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported, field))
+
+			continue
+		}
+
+		if !slices.Contains(required, field) {
+			validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNTemplateFieldNotRequired, field))
+		}
+	}
+}
+
+func validateLDAPAuthenticationBackendUserManagementRDNAttribute(config *schema.Configuration, validator *schema.StructValidator) {
+	um := &config.AuthenticationBackend.LDAP.UserManagement
+
+	if um.CreatedUsersRDNAttribute == "" {
+		if um.CreatedUsersRDNFormat != "" {
+			validator.Push(errors.New(errFmtLDAPAuthBackendUserManagementRDNAttributeRequired))
+
+			return
+		}
+
+		if config.AuthenticationBackend.LDAP.Implementation == schema.LDAPImplementationActiveDirectory {
+			um.CreatedUsersRDNAttribute = "cn"
+		} else {
+			um.CreatedUsersRDNAttribute = config.AuthenticationBackend.LDAP.Attributes.Username
+		}
+	}
+
+	if um.CreatedUsersRDNAttribute != "" && !reLDAPAttributeName.MatchString(um.CreatedUsersRDNAttribute) {
+		validator.Push(fmt.Errorf(errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid, um.CreatedUsersRDNAttribute))
+	}
+}
+
+type rdnTemplateWalker struct {
+	fields  []string
+	actions []string
+}
+
+func (w *rdnTemplateWalker) walk(node parse.Node) {
+	switch n := node.(type) {
+	case *parse.ListNode:
+		if n == nil {
+			return
+		}
+
+		for _, child := range n.Nodes {
+			w.walk(child)
+		}
+	case *parse.ActionNode:
+		w.pipe(n.Pipe)
+	case *parse.IfNode:
+		w.pipe(n.Pipe)
+		w.walk(n.List)
+		w.walk(n.ElseList)
+	case *parse.RangeNode:
+		w.actions = append(w.actions, "range")
+	case *parse.WithNode:
+		w.actions = append(w.actions, "with")
+	case *parse.TemplateNode:
+		w.actions = append(w.actions, "template")
+	}
+}
+
+func (w *rdnTemplateWalker) pipe(pipe *parse.PipeNode) {
+	for _, cmd := range pipe.Cmds {
+		for _, arg := range cmd.Args {
+			w.arg(arg)
+		}
+	}
+}
+
+func (w *rdnTemplateWalker) arg(node parse.Node) {
+	switch n := node.(type) {
+	case *parse.PipeNode:
+		w.pipe(n)
+	case *parse.ChainNode:
+		w.arg(n.Node)
+		w.field(n.String())
+	case *parse.FieldNode:
+		w.field(strings.Join(n.Ident, "."))
+	case *parse.VariableNode:
+		if n.Ident[0] != "$" {
+			if len(n.Ident) > 1 {
+				w.field(strings.Join(n.Ident, "."))
+			}
+
+			return
+		}
+
+		if name := strings.Join(n.Ident[1:], "."); name != "" {
+			w.field(name)
+		} else {
+			w.field(".")
+		}
+	case *parse.DotNode:
+		w.field(".")
+	}
+}
+
+func (w *rdnTemplateWalker) field(name string) {
+	if !slices.Contains(w.fields, name) {
+		w.fields = append(w.fields, name)
 	}
 }
 

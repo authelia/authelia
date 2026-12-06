@@ -72,15 +72,21 @@ refresh this value, and `disable` will never refresh the profile.
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-This setting controls if users can reset their password from the web frontend or not.
+This setting controls if users can start a password reset themselves from the web frontend or not. When
+[administration and user management](../miscellaneous/administration.md) are enabled an administrator can still send
+any user a password reset email, and the pages and endpoints which complete the reset stay available.
 
 #### custom_url
 
 {{< confkey type="string" required="no" >}}
 
 The custom password reset URL. The scheme must be either `http` or `https`; any other scheme is rejected at startup.
-This replaces the inbuilt password reset functionality and disables the endpoints if this is configured to anything
-other than nothing or an empty string.
+This replaces the inbuilt start of the password reset, including the password reset link on the login page, if this is
+configured to anything other than nothing or an empty string. It disables the endpoint users use to start a reset, and
+the endpoints which complete a reset unless administration and user management are enabled.
+
+A password reset which an administrator sends is still completed on the Authelia password reset page and does not use
+the `custom_url`.
 
 ### password_change
 

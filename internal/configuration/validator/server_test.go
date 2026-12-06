@@ -56,6 +56,9 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 					ResetPassword: schema.IdentityValidationResetPassword{
 						JWTSecret: "dfgdfgdzfgdgdfgdfg",
 					},
+					ElevatedSession: schema.IdentityValidationElevatedSession{
+						Characters: 8,
+					},
 				},
 			},
 			expected: schema.ServerEndpointRateLimits{

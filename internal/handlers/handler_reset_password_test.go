@@ -6,15 +6,18 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/mail"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -277,6 +280,38 @@ func TestResetPasswordDELETE(t *testing.T) {
 			fasthttp.StatusOK,
 			nil,
 		},
+		{
+			"ShouldRevokeAdminToken",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestRevokeExpectations(t, mock, jti, ActionAdminResetPassword)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldRevokeAdminTokenWhenUserManagementDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestRevokeExpectations(t, mock, jti, ActionAdminResetPassword)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldRevokeSelfServiceTokenWhenSelfServiceDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.Disable = true
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestRevokeExpectations(t, mock, jti, ActionResetPassword)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -345,6 +380,88 @@ func TestResetPasswordPOST(t *testing.T) {
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: unexpected end of JSON input")
+			},
+		},
+		{
+			"ShouldHandlePasswordTooLongAsPolicyError",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("a", passwordMaxLength+1)))
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), templates.EmailEventValues{
+							Title:       eventLogActionPasswordResetFailure,
+							DisplayName: testDisplayName,
+							RemoteIP:    "0.0.0.0",
+							Details:     map[string]any{"Action": "Password Reset"},
+							BodyPrefix:  eventEmailActionPasswordModifyPrefix,
+							BodyEvent:   eventEmailActionPasswordReset,
+							BodySuffix:  eventEmailReasonPasswordPolicy,
+						}).
+						Return(nil),
+				)
+			},
+			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred checking the new password against the password policy", "password exceeds the maximum length of 256 bytes")
+			},
+		},
+		{
+			"ShouldHandlePasswordTooLongMultiByteAsPolicyError",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("é", passwordMaxLength/2)+"a"))
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetailsCached(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), templates.EmailEventValues{
+							Title:       eventLogActionPasswordResetFailure,
+							DisplayName: testDisplayName,
+							RemoteIP:    "0.0.0.0",
+							Details:     map[string]any{"Action": "Password Reset"},
+							BodyPrefix:  eventEmailActionPasswordModifyPrefix,
+							BodyEvent:   eventEmailActionPasswordReset,
+							BodySuffix:  eventEmailReasonPasswordPolicy,
+						}).
+						Return(nil),
+				)
+			},
+			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred checking the new password against the password policy", "password exceeds the maximum length of 256 bytes")
+			},
+		},
+		{
+			"ShouldAcceptPasswordAtMaximumLengthMultiByte",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"password":"%s"}`, strings.Repeat("é", passwordMaxLength/2)))
+
+				mock.UserProviderMock.
+					EXPECT().
+					UpdatePassword(testUsername, strings.Repeat("é", passwordMaxLength/2)).
+					Return(fmt.Errorf("failed to update"))
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred updating the user password", "failed to update")
 			},
 		},
 		{
@@ -573,6 +690,175 @@ func TestResetPasswordPOST(t *testing.T) {
 			},
 		},
 		{
+			"ShouldNotWritePasswordChangedDateWhenAdministrationDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = false
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+
+				mock.StorageMock.
+					EXPECT().
+					UpdatePasswordChangedDateByUsername(gomock.Any(), gomock.Any(), gomock.Any()).
+					Times(0)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldUpdatePasswordChangedDateWithoutEmail",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Providers.Clock = &mock.Clock
+
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, mock.Clock.Now()).
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldRecordPasswordChangedDateUnderCanonicalUsername",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				mock.Ctx.Providers.Clock = &mock.Clock
+
+				username := "Alice"
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.PasswordResetUsername = &username
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword("Alice", "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails("Alice").
+						Return(&authentication.UserDetails{Username: "alice", DisplayName: testDisplayName}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, "alice", mock.Clock.Now()).
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails("Alice").
+						Return(&authentication.UserDetails{Username: "alice", DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldNotWritePasswordChangedDateWhenCanonicalUsernameLookupFails",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(nil, fmt.Errorf("lookup failed")),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to resolve the canonical username of user 'john' to update their password changed date", "lookup failed")
+			},
+		},
+		{
+			"ShouldLogWhenPasswordChangedDateWriteFails",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.StorageMock.
+						EXPECT().
+						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
+						Return(fmt.Errorf("metadata failed")),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+				)
+			},
+			`{"status":"OK"}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to update user password changed date for user 'john'", "metadata failed")
+			},
+		},
+		{
 			"ShouldHandleNotificationError",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setTestPasswordResetUsername(t, mock)
@@ -588,6 +874,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+
 					mock.NotifierMock.
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
@@ -616,6 +903,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+
 					mock.NotifierMock.
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), templates.EmailEventValues{
@@ -637,6 +925,276 @@ func TestResetPasswordPOST(t *testing.T) {
 
 				require.NoError(t, err)
 				assert.Nil(t, us.PasswordResetUsername)
+			},
+		},
+		{
+			"ShouldClearAdminElevation",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				username := testUsername
+
+				us.Username = testUsername
+				us.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+				us.PasswordResetUsername = &username
+				us.Elevations.User = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
+				us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.StorageMock.
+						EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			``,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, testUsername, us.Username)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Nil(t, us.Elevations.Admin)
+				assert.NotNil(t, us.Elevations.User)
+			},
+		},
+		{
+			"ShouldClearAdminElevationWhenRevokeFails",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				username := testUsername
+
+				us.Username = testUsername
+				us.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+				us.PasswordResetUsername = &username
+				us.Elevations.User = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
+				us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.StorageMock.
+						EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(errors.New("storage unavailable")),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			``,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, testUsername, us.Username)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Nil(t, us.Elevations.Admin)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password reset", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
+			},
+		},
+		{
+			"ShouldResetWithAdminGrantWhenResetDisabledWithUserManagement",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.Disable = true
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestPasswordResetGrant(t, mock, ActionAdminResetPassword)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				setTestPasswordResetSuccessExpectations(mock)
+			},
+			``,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
+			},
+		},
+		{
+			"ShouldRefuseSelfServiceGrantWhenSelfServiceDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.Disable = true
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestPasswordResetGrant(t, mock, ActionResetPassword)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred resetting the password as the identity verification token action 'ResetPassword' is not allowed as the self-service password reset is disabled", nil)
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
+			},
+		},
+		{
+			"ShouldRefuseSelfServiceGrantWhenCustomURLWithUserManagement",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestPasswordResetGrant(t, mock, ActionResetPassword)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred resetting the password as the identity verification token action 'ResetPassword' is not allowed as the self-service password reset is disabled", nil)
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
+			},
+		},
+		{
+			"ShouldRefuseAdminGrantWhenUserManagementDisabled",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true}
+
+				setTestPasswordResetGrant(t, mock, ActionAdminResetPassword)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred resetting the password as the identity verification token action 'AdminResetPassword' is not allowed as user management is disabled", nil)
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
+			},
+		},
+		{
+			"ShouldRefuseGrantWithOtherAction",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestPasswordResetGrant(t, mock, "OtherAction")
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred resetting the password as the identity verification token action 'OtherAction' is not allowed as it is not a password reset action", nil)
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
+			},
+		},
+		{
+			"ShouldTreatEmptyActionAsSelfService",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.Disable = true
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true, EnableUserManagement: true}
+
+				setTestPasswordResetUsername(t, mock)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred resetting the password as the identity verification token action 'ResetPassword' is not allowed as the self-service password reset is disabled", nil)
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+			},
+		},
+		{
+			"ShouldHandleSaveSessionErrorWhenRefusingGrant",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration = schema.Administration{Enabled: true}
+
+				repository := setupTestFailingSessionRepository(t, mock)
+
+				setTestPasswordResetGrant(t, mock, ActionAdminResetPassword)
+
+				repository.errDelete = errTestSessionBackend
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+			},
+			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred saving the session while clearing the password reset state", "error occurred deleting session from backend: backend unavailable")
+			},
+		},
+		{
+			"ShouldClearActionOnSuccess",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestPasswordResetGrant(t, mock, ActionResetPassword)
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				setTestPasswordResetSuccessExpectations(mock)
+			},
+			``,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
 			},
 		},
 		{
@@ -671,6 +1229,206 @@ func TestResetPasswordPOST(t *testing.T) {
 
 			if tc.expectedf != nil {
 				tc.expectedf(t, mock)
+			}
+		})
+	}
+}
+
+func TestResetPasswordIdentityStart(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Username string
+		Groups   []string
+		Admin    bool
+	}{
+		{
+			Name:     "ShouldStartResetForUser",
+			Username: testUsername,
+			Groups:   []string{"users"},
+		},
+		{
+			Name:     "ShouldStartResetForAdministrator",
+			Username: testUsername,
+			Groups:   []string{"admins"},
+			Admin:    true,
+		},
+		{
+			Name:     "ShouldStoreCanonicalUsername",
+			Username: "JOHN",
+			Groups:   []string{"users"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = "secret"
+
+			if tc.Admin {
+				us, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				us.Username = testUsername
+				us.SetOneFactorPassword(mock.Clock.Now(), false)
+				us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+			}
+
+			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"username":"%s"}`, tc.Username))
+
+			mock.UserProviderMock.EXPECT().
+				GetDetails(tc.Username).
+				Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}, Groups: tc.Groups}, nil)
+
+			mock.StorageMock.EXPECT().
+				SaveIdentityVerification(mock.Ctx, gomock.Cond(func(verification model.IdentityVerification) bool {
+					return verification.Username == testUsername && verification.Action == ActionResetPassword
+				})).
+				Return(nil)
+
+			mock.NotifierMock.EXPECT().
+				Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Reset your password", gomock.Any(), gomock.Any()).
+				Return(nil)
+
+			ResetPasswordIdentityStart(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+		})
+	}
+}
+
+func TestResetPasswordIdentityFinish(t *testing.T) {
+	jti := uuid.Must(uuid.Parse("01020304-0506-4722-8910-111213141500"))
+
+	userManagement := schema.Administration{Enabled: true, EnableUserManagement: true}
+	customURL := url.URL{Scheme: "https", Host: "reset.example.com"}
+
+	testCases := []struct {
+		Name           string
+		Action         string
+		Disable        bool
+		CustomURL      url.URL
+		Administration schema.Administration
+		Accepted       bool
+		ExpectedReason string
+	}{
+		{
+			Name:     "ShouldAcceptSelfServiceTokenWhenSelfServiceEnabled",
+			Action:   ActionResetPassword,
+			Accepted: true,
+		},
+		{
+			Name:           "ShouldRejectSelfServiceTokenWhenResetDisabledWithUserManagement",
+			Action:         ActionResetPassword,
+			Disable:        true,
+			Administration: userManagement,
+			ExpectedReason: "Error occurred handling the password reset identity verification token, the token action 'ResetPassword' is not allowed as the self-service password reset is disabled",
+		},
+		{
+			Name:           "ShouldRejectSelfServiceTokenWhenCustomURLWithUserManagement",
+			Action:         ActionResetPassword,
+			CustomURL:      customURL,
+			Administration: userManagement,
+			ExpectedReason: "Error occurred handling the password reset identity verification token, the token action 'ResetPassword' is not allowed as the self-service password reset is disabled",
+		},
+		{
+			Name:           "ShouldAcceptAdminTokenWhenResetEnabledWithUserManagement",
+			Action:         ActionAdminResetPassword,
+			Administration: userManagement,
+			Accepted:       true,
+		},
+		{
+			Name:           "ShouldAcceptAdminTokenWhenResetDisabledWithUserManagement",
+			Action:         ActionAdminResetPassword,
+			Disable:        true,
+			Administration: userManagement,
+			Accepted:       true,
+		},
+		{
+			Name:           "ShouldAcceptAdminTokenWhenCustomURLWithUserManagement",
+			Action:         ActionAdminResetPassword,
+			CustomURL:      customURL,
+			Administration: userManagement,
+			Accepted:       true,
+		},
+		{
+			Name:           "ShouldRejectAdminTokenWhenUserManagementDisabled",
+			Action:         ActionAdminResetPassword,
+			ExpectedReason: "Error occurred handling the password reset identity verification token, the token action 'AdminResetPassword' is not allowed as user management is disabled",
+		},
+		{
+			Name:           "ShouldRejectAdminTokenWhenAdministrationEnabledWithoutUserManagement",
+			Action:         ActionAdminResetPassword,
+			Administration: schema.Administration{Enabled: true},
+			ExpectedReason: "Error occurred handling the password reset identity verification token, the token action 'AdminResetPassword' is not allowed as user management is disabled",
+		},
+		{
+			Name:           "ShouldRejectTokenWithOtherAction",
+			Action:         "OtherAction",
+			Administration: userManagement,
+			ExpectedReason: "Error occurred handling the password reset identity verification token, the token action 'OtherAction' is not allowed as it is not a password reset action",
+		},
+		{
+			Name:           "ShouldStoreActionInSessionForSelfServiceToken",
+			Action:         ActionResetPassword,
+			Administration: userManagement,
+			Accepted:       true,
+		},
+		{
+			Name:           "ShouldStoreActionInSessionForAdminToken",
+			Action:         ActionAdminResetPassword,
+			Administration: userManagement,
+			Accepted:       true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
+			mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.Disable = tc.Disable
+			mock.Ctx.Configuration.AuthenticationBackend.PasswordReset.CustomURL = tc.CustomURL
+			mock.Ctx.Configuration.Administration = tc.Administration
+
+			setTestIdentityVerificationTokenBody(t, mock, newTestIdentityVerificationClaim(t, mock, jti, tc.Action), jwt.SigningMethodHS256, testJWTSecret)
+
+			mock.StorageMock.EXPECT().FindIdentityVerification(mock.Ctx, jti.String()).Return(true, nil)
+
+			if tc.Accepted {
+				mock.StorageMock.EXPECT().ConsumeIdentityVerification(mock.Ctx, jti.String(), model.NewNullIP(net.ParseIP("0.0.0.0"))).Return(nil)
+			}
+
+			ResetPasswordIdentityFinish(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+			us, err := mock.Ctx.GetSession()
+
+			require.NoError(t, err)
+
+			if tc.Accepted {
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+				require.NotNil(t, us.PasswordResetUsername)
+				assert.Equal(t, testUsername, *us.PasswordResetUsername)
+				assert.Equal(t, tc.Action, us.PasswordResetAction)
+			} else {
+				assert.Equal(t, `{"status":"KO","code":"operation_failed","message":"Operation failed."}`, string(mock.Ctx.Response.Body()))
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Equal(t, "", us.PasswordResetAction)
+
+				entries := mock.Hook.AllEntries()
+
+				require.GreaterOrEqual(t, len(entries), 2)
+				AssertLogEntryMessageAndError(t, entries[len(entries)-2], tc.ExpectedReason, nil)
+				AssertLogEntryMessageAndError(t, entries[len(entries)-1], fmt.Sprintf("Error occurred handling the identity verification token, the token action '%s' is not allowed by the endpoint", tc.Action), nil)
 			}
 		})
 	}
@@ -728,6 +1486,19 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail},
 			"",
 		},
+		{
+			"ShouldReturnCanonicalUsername",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"JOHN"}`)
+
+				mock.UserProviderMock.
+					EXPECT().
+					GetDetails("JOHN").
+					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil)
+			},
+			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail},
+			"",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -758,7 +1529,7 @@ func TestResetPasswordIdentityVerificationFinish(t *testing.T) {
 
 	defer mock.Close()
 
-	resetPasswordIdentityVerificationFinish(mock.Ctx, testUsername)
+	resetPasswordIdentityVerificationFinish(mock.Ctx, testUsername, ActionResetPassword)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
@@ -777,7 +1548,7 @@ func TestResetPasswordIdentityVerificationFinishShouldHandleGetSessionError(t *t
 
 	mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 
-	resetPasswordIdentityVerificationFinish(mock.Ctx, testUsername)
+	resetPasswordIdentityVerificationFinish(mock.Ctx, testUsername, ActionResetPassword)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
@@ -810,6 +1581,71 @@ func setTestIdentityVerificationTokenBody(t *testing.T, mock *mocks.MockAuthelia
 	require.NoError(t, err)
 
 	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"token":"%s"}`, signed))
+}
+
+func setTestPasswordResetGrant(t *testing.T, mock *mocks.MockAutheliaCtx, action string) {
+	t.Helper()
+
+	us, err := mock.Ctx.GetSession()
+
+	require.NoError(t, err)
+
+	username := testUsername
+
+	us.PasswordResetUsername = &username
+	us.PasswordResetAction = action
+
+	require.NoError(t, mock.Ctx.SaveSession(&us))
+}
+
+func setTestPasswordResetSuccessExpectations(mock *mocks.MockAutheliaCtx) {
+	calls := []any{
+		mock.UserProviderMock.
+			EXPECT().
+			UpdatePassword(testUsername, "password123").
+			Return(nil),
+	}
+
+	if mock.Ctx.Configuration.Administration.Enabled {
+		calls = append(calls, mock.UserProviderMock.
+			EXPECT().
+			GetDetails(testUsername).
+			Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+			mock.StorageMock.
+				EXPECT().
+				UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, gomock.Any()).
+				Return(nil))
+	}
+
+	calls = append(calls,
+		mock.UserProviderMock.
+			EXPECT().
+			GetDetails(testUsername).
+			Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+		mock.NotifierMock.
+			EXPECT().
+			Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
+			Return(nil),
+	)
+
+	gomock.InOrder(calls...)
+}
+
+func setTestRevokeExpectations(t *testing.T, mock *mocks.MockAutheliaCtx, jti uuid.UUID, action string) {
+	t.Helper()
+
+	setTestIdentityVerificationTokenBody(t, mock, newTestIdentityVerificationClaim(t, mock, jti, action), jwt.SigningMethodHS256, testJWTSecret)
+
+	gomock.InOrder(
+		mock.StorageMock.
+			EXPECT().
+			LoadIdentityVerification(mock.Ctx, jti.String()).
+			Return(&model.IdentityVerification{JTI: jti, Username: testUsername, Action: action}, nil),
+		mock.StorageMock.
+			EXPECT().
+			RevokeIdentityVerification(mock.Ctx, jti.String(), model.NewNullIP(net.ParseIP("0.0.0.0"))).
+			Return(nil),
+	)
 }
 
 func setTestPasswordResetUsername(t *testing.T, mock *mocks.MockAutheliaCtx) {

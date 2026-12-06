@@ -13,6 +13,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -109,7 +110,7 @@ func ResetPasswordDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if verification.Action != ActionResetPassword {
+	if !isPasswordResetAction(verification.Action) {
 		ctx.GetLogger().Errorf("Error occurred revoking the identity verification token, the token action '%s' does not match the endpoint action '%s' which is not allowed", claims.Action, ActionResetPassword)
 		ctx.SetJSONError(messageOperationFailed)
 
@@ -174,6 +175,12 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	username := *userSession.PasswordResetUsername
 
+	if isPasswordResetGrantRefused(ctx, &userSession) {
+		ctx.SetJSONError(messageUnableToResetPassword)
+
+		return
+	}
+
 	var requestBody resetPasswordStep2RequestBody
 
 	if err = ctx.ParseBody(&requestBody); err != nil {
@@ -183,7 +190,11 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.Providers.PasswordPolicy.Check(requestBody.Password); err != nil {
+	if err = validatePasswordLength(requestBody.Password); err == nil {
+		err = ctx.Providers.PasswordPolicy.Check(requestBody.Password)
+	}
+
+	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred checking the new password against the password policy")
 		ctx.SetJSONError(messagePasswordWeak)
 
@@ -210,9 +221,15 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	ctx.GetLogger().Debugf("Password of user %s has been reset", username)
 
+	recordResetPasswordChanged(ctx, username)
 	handleClearPasswordChangeRequired(ctx, username)
 
 	userSession.PasswordResetUsername = nil
+	userSession.PasswordResetAction = ""
+
+	if err = middlewares.RevokeAdminElevation(ctx, &userSession); err != nil {
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred revoking the administrator session elevation after the password reset")
+	}
 
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred saving the session while updating the password reset state")
@@ -261,6 +278,35 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	}
 }
 
+func isPasswordResetGrantRefused(ctx *middlewares.AutheliaCtx, userSession *session.UserSession) (refused bool) {
+	action := userSession.PasswordResetAction
+
+	if action == "" {
+		action = ActionResetPassword
+	}
+
+	reason := passwordResetActionRefusal(&ctx.Configuration, action)
+
+	if reason == "" {
+		return false
+	}
+
+	ctx.GetLogger().Errorf("Error occurred resetting the password as the identity verification token action '%s' is not allowed as %s", action, reason)
+
+	userSession.PasswordResetUsername = nil
+	userSession.PasswordResetAction = ""
+
+	if err := ctx.SaveSession(userSession); err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred saving the session while clearing the password reset state")
+	}
+
+	return true
+}
+
+func isPasswordResetAction(action string) bool {
+	return action == ActionResetPassword || action == ActionAdminResetPassword
+}
+
 func identityRetrieverFromStorage(ctx *middlewares.AutheliaCtx) (*session.Identity, error) {
 	var requestBody resetPasswordStep1RequestBody
 
@@ -279,7 +325,7 @@ func identityRetrieverFromStorage(ctx *middlewares.AutheliaCtx) (*session.Identi
 	}
 
 	return &session.Identity{
-		Username:    requestBody.Username,
+		Username:    details.Username,
 		DisplayName: details.DisplayName,
 		Email:       details.Emails[0],
 	}, nil
@@ -297,7 +343,7 @@ var ResetPasswordIdentityStart = middlewares.IdentityVerificationStart(middlewar
 	IdentityRetrieverFunc:   identityRetrieverFromStorage,
 }, middlewares.NewTimingAttackDelay(10, time.Millisecond*500))
 
-func resetPasswordIdentityVerificationFinish(ctx *middlewares.AutheliaCtx, username string) {
+func resetPasswordIdentityVerificationFinish(ctx *middlewares.AutheliaCtx, username, action string) {
 	var (
 		userSession session.UserSession
 		err         error
@@ -312,12 +358,56 @@ func resetPasswordIdentityVerificationFinish(ctx *middlewares.AutheliaCtx, usern
 	}
 
 	userSession.PasswordResetUsername = &username
+	userSession.PasswordResetAction = action
 
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Unable to enable password reset in session for user '%s'", userSession.Username)
 	}
 }
 
-// ResetPasswordIdentityFinish the handler for finishing the identity validation.
+// ResetPasswordIdentityFinish the handler for finishing the identity validation. It accepts a self-service token while
+// the self-service password reset is enabled and an administrator token while user management is enabled.
 var ResetPasswordIdentityFinish = middlewares.IdentityVerificationFinish(
-	middlewares.IdentityVerificationFinishArgs{ActionClaim: ActionResetPassword}, resetPasswordIdentityVerificationFinish)
+	middlewares.IdentityVerificationFinishArgs{IsActionValidFunc: isPasswordResetActionValid}, resetPasswordIdentityVerificationFinish)
+
+func isPasswordResetActionValid(ctx *middlewares.AutheliaCtx, action string) bool {
+	if reason := passwordResetActionRefusal(&ctx.Configuration, action); reason != "" {
+		ctx.GetLogger().Errorf("Error occurred handling the password reset identity verification token, the token action '%s' is not allowed as %s", action, reason)
+
+		return false
+	}
+
+	return true
+}
+
+func passwordResetActionRefusal(config *schema.Configuration, action string) (reason string) {
+	switch action {
+	case ActionResetPassword:
+		if !middlewares.IsPasswordResetSelfServiceEnabled(config) {
+			return "the self-service password reset is disabled"
+		}
+	case ActionAdminResetPassword:
+		if !middlewares.IsPasswordResetAdminEnabled(config) {
+			return "user management is disabled"
+		}
+	default:
+		return "it is not a password reset action"
+	}
+
+	return ""
+}
+
+func recordResetPasswordChanged(ctx *middlewares.AutheliaCtx, username string) {
+	if !ctx.Configuration.Administration.Enabled {
+		return
+	}
+
+	details, err := ctx.Providers.UserProvider.GetDetails(username)
+	if err != nil || details == nil {
+		ctx.GetLogger().WithError(err).Errorf("failed to resolve the canonical username of user '%s' to update their password changed date", username)
+
+		return
+	}
+
+	recordUserPasswordChanged(ctx, details.Username)
+}

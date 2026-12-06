@@ -39,6 +39,8 @@ func ValidateConfiguration(config *schema.Configuration, validator *schema.Struc
 
 	validateDefault2FAMethod(config, validator)
 
+	ValidateAdministration(config, validator)
+
 	ValidateTheme(config, validator)
 
 	ValidateLog(config, validator)
@@ -49,9 +51,11 @@ func ValidateConfiguration(config *schema.Configuration, validator *schema.Struc
 
 	ValidateWebAuthn(config, validator)
 
+	validateAdministrationElevatedSessionSecondFactor(config, validator)
+
 	ValidateIdentityValidation(config, validator)
 
-	ValidateAuthenticationBackend(&config.AuthenticationBackend, validator)
+	ValidateAuthenticationBackend(config, validator)
 
 	ValidateDefinitions(config, validator)
 
