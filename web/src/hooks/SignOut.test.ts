@@ -76,3 +76,15 @@ it("returns stable callback", () => {
     const callback2 = result.current;
     expect(callback1).toBe(callback2);
 });
+
+it("clears the stored table state on sign out", () => {
+    (useRouterNavigate as any).mockReturnValue(vi.fn());
+    (useSearchParams as any).mockReturnValue([new URLSearchParams("")]);
+    window.localStorage.setItem("datatable:john:t:v3", "{}");
+
+    const { result } = renderHook(() => useSignOut());
+
+    result.current(false);
+
+    expect(Object.keys(window.localStorage.getAll())).not.toContain("datatable:john:t:v3");
+});

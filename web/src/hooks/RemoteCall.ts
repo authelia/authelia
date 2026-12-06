@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 type PromisifiedFunction<Ret> = (..._args: any) => Promise<Ret>;
 
@@ -17,12 +17,15 @@ export function useRemoteCall<Ret>(
     const [data, setData] = useState(undefined as Ret | undefined);
     const [inProgress, setInProgress] = useState(false);
     const [error, setError] = useState(undefined as Error | undefined);
+    const generationRef = useRef(0);
 
     const resetDataOnCall = options?.resetDataOnCall ?? false;
 
     const fnCallback = useCallback(() => fn(), [fn]);
 
     const triggerCallback = useCallback(() => {
+        const generation = ++generationRef.current;
+
         (async () => {
             try {
                 setInProgress(true);
@@ -33,12 +36,14 @@ export function useRemoteCall<Ret>(
                 }
 
                 const res = await fnCallback();
-                setData(res);
+
+                if (generation === generationRef.current) setData(res);
             } catch (err) {
                 console.error(err);
-                setError(err as Error);
+
+                if (generation === generationRef.current) setError(err as Error);
             } finally {
-                setInProgress(false);
+                if (generation === generationRef.current) setInProgress(false);
             }
         })();
     }, [setInProgress, setError, fnCallback, resetDataOnCall]);

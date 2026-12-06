@@ -13,8 +13,10 @@ const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
     fetchConfiguration: vi.fn(),
+    fetchState: vi.fn(),
     fetchUserInfo: vi.fn(),
-    userInfo: { display_name: "John Doe", emails: ["john@example.com"], groups: [] } as any,
+    state: { username: "johndoe" } as any,
+    userInfo: { display_name: "John Doe", emails: ["john@example.com"] } as any,
     userInfoError: null as Error | null,
 }));
 
@@ -31,6 +33,10 @@ vi.mock("@contexts/NotificationsContext", () => ({
         createErrorNotification: mocks.createErrorNotification,
         createSuccessNotification: mocks.createSuccessNotification,
     }),
+}));
+
+vi.mock("@hooks/State", () => ({
+    useAutheliaState: () => [mocks.state, mocks.fetchState, false, undefined],
 }));
 
 vi.mock("@hooks/UserInfo", () => ({
@@ -91,8 +97,9 @@ beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.configuration = { password_change_disabled: false };
     mocks.configurationError = null;
-    mocks.userInfo = { display_name: "John Doe", emails: ["john@example.com"], groups: [] };
+    mocks.userInfo = { display_name: "John Doe", emails: ["john@example.com"] };
     mocks.userInfoError = null;
+    mocks.state = { username: "johndoe" };
     getElevationMock.mockResolvedValue(elevated);
 });
 
@@ -103,7 +110,7 @@ afterEach(() => {
 describe("rendering", () => {
     it("renders user info and change password button", () => {
         render(<SecurityView />);
-        expect(screen.getByText(/John Doe/)).toBeInTheDocument();
+        expect(screen.getByText("Display Name: John Doe")).toBeInTheDocument();
         expect(screen.getByText("Change Password")).toBeInTheDocument();
     });
 
@@ -408,4 +415,17 @@ describe("password change flow", () => {
 
         await waitFor(() => expect(screen.getByTestId("change-password-dialog")).toHaveAttribute("data-open", "false"));
     });
+});
+
+it("renders the username and display name", () => {
+    render(<SecurityView />);
+    expect(screen.getByText("Username: johndoe")).toBeInTheDocument();
+    expect(screen.getByText("Display Name: John Doe")).toBeInTheDocument();
+    expect(screen.getByText("john@example.com")).toBeInTheDocument();
+});
+
+it("renders an empty username while the state is unknown", () => {
+    mocks.state = undefined;
+    render(<SecurityView />);
+    expect(screen.getByText("Username:")).toBeInTheDocument();
 });

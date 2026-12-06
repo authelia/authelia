@@ -6,6 +6,7 @@ import { useCallback } from "react";
 
 import { useSearchParams } from "react-router";
 
+import { clearTableState } from "@components/DataTable/useTableState";
 import { LogoutRoute as SignOutRoute } from "@constants/Routes";
 import { RedirectionRestoreURL, RedirectionURL } from "@constants/SearchParams";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
@@ -16,6 +17,8 @@ export function useSignOut() {
 
     return useCallback(
         (preserve: boolean) => {
+            clearTableState();
+
             if (preserve) {
                 if (!query.has(RedirectionURL)) {
                     navigate(SignOutRoute, preserve, preserve, preserve);

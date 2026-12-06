@@ -25,6 +25,7 @@ import { useQueryParam } from "@hooks/QueryParam";
 import LoginLayout from "@layouts/LoginLayout";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postFirstFactor } from "@services/Password";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 import ExternalIdentityForm from "@views/LoginPortal/FirstFactor/ExternalIdentityForm";
 import ExternalIdentityLinkNotice from "@views/LoginPortal/FirstFactor/ExternalIdentityLinkNotice";
 import PasskeyForm from "@views/LoginPortal/FirstFactor/PasskeyForm";
@@ -121,6 +122,15 @@ const FirstFactorForm = function (props: Props) {
             if (password === "") {
                 setPasswordError(true);
             }
+            return;
+        }
+
+        if (isPasswordTooLong(password)) {
+            setPasswordError(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
+
             return;
         }
 

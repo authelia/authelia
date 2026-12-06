@@ -158,6 +158,22 @@ describe("rendering", () => {
     });
 });
 
+describe("self-service reset disabled", () => {
+    afterEach(() => {
+        document.body.dataset.resetpassword = "true";
+    });
+
+    it("completes the reset when self-service reset is disabled", async () => {
+        document.body.dataset.resetpassword = "false";
+
+        await renderReady();
+
+        expect(completeProcessMock).toHaveBeenCalledWith("test-token");
+        expect(getPassword1()).not.toBeDisabled();
+        expect(getPassword2()).not.toBeDisabled();
+    });
+});
+
 describe("process initiation", () => {
     it("starts the process once a token becomes available", async () => {
         queryParam.token = undefined;
@@ -434,5 +450,24 @@ describe("password visibility toggle", () => {
         await waitFor(() => expect(getPassword1()).toHaveAttribute("type", "password"));
         expect(getPassword2()).toHaveAttribute("type", "password");
         expect(toggle).toHaveAttribute("aria-pressed", "false");
+    });
+});
+
+describe("password length", () => {
+    it("rejects a new password longer than the maximum bytes", async () => {
+        await renderReady();
+
+        const value = "é".repeat(129);
+
+        fireEvent.change(getPassword1(), { target: { value } });
+        fireEvent.change(getPassword2(), { target: { value } });
+        fireEvent.click(getReset());
+
+        await waitFor(() =>
+            expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+                "The password must not be longer than {{max}} bytes",
+            ),
+        );
+        expect(resetPasswordMock).not.toHaveBeenCalled();
     });
 });

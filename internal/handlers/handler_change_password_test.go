@@ -25,6 +25,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
@@ -220,7 +221,9 @@ func TestChangePasswordPOST(t *testing.T) {
 				tc.Setup(t, mock)
 			}
 
-			ChangePasswordPOST(mock.Ctx)
+			expectChangePasswordAttempt(mock, tc.ExpectedStatus == fasthttp.StatusOK)
+
+			ChangePasswordPOST(nil)(mock.Ctx)
 
 			assert.Equal(t, tc.ExpectedStatus, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.Expected, string(mock.Ctx.Response.Body()))
@@ -274,7 +277,9 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 			Emails: []string{testEmail},
 		}, nil)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
@@ -347,7 +352,9 @@ func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
 				GetDetails(testUsername).
 				Return(&authentication.UserDetails{}, nil)
 
-			ChangePasswordPOST(mock.Ctx)
+			expectChangePasswordAttempt(mock, true)
+
+			ChangePasswordPOST(nil)(mock.Ctx)
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -448,7 +455,9 @@ func TestChangePasswordPOST_ShouldClearTheAttributeAndDestroyTheHeldSession(t *t
 		Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
 		Return(nil)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -499,7 +508,9 @@ func TestChangePasswordPOST_ShouldEndTheHeldSessionWhenTheClearFails(t *testing.
 			Return(&authentication.UserDetails{Username: testUsername}, nil),
 	)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -563,7 +574,7 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordPolicyNotMet(t *testing.T) {
 
 	mock.Ctx.Providers.PasswordPolicy = passwordPolicy
 
-	ChangePasswordPOST(mock.Ctx)
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to change password for user as their new password was weak or empty", map[string]any{"username": testUsername, "error": "the supplied password does not met the security policy"})
 
@@ -590,7 +601,7 @@ func TestChangePasswordPOST_ShouldFailWhenRequestBodyIsInvalid(t *testing.T) {
 
 	mock.Ctx.Request.SetBody([]byte(`{invalid json`))
 
-	ChangePasswordPOST(mock.Ctx)
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to change password for user: unable to parse request body", map[string]any{"username": testUsername, "error": regexp.MustCompile(`^(unable to parse body: .+|unable to validate body: .+|Body is not valid)$`)})
 
@@ -616,7 +627,12 @@ func TestChangePasswordPOSTPasswordLength(t *testing.T) {
 			OldPassword: testPasswordOld,
 			NewPassword: testPasswordNew,
 			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword, newPassword string) {
-				mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, newPassword).Return(authentication.ErrIncorrectPassword)
+				expectChangePasswordBanCheck(mock)
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, newPassword).Return(authentication.ErrIncorrectPassword),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(newChangePasswordAttempt(mock, false))).Return(nil),
+				)
 			},
 			Status:  fasthttp.StatusUnauthorized,
 			Body:    `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
@@ -627,28 +643,37 @@ func TestChangePasswordPOSTPasswordLength(t *testing.T) {
 			Name:        "ShouldRejectOldPasswordTooLongAsIncorrect",
 			OldPassword: strings.Repeat("a", passwordMaxLength+1),
 			NewPassword: testPasswordNew,
-			Setup:       nil,
-			Status:      fasthttp.StatusUnauthorized,
-			Body:        `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
-			Message:     "Unable to change password for user as their old password was incorrect",
-			Error:       "incorrect password: password exceeds the maximum length of 256 bytes",
+			Setup: func(mock *mocks.MockAutheliaCtx, _, _ string) {
+				expectChangePasswordAttempt(mock, false)
+			},
+			Status:  fasthttp.StatusUnauthorized,
+			Body:    `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Message: "Unable to change password for user as their old password was incorrect",
+			Error:   "incorrect password: password exceeds the maximum length of 256 bytes",
 		},
 		{
 			Name:        "ShouldRejectOldPasswordTooLongMultiByteAsIncorrect",
 			OldPassword: strings.Repeat("é", passwordMaxLength/2) + "a",
 			NewPassword: testPasswordNew,
-			Setup:       nil,
-			Status:      fasthttp.StatusUnauthorized,
-			Body:        `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
-			Message:     "Unable to change password for user as their old password was incorrect",
-			Error:       "incorrect password: password exceeds the maximum length of 256 bytes",
+			Setup: func(mock *mocks.MockAutheliaCtx, _, _ string) {
+				expectChangePasswordAttempt(mock, false)
+			},
+			Status:  fasthttp.StatusUnauthorized,
+			Body:    `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Message: "Unable to change password for user as their old password was incorrect",
+			Error:   "incorrect password: password exceeds the maximum length of 256 bytes",
 		},
 		{
 			Name:        "ShouldCheckOldPasswordAtMaximumLengthMultiByte",
 			OldPassword: strings.Repeat("é", passwordMaxLength/2),
 			NewPassword: testPasswordNew,
 			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword, newPassword string) {
-				mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, newPassword).Return(authentication.ErrIncorrectPassword)
+				expectChangePasswordBanCheck(mock)
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, newPassword).Return(authentication.ErrIncorrectPassword),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(newChangePasswordAttempt(mock, false))).Return(nil),
+				)
 			},
 			Status:  fasthttp.StatusUnauthorized,
 			Body:    `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
@@ -724,13 +749,205 @@ func TestChangePasswordPOSTPasswordLength(t *testing.T) {
 
 			mock.Ctx.Request.SetBody(body)
 
-			ChangePasswordPOST(mock.Ctx)
+			delayer := &testDelayer{}
+
+			ChangePasswordPOST(delayer)(mock.Ctx)
 
 			assert.Equal(t, tc.Status, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.Body, string(mock.Ctx.Response.Body()))
 			assert.Equal(t, "application/json; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
 
+			assert.True(t, delayer.delayed)
+			assert.False(t, delayer.successful)
+
 			mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, tc.Message, map[string]any{"username": testUsername, "error": tc.Error})
+		})
+	}
+}
+
+func TestChangePasswordPOSTRegulation(t *testing.T) {
+	testCases := []struct {
+		Name        string
+		OldPassword string
+		Session     func(mock *mocks.MockAutheliaCtx, userSession *session.UserSession)
+		Setup       func(mock *mocks.MockAutheliaCtx, oldPassword string)
+		Status      int
+		Body        string
+		Successful  bool
+		Message     string
+		Error       any
+	}{
+		{
+			Name:        "ShouldMarkIncorrectOldPassword",
+			OldPassword: testPasswordOld,
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword string) {
+				expectChangePasswordBanCheck(mock)
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, testPasswordNew).Return(authentication.ErrIncorrectPassword),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(newChangePasswordAttempt(mock, false))).Return(nil),
+				)
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Unable to change password for user as their old password was incorrect",
+			Error:      "incorrect password",
+		},
+		{
+			Name:        "ShouldMarkOldPasswordTooLongAsIncorrect",
+			OldPassword: strings.Repeat("a", passwordMaxLength+1),
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, _ string) {
+				expectChangePasswordAttempt(mock, false)
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Unable to change password for user as their old password was incorrect",
+			Error:      "incorrect password: password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:        "ShouldRejectBannedUserWithoutCheckingPassword",
+			OldPassword: testPasswordOld,
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, _ string) {
+				gomock.InOrder(
+					mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),
+					mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).Return([]model.BannedUser{{ID: 1, Username: testUsername, Source: "regulation"}}, nil),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(model.AuthenticationAttempt{
+						Username:   testUsername,
+						Successful: false,
+						Banned:     true,
+						Time:       mock.Clock.Now(),
+						Type:       regulation.AuthType1FA,
+						RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
+					})).Return(nil),
+				)
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Unsuccessful 1FA authentication attempt by user 'john' and they are banned until never expires",
+			Error:      nil,
+		},
+		{
+			Name:        "ShouldRejectBannedIPRecordingTheUsername",
+			OldPassword: testPasswordOld,
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, _ string) {
+				gomock.InOrder(
+					mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return([]model.BannedIP{{ID: 1, IP: model.IP{IP: mock.Ctx.RemoteIP()}, Source: "regulation"}}, nil),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(model.AuthenticationAttempt{
+						Username:   testUsername,
+						Successful: false,
+						Banned:     true,
+						Time:       mock.Clock.Now(),
+						Type:       regulation.AuthType1FA,
+						RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
+					})).Return(nil),
+				)
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Unsuccessful 1FA authentication attempt by user 'john' and they are banned until never expires",
+			Error:      nil,
+		},
+		{
+			Name:        "ShouldFailWhenRegulationCheckFails",
+			OldPassword: testPasswordOld,
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, _ string) {
+				mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, fmt.Errorf("failed to load"))
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Failed to perform 1FA authentication regulation for user 'john'",
+			Error:      "failed to load",
+		},
+		{
+			Name:        "ShouldMarkSuccessfulChange",
+			OldPassword: testPasswordOld,
+			Session:     nil,
+			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword string) {
+				expectChangePasswordAttempt(mock, true)
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, testPasswordNew).Return(nil),
+					mock.UserProviderMock.EXPECT().GetDetails(testUsername).Return(&authentication.UserDetails{Username: testUsername}, nil),
+				)
+			},
+			Status:     fasthttp.StatusOK,
+			Body:       `{"status":"OK"}`,
+			Successful: true,
+			Message:    "user has no email address configured",
+			Error:      nil,
+		},
+		{
+			Name:        "ShouldMarkIncorrectOldPasswordForPasswordChangeRequiredUsername",
+			OldPassword: testPasswordOld,
+			Session: func(mock *mocks.MockAutheliaCtx, userSession *session.UserSession) {
+				userSession.Username = ""
+				userSession.SetPasswordChangeRequired(mock.Clock.Now(), testUsername)
+			},
+			Setup: func(mock *mocks.MockAutheliaCtx, oldPassword string) {
+				expectChangePasswordBanCheck(mock)
+
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().ChangePassword(testUsername, oldPassword, testPasswordNew).Return(authentication.ErrIncorrectPassword),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(newChangePasswordAttempt(mock, false))).Return(nil),
+				)
+			},
+			Status:     fasthttp.StatusUnauthorized,
+			Body:       `{"status":"KO","code":"password_incorrect","message":"Incorrect Password"}`,
+			Successful: false,
+			Message:    "Unable to change password for user as their old password was incorrect",
+			Error:      "incorrect password",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = testUsername
+
+			if tc.Session != nil {
+				tc.Session(mock, &userSession)
+			}
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+			if tc.Setup != nil {
+				tc.Setup(mock, tc.OldPassword)
+			}
+
+			body, err := json.Marshal(changePasswordRequestBody{OldPassword: tc.OldPassword, NewPassword: testPasswordNew})
+			require.NoError(t, err)
+
+			mock.Ctx.Request.SetBody(body)
+
+			delayer := &testDelayer{}
+
+			ChangePasswordPOST(delayer)(mock.Ctx)
+
+			assert.Equal(t, tc.Status, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.Body, string(mock.Ctx.Response.Body()))
+			assert.True(t, delayer.delayed)
+			assert.Equal(t, tc.Successful, delayer.successful)
+
+			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), tc.Message, tc.Error)
 		})
 	}
 }
@@ -767,7 +984,9 @@ func TestChangePasswordPOST_ShouldFailWhenOldPasswordIsIncorrect(t *testing.T) {
 		ChangePassword(testUsername, oldPassword, newPassword).
 		Return(authentication.ErrIncorrectPassword)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, false)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to change password for user as their old password was incorrect", map[string]any{"username": testUsername, "error": "incorrect password"})
 
@@ -812,7 +1031,9 @@ func TestChangePasswordPOST_ShouldFailWhenPasswordReuseIsNotAllowed(t *testing.T
 		ChangePassword(testUsername, oldPassword, newPassword).
 		Return(authentication.ErrPasswordWeak)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordBanCheck(mock)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to change password for user as their new password was weak or empty", map[string]any{"username": testUsername, "error": "your supplied password does not meet the password policy requirements"})
 
@@ -862,7 +1083,9 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testin
 			Emails: []string{},
 		}, nil)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
@@ -910,7 +1133,9 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenNotificationFails(t *tes
 		Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
 		Return(fmt.Errorf("notifier: smtp: failed to send message: connection refused"))
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	mock.AssertLogEntryAdvanced(t, 0, logrus.DebugLevel, "Unable to notify user of password change", map[string]any{"username": testUsername, "email": nil, "error": regexp.MustCompile(`^notifier: smtp: failed to .*: .+$`)})
 
@@ -923,7 +1148,7 @@ func TestChangePasswordPOST_ShouldFailWhenSessionProviderUnavailable(t *testing.
 
 	mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 
-	ChangePasswordPOST(mock.Ctx)
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
@@ -956,7 +1181,9 @@ func TestChangePasswordPOST_ShouldFailWhenAuthenticationFails(t *testing.T) {
 		ChangePassword(testUsername, testPasswordOld, testPasswordNew).
 		Return(authentication.ErrAuthenticationFailed)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, false)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 
@@ -989,7 +1216,9 @@ func TestChangePasswordPOST_ShouldFailWhenChangePasswordErrorIsUnknown(t *testin
 		ChangePassword(testUsername, testPasswordOld, testPasswordNew).
 		Return(fmt.Errorf("ldap: connection refused"))
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordBanCheck(mock)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
@@ -1026,7 +1255,9 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserDetailsAreUnavailabl
 		GetDetails(testUsername).
 		Return(nil, fmt.Errorf("user not found"))
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -1054,7 +1285,7 @@ func TestChangePasswordPOST_ShouldFailWhenSessionCannotBeRegenerated(t *testing.
 
 	mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
 
-	ChangePasswordPOST(mock.Ctx)
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusInternalServerError, mock.Ctx.Response.StatusCode())
 
@@ -1069,3 +1300,29 @@ const (
 	testPasswordOld = "old_password123"
 	testPasswordNew = "new_password456"
 )
+
+func expectChangePasswordBanCheck(mock *mocks.MockAutheliaCtx) {
+	gomock.InOrder(
+		mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),
+		mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).Return(nil, nil),
+	)
+}
+
+func expectChangePasswordAttempt(mock *mocks.MockAutheliaCtx, successful bool) {
+	gomock.InOrder(
+		mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),
+		mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).Return(nil, nil),
+		mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(newChangePasswordAttempt(mock, successful))).Return(nil),
+	)
+}
+
+func newChangePasswordAttempt(mock *mocks.MockAutheliaCtx, successful bool) model.AuthenticationAttempt {
+	return model.AuthenticationAttempt{
+		Username:   testUsername,
+		Successful: successful,
+		Banned:     false,
+		Time:       mock.Clock.Now(),
+		Type:       regulation.AuthType1FA,
+		RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
+	}
+}

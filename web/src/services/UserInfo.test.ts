@@ -9,8 +9,10 @@ import {
     isMethod2FA,
     postUserInfo,
     setPreferred2FAMethod,
+    to2FAString,
     toMethod2FA,
     toSecondFactorMethod,
+    toSecondFactorMethodOptional,
 } from "@services/UserInfo";
 
 vi.mock("@models/Methods", () => ({
@@ -70,4 +72,21 @@ it("sets preferred 2fa method", async () => {
     const result = await setPreferred2FAMethod(SecondFactorMethod.MobilePush);
     expect(PostWithOptionalResponse).toHaveBeenCalledWith("/user/2fa", { method: "mobile_push" });
     expect(result).toBe("response");
+});
+
+it("converts to an optional second factor method", () => {
+    expect(toSecondFactorMethodOptional("totp")).toBe(SecondFactorMethod.TOTP);
+    expect(toSecondFactorMethodOptional("webauthn")).toBe(SecondFactorMethod.WebAuthn);
+    expect(toSecondFactorMethodOptional("mobile_push")).toBe(SecondFactorMethod.MobilePush);
+    expect(toSecondFactorMethodOptional("")).toBeUndefined();
+    expect(toSecondFactorMethodOptional(undefined)).toBeUndefined();
+    expect(toSecondFactorMethodOptional("unknown")).toBeUndefined();
+});
+
+it("converts a second factor method to a display string", () => {
+    const translate = (key: string) => `[${key}]`;
+
+    expect(to2FAString(SecondFactorMethod.TOTP, translate)).toBe("[TOTP]");
+    expect(to2FAString(SecondFactorMethod.WebAuthn, translate)).toBe("[WebAuthn]");
+    expect(to2FAString(SecondFactorMethod.MobilePush, translate)).toBe("[Mobile Push]");
 });

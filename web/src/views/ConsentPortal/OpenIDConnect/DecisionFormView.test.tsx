@@ -944,3 +944,22 @@ it("does not render the client logo when client_logo_uri is omitted", async () =
 
     expect(container.querySelector("#openid-consent-client-logo")).toBeNull();
 });
+
+it("reports inline and does not reauthenticate when the password is longer than the maximum bytes", async () => {
+    await renderLoaded(response({ require_login: true }));
+
+    await acceptToReauthentication();
+
+    await act(async () => {
+        fireEvent.change(screen.getByLabelText("Password"), { target: { value: "é".repeat(129) } });
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /Submit/ }));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The password must not be longer than {{max}} bytes");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(postFirstFactorReauthenticate).not.toHaveBeenCalled();
+    expect(postConsentResponseAccept).not.toHaveBeenCalled();
+});

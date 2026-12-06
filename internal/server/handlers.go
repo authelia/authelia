@@ -294,7 +294,9 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 	}
 
 	if !config.AuthenticationBackend.PasswordChange.Disable {
-		r.POST("/api/change-password", middlewarePasswordChange(handlers.ChangePasswordPOST))
+		delayerPasswordChange := middlewares.NewTimingAttackDelay(10, time.Second).SetRecord(true)
+
+		r.POST("/api/change-password", middlewarePasswordChange(handlers.ChangePasswordPOST(delayerPasswordChange)))
 	}
 
 	r.GET("/api/user/info", middleware1FA(handlers.UserInfoGET))
