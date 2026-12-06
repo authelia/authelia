@@ -625,7 +625,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateAddressFiel
 		},
 	}
 
-	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=address.street_address,address.locality,address.region,address.postal_code,address.country", username), updateData)
+	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=street_address,locality,region,postal_code,country", username), updateData)
 
 	s.Assert().Equal(http.StatusOK, res.StatusCode,
 		fmt.Sprintf("Failed to update user: %s", string(body)))
@@ -640,7 +640,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateAddressFiel
 
 	err := json.Unmarshal(body, &response)
 	s.Assert().NoError(err)
-	s.Assert().NotNil(response.Data.Address)
+	s.Require().NotNil(response.Data.Address)
 	s.Assert().Equal("123 Main St", response.Data.Address.StreetAddress)
 	s.Assert().Equal("Springfield", response.Data.Address.Locality)
 	s.Assert().Equal("IL", response.Data.Address.Region)
@@ -662,7 +662,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateSingleAddre
 			"country":        "USA",
 		},
 	}
-	res, _ := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=address.street_address,address.locality,address.region,address.postal_code,address.country", username), setupData)
+	res, _ := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=street_address,locality,region,postal_code,country", username), setupData)
 	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	updateData := map[string]interface{}{
@@ -671,7 +671,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateSingleAddre
 		},
 	}
 
-	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=address.region", username), updateData)
+	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=region", username), updateData)
 
 	s.Assert().Equal(http.StatusOK, res.StatusCode,
 		fmt.Sprintf("Failed to update user: %s", string(body)))
@@ -686,7 +686,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateSingleAddre
 
 	err := json.Unmarshal(body, &response)
 	s.Assert().NoError(err)
-	s.Assert().NotNil(response.Data.Address)
+	s.Require().NotNil(response.Data.Address)
 	s.Assert().Equal("CA", response.Data.Address.Region)
 	s.Assert().Equal("123 Main St", response.Data.Address.StreetAddress)
 	s.Assert().Equal("Springfield", response.Data.Address.Locality)
@@ -708,7 +708,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateMultipleAdd
 			"country":        "USA",
 		},
 	}
-	res, _ := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=address.street_address,address.locality,address.region,address.postal_code,address.country", username), setupData)
+	res, _ := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=street_address,locality,region,postal_code,country", username), setupData)
 	s.Assert().Equal(http.StatusOK, res.StatusCode)
 
 	updateData := map[string]interface{}{
@@ -718,7 +718,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateMultipleAdd
 		},
 	}
 
-	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=address.region,address.postal_code", username), updateData)
+	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=region,postal_code", username), updateData)
 
 	s.Assert().Equal(http.StatusOK, res.StatusCode,
 		fmt.Sprintf("Failed to update user: %s", string(body)))
@@ -733,7 +733,7 @@ func (s *UserManagementAPIScenario) Test_ChangeUserPATCH_ShouldUpdateMultipleAdd
 
 	err := json.Unmarshal(body, &response)
 	s.Assert().NoError(err)
-	s.Assert().NotNil(response.Data.Address)
+	s.Require().NotNil(response.Data.Address)
 	s.Assert().Equal("NY", response.Data.Address.Region)
 	s.Assert().Equal("10001", response.Data.Address.PostalCode)
 	s.Assert().Equal("123 Main St", response.Data.Address.StreetAddress)
