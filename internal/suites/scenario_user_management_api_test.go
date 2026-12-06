@@ -16,6 +16,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
+func TestUserManagementScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewUserManagementAPIScenario())
+}
+
 const adminUsername = "john"
 
 const adminPassword = "password"
@@ -54,14 +62,6 @@ func (s *UserManagementAPIScenario) SetupTest() {
 func (s *UserManagementAPIScenario) TearDownTest() {
 	s.logout()
 	s.cleanupTestFixtures()
-}
-
-func TestUserManagementScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementAPIScenario())
 }
 
 func (s *UserManagementAPIScenario) cleanupTestFixtures() {

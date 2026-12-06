@@ -28,14 +28,6 @@ func (s *UserManagementFileScenario) SetupTest() {
 	s.UserManagementAPIScenario.SetupTest()
 }
 
-func TestUserManagementFileScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementFileScenario())
-}
-
 func (s *UserManagementFileScenario) Test_NewUserPOST_ShouldErrorWhenCreatingUserWithNonexistentGroups() {
 	s.T().Skip("File provider allows arbitrary group names")
 }

@@ -12,6 +12,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestUserManagementOpenLDAPScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewUserManagementOpenLDAPScenario())
+}
+
 type UserManagementOpenLDAPScenario struct {
 	UserManagementAPIScenario
 }
@@ -26,14 +34,6 @@ func (s *UserManagementOpenLDAPScenario) SetupSuite() {
 
 func (s *UserManagementOpenLDAPScenario) SetupTest() {
 	s.UserManagementAPIScenario.SetupTest()
-}
-
-func TestUserManagementOpenLDAPScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementOpenLDAPScenario())
 }
 
 func (s *UserManagementOpenLDAPScenario) Test_NewUserPOST_OpenLDAP_ShouldCreateNewUser() {

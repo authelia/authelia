@@ -20,6 +20,737 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestLDAPUserManagementRequiredAttributesValidation(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Setup    func(config *schema.Configuration)
+		Expected []string
+	}{
+		{
+			Name: "ShouldAcceptMappedAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"username", "password", "mail", "given_name", "family_name", "street_address", "locality", "common_name"}
+			},
+		},
+		{
+			Name: "ShouldRejectUnmappedAttribute",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"mail", "phone_number"}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name: "ShouldAcceptExtraAttributesByName",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"employee_id", "isActive"}
+			},
+		},
+		{
+			Name: "ShouldRejectUnsatisfiableAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"address", "address.street_address", "groups", "full_name", "emails", "employeeNumber", "extra.employee_id"}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'address' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'address.street_address' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'groups' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'full_name' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'emails' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'employeeNumber' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'extra.employee_id' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name: "ShouldRejectProtectedExtraAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["userPassword"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["UNICODEPWD"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "ad_secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["userAccountControl"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "account_control", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "integer"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'UNICODEPWD' can't be used when user management is enabled: the attribute controls the password or the state of the account",
+				"authentication_backend: ldap: attributes: extra: attribute 'userAccountControl' can't be used when user management is enabled: the attribute controls the password or the state of the account",
+				"authentication_backend: ldap: attributes: extra: attribute 'userPassword' can't be used when user management is enabled: the attribute controls the password or the state of the account",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributesNamedAsUserManagementAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "password", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["mail"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["cn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "common_name", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'group_name'",
+				"authentication_backend: ldap: attributes: extra: cn: attribute name 'common_name' can't be used when user management is enabled: the name is a user management attribute",
+				"authentication_backend: ldap: attributes: extra: description: attribute name 'password' can't be used when user management is enabled: the name is a user management attribute",
+				"authentication_backend: ldap: attributes: extra: attribute 'mail' can't be used when user management is enabled: the attribute is already mapped by the option 'mail'",
+				"authentication_backend: ldap: attributes: extra: mail: attribute name 'mail' can't be used when user management is enabled: the name is a user management attribute",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributeKeyedPasswordWithoutName",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["password"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: password: attribute name 'password' can't be used when user management is enabled: the name is a user management attribute",
+			},
+		},
+		{
+			Name: "ShouldReportReservedExtraAttributeNameOnce",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["uid"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "username", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: uid: attribute name 'username' is reserved",
+				"authentication_backend: ldap: attributes: extra: attribute 'uid' can't be used when user management is enabled: the attribute is already mapped by the option 'username'",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributesKeyedAsMappedAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.DistinguishedName = "distinguishedName"
+				config.AuthenticationBackend.LDAP.Attributes.Nickname = "initials"
+				config.AuthenticationBackend.LDAP.Attributes.GroupMember = "member"
+				config.AuthenticationBackend.LDAP.Attributes.Extra["GIVENNAME"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "first", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["displayName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "shown_as", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["distinguishedName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "entry_dn", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["member"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "members", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string", MultiValued: true}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["memberOf"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "member_groups", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string", MultiValued: true}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["sn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "last", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["street"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "road", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'GIVENNAME' can't be used when user management is enabled: the attribute is already mapped by the option 'given_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'displayName' can't be used when user management is enabled: the attribute is already mapped by the option 'display_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'distinguishedName' can't be used when user management is enabled: the attribute is already mapped by the option 'distinguished_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'initials' can't be used when user management is enabled: the attribute is already mapped by the option 'nickname'",
+				"authentication_backend: ldap: attributes: extra: attribute 'member' can't be used when user management is enabled: the attribute is already mapped by the option 'group_member'",
+				"authentication_backend: ldap: attributes: extra: attribute 'memberOf' can't be used when user management is enabled: the attribute is already mapped by the option 'member_of'",
+				"authentication_backend: ldap: attributes: extra: attribute 'sn' can't be used when user management is enabled: the attribute is already mapped by the option 'family_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'street' can't be used when user management is enabled: the attribute is already mapped by the option 'street_address'",
+			},
+		},
+		{
+			Name: "ShouldReportEveryOptionMappingTheExtraAttribute",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.DisplayName = "cn"
+				config.AuthenticationBackend.LDAP.Attributes.Extra["cn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "full", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'display_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'group_name'",
+			},
+		},
+		{
+			Name: "ShouldAcceptExtraAttributeKeyedAsUnmappedAttribute",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldNotValidateMappedExtraAttributeKeysWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP.Attributes.Extra["givenName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "first", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldAcceptNonCollidingExtraAttributeNamedLikeLDAPKey",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["password"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "legacy_password_hint", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldNotValidateExtraAttributeNamesWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "password", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldNotValidateWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP.Attributes.Extra["userPassword"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"full_name"}
+			},
+		},
+		{
+			Name: "ShouldAcceptFileAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP = nil
+				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path:            "/tmp/users.yml",
+					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"employee_id": {ValueType: "string"}},
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"username", "password", "display_name", "given_name", "mail", "street_address", "phone_number", "extra.employee_id"},
+					},
+				}
+			},
+		},
+		{
+			Name: "ShouldRejectFileUnsatisfiableAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP = nil
+				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path:            "/tmp/users.yml",
+					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"employee_id": {ValueType: "string"}},
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"common_name", "groups", "address", "address.locality", "full_name", "employee_id", "extra.unknown"},
+					},
+				}
+			},
+			Expected: []string{
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'groups' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'address' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'address.locality' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'full_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'employee_id' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'extra.unknown' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+			},
+		},
+		{
+			Name: "ShouldNotValidateFileWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP = nil
+				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path: "/tmp/users.yml",
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"full_name"},
+					},
+				}
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := newUserManagementLDAPTestConfiguration()
+
+			if tc.Setup != nil {
+				tc.Setup(config)
+			}
+
+			validator := schema.NewStructValidator()
+
+			ValidateAuthenticationBackend(config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.Expected))
+
+			for i, expected := range tc.Expected {
+				assert.EqualError(t, validator.Errors()[i], expected)
+			}
+		})
+	}
+}
+
+func TestValidateAuthenticationBackendUserManagement(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Administration schema.Administration
+		RequiredAttrs  []string
+		Expected       []string
+		NilLDAP        bool
+		NilConfig      bool
+		File           *schema.AuthenticationBackendFile
+	}{
+		{
+			Name:    "ShouldNotPanicWhenLDAPNil",
+			NilLDAP: true,
+		},
+		{
+			Name:      "ShouldNotPanicWhenConfigNil",
+			NilConfig: true,
+		},
+		{
+			Name:           "ShouldValidateWhenAdministrationDisabled",
+			Administration: schema.Administration{},
+			RequiredAttrs:  []string{"mail", "phone_number"},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name:           "ShouldValidateWhenAdministrationEnabled",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+			RequiredAttrs:  []string{"mail", "phone_number"},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name:    "ShouldValidateFileWhenLDAPNil",
+			NilLDAP: true,
+			File: &schema.AuthenticationBackendFile{
+				UserManagement: schema.AuthenticationBackendFileUserManagement{RequiredAttributes: []string{"mail", "common_name"}},
+			},
+			Expected: []string{
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+			},
+		},
+		{
+			Name:           "ShouldPassValidAttributesWhenAdministrationDisabled",
+			Administration: schema.Administration{},
+			RequiredAttrs:  []string{"mail"},
+			Expected:       nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Administration: tc.Administration,
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Attributes: schema.AuthenticationBackendLDAPAttributes{Mail: "mail"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							RequiredAttributes: tc.RequiredAttrs,
+							UserObjectClasses:  []string{"top", "person"},
+							GroupObjectClasses: []string{"top", "groupOfNames"},
+						},
+					},
+				},
+			}
+
+			if tc.NilLDAP {
+				config.AuthenticationBackend.LDAP = nil
+			}
+
+			config.AuthenticationBackend.File = tc.File
+
+			if tc.NilConfig {
+				config = nil
+			}
+
+			ValidateAuthenticationBackendUserManagement(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Expected, actual)
+		})
+	}
+}
+
+func TestValidateAuthenticationBackend(t *testing.T) {
+	testCases := []struct {
+		Name                      string
+		PermitUnauthenticatedBind bool
+		Administration            schema.Administration
+		ExternalIdentity          *schema.AuthenticationBackendExternalIdentity
+		Errors                    []string
+	}{
+		{
+			Name:             "ShouldValidateExternalIdentityWhenConfigured",
+			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
+			Errors:           []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
+		},
+		{
+			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
+			PermitUnauthenticatedBind: true,
+			Administration:            schema.Administration{Enabled: true, EnableUserManagement: true},
+			Errors:                    []string{"authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"},
+		},
+		{
+			Name:                      "ShouldAllowUnauthenticatedBindWithoutUserManagement",
+			PermitUnauthenticatedBind: true,
+		},
+		{
+			Name:                      "ShouldAllowUnauthenticatedBindWithAdministrationWithoutUserManagement",
+			PermitUnauthenticatedBind: true,
+			Administration:            schema.Administration{Enabled: true},
+		},
+		{
+			Name:           "ShouldAllowAuthenticatedBindWithUserManagement",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Administration: tc.Administration,
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset:    schema.AuthenticationBackendPasswordReset{Disable: true},
+					ExternalIdentity: tc.ExternalIdentity,
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation:            schema.LDAPImplementationCustom,
+						Address:                   &schema.AddressLDAP{Address: *testLDAPAddress},
+						BaseDN:                    testLDAPBaseDN,
+						UsersFilter:               "({username_attribute}={input})",
+						GroupsFilter:              "(cn={input})",
+						PermitUnauthenticatedBind: tc.PermitUnauthenticatedBind,
+						Attributes:                schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							UserObjectClasses:  []string{"top", "person"},
+							GroupObjectClasses: []string{"top", "groupOfNames"},
+						},
+					},
+				},
+			}
+
+			if !tc.PermitUnauthenticatedBind {
+				config.AuthenticationBackend.LDAP.User = testLDAPUser
+				config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+			}
+
+			ValidateAuthenticationBackend(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Errors, actual)
+			assert.Len(t, validator.Warnings(), 0)
+		})
+	}
+}
+
+func TestValidateLDAPAuthenticationBackendUserManagementObjectClasses(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Have           schema.AuthenticationBackendLDAPUserManagement
+		Expected       schema.AuthenticationBackendLDAPUserManagement
+		Errors         []string
+	}{
+		{
+			Name:           "ShouldDefaultObjectClassesForRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.UserObjectClasses,
+				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.GroupObjectClasses,
+			},
+		},
+		{
+			Name:           "ShouldDefaultObjectClassesForActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.UserObjectClasses,
+				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.GroupObjectClasses,
+			},
+		},
+		{
+			Name:           "ShouldRequireObjectClassesForCustom",
+			Implementation: schema.LDAPImplementationCustom,
+			Errors: []string{
+				"authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers",
+				"authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers",
+			},
+		},
+		{
+			Name:           "ShouldKeepConfiguredObjectClasses",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  []string{"top", "person"},
+				GroupObjectClasses: []string{"top", "group"},
+			},
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  []string{"top", "person"},
+				GroupObjectClasses: []string{"top", "group"},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: tc.Implementation,
+						UserManagement: tc.Have,
+					},
+				},
+			}
+
+			validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Errors, actual)
+
+			if len(tc.Errors) == 0 {
+				assert.Equal(t, tc.Expected.UserObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses)
+				assert.Equal(t, tc.Expected.GroupObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses)
+			}
+		})
+	}
+}
+
+func TestLDAPUserManagementRDNAttributeValidation(t *testing.T) {
+	testCases := []struct {
+		name           string
+		implementation string
+		format         string
+		attribute      string
+		expected       string
+		errs           []string
+	}{
+		{
+			name:           "ShouldDefaultRDNAttributeActiveDirectory",
+			implementation: schema.LDAPImplementationActiveDirectory,
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldDefaultRDNAttributeRFC2307bis",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			expected:       "uid",
+		},
+		{
+			name:           "ShouldKeepConfiguredRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "cn",
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldKeepConfiguredRDNAttributeWithFormat",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			format:         "[[ .username ]]",
+			attribute:      "cn",
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldErrorWhenFormatSetWithoutRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			format:         "[[ .username ]]",
+			expected:       "",
+			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' must be configured when the option 'created_users_rdn_format' is configured"},
+		},
+		{
+			name:           "ShouldErrorOnInvalidRDNAttributeName",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "c n=x",
+			expected:       "c n=x",
+			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: 'c n=x' is not a valid attribute name"},
+		},
+		{
+			name:           "ShouldAllowNumericOIDRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "2.5.4.3",
+			expected:       "2.5.4.3",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: tc.implementation,
+						Attributes:     schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							CreatedUsersRDNFormat:    tc.format,
+							CreatedUsersRDNAttribute: tc.attribute,
+						},
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateLDAPAuthenticationBackendUserManagementRDNAttribute(config, validator)
+
+			assert.Equal(t, tc.expected, config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute)
+
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, err := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
+}
+
+func TestValidateLDAPUserManagementRDNTemplate(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Format   string
+		Required []string
+		Setup    func(config *schema.AuthenticationBackendLDAP)
+		Expected []string
+	}{
+		{
+			Name:   "ShouldSkipEmptyFormat",
+			Format: "",
+		},
+		{
+			Name:     "ShouldAcceptRequiredFields",
+			Format:   "[[ .given_name ]] [[ .family_name ]]",
+			Required: []string{"given_name"},
+		},
+		{
+			Name:   "ShouldAcceptBaseRequiredFields",
+			Format: "[[ .username ]]-[[ .mail ]]",
+		},
+		{
+			Name:     "ShouldAcceptEveryListedAttribute",
+			Format:   "[[ .username ]][[ .display_name ]][[ .given_name ]][[ .family_name ]][[ .middle_name ]][[ .nickname ]][[ .common_name ]][[ .gender ]][[ .birthdate ]][[ .website ]][[ .profile ]][[ .picture ]][[ .zoneinfo ]][[ .locale ]][[ .phone_number ]][[ .phone_extension ]][[ .mail ]][[ .street_address ]][[ .locality ]][[ .region ]][[ .postal_code ]][[ .country ]]",
+			Required: []string{"display_name", "given_name", "middle_name", "nickname", "common_name", "gender", "birthdate", "website", "profile", "picture", "zoneinfo", "locale", "phone_number", "phone_extension", "street_address", "locality", "region", "postal_code", "country"},
+		},
+		{
+			Name:     "ShouldAcceptBuiltinFunctionsAndVariables",
+			Format:   "[[ $name := .given_name ]][[ printf \"%s.%s\" $name $.family_name ]]",
+			Required: []string{"given_name"},
+		},
+		{
+			Name:   "ShouldRejectUndefinedFunction",
+			Format: "[[ .username | lower ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: function \"lower\" not defined",
+			},
+		},
+		{
+			Name:   "ShouldRejectInvalidSyntax",
+			Format: "[[ .given_name ",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: unclosed action",
+			},
+		},
+		{
+			Name:     "ShouldAcceptConditionWithoutElse",
+			Format:   "[[ if .nickname ]][[ .nickname ]]-[[ end ]][[ .username ]]",
+			Required: []string{"nickname"},
+		},
+		{
+			Name:   "ShouldWalkConditionBranches",
+			Format: "[[ if .middle_name ]][[ .middle_name ]][[ else if .nickname ]][[ .nickname ]][[ else ]][[ .given_name ]][[ end ]] [[ .family_name ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'middle_name' which is not a required attribute: add it to the option 'required_attributes'",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'nickname' which is not a required attribute: add it to the option 'required_attributes'",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'given_name' which is not a required attribute: add it to the option 'required_attributes'",
+			},
+		},
+		{
+			Name:   "ShouldRejectUnknownFields",
+			Format: "[[ .full_name ]][[ .emails ]][[ .address.locality ]][[ .employee_number ]][[ .password ]][[ .groups ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'full_name' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'emails' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'address.locality' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'employee_number' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'password' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'groups' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:     "ShouldRejectUnmappedField",
+			Format:   "[[ .phone_number ]]",
+			Required: []string{"phone_number"},
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.PhoneNumber = ""
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'phone_number' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectFieldNotRequired",
+			Format: "[[ .given_name ]] [[ .given_name ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'given_name' which is not a required attribute: add it to the option 'required_attributes'",
+			},
+		},
+		{
+			Name:   "ShouldRejectWholeData",
+			Format: "[[ . ]][[ $ ]][[ index . \"username\" ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '.' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectChainedField",
+			Format: "[[ (.username).x ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '(.username).x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectNestedField",
+			Format: "[[ .username.x ]][[ $.username.y ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.y' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectUnsupportedActions",
+			Format: "[[ define \"x\" ]][[ .username ]][[ end ]][[ range .username ]][[ . ]][[ end ]][[ with .mail ]][[ . ]][[ end ]][[ template \"x\" ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'range' action which is not supported: only fields, functions and the 'if' action are supported",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'with' action which is not supported: only fields, functions and the 'if' action are supported",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'template' action which is not supported: only fields, functions and the 'if' action are supported",
+			},
+		},
+		{
+			Name:   "ShouldRejectFormatWithoutFields",
+			Format: "  ",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name",
+			},
+		},
+		{
+			Name:   "ShouldRejectConstantFormat",
+			Format: "[[ \"john\" ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: schema.LDAPImplementationRFC2307bis,
+						Attributes:     newRDNTemplateTestAttributes(),
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							CreatedUsersRDNFormat:    tc.Format,
+							CreatedUsersRDNAttribute: "cn",
+							RequiredAttributes:       tc.Required,
+						},
+					},
+				},
+			}
+
+			if tc.Setup != nil {
+				tc.Setup(config.AuthenticationBackend.LDAP)
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.Expected))
+
+			for i, expected := range tc.Expected {
+				assert.EqualError(t, validator.Errors()[i], expected)
+			}
+		})
+	}
+}
+
 func TestShouldRaiseErrorWhenBothBackendsProvided(t *testing.T) {
 	validator := schema.NewStructValidator()
 	backendConfig := schema.Configuration{}
@@ -1585,483 +2316,6 @@ func (suite *LDAPImplementationSuite) NotEqualImplementationDefaults(expected sc
 	}
 }
 
-func TestLDAPUserManagementRequiredAttributesValidation(t *testing.T) {
-	testCases := []struct {
-		Name     string
-		Setup    func(config *schema.Configuration)
-		Expected []string
-	}{
-		{
-			Name: "ShouldAcceptMappedAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"username", "password", "mail", "given_name", "family_name", "street_address", "locality", "common_name"}
-			},
-		},
-		{
-			Name: "ShouldRejectUnmappedAttribute",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"mail", "phone_number"}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-			},
-		},
-		{
-			Name: "ShouldAcceptExtraAttributesByName",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"employee_id", "isActive"}
-			},
-		},
-		{
-			Name: "ShouldRejectUnsatisfiableAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"address", "address.street_address", "groups", "full_name", "emails", "employeeNumber", "extra.employee_id"}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'address' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'address.street_address' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'groups' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'full_name' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'emails' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'employeeNumber' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'extra.employee_id' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-			},
-		},
-		{
-			Name: "ShouldRejectProtectedExtraAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.Extra["userPassword"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["UNICODEPWD"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "ad_secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["userAccountControl"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "account_control", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "integer"}}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: attributes: extra: attribute 'UNICODEPWD' can't be used when user management is enabled: the attribute controls the password or the state of the account",
-				"authentication_backend: ldap: attributes: extra: attribute 'userAccountControl' can't be used when user management is enabled: the attribute controls the password or the state of the account",
-				"authentication_backend: ldap: attributes: extra: attribute 'userPassword' can't be used when user management is enabled: the attribute controls the password or the state of the account",
-			},
-		},
-		{
-			Name: "ShouldRejectExtraAttributesNamedAsUserManagementAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "password", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["mail"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["cn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "common_name", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'group_name'",
-				"authentication_backend: ldap: attributes: extra: cn: attribute name 'common_name' can't be used when user management is enabled: the name is a user management attribute",
-				"authentication_backend: ldap: attributes: extra: description: attribute name 'password' can't be used when user management is enabled: the name is a user management attribute",
-				"authentication_backend: ldap: attributes: extra: attribute 'mail' can't be used when user management is enabled: the attribute is already mapped by the option 'mail'",
-				"authentication_backend: ldap: attributes: extra: mail: attribute name 'mail' can't be used when user management is enabled: the name is a user management attribute",
-			},
-		},
-		{
-			Name: "ShouldRejectExtraAttributeKeyedPasswordWithoutName",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.Extra["password"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: attributes: extra: password: attribute name 'password' can't be used when user management is enabled: the name is a user management attribute",
-			},
-		},
-		{
-			Name: "ShouldReportReservedExtraAttributeNameOnce",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.Extra["uid"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "username", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: attributes: extra: uid: attribute name 'username' is reserved",
-				"authentication_backend: ldap: attributes: extra: attribute 'uid' can't be used when user management is enabled: the attribute is already mapped by the option 'username'",
-			},
-		},
-		{
-			Name: "ShouldRejectExtraAttributesKeyedAsMappedAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.DistinguishedName = "distinguishedName"
-				config.AuthenticationBackend.LDAP.Attributes.Nickname = "initials"
-				config.AuthenticationBackend.LDAP.Attributes.GroupMember = "member"
-				config.AuthenticationBackend.LDAP.Attributes.Extra["GIVENNAME"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "first", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["displayName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "shown_as", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["distinguishedName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "entry_dn", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["member"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "members", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string", MultiValued: true}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["memberOf"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "member_groups", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string", MultiValued: true}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["sn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "last", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.Attributes.Extra["street"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "road", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: attributes: extra: attribute 'GIVENNAME' can't be used when user management is enabled: the attribute is already mapped by the option 'given_name'",
-				"authentication_backend: ldap: attributes: extra: attribute 'displayName' can't be used when user management is enabled: the attribute is already mapped by the option 'display_name'",
-				"authentication_backend: ldap: attributes: extra: attribute 'distinguishedName' can't be used when user management is enabled: the attribute is already mapped by the option 'distinguished_name'",
-				"authentication_backend: ldap: attributes: extra: attribute 'initials' can't be used when user management is enabled: the attribute is already mapped by the option 'nickname'",
-				"authentication_backend: ldap: attributes: extra: attribute 'member' can't be used when user management is enabled: the attribute is already mapped by the option 'group_member'",
-				"authentication_backend: ldap: attributes: extra: attribute 'memberOf' can't be used when user management is enabled: the attribute is already mapped by the option 'member_of'",
-				"authentication_backend: ldap: attributes: extra: attribute 'sn' can't be used when user management is enabled: the attribute is already mapped by the option 'family_name'",
-				"authentication_backend: ldap: attributes: extra: attribute 'street' can't be used when user management is enabled: the attribute is already mapped by the option 'street_address'",
-			},
-		},
-		{
-			Name: "ShouldReportEveryOptionMappingTheExtraAttribute",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.DisplayName = "cn"
-				config.AuthenticationBackend.LDAP.Attributes.Extra["cn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "full", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-			Expected: []string{
-				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'display_name'",
-				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'group_name'",
-			},
-		},
-		{
-			Name: "ShouldAcceptExtraAttributeKeyedAsUnmappedAttribute",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-		},
-		{
-			Name: "ShouldNotValidateMappedExtraAttributeKeysWhenUserManagementDisabled",
-			Setup: func(config *schema.Configuration) {
-				config.Administration.EnableUserManagement = false
-				config.AuthenticationBackend.LDAP.Attributes.Extra["givenName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "first", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-		},
-		{
-			Name: "ShouldAcceptNonCollidingExtraAttributeNamedLikeLDAPKey",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP.Attributes.Extra["password"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "legacy_password_hint", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-		},
-		{
-			Name: "ShouldNotValidateExtraAttributeNamesWhenUserManagementDisabled",
-			Setup: func(config *schema.Configuration) {
-				config.Administration.EnableUserManagement = false
-				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "password", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-			},
-		},
-		{
-			Name: "ShouldNotValidateWhenUserManagementDisabled",
-			Setup: func(config *schema.Configuration) {
-				config.Administration.EnableUserManagement = false
-				config.AuthenticationBackend.LDAP.Attributes.Extra["userPassword"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
-				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"full_name"}
-			},
-		},
-		{
-			Name: "ShouldAcceptFileAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP = nil
-				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
-					Path:            "/tmp/users.yml",
-					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"employee_id": {ValueType: "string"}},
-					UserManagement: schema.AuthenticationBackendFileUserManagement{
-						RequiredAttributes: []string{"username", "password", "display_name", "given_name", "mail", "street_address", "phone_number", "extra.employee_id"},
-					},
-				}
-			},
-		},
-		{
-			Name: "ShouldRejectFileUnsatisfiableAttributes",
-			Setup: func(config *schema.Configuration) {
-				config.AuthenticationBackend.LDAP = nil
-				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
-					Path:            "/tmp/users.yml",
-					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"employee_id": {ValueType: "string"}},
-					UserManagement: schema.AuthenticationBackendFileUserManagement{
-						RequiredAttributes: []string{"common_name", "groups", "address", "address.locality", "full_name", "employee_id", "extra.unknown"},
-					},
-				}
-			},
-			Expected: []string{
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'groups' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'address' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'address.locality' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'full_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'employee_id' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'extra.unknown' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-			},
-		},
-		{
-			Name: "ShouldNotValidateFileWhenUserManagementDisabled",
-			Setup: func(config *schema.Configuration) {
-				config.Administration.EnableUserManagement = false
-				config.AuthenticationBackend.LDAP = nil
-				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
-					Path: "/tmp/users.yml",
-					UserManagement: schema.AuthenticationBackendFileUserManagement{
-						RequiredAttributes: []string{"full_name"},
-					},
-				}
-			},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			config := newUserManagementLDAPTestConfiguration()
-
-			if tc.Setup != nil {
-				tc.Setup(config)
-			}
-
-			validator := schema.NewStructValidator()
-
-			ValidateAuthenticationBackend(config, validator)
-
-			assert.Len(t, validator.Warnings(), 0)
-			require.Len(t, validator.Errors(), len(tc.Expected))
-
-			for i, expected := range tc.Expected {
-				assert.EqualError(t, validator.Errors()[i], expected)
-			}
-		})
-	}
-}
-
-func TestValidateAuthenticationBackendUserManagement(t *testing.T) {
-	testCases := []struct {
-		Name           string
-		Administration schema.Administration
-		RequiredAttrs  []string
-		Expected       []string
-		NilLDAP        bool
-		NilConfig      bool
-		File           *schema.AuthenticationBackendFile
-	}{
-		{
-			Name:    "ShouldNotPanicWhenLDAPNil",
-			NilLDAP: true,
-		},
-		{
-			Name:      "ShouldNotPanicWhenConfigNil",
-			NilConfig: true,
-		},
-		{
-			Name:           "ShouldValidateWhenAdministrationDisabled",
-			Administration: schema.Administration{},
-			RequiredAttrs:  []string{"mail", "phone_number"},
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-			},
-		},
-		{
-			Name:           "ShouldValidateWhenAdministrationEnabled",
-			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
-			RequiredAttrs:  []string{"mail", "phone_number"},
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
-			},
-		},
-		{
-			Name:    "ShouldValidateFileWhenLDAPNil",
-			NilLDAP: true,
-			File: &schema.AuthenticationBackendFile{
-				UserManagement: schema.AuthenticationBackendFileUserManagement{RequiredAttributes: []string{"mail", "common_name"}},
-			},
-			Expected: []string{
-				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
-			},
-		},
-		{
-			Name:           "ShouldPassValidAttributesWhenAdministrationDisabled",
-			Administration: schema.Administration{},
-			RequiredAttrs:  []string{"mail"},
-			Expected:       nil,
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			validator := schema.NewStructValidator()
-			config := &schema.Configuration{
-				Administration: tc.Administration,
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Attributes: schema.AuthenticationBackendLDAPAttributes{Mail: "mail"},
-						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
-							RequiredAttributes: tc.RequiredAttrs,
-							UserObjectClasses:  []string{"top", "person"},
-							GroupObjectClasses: []string{"top", "groupOfNames"},
-						},
-					},
-				},
-			}
-
-			if tc.NilLDAP {
-				config.AuthenticationBackend.LDAP = nil
-			}
-
-			config.AuthenticationBackend.File = tc.File
-
-			if tc.NilConfig {
-				config = nil
-			}
-
-			ValidateAuthenticationBackendUserManagement(config, validator)
-
-			actual := make([]string, 0, len(validator.Errors()))
-
-			for _, err := range validator.Errors() {
-				actual = append(actual, err.Error())
-			}
-
-			assert.ElementsMatch(t, tc.Expected, actual)
-		})
-	}
-}
-
-func TestValidateAuthenticationBackend(t *testing.T) {
-	testCases := []struct {
-		Name                      string
-		PermitUnauthenticatedBind bool
-		Administration            schema.Administration
-		ExternalIdentity          *schema.AuthenticationBackendExternalIdentity
-		Errors                    []string
-	}{
-		{
-			Name:             "ShouldValidateExternalIdentityWhenConfigured",
-			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
-			Errors:           []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
-		},
-		{
-			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
-			PermitUnauthenticatedBind: true,
-			Administration:            schema.Administration{Enabled: true, EnableUserManagement: true},
-			Errors:                    []string{"authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"},
-		},
-		{
-			Name:                      "ShouldAllowUnauthenticatedBindWithoutUserManagement",
-			PermitUnauthenticatedBind: true,
-		},
-		{
-			Name:                      "ShouldAllowUnauthenticatedBindWithAdministrationWithoutUserManagement",
-			PermitUnauthenticatedBind: true,
-			Administration:            schema.Administration{Enabled: true},
-		},
-		{
-			Name:           "ShouldAllowAuthenticatedBindWithUserManagement",
-			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			validator := schema.NewStructValidator()
-			config := &schema.Configuration{
-				Administration: tc.Administration,
-				AuthenticationBackend: schema.AuthenticationBackend{
-					PasswordReset:    schema.AuthenticationBackendPasswordReset{Disable: true},
-					ExternalIdentity: tc.ExternalIdentity,
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Implementation:            schema.LDAPImplementationCustom,
-						Address:                   &schema.AddressLDAP{Address: *testLDAPAddress},
-						BaseDN:                    testLDAPBaseDN,
-						UsersFilter:               "({username_attribute}={input})",
-						GroupsFilter:              "(cn={input})",
-						PermitUnauthenticatedBind: tc.PermitUnauthenticatedBind,
-						Attributes:                schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
-						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
-							UserObjectClasses:  []string{"top", "person"},
-							GroupObjectClasses: []string{"top", "groupOfNames"},
-						},
-					},
-				},
-			}
-
-			if !tc.PermitUnauthenticatedBind {
-				config.AuthenticationBackend.LDAP.User = testLDAPUser
-				config.AuthenticationBackend.LDAP.Password = testLDAPPassword
-			}
-
-			ValidateAuthenticationBackend(config, validator)
-
-			actual := make([]string, 0, len(validator.Errors()))
-
-			for _, err := range validator.Errors() {
-				actual = append(actual, err.Error())
-			}
-
-			assert.ElementsMatch(t, tc.Errors, actual)
-			assert.Len(t, validator.Warnings(), 0)
-		})
-	}
-}
-
-func TestValidateLDAPAuthenticationBackendUserManagementObjectClasses(t *testing.T) {
-	testCases := []struct {
-		Name           string
-		Implementation string
-		Have           schema.AuthenticationBackendLDAPUserManagement
-		Expected       schema.AuthenticationBackendLDAPUserManagement
-		Errors         []string
-	}{
-		{
-			Name:           "ShouldDefaultObjectClassesForRFC2307bis",
-			Implementation: schema.LDAPImplementationRFC2307bis,
-			Expected: schema.AuthenticationBackendLDAPUserManagement{
-				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.UserObjectClasses,
-				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.GroupObjectClasses,
-			},
-		},
-		{
-			Name:           "ShouldDefaultObjectClassesForActiveDirectory",
-			Implementation: schema.LDAPImplementationActiveDirectory,
-			Expected: schema.AuthenticationBackendLDAPUserManagement{
-				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.UserObjectClasses,
-				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.GroupObjectClasses,
-			},
-		},
-		{
-			Name:           "ShouldRequireObjectClassesForCustom",
-			Implementation: schema.LDAPImplementationCustom,
-			Errors: []string{
-				"authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers",
-				"authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers",
-			},
-		},
-		{
-			Name:           "ShouldKeepConfiguredObjectClasses",
-			Implementation: schema.LDAPImplementationActiveDirectory,
-			Have: schema.AuthenticationBackendLDAPUserManagement{
-				UserObjectClasses:  []string{"top", "person"},
-				GroupObjectClasses: []string{"top", "group"},
-			},
-			Expected: schema.AuthenticationBackendLDAPUserManagement{
-				UserObjectClasses:  []string{"top", "person"},
-				GroupObjectClasses: []string{"top", "group"},
-			},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			validator := schema.NewStructValidator()
-			config := &schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Implementation: tc.Implementation,
-						UserManagement: tc.Have,
-					},
-				},
-			}
-
-			validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
-
-			actual := make([]string, 0, len(validator.Errors()))
-
-			for _, err := range validator.Errors() {
-				actual = append(actual, err.Error())
-			}
-
-			assert.ElementsMatch(t, tc.Errors, actual)
-
-			if len(tc.Errors) == 0 {
-				assert.Equal(t, tc.Expected.UserObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses)
-				assert.Equal(t, tc.Expected.GroupObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses)
-			}
-		})
-	}
-}
-
 func mustParseAddress(uri string) *schema.AddressLDAP {
 	addr, err := schema.NewAddress(uri)
 	if err != nil {
@@ -2069,260 +2323,6 @@ func mustParseAddress(uri string) *schema.AddressLDAP {
 	}
 
 	return &schema.AddressLDAP{Address: *addr}
-}
-
-func TestLDAPUserManagementRDNAttributeValidation(t *testing.T) {
-	testCases := []struct {
-		name           string
-		implementation string
-		format         string
-		attribute      string
-		expected       string
-		errs           []string
-	}{
-		{
-			name:           "ShouldDefaultRDNAttributeActiveDirectory",
-			implementation: schema.LDAPImplementationActiveDirectory,
-			expected:       "cn",
-		},
-		{
-			name:           "ShouldDefaultRDNAttributeRFC2307bis",
-			implementation: schema.LDAPImplementationRFC2307bis,
-			expected:       "uid",
-		},
-		{
-			name:           "ShouldKeepConfiguredRDNAttribute",
-			implementation: schema.LDAPImplementationRFC2307bis,
-			attribute:      "cn",
-			expected:       "cn",
-		},
-		{
-			name:           "ShouldKeepConfiguredRDNAttributeWithFormat",
-			implementation: schema.LDAPImplementationRFC2307bis,
-			format:         "[[ .username ]]",
-			attribute:      "cn",
-			expected:       "cn",
-		},
-		{
-			name:           "ShouldErrorWhenFormatSetWithoutRDNAttribute",
-			implementation: schema.LDAPImplementationRFC2307bis,
-			format:         "[[ .username ]]",
-			expected:       "",
-			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' must be configured when the option 'created_users_rdn_format' is configured"},
-		},
-		{
-			name:           "ShouldErrorOnInvalidRDNAttributeName",
-			implementation: schema.LDAPImplementationRFC2307bis,
-			attribute:      "c n=x",
-			expected:       "c n=x",
-			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: 'c n=x' is not a valid attribute name"},
-		},
-		{
-			name:           "ShouldAllowNumericOIDRDNAttribute",
-			implementation: schema.LDAPImplementationRFC2307bis,
-			attribute:      "2.5.4.3",
-			expected:       "2.5.4.3",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			config := &schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Implementation: tc.implementation,
-						Attributes:     schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
-						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
-							CreatedUsersRDNFormat:    tc.format,
-							CreatedUsersRDNAttribute: tc.attribute,
-						},
-					},
-				},
-			}
-
-			validator := schema.NewStructValidator()
-
-			validateLDAPAuthenticationBackendUserManagementRDNAttribute(config, validator)
-
-			assert.Equal(t, tc.expected, config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute)
-
-			require.Len(t, validator.Errors(), len(tc.errs))
-
-			for i, err := range tc.errs {
-				assert.EqualError(t, validator.Errors()[i], err)
-			}
-		})
-	}
-}
-
-func TestValidateLDAPUserManagementRDNTemplate(t *testing.T) {
-	testCases := []struct {
-		Name     string
-		Format   string
-		Required []string
-		Setup    func(config *schema.AuthenticationBackendLDAP)
-		Expected []string
-	}{
-		{
-			Name:   "ShouldSkipEmptyFormat",
-			Format: "",
-		},
-		{
-			Name:     "ShouldAcceptRequiredFields",
-			Format:   "[[ .given_name ]] [[ .family_name ]]",
-			Required: []string{"given_name"},
-		},
-		{
-			Name:   "ShouldAcceptBaseRequiredFields",
-			Format: "[[ .username ]]-[[ .mail ]]",
-		},
-		{
-			Name:     "ShouldAcceptEveryListedAttribute",
-			Format:   "[[ .username ]][[ .display_name ]][[ .given_name ]][[ .family_name ]][[ .middle_name ]][[ .nickname ]][[ .common_name ]][[ .gender ]][[ .birthdate ]][[ .website ]][[ .profile ]][[ .picture ]][[ .zoneinfo ]][[ .locale ]][[ .phone_number ]][[ .phone_extension ]][[ .mail ]][[ .street_address ]][[ .locality ]][[ .region ]][[ .postal_code ]][[ .country ]]",
-			Required: []string{"display_name", "given_name", "middle_name", "nickname", "common_name", "gender", "birthdate", "website", "profile", "picture", "zoneinfo", "locale", "phone_number", "phone_extension", "street_address", "locality", "region", "postal_code", "country"},
-		},
-		{
-			Name:     "ShouldAcceptBuiltinFunctionsAndVariables",
-			Format:   "[[ $name := .given_name ]][[ printf \"%s.%s\" $name $.family_name ]]",
-			Required: []string{"given_name"},
-		},
-		{
-			Name:   "ShouldRejectUndefinedFunction",
-			Format: "[[ .username | lower ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: function \"lower\" not defined",
-			},
-		},
-		{
-			Name:   "ShouldRejectInvalidSyntax",
-			Format: "[[ .given_name ",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: unclosed action",
-			},
-		},
-		{
-			Name:     "ShouldAcceptConditionWithoutElse",
-			Format:   "[[ if .nickname ]][[ .nickname ]]-[[ end ]][[ .username ]]",
-			Required: []string{"nickname"},
-		},
-		{
-			Name:   "ShouldWalkConditionBranches",
-			Format: "[[ if .middle_name ]][[ .middle_name ]][[ else if .nickname ]][[ .nickname ]][[ else ]][[ .given_name ]][[ end ]] [[ .family_name ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'middle_name' which is not a required attribute: add it to the option 'required_attributes'",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'nickname' which is not a required attribute: add it to the option 'required_attributes'",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'given_name' which is not a required attribute: add it to the option 'required_attributes'",
-			},
-		},
-		{
-			Name:   "ShouldRejectUnknownFields",
-			Format: "[[ .full_name ]][[ .emails ]][[ .address.locality ]][[ .employee_number ]][[ .password ]][[ .groups ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'full_name' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'emails' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'address.locality' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'employee_number' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'password' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'groups' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-			},
-		},
-		{
-			Name:     "ShouldRejectUnmappedField",
-			Format:   "[[ .phone_number ]]",
-			Required: []string{"phone_number"},
-			Setup: func(config *schema.AuthenticationBackendLDAP) {
-				config.Attributes.PhoneNumber = ""
-			},
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'phone_number' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-			},
-		},
-		{
-			Name:   "ShouldRejectFieldNotRequired",
-			Format: "[[ .given_name ]] [[ .given_name ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'given_name' which is not a required attribute: add it to the option 'required_attributes'",
-			},
-		},
-		{
-			Name:   "ShouldRejectWholeData",
-			Format: "[[ . ]][[ $ ]][[ index . \"username\" ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '.' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-			},
-		},
-		{
-			Name:   "ShouldRejectChainedField",
-			Format: "[[ (.username).x ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '(.username).x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-			},
-		},
-		{
-			Name:   "ShouldRejectNestedField",
-			Format: "[[ .username.x ]][[ $.username.y ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.y' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
-			},
-		},
-		{
-			Name:   "ShouldRejectUnsupportedActions",
-			Format: "[[ define \"x\" ]][[ .username ]][[ end ]][[ range .username ]][[ . ]][[ end ]][[ with .mail ]][[ . ]][[ end ]][[ template \"x\" ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'range' action which is not supported: only fields, functions and the 'if' action are supported",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'with' action which is not supported: only fields, functions and the 'if' action are supported",
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'template' action which is not supported: only fields, functions and the 'if' action are supported",
-			},
-		},
-		{
-			Name:   "ShouldRejectFormatWithoutFields",
-			Format: "  ",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name",
-			},
-		},
-		{
-			Name:   "ShouldRejectConstantFormat",
-			Format: "[[ \"john\" ]]",
-			Expected: []string{
-				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name",
-			},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			config := &schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Implementation: schema.LDAPImplementationRFC2307bis,
-						Attributes:     newRDNTemplateTestAttributes(),
-						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
-							CreatedUsersRDNFormat:    tc.Format,
-							CreatedUsersRDNAttribute: "cn",
-							RequiredAttributes:       tc.Required,
-						},
-					},
-				},
-			}
-
-			if tc.Setup != nil {
-				tc.Setup(config.AuthenticationBackend.LDAP)
-			}
-
-			validator := schema.NewStructValidator()
-
-			validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)
-
-			assert.Len(t, validator.Warnings(), 0)
-			require.Len(t, validator.Errors(), len(tc.Expected))
-
-			for i, expected := range tc.Expected {
-				assert.EqualError(t, validator.Errors()[i], expected)
-			}
-		})
-	}
 }
 
 func newUserManagementLDAPTestConfiguration() *schema.Configuration {

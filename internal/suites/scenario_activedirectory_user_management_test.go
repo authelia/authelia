@@ -15,6 +15,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
+func TestUserManagementActiveDirectoryScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewUserManagementActiveDirectoryScenario())
+}
+
 type UserManagementActiveDirectoryScenario struct {
 	UserManagementAPIScenario
 }
@@ -29,14 +37,6 @@ func (s *UserManagementActiveDirectoryScenario) SetupSuite() {
 
 func (s *UserManagementActiveDirectoryScenario) SetupTest() {
 	s.UserManagementAPIScenario.SetupTest()
-}
-
-func TestUserManagementActiveDirectoryScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserManagementActiveDirectoryScenario())
 }
 
 func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateNewUser() {

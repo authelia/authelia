@@ -30,14 +30,6 @@ func (s *GroupManagementAPIScenario) TearDownTest() {
 	s.cleanupTestFixtures()
 }
 
-func TestGroupManagementScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewGroupManagementAPIScenario())
-}
-
 func (s *GroupManagementAPIScenario) cleanupTestFixtures() {
 	s.loginAdmin()
 	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
@@ -383,7 +375,6 @@ func (s *GroupManagementAPIScenario) Test_GetGroupsGET_ShouldShowGroupMemberCoun
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldHandleSpecialCharactersInGroupName() {
 	s.loginAdmin()
 
-	//TODO: add more test cases.
 	testCases := []struct {
 		groupName     string
 		shouldSucceed bool
@@ -441,7 +432,6 @@ func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldHandleSpecialCharac
 func (s *GroupManagementAPIScenario) Test_NewGroupPOST_ShouldEscapeLDAPSpecialCharacters() {
 	s.loginAdmin()
 
-	//TODO: add more test cases.
 	testCases := []struct {
 		groupName     string
 		shouldSucceed bool

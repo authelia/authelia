@@ -19,27 +19,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func newTestFileUserManagementProvider(t *testing.T, content []byte, extraAttributes map[string]schema.AuthenticationBackendExtraAttribute) *FileUserProvider {
-	t.Helper()
-
-	dir := t.TempDir()
-
-	f := filepath.Join(dir, "users_database.yml")
-
-	require.NoError(t, os.WriteFile(f, content, 0600))
-
-	provider := NewFileUserProvider(&schema.AuthenticationBackendFile{
-		Path:            f,
-		Password:        schema.DefaultPasswordConfig,
-		ExtraAttributes: extraAttributes,
-	})
-
-	require.NotNil(t, provider)
-	require.NoError(t, provider.StartupCheck())
-
-	return provider
-}
-
 func TestFileUserManagementUpdateUserWithMaskExtraAttributes(t *testing.T) {
 	testCases := []struct {
 		name          string
@@ -1542,6 +1521,27 @@ users:
 			}
 		})
 	}
+}
+
+func newTestFileUserManagementProvider(t *testing.T, content []byte, extraAttributes map[string]schema.AuthenticationBackendExtraAttribute) *FileUserProvider {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	f := filepath.Join(dir, "users_database.yml")
+
+	require.NoError(t, os.WriteFile(f, content, 0600))
+
+	provider := NewFileUserProvider(&schema.AuthenticationBackendFile{
+		Path:            f,
+		Password:        schema.DefaultPasswordConfig,
+		ExtraAttributes: extraAttributes,
+	})
+
+	require.NotNil(t, provider)
+	require.NoError(t, provider.StartupCheck())
+
+	return provider
 }
 
 func newTestFileUserManagementConfiguredProvider(t *testing.T, path string, search schema.AuthenticationBackendFileSearch, extra map[string]schema.AuthenticationBackendExtraAttribute, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
