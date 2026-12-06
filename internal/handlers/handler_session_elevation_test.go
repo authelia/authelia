@@ -21,6 +21,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -411,7 +412,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 						OneTimeCode:        "ABC123ABC1",
 					}).
 						Return(nil),
-					mock.EventsMock.EXPECT().Emit(mock.Ctx, gomock.Cond(condSessionElevation(true))),
+					mock.EventsMock.EXPECT().Emit(mock.Ctx, gomock.Cond(condSessionElevation(events.TypeUserSessionElevationRequested, true))),
 				)
 			},
 			`{"status":"OK","data":{"delete_id":"AQIDBAUGRyKJEBESExQVAA"}}`,
@@ -524,7 +525,7 @@ func TestUserSessionElevationPOST(t *testing.T) {
 						OneTimeCode:        "ABC123ABC1",
 					}).
 						Return(fmt.Errorf("rejected")),
-					mock.EventsMock.EXPECT().Emit(mock.Ctx, gomock.Cond(condSessionElevation(false))),
+					mock.EventsMock.EXPECT().Emit(mock.Ctx, gomock.Cond(condSessionElevation(events.TypeUserSessionElevationRequested, false))),
 				)
 			},
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
@@ -1643,7 +1644,7 @@ func TestUserSessionElevationPOSTShouldRegenerateSessionForPreventingSessionFixa
 			Send(mock.Ctx, gomock.Any(), "Confirm your identity", gomock.Any(), gomock.Any()).
 			Return(nil),
 		mock.EventsMock.EXPECT().
-			Emit(mock.Ctx, gomock.Cond(condSessionElevation(true))),
+			Emit(mock.Ctx, gomock.Cond(condSessionElevation(events.TypeUserSessionElevationRequested, true))),
 	)
 
 	before := string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))

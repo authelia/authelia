@@ -546,7 +546,7 @@ func doMarkAuthenticationAttemptWithRequest(ctx markContext, successful bool, ba
 	ctx.EmitEvent(events.NewEvent(&events.DataAuthentication{
 		Type:     doGetAuthenticationEventType(successful),
 		Username: username,
-		RemoteIP: ctx.RemoteIP().String(),
+		Actor:    events.NewActorUser(events.Subject{Username: username}, ctx.RemoteIP().String()),
 		Stage:    stage,
 		Method:   method,
 		Reason:   doGetAuthenticationEventReason(successful, ban, errAuth),

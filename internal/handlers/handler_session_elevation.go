@@ -442,11 +442,18 @@ func sendOneTimeCode(ctx *middlewares.AutheliaCtx, username, intent, description
 
 	err = ctx.Providers.Notifier.Send(ctx, details.Address(), data.Title, ctx.Providers.Templates.GetIdentityVerificationOTCEmailTemplate(), data)
 
+	eventType := events.TypeUserSessionElevationRequested
+
+	if intent == model.OTCIntentAdminSessionElevation {
+		eventType = events.TypeAdminUserSessionElevationRequested
+	}
+
+	subject := events.Subject{Username: details.Username, DisplayName: details.DisplayName, Emails: details.Emails}
+
 	ctx.EmitEvent(events.NewEvent(&events.DataSessionElevation{
-		Username:    details.Username,
-		DisplayName: details.DisplayName,
-		Emails:      details.Emails,
-		RemoteIP:    ctx.RemoteIP().String(),
+		Type:    eventType,
+		Subject: subject,
+		Actor:   events.NewActorUser(subject, ctx.RemoteIP().String()),
 		Notification: ctx.NewNotification(err, data.Title, []events.Recipient{
 			{Email: details.Emails[0], Username: details.Username, DisplayName: details.DisplayName},
 		}, &events.NotificationValues{

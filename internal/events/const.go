@@ -19,6 +19,9 @@ const (
 	TypeUserCredentialRecoveryCodesGenerated = "com.authelia.user.credential.recovery_codes.generated"
 	TypeUserIdentityVerificationStarted      = "com.authelia.user.identity_verification.started"
 	TypeUserSessionElevationRequested        = "com.authelia.user.session.elevation.requested"
+	TypeAdminUserPasswordChanged             = "com.authelia.admin.user.password.changed"
+	TypeAdminUserIdentityVerificationStarted = "com.authelia.admin.user.identity_verification.started"
+	TypeAdminUserSessionElevationRequested   = "com.authelia.admin.user.session.elevation.requested"
 	TypeSecurityAuthenticationSucceeded      = "com.authelia.security.authentication.succeeded"
 	TypeSecurityAuthenticationFailed         = "com.authelia.security.authentication.failed"
 	TypeSecurityBanApplied                   = "com.authelia.security.ban.applied"
@@ -36,6 +39,13 @@ const (
 	MethodWebAuthn     = "webauthn"
 	MethodDuo          = "duo"
 	MethodRecoveryCode = "recovery_code"
+)
+
+// Actor roles.
+const (
+	ActorRoleUser          = "user"
+	ActorRoleAdministrator = "administrator"
+	ActorRoleSystem        = "system"
 )
 
 // Ban target types.

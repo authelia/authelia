@@ -206,6 +206,7 @@ func openAPIBlockStyle(node *yaml.Node) {
 
 func openAPIWebhookSchemaDocuments() (documents []openAPIWebhookSchemaDocument) {
 	values := map[string]any{
+		"Actor":              &events.Actor{},
 		"Envelope":           &events.Envelope{},
 		"EnvelopeBatch":      &events.EnvelopeBatch{},
 		"Notification":       &events.Notification{},

@@ -246,9 +246,12 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 	if err != nil {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details")
 
+		subject := events.Subject{Username: username}
+
 		ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
 			Type:         events.TypeUserPasswordReset,
-			Subject:      events.Subject{Username: username, RemoteIP: ctx.RemoteIP().String()},
+			Subject:      subject,
+			Actor:        events.NewActorUser(subject, ctx.RemoteIP().String()),
 			Notification: ctx.NewNotification(err, "Password changed successfully", nil, nil),
 		}))
 
@@ -284,12 +287,12 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
 	}
 
+	subject := subjectFromDetails(username, userInfo)
+
 	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
-		Type:        events.TypeUserPasswordReset,
-		Username:    username,
-		DisplayName: userInfo.DisplayName,
-		Emails:      userInfo.Emails,
-		RemoteIP:    ctx.RemoteIP().String(),
+		Type:    events.TypeUserPasswordReset,
+		Subject: subject,
+		Actor:   events.NewActorUser(subject, ctx.RemoteIP().String()),
 		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
 			BodyPrefix: data.BodyPrefix,
 			BodyEvent:  data.BodyEvent,

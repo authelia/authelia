@@ -86,7 +86,7 @@ func (s *RegulatorSuite) ExpectBanApplied(username, target, targetType string, e
 
 			return event.Type == events.TypeSecurityBanApplied && data.Username == username &&
 				data.Target == target && data.TargetType == targetType &&
-				data.Expires == expires.Format(time.RFC3339) && data.RemoteIP == s.mock.Ctx.RemoteIP().String()
+				data.Expires == expires.Format(time.RFC3339) && data.Actor.RemoteIP == s.mock.Ctx.RemoteIP().String()
 		})).
 		Times(1)
 }

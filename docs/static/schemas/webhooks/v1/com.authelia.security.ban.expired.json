@@ -1,6 +1,51 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://www.authelia.com/schemas/webhooks/v1/com.authelia.security.ban.expired.json",
+  "$defs": {
+    "Actor": {
+      "properties": {
+        "username": {
+          "type": "string",
+          "title": "Username",
+          "description": "The username of the actor. Empty when the actor is Authelia itself or a client which named no user."
+        },
+        "display_name": {
+          "type": "string",
+          "title": "Display Name",
+          "description": "The display name of the actor recorded in the authentication backend."
+        },
+        "emails": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Emails",
+          "description": "The email addresses of the actor recorded in the authentication backend."
+        },
+        "remote_ip": {
+          "type": "string",
+          "title": "Remote IP",
+          "description": "The address of the client which caused the occurrence."
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "administrator",
+            "system"
+          ],
+          "title": "Role",
+          "description": "Whether the actor is the user the occurrence concerns, an administrator acting on their behalf, or Authelia itself."
+        }
+      },
+      "type": "object",
+      "required": [
+        "username",
+        "role"
+      ],
+      "description": "Actor describes who caused an occurrence: the user it concerns, an administrator acting on their behalf, or Authelia itself."
+    }
+  },
   "properties": {
     "username": {
       "type": "string",
@@ -20,10 +65,10 @@
       "title": "Emails",
       "description": "The email addresses recorded in the authentication backend."
     },
-    "remote_ip": {
-      "type": "string",
-      "title": "Remote IP",
-      "description": "The client address which caused the occurrence."
+    "actor": {
+      "$ref": "#/$defs/Actor",
+      "title": "Actor",
+      "description": "Who caused the occurrence."
     },
     "target": {
       "type": "string",
@@ -48,6 +93,7 @@
   "type": "object",
   "required": [
     "username",
+    "actor",
     "target",
     "target_type"
   ],

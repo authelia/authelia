@@ -138,6 +138,9 @@ type IdentityVerificationStartArgs struct {
 	// The action claim that will be stored in the JWT token.
 	ActionClaim string
 
+	// The administrator starting the verification on behalf of the user. Nil when the user started it themselves.
+	Actor *events.Actor
+
 	// The function retrieving the identity to who the email will be sent.
 	IdentityRetrieverFunc func(ctx *AutheliaCtx) (*session.Identity, error)
 
