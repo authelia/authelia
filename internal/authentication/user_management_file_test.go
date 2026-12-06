@@ -1335,6 +1335,16 @@ func TestFileUserManagementValidateUserData(t *testing.T) {
 			err:      "missing required attributes: given_name, extra.example",
 		},
 		{
+			Name:     "ShouldRejectEmptyArrayForRequiredExtraAttribute",
+			required: []string{"extra.example"},
+			data: &UserDetailsExtended{
+				UserDetails: &UserDetails{Username: "new", DisplayName: "New", Emails: []string{"new@example.com"}},
+				Password:    "apple123",
+				Extra:       map[string]any{"example": []any{}},
+			},
+			err: "missing required attributes: extra.example",
+		},
+		{
 			Name: "ShouldAcceptMissingDisplayNameWithGivenName",
 			data: &UserDetailsExtended{UserDetails: &UserDetails{Username: "new", Emails: []string{"new@example.com"}}, Password: "apple123", GivenName: "John"},
 		},

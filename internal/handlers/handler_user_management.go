@@ -113,16 +113,12 @@ func NewUserPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if _, err = ctx.Providers.StorageProvider.LoadUserMetadataByUsername(ctx, created.Username); err != nil {
-		if err = ctx.Providers.StorageProvider.CreateNewUserMetadata(ctx, created.Username); err != nil {
-			ctx.Logger.WithError(err).Errorf("User '%s' was created but their metadata could not be created", created.Username)
-			ctx.Response.SetStatusCode(fasthttp.StatusMultiStatus)
-			ctx.SetJSONWarning(messageIncompleteUserCreation)
+	if err = ctx.Providers.StorageProvider.CreateNewUserMetadata(ctx, created.Username); err != nil {
+		ctx.Logger.WithError(err).Errorf("User '%s' was created but their metadata could not be created", created.Username)
+		ctx.Response.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompleteUserCreation)
 
-			return
-		}
-	} else {
-		ctx.Logger.Debugf("User metadata for '%s' already exists, skipping creation", created.Username)
+		return
 	}
 
 	//TODO: Add user email to notify new user of their new account. Configurable.
@@ -254,6 +250,8 @@ func ChangeUserPATCH(ctx *middlewares.AutheliaCtx) {
 
 		return
 	}
+
+	username = userDetails.Username
 
 	if slices.Contains(updateMask, "groups") && isActingAdministrator(adminUser, userDetails.Username) &&
 		!slices.Contains(requestBody.GetGroups(), ctx.Configuration.Administration.AdminGroup) {
@@ -740,26 +738,13 @@ func isRequiredUpdateMaskFieldEmpty(body *authentication.UserDetailsExtended, fi
 	if name, ok := strings.CutPrefix(field, authentication.PrefixAttributeExtra); ok {
 		_, standard := authentication.LookupUserAttribute(name)
 
-		return isEmptyExtraValue(body.GetExtra()[name]) && (slices.Contains(required, field) || (!standard && slices.Contains(required, name)))
+		return utils.IsEmptyValue(body.GetExtra()[name]) && (slices.Contains(required, field) || (!standard && slices.Contains(required, name)))
 	}
 
 	attribute, ok := authentication.LookupUserAttribute(field)
 
 	return ok && attribute.Value != nil && attribute.Value(body) == "" &&
 		(field == authentication.AttributeDisplayName || field == authentication.AttributeMail || slices.Contains(required, field))
-}
-
-func isEmptyExtraValue(value any) bool {
-	switch v := value.(type) {
-	case nil:
-		return true
-	case string:
-		return v == ""
-	case []any:
-		return len(v) == 0
-	default:
-		return false
-	}
 }
 
 func validateUpdateMaskFieldValue(ctx *middlewares.AutheliaCtx, username string, body *authentication.UserDetailsExtended, field string) bool {

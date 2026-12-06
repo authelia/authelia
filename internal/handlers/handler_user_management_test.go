@@ -896,7 +896,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Eq(expected)).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Eq(expected)).Return(nil)
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
-				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, nil)
+				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
@@ -1046,7 +1046,6 @@ func TestNewUserPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
-				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
 				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(errors.New("metadata"))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -1065,7 +1064,6 @@ func TestNewUserPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
-				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
 				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -1083,7 +1081,6 @@ func TestNewUserPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
 				mock.UserProviderMock.EXPECT().GetUser("John").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
-				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, errors.New("missing"))
 				mock.StorageMock.EXPECT().CreateNewUserMetadata(mock.Ctx, "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -1104,19 +1101,6 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User 'john' was created but their canonical username could not be retrieved to create their metadata", map[string]any{
 					"error": "lookup",
 				})
-			},
-		},
-		{
-			Name: "ShouldReplyOKWhenMetadataAlreadyExists",
-			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.UserProviderMock.EXPECT().ValidateUserData(gomock.Any()).Return(nil)
-				mock.UserProviderMock.EXPECT().AddUser(gomock.Any()).Return(nil)
-				mock.UserProviderMock.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
-				mock.StorageMock.EXPECT().LoadUserMetadataByUsername(mock.Ctx, "john").Return(model.UserInfo{}, nil)
-			},
-			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusCreated, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -1415,11 +1399,39 @@ func TestChangeUserPATCH(t *testing.T) {
 					AnyTimes()
 				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins", "dev"}, nil)
 				mock.UserProviderMock.EXPECT().ValidatePartialUpdate(gomock.Any(), []string{"groups"}).Return(nil)
-				mock.UserProviderMock.EXPECT().UpdateUserWithMask("admin@example.com", gomock.Any(), []string{"groups"}).Return(nil)
+				mock.UserProviderMock.EXPECT().UpdateUserWithMask("admin", gomock.Any(), []string{"groups"}).Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldUseResolvedUsernameWhenPathIsEmail",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.SetUserValue("username", "john@example.com")
+				mock.Ctx.QueryArgs().Set("update_mask", "given_name")
+				mock.Ctx.Request.SetBodyString(`{"given_name":"Johnny"}`)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john@example.com").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+				mock.UserProviderMock.EXPECT().
+					GetSupportedAttributes().
+					Return(map[string]authentication.UserManagementAttributeMetadata{"given_name": {Type: authentication.Text}}).
+					AnyTimes()
+				mock.UserProviderMock.EXPECT().
+					ValidatePartialUpdate(&authentication.UserDetailsExtended{GivenName: "Johnny", UserDetails: &authentication.UserDetails{Username: "john"}}, []string{"given_name"}).
+					Return(nil)
+				mock.UserProviderMock.EXPECT().
+					UpdateUserWithMask("john", &authentication.UserDetailsExtended{GivenName: "Johnny", UserDetails: &authentication.UserDetails{Username: "john"}}, []string{"given_name"}).
+					Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.InfoLevel, "User was modified by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0", "fields": "given_name"})
 			},
 		},
 		{

@@ -208,7 +208,7 @@ func userFieldChanged(oldUser, newUser *authentication.UserDetailsExtended, name
 	if key, ok := strings.CutPrefix(name, authentication.PrefixAttributeExtra); ok {
 		oldValue, newValue := oldUser.GetExtra()[key], newUser.GetExtra()[key]
 
-		if isEmptyExtraValue(oldValue) && isEmptyExtraValue(newValue) {
+		if utils.IsEmptyValue(oldValue) && utils.IsEmptyValue(newValue) {
 			return false
 		}
 

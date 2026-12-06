@@ -226,7 +226,7 @@ func GetUserGET(ctx *middlewares.AutheliaCtx) {
 		userInfo    model.UserInfo
 		userDetails *authentication.UserDetailsExtended
 	)
-	if userDetails, err = ctx.Providers.UserProvider.GetDetailsExtended(username); err != nil {
+	if userDetails, err = ctx.Providers.UserProvider.GetUser(username); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred retrieving user '%s'", username)
 
 		if errors.Is(err, authentication.ErrUserNotFound) {
