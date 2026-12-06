@@ -5,6 +5,7 @@
 package suites
 
 import (
+	"os"
 	"time"
 )
 
@@ -41,6 +42,8 @@ func init() {
 
 	teardown := func(suitePath string) error {
 		err := dockerEnvironment.Down()
+		_ = os.Remove(SuiteTmpPath("db.sqlite3"))
+
 		return err
 	}
 
