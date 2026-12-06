@@ -677,6 +677,10 @@ func validateLDAPAuthenticationBackendUserManagementRequiredAttributes(config *s
 }
 
 func isLDAPUserManagementRequiredAttributeSupported(config *schema.AuthenticationBackendLDAP, name string) bool {
+	if name == "" {
+		return false
+	}
+
 	if attribute, ok := authentication.LookupUserAttribute(name); ok {
 		return attribute.RequiredLDAP && attribute.IsMappedLDAP(&config.Attributes)
 	}
@@ -894,6 +898,10 @@ func (w *rdnTemplateWalker) arg(node parse.Node) {
 		w.field(strings.Join(n.Ident, "."))
 	case *parse.VariableNode:
 		if n.Ident[0] != "$" {
+			if len(n.Ident) > 1 {
+				w.field(strings.Join(n.Ident, "."))
+			}
+
 			return
 		}
 

@@ -48,6 +48,16 @@ func TestLDAPUserManagementRequiredAttributesValidation(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldRejectEmptyAttributeName",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra[""] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{""}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute '' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
 			Name: "ShouldRejectUnsatisfiableAttributes",
 			Setup: func(config *schema.Configuration) {
 				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"address", "address.street_address", "groups", "full_name", "emails", "employeeNumber", "extra.employee_id"}
@@ -709,6 +719,13 @@ func TestValidateLDAPUserManagementRDNTemplate(t *testing.T) {
 			Expected: []string{
 				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
 				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.y' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectFieldAccessOnVariable",
+			Format: "[[ $name := .username ]][[ $name.x ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '$name.x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
 			},
 		},
 		{
