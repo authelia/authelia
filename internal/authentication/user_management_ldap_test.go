@@ -6075,7 +6075,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			Name:           "ShouldAddOwnDNToMemberWhenMemberAttributeIsMemberUid",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
-				config.UserManagement.GroupObjectClasses = []string{"groupOfNames", "posixGroup"}
+				config.UserManagement.GroupObjectClasses = []string{"top", "groupOfNames"}
 				config.Attributes.GroupMember = "memberUid"
 			},
 			Have: "devs",
@@ -6084,7 +6084,7 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					m.GetClient(m.client),
 					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
 					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
-						{Type: "objectClass", Vals: []string{"groupOfNames", "posixGroup"}},
+						{Type: "objectClass", Vals: []string{"top", "groupOfNames"}},
 						{Type: "cn", Vals: []string{"devs"}},
 						{Type: "member", Vals: []string{"cn=devs,ou=groups,dc=example,dc=com"}},
 					}}, nil),
@@ -6093,11 +6093,49 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 			},
 		},
 		{
-			Name:           "ShouldNotAddPlaceholderForPosixGroup",
+			Name:           "ShouldNotAddPlaceholderForCustomClassWithMemberUid",
 			Implementation: schema.LDAPImplementationRFC2307bis,
 			Setup: func(config *schema.AuthenticationBackendLDAP) {
-				config.UserManagement.GroupObjectClasses = []string{"posixGroup"}
+				config.UserManagement.GroupObjectClasses = []string{"top", "customGroup"}
 				config.Attributes.GroupMember = "memberUid"
+			},
+			Have: "devs",
+			Expect: func(m *umMocks) {
+				gomock.InOrder(
+					m.GetClient(m.client),
+					umSearch(m.client, umGroupDNSearchFor(umCustomGroupFilter, "devs"), umEntries(), nil),
+					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
+						{Type: "objectClass", Vals: []string{"top", "customGroup"}},
+						{Type: "cn", Vals: []string{"devs"}},
+					}}, nil),
+					m.ReleaseClient(m.client),
+				)
+			},
+		},
+		{
+			Name:           "ShouldRefuseCreationForPosixGroup",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"groupOfNames", "posixGroup"}
+				config.Attributes.GroupMember = "memberUid"
+			},
+			Have: "devs",
+			Err:  "error creating group 'devs': the group object classes include 'posixGroup' which requires a gidNumber that can't be provided",
+		},
+		{
+			Name:           "ShouldRefuseCreationForPosixGroupCaseInsensitive",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"POSIXGROUP"}
+			},
+			Have: "devs",
+			Err:  "error creating group 'devs': the group object classes include 'posixGroup' which requires a gidNumber that can't be provided",
+		},
+		{
+			Name:           "ShouldNotRefuseCreationForPosixGroupActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.UserManagement.GroupObjectClasses = []string{"top", "group", "posixGroup"}
 			},
 			Have: "devs",
 			Expect: func(m *umMocks) {
@@ -6105,8 +6143,9 @@ func TestLDAPUserManagementAddGroup(t *testing.T) {
 					m.GetClient(m.client),
 					m.GroupDNSearch(m.client, "devs", umEntries(), nil),
 					umAdd(m.client, &ldap.AddRequest{DN: "cn=devs,ou=groups,dc=example,dc=com", Attributes: []ldap.Attribute{
-						{Type: "objectClass", Vals: []string{"posixGroup"}},
+						{Type: "objectClass", Vals: []string{"top", "group", "posixGroup"}},
 						{Type: "cn", Vals: []string{"devs"}},
+						{Type: "sAMAccountName", Vals: []string{"devs"}},
 					}}, nil),
 					m.ReleaseClient(m.client),
 				)

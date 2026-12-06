@@ -672,6 +672,9 @@ The object classes assigned to created groups. The default for the `activedirect
 and for the `rfc2307bis` implementation it is `top` and `groupOfNames`. It is required for every other implementation,
 including `custom`.
 
+Groups can't be created when this list includes `posixGroup` for any implementation other than `activedirectory`, as
+the `gidNumber` it requires can't be provided. The membership of existing `posixGroup` groups is still managed.
+
 #### Name rules
 
 The names of users and groups created by administration or the command line must follow these rules. Groups can be

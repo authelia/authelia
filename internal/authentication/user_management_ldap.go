@@ -924,6 +924,11 @@ func (b *ldapUserManagement) AddGroup(groupName string) error {
 		client LDAPExtendedClient
 		err    error
 	)
+
+	if b.implementation != schema.LDAPImplementationActiveDirectory && slices.ContainsFunc(b.GetDefaultGroupObjectClasses(), isLDAPObjectClassPosixGroup) {
+		return fmt.Errorf("error creating group '%s': the group object classes include '%s' which requires a gidNumber that can't be provided", groupName, ldapObjectClassPosixGroup)
+	}
+
 	if client, err = b.getClient(); err != nil {
 		return fmt.Errorf("unable to get LDAP client for group creation: %w", err)
 	}
@@ -1186,6 +1191,10 @@ func (b *ldapUserManagement) removeUserFromGroupError(member, groupName string, 
 
 func (b *ldapUserManagement) isGroupMemberRequired() bool {
 	return utils.IsStringInSliceFold(b.provider.config.Attributes.GroupMember, b.requiredGroupMemberAttributes())
+}
+
+func isLDAPObjectClassPosixGroup(class string) bool {
+	return strings.EqualFold(class, ldapObjectClassPosixGroup)
 }
 
 func (b *ldapUserManagement) requiredGroupMemberAttributes() []string {
