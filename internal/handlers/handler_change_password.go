@@ -123,6 +123,8 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	destroyOtherSessions(ctx, username, userSession.PublicID)
+
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving user details")
@@ -169,6 +171,14 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.ReplyOK()
 
 		return
+	}
+}
+
+func destroyOtherSessions(ctx *middlewares.AutheliaCtx, username, pid string) {
+	if err := ctx.Providers.Session.DestroyByUsername(ctx, username, pid); err != nil {
+		ctx.GetLogger().WithError(err).
+			WithFields(map[string]any{"username": username}).
+			Error("User has changed their password but some of their other sessions could not be destroyed")
 	}
 }
 

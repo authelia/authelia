@@ -238,6 +238,122 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
 
+func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
+	testCases := []struct {
+		Name    string
+		Failing bool
+	}{
+		{
+			Name:    "ShouldKeepTheCurrentSession",
+			Failing: false,
+		},
+		{
+			Name:    "ShouldSucceedWhenTheOtherSessionsCanNotBeDestroyed",
+			Failing: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
+
+			cookies := map[string][]byte{}
+
+			for _, s := range []struct{ domain, username string }{{"example.com", testUsername}, {"example2.com", testUsername}, {"example2.com", "fred"}} {
+				strategy, err := mock.Ctx.Providers.Session.GetStrategy(s.domain)
+				require.NoError(t, err)
+
+				ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
+
+				userSession := strategy.New(s.username)
+
+				require.NoError(t, strategy.Save(ctx, &userSession))
+
+				cookies[s.domain+"/"+s.username] = ctx.Request.Header.Cookie(session.SessionCookieName(strategy.GetConfig().Name))
+			}
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = testUsername
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			destroyed := 0
+
+			if tc.Failing {
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+			}
+
+			bodyBytes, err := json.Marshal(changePasswordRequestBody{OldPassword: testPasswordOld, NewPassword: testPasswordNew})
+			require.NoError(t, err)
+
+			mock.Ctx.Request.SetBody(bodyBytes)
+
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+
+			mock.UserProviderMock.EXPECT().
+				ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+				Return(nil)
+
+			mock.UserProviderMock.EXPECT().
+				GetDetails(testUsername).
+				Return(&authentication.UserDetails{}, nil)
+
+			ChangePasswordPOST(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+			provider, err := mock.Ctx.GetSessionProvider()
+			require.NoError(t, err)
+
+			name := session.SessionCookieName(provider.GetConfig().Name)
+
+			cookie := fasthttp.AcquireCookie()
+			defer fasthttp.ReleaseCookie(cookie)
+
+			cookie.SetKey(name)
+
+			require.True(t, mock.Ctx.Response.Header.Cookie(cookie))
+
+			ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
+
+			ctx.Request.Header.SetCookieBytesKV([]byte(name), cookie.Value())
+
+			current, err := provider.Get(ctx)
+			require.NoError(t, err)
+
+			assert.Equal(t, testUsername, current.Username)
+
+			if tc.Failing {
+				assert.Equal(t, 1, destroyed)
+
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "User has changed their password but some of their other sessions could not be destroyed", map[string]any{"username": testUsername, "error": "sessions not destroyed"})
+
+				return
+			}
+
+			for _, expected := range []struct{ domain, username, actual string }{{"example.com", testUsername, ""}, {"example2.com", testUsername, ""}, {"example2.com", "fred", "fred"}} {
+				strategy, err := mock.Ctx.Providers.Session.GetStrategy(expected.domain)
+				require.NoError(t, err)
+
+				ctx := middlewares.NewAutheliaCtx(&fasthttp.RequestCtx{}, mock.Ctx.Configuration, mock.Ctx.Providers)
+
+				ctx.Request.Header.SetCookieBytesKV([]byte(session.SessionCookieName(strategy.GetConfig().Name)), cookies[expected.domain+"/"+expected.username])
+
+				other, err := strategy.Get(ctx)
+				require.NoError(t, err)
+
+				assert.Equal(t, expected.actual, other.Username)
+			}
+		})
+	}
+}
+
 func TestChangePasswordPOST_ShouldClearTheAttributeAndDestroyTheHeldSession(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 
