@@ -415,6 +415,12 @@ func TestConfigRequireExplicitRunE(t *testing.T) {
 			err:   "the configuration directory '{dir}' does not contain any configuration files",
 		},
 		{
+			Name:  "ShouldErrorWhenExplicitDirectoryEmptyAfterNormalization",
+			flags: true,
+			set:   "{dir}/missing/..",
+			err:   "the configuration directory '{dir}' does not contain any configuration files",
+		},
+		{
 			Name:  "ShouldErrorWhenEnvironmentDirectoryHasNoSupportedFiles",
 			flags: true,
 			files: []string{"notes.txt"},

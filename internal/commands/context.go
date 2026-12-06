@@ -425,8 +425,15 @@ func (ctx *CmdCtx) ConfigRequireExplicitRunE(cmd *cobra.Command, _ []string) (er
 	return nil
 }
 
-func configRequireDirectoryFiles(path string) (err error) {
-	var info os.FileInfo
+func configRequireDirectoryFiles(config string) (err error) {
+	var (
+		path string
+		info os.FileInfo
+	)
+
+	if path, err = filepath.Abs(config); err != nil {
+		return fmt.Errorf("failed to determine absolute path for '%s': %w", config, err)
+	}
 
 	if info, err = os.Stat(path); err != nil || !info.IsDir() {
 		return nil
