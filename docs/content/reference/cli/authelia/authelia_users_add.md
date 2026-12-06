@@ -28,6 +28,8 @@ belongs to --file; it is not a shorthand for --format.
 
 When the file authentication backend is used, a running Authelia instance only sees the new user when
 authentication_backend.file.watch is true, otherwise the instance must be restarted.
+The instance must also be restarted when authentication_backend.file.path is a symbolic link to a file in another
+directory, as the watch only observes the directory which contains the configured path.
 
 
 ```

@@ -29,6 +29,8 @@ accepted and override the storage configuration.
 
 When the file authentication backend is used, changes made with these commands are only visible to a running Authelia
 instance when authentication_backend.file.watch is true, otherwise the instance must be restarted.
+The instance must also be restarted when authentication_backend.file.path is a symbolic link to a file in another
+directory, as the watch only observes the directory which contains the configured path.
 
 
 ```

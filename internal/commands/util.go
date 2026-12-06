@@ -641,3 +641,7 @@ func getCryptoHashGenerateMapFlagsFromUse(use string) (flags map[string]string) 
 		return nil
 	}
 }
+
+func isNotBlank(value string) bool {
+	return strings.TrimSpace(value) != ""
+}

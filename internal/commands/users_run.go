@@ -6,6 +6,7 @@ package commands
 
 import (
 	"bufio"
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -399,7 +400,10 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 			var m map[string]any
 
 			if raw, err = json.Marshal(&users[i]); err == nil {
-				err = json.Unmarshal(raw, &m)
+				decoder := json.NewDecoder(bytes.NewReader(raw))
+				decoder.UseNumber()
+
+				err = decoder.Decode(&m)
 			}
 
 			if err != nil {
@@ -566,6 +570,8 @@ func usersAddValidationError(user *authentication.UserDetailsExtended, err error
 		return fmt.Errorf("group name '%s' is invalid: %s", nerr.Group, middlewares.ErrorMessageGroupNameInvalid.Message)
 	case authentication.ErrEmailInvalid:
 		return fmt.Errorf("email address '%s' is invalid", user.Emails[0])
+	case authentication.ErrEmailMultiple:
+		return fmt.Errorf("only one email address is allowed for user '%s'", user.GetUsername())
 	case authentication.ErrGroupNotFound:
 		return fmt.Errorf("group validation failed for user '%s': %w", user.GetUsername(), nerr.Err)
 	case authentication.ErrGroupLookupFailed:

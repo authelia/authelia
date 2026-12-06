@@ -961,6 +961,14 @@ func TestFormatUserOutput(t *testing.T) {
 			notContains: []string{`"middle_name"`},
 		},
 		{
+			Name: "ShouldPreserveIntegerPrecisionInJSON",
+			setup: func(users []authentication.UserDetailsExtended) {
+				users[0].Extra = map[string]any{"employee_number": int64(9007199254740993)}
+			},
+			format:   cmdFlagValueFormatJSON,
+			contains: []string{`"employee_number": 9007199254740993`},
+		},
+		{
 			Name:   "ShouldRenderTableWithKnownAndExtraFields",
 			format: cmdFlagValueFormatTable,
 			fields: []string{
@@ -1519,6 +1527,7 @@ func TestUsersAddValidationError(t *testing.T) {
 		{Name: "ShouldMapDisplayNameInvalid", err: &authentication.NewUserError{Reason: authentication.ErrDisplayNameInvalid}, expected: "display name is invalid: The display name must be 1 to 100 printable characters with no line breaks or control characters."},
 		{Name: "ShouldMapGroupNameInvalid", err: &authentication.NewUserError{Reason: authentication.ErrGroupNameInvalid, Group: " admins"}, expected: "group name ' admins' is invalid: The group name must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters."},
 		{Name: "ShouldMapEmailInvalid", err: &authentication.NewUserError{Reason: authentication.ErrEmailInvalid}, expected: "email address 'bad' is invalid"},
+		{Name: "ShouldMapEmailMultiple", err: &authentication.NewUserError{Reason: authentication.ErrEmailMultiple}, expected: "only one email address is allowed for user 'john'"},
 		{Name: "ShouldMapGroupNotFound", err: &authentication.NewUserError{Reason: authentication.ErrGroupNotFound, Err: fmt.Errorf("%w: 'ops'", authentication.ErrGroupNotFound)}, expected: "group validation failed for user 'john': group not found: 'ops'"},
 		{Name: "ShouldMapGroupLookupFailed", err: &authentication.NewUserError{Reason: authentication.ErrGroupLookupFailed, Err: errors.New("connection refused")}, expected: "error occurred retrieving groups to validate user 'john': connection refused"},
 		{Name: "ShouldMapUserDataValidationFailed", err: &authentication.NewUserError{Reason: authentication.ErrUserDataValidationFailed, Err: errors.New("family name is required")}, expected: "validation failed for user 'john': family name is required"},

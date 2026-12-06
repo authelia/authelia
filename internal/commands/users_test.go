@@ -231,7 +231,7 @@ func TestUsersCmdExecute(t *testing.T) {
 	badCertificatesConfig := func(t *testing.T, dir string) (config, subject string) {
 		certificates := filepath.Join(dir, "certs")
 
-		require.NoError(t, os.MkdirAll(certificates, 0000))
+		require.NoError(t, os.WriteFile(certificates, nil, 0600))
 
 		config, _ = fileConfig(t, dir)
 
@@ -344,13 +344,13 @@ func TestUsersCmdExecute(t *testing.T) {
 			Name:   "ShouldErrorSchemaOnBadCertificatesDirectory",
 			config: badCertificatesConfig,
 			args:   []string{"users", "schema"},
-			err:    "had the following errors loading the trusted certificates: could not read certificates from directory open {subject}: permission denied",
+			err:    "had the following errors loading the trusted certificates: could not read certificates from directory open {subject}: not a directory",
 		},
 		{
 			Name:   "ShouldErrorGroupsListOnBadCertificatesDirectory",
 			config: badCertificatesConfig,
 			args:   []string{"users", "groups", "list"},
-			err:    "had the following errors loading the trusted certificates: could not read certificates from directory open {subject}: permission denied",
+			err:    "had the following errors loading the trusted certificates: could not read certificates from directory open {subject}: not a directory",
 		},
 		{
 			Name:   "ShouldPassTrustedCertificatesToUserBackend",

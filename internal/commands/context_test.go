@@ -375,6 +375,18 @@ func TestConfigRequireExplicitRunE(t *testing.T) {
 			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
 		},
 		{
+			Name:  "ShouldErrorWhenExplicitFlagBlank",
+			flags: true,
+			set:   " , ",
+			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
+		},
+		{
+			Name:  "ShouldErrorWhenEnvironmentBlank",
+			flags: true,
+			env:   ",",
+			err:   "command requires a configuration file to be explicitly specified via the --config flag or the X_AUTHELIA_CONFIG environment variable",
+		},
+		{
 			Name:  "ShouldAllowExplicitFlag",
 			flags: true,
 			set:   "/config/configuration.yml",

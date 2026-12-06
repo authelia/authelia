@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -396,13 +397,16 @@ func (ctx *CmdCtx) ConfigValidateSectionPasswordRunE(_ *cobra.Command, _ []strin
 // flag or the X_AUTHELIA_CONFIG environment variable. This prevents commands from silently running against an empty
 // or default configuration when a fully specified config is required.
 func (ctx *CmdCtx) ConfigRequireExplicitRunE(cmd *cobra.Command, _ []string) (err error) {
-	var result XEnvCLIResult
+	var (
+		configs []string
+		result  XEnvCLIResult
+	)
 
-	if _, result, err = loadXEnvCLIStringSliceValue(cmd, cmdFlagEnvNameConfig, cmdFlagNameConfig); err != nil {
+	if configs, result, err = loadXEnvCLIStringSliceValue(cmd, cmdFlagEnvNameConfig, cmdFlagNameConfig); err != nil {
 		return err
 	}
 
-	if result == XEnvCLIResultCLIImplicit {
+	if result == XEnvCLIResultCLIImplicit || !slices.ContainsFunc(configs, isNotBlank) {
 		return fmt.Errorf("command requires a configuration file to be explicitly specified via the --%s flag or the %s environment variable", cmdFlagNameConfig, cmdFlagEnvNameConfig)
 	}
 
