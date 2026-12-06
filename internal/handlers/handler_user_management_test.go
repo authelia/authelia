@@ -2148,7 +2148,7 @@ func TestChangeUserPATCH(t *testing.T) {
 				assert.Equal(t, "en-GB", details.GetLocale())
 				assert.Equal(t, "1 Main St", details.GetStreetAddress())
 				assert.Equal(t, "NZ", details.GetCountry())
-				assert.Equal(t, map[string]any{"badge": "gold", "level": int64(3)}, details.Extra)
+				assert.Equal(t, map[string]any{"badge": "gold", "level": 3}, details.Extra)
 			},
 		},
 	}

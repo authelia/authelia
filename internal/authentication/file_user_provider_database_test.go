@@ -2005,6 +2005,207 @@ func TestFileDatabaseModelWrite(t *testing.T) {
 	}
 }
 
+func TestFileUserDatabaseReloadShouldKeepContentWhenInvalid(t *testing.T) {
+	testCases := []struct {
+		Name    string
+		content []byte
+		err     string
+	}{
+		{
+			Name:    "ShouldKeepContentWhenAliasesFail",
+			content: UserDatabaseContentUppercaseUser,
+			err:     "error loading authentication database: username 'Mallory' is not lowercase but this is required when case-insensitive search is enabled",
+		},
+		{
+			Name:    "ShouldKeepContentWhenMalformed",
+			content: UserDatabaseContentMalformed,
+			err:     "error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+		{
+			Name:    "ShouldKeepContentWhenEmpty",
+			content: []byte{},
+			err:     "error reading the authentication database: no file content",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				db := NewFileUserDatabase(path, true, true, nil)
+
+				require.NoError(t, db.Load())
+
+				before := db.GetAllUsers()
+
+				require.NoError(t, os.WriteFile(path, tc.content, 0600))
+
+				reloaded, err := db.Reload()
+
+				assert.False(t, reloaded)
+				assert.EqualError(t, err, tc.err)
+
+				assert.Equal(t, before, db.GetAllUsers())
+
+				details, err := db.GetUserDetails("john.doe@authelia.com")
+				require.NoError(t, err)
+				assert.Equal(t, "john", details.Username)
+
+				details, err = db.GetUserDetails("HARRY")
+				require.NoError(t, err)
+				assert.Equal(t, "harry", details.Username)
+
+				_, err = db.GetUserDetails("mallory")
+				assert.EqualError(t, err, "user not found")
+			})
+		})
+	}
+}
+
+func TestFileUserDatabaseReplaceShouldNotExposeContentBeforeWritten(t *testing.T) {
+	WithDatabase(t, UserDatabaseContent, func(path string) {
+		db := NewFileUserDatabase(path, true, false, nil)
+
+		require.NoError(t, db.Load())
+
+		writing, release := make(chan struct{}), make(chan struct{})
+
+		db.writer = newFileDatabaseWriter()
+		db.writer.createTemp = func(dir, pattern string) (fileDatabaseTempFile, error) {
+			close(writing)
+
+			<-release
+
+			return nil, fmt.Errorf("disk full")
+		}
+
+		users := db.GetAllUsers()
+
+		john := users["john"]
+		john.Email = "johnny@authelia.com"
+		john.Disabled = true
+		users["john"] = john
+
+		delete(users, "harry")
+
+		done := make(chan error)
+
+		go func() {
+			done <- db.Replace(users)
+		}()
+
+		<-writing
+
+		details, err := db.GetUserDetails("john.doe@authelia.com")
+		require.NoError(t, err)
+		assert.False(t, details.Disabled)
+
+		_, err = db.GetUserDetails("johnny@authelia.com")
+		assert.EqualError(t, err, "user not found")
+
+		_, err = db.GetUserDetails("harry")
+		assert.NoError(t, err)
+
+		close(release)
+
+		assert.EqualError(t, <-done, "failed to create a temporary file to write the authentication database: disk full")
+
+		details, err = db.GetUserDetails("john.doe@authelia.com")
+		require.NoError(t, err)
+		assert.False(t, details.Disabled)
+
+		_, err = db.GetUserDetails("harry")
+		assert.NoError(t, err)
+
+		content, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, UserDatabaseContent, content)
+	})
+}
+
+func TestFileUserDatabaseReloadShouldDetectChangeMadeAfterWrite(t *testing.T) {
+	WithDatabase(t, UserDatabaseContent, func(path string) {
+		db := NewFileUserDatabase(path, false, false, nil)
+
+		require.NoError(t, db.Load())
+
+		db.writer = newFileDatabaseWriter()
+		db.writer.rename = func(oldpath, newpath string) error {
+			if err := os.Rename(oldpath, newpath); err != nil {
+				return err
+			}
+
+			return os.WriteFile(newpath, UserDatabaseContentExternallyModified, 0600)
+		}
+
+		users := db.GetAllUsers()
+
+		john := users["john"]
+		john.DisplayName = "John Written"
+		users["john"] = john
+
+		require.NoError(t, db.Replace(users))
+
+		details, err := db.GetUserDetails("john")
+		require.NoError(t, err)
+		assert.Equal(t, "John Written", details.DisplayName)
+
+		reloaded, err := db.Reload()
+		require.NoError(t, err)
+		assert.True(t, reloaded)
+
+		details, err = db.GetUserDetails("harry")
+		require.NoError(t, err)
+		assert.Equal(t, "Harry External", details.DisplayName)
+
+		reloaded, err = db.Reload()
+		require.NoError(t, err)
+		assert.False(t, reloaded)
+	})
+}
+
+func TestFileUserDatabaseShouldNotShareContentWithCallers(t *testing.T) {
+	WithDatabase(t, UserDatabaseContent, func(path string) {
+		db := NewFileUserDatabase(path, false, false, map[string]expression.ExtraAttribute{
+			"ids": schema.AuthenticationBackendExtraAttribute{ValueType: ValueTypeInteger, MultiValued: true},
+		})
+
+		require.NoError(t, db.Load())
+
+		users := db.GetAllUsers()
+
+		john := users["john"]
+		john.Address = &FileUserDatabaseUserDetailsAddressModel{Locality: "Melbourne"}
+		john.Extra = map[string]any{"ids": []any{1, 2}}
+		john.Website = &url.URL{Scheme: "https", Host: "example.com"}
+		users["john"] = john
+
+		require.NoError(t, db.Replace(users))
+
+		expected, err := db.GetUserDetails("john")
+		require.NoError(t, err)
+
+		details, err := db.GetUserDetails("john")
+		require.NoError(t, err)
+
+		details.Groups[0] = "mutated"
+		details.Address.Locality = "mutated"
+		details.Extra["ids"].([]any)[0] = 99
+		details.Extra["other"] = true
+		details.Website.Host = "mutated.com"
+
+		all := db.GetAllUsers()
+
+		all["john"].Groups[1] = "mutated"
+		all["john"].Address.Region = "mutated"
+
+		actual, err := db.GetUserDetails("john")
+		require.NoError(t, err)
+
+		assert.Equal(t, expected, actual)
+		assert.Equal(t, []string{"admins", "dev"}, actual.Groups)
+	})
+}
+
 func TestFileOwner(t *testing.T) {
 	testCases := []struct {
 		Name     string
@@ -2106,3 +2307,10 @@ type testFileInfo struct {
 func (testFileInfo) Sys() any {
 	return nil
 }
+
+var UserDatabaseContentUppercaseUser = append(append([]byte{}, UserDatabaseContent...), []byte(`
+  Mallory:
+    displayname: "Mallory"
+    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
+    email: mallory@authelia.com
+`)...)

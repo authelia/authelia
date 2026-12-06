@@ -20,7 +20,6 @@ import (
 	"github.com/go-crypt/crypt/algorithm"
 	"github.com/go-crypt/crypt/algorithm/bcrypt"
 	"github.com/go-crypt/crypt/algorithm/pbkdf2"
-	"github.com/go-crypt/crypt/algorithm/plaintext"
 	"github.com/go-crypt/crypt/algorithm/scrypt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -271,10 +270,10 @@ func TestShouldChangePasswordSaveError(t *testing.T) {
 
 		gomock.InOrder(
 			mock.EXPECT().GetUserDetails("john").Return(details, nil),
+			mock.EXPECT().Reload().Return(false, nil),
 			mock.EXPECT().GetUserDetails("john").Return(details, nil),
-			mock.EXPECT().SetUserDetails("john", gomock.Any()),
-			mock.EXPECT().Save().Return(fmt.Errorf("failed to mock save")),
-			mock.EXPECT().SetUserDetails("john", gomock.Any()),
+			mock.EXPECT().GetAllUsers().Return(db.GetAllUsers()),
+			mock.EXPECT().Replace(gomock.Any()).Return(fmt.Errorf("failed to mock save")),
 		)
 
 		err := provider.ChangePassword("john", "password", "newpassword")
@@ -444,19 +443,7 @@ func TestFileUserProviderListUsers(t *testing.T) {
 			setup: func(t *testing.T, provider *FileUserProvider, path string) {
 				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
 			},
-			err: "failed to reload user database: failed to reload: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
-		},
-		{
-			Name:    "ShouldIgnoreReloadCooldown",
-			content: UserDatabaseContent,
-			setup: func(t *testing.T, provider *FileUserProvider, path string) {
-				provider.timeoutReload = time.Now().Add(time.Hour)
-
-				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
-			},
-			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
-
-			displayName: "Harry Potter",
+			err: "failed to reload user database: failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
 		},
 	}
 
@@ -464,8 +451,6 @@ func TestFileUserProviderListUsers(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			WithDatabase(t, tc.content, func(path string) {
 				provider := newTestFileUserProviderFromPath(t, path)
-
-				provider.timeoutReload = time.Now().Add(-time.Second)
 
 				if tc.setup != nil {
 					tc.setup(t, provider, path)
@@ -741,8 +726,7 @@ func TestShouldNotPanicOnNilDB(t *testing.T) {
 	assert.NoError(t, os.WriteFile(f, UserDatabaseContent, 0600))
 
 	provider := &FileUserProvider{
-		config:        &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig},
-		timeoutReload: time.Now().Add(-1 * time.Second),
+		config: &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig},
 	}
 
 	assert.NoError(t, provider.StartupCheck())
@@ -757,9 +741,8 @@ func TestShouldHandleBadConfig(t *testing.T) {
 	assert.NoError(t, os.WriteFile(f, UserDatabaseContentExtra, 0600))
 
 	provider := &FileUserProvider{
-		config:        &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig, ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "integer"}}},
-		mutex:         sync.Mutex{},
-		timeoutReload: time.Now().Add(-1 * time.Second),
+		config: &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig, ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "integer"}}},
+		mutex:  sync.Mutex{},
 	}
 
 	assert.EqualError(t, provider.StartupCheck(), "error decoding the authentication database: error occurred validating extra attributes for user 'john': attribute 'example' has the known type 'string' but 'integer' is the expected type")
@@ -776,18 +759,16 @@ func TestShouldReloadDatabase(t *testing.T) {
 		err      string
 	}{
 		{
-			"ShouldSkipReloadRecentlyReloaded",
+			"ShouldSkipReloadUnchanged",
 			func(t *testing.T, provider *FileUserProvider) {
-				provider.timeoutReload = time.Now().Add(time.Minute)
+				require.NoError(t, provider.database.Load())
 			},
 			false,
-			"watcher on cooldown",
+			"",
 		},
 		{
 			"ShouldReloadWithoutError",
-			func(t *testing.T, provider *FileUserProvider) {
-				provider.timeoutReload = time.Now().Add(time.Minute * -1)
-			},
+			nil,
 			true,
 			"",
 		},
@@ -797,8 +778,6 @@ func TestShouldReloadDatabase(t *testing.T) {
 				p := filepath.Join(dir, "empty.yml")
 
 				_, _ = os.Create(p)
-
-				provider.timeoutReload = time.Now().Add(time.Minute * -1)
 
 				provider.config.Path = p
 
@@ -823,7 +802,9 @@ func TestShouldReloadDatabase(t *testing.T) {
 				},
 			})
 
-			tc.setup(t, provider)
+			if tc.setup != nil {
+				tc.setup(t, provider)
+			}
 
 			actual, theError := provider.Reload()
 
@@ -1067,7 +1048,7 @@ func TestFileUserProviderShouldNotDeadlockOnUpdatePassword(t *testing.T) {
 		timeout     = 30 * time.Second
 	)
 
-	hash, err := plaintext.New()
+	hash, err := pbkdf2.New(pbkdf2.WithIterations(pbkdf2.IterationsMin))
 	require.NoError(t, err)
 
 	update := func(provider *FileUserProvider) {
@@ -1212,8 +1193,6 @@ func TestFileUserProviderUpdatePassword(t *testing.T) {
 
 				require.NoError(t, os.Rename(path, saved))
 				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
-
-				provider.timeoutReload = time.Time{}
 
 				reloaded, err := provider.Reload()
 				require.NoError(t, err)
@@ -1448,7 +1427,7 @@ type concurrentSaveDetectingDatabase struct {
 	saves      int
 }
 
-func (d *concurrentSaveDetectingDatabase) Save() (err error) {
+func (d *concurrentSaveDetectingDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
 	d.mu.Lock()
 	if d.busy {
 		d.overlapped = true
@@ -1460,7 +1439,7 @@ func (d *concurrentSaveDetectingDatabase) Save() (err error) {
 
 	time.Sleep(5 * time.Millisecond)
 
-	err = d.FileUserProviderDatabase.Save()
+	err = d.FileUserProviderDatabase.Replace(users)
 
 	d.mu.Lock()
 	d.busy = false
@@ -1475,12 +1454,12 @@ type failingSaveFileUserDatabase struct {
 	fail bool
 }
 
-func (d *failingSaveFileUserDatabase) Save() (err error) {
+func (d *failingSaveFileUserDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
 	if d.fail {
 		return fmt.Errorf("failed to mock the save")
 	}
 
-	return d.FileUserProviderDatabase.Save()
+	return d.FileUserProviderDatabase.Replace(users)
 }
 
 func TestFileUserProviderClearExtraAttributeShouldRestoreTheAttributeWhenTheSaveFails(t *testing.T) {
@@ -1933,10 +1912,10 @@ func TestDatabaseError(t *testing.T) {
 		provider.database = mock
 
 		gomock.InOrder(
+			mock.EXPECT().Reload().Return(false, nil),
 			mock.EXPECT().GetUserDetails("john").Return(db.GetUserDetails("john")),
-			mock.EXPECT().SetUserDetails("john", gomock.Any()),
-			mock.EXPECT().Save().Return(fmt.Errorf("failed to mock save")),
-			mock.EXPECT().SetUserDetails("john", gomock.Any()),
+			mock.EXPECT().GetAllUsers().Return(db.GetAllUsers()),
+			mock.EXPECT().Replace(gomock.Any()).Return(fmt.Errorf("failed to mock save")),
 		)
 
 		assert.EqualError(t, provider.UpdatePassword("john", "apple123"), "failed to mock save")
@@ -2282,7 +2261,7 @@ func WithDatabase(t *testing.T, content []byte, f func(path string)) {
 	require.NoError(t, db.Close())
 }
 
-func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
+func TestShouldReloadOnlyChangedContent(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "users.yml")
 
@@ -2296,7 +2275,6 @@ func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
 
 	assert.False(t, reloaded)
 	assert.NoError(t, err)
-	assert.False(t, time.Now().Before(provider.timeoutReload))
 
 	_, err = provider.GetDetails("harry")
 	require.NoError(t, err)
@@ -2316,7 +2294,19 @@ func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
 	reloaded, err = provider.Reload()
 
 	assert.False(t, reloaded)
-	assert.EqualError(t, err, "watcher on cooldown")
+	assert.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harriet:"), 1), 0600))
+
+	reloaded, err = provider.Reload()
+
+	assert.True(t, reloaded)
+	assert.NoError(t, err)
+
+	_, err = provider.GetDetails("harriet")
+	assert.NoError(t, err)
+
+	assertTestFileUserProviderPassword(t, provider, "john", "password")
 }
 
 func newTestFileUserProviderWithHashHook(t *testing.T, path string, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
@@ -2392,6 +2382,14 @@ func (d *loadCountingDatabase) Load() (err error) {
 	d.loads++
 
 	return d.FileUserProviderDatabase.Load()
+}
+
+func (d *loadCountingDatabase) Reload() (reloaded bool, err error) {
+	if reloaded, err = d.FileUserProviderDatabase.Reload(); reloaded {
+		d.loads++
+	}
+
+	return reloaded, err
 }
 
 type matchErrorDatabase struct {
