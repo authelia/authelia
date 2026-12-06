@@ -76,6 +76,11 @@ func TestValidateEmailString(t *testing.T) {
 		{Name: "ShouldRejectTrailingAtSign", Input: "user@example.com@", Expected: false},
 		{Name: "ShouldRejectEmptyDomainLabel", Input: "user@.com", Expected: false},
 		{Name: "ShouldRejectTrailingDot", Input: "user@example.com.", Expected: false},
+		{Name: "ShouldRejectEmptyInnerDomainLabel", Input: "user@ex..ample.com", Expected: false},
+		{Name: "ShouldRejectLeadingDotLocal", Input: ".user@example.com", Expected: false},
+		{Name: "ShouldRejectTrailingDotLocal", Input: "user.@example.com", Expected: false},
+		{Name: "ShouldRejectConsecutiveDotsLocal", Input: "a..b@example.com", Expected: false},
+		{Name: "ShouldAcceptMultipleDotsLocal", Input: "a.b.c@d.e.f", Expected: true},
 	}
 
 	for _, tc := range testCases {
@@ -218,6 +223,7 @@ func TestValidateUsername(t *testing.T) {
 		{Name: "ShouldRejectEmailWithComma", Input: "us,er@example.com", Expected: false},
 		{Name: "ShouldRejectAtSignAlone", Input: "@", Expected: false},
 		{Name: "ShouldRejectTwoAtSigns", Input: "user@middle@example.com", Expected: false},
+		{Name: "ShouldRejectEmailWithEmptyInnerDomainLabel", Input: "user@ex..ample.com", Expected: false},
 	}
 
 	for _, tc := range testCases {

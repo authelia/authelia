@@ -21,7 +21,7 @@ const (
 	UsernamePattern = `^[a-zA-Z0-9._-]{1,100}$`
 
 	// UsernameEmailPattern is the pattern a username must match if it is an email address.
-	UsernameEmailPattern = `^[a-zA-Z0-9+._~!#$%&'*/=?^{|}-]+@[a-zA-Z0-9-.]+\.[a-zA-Z0-9-]+$`
+	UsernameEmailPattern = `^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z0-9-]+$`
 
 	// GroupPattern is the pattern a group name must match. It permits the ordinary space only between other characters.
 	GroupPattern = `^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$`

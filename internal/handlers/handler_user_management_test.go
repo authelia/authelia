@@ -725,7 +725,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -735,7 +735,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date"},"country":{"type":"text"},"display_name":{"type":"text"},"family_name":{"type":"text"},"gender":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"text","multiple":true},"locale":{"type":"text"},"locality":{"type":"text"},"mail":{"type":"email"},"middle_name":{"type":"text"},"nickname":{"type":"text"},"password":{"type":"password"},"phone_extension":{"type":"text"},"phone_number":{"type":"tel"},"picture":{"type":"url"},"postal_code":{"type":"text"},"profile":{"type":"url"},"region":{"type":"text"},"street_address":{"type":"text"},"username":{"type":"text"},"website":{"type":"url"},"zoneinfo":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date"},"country":{"type":"text"},"display_name":{"type":"text"},"family_name":{"type":"text"},"gender":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"text","multiple":true},"locale":{"type":"text"},"locality":{"type":"text"},"mail":{"type":"email"},"middle_name":{"type":"text"},"nickname":{"type":"text"},"password":{"type":"password"},"phone_extension":{"type":"text"},"phone_number":{"type":"tel"},"picture":{"type":"url"},"postal_code":{"type":"text"},"profile":{"type":"url"},"region":{"type":"text"},"street_address":{"type":"text"},"username":{"type":"text"},"website":{"type":"url"},"zoneinfo":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -747,7 +747,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text"},"family_name":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"groups","multiple":true},"mail":{"type":"email"},"password":{"type":"password"},"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+._~!#$%\u0026'*/=?^{|}-]+@[a-zA-Z0-9-.]+\\.[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text"},"family_name":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"groups","multiple":true},"mail":{"type":"email"},"password":{"type":"password"},"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 	}
