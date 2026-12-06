@@ -41,7 +41,7 @@ FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e2
 RUN <<EOF
 set -eu
 apk --no-cache add linux-pam openssh-server-pam ca-certificates
-mkdir -p /var/run/sshd
+mkdir -p /var/run/sshd /etc/pam.d
 ssh-keygen -A
 adduser -D -s /bin/sh john
 echo "john:password" | chpasswd
