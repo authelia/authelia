@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/mail"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -949,6 +951,10 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						UpdatePassword(testUsername, "password123").
 						Return(nil),
+					mock.StorageMock.
+						EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(nil),
 					mock.UserProviderMock.
 						EXPECT().
 						GetDetails(testUsername).
@@ -970,6 +976,58 @@ func TestResetPasswordPOST(t *testing.T) {
 				assert.Nil(t, us.PasswordResetUsername)
 				assert.Nil(t, us.Elevations.Admin)
 				assert.NotNil(t, us.Elevations.User)
+			},
+		},
+		{
+			"ShouldClearAdminElevationWhenRevokeFails",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				username := testUsername
+
+				us.Username = testUsername
+				us.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+				us.PasswordResetUsername = &username
+				us.Elevations.User = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(10 * time.Minute)}
+				us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.StorageMock.
+						EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(errors.New("storage unavailable")),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			``,
+			fasthttp.StatusOK,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, testUsername, us.Username)
+				assert.Nil(t, us.PasswordResetUsername)
+				assert.Nil(t, us.Elevations.Admin)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password reset", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
 			},
 		},
 		{

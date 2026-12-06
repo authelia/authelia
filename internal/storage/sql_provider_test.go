@@ -1818,6 +1818,98 @@ func TestSQLProviderOneTimeCode(t *testing.T) {
 	})
 }
 
+func TestSQLProviderRevokeOneTimeCodeByID(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Consume  bool
+		Revoke   bool
+		Unknown  bool
+		Expected bool
+	}{
+		{
+			Name:     "ShouldRevokeConsumedOneTimeCode",
+			Consume:  true,
+			Revoke:   false,
+			Unknown:  false,
+			Expected: true,
+		},
+		{
+			Name:     "ShouldRevokePendingOneTimeCode",
+			Consume:  false,
+			Revoke:   false,
+			Unknown:  false,
+			Expected: true,
+		},
+		{
+			Name:     "ShouldNotFailWhenAlreadyRevoked",
+			Consume:  true,
+			Revoke:   true,
+			Unknown:  false,
+			Expected: true,
+		},
+		{
+			Name:     "ShouldNotFailWhenUnknown",
+			Consume:  false,
+			Revoke:   false,
+			Unknown:  true,
+			Expected: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := newTestSQLiteProvider(t)
+
+			require.NoError(t, provider.StartupCheck())
+
+			ctx := context.Background()
+			ip := model.NewIP(net.ParseIP("127.0.0.1"))
+
+			publicID, err := uuid.NewRandom()
+			require.NoError(t, err)
+
+			signature, err := provider.SaveOneTimeCode(ctx, model.OneTimeCode{
+				PublicID:  publicID,
+				IssuedAt:  time.Now().Truncate(time.Second),
+				IssuedIP:  ip,
+				ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Second),
+				Username:  "john",
+				Intent:    model.OTCIntentAdminSessionElevation,
+				Code:      []byte("ABC123ABC1"),
+			})
+			require.NoError(t, err)
+
+			code, err := provider.LoadOneTimeCodeBySignature(ctx, signature)
+			require.NoError(t, err)
+
+			if tc.Consume {
+				code.ConsumedAt = sql.NullTime{Valid: true, Time: time.Now().Truncate(time.Second)}
+				code.ConsumedIP = model.NewNullIP(ip.IP)
+
+				require.NoError(t, provider.ConsumeOneTimeCode(ctx, code))
+			}
+
+			if tc.Revoke {
+				require.NoError(t, provider.RevokeOneTimeCodeByID(ctx, code.ID, ip))
+			}
+
+			id := code.ID
+
+			if tc.Unknown {
+				id += 100
+			}
+
+			require.NoError(t, provider.RevokeOneTimeCodeByID(ctx, id, ip))
+
+			loaded, err := provider.LoadOneTimeCodeByID(ctx, code.ID)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.Expected, loaded.RevokedAt.Valid)
+			assert.Equal(t, tc.Consume, loaded.ConsumedAt.Valid)
+		})
+	}
+}
+
 func TestSQLProviderLoadIdentityVerification(t *testing.T) {
 	provider := newTestSQLiteProviderWithEncryption(t)
 	require.NoError(t, provider.StartupCheck())

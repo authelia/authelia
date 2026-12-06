@@ -241,6 +241,10 @@ type Provider interface {
 	// RevokeOneTimeCode revokes a one-time code in the storage provider using the public ID.
 	RevokeOneTimeCode(ctx context.Context, id uuid.UUID, ip model.IP) (err error)
 
+	// RevokeOneTimeCodeByID revokes a one-time code in the storage provider using the id regardless of whether it has
+	// been consumed. Revoking a one-time code which has already been revoked or doesn't exist is not an error.
+	RevokeOneTimeCodeByID(ctx context.Context, id int, ip model.IP) (err error)
+
 	// LoadOneTimeCode loads a one-time code from the storage provider given a username, intent, and code.
 	LoadOneTimeCode(ctx context.Context, username string, ip model.IP, intent, raw string) (code *model.OneTimeCode, err error)
 

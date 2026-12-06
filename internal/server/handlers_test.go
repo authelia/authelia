@@ -5,6 +5,7 @@
 package server
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net"
@@ -782,6 +783,8 @@ func assertTestAdminRoutesElevated(t *testing.T, config *schema.Configuration, p
 			userProvider.EXPECT().GetDetails("john").Return(&authentication.UserDetails{Username: "john", Groups: []string{"admins"}}, nil).AnyTimes()
 			storageProvider.EXPECT().LoadUserInfo(gomock.Any(), "john").Return(model.UserInfo{}, nil).AnyTimes()
 			storageProvider.EXPECT().SaveOneTimeCode(gomock.Any(), gomock.Any()).Return("", errors.New("storage unavailable")).AnyTimes()
+			storageProvider.EXPECT().LoadOneTimeCodeByID(gomock.Any(), 1).Return(&model.OneTimeCode{ID: 1, Username: "john", Intent: model.OTCIntentAdminSessionElevation, ConsumedAt: sql.NullTime{Valid: true, Time: fixed.Now()}}, nil).AnyTimes()
+			storageProvider.EXPECT().RevokeOneTimeCodeByID(gomock.Any(), 1, model.NewIP(net.ParseIP("127.0.0.1"))).Return(nil).AnyTimes()
 
 			providers.Clock = fixed
 			providers.UserProvider = userProvider

@@ -124,6 +124,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertOneTimeCode:            fmt.Sprintf(queryFmtInsertOTC, tableOneTimeCode),
 		sqlConsumeOneTimeCode:           fmt.Sprintf(queryFmtConsumeOTC, tableOneTimeCode),
 		sqlRevokeOneTimeCode:            fmt.Sprintf(queryFmtRevokeOTC, tableOneTimeCode),
+		sqlRevokeOneTimeCodeByID:        fmt.Sprintf(queryFmtRevokeOTCByID, tableOneTimeCode),
 		sqlSelectOneTimeCode:            fmt.Sprintf(queryFmtSelectOTCBySignatureAndUsername, tableOneTimeCode),
 		sqlSelectOneTimeCodeBySignature: fmt.Sprintf(queryFmtSelectOTCBySignature, tableOneTimeCode),
 		sqlSelectOneTimeCodeByID:        fmt.Sprintf(queryFmtSelectOTCByID, tableOneTimeCode),
@@ -362,6 +363,7 @@ type SQLProvider struct {
 	sqlInsertOneTimeCode            string
 	sqlConsumeOneTimeCode           string
 	sqlRevokeOneTimeCode            string
+	sqlRevokeOneTimeCodeByID        string
 	sqlSelectOneTimeCode            string
 	sqlSelectOneTimeCodeBySignature string
 	sqlSelectOneTimeCodeByID        string
@@ -1556,6 +1558,16 @@ func (p *SQLProvider) RevokeOneTimeCode(ctx context.Context, publicID uuid.UUID,
 
 	if err = checkSingleUpdateResult(result); err != nil {
 		return fmt.Errorf("error revoking one-time code: %w", err)
+	}
+
+	return nil
+}
+
+// RevokeOneTimeCodeByID revokes a one-time code in the storage provider using the id regardless of whether it has been
+// consumed. Revoking a one-time code which has already been revoked or doesn't exist is not an error.
+func (p *SQLProvider) RevokeOneTimeCodeByID(ctx context.Context, id int, ip model.IP) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlRevokeOneTimeCodeByID, time.Now(), ip, id); err != nil {
+		return fmt.Errorf("error revoking one-time code with id '%d': %w", id, err)
 	}
 
 	return nil

@@ -24,6 +24,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
+	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
@@ -41,6 +42,9 @@ func TestChangePasswordPOST(t *testing.T) {
 				gomock.InOrder(
 					mock.UserProviderMock.EXPECT().
 						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+						Return(nil),
+					mock.StorageMock.EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
 						Return(nil),
 					mock.UserProviderMock.EXPECT().
 						GetDetails(testUsername).
@@ -73,6 +77,9 @@ func TestChangePasswordPOST(t *testing.T) {
 					mock.StorageMock.EXPECT().
 						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, mock.Clock.Now()).
 						Return(nil),
+					mock.StorageMock.EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(nil),
 					mock.UserProviderMock.EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
@@ -96,6 +103,9 @@ func TestChangePasswordPOST(t *testing.T) {
 					mock.StorageMock.EXPECT().
 						UpdatePasswordChangedDateByUsername(mock.Ctx, testUsername, mock.Clock.Now()).
 						Return(errors.New("metadata failed")),
+					mock.StorageMock.EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(nil),
 					mock.UserProviderMock.EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
@@ -117,6 +127,9 @@ func TestChangePasswordPOST(t *testing.T) {
 					mock.UserProviderMock.EXPECT().
 						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
 						Return(nil),
+					mock.StorageMock.EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(nil),
 					mock.UserProviderMock.EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}, Groups: []string{"admins"}}, nil),
@@ -132,6 +145,35 @@ func TestChangePasswordPOST(t *testing.T) {
 
 				require.NoError(t, err)
 				assert.Equal(t, testUsername, us.Username)
+			},
+		},
+		{
+			Name: "ShouldClearAdminElevationWhenRevokeFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().
+						ChangePassword(testUsername, testPasswordOld, testPasswordNew).
+						Return(nil),
+					mock.StorageMock.EXPECT().
+						RevokeOneTimeCodeByID(mock.Ctx, 2, model.NewIP(mock.Ctx.RemoteIP())).
+						Return(errors.New("storage unavailable")),
+					mock.UserProviderMock.EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.EXPECT().
+						Send(mock.Ctx, gomock.Any(), "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+				)
+			},
+			Expected:       "",
+			ExpectedStatus: fasthttp.StatusOK,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.Elevations.Admin)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password change", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
 			},
 		},
 		{

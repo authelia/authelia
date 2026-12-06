@@ -226,7 +226,10 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	userSession.PasswordResetUsername = nil
 	userSession.PasswordResetAction = ""
-	userSession.Elevations.Admin = nil
+
+	if err = middlewares.RevokeAdminElevation(ctx, &userSession); err != nil {
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred revoking the administrator session elevation after the password reset")
+	}
 
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred saving the session while updating the password reset state")

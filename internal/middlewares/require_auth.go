@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/valyala/fasthttp"
@@ -160,13 +161,75 @@ func isAdminElevationValid(ctx *AutheliaCtx, userSession *session.UserSession) (
 
 	if !valid {
 		destroyAdminElevation(ctx, userSession)
+
+		return false
+	}
+
+	var err error
+
+	if valid, err = IsAdminElevationRecordValid(ctx, userSession); err != nil {
+		ctx.Logger.WithError(err).WithFields(map[string]any{"username": userSession.Username}).Error("Error occurred loading the administrator session elevation record. The users access will be forbidden.")
+
+		return false
+	}
+
+	if !valid {
+		ctx.Logger.WithFields(map[string]any{"username": userSession.Username}).Warn("The administrator session elevation was revoked or is otherwise no longer valid. It will be destroyed and the users access will be forbidden.")
+
+		userSession.Elevations.Admin = nil
+
+		destroyAdminElevation(ctx, userSession)
 	}
 
 	return valid
 }
 
-func destroyAdminElevation(ctx *AutheliaCtx, userSession *session.UserSession) {
+// IsAdminElevationRecordValid checks the stored record of the administrator session elevation of a user session. The
+// record is the one-time code consumed to create the elevation, and it's only valid if it exists, was issued to the
+// user of the session for an administrator session elevation, was consumed, and has not been revoked. An error is only
+// returned when the record could not be loaded.
+func IsAdminElevationRecordValid(ctx *AutheliaCtx, userSession *session.UserSession) (valid bool, err error) {
+	if userSession.Elevations.Admin == nil {
+		return false, nil
+	}
+
+	var code *model.OneTimeCode
+
+	if code, err = ctx.Providers.StorageProvider.LoadOneTimeCodeByID(ctx, userSession.Elevations.Admin.ID); err != nil {
+		return false, err
+	}
+
+	if code == nil {
+		return false, nil
+	}
+
+	return code.Intent == model.OTCIntentAdminSessionElevation && code.Username == userSession.Username &&
+		code.ConsumedAt.Valid && !code.RevokedAt.Valid, nil
+}
+
+// RevokeAdminElevation revokes the stored record of the administrator session elevation of a user session and removes
+// the elevation from the user session. The elevation is removed even when revoking the record fails, and the user
+// session is not saved.
+func RevokeAdminElevation(ctx *AutheliaCtx, userSession *session.UserSession) (err error) {
+	if userSession.Elevations.Admin == nil {
+		return nil
+	}
+
+	id := userSession.Elevations.Admin.ID
+
 	userSession.Elevations.Admin = nil
+
+	if err = ctx.Providers.StorageProvider.RevokeOneTimeCodeByID(ctx, id, model.NewIP(ctx.RemoteIP())); err != nil {
+		return fmt.Errorf("error revoking the administrator session elevation record: %w", err)
+	}
+
+	return nil
+}
+
+func destroyAdminElevation(ctx *AutheliaCtx, userSession *session.UserSession) {
+	if err := RevokeAdminElevation(ctx, userSession); err != nil {
+		ctx.Logger.WithError(err).WithFields(map[string]any{"username": userSession.Username}).Error("Error occurred trying to revoke the administrator session elevation.")
+	}
 
 	if err := ctx.SaveSession(userSession); err != nil {
 		ctx.Logger.WithError(err).Error("Error occurred trying to save the user session after destroying the administrator session elevation.")

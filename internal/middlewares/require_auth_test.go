@@ -6,6 +6,7 @@ package middlewares_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net"
@@ -373,6 +374,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			ExpectedStatus: fasthttp.StatusOK,
 			Expected:       bodyNext,
@@ -407,6 +410,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				mock.UserProviderMock.EXPECT().GetDetails(john).Return(&authentication.UserDetails{Username: john, Groups: []string{"users"}}, nil)
+
+				expectTestAdminElevationRevoke(mock)
 			},
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Expected:       bodyForbidden,
@@ -441,6 +446,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				mock.UserProviderMock.EXPECT().GetDetails(john).Return(nil, errors.New("backend unavailable"))
+
+				expectTestAdminElevationRevoke(mock)
 			},
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Expected:       bodyForbidden,
@@ -472,6 +479,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			ExpectedStatus: fasthttp.StatusOK,
 			Expected:       bodyNext,
@@ -549,6 +558,8 @@ func TestRequireAdminElevated(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetDetails(john).Return(&authentication.UserDetails{Username: john, Groups: []string{testAdminGroup}}, nil).Times(2)
 
+				expectTestAdminElevationRecord(mock)
+
 				middlewares.RequireAdminElevated(NilHandler)(mock.Ctx)
 
 				require.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
@@ -621,6 +632,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				expectTestAdminDetails(mock)
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, john).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			ExpectedStatus: fasthttp.StatusOK,
 			Expected:       bodyNext,
@@ -658,6 +671,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			ExpectedStatus: fasthttp.StatusOK,
 			Expected:       bodyNext,
@@ -701,6 +716,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRevoke(mock)
 			},
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Expected:       bodyAdminElevation,
@@ -719,12 +736,34 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRevoke(mock)
 			},
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Expected:       bodyAdminElevation,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assertTestAdminElevation(t, mock, nil)
 				mock.AssertLastLogMessage(t, "The administrator session elevation did not have a matching IP. It will be destroyed and the users access will be forbidden.", "")
+			},
+		},
+		{
+			Name:   "ShouldRejectExpiredAndClearWhenRevokeFails",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, -time.Second, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().RevokeOneTimeCodeByID(mock.Ctx, 1, model.NewIP(net.ParseIP(testAdminElevationIP))).Return(errors.New("storage unavailable"))
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, nil)
+				mock.AssertLastLogMessage(t, "Error occurred trying to revoke the administrator session elevation.", "error revoking the administrator session elevation record: storage unavailable")
 			},
 		},
 		{
@@ -743,11 +782,148 @@ func TestRequireAdminElevated(t *testing.T) {
 				repository.err = errors.New("save failed")
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRevoke(mock)
 			},
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Expected:       bodyAdminElevation,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.AssertLastLogMessage(t, "Error occurred trying to save the user session after destroying the administrator session elevation.", "error occurred saving session authz index: save failed")
+			},
+		},
+		{
+			Name:   "ShouldForbidWhenElevationRecordRevoked",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(&model.OneTimeCode{
+					ID:         1,
+					Username:   john,
+					Intent:     model.OTCIntentAdminSessionElevation,
+					ConsumedAt: sql.NullTime{Valid: true, Time: time.Unix(1700000000, 0)},
+					RevokedAt:  sql.NullTime{Valid: true, Time: time.Unix(1700000100, 0)},
+				}, nil)
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, nil)
+				mock.AssertLastLogMessage(t, "The administrator session elevation was revoked or is otherwise no longer valid. It will be destroyed and the users access will be forbidden.", "")
+			},
+		},
+		{
+			Name:   "ShouldForbidWhenElevationRecordMissing",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(nil, nil)
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, nil)
+				mock.AssertLastLogMessage(t, "The administrator session elevation was revoked or is otherwise no longer valid. It will be destroyed and the users access will be forbidden.", "")
+			},
+		},
+		{
+			Name:   "ShouldForbidWhenElevationRecordBelongsToAnotherUser",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(newTestAdminElevationRecord("harry"), nil)
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, nil)
+				mock.AssertLastLogMessage(t, "The administrator session elevation was revoked or is otherwise no longer valid. It will be destroyed and the users access will be forbidden.", "")
+			},
+		},
+		{
+			Name:   "ShouldForbidWhenElevationRecordHasAnotherIntent",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(&model.OneTimeCode{
+					ID:         1,
+					Username:   john,
+					Intent:     model.OTCIntentUserSessionElevation,
+					ConsumedAt: sql.NullTime{Valid: true, Time: time.Unix(1700000000, 0)},
+				}, nil)
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, nil)
+				mock.AssertLastLogMessage(t, "The administrator session elevation was revoked or is otherwise no longer valid. It will be destroyed and the users access will be forbidden.", "")
+			},
+		},
+		{
+			Name:   "ShouldForbidWhenElevationRecordNotConsumed",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(&model.OneTimeCode{
+					ID:       1,
+					Username: john,
+					Intent:   model.OTCIntentAdminSessionElevation,
+				}, nil)
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, nil)
+				mock.AssertLastLogMessage(t, "The administrator session elevation was revoked or is otherwise no longer valid. It will be destroyed and the users access will be forbidden.", "")
+			},
+		},
+		{
+			Name:   "ShouldForbidWhenElevationRecordLookupFails",
+			Config: newTestAdminElevatedSessionConfig(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminSession(t, mock, func(us *session.UserSession) {
+					setTestTwoFactor(mock, us)
+					us.Elevations.Admin = newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP)
+				})
+
+				expectTestAdminDetails(mock)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(nil, errors.New("storage unavailable"))
+			},
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Expected:       bodyAdminElevation,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestAdminElevation(t, mock, newTestAdminElevation(mock, time.Minute*10, testAdminElevationIP))
+				mock.AssertLastLogMessage(t, "Error occurred loading the administrator session elevation record. The users access will be forbidden.", "storage unavailable")
 			},
 		},
 		{
@@ -762,6 +938,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Any()).Times(0)
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			ExpectedStatus: fasthttp.StatusOK,
 			Expected:       bodyNext,
@@ -779,6 +957,10 @@ func TestRequireAdminElevated(t *testing.T) {
 					mock.UserProviderMock.EXPECT().GetDetails(john).Return(&authentication.UserDetails{Username: john, Groups: []string{testAdminGroup}}, nil),
 					mock.UserProviderMock.EXPECT().GetDetails(john).Return(&authentication.UserDetails{Username: john, Groups: []string{"users"}}, nil),
 				)
+
+				expectTestAdminElevationRecord(mock)
+
+				expectTestAdminElevationRevoke(mock)
 			},
 			Prior:          true,
 			ExpectedStatus: fasthttp.StatusForbidden,
@@ -799,6 +981,8 @@ func TestRequireAdminElevated(t *testing.T) {
 				})
 
 				expectTestAdminDetails(mock)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			ExpectedStatus: fasthttp.StatusOK,
 			Expected:       bodyNext,
@@ -1054,6 +1238,23 @@ func setTestSessionRepository(t *testing.T, mock *mocks.MockAutheliaCtx, reposit
 	require.NoError(t, err)
 
 	mock.Ctx.Providers.Session = provider
+}
+
+func expectTestAdminElevationRecord(mock *mocks.MockAutheliaCtx) {
+	mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(newTestAdminElevationRecord(john), nil)
+}
+
+func expectTestAdminElevationRevoke(mock *mocks.MockAutheliaCtx) {
+	mock.StorageMock.EXPECT().RevokeOneTimeCodeByID(mock.Ctx, 1, model.NewIP(net.ParseIP(testAdminElevationIP))).Return(nil)
+}
+
+func newTestAdminElevationRecord(username string) *model.OneTimeCode {
+	return &model.OneTimeCode{
+		ID:         1,
+		Username:   username,
+		Intent:     model.OTCIntentAdminSessionElevation,
+		ConsumedAt: sql.NullTime{Valid: true, Time: time.Unix(1700000000, 0)},
+	}
 }
 
 func expectTestAdminDetails(mock *mocks.MockAutheliaCtx) {

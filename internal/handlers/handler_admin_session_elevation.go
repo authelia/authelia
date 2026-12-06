@@ -60,38 +60,8 @@ func AdminSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 	response.RequireReauthentication, response.ReauthenticationMethods = state.Required, state.Methods
 
 	if userSession.Elevations.Admin != nil {
-		var deleted bool
-
-		now := ctx.GetClock().Now()
-
-		response.Elevated = true
-		response.Expires = int(math.Ceil(userSession.Elevations.Admin.Expires.Sub(now).Seconds()))
-
-		if userSession.Elevations.Admin.Expires.Before(now) {
-			ctx.GetLogger().WithFields(map[string]any{"username": userSession.Username, "expired": userSession.Elevations.Admin.Expires.Unix()}).
-				Info("The administrator session elevation has already expired so it has been destroyed")
-
-			response.Elevated, deleted = false, true
-		}
-
-		if !userSession.Elevations.Admin.RemoteIP.Equal(ctx.RemoteIP()) {
-			ctx.GetLogger().WithFields(map[string]any{"username": userSession.Username, "elevation_ip": userSession.Elevations.Admin.RemoteIP.String()}).
-				Warn("The administrator session elevation was created from a different remote IP so it has been destroyed")
-
-			response.Expires, response.Elevated, deleted = 0, false, true
-		}
-
-		if deleted {
-			userSession.Elevations.Admin = nil
-
-			if err = ctx.SaveSession(&userSession); err != nil {
-				ctx.GetLogger().WithError(err).Errorf("%s for user '%s': %s", logFmtAdminElevationState, userSession.Username, errStrUserSessionDataSave)
-
-				ctx.SetStatusCode(fasthttp.StatusForbidden)
-				ctx.SetJSONError(messageOperationFailed)
-
-				return
-			}
+		if !handleAdminSessionElevationState(ctx, &userSession, response) {
+			return
 		}
 	}
 
@@ -248,11 +218,16 @@ func AdminSessionElevationDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	userSession.Elevations.Admin = nil
+	errRevoke := middlewares.RevokeAdminElevation(ctx, &userSession)
+	if errRevoke != nil {
+		ctx.GetLogger().WithError(errRevoke).Errorf("%s for user '%s': error occurred revoking the administrator session elevation", logFmtAdminElevationDelete, userSession.Username)
+	}
 
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("%s for user '%s': %s", logFmtAdminElevationDelete, userSession.Username, errStrUserSessionDataSave)
+	}
 
+	if errRevoke != nil || err != nil {
 		ctx.SetStatusCode(fasthttp.StatusForbidden)
 		ctx.SetJSONError(messageOperationFailed)
 
@@ -260,6 +235,73 @@ func AdminSessionElevationDELETE(ctx *middlewares.AutheliaCtx) {
 	}
 
 	ctx.ReplyOK()
+}
+
+func handleAdminSessionElevationState(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, response *bodyGETAdminSessionElevation) (ok bool) {
+	var (
+		destroy, valid bool
+		err            error
+	)
+
+	now := ctx.GetClock().Now()
+
+	response.Elevated = true
+	response.Expires = int(math.Ceil(userSession.Elevations.Admin.Expires.Sub(now).Seconds()))
+
+	if userSession.Elevations.Admin.Expires.Before(now) {
+		ctx.GetLogger().WithFields(map[string]any{"username": userSession.Username, "expired": userSession.Elevations.Admin.Expires.Unix()}).
+			Info("The administrator session elevation has already expired so it has been destroyed")
+
+		response.Elevated, destroy = false, true
+	}
+
+	if !userSession.Elevations.Admin.RemoteIP.Equal(ctx.RemoteIP()) {
+		ctx.GetLogger().WithFields(map[string]any{"username": userSession.Username, "elevation_ip": userSession.Elevations.Admin.RemoteIP.String()}).
+			Warn("The administrator session elevation was created from a different remote IP so it has been destroyed")
+
+		response.Expires, response.Elevated, destroy = 0, false, true
+	}
+
+	if destroy {
+		if err = middlewares.RevokeAdminElevation(ctx, userSession); err != nil {
+			ctx.GetLogger().WithError(err).Errorf("%s for user '%s': error occurred revoking the administrator session elevation", logFmtAdminElevationState, userSession.Username)
+		}
+
+		return saveAdminSessionElevationState(ctx, userSession)
+	}
+
+	if valid, err = middlewares.IsAdminElevationRecordValid(ctx, userSession); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("%s for user '%s': error occurred loading the administrator session elevation record", logFmtAdminElevationState, userSession.Username)
+
+		response.Expires, response.Elevated = 0, false
+
+		return true
+	}
+
+	if !valid {
+		ctx.GetLogger().WithFields(map[string]any{"username": userSession.Username}).
+			Warn("The administrator session elevation was revoked or is otherwise no longer valid so it has been destroyed")
+
+		response.Expires, response.Elevated = 0, false
+		userSession.Elevations.Admin = nil
+
+		return saveAdminSessionElevationState(ctx, userSession)
+	}
+
+	return true
+}
+
+func saveAdminSessionElevationState(ctx *middlewares.AutheliaCtx, userSession *session.UserSession) (ok bool) {
+	if err := ctx.SaveSession(userSession); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("%s for user '%s': %s", logFmtAdminElevationState, userSession.Username, errStrUserSessionDataSave)
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return false
+	}
+
+	return true
 }
 
 func getAdminSessionElevationSession(ctx *middlewares.AutheliaCtx, prefix string) (userSession session.UserSession, ok bool) {

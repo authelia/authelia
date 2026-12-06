@@ -1397,6 +1397,20 @@ func (mr *MockStorageMockRecorder) RevokeOneTimeCode(ctx, id, ip any) *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOneTimeCode", reflect.TypeOf((*MockStorage)(nil).RevokeOneTimeCode), ctx, id, ip)
 }
 
+// RevokeOneTimeCodeByID mocks base method.
+func (m *MockStorage) RevokeOneTimeCodeByID(ctx context.Context, id int, ip model.IP) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeOneTimeCodeByID", ctx, id, ip)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeOneTimeCodeByID indicates an expected call of RevokeOneTimeCodeByID.
+func (mr *MockStorageMockRecorder) RevokeOneTimeCodeByID(ctx, id, ip any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOneTimeCodeByID", reflect.TypeOf((*MockStorage)(nil).RevokeOneTimeCodeByID), ctx, id, ip)
+}
+
 // RevokeRecoveryCodesByUsername mocks base method.
 func (m *MockStorage) RevokeRecoveryCodesByUsername(ctx context.Context, username string, ip model.NullIP) error {
 	m.ctrl.T.Helper()

@@ -128,6 +128,11 @@ const (
 		SET revoked = ?, revoked_ip = ?
 		WHERE public_id = ? AND consumed IS NULL AND revoked IS NULL;`
 
+	queryFmtRevokeOTCByID = `
+		UPDATE %s
+		SET revoked = ?, revoked_ip = ?
+		WHERE id = ? AND revoked IS NULL;`
+
 	queryFmtSelectOTCEncryptedData = `
 		SELECT id, signature, code
 		FROM %s;`

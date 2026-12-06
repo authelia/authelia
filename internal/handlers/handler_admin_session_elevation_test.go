@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/mail"
@@ -117,6 +118,8 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				})
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			Expected:       `{"status":"OK","data":{"elevated":true,"expires":1800,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
 			ExpectedStatus: fasthttp.StatusOK,
@@ -138,6 +141,8 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				})
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			Expected:       `{"status":"OK","data":{"elevated":true,"expires":1,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
 			ExpectedStatus: fasthttp.StatusOK,
@@ -153,6 +158,8 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				})
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			Expected:       `{"status":"OK","data":{"elevated":true,"expires":1,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
 			ExpectedStatus: fasthttp.StatusOK,
@@ -168,9 +175,67 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				})
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRecord(mock)
 			},
 			Expected:       `{"status":"OK","data":{"elevated":true,"expires":1800,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
 			ExpectedStatus: fasthttp.StatusOK,
+		},
+		{
+			Name:   "ShouldReportNotElevatedWhenElevationRecordRevoked",
+			Config: newTestAdminElevatedSession(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminElevationSession(t, mock, func(us *session.UserSession) {
+					us.SetOneFactorPassword(mock.Clock.Now(), false)
+					us.SetTwoFactorTOTP(mock.Clock.Now())
+					us.Elevations.Admin = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
+				})
+
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(&model.OneTimeCode{
+					ID:         1,
+					Username:   testUsername,
+					Intent:     model.OTCIntentAdminSessionElevation,
+					ConsumedAt: sql.NullTime{Valid: true, Time: mock.Clock.Now()},
+					RevokedAt:  sql.NullTime{Valid: true, Time: mock.Clock.Now()},
+				}, nil)
+			},
+			Expected:       `{"status":"OK","data":{"elevated":false,"expires":0,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
+			ExpectedStatus: fasthttp.StatusOK,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Nil(t, us.Elevations.Admin)
+
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "The administrator session elevation was revoked or is otherwise no longer valid so it has been destroyed", nil)
+			},
+		},
+		{
+			Name:   "ShouldReportNotElevatedWhenElevationRecordLookupFails",
+			Config: newTestAdminElevatedSession(true, schema.ElevatedSessionReauthenticationPassword),
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminElevationSession(t, mock, func(us *session.UserSession) {
+					us.SetOneFactorPassword(mock.Clock.Now(), false)
+					us.SetTwoFactorTOTP(mock.Clock.Now())
+					us.Elevations.Admin = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
+				})
+
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(nil, errors.New("storage unavailable"))
+			},
+			Expected:       `{"status":"OK","data":{"elevated":false,"expires":0,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
+			ExpectedStatus: fasthttp.StatusOK,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Equal(t, &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}, us.Elevations.Admin)
+
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred retrieving administrator session elevation state for user 'john': error occurred loading the administrator session elevation record", "storage unavailable")
+			},
 		},
 		{
 			Name:   "ShouldNotReportUserElevationAsAdminElevation",
@@ -198,6 +263,8 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				})
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRevoke(mock, 1, nil)
 			},
 			Expected:       `{"status":"OK","data":{"elevated":false,"expires":-60,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
 			ExpectedStatus: fasthttp.StatusOK,
@@ -221,6 +288,8 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				})
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRevoke(mock, 1, nil)
 			},
 			Expected:       `{"status":"OK","data":{"elevated":false,"expires":0,"second_factor":false,"has_second_factor":true,"require_reauthentication":false,"reauthentication_methods":[]}}`,
 			ExpectedStatus: fasthttp.StatusOK,
@@ -248,6 +317,8 @@ func TestAdminSessionElevationGET(t *testing.T) {
 				repository.errSave = []error{nil, errTestSessionBackend}
 
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+
+				expectTestAdminElevationRevoke(mock, 1, nil)
 			},
 			Expected:       `{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			ExpectedStatus: fasthttp.StatusForbidden,
@@ -1606,6 +1677,8 @@ func TestAdminSessionElevationDELETE(t *testing.T) {
 					us.Elevations.User = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(10 * time.Minute)}
 					us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
 				})
+
+				expectTestAdminElevationRevoke(mock, 2, nil)
 			},
 			Expected:       `{"status":"OK"}`,
 			ExpectedStatus: fasthttp.StatusOK,
@@ -1640,11 +1713,32 @@ func TestAdminSessionElevationDELETE(t *testing.T) {
 				})
 
 				repository.errSave = []error{nil, errTestSessionBackend}
+
+				expectTestAdminElevationRevoke(mock, 2, nil)
 			},
 			Expected:       `{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			ExpectedStatus: fasthttp.StatusForbidden,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting administrator session elevation for user 'john': error occurred saving the user session data", "error occurred saving session to registry: backend unavailable")
+			},
+		},
+		{
+			Name: "ShouldClearElevationAndFailWhenRevokeFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setTestAdminElevationSession(t, mock, func(us *session.UserSession) {
+					us.SetOneFactorPassword(mock.Clock.Now(), false)
+					us.SetTwoFactorTOTP(mock.Clock.Now())
+					us.Elevations.Admin = &session.Elevation{ID: 2, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Clock.Now().Add(30 * time.Minute)}
+				})
+
+				expectTestAdminElevationRevoke(mock, 2, errors.New("storage unavailable"))
+			},
+			Expected:       `{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
+			ExpectedStatus: fasthttp.StatusForbidden,
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assertTestNoAdminElevation(t, mock)
+
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred deleting administrator session elevation for user 'john': error occurred revoking the administrator session elevation", "error revoking the administrator session elevation record: storage unavailable")
 			},
 		},
 		{
@@ -1811,6 +1905,19 @@ func expectTestAdminElevationCodeConsumed(mock *mocks.MockAutheliaCtx, code *mod
 			ConsumeOneTimeCode(mock.Ctx, code).
 			Return(nil),
 	)
+}
+
+func expectTestAdminElevationRecord(mock *mocks.MockAutheliaCtx) {
+	mock.StorageMock.EXPECT().LoadOneTimeCodeByID(mock.Ctx, 1).Return(&model.OneTimeCode{
+		ID:         1,
+		Username:   testUsername,
+		Intent:     model.OTCIntentAdminSessionElevation,
+		ConsumedAt: sql.NullTime{Valid: true, Time: mock.Clock.Now()},
+	}, nil)
+}
+
+func expectTestAdminElevationRevoke(mock *mocks.MockAutheliaCtx, id int, err error) {
+	mock.StorageMock.EXPECT().RevokeOneTimeCodeByID(mock.Ctx, id, model.NewIP(mock.Ctx.RemoteIP())).Return(err)
 }
 
 func expectTestAdminElevationCodeNotUsed(mock *mocks.MockAutheliaCtx) {

@@ -103,7 +103,9 @@ func ChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	recordUserPasswordChanged(ctx, username)
 
-	userSession.Elevations.Admin = nil
+	if err = middlewares.RevokeAdminElevation(ctx, &userSession); err != nil {
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred revoking the administrator session elevation after the password change")
+	}
 
 	if !handleChangePasswordSession(ctx, provider, &userSession, username) {
 		return
