@@ -17,6 +17,7 @@ import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import LoginLayout from "@layouts/LoginLayout";
 import { postPasswordChange } from "@services/ChangePassword";
 import { signOut } from "@services/SignOut";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 export interface Props {
     username: string;
@@ -70,6 +71,26 @@ const PasswordChangeRequiredForm = function (props: Props) {
         if (newPassword === "") {
             setNewError(true);
             newRef.current?.focus();
+
+            return;
+        }
+
+        if (isPasswordTooLong(oldPassword)) {
+            setOldError(true);
+            oldRef.current?.focus();
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
+
+            return;
+        }
+
+        if (isPasswordTooLong(newPassword)) {
+            setNewError(true);
+            newRef.current?.focus();
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
 
             return;
         }

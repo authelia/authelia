@@ -30,6 +30,7 @@ import { Label } from "@components/UI/Label";
 import { REGEX } from "@constants/Regex";
 import { CreateUserRequest, UserDetailsExtended, compileNameRule } from "@models/UserManagement";
 import { AttributeMetadata, NameRuleBody } from "@services/UserManagement";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest> {
     field: {
@@ -419,6 +420,12 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                 control={control}
                 rules={rulesFor<T>(field, {
                     required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
+                    validate: (value: unknown) =>
+                        typeof value === "string" && isPasswordTooLong(value)
+                            ? translate("The password must not be longer than {{max}} bytes", {
+                                  max: PasswordMaxLength,
+                              })
+                            : true,
                 })}
                 render={({ field: controllerField }) => (
                     <InputGroup>

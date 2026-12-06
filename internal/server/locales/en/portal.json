@@ -121,6 +121,7 @@
 	"The identity verification token has expired": "The identity verification token has expired",
 	"The identity verification token is only valid in the future": "The identity verification token is only valid in the future",
 	"The password does not meet the password policy": "The password does not meet the password policy",
+	"The password must not be longer than {{max}} bytes": "The password must not be longer than {{max}} bytes",
 	"The password was entered with Caps Lock": "The password was entered with Caps Lock",
 	"The password was partially entered with Caps Lock": "The password was partially entered with Caps Lock",
 	"The recovery code might be wrong": "The recovery code might be wrong",

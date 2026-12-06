@@ -21,6 +21,7 @@ import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { postChangePasswordForUser } from "@services/UserManagement";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 interface Props {
     open: boolean;
@@ -38,6 +39,8 @@ const SetPasswordDialog = (props: Props) => {
     const [password, setPassword] = useState<string>("");
     const [confirmPassword, setConfirmPassword] = useState<string>("");
 
+    const passwordTooLong = isPasswordTooLong(password);
+    const confirmPasswordTooLong = isPasswordTooLong(confirmPassword);
     const passwordsMatch = password !== "" && password === confirmPassword;
     const showMismatch = confirmPassword !== "" && !passwordsMatch;
 
@@ -59,7 +62,7 @@ const SetPasswordDialog = (props: Props) => {
         async (event: SubmitEvent<HTMLFormElement>) => {
             event.preventDefault();
 
-            if (!props.username || !passwordsMatch) {
+            if (!props.username || !passwordsMatch || passwordTooLong || confirmPasswordTooLong) {
                 return;
             }
 
@@ -70,7 +73,18 @@ const SetPasswordDialog = (props: Props) => {
                 handleClose();
             }, translate("Error updating password."));
         },
-        [createSuccessNotification, handleClose, onSuccess, password, passwordsMatch, props.username, run, translate],
+        [
+            confirmPasswordTooLong,
+            createSuccessNotification,
+            handleClose,
+            onSuccess,
+            password,
+            passwordsMatch,
+            passwordTooLong,
+            props.username,
+            run,
+            translate,
+        ],
     );
 
     return (
@@ -97,9 +111,17 @@ const SetPasswordDialog = (props: Props) => {
                             autoComplete="new-password"
                             required
                             value={password}
+                            error={passwordTooLong}
                             disabled={submitting}
                             onChange={handlePasswordChange}
                         />
+                        {passwordTooLong ? (
+                            <FieldError>
+                                {translate("The password must not be longer than {{max}} bytes", {
+                                    max: PasswordMaxLength,
+                                })}
+                            </FieldError>
+                        ) : null}
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="set-password-confirm">{translate("Confirm Password")}</Label>
@@ -109,12 +131,20 @@ const SetPasswordDialog = (props: Props) => {
                             type="password"
                             autoComplete="new-password"
                             required
-                            error={showMismatch}
+                            error={showMismatch || confirmPasswordTooLong}
                             value={confirmPassword}
                             disabled={submitting}
                             onChange={handleConfirmPasswordChange}
                         />
-                        {showMismatch ? <FieldError>{translate("Passwords do not match")}</FieldError> : null}
+                        {confirmPasswordTooLong ? (
+                            <FieldError>
+                                {translate("The password must not be longer than {{max}} bytes", {
+                                    max: PasswordMaxLength,
+                                })}
+                            </FieldError>
+                        ) : showMismatch ? (
+                            <FieldError>{translate("Passwords do not match")}</FieldError>
+                        ) : null}
                     </div>
                     <DialogFooter>
                         <Button
@@ -130,7 +160,7 @@ const SetPasswordDialog = (props: Props) => {
                             id="set-password-submit"
                             type="submit"
                             color="primary"
-                            disabled={!passwordsMatch || submitting}
+                            disabled={!passwordsMatch || passwordTooLong || confirmPasswordTooLong || submitting}
                         >
                             {translate("Set Password")}
                         </Button>

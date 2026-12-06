@@ -14,6 +14,7 @@ import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { postFirstFactorReauthenticate } from "@services/Password";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 export interface Props {
     onAuthenticationSuccess: () => void;
@@ -40,6 +41,15 @@ const ReauthenticationPasswordForm = function (props: Props) {
         if (password === "") {
             setPasswordError(true);
             passwordRef.current?.focus();
+
+            return;
+        }
+
+        if (isPasswordTooLong(password)) {
+            setPasswordError(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
 
             return;
         }

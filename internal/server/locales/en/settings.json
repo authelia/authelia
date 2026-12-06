@@ -230,6 +230,7 @@
 	"The WebAuthn Credential information is not loaded": "The WebAuthn Credential information is not loaded",
 	"The attestation challenge was rejected as malformed or incompatible by your browser": "The attestation challenge was rejected as malformed or incompatible by your browser",
 	"The decision to disable WebAuthn Credentials when Multi-Factor Authentication is enabled significantly undermines security and is highly inadvisable": "The decision to disable WebAuthn Credentials when Multi-Factor Authentication is enabled significantly undermines security and is highly inadvisable",
+	"The password must not be longer than {{max}} bytes": "The password must not be longer than {{max}} bytes",
 	"The user no longer exists": "The user no longer exists",
 	"There are no methods available to authenticate again": "There are no methods available to authenticate again",
 	"There are no protected applications that require a second factor method": "There are no protected applications that require a second factor method",

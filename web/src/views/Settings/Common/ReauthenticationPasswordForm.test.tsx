@@ -145,3 +145,32 @@ it("toggles the password visibility", () => {
 
     expect(field.type).toBe("text");
 });
+
+it("rejects a password longer than the maximum bytes without a request", async () => {
+    const onAuthenticationSuccess = vi.fn();
+    render(<ReauthenticationPasswordForm onAuthenticationSuccess={onAuthenticationSuccess} />);
+
+    typePassword("é".repeat(129));
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("reauthenticate-button") as HTMLButtonElement);
+    });
+
+    expect(postMock).not.toHaveBeenCalled();
+    expect(onAuthenticationSuccess).not.toHaveBeenCalled();
+    expect(mocks.createErrorNotification).toHaveBeenCalledWith("The password must not be longer than {{max}} bytes");
+    expect(document.getElementById("reauthenticate-password-textfield")).toHaveAttribute("aria-invalid", "true");
+});
+
+it("posts a password of exactly the maximum bytes", async () => {
+    postMock.mockResolvedValue({} as any);
+    render(<ReauthenticationPasswordForm onAuthenticationSuccess={vi.fn()} />);
+
+    typePassword("é".repeat(128));
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("reauthenticate-button") as HTMLButtonElement);
+    });
+
+    expect(postMock).toHaveBeenCalledWith("é".repeat(128));
+});

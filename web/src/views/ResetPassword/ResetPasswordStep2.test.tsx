@@ -452,3 +452,22 @@ describe("password visibility toggle", () => {
         expect(toggle).toHaveAttribute("aria-pressed", "false");
     });
 });
+
+describe("password length", () => {
+    it("rejects a new password longer than the maximum bytes", async () => {
+        await renderReady();
+
+        const value = "é".repeat(129);
+
+        fireEvent.change(getPassword1(), { target: { value } });
+        fireEvent.change(getPassword2(), { target: { value } });
+        fireEvent.click(getReset());
+
+        await waitFor(() =>
+            expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+                "The password must not be longer than {{max}} bytes",
+            ),
+        );
+        expect(resetPasswordMock).not.toHaveBeenCalled();
+    });
+});

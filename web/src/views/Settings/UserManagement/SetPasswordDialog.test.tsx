@@ -319,3 +319,31 @@ it("notifies that no changes were made when the administrator elevation is cance
     expect(mockCreateError).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
 });
+
+it("shows an error and blocks submission when the password is longer than the maximum bytes", () => {
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    const value = "é".repeat(129);
+
+    fireEvent.change(password(), { target: { value } });
+    fireEvent.change(confirm(), { target: { value } });
+
+    expect(screen.getAllByText("The password must not be longer than {{max}} bytes")).toHaveLength(2);
+    expect(password()).toHaveAttribute("aria-invalid", "true");
+    expect(submit()).toBeDisabled();
+
+    fireEvent.submit(password().closest("form") as HTMLFormElement);
+
+    expect(postChangePasswordForUser).not.toHaveBeenCalled();
+});
+
+it("shows an error when only the confirmation is longer than the maximum bytes", () => {
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "a".repeat(257) } });
+
+    expect(screen.getByText("The password must not be longer than {{max}} bytes")).toBeInTheDocument();
+    expect(screen.queryByText("Passwords do not match")).not.toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+});

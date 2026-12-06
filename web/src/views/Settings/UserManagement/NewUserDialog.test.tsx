@@ -755,3 +755,32 @@ it("orders several required standard fields by their standard position", () => {
 
     expect(displayName.compareDocumentPosition(phoneNumber) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
+
+it("blocks creating a user whose password is longer than the maximum bytes", async () => {
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "é".repeat(129) } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(await screen.findByText("The password must not be longer than {{max}} bytes")).toBeInTheDocument();
+    expect(postNewUser).not.toHaveBeenCalled();
+});
+
+it("creates a user whose password is exactly the maximum bytes", async () => {
+    vi.mocked(postNewUser).mockResolvedValue({});
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.change(byId("new-user-username"), { target: { value: "jane" } });
+    fireEvent.change(byId("new-user-password"), { target: { value: "é".repeat(128) } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(postNewUser).toHaveBeenCalledOnce());
+});
