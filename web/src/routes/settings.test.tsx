@@ -2,35 +2,32 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { ReactNode } from "react";
-
 import { QueryClientProvider } from "@tanstack/react-query";
-import {
-    Outlet,
-    RouterProvider,
-    createMemoryHistory,
-    createRootRoute,
-    createRoute,
-    createRouter,
-} from "@tanstack/react-router";
+import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
 import { stateQueryKey } from "@hooks/State";
-import { PortalSearch, parseSearch, stringifySearch } from "@root/router/Search";
+import { createAppRouter } from "@root/router";
+import { queryClient } from "@services/QueryClient";
 import { getState } from "@services/State";
-import { createTestQueryClient } from "@utils/Testing";
-import SettingsRouter, {
-    ExternalIdentityView,
-    GroupManagementRouteView,
-    SecurityView,
-    SettingsView,
-    TwoFactorAuthenticationView,
-    UserManagementRouteView,
-} from "@views/Settings/SettingsRouter";
+import { getUserInfo } from "@services/UserInfo";
 
 vi.mock("@services/State", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@services/State")>()),
     getState: vi.fn(),
+}));
+
+vi.mock("@services/UserInfo", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@services/UserInfo")>()),
+    getUserInfo: vi.fn(),
+}));
+
+vi.mock("@views/LoginPortal/LoginPortal", () => ({
+    AuthenticatedRouteView: () => null,
+    default: () => <div data-testid="index-view" />,
+    ExternalIdentityLinkView: () => null,
+    FirstFactorView: () => null,
+    SecondFactorView: () => null,
 }));
 
 vi.mock("@layouts/SettingsLayout", () => ({
@@ -77,52 +74,30 @@ vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
 const signedIn = { authentication_level: 1, factor_knowledge: true, username: "john" };
 
 async function renderSettings(path: string) {
-    const rootRoute = createRootRoute({
-        component: Outlet,
-        validateSearch: (search: Record<string, unknown>) => search as PortalSearch,
-    });
-    const settingsRoute = createRoute({
-        component: SettingsRouter,
-        getParentRoute: () => rootRoute,
-        path: "/settings",
-    });
-    const child = (path: string, component: () => ReactNode) =>
-        createRoute({ component, getParentRoute: () => settingsRoute, path });
-    const router = createRouter({
-        history: createMemoryHistory({ initialEntries: [path] }),
-        parseSearch,
-        routeTree: rootRoute.addChildren([
-            createRoute({
-                component: () => <div data-testid="index-view" />,
-                getParentRoute: () => rootRoute,
-                path: "/",
-            }),
-            settingsRoute.addChildren([
-                child("/", SettingsView),
-                child("/security", SecurityView),
-                child("/two-factor-authentication", TwoFactorAuthenticationView),
-                child("/external-identity", ExternalIdentityView),
-                child("/users", UserManagementRouteView),
-                child("/groups", GroupManagementRouteView),
-            ]),
-        ]),
-        stringifySearch,
-    });
+    const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
 
     await router.load();
 
-    const client = createTestQueryClient();
-
-    client.setQueryData(stateQueryKey, signedIn);
-
     render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
             <RouterProvider router={router} />
         </QueryClientProvider>,
     );
 
-    return { client, router };
+    return { router };
 }
+
+beforeEach(() => {
+    queryClient.clear();
+    vi.mocked(getState).mockReset().mockResolvedValue(signedIn);
+    vi.mocked(getUserInfo)
+        .mockReset()
+        .mockResolvedValue({
+            administration: { group_management: true, user_management: true },
+        } as any);
+    document.body.dataset.basepath = "";
+    document.body.dataset.externalidentitylogin = "true";
+});
 
 it.each([
     ["/settings", "settings-view"],
@@ -152,26 +127,22 @@ it("renders the group management view on its route", async () => {
     expect(screen.getByTestId("settings-layout")).toContainElement(screen.getByTestId("admin-elevation-gate"));
 });
 
-beforeEach(() => {
-    vi.mocked(getState).mockReset().mockResolvedValue(signedIn);
-});
-
 it.each([
     ["the session ends", () => vi.mocked(getState).mockResolvedValue({ authentication_level: 0 } as any)],
     ["the state cannot be retrieved", () => vi.mocked(getState).mockRejectedValue(new Error("failed"))],
 ])("sends the user to the index when %s on a settings page", async (_, change) => {
-    const { client, router } = await renderSettings("/settings/security?rd=x");
+    const { router } = await renderSettings("/settings/security?rd=x");
 
     expect(await screen.findByTestId("security-view")).toBeInTheDocument();
     await waitFor(() => expect(getState).toHaveBeenCalled());
     await act(async () => {
-        await client.refetchQueries({ queryKey: stateQueryKey });
+        await queryClient.refetchQueries({ queryKey: stateQueryKey });
     });
     expect(router.state.location.pathname).toBe("/settings/security");
 
     change();
     await act(async () => {
-        await client.refetchQueries({ queryKey: stateQueryKey });
+        await queryClient.refetchQueries({ queryKey: stateQueryKey });
     });
 
     expect(await screen.findByTestId("index-view")).toBeInTheDocument();
@@ -180,7 +151,7 @@ it.each([
 });
 
 it("remounts the settings page when another user signs in, but not when the same user is refreshed", async () => {
-    const { client } = await renderSettings("/settings/two-factor-authentication");
+    await renderSettings("/settings/two-factor-authentication");
     const mount = () => screen.getByTestId("2fa-view").getAttribute("data-mount");
 
     await screen.findByTestId("2fa-view");
@@ -188,13 +159,13 @@ it("remounts the settings page when another user signs in, but not when the same
     const first = mount();
 
     await act(async () => {
-        await client.refetchQueries({ queryKey: stateQueryKey });
+        await queryClient.refetchQueries({ queryKey: stateQueryKey });
     });
     expect(mount()).toBe(first);
 
     vi.mocked(getState).mockResolvedValue({ ...signedIn, username: "jane" });
     await act(async () => {
-        await client.refetchQueries({ queryKey: stateQueryKey });
+        await queryClient.refetchQueries({ queryKey: stateQueryKey });
     });
 
     await waitFor(() => expect(mount()).not.toBe(first));

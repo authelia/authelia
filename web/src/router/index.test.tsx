@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { ReactNode } from "react";
+
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 
@@ -36,17 +38,11 @@ const { lazyView, renderFailure } = vi.hoisted(() => ({
 
             return <div>route view</div>;
         },
-        ExternalIdentityView: () => null,
-        GroupManagementRouteView: () => null,
         OneTimePasswordMethodView: () => null,
         OpenIDConnectDecisionView: () => null,
         OpenIDConnectDeviceAuthorizationView: () => null,
         PasswordMethodView: () => null,
         PushNotificationMethodView: () => null,
-        SecurityView: () => null,
-        SettingsView: () => null,
-        TwoFactorAuthenticationView: () => null,
-        UserManagementRouteView: () => null,
         WebAuthnMethodView: () => null,
     }),
     renderFailure: { enabled: false },
@@ -61,7 +57,18 @@ vi.mock("@views/ResetPassword/ResetPasswordStep1", lazyView);
 vi.mock("@views/ResetPassword/ResetPasswordStep2", lazyView);
 vi.mock("@views/Revoke/RevokeOneTimeCodeView", lazyView);
 vi.mock("@views/Revoke/RevokeResetPasswordTokenView", lazyView);
-vi.mock("@views/Settings/SettingsRouter", lazyView);
+vi.mock("@views/Settings/SettingsView", lazyView);
+vi.mock("@views/Settings/Security/SecurityView", lazyView);
+vi.mock("@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView", lazyView);
+vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", lazyView);
+vi.mock("@views/Settings/UserManagement/UserManagementView", lazyView);
+vi.mock("@views/Settings/UserManagement/GroupManagementView", lazyView);
+vi.mock("@views/Settings/Common/AdminElevationGate", () => ({
+    default: (props: { children: ReactNode }) => props.children,
+}));
+vi.mock("@layouts/SettingsLayout", () => ({
+    default: (props: { children: ReactNode }) => props.children,
+}));
 
 const state = (authentication_level: AuthenticationLevel) => ({
     authentication_level,
@@ -103,13 +110,13 @@ afterEach(() => {
 
 describe("route tree", () => {
     it.each([
-        [Routes.IndexRoute, "/login/"],
-        [Routes.ExternalIdentityLinkRoute, "/login/external-identity/link"],
-        [`${Routes.SecondFactorRoute}${Routes.SecondFactorPasswordSubRoute}`, "/login/2fa/password"],
-        [`${Routes.SecondFactorRoute}${Routes.SecondFactorTOTPSubRoute}`, "/login/2fa/one-time-password"],
-        [`${Routes.SecondFactorRoute}${Routes.SecondFactorWebAuthnSubRoute}`, "/login/2fa/webauthn"],
-        [`${Routes.SecondFactorRoute}${Routes.SecondFactorPushSubRoute}`, "/login/2fa/push-notification"],
-        [Routes.AuthenticatedRoute, "/login/authenticated"],
+        [Routes.IndexRoute, "/_login/"],
+        [Routes.ExternalIdentityLinkRoute, "/_login/external-identity/link"],
+        [`${Routes.SecondFactorRoute}${Routes.SecondFactorPasswordSubRoute}`, "/_login/2fa/password"],
+        [`${Routes.SecondFactorRoute}${Routes.SecondFactorTOTPSubRoute}`, "/_login/2fa/one-time-password"],
+        [`${Routes.SecondFactorRoute}${Routes.SecondFactorWebAuthnSubRoute}`, "/_login/2fa/webauthn"],
+        [`${Routes.SecondFactorRoute}${Routes.SecondFactorPushSubRoute}`, "/_login/2fa/push-notification"],
+        [Routes.AuthenticatedRoute, "/_login/authenticated"],
         [
             `${Routes.ConsentRoute}${Routes.ConsentOpenIDSubRoute}${Routes.ConsentDecisionSubRoute}`,
             "/consent/openid/decision",
@@ -146,7 +153,7 @@ describe("route tree", () => {
         async (path) => {
             const router = await load(path);
 
-            expect(router.state.matches.map((match) => match.routeId)).toContain("/login");
+            expect(router.state.matches.map((match) => match.routeId)).toContain("/_login");
         },
     );
 

@@ -38,14 +38,12 @@ vi.mock("@views/ResetPassword/ResetPasswordStep2", () => ({
     default: () => <div data-testid="reset-password-step2" />,
 }));
 
-vi.mock("@views/Settings/SettingsRouter", () => ({
-    default: () => <div data-testid="settings-router" />,
-    ExternalIdentityView: () => null,
-    GroupManagementRouteView: () => null,
-    SecurityView: () => null,
-    SettingsView: () => null,
-    TwoFactorAuthenticationView: () => null,
-    UserManagementRouteView: () => null,
+vi.mock("@layouts/SettingsLayout", () => ({
+    default: (props: any) => <div data-testid="settings-layout">{props.children}</div>,
+}));
+
+vi.mock("@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView", () => ({
+    default: () => <div data-testid="two-factor-authentication" />,
 }));
 
 vi.mock("@views/Revoke/RevokeOneTimeCodeView", () => ({
@@ -120,7 +118,7 @@ it("passes the document configuration to the login portal", async () => {
 it.each([
     ["/logout", "sign-out"],
     ["/revoke/one-time-code", "revoke-one-time-code"],
-    ["/settings/two-factor-authentication", "settings-router"],
+    ["/settings/two-factor-authentication", "two-factor-authentication"],
     ["/consent/openid/decision", "consent-portal"],
 ])("renders %s", async (path, testId) => {
     await renderAt(path);
