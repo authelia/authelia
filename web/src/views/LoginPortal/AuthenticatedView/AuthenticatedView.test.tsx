@@ -11,7 +11,9 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@components/ContinueButton", () => ({
-    default: (props: any) => <div data-testid="continue-button" data-url={props.url} />,
+    default: (props: any) => (
+        <div data-testid="continue-button" data-url={props.url} data-separator={String(!!props.separator)} />
+    ),
 }));
 
 vi.mock("@components/LogoutButton", () => ({
@@ -54,6 +56,7 @@ it("renders the continue button when there is somewhere to continue to", () => {
         />,
     );
     expect(screen.getByTestId("continue-button")).toHaveAttribute("data-url", "https://home.example.com");
+    expect(screen.getByTestId("continue-button")).toHaveAttribute("data-separator", "false");
 });
 
 it("does not render the continue button without somewhere to continue to", () => {

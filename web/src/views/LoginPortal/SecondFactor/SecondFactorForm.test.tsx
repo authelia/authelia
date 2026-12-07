@@ -70,7 +70,9 @@ vi.mock("@layouts/LoginLayout", () => ({
 }));
 
 vi.mock("@components/ContinueButton", () => ({
-    default: (props: any) => <div data-testid="continue-button" data-url={props.url} />,
+    default: (props: any) => (
+        <div data-testid="continue-button" data-url={props.url} data-separator={String(!!props.separator)} />
+    ),
 }));
 
 vi.mock("@components/LogoutButton", () => ({
@@ -317,6 +319,16 @@ describe("continue button", () => {
         renderForm({ continueURL: "https://home.example.com", factorKnowledge: false }, "/password");
         await screen.findByTestId("password-method");
         expect(screen.getByTestId("continue-button")).toBeInTheDocument();
+    });
+
+    it("separates the continue button from the method while a second factor can still be completed", async () => {
+        renderForm({ continueURL: "https://home.example.com" });
+        expect(await screen.findByTestId("continue-button")).toHaveAttribute("data-separator", "true");
+    });
+
+    it("does not separate the continue button once the second factor is completed", async () => {
+        renderForm({ authenticationLevel: AuthenticationLevel.TwoFactor, continueURL: "https://home.example.com" });
+        expect(await screen.findByTestId("continue-button")).toHaveAttribute("data-separator", "false");
     });
 });
 

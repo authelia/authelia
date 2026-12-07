@@ -207,7 +207,12 @@ const SecondFactorForm = function (props: Props) {
                         </div>
                     ) : null}
                 </div>
-                {props.continueURL ? <ContinueButton url={props.continueURL} /> : null}
+                {props.continueURL ? (
+                    <ContinueButton
+                        url={props.continueURL}
+                        separator={props.authenticationLevel < AuthenticationLevel.TwoFactor}
+                    />
+                ) : null}
             </div>
         </LoginLayout>
     );

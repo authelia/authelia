@@ -11,6 +11,7 @@ import { useRedirector } from "@hooks/Redirector";
 
 export interface Props {
     url: string;
+    separator?: boolean;
 }
 
 const ContinueButton = function (props: Props) {
@@ -19,11 +20,13 @@ const ContinueButton = function (props: Props) {
 
     return (
         <div className="mb-4 flex w-full flex-col gap-4">
-            <div className="flex items-center">
-                <Separator className="flex-1" />
-                <span className="px-3 text-sm uppercase text-muted-foreground">{translate("or")}</span>
-                <Separator className="flex-1" />
-            </div>
+            {props.separator ? (
+                <div className="flex items-center">
+                    <Separator className="flex-1" />
+                    <span className="px-3 text-sm uppercase text-muted-foreground">{translate("or")}</span>
+                    <Separator className="flex-1" />
+                </div>
+            ) : null}
             <div className="flex flex-col gap-2">
                 <Button
                     id="continue-button"

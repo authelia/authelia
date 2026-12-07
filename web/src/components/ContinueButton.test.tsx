@@ -30,6 +30,16 @@ it("shows the host of the target below the button and describes the button with 
     expect(screen.getByRole("button")).toHaveAccessibleDescription("home.example.com:8443");
 });
 
+it("separates the button from what's above it only when asked to", () => {
+    const { rerender } = render(<ContinueButton url="https://home.example.com" />);
+
+    expect(screen.queryByText("or")).not.toBeInTheDocument();
+
+    rerender(<ContinueButton url="https://home.example.com" separator />);
+
+    expect(screen.getByText("or")).toBeInTheDocument();
+});
+
 it("redirects to the target when clicked", () => {
     render(<ContinueButton url="https://home.example.com/dashboard" />);
 
