@@ -55,7 +55,7 @@ func CheckSafeRedirectionPOST(ctx *middlewares.AutheliaCtx) {
 
 	// The session only exists on its own cookie domain, so it can't access a target on another one.
 	if body.OK && ctx.GetCookieDomainFromTargetURI(targetURI) == s.CookieDomain {
-		body.AuthLevel = getAuthLevel(ctx, s, bodyJSON.URI)
+		body.AuthLevel = checkAuthLevel(ctx, s, bodyJSON.URI)
 	}
 
 	if err = ctx.SetJSONBody(body); err != nil {
@@ -66,10 +66,10 @@ func CheckSafeRedirectionPOST(ctx *middlewares.AutheliaCtx) {
 	}
 }
 
-// getAuthLevel returns whether the session's auth level is sufficient for a GET request to the URI, since the portal
+// checkAuthLevel returns whether the session's auth level is sufficient for a GET request to the URI, since the portal
 // follows a redirection by navigating to it, or an empty string when it can't be determined. The groups are read
 // through the user details cache, as the authz endpoints do, to answer as they would.
-func getAuthLevel(ctx *middlewares.AutheliaCtx, userSession session.UserSession, targetURI string) string {
+func checkAuthLevel(ctx *middlewares.AutheliaCtx, userSession session.UserSession, targetURI string) string {
 	var (
 		object  *authorization.Object
 		details *authentication.UserDetails
@@ -111,8 +111,8 @@ func getAuthLevel(ctx *middlewares.AutheliaCtx, userSession session.UserSession,
 	ctx.GetLogger().Debugf("Auth level %s is sufficient for the URL %s which requires %s: %t", level, object, required, sufficient)
 
 	if sufficient {
-		return "sufficient"
+		return authLevelCheckSufficient
 	}
 
-	return "insufficient"
+	return authLevelCheckInsufficient
 }

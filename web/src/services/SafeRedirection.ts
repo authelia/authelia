@@ -5,11 +5,11 @@
 import { ChecksSafeRedirectionPath } from "@services/Api";
 import { PostWithOptionalResponse } from "@services/Client";
 
-export type AuthLevel = "insufficient" | "sufficient";
+export type AuthLevelCheck = "insufficient" | "sufficient";
 
 interface SafeRedirectionResponse {
     ok: boolean;
-    auth_level?: AuthLevel;
+    auth_level?: AuthLevelCheck;
 }
 
 export async function checkSafeRedirection(uri: string) {

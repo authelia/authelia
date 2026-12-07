@@ -44,7 +44,7 @@ func TestCheckSafeRedirection(t *testing.T) {
 			"https://myapp.example.com",
 			fasthttp.StatusOK,
 			true,
-			"sufficient",
+			authLevelCheckSufficient,
 		},
 		{
 			"ShouldNotDetermineAuthLevelOnAnotherCookieDomain",
@@ -205,13 +205,13 @@ func TestCheckSafeRedirectionAuthLevel(t *testing.T) {
 		amr      authorization.AuthenticationMethodsReferences
 		expected string
 	}{
-		{"ShouldBeSufficientForOneFactorAtOneFactor", "https://one-factor.example.com/", nil, oneFactor, "sufficient"},
-		{"ShouldBeInsufficientForTwoFactorAtOneFactor", "https://two-factor.example.com/", nil, oneFactor, "insufficient"},
-		{"ShouldBeSufficientForTwoFactorAtTwoFactor", "https://two-factor.example.com/", nil, twoFactor, "sufficient"},
-		{"ShouldBeSufficientForBypass", "https://bypass.example.com/", nil, oneFactor, "sufficient"},
-		{"ShouldBeSufficientForDeny", "https://deny.example.com/", nil, twoFactor, "sufficient"},
-		{"ShouldUseTheUserGroups", "https://admin.example.com/", []string{"admin"}, oneFactor, "insufficient"},
-		{"ShouldFallToTheDefaultPolicyWithoutTheGroup", "https://admin.example.com/", []string{"dev"}, oneFactor, "sufficient"},
+		{"ShouldBeSufficientForOneFactorAtOneFactor", "https://one-factor.example.com/", nil, oneFactor, authLevelCheckSufficient},
+		{"ShouldBeInsufficientForTwoFactorAtOneFactor", "https://two-factor.example.com/", nil, oneFactor, authLevelCheckInsufficient},
+		{"ShouldBeSufficientForTwoFactorAtTwoFactor", "https://two-factor.example.com/", nil, twoFactor, authLevelCheckSufficient},
+		{"ShouldBeSufficientForBypass", "https://bypass.example.com/", nil, oneFactor, authLevelCheckSufficient},
+		{"ShouldBeSufficientForDeny", "https://deny.example.com/", nil, twoFactor, authLevelCheckSufficient},
+		{"ShouldUseTheUserGroups", "https://admin.example.com/", []string{"admin"}, oneFactor, authLevelCheckInsufficient},
+		{"ShouldFallToTheDefaultPolicyWithoutTheGroup", "https://admin.example.com/", []string{"dev"}, oneFactor, authLevelCheckSufficient},
 	}
 
 	for _, tc := range testCases {
@@ -274,7 +274,7 @@ func TestCheckSafeRedirectionAuthLevelShouldEvaluateForGET(t *testing.T) {
 
 	mock.Assert200OK(t, checkURIWithinDomainResponseBody{
 		OK:        true,
-		AuthLevel: "insufficient",
+		AuthLevel: authLevelCheckInsufficient,
 	})
 }
 
@@ -311,7 +311,7 @@ func TestCheckSafeRedirectionAuthLevelShouldIgnoreTheFragment(t *testing.T) {
 
 	mock.Assert200OK(t, checkURIWithinDomainResponseBody{
 		OK:        true,
-		AuthLevel: "insufficient",
+		AuthLevel: authLevelCheckInsufficient,
 	})
 }
 
@@ -372,8 +372,8 @@ func TestCheckSafeRedirectionAuthLevelShouldUseTheRemoteIP(t *testing.T) {
 		ip       string
 		expected string
 	}{
-		{"ShouldApplyTheNetworkRuleInsideTheNetwork", "10.1.2.3", "insufficient"},
-		{"ShouldNotApplyTheNetworkRuleOutsideTheNetwork", "192.168.1.2", "sufficient"},
+		{"ShouldApplyTheNetworkRuleInsideTheNetwork", "10.1.2.3", authLevelCheckInsufficient},
+		{"ShouldNotApplyTheNetworkRuleOutsideTheNetwork", "192.168.1.2", authLevelCheckSufficient},
 	}
 
 	for _, tc := range testCases {

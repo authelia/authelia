@@ -76,6 +76,11 @@ const (
 )
 
 const (
+	authLevelCheckSufficient   = "sufficient"
+	authLevelCheckInsufficient = "insufficient"
+)
+
+const (
 	queryValueECForbidden = "forbidden"
 
 	pathError = "error"

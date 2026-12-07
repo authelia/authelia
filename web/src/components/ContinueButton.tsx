@@ -29,16 +29,16 @@ const ContinueButton = function (props: Props) {
             ) : null}
             <div className="flex flex-col gap-2">
                 <Button
-                    id="continue-button"
-                    variant="default"
+                    id={"continue-button"}
+                    variant={"default"}
                     className="w-full"
-                    aria-describedby="continue-target"
+                    aria-describedby={"continue-target"}
                     onClick={() => redirector(props.url)}
                 >
                     {translate("Continue")}
                     <ArrowRight />
                 </Button>
-                <p id="continue-target" className="text-sm break-all text-muted-foreground">
+                <p id={"continue-target"} className="text-sm break-all text-muted-foreground">
                     {hostOf(props.url)}
                 </p>
             </div>
