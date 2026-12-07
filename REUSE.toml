@@ -30,7 +30,6 @@ path = [
 	"internal/configuration/test_resources/**",
 	"internal/storage/migrations/**",
 	"internal/suites/common/pki/**",
-	"internal/suites/example/compose/authelia/resources/reflex.conf",
 	"web/src/routeTree.gen.ts",
 ]
 precedence = "aggregate"
