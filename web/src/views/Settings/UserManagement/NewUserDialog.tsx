@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 
-import { Path, useForm } from "react-hook-form";
+import { revalidateLogic, useForm, useStore } from "@tanstack/react-form";
 import { useTranslation } from "react-i18next";
 
 import { Alert, AlertDescription } from "@components/UI/Alert";
@@ -83,18 +83,15 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
 
     const { data: groups, error: groupsError, isFetching: groupsLoading } = useAllGroupsGET(open && shouldFetchGroups);
 
-    const {
-        control,
-        formState: { errors, isDirty },
-        handleSubmit,
-        register,
-        setValue,
-    } = useForm<CreateUserRequest>({
+    const form = useForm({
         defaultValues: {
             password: "",
             username: "",
-        },
+        } as CreateUserRequest,
+        onSubmit: ({ value }) => onSubmit(value),
+        validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     });
+    const isDirty = useStore(form.store, (state) => !state.isDefaultValue);
 
     const categorizeFields = () => {
         if (!metadata) return { basic: [], extra: [], optional: [], required: [] };
@@ -140,7 +137,7 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                 defaultValue: attributeLabel(fieldName),
             }),
             meta: attributes.supported_attributes[fieldName],
-            name: attributeFormPath(fieldName) as Path<CreateUserRequest>,
+            name: attributeFormPath(fieldName),
             required: isRequiredAttribute(attributes.required_attributes, fieldName),
         };
     };
@@ -184,7 +181,7 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
 
     const generatePassword = () => {
         const newPassword = generateRandomPassword(16);
-        setValue("password", newPassword, { shouldDirty: true });
+        form.setFieldValue("password", newPassword);
     };
 
     const { basic, extra, optional, required } = categorizeFields();
@@ -229,15 +226,21 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                     )}
 
                     {!error && !groupsError && metadata && (!shouldFetchGroups || groups) && (
-                        <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
+                        <form
+                            noValidate
+                            className="grid gap-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                void form.handleSubmit();
+                            }}
+                        >
                             {shownByDefaultFields.map((field) => (
                                 <UserFormField
                                     key={field.name}
                                     idPrefix="new-user"
                                     field={field}
-                                    register={register}
-                                    control={control}
-                                    errors={errors}
+                                    form={form}
                                     options={groups}
                                     usernameRule={metadata.username_rule}
                                     groupRule={metadata.group_rule}
@@ -266,9 +269,7 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
                                         key={field.name}
                                         idPrefix="new-user"
                                         field={field}
-                                        register={register}
-                                        control={control}
-                                        errors={errors}
+                                        form={form}
                                         usernameRule={metadata.username_rule}
                                         groupRule={metadata.group_rule}
                                     />

@@ -954,6 +954,24 @@ it("closes when Escape is pressed and nothing changed", () => {
     expect(onClose).toHaveBeenCalledOnce();
 });
 
+it("leaves a field changed back to its loaded value out of the update mask", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+    fireEvent.change(byId("edit-user-extra-custom_field"), { target: { value: "b" } });
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: user.display_name } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("john", { extra: { custom_field: "b" } }, ["extra.custom_field"]);
+});
+
 it("keeps the form while the groups are fetched again", () => {
     mocks.groupsLoading = true;
 

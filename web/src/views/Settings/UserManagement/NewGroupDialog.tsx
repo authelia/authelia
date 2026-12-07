@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo } from "react";
 
-import { useForm } from "react-hook-form";
+import { revalidateLogic, useForm, useStore } from "@tanstack/react-form";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@components/UI/Button";
@@ -30,20 +30,18 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
     const { data: metadata } = useUserManagementAttributeMetadataGET(open);
     const isValid = useMemo(() => compileNameRule(metadata?.group_rule), [metadata]);
 
-    const {
-        formState: { errors, isDirty },
-        handleSubmit,
-        register,
-        reset,
-    } = useForm<NewGroupRequest>({
+    const form = useForm({
         defaultValues: {
             name: "",
-        },
+        } as NewGroupRequest,
+        onSubmit: ({ value }) => onSubmit(value),
+        validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     });
+    const isDirty = useStore(form.store, (state) => !state.isDefaultValue);
 
     useEffect(() => {
-        if (!open) reset();
-    }, [open, reset]);
+        if (!open) form.reset();
+    }, [open, form]);
 
     const onSubmit = (data: NewGroupRequest) =>
         run(async () => {
@@ -64,26 +62,50 @@ const NewGroupDialog = ({ onClose, onSuccess, open }: Props) => {
                     <DialogTitle>{translate("New {{item}}", { item: translate("Group") })}</DialogTitle>
                 </DialogHeader>
 
-                <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
-                    <Field data-invalid={!!errors.name}>
-                        <FieldLabel htmlFor="new-group-name">{translate("Group Name")}</FieldLabel>
-                        <Input
-                            id="new-group-name"
-                            type="text"
-                            required
-                            error={!!errors.name}
-                            {...register("name", {
-                                required: translate("Group name is required"),
-                                validate: (value: string) =>
-                                    !isValid ||
-                                    isValid(value) ||
-                                    translate(
-                                        "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
-                                    ),
-                            })}
-                        />
-                        {errors.name ? <FieldError>{errors.name.message}</FieldError> : null}
-                    </Field>
+                <form
+                    noValidate
+                    className="grid gap-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        void form.handleSubmit();
+                    }}
+                >
+                    <form.Field
+                        name="name"
+                        validators={{
+                            onDynamic: ({ value }) => {
+                                if (!value) return translate("Group name is required");
+
+                                return !isValid || isValid(value)
+                                    ? undefined
+                                    : translate(
+                                          "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+                                      );
+                            },
+                        }}
+                    >
+                        {(field) => {
+                            const error = field.state.meta.errors.find(Boolean);
+
+                            return (
+                                <Field data-invalid={!!error}>
+                                    <FieldLabel htmlFor="new-group-name">{translate("Group Name")}</FieldLabel>
+                                    <Input
+                                        id="new-group-name"
+                                        name="name"
+                                        type="text"
+                                        required
+                                        error={!!error}
+                                        value={field.state.value}
+                                        onChange={(event) => field.handleChange(event.target.value)}
+                                        onBlur={field.handleBlur}
+                                    />
+                                    {error ? <FieldError>{error}</FieldError> : null}
+                                </Field>
+                            );
+                        }}
+                    </form.Field>
 
                     <DialogFooter>
                         <Button

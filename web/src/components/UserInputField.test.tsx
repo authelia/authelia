@@ -4,8 +4,8 @@
 
 import { useEffect } from "react";
 
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useForm } from "react-hook-form";
 
 import UserFormField from "@components/UserInputField";
 import { AttributeMetadata, NameRuleBody } from "@services/UserManagement";
@@ -24,7 +24,7 @@ interface HarnessProps {
     options?: string[];
     onGeneratePassword?: () => void;
     generated?: string;
-    onSubmit?: (data: any) => void;
+    onSubmit?: (data: any, form: unknown) => void;
     defaultValues?: Record<string, any>;
     usernameRule?: NameRuleBody;
     groupRule?: NameRuleBody;
@@ -46,25 +46,27 @@ const groupRule: NameRuleBody = {
 };
 
 const Harness = (props: HarnessProps) => {
-    const {
-        control,
-        formState: { errors },
-        handleSubmit,
-        register,
-        setError,
-        setValue,
-    } = useForm<any>({ defaultValues: props.defaultValues ?? {} });
+    const form = useForm({
+        defaultValues: (props.defaultValues ?? {}) as any,
+        onSubmit: ({ formApi, value }) => props.onSubmit?.(value, formApi),
+        validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    });
 
     const { name, serverError } = props;
 
     useEffect(() => {
         if (serverError) {
-            setError(name, { message: serverError, type: "server" });
+            form.setFieldMeta(name, (meta) => ({ ...meta, errorMap: { ...meta.errorMap, onServer: serverError } }));
         }
-    }, [name, serverError, setError]);
+    }, [form, name, serverError]);
 
     return (
-        <form onSubmit={handleSubmit(props.onSubmit ?? (() => {}))}>
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                void form.handleSubmit();
+            }}
+        >
             <UserFormField
                 idPrefix={props.idPrefix === null ? undefined : (props.idPrefix ?? "t")}
                 field={{
@@ -75,14 +77,14 @@ const Harness = (props: HarnessProps) => {
                     name: props.name,
                     required: props.required ?? false,
                 }}
-                register={register}
-                control={control}
-                errors={errors}
+                form={form}
                 options={props.options}
                 usernameRule={props.usernameRule}
                 groupRule={props.groupRule}
                 onGeneratePassword={
-                    props.generated === undefined ? props.onGeneratePassword : () => setValue(name, props.generated)
+                    props.generated === undefined
+                        ? props.onGeneratePassword
+                        : () => form.setFieldValue(name, props.generated)
                 }
             />
             <button type="submit">submit</button>
@@ -93,7 +95,7 @@ const Harness = (props: HarnessProps) => {
 const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
 
 // Dispatches submit directly so the browser's native constraint validation (required, type=email/url)
-// does not swallow the event; this exercises the react-hook-form rules themselves.
+// does not swallow the event; this exercises the field validators themselves.
 const submitForm = async () => {
     await act(async () => {
         fireEvent.submit(document.querySelector("form")!);
@@ -521,7 +523,7 @@ it("omits an empty optional number", async () => {
 
     await submitForm();
 
-    expect(onSubmit).toHaveBeenCalledWith({ extra: { age: undefined } }, expect.anything());
+    expect(onSubmit).toHaveBeenCalledWith({}, expect.anything());
 
     fireEvent.change(byId("t-extra-age"), { target: { value: "42" } });
     await submitForm();
@@ -1066,4 +1068,108 @@ it("disables the generate password button with the field", () => {
 
     expect(byId("t-generate-password")).toBeDisabled();
     expect(byId("t-password")).toBeDisabled();
+});
+
+it("validates only on submit, then again on every change", async () => {
+    const onSubmit = vi.fn();
+    render(<Harness name="mail" meta={{ type: "email" }} label="Email" onSubmit={onSubmit} />);
+
+    fireEvent.change(byId("t-mail"), { target: { value: "nope" } });
+    fireEvent.blur(byId("t-mail"));
+
+    expect(screen.queryByText("Invalid email address")).not.toBeInTheDocument();
+    expect(byId("t-mail")).not.toHaveAttribute("aria-describedby", "t-mail-error");
+
+    await submitForm();
+
+    expect(screen.getByText("Invalid email address")).toBeInTheDocument();
+    expect(byId("t-mail")).toHaveAttribute("aria-describedby", "t-mail-error");
+
+    fireEvent.change(byId("t-mail"), { target: { value: "a@b.co" } });
+
+    expect(screen.queryByText("Invalid email address")).not.toBeInTheDocument();
+
+    fireEvent.change(byId("t-mail"), { target: { value: "still nope" } });
+
+    expect(screen.getByText("Invalid email address")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("submits the group chosen from the options", async () => {
+    const onSubmit = vi.fn();
+    render(
+        <Harness
+            name="groups"
+            meta={{ multiple: true, type: "groups" }}
+            options={["admins", "dev"]}
+            onSubmit={onSubmit}
+        />,
+    );
+
+    fireEvent.focus(byId("t-groups"));
+    fireEvent.keyDown(byId("t-groups"), { key: "ArrowDown" });
+    fireEvent.keyDown(byId("t-groups"), { key: "Enter" });
+    await submitForm();
+
+    expect(onSubmit).toHaveBeenCalledWith({ groups: ["admins"] }, expect.anything());
+});
+
+it("renders an empty input for a stored null text value", () => {
+    render(<Harness name="nickname" meta={{ type: "text" }} defaultValues={{ nickname: null }} />);
+
+    expect(byId("t-nickname").value).toBe("");
+});
+
+const NumberValueHarness = () => {
+    const form = useForm({ defaultValues: { age: 5 } as any });
+
+    return (
+        <>
+            <UserFormField
+                idPrefix="t"
+                field={{ description: "", label: "Age", meta: { type: "number" }, name: "age", required: false }}
+                form={form}
+            />
+            <button type="button" onClick={() => form.setFieldValue("age", 7)}>
+                set
+            </button>
+            <button type="button" onClick={() => form.reset()}>
+                reset
+            </button>
+        </>
+    );
+};
+
+it("keeps partial number input and shows values set from outside the input", () => {
+    render(<NumberValueHarness />);
+
+    expect(byId("t-age").value).toBe("5");
+
+    fireEvent.change(byId("t-age"), { target: { value: "1.0" } });
+
+    expect(byId("t-age").value).toBe("1.0");
+
+    fireEvent.click(screen.getByText("set"));
+
+    expect(byId("t-age").value).toBe("7");
+
+    fireEvent.click(screen.getByText("reset"));
+
+    expect(byId("t-age").value).toBe("5");
+});
+
+it("rejects a password longer than the maximum bytes", async () => {
+    const onSubmit = vi.fn();
+    render(<Harness name="password" meta={{ type: "password" }} onSubmit={onSubmit} />);
+
+    fireEvent.change(byId("t-password"), { target: { value: "é".repeat(129) } });
+    await submitForm();
+
+    expect(screen.getByText("The password must not be longer than {{max}} bytes")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(byId("t-password"), { target: { value: "é".repeat(128) } });
+    await submitForm();
+
+    expect(onSubmit).toHaveBeenCalledWith({ password: "é".repeat(128) }, expect.anything());
 });

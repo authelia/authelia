@@ -317,3 +317,30 @@ describe("group creation failures", () => {
         });
     }
 });
+
+it("validates only on submit, then again on every change", async () => {
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    const message =
+        "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.";
+
+    fireEvent.change(name(), { target: { value: "bad!" } });
+    fireEvent.blur(name());
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+
+    fireEvent.change(name(), { target: { value: "good" } });
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    fireEvent.change(name(), { target: { value: "" } });
+
+    expect(screen.getByText("Group name is required")).toBeInTheDocument();
+    expect(postNewGroup).not.toHaveBeenCalled();
+});
