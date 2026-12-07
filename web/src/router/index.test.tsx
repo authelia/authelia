@@ -83,6 +83,8 @@ function leafRouteId(router: Awaited<ReturnType<typeof load>>) {
 
 beforeEach(() => {
     queryClient.clear();
+    vi.mocked(getState).mockClear();
+    vi.mocked(getUserInfo).mockClear();
     vi.mocked(getState).mockResolvedValue(state(AuthenticationLevel.TwoFactor));
     vi.mocked(getUserInfo).mockResolvedValue({
         administration: { group_management: true, user_management: true },

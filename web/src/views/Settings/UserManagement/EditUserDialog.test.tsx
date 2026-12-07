@@ -427,6 +427,31 @@ it("patches only the changed top-level fields with a matching update mask", asyn
     expect(onSuccess).toHaveBeenCalledOnce();
 });
 
+it("leaves an unset optional field that was shown and hidden again out of the update", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+    mocks.metadata = {
+        ...metadata,
+        supported_attributes: { ...metadata.supported_attributes, nickname: { type: "text" } },
+    };
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.click(screen.getByText("Hide Additional Fields"));
+
+    expect(submit()).toBeDisabled();
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("john", { display_name: "Johnny" }, ["display_name"]);
+});
+
 it("saves an edit when the read-only username fails the rule and leaves it out of the update", async () => {
     vi.mocked(patchChangeUser).mockResolvedValue(undefined);
 

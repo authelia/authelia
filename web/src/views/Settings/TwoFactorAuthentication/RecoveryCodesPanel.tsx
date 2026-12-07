@@ -139,7 +139,8 @@ const RecoveryCodesPanel = function (props: Props) {
     }, [handleElevationRefresh]);
 
     const handleGenerateClicked = () => {
-        if (status && status.codes_total > 0) {
+        // A status that failed to refresh may be out of date, so codes that it does not show could still exist.
+        if ((status && status.codes_total > 0) || fetchStatusError) {
             setDialogConfirmOpen(true);
 
             return;

@@ -228,6 +228,17 @@ describe("status", () => {
 });
 
 describe("regeneration confirmation", () => {
+    it("asks for confirmation when a previously retrieved status without codes failed to refresh", async () => {
+        mocks.error = new Error("boom");
+        mocks.status = status({ codes_remaining: 0, codes_total: 0 });
+
+        renderPanel();
+
+        fireEvent.click(getGenerate());
+
+        expect(await screen.findByText("Regenerate recovery codes?")).toBeInTheDocument();
+    });
+
     it("starts the flow immediately when no codes exist", async () => {
         renderPanel();
 

@@ -586,6 +586,42 @@ describe("creation failures", () => {
     }
 });
 
+it("closes immediately on cancel after the untouched additional fields were shown and hidden", () => {
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.click(screen.getByText("Hide Additional Fields"));
+    fireEvent.click(byId("new-user-cancel"));
+
+    expect(screen.queryByText("Unsaved Changes")).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("asks for confirmation on cancel when an edited additional field was hidden", () => {
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("new-user-display_name"), { target: { value: "Jane" } });
+    fireEvent.click(screen.getByText("Hide Additional Fields"));
+    fireEvent.click(byId("new-user-cancel"));
+
+    expect(screen.getByText("Unsaved Changes")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+});
+
+it("shows the form and no groups error when the groups are not needed", () => {
+    mocks.groupsError = new Error("cached failure");
+    mocks.metadata = {
+        ...ldapMetadata,
+        supported_attributes: { ...ldapMetadata.supported_attributes, groups: { multiple: true, type: "text" } },
+    };
+
+    render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(screen.queryByText("Error loading groups")).not.toBeInTheDocument();
+    expect(byId("new-user-username")).toBeInTheDocument();
+});
+
 it("asks for confirmation on cancel when there are unsaved changes", () => {
     render(<NewUserDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 

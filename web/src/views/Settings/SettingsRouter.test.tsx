@@ -4,6 +4,7 @@
 
 import { ReactNode } from "react";
 
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
     Outlet,
     RouterProvider,
@@ -12,9 +13,12 @@ import {
     createRoute,
     createRouter,
 } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
+import { stateQueryKey } from "@hooks/State";
 import { PortalSearch, parseSearch, stringifySearch } from "@root/router/Search";
+import { getState } from "@services/State";
+import { createTestQueryClient } from "@utils/Testing";
 import SettingsRouter, {
     ExternalIdentityView,
     GroupManagementRouteView,
@@ -23,6 +27,11 @@ import SettingsRouter, {
     TwoFactorAuthenticationView,
     UserManagementRouteView,
 } from "@views/Settings/SettingsRouter";
+
+vi.mock("@services/State", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@services/State")>()),
+    getState: vi.fn(),
+}));
 
 vi.mock("@layouts/SettingsLayout", () => ({
     default: (props: any) => <div data-testid="settings-layout">{props.children}</div>,
@@ -72,6 +81,11 @@ async function renderSettings(path: string) {
         history: createMemoryHistory({ initialEntries: [path] }),
         parseSearch,
         routeTree: rootRoute.addChildren([
+            createRoute({
+                component: () => <div data-testid="index-view" />,
+                getParentRoute: () => rootRoute,
+                path: "/",
+            }),
             settingsRoute.addChildren([
                 child("/", SettingsView),
                 child("/security", SecurityView),
@@ -86,7 +100,17 @@ async function renderSettings(path: string) {
 
     await router.load();
 
-    return render(<RouterProvider router={router} />);
+    const client = createTestQueryClient();
+
+    client.setQueryData(stateQueryKey, { authentication_level: 1, factor_knowledge: true, username: "john" });
+
+    render(
+        <QueryClientProvider client={client}>
+            <RouterProvider router={router} />
+        </QueryClientProvider>,
+    );
+
+    return { client, router };
 }
 
 it.each([
@@ -115,4 +139,22 @@ it("renders the group management view on its route", async () => {
     expect(await screen.findByTestId("group-management-view")).toBeInTheDocument();
     expect(screen.getByTestId("admin-elevation-gate")).toContainElement(screen.getByTestId("group-management-view"));
     expect(screen.getByTestId("settings-layout")).toContainElement(screen.getByTestId("admin-elevation-gate"));
+});
+
+it.each([
+    ["the session ends", () => vi.mocked(getState).mockResolvedValue({ authentication_level: 0 } as any)],
+    ["the state cannot be retrieved", () => vi.mocked(getState).mockRejectedValue(new Error("failed"))],
+])("sends the user to the index when %s on a settings page", async (_, change) => {
+    const { client, router } = await renderSettings("/settings/security?rd=x");
+
+    expect(await screen.findByTestId("security-view")).toBeInTheDocument();
+
+    change();
+    await act(async () => {
+        await client.refetchQueries({ queryKey: stateQueryKey });
+    });
+
+    expect(await screen.findByTestId("index-view")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.search).toEqual({ rd: "x" });
 });

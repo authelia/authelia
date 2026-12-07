@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { evaluate, getBy } from "@tanstack/react-form";
+
 import { NameRuleBody } from "@services/UserManagement.js";
 
 export interface UserAddress {
@@ -191,4 +193,24 @@ export function sortRequiredFields(fields: string[], standardFields: string[]): 
     };
 
     return [...fields].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+const isBlankFormValue = (value: unknown) =>
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    value === false ||
+    (Array.isArray(value) && value.length === 0);
+
+/**
+ * Returns the form fields whose value differs from the loaded value. A field fills in its own empty value when it
+ * mounts, so an unset attribute and an empty field are the same and do not count as a change.
+ */
+export function changedFormFields(names: string[], values: object, defaults: object): string[] {
+    return names.filter((name) => {
+        const value = getBy(values, name);
+        const initial = getBy(defaults, name);
+
+        return !(isBlankFormValue(value) && isBlankFormValue(initial)) && !evaluate(value, initial);
+    });
 }

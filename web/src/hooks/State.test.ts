@@ -82,6 +82,25 @@ it.each([
     expect(queryClient.getQueryData(stateQueryKey)).toEqual(next);
 });
 
+it.each([
+    ["the user changes", { ...alice, username: "bob" }, 0],
+    ["the user is signed out", { ...alice, authentication_level: AuthenticationLevel.Unauthenticated }, 0],
+    ["the authentication level rises", { ...alice, authentication_level: AuthenticationLevel.TwoFactor }, 1],
+])("keeps mutation results only while the same user is signed in when %s", async (_, next, kept) => {
+    vi.mocked(getState).mockResolvedValue(alice);
+    renderHook(() => useAutheliaState(), { wrapper: createQueryWrapper(queryClient) });
+    await waitFor(() => expect(queryClient.getQueryData(stateQueryKey)).toEqual(alice));
+
+    await queryClient
+        .getMutationCache()
+        .build(queryClient, { mutationFn: async () => ["code"] })
+        .execute(undefined);
+
+    await refetchState(next);
+
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(kept);
+});
+
 it("keeps other cached data on screen and refetches it when the authentication level rises", async () => {
     vi.mocked(getState).mockResolvedValue(alice);
     renderHook(() => useAutheliaState(), { wrapper: createQueryWrapper(queryClient) });

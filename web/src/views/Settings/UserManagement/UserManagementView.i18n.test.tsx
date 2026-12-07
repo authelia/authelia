@@ -46,7 +46,7 @@ vi.mock("@hooks/UserManagement", async () => {
         },
     ]);
 
-    return { useAllUserInfoGET: () => result };
+    return { useAllUserInfoGET: () => result, useRefreshAllUserInfo: () => vi.fn() };
 });
 
 vi.mock("@views/Settings/Common/VerifyActionDialog", () => ({

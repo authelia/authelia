@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     totpConfigError: null as Error | null,
     userInfo: undefined as any,
     userInfoError: null as Error | null,
+    userInfoFetchedAfterMount: true,
 }));
 
 vi.mock("react-i18next", () => ({
@@ -65,7 +66,11 @@ vi.mock("@hooks/UserInfo", async () => {
 
     return {
         useUserInfoPOST: vi.fn(() =>
-            mockQueryResult(mocks.userInfo, { error: mocks.userInfoError, refetch: mocks.refetchUserInfo }),
+            mockQueryResult(mocks.userInfo, {
+                error: mocks.userInfoError,
+                isFetchedAfterMount: mocks.userInfoFetchedAfterMount,
+                refetch: mocks.refetchUserInfo,
+            }),
         ),
     };
 });
@@ -149,6 +154,7 @@ beforeEach(() => {
     mocks.totpConfigError = null;
     mocks.userInfo = userInfo;
     mocks.userInfoError = null;
+    mocks.userInfoFetchedAfterMount = true;
 });
 
 describe("rendering", () => {
@@ -390,6 +396,20 @@ describe("redirect after enrollment", () => {
         fireEvent.click(screen.getByTestId("otp-register-success"));
 
         expect(screen.queryByTestId("redirect-dialog")).not.toBeInTheDocument();
+    });
+
+    it("takes the baseline from the user info fetched after mounting rather than the cached one", () => {
+        mocks.userInfoFetchedAfterMount = false;
+
+        const { rerender } = render(<TwoFactorAuthenticationView />);
+
+        fireEvent.click(screen.getByTestId("otp-register-success"));
+
+        mocks.userInfo = { ...userInfo, has_totp: false, has_webauthn: false };
+        mocks.userInfoFetchedAfterMount = true;
+        rerender(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
     });
 
     it("does not re-trigger the redirect dialog for a later registration in the same session", () => {

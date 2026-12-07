@@ -8,8 +8,9 @@ import { AutheliaState, AuthenticationLevel, getState } from "@services/State";
 
 export const stateQueryKey = ["state"] as const;
 
-// Everything else cached belongs to the session that fetched it: it is dropped when the user changes or signs out,
-// while the same signed in user at a different authentication level keeps it on screen until it is fetched again.
+// Everything else cached belongs to the session that fetched it, mutation results included: it is dropped when the
+// user changes or signs out, while the same signed in user at a different authentication level keeps it on screen
+// until it is fetched again.
 async function fetchState({ client }: QueryFunctionContext): Promise<AutheliaState> {
     const next = await getState();
     const previous = client.getQueryData<AutheliaState>(stateQueryKey);
@@ -19,6 +20,7 @@ async function fetchState({ client }: QueryFunctionContext): Promise<AutheliaSta
         previous &&
         (previous.username !== next.username || next.authentication_level === AuthenticationLevel.Unauthenticated)
     ) {
+        client.getMutationCache().clear();
         void client.resetQueries(others);
     } else if (previous && previous.authentication_level !== next.authentication_level) {
         void client.invalidateQueries(others);

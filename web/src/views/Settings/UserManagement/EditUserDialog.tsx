@@ -20,6 +20,7 @@ import {
     UserDetailsExtended,
     attributeFormPath,
     attributeLabel,
+    changedFormFields,
     extraAttributeName,
     fromExtraFormValues,
     isRequiredAttribute,
@@ -103,7 +104,13 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
-    const { data: groups, error: groupsError, isFetching: groupsLoading } = useAllGroupsGET(open && shouldFetchGroups);
+    const {
+        data: groups,
+        error: groupsQueryError,
+        isFetching: groupsLoading,
+    } = useAllGroupsGET(open && shouldFetchGroups);
+    // A disabled query still reports a cached error, which only matters when the groups are needed.
+    const groupsError = shouldFetchGroups ? groupsQueryError : null;
 
     const form = useForm({
         // TanStack Form re-applies changed defaultValues to an untouched form on every render, so the defaults are held
@@ -112,7 +119,10 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
         onSubmit: ({ value }) => onSubmit(value),
         validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     });
-    const isDirty = useStore(form.store, (state) => !state.isDefaultValue);
+    const isDirty = useStore(
+        form.store,
+        (state) => changedFormFields(Object.keys(state.fieldMeta), state.values, defaultValues).length > 0,
+    );
 
     useEffect(() => {
         form.reset(defaultValues);
@@ -205,11 +215,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             const updateMask: string[] = [];
             const changedData: Partial<UserDetailsExtended> = {};
 
-            const changedFields = Object.entries(form.state.fieldMeta)
-                .filter(([, meta]) => meta && !meta.isDefaultValue)
-                .map(([name]) => name);
-
-            changedFields.forEach((name) => {
+            changedFormFields(Object.keys(form.state.fieldMeta), data, defaultValues).forEach((name) => {
                 const [key, nested] = name.split(".", 2) as [keyof UserDetailsExtended, string | undefined];
 
                 if (key === "extra" && nested !== undefined) {

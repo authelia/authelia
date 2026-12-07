@@ -20,6 +20,7 @@ import {
     CreateUserRequest,
     attributeFormPath,
     attributeLabel,
+    changedFormFields,
     fromExtraFormValues,
     isRequiredAttribute,
     sortRequiredFields,
@@ -81,7 +82,13 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
-    const { data: groups, error: groupsError, isFetching: groupsLoading } = useAllGroupsGET(open && shouldFetchGroups);
+    const {
+        data: groups,
+        error: groupsQueryError,
+        isFetching: groupsLoading,
+    } = useAllGroupsGET(open && shouldFetchGroups);
+    // A disabled query still reports a cached error, which only matters when the groups are needed.
+    const groupsError = shouldFetchGroups ? groupsQueryError : null;
 
     const form = useForm({
         defaultValues: {
@@ -91,7 +98,11 @@ const NewUserDialogSession = ({ onClose, onSuccess, open }: Props) => {
         onSubmit: ({ value }) => onSubmit(value),
         validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     });
-    const isDirty = useStore(form.store, (state) => !state.isDefaultValue);
+    const isDirty = useStore(
+        form.store,
+        (state) =>
+            changedFormFields(Object.keys(state.fieldMeta), state.values, form.options.defaultValues ?? {}).length > 0,
+    );
 
     const categorizeFields = () => {
         if (!metadata) return { basic: [], extra: [], optional: [], required: [] };

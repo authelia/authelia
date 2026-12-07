@@ -58,9 +58,8 @@ vi.mock("@hooks/UserManagement", async () => {
     const { mockQueryResult } = await import("@utils/Testing");
 
     return {
-        useAllUserInfoGET: vi.fn(() =>
-            mockQueryResult(mocks.users, { error: mocks.error, refetch: mocks.refetchUsers }),
-        ),
+        useAllUserInfoGET: vi.fn(() => mockQueryResult(mocks.users, { error: mocks.error })),
+        useRefreshAllUserInfo: () => mocks.refetchUsers,
         useUserManagementAttributeMetadataGET: () => mockQueryResult(mocks.metadata),
     };
 });

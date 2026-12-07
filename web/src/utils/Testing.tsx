@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { ReactNode } from "react";
+import { ReactNode, createContext, use } from "react";
 
 import { QueryClient, QueryClientProvider, UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import {
@@ -42,6 +42,7 @@ export function mockQueryResult<T>(
         data,
         error,
         isError: error !== null,
+        isFetchedAfterMount: data !== undefined,
         isFetching: false,
         isLoading: data === undefined && error === null,
         isPending: data === undefined && error === null,
@@ -74,12 +75,18 @@ interface RouterRenderOptions {
     path?: string;
 }
 
-function createCatchAllRouter(content: () => ReactNode, path: string) {
+// The router's match components only re-render on navigation, so the element under test reaches the route through
+// context, which lets rerender replace it in place.
+const RouteContentContext = createContext<ReactNode>(null);
+
+const RouteContent = () => use(RouteContentContext);
+
+function createCatchAllRouter(path: string) {
     const rootRoute = createRootRoute({
         component: Outlet,
         validateSearch: (search: Record<string, unknown>) => search as PortalSearch,
     });
-    const catchAll = createRoute({ component: () => content(), getParentRoute: () => rootRoute, path: "$" });
+    const catchAll = createRoute({ component: RouteContent, getParentRoute: () => rootRoute, path: "$" });
 
     return createRouter({
         history: createMemoryHistory({ initialEntries: [path] }),
@@ -90,30 +97,22 @@ function createCatchAllRouter(content: () => ReactNode, path: string) {
 }
 
 export async function renderWithRouter(ui: ReactNode, options: RouterRenderOptions = {}) {
-    let current = ui;
-    const router = createCatchAllRouter(() => current, options.path ?? "/");
+    const router = createCatchAllRouter(options.path ?? "/");
     const client = options.client ?? createTestQueryClient();
 
     await router.load();
 
-    const result = render(
+    const wrap = (content: ReactNode) => (
         <QueryClientProvider client={client}>
-            <RouterProvider router={router} />
-        </QueryClientProvider>,
+            <RouteContentContext value={content}>
+                <RouterProvider router={router} />
+            </RouteContentContext>
+        </QueryClientProvider>
     );
 
-    return {
-        ...result,
-        rerender: (next: ReactNode) => {
-            current = next;
-            result.rerender(
-                <QueryClientProvider client={client}>
-                    <RouterProvider router={router} />
-                </QueryClientProvider>,
-            );
-        },
-        router,
-    };
+    const result = render(wrap(ui));
+
+    return { ...result, rerender: (next: ReactNode) => result.rerender(wrap(next)), router };
 }
 
 export async function renderHookWithRouter<T>(hook: () => T, options: RouterRenderOptions = {}) {

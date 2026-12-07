@@ -367,12 +367,13 @@ interface NumberInputProps {
 // The form holds the parsed number while the input keeps what was typed, so partial input such as "1." is not
 // rewritten under the cursor; the text is only replaced when the value changes from outside, such as a reset.
 const NumberInput = ({ onChange, value, ...props }: NumberInputProps) => {
-    const [text, setText] = useState(value === undefined || value === null ? "" : String(value));
+    const toText = (next: number | string | undefined) => (next === undefined || next === null ? "" : String(next));
+    const [text, setText] = useState(() => toText(value));
+    const [synced, setSynced] = useState(value);
 
-    const parse = (input: string) => (input === "" ? undefined : toNumberValue(input));
-
-    if (parse(text) !== value && !(text === "" && (value === undefined || value === null))) {
-        setText(value === undefined || value === null ? "" : String(value));
+    if (!Object.is(value, synced)) {
+        setSynced(value);
+        setText(toText(value));
     }
 
     return (
@@ -381,8 +382,11 @@ const NumberInput = ({ onChange, value, ...props }: NumberInputProps) => {
             type="number"
             value={text}
             onChange={(event) => {
+                const next = event.target.value === "" ? undefined : toNumberValue(event.target.value);
+
                 setText(event.target.value);
-                onChange(parse(event.target.value));
+                setSynced(next);
+                onChange(next);
             }}
         />
     );

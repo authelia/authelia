@@ -1136,6 +1136,12 @@ const NumberValueHarness = () => {
             <button type="button" onClick={() => form.reset()}>
                 reset
             </button>
+            <button type="button" onClick={() => form.setFieldValue("age", 2 ** 53 + 2)}>
+                set unsafe
+            </button>
+            <button type="button" onClick={() => form.setFieldValue("age", Number.NaN)}>
+                set nan
+            </button>
         </>
     );
 };
@@ -1156,6 +1162,18 @@ it("keeps partial number input and shows values set from outside the input", () 
     fireEvent.click(screen.getByText("reset"));
 
     expect(byId("t-age").value).toBe("5");
+});
+
+it("settles on a value set from outside that does not parse back to itself", () => {
+    render(<NumberValueHarness />);
+
+    fireEvent.click(screen.getByText("set unsafe"));
+
+    expect(byId("t-age").value).toBe("9007199254740994");
+
+    fireEvent.click(screen.getByText("set nan"));
+
+    expect(byId("t-age").value).toBe("");
 });
 
 it("rejects a password longer than the maximum bytes", async () => {
