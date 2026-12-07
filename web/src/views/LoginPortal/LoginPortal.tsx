@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { Fragment, ReactNode, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, ReactNode, createContext, lazy, use, useCallback, useEffect, useRef, useState } from "react";
 
+import { Outlet, useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Route, Routes, useLocation } from "react-router";
 
 import {
     AuthenticatedRoute,
@@ -316,33 +316,65 @@ const LoginPortal = function (props: Props) {
         />
     ) : undefined;
 
+    const views: LoginPortalViews = {
+        authenticated: userInfo ? <AuthenticatedView userInfo={userInfo} /> : null,
+        externalIdentityLink: passwordChangeRequiredForm ?? firstFactorForm(linkProvider),
+        firstFactor: passwordChangeRequiredForm ?? firstFactorForm(),
+        secondFactor:
+            state && userInfo && configuration ? (
+                <SecondFactorForm
+                    authenticationLevel={state.authentication_level}
+                    factorKnowledge={state.factor_knowledge}
+                    userInfo={userInfo}
+                    configuration={configuration}
+                    duoSelfEnrollment={props.duoSelfEnrollment}
+                    onMethodChanged={() => void refetchUserInfo()}
+                    onAuthenticationSuccess={handleAuthSuccess}
+                />
+            ) : null,
+    };
+
     return (
-        <Routes>
-            <Route path={IndexRoute} element={passwordChangeRequiredForm ?? firstFactorForm()} />
-            <Route
-                path={ExternalIdentityLinkRoute}
-                element={passwordChangeRequiredForm ?? firstFactorForm(linkProvider)}
-            />
-            <Route
-                path={`${SecondFactorRoute}/*`}
-                element={
-                    state && userInfo && configuration ? (
-                        <SecondFactorForm
-                            authenticationLevel={state.authentication_level}
-                            factorKnowledge={state.factor_knowledge}
-                            userInfo={userInfo}
-                            configuration={configuration}
-                            duoSelfEnrollment={props.duoSelfEnrollment}
-                            onMethodChanged={() => void refetchUserInfo()}
-                            onAuthenticationSuccess={handleAuthSuccess}
-                        />
-                    ) : null
-                }
-            />
-            <Route path={AuthenticatedRoute} element={userInfo ? <AuthenticatedView userInfo={userInfo} /> : null} />
-        </Routes>
+        <LoginPortalViewsContext value={views}>
+            <Outlet />
+        </LoginPortalViewsContext>
     );
 };
+
+interface LoginPortalViews {
+    authenticated: ReactNode;
+    externalIdentityLink: ReactNode;
+    firstFactor: ReactNode;
+    secondFactor: ReactNode;
+}
+
+const LoginPortalViewsContext = createContext<LoginPortalViews | null>(null);
+
+function useLoginPortalView(view: keyof LoginPortalViews) {
+    const views = use(LoginPortalViewsContext);
+
+    if (views === null) {
+        throw new Error("Login portal views must be rendered within the LoginPortal route");
+    }
+
+    return views[view];
+}
+
+export function FirstFactorView() {
+    return useLoginPortalView("firstFactor");
+}
+
+export function ExternalIdentityLinkView() {
+    return useLoginPortalView("externalIdentityLink");
+}
+
+export function SecondFactorView() {
+    return useLoginPortalView("secondFactor");
+}
+
+export function AuthenticatedRouteView() {
+    return useLoginPortalView("authenticated");
+}
 
 interface ComponentOrLoadingProps {
     readonly ready: boolean;

@@ -6,15 +6,15 @@ import { useCallback, useEffect, useState } from "react";
 
 import axios from "axios";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
 
 import { IndexRoute } from "@constants/Routes";
 import { FlowID, RedirectionRestoreURL, RedirectionURL } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
-import { useQueryParam } from "@hooks/QueryParam";
+import { usePortalSearch, useQueryParam } from "@hooks/QueryParam";
 import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import MinimalLayout from "@layouts/MinimalLayout";
+import { PortalSearch } from "@root/router/Search";
 import { queryClient } from "@services/QueryClient";
 import { signOut } from "@services/SignOut";
 
@@ -28,7 +28,7 @@ const SignOut = function () {
     const navigate = useRouterNavigate();
     const [timedOut, setTimedOut] = useState(false);
     const [safeRedirect, setSafeRedirect] = useState(false);
-    const [query] = useSearchParams();
+    const query = usePortalSearch();
 
     const handleRedirection = useCallback(() => {
         if (redirectionURL && safeRedirect) {
@@ -37,15 +37,11 @@ const SignOut = function () {
         } else {
             console.log("Redirecting to index route");
 
-            if (query.has(RedirectionRestoreURL)) {
-                const search = new URLSearchParams();
+            if (query[RedirectionRestoreURL] !== undefined) {
+                const search: PortalSearch = {};
 
-                for (const [key, value] of query) {
-                    if (key === RedirectionRestoreURL) {
-                        search.set(RedirectionURL, value);
-                    } else {
-                        search.set(key, value);
-                    }
+                for (const [key, value] of Object.entries(query)) {
+                    search[key === RedirectionRestoreURL ? RedirectionURL : key] = value;
                 }
 
                 navigate(IndexRoute, false, false, false, search);

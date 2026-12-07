@@ -4,8 +4,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 
 import PasswordMeter from "@components/PasswordMeter";
 import RateLimitCountdown from "@components/RateLimitCountdown";
@@ -146,7 +146,7 @@ const ResetPasswordStep2 = function () {
             await resetPassword(password1);
 
             createSuccessNotification(translate("Password has been reset"));
-            setTimeout(() => navigate(IndexRoute), 1500);
+            setTimeout(() => navigate({ to: IndexRoute }), 1500);
         } catch (err) {
             console.error(err);
             if (
@@ -168,7 +168,7 @@ const ResetPasswordStep2 = function () {
         doResetPassword().catch(console.error);
     };
 
-    const handleCancelClick = () => navigate(IndexRoute);
+    const handleCancelClick = () => navigate({ to: IndexRoute });
 
     return (
         <MinimalLayout title={translate("Enter new password")} id="reset-password-step2-stage">

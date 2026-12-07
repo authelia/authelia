@@ -78,7 +78,7 @@ func (s *TwoFactorTOTPScenario) TestShouldNotAuthorizeSecretBeforeTwoFactor() {
 
 	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 
-	raw := GetLoginBaseURLWithFallbackPrefix(BaseDomain, "/")
+	raw := GetLoginPortalURL(BaseDomain)
 
 	expected, err := url.ParseRequestURI(raw)
 	s.Assert().NoError(err)

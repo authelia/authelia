@@ -2,14 +2,28 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
 import axios from "axios";
 
 import App from "@root/App";
 import "@i18n/index";
+import { createAppRouter } from "@root/router";
+import { queryClient } from "@services/QueryClient";
+
+const mocks = vi.hoisted(() => ({ router: undefined as unknown }));
+
+vi.mock("@root/router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@root/router")>()),
+    get router() {
+        return mocks.router;
+    },
+}));
 
 vi.mock("@views/ConsentPortal/ConsentPortal", () => ({
     default: () => <div data-testid="consent-portal" />,
+    OpenIDConnectDecisionView: () => null,
+    OpenIDConnectDeviceAuthorizationView: () => null,
 }));
 
 vi.mock("@views/LoginPortal/SignOut/SignOut", () => ({
@@ -26,6 +40,12 @@ vi.mock("@views/ResetPassword/ResetPasswordStep2", () => ({
 
 vi.mock("@views/Settings/SettingsRouter", () => ({
     default: () => <div data-testid="settings-router" />,
+    ExternalIdentityView: () => null,
+    GroupManagementRouteView: () => null,
+    SecurityView: () => null,
+    SettingsView: () => null,
+    TwoFactorAuthenticationView: () => null,
+    UserManagementRouteView: () => null,
 }));
 
 vi.mock("@views/Revoke/RevokeOneTimeCodeView", () => ({
@@ -37,6 +57,7 @@ vi.mock("@views/Revoke/RevokeResetPasswordTokenView", () => ({
 }));
 
 vi.mock("@views/LoginPortal/LoginPortal", () => ({
+    AuthenticatedRouteView: () => null,
     default: (props: any) => (
         <div
             data-testid="login-portal"
@@ -48,10 +69,16 @@ vi.mock("@views/LoginPortal/LoginPortal", () => ({
             data-registration-url={props.registrationURL}
         />
     ),
+    ExternalIdentityLinkView: () => null,
+    FirstFactorView: () => null,
+    SecondFactorView: () => null,
 }));
 
 async function renderAt(path: string) {
-    window.history.pushState({}, "", path);
+    const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+    mocks.router = router;
+
+    await router.load();
 
     await act(async () => {
         render(<App />);
@@ -59,12 +86,15 @@ async function renderAt(path: string) {
 }
 
 beforeEach(() => {
-    vi.spyOn(axios, "get").mockResolvedValue({ data: { data: {}, status: "OK" }, status: 200 });
+    vi.spyOn(axios, "get").mockResolvedValue({
+        data: { data: { authentication_level: 1 }, status: "OK" },
+        status: 200,
+    });
 });
 
 afterEach(() => {
     vi.restoreAllMocks();
-    window.history.pushState({}, "", "/");
+    queryClient.clear();
 });
 
 it("renders without crashing", async () => {
@@ -91,7 +121,7 @@ it.each([
     ["/logout", "sign-out"],
     ["/revoke/one-time-code", "revoke-one-time-code"],
     ["/settings/two-factor-authentication", "settings-router"],
-    ["/consent/openid", "consent-portal"],
+    ["/consent/openid/decision", "consent-portal"],
 ])("renders %s", async (path, testId) => {
     await renderAt(path);
     expect(screen.getByTestId(testId)).toBeInTheDocument();

@@ -2,29 +2,21 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useSearchParams } from "react-router";
-
 import { Flow, FlowID, RedirectionURL, SubFlow } from "@constants/SearchParams";
+import { usePortalSearch } from "@hooks/QueryParam";
 
 export function useFlow(): { id?: string; flow?: string; subflow?: string } {
-    const [query] = useSearchParams();
-
-    const id = query.get(FlowID);
-    const flow = query.get(Flow);
-    const subflow = query.get(SubFlow);
+    const search = usePortalSearch();
 
     return {
-        flow: flow ?? undefined,
-        id: id ?? undefined,
-        subflow: subflow ?? undefined,
+        flow: search[Flow],
+        id: search[FlowID],
+        subflow: search[SubFlow],
     };
 }
 
 export function useFlowPresent(): boolean {
-    const [query] = useSearchParams();
+    const search = usePortalSearch();
 
-    const flow = query.get(Flow);
-    const redirection = query.get(RedirectionURL);
-
-    return flow !== null || redirection !== null;
+    return search[Flow] !== undefined || search[RedirectionURL] !== undefined;
 }

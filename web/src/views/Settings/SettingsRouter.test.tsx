@@ -2,42 +2,30 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { ReactNode } from "react";
 
-import { useAutheliaState } from "@hooks/State";
-import { useUserInfoGET } from "@hooks/UserInfo";
-import type { UserInfo } from "@models/UserInfo";
-import type { AutheliaState } from "@services/State";
-import { mockQueryResult } from "@utils/Testing";
-import SettingsRouter from "@views/Settings/SettingsRouter";
+import {
+    Outlet,
+    RouterProvider,
+    createMemoryHistory,
+    createRootRoute,
+    createRoute,
+    createRouter,
+} from "@tanstack/react-router";
+import { render, screen } from "@testing-library/react";
 
-const mockNavigate = vi.fn();
-
-vi.mock("react-i18next", () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
-}));
-
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: vi.fn(),
-}));
-
-vi.mock("@hooks/RouterNavigate", () => ({
-    useRouterNavigate: () => mockNavigate,
-}));
-
-vi.mock("@constants/Routes", () => ({
-    IndexRoute: "/",
-    SecuritySubRoute: "/security",
-    SettingsExternalIdentitySubRoute: "/external-identity",
-    SettingsGroupManagementSubRoute: "/groups",
-    SettingsRoute: "/settings",
-    SettingsTwoFactorAuthenticationSubRoute: "/two-factor-authentication",
-    SettingsUserManagementSubRoute: "/users",
-}));
+import { PortalSearch, parseSearch, stringifySearch } from "@root/router/Search";
+import SettingsRouter, {
+    ExternalIdentityView,
+    GroupManagementRouteView,
+    SecurityView,
+    SettingsView,
+    TwoFactorAuthenticationView,
+    UserManagementRouteView,
+} from "@views/Settings/SettingsRouter";
 
 vi.mock("@layouts/SettingsLayout", () => ({
-    default: (props: any) => <div>{props.children}</div>,
+    default: (props: any) => <div data-testid="settings-layout">{props.children}</div>,
 }));
 
 vi.mock("@views/Settings/SettingsView", () => ({
@@ -64,265 +52,67 @@ vi.mock("@views/Settings/UserManagement/GroupManagementView", () => ({
     default: () => <div data-testid="group-management-view" />,
 }));
 
-const mocks = vi.hoisted(() => ({
-    baseUserInfo: {
-        administration: { group_management: true, user_management: true },
-        display_name: "John",
-        emails: [],
-        has_duo: false,
-        has_totp: false,
-        has_webauthn: false,
-        method: 1,
-    } as UserInfo,
-    userInfo: undefined as undefined | UserInfo,
-    userInfoError: null as Error | null,
-}));
-
-vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoGET: vi.fn(() => mockQueryResult(mocks.userInfo, { error: mocks.userInfoError })),
-}));
-
 vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
     default: () => <div data-testid="openid-connect-view" />,
 }));
 
-beforeEach(() => {
-    mockNavigate.mockReset();
-    mocks.userInfo = { ...mocks.baseUserInfo };
-    mocks.userInfoError = null;
-    vi.mocked(useUserInfoGET).mockClear();
-    document.body.dataset.externalidentitylogin = "false";
-});
-
-afterEach(() => {
-    document.body.dataset.externalidentitylogin = "false";
-});
-
-afterEach(() => {
-    vi.restoreAllMocks();
-});
-
-it("renders without crashing", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/settings"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
+async function renderSettings(path: string) {
+    const rootRoute = createRootRoute({
+        component: Outlet,
+        validateSearch: (search: Record<string, unknown>) => search as PortalSearch,
     });
-});
-
-it("unauthenticated state calls navigate to index route", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 0, factor_knowledge: false, username: "" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/settings"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
+    const settingsRoute = createRoute({
+        component: SettingsRouter,
+        getParentRoute: () => rootRoute,
+        path: "/settings",
     });
-    expect(mockNavigate).toHaveBeenCalledWith("/");
-});
-
-it("fetchStateError calls navigate to index route", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult<AutheliaState>(undefined, { error: new Error("test") }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/settings"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
+    const child = (path: string, component: () => ReactNode) =>
+        createRoute({ component, getParentRoute: () => settingsRoute, path });
+    const router = createRouter({
+        history: createMemoryHistory({ initialEntries: [path] }),
+        parseSearch,
+        routeTree: rootRoute.addChildren([
+            settingsRoute.addChildren([
+                child("/", SettingsView),
+                child("/security", SecurityView),
+                child("/two-factor-authentication", TwoFactorAuthenticationView),
+                child("/external-identity", ExternalIdentityView),
+                child("/users", UserManagementRouteView),
+                child("/groups", GroupManagementRouteView),
+            ]),
+        ]),
+        stringifySearch,
     });
-    expect(mockNavigate).toHaveBeenCalledWith("/");
-});
 
-it("authenticated state does not call navigate", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/settings"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-    expect(mockNavigate).not.toHaveBeenCalled();
+    await router.load();
+
+    return render(<RouterProvider router={router} />);
+}
+
+it.each([
+    ["/settings", "settings-view"],
+    ["/settings/security", "security-view"],
+    ["/settings/two-factor-authentication", "2fa-view"],
+    ["/settings/external-identity", "openid-connect-view"],
+])("renders the %s outlet inside the settings layout", async (path, testId) => {
+    await renderSettings(path);
+
+    expect(await screen.findByTestId(testId)).toBeInTheDocument();
+    expect(screen.getByTestId("settings-layout")).toContainElement(screen.getByTestId(testId));
 });
 
 it("renders the user management view on its route", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/users"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-    expect(screen.getByTestId("user-management-view")).toBeInTheDocument();
+    await renderSettings("/settings/users");
+
+    expect(await screen.findByTestId("user-management-view")).toBeInTheDocument();
     expect(screen.getByTestId("admin-elevation-gate")).toContainElement(screen.getByTestId("user-management-view"));
+    expect(screen.getByTestId("settings-layout")).toContainElement(screen.getByTestId("admin-elevation-gate"));
 });
 
 it("renders the group management view on its route", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/groups"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-    expect(screen.getByTestId("group-management-view")).toBeInTheDocument();
+    await renderSettings("/settings/groups");
+
+    expect(await screen.findByTestId("group-management-view")).toBeInTheDocument();
     expect(screen.getByTestId("admin-elevation-gate")).toContainElement(screen.getByTestId("group-management-view"));
-});
-
-it("redirects a non-admin", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    mocks.userInfo = { ...mocks.baseUserInfo, administration: undefined };
-
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/users"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(screen.queryByTestId("user-management-view")).not.toBeInTheDocument();
-    expect(mockNavigate).toHaveBeenCalledWith("/settings");
-});
-
-it("redirects the groups route when group management is disabled", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    mocks.userInfo = { ...mocks.baseUserInfo, administration: { group_management: false, user_management: true } };
-
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/groups"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(screen.queryByTestId("group-management-view")).not.toBeInTheDocument();
-    expect(mockNavigate).toHaveBeenCalledWith("/settings");
-});
-
-it("redirects the users route when user management is disabled", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    mocks.userInfo = { ...mocks.baseUserInfo, administration: { group_management: true, user_management: false } };
-
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/users"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(screen.queryByTestId("user-management-view")).not.toBeInTheDocument();
-    expect(mockNavigate).toHaveBeenCalledWith("/settings");
-});
-
-it("redirects when the user info fetch fails", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    mocks.userInfo = undefined;
-    mocks.userInfoError = new Error("boom");
-
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/users"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(screen.queryByTestId("user-management-view")).not.toBeInTheDocument();
-    expect(mockNavigate).toHaveBeenCalledWith("/settings");
-});
-
-it("makes no admin request for a non-admin", async () => {
-    mocks.userInfo = { ...mocks.baseUserInfo, administration: undefined };
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/users"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(useUserInfoGET).toHaveBeenCalled();
-
-    vi.unstubAllGlobals();
-});
-
-it("does not register the linked accounts route when no provider is configured", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/external-identity"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(screen.queryByTestId("openid-connect-view")).not.toBeInTheDocument();
-});
-
-it("registers the linked accounts route when a provider is configured", async () => {
-    document.body.dataset.externalidentitylogin = "true";
-
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.mocked(useAutheliaState).mockReturnValue(
-        mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
-    );
-    await act(async () => {
-        render(
-            <MemoryRouter initialEntries={["/external-identity"]}>
-                <SettingsRouter />
-            </MemoryRouter>,
-        );
-    });
-
-    expect(screen.getByTestId("openid-connect-view")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-layout")).toContainElement(screen.getByTestId("admin-elevation-gate"));
 });

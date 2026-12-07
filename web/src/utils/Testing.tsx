@@ -5,6 +5,17 @@
 import { ReactNode } from "react";
 
 import { QueryClient, QueryClientProvider, UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+import {
+    Outlet,
+    RouterProvider,
+    createMemoryHistory,
+    createRootRoute,
+    createRoute,
+    createRouter,
+} from "@tanstack/react-router";
+import { render } from "@testing-library/react";
+
+import { PortalSearch, parseSearch, stringifySearch } from "@root/router/Search";
 
 export function createTestQueryClient() {
     return new QueryClient({
@@ -56,4 +67,65 @@ export function mockMutationResult<T, V = void>(
         status: "idle",
         ...overrides,
     } as unknown as UseMutationResult<T, Error, V>;
+}
+
+interface RouterRenderOptions {
+    client?: QueryClient;
+    path?: string;
+}
+
+function createCatchAllRouter(content: () => ReactNode, path: string) {
+    const rootRoute = createRootRoute({
+        component: Outlet,
+        validateSearch: (search: Record<string, unknown>) => search as PortalSearch,
+    });
+    const catchAll = createRoute({ component: () => content(), getParentRoute: () => rootRoute, path: "$" });
+
+    return createRouter({
+        history: createMemoryHistory({ initialEntries: [path] }),
+        parseSearch,
+        routeTree: rootRoute.addChildren([catchAll]),
+        stringifySearch,
+    });
+}
+
+export async function renderWithRouter(ui: ReactNode, options: RouterRenderOptions = {}) {
+    let current = ui;
+    const router = createCatchAllRouter(() => current, options.path ?? "/");
+    const client = options.client ?? createTestQueryClient();
+
+    await router.load();
+
+    const result = render(
+        <QueryClientProvider client={client}>
+            <RouterProvider router={router} />
+        </QueryClientProvider>,
+    );
+
+    return {
+        ...result,
+        rerender: (next: ReactNode) => {
+            current = next;
+            result.rerender(
+                <QueryClientProvider client={client}>
+                    <RouterProvider router={router} />
+                </QueryClientProvider>,
+            );
+        },
+        router,
+    };
+}
+
+export async function renderHookWithRouter<T>(hook: () => T, options: RouterRenderOptions = {}) {
+    const result = { current: undefined as T };
+
+    function HookProbe() {
+        result.current = hook();
+
+        return null;
+    }
+
+    const rendered = await renderWithRouter(<HookProbe />, options);
+
+    return { ...rendered, rerender: () => rendered.rerender(<HookProbe />), result };
 }

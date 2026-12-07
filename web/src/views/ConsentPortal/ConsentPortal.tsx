@@ -2,12 +2,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { Fragment, lazy, useEffect } from "react";
+import { Fragment, createContext, lazy, use, useEffect } from "react";
 
+import { Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Route, Routes } from "react-router";
 
-import { ConsentCompletionSubRoute, ConsentOpenIDSubRoute } from "@constants/Routes";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoGET } from "@hooks/UserInfo";
@@ -15,8 +14,10 @@ import { UserInfo } from "@models/UserInfo";
 import { AutheliaState, AuthenticationLevel } from "@services/State";
 import LoadingPage from "@views/LoadingPage/LoadingPage";
 
-const OpenIDConnect = lazy(() => import("@views/ConsentPortal/OpenIDConnect/ConsentPortal"));
-const CompletionView = lazy(() => import("@views/ConsentPortal/CompletionView"));
+const OpenIDConnectConsentDecisionFormView = lazy(() => import("@views/ConsentPortal/OpenIDConnect/DecisionFormView"));
+const OpenIDConnectConsentDeviceAuthorizationFormView = lazy(
+    () => import("@views/ConsentPortal/OpenIDConnect/DeviceAuthorizationFormView"),
+);
 
 function ConsentPortal() {
     const { t: translate } = useTranslation();
@@ -41,26 +42,44 @@ function ConsentPortal() {
 
     return (
         <Fragment>
-            {loading || !state ? <LoadingPage /> : <ConsentPortalRouter userInfo={userInfo} state={state} />}
+            {loading || !state ? (
+                <LoadingPage />
+            ) : (
+                <ConsentPortalContext value={{ state, userInfo }}>
+                    <Outlet />
+                </ConsentPortalContext>
+            )}
         </Fragment>
     );
 }
 
-interface RouterProps {
+interface ConsentPortalValue {
     userInfo?: UserInfo;
     state: AutheliaState;
 }
 
-function ConsentPortalRouter(props: RouterProps) {
-    return (
-        <Routes>
-            <Route
-                path={`${ConsentOpenIDSubRoute}/*`}
-                element={<OpenIDConnect userInfo={props.userInfo} state={props.state} />}
-            />
-            <Route path={ConsentCompletionSubRoute} element={<CompletionView />} />
-        </Routes>
-    );
+const ConsentPortalContext = createContext<ConsentPortalValue | null>(null);
+
+function useConsentPortal() {
+    const value = use(ConsentPortalContext);
+
+    if (value === null) {
+        throw new Error("Consent views must be rendered within the ConsentPortal route");
+    }
+
+    return value;
+}
+
+export function OpenIDConnectDecisionView() {
+    const { state, userInfo } = useConsentPortal();
+
+    return <OpenIDConnectConsentDecisionFormView userInfo={userInfo} state={state} />;
+}
+
+export function OpenIDConnectDeviceAuthorizationView() {
+    const { state } = useConsentPortal();
+
+    return <OpenIDConnectConsentDeviceAuthorizationFormView state={state} />;
 }
 
 export default ConsentPortal;

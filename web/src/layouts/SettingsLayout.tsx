@@ -22,7 +22,7 @@ import {
     SettingsUserManagementSubRoute,
 } from "@constants/Routes";
 import AdminElevationContextProvider from "@contexts/AdminElevationContext";
-import { useRouterNavigate } from "@hooks/RouterNavigate";
+import { RouterPath, useRouterNavigate } from "@hooks/RouterNavigate";
 import { useUserInfoGET } from "@hooks/UserInfo";
 import { Administration } from "@models/UserInfo";
 import { getExternalIdentityLogin } from "@utils/Configuration";
@@ -120,7 +120,7 @@ const SettingsLayout = function (props: Props) {
 interface NavItem {
     keyname: string;
     text: string;
-    pathname: string;
+    pathname: RouterPath;
     icon?: ReactNode;
     requireAdministration?: keyof Administration;
 }

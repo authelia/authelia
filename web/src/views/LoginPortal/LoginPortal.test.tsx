@@ -2,9 +2,25 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    RouterProvider,
+    createMemoryHistory,
+    createRootRoute,
+    createRoute,
+    createRouter,
+} from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 
+import {
+    AuthenticatedRoute,
+    ExternalIdentityLinkRoute,
+    IndexRoute,
+    SecondFactorPasswordSubRoute,
+    SecondFactorPushSubRoute,
+    SecondFactorRoute,
+    SecondFactorTOTPSubRoute,
+    SecondFactorWebAuthnSubRoute,
+} from "@constants/Routes";
 import { useLocalStorageMethodContext } from "@contexts/LocalStorageMethodContext";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
@@ -13,15 +29,22 @@ import { useAutheliaState } from "@hooks/State";
 import { useUserInfoPOST } from "@hooks/UserInfo";
 import type { Configuration } from "@models/Configuration";
 import type { UserInfo } from "@models/UserInfo";
+import { parseSearch, stringifySearch } from "@root/router/Search";
 import { checkSafeRedirection } from "@services/SafeRedirection";
 import type { AutheliaState } from "@services/State";
 import { mockQueryResult } from "@utils/Testing";
-import LoginPortal from "@views/LoginPortal/LoginPortal";
+import LoginPortal, {
+    AuthenticatedRouteView,
+    ExternalIdentityLinkView,
+    FirstFactorView,
+    Props,
+    SecondFactorView,
+} from "@views/LoginPortal/LoginPortal";
 
 const mocks = vi.hoisted(() => ({
     fetchState: vi.fn(),
     fetchUserInfo: vi.fn(),
-    redirectionURL: null as null | string,
+    redirectionURL: undefined as string | undefined,
     redirector: vi.fn(),
 }));
 
@@ -53,8 +76,7 @@ vi.mock("@contexts/NotificationsContext", () => ({
 }));
 
 vi.mock("@hooks/QueryParam", () => ({
-    useQueryParam: (param: string) =>
-        param === "rd" ? (mocks.redirectionURL ?? null) : (mockQueryParams[param] ?? null),
+    useQueryParam: (param: string) => (param === "rd" ? mocks.redirectionURL : mockQueryParams[param]),
 }));
 
 vi.mock("@hooks/Redirector", () => ({
@@ -139,6 +161,60 @@ const defaultProps = {
     resetPasswordCustomURL: "",
 };
 
+function createPortalRouter(props: Props, route: string) {
+    const rootRoute = createRootRoute();
+    const loginRoute = createRoute({
+        component: () => <LoginPortal {...props} />,
+        getParentRoute: () => rootRoute,
+        id: "login",
+    });
+    const secondFactorRoute = createRoute({
+        component: SecondFactorView,
+        getParentRoute: () => loginRoute,
+        path: SecondFactorRoute,
+    });
+
+    return createRouter({
+        history: createMemoryHistory({ initialEntries: [route] }),
+        parseSearch,
+        routeTree: rootRoute.addChildren([
+            loginRoute.addChildren([
+                createRoute({ component: FirstFactorView, getParentRoute: () => loginRoute, path: IndexRoute }),
+                createRoute({
+                    component: ExternalIdentityLinkView,
+                    getParentRoute: () => loginRoute,
+                    path: ExternalIdentityLinkRoute,
+                }),
+                secondFactorRoute.addChildren(
+                    [
+                        SecondFactorPasswordSubRoute,
+                        SecondFactorTOTPSubRoute,
+                        SecondFactorWebAuthnSubRoute,
+                        SecondFactorPushSubRoute,
+                    ].map((path) =>
+                        createRoute({ component: () => null, getParentRoute: () => secondFactorRoute, path }),
+                    ),
+                ),
+                createRoute({
+                    component: AuthenticatedRouteView,
+                    getParentRoute: () => loginRoute,
+                    path: AuthenticatedRoute,
+                }),
+                createRoute({ component: () => null, getParentRoute: () => loginRoute, path: "$" }),
+            ]),
+        ]),
+        stringifySearch,
+    });
+}
+
+async function renderLoginPortal(route = "/", props: Props = defaultProps) {
+    const router = createPortalRouter(props, route);
+
+    await router.load();
+
+    return { ...render(<RouterProvider router={router} />), router };
+}
+
 const mockNotificationsReturn: ReturnType<typeof useNotifications> = {
     createErrorNotification: mockCreateErrorNotification,
     createInfoNotification: mockCreateInfoNotification,
@@ -163,7 +239,7 @@ beforeEach(() => {
     );
     vi.mocked(useConfiguration).mockReturnValue(mockQueryResult<Configuration>(undefined));
     vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult<UserInfo>(undefined, { refetch: mocks.fetchUserInfo }));
-    mocks.redirectionURL = null;
+    mocks.redirectionURL = undefined;
     mocks.redirector.mockClear();
     mocks.fetchState.mockClear();
     mocks.fetchUserInfo.mockClear();
@@ -175,12 +251,8 @@ beforeEach(() => {
     mockQueryParams = {};
 });
 
-it("renders loading page when state is not loaded", () => {
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+it("renders loading page when state is not loaded", async () => {
+    await renderLoginPortal();
     expect(screen.getByTestId("loading-page")).toBeInTheDocument();
 });
 
@@ -189,11 +261,7 @@ it("unauthenticated state navigates to IndexRoute", async () => {
         mockQueryResult({ authentication_level: 0, factor_knowledge: false, username: "" }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalled();
@@ -224,11 +292,7 @@ it("OneFactor with no 2FA methods navigates to /authenticated", async () => {
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -259,11 +323,7 @@ it("OneFactor with TOTP preferred navigates to /2fa/totp", async () => {
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -294,11 +354,7 @@ it("OneFactor with unavailable WebAuthn preferred navigates to the registered av
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -329,11 +385,7 @@ it("OneFactor with unavailable WebAuthn preferred and no registered available me
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -364,11 +416,7 @@ it("OneFactor with WebAuthn preferred navigates to /2fa/webauthn", async () => {
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -399,11 +447,7 @@ it("OneFactor with MobilePush preferred navigates to /2fa/push", async () => {
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -434,11 +478,7 @@ it("OneFactor with factor_knowledge false navigates to /2fa/password", async () 
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -474,11 +514,7 @@ it("localStorageMethod overrides userInfo.method", async () => {
         setLocalStorageMethod: vi.fn(),
     });
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockNavigate).toHaveBeenCalledTimes(1);
@@ -512,18 +548,14 @@ it("resumes the external identity link on the link page", async () => {
         }),
     );
 
-    render(
-        <MemoryRouter initialEntries={["/external-identity/link"]}>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal("/external-identity/link");
 
     await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith("https://op.example.com/authorize?x=1"));
 
     expect(mockPostOpenIDConnectStart).toHaveBeenCalledWith("google", {
         keepMeLoggedIn: false,
-        requestMethod: null,
-        targetURL: null,
+        requestMethod: undefined,
+        targetURL: undefined,
     });
     expect(mockNavigate).not.toHaveBeenCalled();
 });
@@ -563,13 +595,7 @@ it("does not redirect or navigate while the external identity link start is pend
         }),
     );
 
-    const ui = () => (
-        <MemoryRouter initialEntries={["/external-identity/link"]}>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>
-    );
-
-    const { rerender } = render(ui());
+    const { router } = await renderLoginPortal("/external-identity/link");
 
     await waitFor(() => expect(mockPostOpenIDConnectStart).toHaveBeenCalledTimes(1));
 
@@ -577,9 +603,13 @@ it("does not redirect or navigate while the external identity link start is pend
         mockQueryResult({ authentication_level: 2, factor_knowledge: true, username: "test" }),
     );
 
+    const renders = vi.mocked(useAutheliaState).mock.calls.length;
+
     await act(async () => {
-        rerender(ui());
+        await router.invalidate();
     });
+
+    expect(vi.mocked(useAutheliaState).mock.calls.length).toBeGreaterThan(renders);
 
     expect(mockPostOpenIDConnectStart).toHaveBeenCalledTimes(1);
     expect(checkSafeRedirection).not.toHaveBeenCalled();
@@ -617,11 +647,7 @@ it("does not resume the OpenID Connect linking flow when the parameter is absent
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
 
@@ -655,11 +681,7 @@ it("does not resume the external identity link while a second factor is owed", a
         }),
     );
 
-    render(
-        <MemoryRouter initialEntries={["/external-identity/link"]}>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal("/external-identity/link");
 
     await waitFor(() => expect(mockNavigate).toHaveBeenNthCalledWith(1, "/2fa/totp"));
 
@@ -692,11 +714,7 @@ it("ignores the external identity link parameter on the index page", async () =>
         }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
 
@@ -709,11 +727,7 @@ it("fetchStateError triggers createErrorNotification", async () => {
         mockQueryResult<AutheliaState>(undefined, { error: new Error("state error") }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockCreateErrorNotification).toHaveBeenCalledTimes(1);
@@ -728,11 +742,7 @@ it("fetchConfigurationError triggers createErrorNotification", async () => {
         mockQueryResult<Configuration>(undefined, { error: new Error("config error") }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockCreateErrorNotification).toHaveBeenCalledTimes(1);
@@ -747,11 +757,7 @@ it("fetchUserInfoError triggers createErrorNotification", async () => {
         mockQueryResult<UserInfo>(undefined, { error: new Error("userinfo error") }),
     );
 
-    render(
-        <MemoryRouter>
-            <LoginPortal {...defaultProps} />
-        </MemoryRouter>,
-    );
+    await renderLoginPortal();
 
     await waitFor(() => {
         expect(mockCreateErrorNotification).toHaveBeenCalledTimes(1);
@@ -774,12 +780,8 @@ describe("safe redirection", () => {
         username: "test",
     };
 
-    function renderPortal(route = "/") {
-        return render(
-            <MemoryRouter initialEntries={[route]}>
-                <LoginPortal {...defaultProps} />
-            </MemoryRouter>,
-        );
+    async function renderPortal(route = "/") {
+        return renderLoginPortal(route);
     }
 
     it("redirects to a safe target once fully authenticated", async () => {
@@ -787,7 +789,7 @@ describe("safe redirection", () => {
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true } as any);
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith("https://app.example.com"));
         expect(mockNavigate).not.toHaveBeenCalled();
@@ -798,7 +800,7 @@ describe("safe redirection", () => {
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: false } as any);
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         await waitFor(() => expect(mockCreateErrorNotification).toHaveBeenCalled());
         expect(mocks.redirector).not.toHaveBeenCalled();
@@ -809,7 +811,7 @@ describe("safe redirection", () => {
         vi.mocked(checkSafeRedirection).mockRejectedValue(new Error("boom"));
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         await waitFor(() => expect(mockCreateErrorNotification).toHaveBeenCalled());
         expect(mocks.redirector).not.toHaveBeenCalled();
@@ -829,7 +831,7 @@ describe("safe redirection", () => {
         );
         vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult(userInfo, { refetch: mocks.fetchUserInfo }));
 
-        renderPortal();
+        await renderPortal();
 
         await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith("https://app.example.com"));
     });
@@ -839,7 +841,7 @@ describe("safe redirection", () => {
         vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true } as any);
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
         expect(mocks.redirector).not.toHaveBeenCalled();
@@ -848,7 +850,7 @@ describe("safe redirection", () => {
     it("does not check safety without a redirection URL", async () => {
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         await act(async () => {});
         expect(useAutheliaState).toHaveBeenCalled();
@@ -859,29 +861,25 @@ describe("safe redirection", () => {
 describe("first factor callbacks", () => {
     const unauthenticated = { authentication_level: 0, factor_knowledge: false, username: "test" };
 
-    function renderUnauthenticated() {
+    async function renderUnauthenticated() {
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        return render(
-            <MemoryRouter initialEntries={["/"]}>
-                <LoginPortal {...defaultProps} />
-            </MemoryRouter>,
-        );
+        return await renderLoginPortal("/");
     }
 
     it("renders the first factor form once the state resolves", async () => {
-        renderUnauthenticated();
+        await renderUnauthenticated();
         expect(await screen.findByTestId("first-factor-form")).toBeInTheDocument();
     });
 
     it("enables the form once the state resolves", async () => {
-        renderUnauthenticated();
+        await renderUnauthenticated();
 
         await waitFor(() => expect(screen.getByTestId("first-factor-form")).toHaveAttribute("data-disabled", "false"));
     });
 
     it("disables the form while authentication is in progress", async () => {
-        renderUnauthenticated();
+        await renderUnauthenticated();
         await screen.findByTestId("first-factor-form");
 
         fireEvent.click(screen.getByTestId("ff-start"));
@@ -894,7 +892,7 @@ describe("first factor callbacks", () => {
     });
 
     it("redirects on a successful sign in that carries a redirect", async () => {
-        renderUnauthenticated();
+        await renderUnauthenticated();
         await screen.findByTestId("first-factor-form");
 
         fireEvent.click(screen.getByTestId("ff-success-redirect"));
@@ -903,7 +901,7 @@ describe("first factor callbacks", () => {
     });
 
     it("refetches the state on a successful sign in without a redirect", async () => {
-        renderUnauthenticated();
+        await renderUnauthenticated();
         await screen.findByTestId("first-factor-form");
 
         mocks.fetchState.mockClear();
@@ -914,7 +912,7 @@ describe("first factor callbacks", () => {
     });
 
     it("refetches the state when another tab signs in", async () => {
-        renderUnauthenticated();
+        await renderUnauthenticated();
         await screen.findByTestId("first-factor-form");
 
         mocks.fetchState.mockClear();
@@ -937,7 +935,7 @@ describe("second factor route", () => {
         username: "test",
     };
 
-    function renderSecondFactor() {
+    async function renderSecondFactor() {
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(oneFactor, { refetch: mocks.fetchState }));
         vi.mocked(useConfiguration).mockReturnValue(
             mockQueryResult({
@@ -949,20 +947,16 @@ describe("second factor route", () => {
         );
         vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult(userInfo, { refetch: mocks.fetchUserInfo }));
 
-        return render(
-            <MemoryRouter initialEntries={["/2fa/totp"]}>
-                <LoginPortal {...defaultProps} />
-            </MemoryRouter>,
-        );
+        return await renderLoginPortal("/2fa/totp");
     }
 
     it("renders the second factor form", async () => {
-        renderSecondFactor();
+        await renderSecondFactor();
         expect(await screen.findByTestId("second-factor-form")).toHaveAttribute("data-level", "1");
     });
 
     it("refetches the user info when the method changes", async () => {
-        renderSecondFactor();
+        await renderSecondFactor();
         await screen.findByTestId("second-factor-form");
 
         mocks.fetchUserInfo.mockClear();
@@ -972,7 +966,7 @@ describe("second factor route", () => {
     });
 
     it("redirects on a successful second factor with a redirect", async () => {
-        renderSecondFactor();
+        await renderSecondFactor();
         await screen.findByTestId("second-factor-form");
 
         fireEvent.click(screen.getByTestId("sf-success-redirect"));
@@ -981,7 +975,7 @@ describe("second factor route", () => {
     });
 
     it("refetches the state on a successful second factor without a redirect", async () => {
-        renderSecondFactor();
+        await renderSecondFactor();
         await screen.findByTestId("second-factor-form");
 
         mocks.fetchState.mockClear();
@@ -1001,11 +995,7 @@ describe("second factor route", () => {
             }),
         );
 
-        render(
-            <MemoryRouter initialEntries={["/2fa/totp"]}>
-                <LoginPortal {...defaultProps} />
-            </MemoryRouter>,
-        );
+        await renderLoginPortal("/2fa/totp");
 
         // Flush the lazy route import so the absence assertion cannot pass vacuously.
         await act(async () => {});
@@ -1043,11 +1033,7 @@ describe("authenticated route", () => {
         );
         vi.mocked(useUserInfoPOST).mockReturnValue(mockQueryResult(userInfo, { refetch: mocks.fetchUserInfo }));
 
-        render(
-            <MemoryRouter initialEntries={["/authenticated"]}>
-                <LoginPortal {...defaultProps} />
-            </MemoryRouter>,
-        );
+        await renderLoginPortal("/authenticated");
 
         expect(await screen.findByTestId("authenticated-view")).toBeInTheDocument();
     });
@@ -1060,11 +1046,7 @@ describe("authenticated route", () => {
             ),
         );
 
-        render(
-            <MemoryRouter initialEntries={["/authenticated"]}>
-                <LoginPortal {...defaultProps} />
-            </MemoryRouter>,
-        );
+        await renderLoginPortal("/authenticated");
 
         // Flush the lazy route import so the absence assertion cannot pass vacuously.
         await act(async () => {});
@@ -1077,19 +1059,15 @@ describe("external identity notifications and link page", () => {
     const unauthenticated = { authentication_level: 0, factor_knowledge: false, username: "" };
     const twoFactor = { authentication_level: 2, factor_knowledge: true, username: "test" };
 
-    function renderPortal(route = "/") {
-        return render(
-            <MemoryRouter initialEntries={[route]}>
-                <LoginPortal {...defaultProps} externalIdentityLogin={true} />
-            </MemoryRouter>,
-        );
+    async function renderPortal(route = "/") {
+        return renderLoginPortal(route, { ...defaultProps, externalIdentityLogin: true });
     }
 
     it("notifies a generic error when the external sign in was rejected", async () => {
         mockQueryParams = { external_identity_error: "true" };
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         await waitFor(() =>
             expect(mockCreateErrorNotification).toHaveBeenCalledWith(
@@ -1103,7 +1081,7 @@ describe("external identity notifications and link page", () => {
     it("does not notify an error without the parameter", async () => {
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         expect(await screen.findByTestId("first-factor-form")).toHaveAttribute("data-openid-connect-login", "true");
         expect(mockCreateErrorNotification).not.toHaveBeenCalled();
@@ -1114,7 +1092,7 @@ describe("external identity notifications and link page", () => {
         mockQueryParams = { link_provider: "google" };
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal("/external-identity/link");
+        await renderPortal("/external-identity/link");
 
         const form = await screen.findByTestId("first-factor-form");
 
@@ -1129,7 +1107,7 @@ describe("external identity notifications and link page", () => {
         mockQueryParams = { link_provider: "google" };
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal();
+        await renderPortal();
 
         const form = await screen.findByTestId("first-factor-form");
 
@@ -1141,7 +1119,7 @@ describe("external identity notifications and link page", () => {
     it("sends the user to the index page when the link page has no provider", async () => {
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal("/external-identity/link");
+        await renderPortal("/external-identity/link");
 
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
     });
@@ -1150,7 +1128,7 @@ describe("external identity notifications and link page", () => {
         mockQueryParams = { link_provider: "" };
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal("/external-identity/link");
+        await renderPortal("/external-identity/link");
 
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
     });
@@ -1160,7 +1138,7 @@ describe("external identity notifications and link page", () => {
         mockPostOpenIDConnectStart.mockResolvedValue({ authorization_url: "https://op.example.com/authorize" });
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(twoFactor, { refetch: mocks.fetchState }));
 
-        renderPortal("/external-identity/link");
+        await renderPortal("/external-identity/link");
 
         await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith("https://op.example.com/authorize"));
         expect(mockCreateInfoNotification).not.toHaveBeenCalled();
@@ -1170,7 +1148,7 @@ describe("external identity notifications and link page", () => {
         mockQueryParams = { link_provider: "google" };
         vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated, { refetch: mocks.fetchState }));
 
-        renderPortal("/external-identity/link");
+        await renderPortal("/external-identity/link");
 
         const button = await screen.findByTestId("ff-success-redirect");
 
@@ -1181,4 +1159,14 @@ describe("external identity notifications and link page", () => {
         await waitFor(() => expect(mocks.fetchState).toHaveBeenCalledTimes(1));
         expect(mocks.redirector).not.toHaveBeenCalled();
     });
+});
+
+it("refuses to render a login view outside the login portal route", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => render(<FirstFactorView />)).toThrow(
+        "Login portal views must be rendered within the LoginPortal route",
+    );
+
+    consoleError.mockRestore();
 });
