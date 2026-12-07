@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 
-import { Path, useForm } from "react-hook-form";
+import { revalidateLogic, useForm, useStore } from "@tanstack/react-form";
 import { useTranslation } from "react-i18next";
 
 import { Alert, AlertDescription } from "@components/UI/Alert";
@@ -20,6 +20,7 @@ import {
     UserDetailsExtended,
     attributeFormPath,
     attributeLabel,
+    changedFormFields,
     extraAttributeName,
     fromExtraFormValues,
     isRequiredAttribute,
@@ -63,6 +64,12 @@ const standardOptionalFields = [
 ];
 
 // Fields that are excluded from editing
+const toFormValues = (user: UserDetailsExtended): UserDetailsExtended => ({
+    ...user,
+    address: user.address || {},
+    extra: toExtraFormValues(user.extra),
+});
+
 const excludedFields = [
     "password",
     "last_logged_in",
@@ -86,38 +93,40 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     const { t: translate } = useTranslation("settings");
     const { createSuccessNotification } = useNotifications();
     const { pending, run } = useAdminAction();
-    const [metadata, refetch, loading, error] = useUserManagementAttributeMetadataGET();
-    const [groups, groupsRefetch, groupsLoading, groupsError] = useAllGroupsGET();
+    const { data: metadata, error, isFetching: loading } = useUserManagementAttributeMetadataGET(open);
     const [showAdditional, setShowAdditional] = useState(false);
     const [verifyExitDialogOpen, setVerifyExitDialogOpen] = useState(false);
     const [wasOpen, setWasOpen] = useState(open);
     const [loadedUser, setLoadedUser] = useState(user);
+    const [defaultValues, setDefaultValues] = useState(() => toFormValues(user));
 
     // Check if groups field uses "groups" type (LDAP) or "text" type (file provider)
     const groupsFieldType = metadata?.supported_attributes?.groups?.type;
     const shouldFetchGroups = groupsFieldType === "groups";
 
-    useEffect(() => {
-        if (open) refetch();
-    }, [open, refetch]);
-
-    useEffect(() => {
-        if (open && shouldFetchGroups) groupsRefetch();
-    }, [open, shouldFetchGroups, groupsRefetch]);
-
     const {
-        control,
-        formState: { dirtyFields, errors, isDirty },
-        handleSubmit,
-        register,
-        reset,
-    } = useForm<UserDetailsExtended>({
-        defaultValues: { ...user, extra: toExtraFormValues(user.extra) },
+        data: groups,
+        error: groupsQueryError,
+        isFetching: groupsLoading,
+    } = useAllGroupsGET(open && shouldFetchGroups);
+    // A disabled query still reports a cached error, which only matters when the groups are needed.
+    const groupsError = shouldFetchGroups ? groupsQueryError : null;
+
+    const form = useForm({
+        // TanStack Form re-applies changed defaultValues to an untouched form on every render, so the defaults are held
+        // in state and only move when a user is loaded or saved.
+        defaultValues,
+        onSubmit: ({ value }) => onSubmit(value),
+        validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     });
+    const isDirty = useStore(
+        form.store,
+        (state) => changedFormFields(Object.keys(state.fieldMeta), state.values, defaultValues).length > 0,
+    );
 
     useEffect(() => {
-        reset({ ...loadedUser, address: loadedUser.address || {}, extra: toExtraFormValues(loadedUser.extra) });
-    }, [loadedUser, reset]);
+        form.reset(defaultValues);
+    }, [defaultValues, form]);
 
     if (open !== wasOpen) {
         setWasOpen(open);
@@ -129,6 +138,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
 
     if (open && user !== loadedUser && !isDirty) {
         setLoadedUser(user);
+        setDefaultValues(toFormValues(user));
     }
 
     const categorizeFields = () => {
@@ -177,7 +187,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                 defaultValue: attributeLabel(fieldName),
             }),
             meta: attributes.supported_attributes[fieldName],
-            name: attributeFormPath(fieldName) as Path<UserDetailsExtended>,
+            name: attributeFormPath(fieldName),
             required: isRequiredAttribute(attributes.required_attributes, fieldName),
         };
     };
@@ -193,9 +203,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             key={field.name}
             idPrefix="edit-user"
             field={field}
-            register={register}
-            control={control}
-            errors={errors}
+            form={form}
             options={groups}
             usernameRule={metadata?.username_rule}
             groupRule={metadata?.group_rule}
@@ -207,16 +215,14 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
             const updateMask: string[] = [];
             const changedData: Partial<UserDetailsExtended> = {};
 
-            (Object.keys(dirtyFields) as Array<keyof UserDetailsExtended>).forEach((key) => {
-                if (key === "extra" && dirtyFields.extra) {
-                    Object.keys(dirtyFields.extra).forEach((extraKey) => {
-                        updateMask.push(`extra.${extraAttributeName(extraKey)}`);
-                    });
+            changedFormFields(Object.keys(form.state.fieldMeta), data, defaultValues).forEach((name) => {
+                const [key, nested] = name.split(".", 2) as [keyof UserDetailsExtended, string | undefined];
+
+                if (key === "extra" && nested !== undefined) {
+                    updateMask.push(`extra.${extraAttributeName(nested)}`);
                     changedData.extra = fromExtraFormValues(data.extra);
-                } else if (key === "address" && dirtyFields.address) {
-                    Object.keys(dirtyFields.address).forEach((addressKey) => {
-                        updateMask.push(addressKey);
-                    });
+                } else if (key === "address" && nested !== undefined) {
+                    updateMask.push(nested);
                     changedData.address = data.address;
                 } else {
                     updateMask.push(key as string);
@@ -232,7 +238,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
 
             await patchChangeUser(user.username, changedData, updateMask);
             createSuccessNotification(translate("User modified successfully."));
-            reset(data);
+            setDefaultValues(data);
             onSuccess();
             onClose();
         }, translate("Error modifying user"));
@@ -253,7 +259,7 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
     };
 
     const handleConfirmExit = () => {
-        reset();
+        form.reset();
         handleClose();
     };
 
@@ -296,8 +302,16 @@ const EditUserDialog = ({ onClose, onSuccess, open, user }: Props) => {
                         </Alert>
                     )}
 
-                    {!loading && !groupsLoading && !error && !groupsError && metadata && (
-                        <form noValidate className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
+                    {!error && !groupsError && metadata && (!shouldFetchGroups || groups) && (
+                        <form
+                            noValidate
+                            className="grid gap-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                void form.handleSubmit();
+                            }}
+                        >
                             {shownByDefaultFields.map(renderField)}
 
                             {additionalFields.length > 0 && (

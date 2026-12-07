@@ -22,26 +22,27 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/UserManagement", () => ({
-    useUserManagementAttributeMetadataGET: () => [
-        {
-            required_attributes: ["username"],
-            supported_attributes: {
-                "extra.test_flag": { type: "text" },
-                "extra.user_ref": { type: "text" },
-                mail: { multiple: true, type: "email" },
-                username: { type: "text" },
-            },
+vi.mock("@hooks/UserManagement", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult({
+        required_attributes: ["username"],
+        supported_attributes: {
+            "extra.test_flag": { type: "text" },
+            "extra.user_ref": { type: "text" },
+            mail: { multiple: true, type: "email" },
+            username: { type: "text" },
         },
-        vi.fn(),
-        false,
-        undefined,
-    ],
-}));
+    });
 
-vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [[], vi.fn(), false, undefined],
-}));
+    return { useUserManagementAttributeMetadataGET: () => result };
+});
+
+vi.mock("@hooks/GroupManagement", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult<string[]>([]);
+
+    return { useAllGroupsGET: () => result };
+});
 
 it("tags every user visible string and labels extra attributes readably", () => {
     render(<NewUserDialog onClose={vi.fn()} onSuccess={vi.fn()} open={true} />);

@@ -4,9 +4,9 @@
 
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import { BroadcastChannel } from "broadcast-channel";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 
 import { Alert, AlertTitle } from "@components/UI/Alert";
 import { Button } from "@components/UI/Button";
@@ -187,7 +187,7 @@ const FirstFactorForm = function (props: Props) {
             if (props.resetPasswordCustomURL) {
                 window.open(props.resetPasswordCustomURL);
             } else {
-                navigate(ResetPasswordStep1Route);
+                navigate({ to: ResetPasswordStep1Route });
             }
         }
     };

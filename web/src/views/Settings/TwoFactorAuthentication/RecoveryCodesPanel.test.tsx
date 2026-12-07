@@ -4,14 +4,15 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+import { useRecoveryCodesStatus } from "@hooks/UserRecoveryCodes";
 import { getUserSessionElevation } from "@services/UserSessionElevation";
 import RecoveryCodesPanel from "@views/Settings/TwoFactorAuthentication/RecoveryCodesPanel";
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
-    error: undefined as Error | undefined,
-    fetchStatus: vi.fn(),
+    error: null as Error | null,
     loading: false,
+    refetchStatus: vi.fn(),
     status: undefined as any,
     translate: (key: string, options?: Record<string, unknown>) =>
         key.replace(/{{(\w+)}}/g, (_match: string, name: string) => String(options?.[name])),
@@ -25,9 +26,19 @@ vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({ createErrorNotification: mocks.createErrorNotification }),
 }));
 
-vi.mock("@hooks/UserRecoveryCodes", () => ({
-    useRecoveryCodesStatus: () => [mocks.status, mocks.fetchStatus, mocks.loading, mocks.error],
-}));
+vi.mock("@hooks/UserRecoveryCodes", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useRecoveryCodesStatus: vi.fn(() =>
+            mockQueryResult(mocks.status, {
+                error: mocks.error,
+                isFetching: mocks.loading,
+                refetch: mocks.refetchStatus,
+            }),
+        ),
+    };
+});
 
 vi.mock("@services/UserSessionElevation", () => ({
     getUserSessionElevation: vi.fn(),
@@ -96,7 +107,7 @@ async function openSecondFactor() {
 beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.error = undefined;
+    mocks.error = null;
     mocks.loading = false;
     mocks.status = undefined;
     getElevationMock.mockResolvedValue(elevated);
@@ -107,10 +118,11 @@ afterEach(() => {
 });
 
 describe("status", () => {
-    it("fetches the status on mount", () => {
+    it("queries the status on mount", () => {
         renderPanel();
 
-        expect(mocks.fetchStatus).toHaveBeenCalledTimes(1);
+        expect(useRecoveryCodesStatus).toHaveBeenCalled();
+        expect(mocks.refetchStatus).not.toHaveBeenCalled();
         expect(screen.getByText("Recovery Codes")).toBeInTheDocument();
     });
 
@@ -216,6 +228,17 @@ describe("status", () => {
 });
 
 describe("regeneration confirmation", () => {
+    it("asks for confirmation when a previously retrieved status without codes failed to refresh", async () => {
+        mocks.error = new Error("boom");
+        mocks.status = status({ codes_remaining: 0, codes_total: 0 });
+
+        renderPanel();
+
+        fireEvent.click(getGenerate());
+
+        expect(await screen.findByText("Regenerate recovery codes?")).toBeInTheDocument();
+    });
+
     it("starts the flow immediately when no codes exist", async () => {
         renderPanel();
 
@@ -446,12 +469,12 @@ describe("elevation flow", () => {
         await openSecondFactor();
         fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
         await screen.findByTestId("generate-dialog");
-        expect(mocks.fetchStatus).toHaveBeenCalledTimes(1);
+        expect(mocks.refetchStatus).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByTestId("generate-close"));
 
         await waitFor(() => expect(screen.queryByTestId("generate-dialog")).not.toBeInTheDocument());
-        expect(mocks.fetchStatus).toHaveBeenCalledTimes(2);
+        expect(mocks.refetchStatus).toHaveBeenCalledTimes(1);
         expect(getGenerate()).not.toBeDisabled();
         expect(getGenerate().querySelector('[data-slot="spinner"]')).toBeNull();
     });

@@ -2,21 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useId, useMemo, useState } from "react";
+import { ReactNode, useId, useMemo, useState } from "react";
 
+import { AnyFieldApi, ReactFormExtendedApi } from "@tanstack/react-form";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
-import {
-    Control,
-    Controller,
-    FieldErrors,
-    FieldError as FormFieldError,
-    Path,
-    PathValue,
-    RegisterOptions,
-    UseFormRegister,
-    get,
-    useWatch,
-} from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
 import CopyButton from "@components/CopyButton";
@@ -28,16 +17,17 @@ import { Input } from "@components/UI/Input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@components/UI/InputGroup";
 import { Label } from "@components/UI/Label";
 import { REGEX } from "@constants/Regex";
-import { CreateUserRequest, UserDetailsExtended, compileNameRule } from "@models/UserManagement";
+import { compileNameRule } from "@models/UserManagement";
 import { AttributeMetadata, NameRuleBody } from "@services/UserManagement";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
+
+// The fields are driven by server metadata, so their names are only known at runtime.
+export type UserForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any, any, any, any>;
 
 const INTEGER_PATTERN = /^-?\d+$/;
 const INTEGRAL_DECIMAL_PATTERN = /^(-?\d+)\.0*$/;
 
-const toNumberValue = (input: unknown): number | string => {
-    if (typeof input !== "string") return Number(input);
-
+const toNumberValue = (input: string): number | string => {
     const trimmed = input.trim();
     const integral = INTEGRAL_DECIMAL_PATTERN.exec(trimmed)?.[1] ?? trimmed;
     const parsed = Number(integral);
@@ -50,18 +40,18 @@ const toNumberValue = (input: unknown): number | string => {
 const isNumberValue = (entry: unknown) =>
     typeof entry === "number" ? Number.isFinite(entry) : typeof entry === "string" && INTEGER_PATTERN.test(entry);
 
-interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest> {
-    field: {
-        name: Path<T>;
-        meta: AttributeMetadata;
-        label: string;
-        description: string;
-        required: boolean;
-        disabled?: boolean;
-    };
-    register: UseFormRegister<T>;
-    control: Control<T>;
-    errors: FieldErrors<T>;
+interface FieldConfig {
+    name: string;
+    meta: AttributeMetadata;
+    label: string;
+    description: string;
+    required: boolean;
+    disabled?: boolean;
+}
+
+interface UserFormFieldProps {
+    field: FieldConfig;
+    form: UserForm;
     options?: string[];
     onGeneratePassword?: () => void;
     idPrefix?: string;
@@ -69,413 +59,464 @@ interface UserFormFieldProps<T extends CreateUserRequest | UserDetailsExtended =
     groupRule?: NameRuleBody;
 }
 
-const fieldId = (idPrefix: string | undefined, name: string) =>
-    idPrefix ? `${idPrefix}-${name.replaceAll(".", "-")}` : undefined;
+type Validator = (value: unknown) => string | undefined;
 
-const describedBy = (id: string | undefined, error: FormFieldError | undefined, description: string) => {
-    if (!id) return undefined;
+const isMissing = (value: unknown) =>
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    value === false ||
+    (Array.isArray(value) && value.length === 0);
 
-    if (error?.message) return `${id}-error`;
+const fieldId = (idPrefix: string, name: string) => `${idPrefix}-${name.replaceAll(".", "-")}`;
 
-    return error || !description ? undefined : `${id}-description`;
+const describedBy = (id: string, error: string | undefined, description: string) => {
+    if (error) return `${id}-error`;
+
+    return description ? `${id}-description` : undefined;
 };
 
-const FieldGuidance = ({
-    description,
-    error,
-    id,
-}: {
-    description: string;
-    error: FormFieldError | undefined;
-    id: string | undefined;
-}) =>
+const firstError = (api: AnyFieldApi): string | undefined => {
+    const error = api.state.meta.errors.find((entry) => entry !== undefined && entry !== null && entry !== "");
+
+    return error === undefined ? undefined : String(error);
+};
+
+const defaultValueAt = (form: UserForm, name: string): unknown =>
+    name
+        .split(".")
+        .reduce<unknown>(
+            (value, key) => (value as Record<string, unknown> | undefined)?.[key],
+            form.options.defaultValues,
+        );
+
+const FieldGuidance = ({ description, error, id }: { description: string; error: string | undefined; id: string }) =>
     error ? (
-        <FieldError id={id && `${id}-error`}>{error.message?.toString()}</FieldError>
+        <FieldError id={`${id}-error`}>{error}</FieldError>
     ) : (
-        <FieldDescription id={id && `${id}-description`}>{description}</FieldDescription>
+        <FieldDescription id={`${id}-description`}>{description}</FieldDescription>
     );
 
-const UserFormField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    errors,
+interface UserFieldProps {
+    form: UserForm;
+    field: FieldConfig;
+    defaultValue?: unknown;
+    required?: boolean;
+    validate?: Validator;
+    children: (api: AnyFieldApi, error: string | undefined) => ReactNode;
+}
+
+// A field that already has a form value keeps it, the required check runs first, and a disabled field is not validated.
+const UserField = ({ children, defaultValue, field, form, required, validate }: UserFieldProps) => {
+    const { t: translate } = useTranslation("settings");
+
+    return (
+        <form.Field
+            name={field.name}
+            defaultValue={
+                defaultValue !== undefined && defaultValueAt(form, field.name) === undefined ? defaultValue : undefined
+            }
+            validators={{
+                onDynamic: ({ value }: { value: unknown }) => {
+                    if (field.disabled) return undefined;
+
+                    if ((required ?? field.required) && isMissing(value)) {
+                        return translate("{{item}} is required", { item: field.label });
+                    }
+
+                    return validate?.(value);
+                },
+            }}
+        >
+            {(api: AnyFieldApi) => children(api, firstError(api))}
+        </form.Field>
+    );
+};
+
+const pattern =
+    (expression: RegExp, message: string): Validator =>
+    (value) =>
+        typeof value === "string" && value !== "" && !expression.test(value) ? message : undefined;
+
+const UserFormField = ({
     field,
+    form,
     groupRule,
     idPrefix: explicitIdPrefix,
     onGeneratePassword,
     options,
-    register,
     usernameRule,
-}: UserFormFieldProps<T>) => {
+}: UserFormFieldProps) => {
     const generatedId = useId();
     const idPrefix = explicitIdPrefix ?? generatedId;
-    const error = get(errors, field.name) as FormFieldError | undefined;
+    const props = { field, form, idPrefix };
 
-    switch (field.name as string) {
+    switch (field.name) {
         case "username":
-            return (
-                <UsernameField
-                    field={field}
-                    idPrefix={idPrefix}
-                    register={register}
-                    error={error}
-                    control={control}
-                    rule={usernameRule}
-                />
-            );
+            return <UsernameField {...props} rule={usernameRule} />;
         case "password":
-            return (
-                <PasswordField
-                    field={field}
-                    idPrefix={idPrefix}
-                    register={register}
-                    error={error}
-                    onGeneratePassword={onGeneratePassword}
-                    control={control}
-                />
-            );
-
+            return <PasswordField {...props} onGeneratePassword={onGeneratePassword} />;
         case "groups":
-            return renderByType(field, register, control, error, options, onGeneratePassword, idPrefix, groupRule);
-
+            return renderByType(props, options, onGeneratePassword, groupRule);
         case "mail":
-            if (field.meta.multiple) {
-                return (
-                    <MultiEmailField
-                        field={field}
-                        idPrefix={idPrefix}
-                        register={register}
-                        control={control}
-                        error={error}
-                    />
-                );
-            }
-            return <EmailField field={field} idPrefix={idPrefix} register={register} error={error} />;
-
+            return field.meta.multiple ? <MultiEmailField {...props} /> : <EmailField {...props} />;
         case "birthdate":
-            return <DateField field={field} idPrefix={idPrefix} register={register} control={control} error={error} />;
-
+            return <DateField {...props} />;
         default:
-            return renderByType(field, register, control, error, options, onGeneratePassword, idPrefix, groupRule);
+            return renderByType(props, options, onGeneratePassword, groupRule);
     }
 };
 
-const renderByType = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>(
-    field: UserFormFieldProps<T>["field"],
-    register: UseFormRegister<T>,
-    control: Control<T>,
-    error: FormFieldError | undefined,
-    options?: string[],
-    onGeneratePassword?: () => void,
-    idPrefix?: string,
-    groupRule?: NameRuleBody,
-) => {
-    switch (field.meta.type) {
-        case "email":
-            if (field.meta.multiple) {
-                return (
-                    <MultiEmailField
-                        field={field}
-                        idPrefix={idPrefix}
-                        register={register}
-                        control={control}
-                        error={error}
-                    />
-                );
-            }
-            return <EmailField field={field} idPrefix={idPrefix} register={register} error={error} />;
-
-        case "tel":
-            if (field.meta.multiple) {
-                return multiText(field, idPrefix, register, control, error);
-            }
-            return <PhoneField field={field} idPrefix={idPrefix} register={register} error={error} />;
-
-        case "url":
-            if (field.meta.multiple) {
-                return multiText(field, idPrefix, register, control, error);
-            }
-            return <UrlField field={field} idPrefix={idPrefix} register={register} error={error} />;
-
-        case "date":
-            if (field.meta.multiple) {
-                return multiText(field, idPrefix, register, control, error);
-            }
-            return <DateField field={field} idPrefix={idPrefix} register={register} control={control} error={error} />;
-
-        case "checkbox":
-            if (field.meta.multiple) {
-                return (
-                    <MultiValuedTypedField
-                        field={field}
-                        idPrefix={idPrefix}
-                        register={register}
-                        control={control}
-                        error={error}
-                        kind="checkbox"
-                    />
-                );
-            }
-            return (
-                <CheckboxField field={field} idPrefix={idPrefix} register={register} control={control} error={error} />
-            );
-
-        case "number":
-            if (field.meta.multiple) {
-                return (
-                    <MultiValuedTypedField
-                        field={field}
-                        idPrefix={idPrefix}
-                        register={register}
-                        control={control}
-                        error={error}
-                        kind="number"
-                    />
-                );
-            }
-            return <NumberField field={field} idPrefix={idPrefix} register={register} error={error} />;
-
-        case "groups":
-            return (
-                <GroupsField
-                    field={field}
-                    idPrefix={idPrefix}
-                    control={control}
-                    error={error}
-                    options={options}
-                    register={register}
-                />
-            );
-
-        case "password":
-            return (
-                <PasswordField
-                    field={field}
-                    idPrefix={idPrefix}
-                    register={register}
-                    error={error}
-                    onGeneratePassword={onGeneratePassword}
-                    control={control}
-                />
-            );
-
-        case "text":
-        default:
-            if (field.meta.multiple) {
-                return (
-                    <MultiValuedTextField
-                        field={field}
-                        idPrefix={idPrefix}
-                        register={register}
-                        error={error}
-                        control={control}
-                        rule={field.name === "groups" ? groupRule : undefined}
-                    />
-                );
-            }
-            return <TextField field={field} idPrefix={idPrefix} register={register} error={error} />;
-    }
-};
-
-const rulesFor = <T extends CreateUserRequest | UserDetailsExtended>(
-    field: { disabled?: boolean },
-    rules: RegisterOptions<T, Path<T>>,
-): RegisterOptions<T, Path<T>> => (field.disabled ? { setValueAs: rules.setValueAs } : rules);
-
-const initialValue = <T extends CreateUserRequest | UserDetailsExtended>(value: boolean | string[]) =>
-    value as unknown as PathValue<T, Path<T>>;
-
-const multiText = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>(
-    field: UserFormFieldProps<T>["field"],
-    idPrefix: string | undefined,
-    register: UseFormRegister<T>,
-    control: Control<T>,
-    error: FormFieldError | undefined,
-) => <MultiValuedTextField field={field} idPrefix={idPrefix} register={register} error={error} control={control} />;
-
-interface FieldComponentProps<T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest> {
-    field: UserFormFieldProps<T>["field"];
-    register: UseFormRegister<T>;
-    error: FormFieldError | undefined;
-    control?: Control<T>;
+interface FieldComponentProps {
+    field: FieldConfig;
+    form: UserForm;
+    idPrefix: string;
     onGeneratePassword?: () => void;
-    idPrefix?: string;
     rule?: NameRuleBody;
 }
 
-const TextField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-}: FieldComponentProps<T>) => {
+const renderByType = (
+    props: FieldComponentProps,
+    options?: string[],
+    onGeneratePassword?: () => void,
+    groupRule?: NameRuleBody,
+) => {
+    const { field } = props;
+
+    switch (field.meta.type) {
+        case "email":
+            return field.meta.multiple ? <MultiEmailField {...props} /> : <EmailField {...props} />;
+        case "tel":
+            return field.meta.multiple ? <MultiValuedTextField {...props} /> : <PhoneField {...props} />;
+        case "url":
+            return field.meta.multiple ? <MultiValuedTextField {...props} /> : <UrlField {...props} />;
+        case "date":
+            return field.meta.multiple ? <MultiValuedTextField {...props} /> : <DateField {...props} />;
+        case "checkbox":
+            return field.meta.multiple ? (
+                <MultiValuedTypedField {...props} kind="checkbox" />
+            ) : (
+                <CheckboxField {...props} />
+            );
+        case "number":
+            return field.meta.multiple ? (
+                <MultiValuedTypedField {...props} kind="number" />
+            ) : (
+                <NumberField {...props} />
+            );
+        case "groups":
+            return <GroupsField {...props} options={options} />;
+        case "password":
+            return <PasswordField {...props} onGeneratePassword={onGeneratePassword} />;
+        case "text":
+        default:
+            return field.meta.multiple ? (
+                <MultiValuedTextField {...props} rule={field.name === "groups" ? groupRule : undefined} />
+            ) : (
+                <TextField {...props} />
+            );
+    }
+};
+
+interface InputFieldProps extends FieldComponentProps {
+    type: string;
+    validate?: Validator;
+    maxLength?: number;
+}
+
+const InputField = ({ field, form, idPrefix, maxLength, type, validate }: InputFieldProps) => {
+    const id = fieldId(idPrefix, field.name);
+
+    return (
+        <UserField form={form} field={field} defaultValue="" validate={validate}>
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
+                    <Input
+                        id={id}
+                        name={field.name}
+                        aria-describedby={describedBy(id, error, field.description)}
+                        type={type}
+                        error={!!error}
+                        required={field.required}
+                        disabled={field.disabled}
+                        maxLength={maxLength}
+                        value={(api.state.value as string | undefined) ?? ""}
+                        onChange={(event) => api.handleChange(event.target.value)}
+                        onBlur={api.handleBlur}
+                    />
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
+            )}
+        </UserField>
+    );
+};
+
+const TextField = (props: FieldComponentProps) => (
+    <InputField {...props} type="text" maxLength={props.field.name === "display_name" ? 100 : undefined} />
+);
+
+const DateField = (props: FieldComponentProps) => <InputField {...props} type="date" />;
+
+const EmailField = (props: FieldComponentProps) => {
+    const { t: translate } = useTranslation("settings");
+
+    return <InputField {...props} type="email" validate={pattern(REGEX.EMAIL, translate("Invalid email address"))} />;
+};
+
+const PhoneField = (props: FieldComponentProps) => {
+    const { t: translate } = useTranslation("settings");
+
+    return (
+        <InputField
+            {...props}
+            type="tel"
+            validate={pattern(REGEX.TELEPHONE_NUMBER, translate("Invalid phone number"))}
+        />
+    );
+};
+
+const UrlField = (props: FieldComponentProps) => {
+    const { t: translate } = useTranslation("settings");
+
+    return (
+        <InputField
+            {...props}
+            type="url"
+            validate={(value) => {
+                if (!value) return undefined;
+
+                try {
+                    new URL(value as string);
+
+                    return undefined;
+                } catch {
+                    return translate("Invalid {{item}}", { item: translate("URL") });
+                }
+            }}
+        />
+    );
+};
+
+const UsernameField = (props: FieldComponentProps) => {
+    const { t: translate } = useTranslation("settings");
+    const isValid = useMemo(() => compileNameRule(props.rule), [props.rule]);
+
+    return (
+        <InputField
+            {...props}
+            type="text"
+            validate={(value) =>
+                !value || !isValid || isValid(value as string)
+                    ? undefined
+                    : translate(
+                          "Usernames must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address.",
+                      )
+            }
+        />
+    );
+};
+
+const NumberField = ({ field, form, idPrefix }: FieldComponentProps) => {
     const { t: translate } = useTranslation("settings");
     const id = fieldId(idPrefix, field.name);
 
     return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="text"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                maxLength={field.name === "display_name" ? 100 : undefined}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
+        <UserField
+            form={form}
+            field={field}
+            validate={(value) =>
+                value === undefined || value === null || isNumberValue(value)
+                    ? undefined
+                    : translate("Invalid {{item}}", { item: field.label })
+            }
+        >
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
+                    <NumberInput
+                        id={id}
+                        name={field.name}
+                        aria-describedby={describedBy(id, error, field.description)}
+                        error={!!error}
+                        required={field.required}
+                        disabled={field.disabled}
+                        value={api.state.value as number | string | undefined}
+                        onChange={(value) => api.handleChange(value)}
+                        onBlur={api.handleBlur}
+                    />
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
+            )}
+        </UserField>
     );
 };
 
-const MultiValuedTextField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    error,
-    field,
-    idPrefix,
-    rule,
-}: FieldComponentProps<T>) => {
+interface NumberInputProps {
+    id?: string;
+    name: string;
+    "aria-describedby"?: string;
+    error: boolean;
+    required: boolean;
+    disabled?: boolean;
+    value: number | string | undefined;
+    onChange: (value: number | string | undefined) => void;
+    onBlur: () => void;
+}
+
+// The form holds the parsed number while the input keeps what was typed, so partial input such as "1." is not
+// rewritten under the cursor; the text is only replaced when the value changes from outside, such as a reset.
+const NumberInput = ({ onChange, value, ...props }: NumberInputProps) => {
+    const toText = (next: number | string | undefined) => (next === undefined || next === null ? "" : String(next));
+    const [text, setText] = useState(() => toText(value));
+    const [synced, setSynced] = useState(value);
+
+    if (!Object.is(value, synced)) {
+        setSynced(value);
+        setText(toText(value));
+    }
+
+    return (
+        <Input
+            {...props}
+            type="number"
+            value={text}
+            onChange={(event) => {
+                const next = event.target.value === "" ? undefined : toNumberValue(event.target.value);
+
+                setText(event.target.value);
+                setSynced(next);
+                onChange(next);
+            }}
+        />
+    );
+};
+
+const MultiValuedTextField = ({ field, form, idPrefix, rule }: FieldComponentProps) => {
     const { t: translate } = useTranslation("settings");
     const id = fieldId(idPrefix, field.name);
     const isValid = useMemo(() => compileNameRule(rule), [rule]);
 
     return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>
-                {translate("{{item}} (Press Enter to add multiple)", { item: field.label })}
-            </FieldLabel>
-            <Controller
-                name={field.name}
-                control={control}
-                defaultValue={initialValue<T>([])}
-                rules={rulesFor<T>(field, {
-                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: null | string[]) => {
-                        if (!isValid) return true;
-
-                        return (
-                            (value ?? []).every((entry) => isValid(entry)) ||
-                            translate(
-                                "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
-                            )
-                        );
-                    },
-                })}
-                render={({ field: { onChange, value } }) => (
+        <UserField
+            form={form}
+            field={field}
+            defaultValue={[]}
+            validate={(value) =>
+                !isValid || ((value as null | string[]) ?? []).every((entry) => isValid(entry))
+                    ? undefined
+                    : translate(
+                          "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.",
+                      )
+            }
+        >
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>
+                        {translate("{{item}} (Press Enter to add multiple)", { item: field.label })}
+                    </FieldLabel>
                     <Combobox
                         id={id}
                         aria-describedby={describedBy(id, error, field.description)}
                         freeSolo
                         options={[]}
-                        value={Array.isArray(value) ? value : []}
-                        onChange={onChange}
+                        value={Array.isArray(api.state.value) ? api.state.value : []}
+                        onChange={(entries) => api.handleChange(entries)}
                         error={!!error}
                         disabled={field.disabled}
                         placeholder={field.label}
                     />
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
+            )}
+        </UserField>
     );
 };
 
-const MultiValuedTypedField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    error,
+const MultiValuedTypedField = ({
     field,
+    form,
     idPrefix,
     kind,
-}: FieldComponentProps<T> & { kind: "checkbox" | "number" }) => {
+}: FieldComponentProps & { kind: "checkbox" | "number" }) => {
     const { t: translate } = useTranslation("settings");
     const id = fieldId(idPrefix, field.name);
     const isNumber = kind === "number";
 
     return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>
-                {isNumber ? translate("{{item}} (Press Enter to add multiple)", { item: field.label }) : field.label}
-            </FieldLabel>
-            <Controller
-                name={field.name}
-                control={control}
-                defaultValue={initialValue<T>([])}
-                rules={rulesFor<T>(field, {
-                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: unknown) =>
-                        !isNumber ||
-                        (Array.isArray(value) && value.every((entry) => isNumberValue(entry))) ||
-                        translate("Invalid {{item}}", { item: field.label }),
-                })}
-                render={({ field: { onChange, value } }) => (
+        <UserField
+            form={form}
+            field={field}
+            defaultValue={[]}
+            validate={(value) =>
+                !isNumber || (Array.isArray(value) && value.every((entry) => isNumberValue(entry)))
+                    ? undefined
+                    : translate("Invalid {{item}}", { item: field.label })
+            }
+        >
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>
+                        {isNumber
+                            ? translate("{{item}} (Press Enter to add multiple)", { item: field.label })
+                            : field.label}
+                    </FieldLabel>
                     <Combobox
                         id={id}
                         aria-describedby={describedBy(id, error, field.description)}
                         freeSolo={isNumber}
                         options={isNumber ? [] : ["true", "false"]}
-                        value={Array.isArray(value) ? value.map(String) : []}
+                        value={Array.isArray(api.state.value) ? api.state.value.map(String) : []}
                         onChange={(entries) =>
-                            onChange(entries.map((entry) => (isNumber ? toNumberValue(entry) : entry === "true")))
+                            api.handleChange(
+                                entries.map((entry) => (isNumber ? toNumberValue(entry) : entry === "true")),
+                            )
                         }
                         error={!!error}
                         disabled={field.disabled}
                         placeholder={field.label}
                     />
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
+            )}
+        </UserField>
     );
 };
 
-const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    error,
-    field,
-    idPrefix,
-    onGeneratePassword,
-}: FieldComponentProps<T>) => {
+const PasswordField = ({ field, form, idPrefix, onGeneratePassword }: FieldComponentProps) => {
     const { t: translate } = useTranslation("settings");
     const [visible, setVisible] = useState(false);
     const id = fieldId(idPrefix, field.name);
-    const value = useWatch({ control, name: field.name }) as string | undefined;
 
     return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Controller
-                name={field.name}
-                control={control}
-                rules={rulesFor<T>(field, {
-                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: unknown) =>
-                        typeof value === "string" && isPasswordTooLong(value)
-                            ? translate("The password must not be longer than {{max}} bytes", {
-                                  max: PasswordMaxLength,
-                              })
-                            : true,
-                })}
-                render={({ field: controllerField }) => (
+        <UserField
+            form={form}
+            field={field}
+            validate={(value) =>
+                typeof value === "string" && isPasswordTooLong(value)
+                    ? translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength })
+                    : undefined
+            }
+        >
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
                     <InputGroup>
                         <InputGroupInput
-                            {...controllerField}
-                            onChange={(event) => {
-                                setVisible(false);
-                                controllerField.onChange(event);
-                            }}
                             id={id}
+                            name={field.name}
                             aria-describedby={describedBy(id, error, field.description)}
                             type={visible ? "text" : "password"}
                             autoComplete="new-password"
                             error={!!error}
                             required={field.required}
                             disabled={field.disabled}
+                            value={(api.state.value as string | undefined) ?? ""}
+                            onChange={(event) => {
+                                setVisible(false);
+                                api.handleChange(event.target.value);
+                            }}
+                            onBlur={api.handleBlur}
                         />
                         <InputGroupAddon align="inline-end">
                             <InputGroupButton
@@ -487,370 +528,129 @@ const PasswordField = <T extends CreateUserRequest | UserDetailsExtended = Creat
                             </InputGroupButton>
                         </InputGroupAddon>
                     </InputGroup>
-                )}
-            />
-            {onGeneratePassword && (
-                <Button
-                    disabled={field.disabled}
-                    id={idPrefix ? `${idPrefix}-generate-password` : undefined}
-                    onClick={() => {
-                        setVisible(true);
-                        onGeneratePassword();
-                    }}
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                >
-                    {translate("Generate Password")}
-                </Button>
+                    {onGeneratePassword && (
+                        <Button
+                            disabled={field.disabled}
+                            id={`${idPrefix}-generate-password`}
+                            onClick={() => {
+                                setVisible(true);
+                                onGeneratePassword();
+                            }}
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                        >
+                            {translate("Generate Password")}
+                        </Button>
+                    )}
+                    {onGeneratePassword && (
+                        <CopyButton
+                            variant="ghost"
+                            tooltip={translate("Click to Copy")}
+                            value={(api.state.value as string | undefined) ?? ""}
+                        >
+                            {translate("Copy")}
+                        </CopyButton>
+                    )}
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
             )}
-            {onGeneratePassword && (
-                <CopyButton variant="ghost" tooltip={translate("Click to Copy")} value={value ?? ""}>
-                    {translate("Copy")}
-                </CopyButton>
-            )}
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
+        </UserField>
     );
 };
 
-const GroupsField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    error,
-    field,
-    idPrefix,
-    options = [],
-}: FieldComponentProps<T> & { options?: string[] }) => {
-    const { t: translate } = useTranslation("settings");
+const GroupsField = ({ field, form, idPrefix, options = [] }: FieldComponentProps & { options?: string[] }) => {
     const id = fieldId(idPrefix, field.name);
 
     return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Controller
-                name={field.name}
-                control={control}
-                defaultValue={initialValue<T>([])}
-                rules={rulesFor<T>(field, {
-                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                })}
-                render={({ field: { onChange, value } }) => (
+        <UserField form={form} field={field} defaultValue={[]}>
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
                     <Combobox
                         id={id}
                         aria-describedby={describedBy(id, error, field.description)}
                         options={options}
-                        value={Array.isArray(value) ? value : []}
-                        onChange={onChange}
+                        value={Array.isArray(api.state.value) ? api.state.value : []}
+                        onChange={(entries) => api.handleChange(entries)}
                         error={!!error}
                         disabled={field.disabled}
                         placeholder={field.label}
                     />
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
+            )}
+        </UserField>
     );
 };
 
-const CheckboxField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    error,
-    field,
-    idPrefix,
-}: FieldComponentProps<T>) => {
+const CheckboxField = ({ field, form, idPrefix }: FieldComponentProps) => {
     const id = fieldId(idPrefix, field.name);
 
     return (
-        <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-                <Controller
-                    name={field.name}
-                    control={control}
-                    defaultValue={initialValue<T>(false)}
-                    render={({ field: { onChange, value, ...rest } }) => (
+        <UserField form={form} field={field} defaultValue={false} required={false}>
+            {(api, error) => (
+                <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
                         <Checkbox
                             id={id}
+                            name={field.name}
                             aria-describedby={describedBy(id, error, field.description)}
                             disabled={field.disabled}
-                            checked={!!value}
-                            onCheckedChange={(checked) => onChange(!!checked)}
-                            {...rest}
+                            checked={!!api.state.value}
+                            onCheckedChange={(checked) => api.handleChange(!!checked)}
+                            onBlur={api.handleBlur}
                         />
-                    )}
-                />
-                <Label htmlFor={id}>{field.label}</Label>
-            </div>
-            {error || field.description ? (
-                <FieldGuidance id={id} error={error} description={field.description} />
-            ) : null}
-        </div>
+                        <Label htmlFor={id}>{field.label}</Label>
+                    </div>
+                    {error || field.description ? (
+                        <FieldGuidance id={id} error={error} description={field.description} />
+                    ) : null}
+                </div>
+            )}
+        </UserField>
     );
 };
 
-const EmailField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-}: FieldComponentProps<T>) => {
+const MultiEmailField = ({ field, form, idPrefix }: FieldComponentProps) => {
     const { t: translate } = useTranslation("settings");
     const id = fieldId(idPrefix, field.name);
 
     return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="email"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        pattern: {
-                            message: translate("Invalid email address"),
-                            value: REGEX.EMAIL,
-                        },
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
-    );
-};
+        <UserField
+            form={form}
+            field={field}
+            defaultValue={[]}
+            validate={(value) => {
+                if (!value || (Array.isArray(value) && value.length === 0)) return undefined;
 
-const UsernameField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-    rule,
-}: FieldComponentProps<T>) => {
-    const { t: translate } = useTranslation("settings");
-    const id = fieldId(idPrefix, field.name);
-    const isValid = useMemo(() => compileNameRule(rule), [rule]);
+                const emails = Array.isArray(value) ? value : [value];
 
-    return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="text"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                        validate: (value: string) => {
-                            if (!value || !isValid) return true;
-
-                            return (
-                                isValid(value) ||
-                                translate(
-                                    "Usernames must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address.",
-                                )
-                            );
-                        },
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
-    );
-};
-
-const NumberField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-}: FieldComponentProps<T>) => {
-    const { t: translate } = useTranslation("settings");
-    const id = fieldId(idPrefix, field.name);
-
-    return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="number"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                        setValueAs: (value: unknown) => (value === "" ? undefined : toNumberValue(value)),
-                        validate: (value: unknown) =>
-                            value === undefined ||
-                            value === null ||
-                            isNumberValue(value) ||
-                            translate("Invalid {{item}}", { item: field.label }),
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
-    );
-};
-
-const PhoneField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-}: FieldComponentProps<T>) => {
-    const { t: translate } = useTranslation("settings");
-    const id = fieldId(idPrefix, field.name);
-
-    return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="tel"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        pattern: {
-                            message: translate("Invalid phone number"),
-                            value: REGEX.TELEPHONE_NUMBER,
-                        },
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
-    );
-};
-
-const UrlField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-}: FieldComponentProps<T>) => {
-    const { t: translate } = useTranslation("settings");
-    const id = fieldId(idPrefix, field.name);
-
-    return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="url"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                        validate: (value: string) => {
-                            if (!value) return true;
-                            try {
-                                new URL(value);
-                                return true;
-                            } catch {
-                                return translate("Invalid {{item}}", { item: translate("URL") });
-                            }
-                        },
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
-    );
-};
-
-const DateField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    error,
-    field,
-    idPrefix,
-    register,
-}: FieldComponentProps<T>) => {
-    const { t: translate } = useTranslation("settings");
-    const id = fieldId(idPrefix, field.name);
-
-    return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <Input
-                id={id}
-                aria-describedby={describedBy(id, error, field.description)}
-                type="date"
-                error={!!error}
-                required={field.required}
-                disabled={field.disabled}
-                {...register(
-                    field.name,
-                    rulesFor(field, {
-                        required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    }),
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
-    );
-};
-
-const MultiEmailField = <T extends CreateUserRequest | UserDetailsExtended = CreateUserRequest>({
-    control,
-    error,
-    field,
-    idPrefix,
-}: FieldComponentProps<T>) => {
-    const { t: translate } = useTranslation("settings");
-    const id = fieldId(idPrefix, field.name);
-
-    return (
-        <Field data-invalid={!!error}>
-            <FieldLabel htmlFor={id}>{translate("{{item}} (comma-separated)", { item: field.label })}</FieldLabel>
-            <Controller
-                name={field.name}
-                control={control}
-                defaultValue={initialValue<T>([])}
-                rules={rulesFor<T>(field, {
-                    required: field.required ? translate("{{item}} is required", { item: field.label }) : false,
-                    validate: (value: string[]) => {
-                        if (!value || value.length === 0) return true;
-
-                        const emails = Array.isArray(value) ? value : [value];
-                        const allValid = emails.every((email) => typeof email === "string" && REGEX.EMAIL.test(email));
-
-                        return allValid || translate("One or more invalid email addresses");
-                    },
-                })}
-                render={({ field: { onChange, value } }) => (
+                return emails.every((email) => typeof email === "string" && REGEX.EMAIL.test(email))
+                    ? undefined
+                    : translate("One or more invalid email addresses");
+            }}
+        >
+            {(api, error) => (
+                <Field data-invalid={!!error}>
+                    <FieldLabel htmlFor={id}>
+                        {translate("{{item}} (comma-separated)", { item: field.label })}
+                    </FieldLabel>
                     <Combobox
                         id={id}
                         aria-describedby={describedBy(id, error, field.description)}
                         freeSolo
                         options={[]}
-                        value={Array.isArray(value) ? value : []}
-                        onChange={onChange}
+                        value={Array.isArray(api.state.value) ? api.state.value : []}
+                        onChange={(entries) => api.handleChange(entries)}
                         error={!!error}
                         disabled={field.disabled}
                         placeholder={translate("email1@example.com, email2@example.com")}
                     />
-                )}
-            />
-            <FieldGuidance id={id} error={error} description={field.description} />
-        </Field>
+                    <FieldGuidance id={id} error={error} description={field.description} />
+                </Field>
+            )}
+        </UserField>
     );
 };
 

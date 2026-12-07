@@ -2,26 +2,46 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 
-import { useRemoteCall } from "@hooks/RemoteCall";
 import { useUserInfoGET, useUserInfoPOST } from "@hooks/UserInfo";
 import { getUserInfo, postUserInfo } from "@services/UserInfo";
+import { createQueryWrapper } from "@utils/Testing";
 
-vi.mock("@hooks/RemoteCall", () => ({
-    useRemoteCall: vi.fn(),
+vi.mock("@services/UserInfo", () => ({
+    getUserInfo: vi.fn().mockResolvedValue("getResult"),
+    postUserInfo: vi.fn().mockResolvedValue("postResult"),
 }));
 
-it("calls useRemoteCall with postUserInfo", () => {
-    (useRemoteCall as any).mockReturnValue("postResult");
-    const { result } = renderHook(() => useUserInfoPOST());
-    expect(useRemoteCall).toHaveBeenCalledWith(postUserInfo);
-    expect(result.current).toBe("postResult");
+beforeEach(() => {
+    vi.clearAllMocks();
 });
 
-it("calls useRemoteCall with getUserInfo", () => {
-    (useRemoteCall as any).mockReturnValue("getResult");
-    const { result } = renderHook(() => useUserInfoGET());
-    expect(useRemoteCall).toHaveBeenCalledWith(getUserInfo);
-    expect(result.current).toBe("getResult");
+it("fetches user info with POST", async () => {
+    const { result } = renderHook(() => useUserInfoPOST(), { wrapper: createQueryWrapper() });
+
+    await waitFor(() => expect(result.current.data).toBe("postResult"));
+    expect(postUserInfo).toHaveBeenCalledTimes(1);
+    expect(getUserInfo).not.toHaveBeenCalled();
+});
+
+it("fetches user info with GET", async () => {
+    const { result } = renderHook(() => useUserInfoGET(), { wrapper: createQueryWrapper() });
+
+    await waitFor(() => expect(result.current.data).toBe("getResult"));
+    expect(getUserInfo).toHaveBeenCalledTimes(1);
+    expect(postUserInfo).not.toHaveBeenCalled();
+});
+
+it("does not fetch while disabled", async () => {
+    const { result } = renderHook(() => [useUserInfoGET(false), useUserInfoPOST(false)], {
+        wrapper: createQueryWrapper(),
+    });
+
+    await Promise.resolve();
+
+    expect(result.current[0].data).toBeUndefined();
+    expect(result.current[1].data).toBeUndefined();
+    expect(getUserInfo).not.toHaveBeenCalled();
+    expect(postUserInfo).not.toHaveBeenCalled();
 });

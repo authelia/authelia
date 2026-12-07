@@ -22,31 +22,32 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [{ username: "«admin»" }, vi.fn(), false, undefined],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult({ username: "«admin»" });
 
-vi.mock("@hooks/UserManagement", () => ({
-    useAllUserInfoGET: () => [
-        [
-            {
-                display_name: "«John»",
-                has_duo: false,
-                has_totp: true,
-                has_webauthn: false,
-                last_logged_in: "2024-01-02T03:04:05Z",
-                last_password_change: "2024-01-02T03:04:05Z",
-                mail: ["«john@example.com»"],
-                method: "totp",
-                user_created_at: "2023-12-01T00:00:00Z",
-                username: "«john»",
-            },
-        ],
-        vi.fn(),
-        false,
-        undefined,
-    ],
-}));
+    return { useAutheliaState: () => result };
+});
+
+vi.mock("@hooks/UserManagement", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult([
+        {
+            display_name: "«John»",
+            has_duo: false,
+            has_totp: true,
+            has_webauthn: false,
+            last_logged_in: "2024-01-02T03:04:05Z",
+            last_password_change: "2024-01-02T03:04:05Z",
+            mail: ["«john@example.com»"],
+            method: "totp",
+            user_created_at: "2023-12-01T00:00:00Z",
+            username: "«john»",
+        },
+    ]);
+
+    return { useAllUserInfoGET: () => result, useRefreshAllUserInfo: () => vi.fn() };
+});
 
 vi.mock("@views/Settings/Common/VerifyActionDialog", () => ({
     default: (props: any) => <div id="verify-action" data-message={props.message} />,

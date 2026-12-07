@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { type ColumnFiltersState, type SortingState } from "@tanstack/react-table";
 
@@ -171,11 +171,7 @@ function persistState(key: string | undefined, state: PersistedTableState): void
 }
 
 function useTableState(id: string, columns: PersistableColumn[], initialSort: SortingState, initialPageSize: number) {
-    const [autheliaState, fetchAutheliaState] = useAutheliaState();
-
-    useEffect(() => {
-        fetchAutheliaState();
-    }, [fetchAutheliaState]);
+    const { data: autheliaState } = useAutheliaState();
 
     const username = autheliaState?.username;
     const key = username ? storageKey(id, username) : undefined;

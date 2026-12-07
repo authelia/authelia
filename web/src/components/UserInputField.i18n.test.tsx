@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { act, fireEvent, render } from "@testing-library/react";
-import { useForm } from "react-hook-form";
 
 import UserFormField from "@components/UserInputField";
 import { AttributeMetadata } from "@services/UserManagement";
@@ -16,23 +16,24 @@ vi.mock("react-i18next", async () => {
 });
 
 const Harness = ({ meta, name, value }: { meta: AttributeMetadata; name: string; value?: string }) => {
-    const {
-        control,
-        formState: { errors },
-        handleSubmit,
-        register,
-    } = useForm<any>({ defaultValues: value === undefined ? {} : { [name]: value } });
+    const form = useForm({
+        defaultValues: (value === undefined ? {} : { [name]: value }) as any,
+        validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    });
 
     return (
-        <form onSubmit={handleSubmit(() => {})}>
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                void form.handleSubmit();
+            }}
+        >
             <UserFormField
-                control={control}
-                errors={errors}
+                form={form}
                 field={{ description: "«Description»", label: "«Label»", meta, name, required: true }}
                 idPrefix="t"
                 onGeneratePassword={() => {}}
                 options={["«option»"]}
-                register={register}
             />
             <button type="submit">«submit»</button>
         </form>

@@ -18,7 +18,7 @@ import {
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
 import { useAutheliaState } from "@hooks/State";
-import { useAllUserInfoGET } from "@hooks/UserManagement";
+import { useAllUserInfoGET, useRefreshAllUserInfo } from "@hooks/UserManagement";
 import { FormatDateHumanReadable } from "@i18n/formats";
 import { UserDetailsExtended } from "@models/UserManagement";
 import { Translate } from "@services/ErrorCode";
@@ -49,8 +49,9 @@ const UserManagementView = () => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createInfoNotification, createSuccessNotification } = useNotifications();
 
-    const [users, fetchUsers, loading, fetchUsersError] = useAllUserInfoGET();
-    const [state, fetchState] = useAutheliaState();
+    const { data: users, error: fetchUsersError, isFetching: loading } = useAllUserInfoGET();
+    const refreshUsers = useRefreshAllUserInfo();
+    const { data: state } = useAutheliaState();
     const { pending: sendingResetEmail, run } = useAdminAction();
 
     const [selectedUser, setSelectedUser] = useState<null | UserDetailsExtended>(null);
@@ -66,13 +67,9 @@ const UserManagementView = () => {
 
     const [moreMenuAnchor, setMoreMenuAnchor] = useState<MoreMenuAnchor | null>(null);
 
-    useEffect(() => {
-        fetchUsers();
-    }, [fetchUsers]);
-
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
+    const fetchUsers = useCallback(() => {
+        void refreshUsers();
+    }, [refreshUsers]);
 
     useEffect(() => {
         if (fetchUsersError) {

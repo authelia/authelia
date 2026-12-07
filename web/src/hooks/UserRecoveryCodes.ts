@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRemoteCall } from "@hooks/RemoteCall";
+import { useMutation, useQuery } from "@tanstack/react-query";
+
 import { generateRecoveryCodes, getRecoveryCodesStatus } from "@services/UserRecoveryCodes";
 
 export function useRecoveryCodesStatus() {
-    return useRemoteCall(getRecoveryCodesStatus);
+    return useQuery({ queryFn: getRecoveryCodesStatus, queryKey: ["user", "recovery-codes"] });
 }
 
 export function useGenerateRecoveryCodes() {
-    return useRemoteCall(generateRecoveryCodes, { resetDataOnCall: true });
+    return useMutation({ mutationFn: generateRecoveryCodes });
 }

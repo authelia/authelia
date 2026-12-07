@@ -54,14 +54,14 @@ const SettingsView = function () {
     const { t: translate } = useTranslation(["settings", "portal"]);
     const { createErrorNotification } = useNotifications();
 
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
-    const [state, fetchState] = useAutheliaState();
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoGET();
+    const { data: state } = useAutheliaState();
     const [elevation, setElevation] = useState<UserSessionElevation>();
     const [dialogSFOpening, setDialogSFOpening] = useState(false);
     const [dialogIVOpening, setDialogIVOpening] = useState(false);
     const [dialogPWChangeOpen, setDialogPWChangeOpen] = useState(false);
     const [dialogPWChangeOpening, setDialogPWChangeOpening] = useState(false);
-    const [configuration, fetchConfiguration, , fetchConfigurationError] = useConfiguration();
+    const { data: configuration, error: fetchConfigurationError } = useConfiguration();
 
     const handleResetStateOpening = () => {
         setDialogSFOpening(false);
@@ -177,12 +177,6 @@ const SettingsView = function () {
             createErrorNotification(translate("There was an issue retrieving configuration"));
         }
     }, [fetchUserInfoError, fetchConfigurationError, createErrorNotification, translate]);
-
-    useEffect(() => {
-        fetchUserInfo();
-        fetchState();
-        fetchConfiguration();
-    }, [fetchUserInfo, fetchState, fetchConfiguration]);
 
     return (
         <Fragment>

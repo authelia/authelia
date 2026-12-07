@@ -5,6 +5,7 @@
 import {
     attributeFormPath,
     attributeLabel,
+    changedFormFields,
     compileNameRule,
     extraAttributeName,
     fromExtraFormValues,
@@ -182,5 +183,26 @@ describe("sortRequiredFields", () => {
         expect(
             sortRequiredFields(["extra.b", "family_name", "extra.a", "given_name"], ["given_name", "family_name"]),
         ).toEqual(["given_name", "family_name", "extra.a", "extra.b"]);
+    });
+});
+
+describe("changedFormFields", () => {
+    it.each([
+        ["an unset text attribute left empty", "nickname", { nickname: "" }, {}],
+        ["an unset list attribute left empty", "groups", { groups: [] }, {}],
+        ["an unset flag left unchecked", "extra.flag", { extra: { flag: false } }, { extra: {} }],
+        ["a value set back to what was loaded", "nickname", { nickname: "jo" }, { nickname: "jo" }],
+        ["an equal list", "groups", { groups: ["admins"] }, { groups: ["admins"] }],
+    ])("ignores %s", (_, name, values, defaults) => {
+        expect(changedFormFields([name], values, defaults)).toEqual([]);
+    });
+
+    it.each([
+        ["a value typed into an unset attribute", { nickname: "jo" }, {}, ["nickname"]],
+        ["a cleared attribute", { nickname: "" }, { nickname: "jo" }, ["nickname"]],
+        ["a changed list", { groups: ["admins", "dev"] }, { groups: ["admins"] }, ["groups"]],
+        ["a nested value", { address: { locality: "Sydney" } }, { address: {} }, ["address.locality"]],
+    ])("reports %s", (_, values, defaults, expected) => {
+        expect(changedFormFields(expected, values, defaults)).toEqual(expected);
     });
 });

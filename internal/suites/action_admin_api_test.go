@@ -48,9 +48,7 @@ type AdminAPIScenario struct {
 
 type adminAPICredentialTOTP struct {
 	secret string
-	period int64
 	opts   totp.ValidateOpts
-	steps  map[int64]struct{}
 }
 
 type adminAPIResponse[T any] struct {
@@ -218,14 +216,12 @@ func (s *AdminAPIScenario) doEnsureTOTP(username, email string) {
 
 	credential := &adminAPICredentialTOTP{
 		secret: key.Data.Base32Secret,
-		period: int64(options.Data.Period),
 		opts: totp.ValidateOpts{
 			Period:    uint(options.Data.Period),
 			Skew:      1,
 			Digits:    otp.Digits(options.Data.Length),
 			Algorithm: adminAPIAlgorithm(options.Data.Algorithm),
 		},
-		steps: map[int64]struct{}{},
 	}
 
 	passcode, err := credential.generate()
@@ -324,23 +320,8 @@ func (s *AdminAPIScenario) storeCookies(newCookies []*http.Cookie) {
 }
 
 func (c *adminAPICredentialTOTP) generate() (passcode string, err error) {
-	for {
-		now := time.Now()
-
-		for _, at := range []time.Time{now, now.Add(time.Duration(c.period) * time.Second)} {
-			step := at.Unix() / c.period
-
-			if _, used := c.steps[step]; used {
-				continue
-			}
-
-			c.steps[step] = struct{}{}
-
-			return totp.GenerateCodeCustom(c.secret, at, c.opts)
-		}
-
-		time.Sleep(time.Until(time.Unix((now.Unix()/c.period+1)*c.period, 0)) + time.Millisecond*100)
-	}
+	// The suites running these scenarios disable the TOTP reuse security policy, so a code may be reused within its step.
+	return totp.GenerateCodeCustom(c.secret, time.Now(), c.opts)
 }
 
 func isAdminAPIReauthenticationRequired(body []byte) bool {

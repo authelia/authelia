@@ -112,15 +112,11 @@ const response = (overrides: Partial<any> = {}) => ({
     ...overrides,
 });
 
-const completionQuery = (decision: string) => {
-    const query = new URLSearchParams();
-
-    query.set("flow", "openid-connect");
-    query.set("subflow", "device_authorization");
-    query.set("decision", decision);
-
-    return query;
-};
+const completionQuery = (decision: string) => ({
+    decision,
+    flow: "openid-connect",
+    subflow: "device_authorization",
+});
 
 const renderView = (level: AuthenticationLevel = AuthenticationLevel.TwoFactor) =>
     render(<DecisionFormView state={{ authentication_level: level } as any} userInfo={userInfo} />);

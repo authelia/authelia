@@ -6,6 +6,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AxiosError, AxiosResponse } from "axios";
 
 import { downloadCsv } from "@components/DataTable/csv";
+import { useAutheliaState } from "@hooks/State";
+import { useAllUserInfoGET } from "@hooks/UserManagement";
 import {
     deleteUser,
     postChangePasswordForUser,
@@ -41,30 +43,38 @@ vi.mock("@contexts/NotificationsContext", () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-    error: undefined as Error | undefined,
-    fetchState: vi.fn(),
-    fetchUsers: vi.fn(),
+    error: null as Error | null,
     metadata: undefined as any,
     realDeleteUserDialog: false,
     realNewUserDialog: false,
     realSetPasswordDialog: false,
+    refetchUsers: vi.fn(),
     state: undefined as any,
-    stateError: undefined as Error | undefined,
+    stateError: null as Error | null,
     users: undefined as any[] | undefined,
 }));
 
-vi.mock("@hooks/UserManagement", () => ({
-    useAllUserInfoGET: () => [mocks.users, mocks.fetchUsers, false, mocks.error],
-    useUserManagementAttributeMetadataGET: () => [mocks.metadata, vi.fn(), false, undefined],
-}));
+vi.mock("@hooks/UserManagement", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
 
-vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [undefined, vi.fn(), false, undefined],
-}));
+    return {
+        useAllUserInfoGET: vi.fn(() => mockQueryResult(mocks.users, { error: mocks.error })),
+        useRefreshAllUserInfo: () => mocks.refetchUsers,
+        useUserManagementAttributeMetadataGET: () => mockQueryResult(mocks.metadata),
+    };
+});
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [mocks.state, mocks.fetchState, false, mocks.stateError],
-}));
+vi.mock("@hooks/GroupManagement", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return { useAllGroupsGET: () => mockQueryResult(undefined) };
+});
+
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return { useAutheliaState: vi.fn(() => mockQueryResult(mocks.state, { error: mocks.stateError })) };
+});
 
 vi.mock("@services/UserManagement", () => ({
     deleteUser: vi.fn(),
@@ -222,15 +232,14 @@ beforeEach(() => {
     mockCreateSuccess.mockReset();
     mockCreateWarn.mockReset();
     mockCreateInfo.mockReset();
-    mocks.error = undefined;
-    mocks.fetchState.mockReset();
-    mocks.fetchUsers.mockReset();
+    mocks.error = null;
+    mocks.refetchUsers.mockReset();
     mocks.metadata = undefined;
     mocks.realDeleteUserDialog = false;
     mocks.realNewUserDialog = false;
     mocks.realSetPasswordDialog = false;
     mocks.state = undefined;
-    mocks.stateError = undefined;
+    mocks.stateError = null;
     mocks.users = users;
 });
 
@@ -238,11 +247,12 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-it("fetches the users on mount and renders the heading", async () => {
+it("requests the users and the state and renders the heading", async () => {
     await renderView();
 
-    expect(mocks.fetchUsers).toHaveBeenCalledOnce();
-    expect(mocks.fetchState).toHaveBeenCalled();
+    expect(useAllUserInfoGET).toHaveBeenCalled();
+    expect(useAutheliaState).toHaveBeenCalled();
+    expect(mocks.refetchUsers).not.toHaveBeenCalled();
     expect(screen.getByText("User Management")).toBeInTheDocument();
     expect(byId("user-management-add")).toHaveTextContent("Add a {{item}}:user");
 });
@@ -464,7 +474,7 @@ it("sends a password reset email after confirmation without refetching", async (
     expect(postSendResetPasswordEmailForUser).toHaveBeenCalledWith("john");
     expect(mockCreateSuccess).toHaveBeenCalledWith("Password reset email sent successfully");
     await waitFor(() => expect(dialog("verify-action-dialog")).toHaveAttribute("data-open", "false"));
-    expect(mocks.fetchUsers).toHaveBeenCalledOnce();
+    expect(mocks.refetchUsers).not.toHaveBeenCalled();
 });
 
 it("keeps the confirmation open and notifies when the reset email fails", async () => {
@@ -778,7 +788,7 @@ describe("does not refetch when a dialog is cancelled", () => {
             fireEvent.click(screen.getByTestId(tc.cancel));
 
             expect(dialog(tc.dialog)).toHaveAttribute("data-open", "false");
-            expect(mocks.fetchUsers).toHaveBeenCalledOnce();
+            expect(mocks.refetchUsers).not.toHaveBeenCalled();
         });
     }
 });
@@ -792,7 +802,7 @@ describe("refetches after success", () => {
             fireEvent.click(screen.getByTestId(tc.success));
 
             expect(dialog(tc.dialog)).toHaveAttribute("data-open", "false");
-            expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
+            expect(mocks.refetchUsers).toHaveBeenCalledOnce();
         });
     }
 });
@@ -816,7 +826,7 @@ it("refetches after a user is created with a warning", async () => {
         fireEvent.click(byId("new-user-submit"));
     });
 
-    await waitFor(() => expect(mocks.fetchUsers).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.refetchUsers).toHaveBeenCalledOnce());
     expect(mockCreateWarn).toHaveBeenCalledWith("The user has been created but metadata creation failed:portal");
     expect(mockCreateError).not.toHaveBeenCalled();
 });
@@ -835,7 +845,7 @@ it("refetches after a user is deleted with a warning", async () => {
     });
 
     expect(deleteUser).toHaveBeenCalledWith("alice");
-    expect(mocks.fetchUsers).toHaveBeenCalledTimes(2);
+    expect(mocks.refetchUsers).toHaveBeenCalledOnce();
     expect(mockCreateWarn).toHaveBeenCalledWith(
         "The user has been deleted but some of their data could not be removed:portal",
     );
@@ -856,7 +866,7 @@ it("does not refetch when deleting a user fails", async () => {
     });
 
     expect(mockCreateError).toHaveBeenCalledWith("Error deleting user.");
-    expect(mocks.fetchUsers).toHaveBeenCalledOnce();
+    expect(mocks.refetchUsers).not.toHaveBeenCalled();
 });
 
 it("sorts by each date column using the raw timestamps", async () => {

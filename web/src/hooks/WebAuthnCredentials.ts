@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRemoteCall } from "@hooks/RemoteCall";
+import { useQuery } from "@tanstack/react-query";
+
 import { getUserWebAuthnCredentials } from "@services/UserWebAuthnCredentials";
 
-export function useUserWebAuthnCredentials() {
-    return useRemoteCall(getUserWebAuthnCredentials);
+export function useUserWebAuthnCredentials(enabled: boolean = true) {
+    return useQuery({ enabled, queryFn: getUserWebAuthnCredentials, queryKey: ["user", "webauthn", "credentials"] });
 }

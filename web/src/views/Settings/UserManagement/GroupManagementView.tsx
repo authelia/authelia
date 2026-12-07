@@ -22,15 +22,15 @@ const GroupManagementView = () => {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification } = useNotifications();
 
-    const [groups, fetchGroups, loading, fetchGroupsError] = useAllGroupsGET();
+    const { data: groups, error: fetchGroupsError, isFetching: loading, refetch: refetchGroups } = useAllGroupsGET();
 
     const [groupToDelete, setGroupToDelete] = useState("");
     const [isNewGroupDialogOpen, setIsNewGroupDialogOpen] = useState(false);
     const [isVerifyDeleteGroupDialogOpen, setIsVerifyDeleteGroupDialogOpen] = useState(false);
 
-    useEffect(() => {
-        fetchGroups();
-    }, [fetchGroups]);
+    const fetchGroups = useCallback(() => {
+        void refetchGroups();
+    }, [refetchGroups]);
 
     useEffect(() => {
         if (fetchGroupsError) {

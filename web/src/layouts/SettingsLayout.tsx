@@ -22,7 +22,7 @@ import {
     SettingsUserManagementSubRoute,
 } from "@constants/Routes";
 import AdminElevationContextProvider from "@contexts/AdminElevationContext";
-import { useRouterNavigate } from "@hooks/RouterNavigate";
+import { RouterPath, useRouterNavigate } from "@hooks/RouterNavigate";
 import { useUserInfoGET } from "@hooks/UserInfo";
 import { Administration } from "@models/UserInfo";
 import { getExternalIdentityLogin } from "@utils/Configuration";
@@ -38,11 +38,7 @@ const SettingsLayout = function (props: Props) {
     const { t: translate } = useTranslation("settings");
     const [drawerOpen, setDrawerOpen] = useState(false);
 
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
-
-    useEffect(() => {
-        fetchUserInfo();
-    }, [fetchUserInfo]);
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoGET();
 
     useEffect(() => {
         document.title = translate("Settings - {{authelia}}", { authelia: atob(String.fromCodePoint(...EncodedName)) });
@@ -124,7 +120,7 @@ const SettingsLayout = function (props: Props) {
 interface NavItem {
     keyname: string;
     text: string;
-    pathname: string;
+    pathname: RouterPath;
     icon?: ReactNode;
     requireAdministration?: keyof Administration;
 }

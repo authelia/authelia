@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import RecoveryCodesGenerateDialog from "@views/Settings/TwoFactorAuthentication/RecoveryCodesGenerateDialog";
 
 const mocks = vi.hoisted(() => ({
-    error: undefined as Error | undefined,
+    error: null as Error | null,
     inProgress: false,
     response: undefined as any,
     trigger: vi.fn(),
@@ -17,9 +17,19 @@ vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@hooks/UserRecoveryCodes", () => ({
-    useGenerateRecoveryCodes: () => [mocks.response, mocks.trigger, mocks.inProgress, mocks.error],
-}));
+vi.mock("@hooks/UserRecoveryCodes", async () => {
+    const { mockMutationResult } = await import("@utils/Testing");
+
+    return {
+        useGenerateRecoveryCodes: () =>
+            mockMutationResult({
+                data: mocks.response,
+                error: mocks.error,
+                isPending: mocks.inProgress,
+                mutate: mocks.trigger,
+            } as any),
+    };
+});
 
 vi.mock("@components/CopyButton", () => ({
     default: (props: any) => <button data-testid="copy-button" data-value={props.value} />,
@@ -56,7 +66,7 @@ function pressEscape() {
 beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.error = undefined;
+    mocks.error = null;
     mocks.inProgress = false;
     mocks.response = { codes, notification_sent: true };
     writeTextMock.mockResolvedValue(undefined);

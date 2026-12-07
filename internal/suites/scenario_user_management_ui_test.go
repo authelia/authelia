@@ -41,8 +41,6 @@ func (s *UserManagementUIScenario) SetupSuite() {
 
 	s.Page = s.doCreateTab(s.T(), HomeBaseURL)
 	s.doLoginAndRegisterTOTP(s.T(), s.Context(ctx), adminUsername, adminPassword, false)
-
-	s.doUserManagementMarkAdminTOTPUsed(s.T())
 }
 
 func (s *UserManagementUIScenario) TearDownSuite() {
