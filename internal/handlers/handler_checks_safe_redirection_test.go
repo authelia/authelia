@@ -336,3 +336,27 @@ func TestCheckSafeRedirectionShouldOmitAuthLevelOnUserDetailsError(t *testing.T)
 	})
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining the auth level the URI 'https://user:xxxxx@one-factor.example.com/' requires of user 'john': error occurred loading user details", "failed to connect")
 }
+
+func TestCheckSafeRedirectionShouldOmitAuthLevelWithoutUserDetails(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
+		CookieDomain:             exampleDotCom,
+		Username:                 testUsername,
+		AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true},
+	})
+	defer mock.Close()
+
+	mock.UserProviderMock.EXPECT().
+		GetDetailsCached(testUsername).
+		Return(nil, nil)
+
+	mock.SetRequestBody(t, checkURIWithinDomainRequestBody{
+		URI: "https://one-factor.example.com/",
+	})
+
+	CheckSafeRedirectionPOST(mock.Ctx)
+
+	mock.Assert200OK(t, checkURIWithinDomainResponseBody{
+		OK: true,
+	})
+	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining the auth level the URI 'https://one-factor.example.com/' requires of user 'john': no user details were returned", "")
+}

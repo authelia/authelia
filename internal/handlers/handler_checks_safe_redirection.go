@@ -82,8 +82,15 @@ func getAuthLevel(ctx *middlewares.AutheliaCtx, userSession session.UserSession,
 		return ""
 	}
 
-	if details, err = ctx.GetUserProvider().GetDetailsCached(userSession.Username); err != nil {
+	details, err = ctx.GetUserProvider().GetDetailsCached(userSession.Username)
+
+	switch {
+	case err != nil:
 		ctx.GetLogger().WithError(err).Errorf("Error occurred determining the auth level the URI '%s' requires of user '%s': error occurred loading user details", redactedURIString(targetURI), userSession.Username)
+
+		return ""
+	case details == nil:
+		ctx.GetLogger().Errorf("Error occurred determining the auth level the URI '%s' requires of user '%s': no user details were returned", redactedURIString(targetURI), userSession.Username)
 
 		return ""
 	}
