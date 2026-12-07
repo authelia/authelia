@@ -166,10 +166,12 @@ const LoginPortal = function (props: Props) {
 
     // A flow or an identity link only stops at the second factor when it requires one, and continues on its own.
     const continuesOnItsOwn = !!flow || !!linkProvider;
+    // Whether the portal redirects automatically depends on the configuration, so the check waits for it.
     const checkContinueTarget =
         !continuesOnItsOwn &&
         authenticationLevel !== undefined &&
         authenticationLevel >= AuthenticationLevel.OneFactor &&
+        configuration !== undefined &&
         !!continueTargetURL &&
         !(redirectionURL && authenticationComplete);
 

@@ -1527,6 +1527,44 @@ describe("continue button", () => {
         await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
     });
 
+    it("waits for the configuration so an automatic redirection isn't checked twice", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
+        vi.mocked(useAutheliaState).mockReturnValue([oneFactor, mocks.fetchState, false, undefined]);
+        vi.mocked(useConfiguration).mockReturnValue([undefined, vi.fn(), false, undefined]);
+        vi.mocked(useUserInfoPOST).mockReturnValue([userInfo, mocks.fetchUserInfo, false, undefined]);
+
+        const ui = () => (
+            <MemoryRouter initialEntries={["/"]}>
+                <LoginPortal {...defaultProps} />
+            </MemoryRouter>
+        );
+
+        const { rerender } = render(ui());
+
+        await settle();
+
+        expect(checkSafeRedirection).not.toHaveBeenCalled();
+
+        vi.mocked(useConfiguration).mockReturnValue([
+            {
+                available_methods: new Set(),
+                password_change_disabled: false,
+                password_reset_disabled: false,
+                recovery_codes_disabled: false,
+            },
+            vi.fn(),
+            false,
+            undefined,
+        ]);
+
+        rerender(ui());
+
+        await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith(app));
+
+        expect(checkSafeRedirection).toHaveBeenCalledTimes(1);
+    });
+
     it("leaves an automatic redirection to the rd target alone", async () => {
         mocks.redirectionURL = app;
         vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
