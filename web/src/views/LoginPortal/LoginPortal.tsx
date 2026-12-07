@@ -60,8 +60,10 @@ interface ContinueTarget {
 }
 
 interface ContinueTargetCheck {
+    level: AuthenticationLevel;
     target: ContinueTarget;
     url: string;
+    username?: string;
 }
 
 const ContinueTargetUnknown: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Unknown };
@@ -159,6 +161,7 @@ const LoginPortal = function (props: Props) {
             state.authentication_level === AuthenticationLevel.TwoFactor);
 
     const authenticationLevel = state?.authentication_level;
+    const username = state?.username;
     const continueTargetURL = redirectionURL ?? state?.default_redirection_url;
 
     // A flow or an identity link only stops at the second factor when it requires one, and continues on its own.
@@ -193,20 +196,25 @@ const LoginPortal = function (props: Props) {
             }
 
             if (!cancelled) {
-                setContinueTargetCheck({ target, url: continueTargetURL });
+                setContinueTargetCheck({ level: authenticationLevel, target, url: continueTargetURL, username });
             }
         })();
 
         return () => {
             cancelled = true;
         };
-    }, [checkContinueTarget, authenticationLevel, continueTargetURL]);
+    }, [checkContinueTarget, authenticationLevel, continueTargetURL, username]);
 
     let continueTarget = ContinueTargetUnknown;
 
     if (continuesOnItsOwn) {
         continueTarget = ContinueTargetRequired;
-    } else if (checkContinueTarget && continueTargetCheck?.url === continueTargetURL) {
+    } else if (
+        checkContinueTarget &&
+        continueTargetCheck?.url === continueTargetURL &&
+        continueTargetCheck.level === authenticationLevel &&
+        continueTargetCheck.username === username
+    ) {
         continueTarget = continueTargetCheck.target;
     }
 

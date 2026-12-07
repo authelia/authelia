@@ -1503,6 +1503,30 @@ describe("continue button", () => {
         await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
     });
 
+    it.each([
+        ["another user", { ...oneFactor, default_redirection_url: home, username: "other" }],
+        ["another level", { ...twoFactor, default_redirection_url: home }],
+    ])("does not offer the previous result to %s while the new one is being checked", async (_, next) => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
+
+        const { rerender } = renderPortal({ ...oneFactor, default_redirection_url: home });
+
+        await expectSecondFactorForm(home, SecondFactorRequirement.NotRequired);
+
+        vi.mocked(checkSafeRedirection).mockReturnValue(new Promise(() => {}));
+        vi.mocked(useAutheliaState).mockReturnValue([next as any, mocks.fetchState, false, undefined]);
+
+        rerender(
+            <MemoryRouter initialEntries={["/2fa/totp"]}>
+                <LoginPortal {...defaultProps} />
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => expect(checkSafeRedirection).toHaveBeenCalledTimes(2));
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
+    });
+
     it("leaves an automatic redirection to the rd target alone", async () => {
         mocks.redirectionURL = app;
         vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
