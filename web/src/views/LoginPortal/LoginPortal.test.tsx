@@ -74,11 +74,9 @@ vi.mock("@hooks/UserInfo", () => ({
     useUserInfoPOST: vi.fn(),
 }));
 
-vi.mock("@services/SafeRedirection", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@services/SafeRedirection")>();
-
-    return { ...actual, checkSafeRedirection: vi.fn() };
-});
+vi.mock("@services/SafeRedirection", () => ({
+    checkSafeRedirection: vi.fn(),
+}));
 
 vi.mock("@views/LoadingPage/LoadingPage", () => ({
     default: () => <div data-testid="loading-page" />,
@@ -1372,7 +1370,7 @@ describe("continue button", () => {
     };
 
     it("offers the default URL after a one factor sign in when it only needs one factor", async () => {
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         renderPortal({ ...oneFactor, default_redirection_url: home });
 
@@ -1381,7 +1379,7 @@ describe("continue button", () => {
     });
 
     it("offers the default URL on the password step after a passkey sign in", async () => {
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         renderPortal({ ...oneFactorPasskey, default_redirection_url: home }, [1], "/2fa/password");
 
@@ -1390,7 +1388,7 @@ describe("continue button", () => {
 
     it("offers the rd target over the default URL to an existing one factor session", async () => {
         mocks.redirectionURL = app;
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         renderPortal({ ...oneFactor, default_redirection_url: home });
 
@@ -1399,17 +1397,8 @@ describe("continue button", () => {
         expect(checkSafeRedirection).not.toHaveBeenCalledWith(home);
     });
 
-    it("offers a target which bypasses authentication", async () => {
-        mocks.redirectionURL = app;
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "bypass" });
-
-        renderPortal(oneFactor);
-
-        await expectSecondFactorForm(app, SecondFactorRequirement.NotRequired);
-    });
-
     it("offers the default URL to a two factor session", async () => {
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         renderPortal({ ...twoFactor, default_redirection_url: home });
 
@@ -1417,7 +1406,7 @@ describe("continue button", () => {
     });
 
     it("offers the default URL on the signed in page when no second factor is configured", async () => {
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         renderPortal({ ...oneFactor, default_redirection_url: home }, [], "/authenticated");
 
@@ -1428,7 +1417,7 @@ describe("continue button", () => {
 
     it("says the second factor is required for an rd target which needs it", async () => {
         mocks.redirectionURL = app;
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "insufficient", ok: true });
 
         renderPortal(oneFactor);
 
@@ -1436,7 +1425,7 @@ describe("continue button", () => {
     });
 
     it("says the second factor is required for a default URL which needs it", async () => {
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "insufficient", ok: true });
 
         renderPortal({ ...oneFactor, default_redirection_url: home });
 
@@ -1463,7 +1452,6 @@ describe("continue button", () => {
 
     it.each([
         ["an unsafe target", { ok: false }],
-        ["a denied target", { ok: true, required_level: "deny" }],
         ["a target whose level is unknown", { ok: true }],
     ])("offers nothing for %s", async (_, response) => {
         mocks.redirectionURL = app;
@@ -1495,7 +1483,7 @@ describe("continue button", () => {
 
     it("does not offer the previous target while the new one is being checked", async () => {
         mocks.redirectionURL = app;
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         const { rerender } = renderPortal(oneFactor);
 
@@ -1517,7 +1505,7 @@ describe("continue button", () => {
 
     it("leaves an automatic redirection to the rd target alone", async () => {
         mocks.redirectionURL = app;
-        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         renderPortal({ ...twoFactor, default_redirection_url: home }, [1], "/");
 

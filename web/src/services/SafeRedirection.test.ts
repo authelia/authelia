@@ -3,8 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { PostWithOptionalResponse } from "@services/Client";
-import { checkSafeRedirection, isRequiredLevelMet } from "@services/SafeRedirection";
-import { AuthenticationLevel } from "@services/State";
+import { checkSafeRedirection } from "@services/SafeRedirection";
 
 vi.mock("@services/Api", () => ({
     ChecksSafeRedirectionPath: "/checks/safe-redirection",
@@ -20,17 +19,4 @@ it("posts uri for safe redirection check", async () => {
         uri: "https://example.com",
     });
     expect(result).toEqual({ ok: true });
-});
-
-it.each([
-    ["bypass", AuthenticationLevel.Unauthenticated, true],
-    ["one_factor", AuthenticationLevel.Unauthenticated, false],
-    ["one_factor", AuthenticationLevel.OneFactor, true],
-    ["one_factor", AuthenticationLevel.TwoFactor, true],
-    ["two_factor", AuthenticationLevel.OneFactor, false],
-    ["two_factor", AuthenticationLevel.TwoFactor, true],
-    ["deny", AuthenticationLevel.TwoFactor, false],
-    [undefined, AuthenticationLevel.TwoFactor, false],
-] as const)("required level %s is met at authentication level %d: %s", (required, level, expected) => {
-    expect(isRequiredLevelMet(required, level)).toBe(expected);
 });

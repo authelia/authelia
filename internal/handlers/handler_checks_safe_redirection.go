@@ -16,7 +16,7 @@ import (
 )
 
 // CheckSafeRedirectionPOST handler checking whether the redirection to a given URL provided in body is safe.
-// When it is, the response also carries the auth level the target URL requires, if it can be determined.
+// When it is, the response also says whether the session's auth level is sufficient for it, if it can be determined.
 func CheckSafeRedirectionPOST(ctx *middlewares.AutheliaCtx) {
 	var (
 		s   session.UserSession
@@ -54,7 +54,7 @@ func CheckSafeRedirectionPOST(ctx *middlewares.AutheliaCtx) {
 	body := checkURIWithinDomainResponseBody{OK: ctx.IsSafeRedirectionTargetURI(targetURI)}
 
 	if body.OK {
-		body.RequiredLevel = getRequiredLevel(ctx, s.Username, bodyJSON.URI)
+		body.AuthLevel = getAuthLevel(ctx, s, bodyJSON.URI)
 	}
 
 	if err = ctx.SetJSONBody(body); err != nil {
@@ -65,10 +65,10 @@ func CheckSafeRedirectionPOST(ctx *middlewares.AutheliaCtx) {
 	}
 }
 
-// getRequiredLevel returns the access control policy which applies to the user for a GET request to the URI, since the
-// portal follows a redirection by navigating to it, or an empty string when it can't be determined. The groups are read
+// getAuthLevel returns whether the session's auth level is sufficient for a GET request to the URI, since the portal
+// follows a redirection by navigating to it, or an empty string when it can't be determined. The groups are read
 // through the user details cache, as the authz endpoints do, to answer as they would.
-func getRequiredLevel(ctx *middlewares.AutheliaCtx, username, targetURI string) string {
+func getAuthLevel(ctx *middlewares.AutheliaCtx, userSession session.UserSession, targetURI string) string {
 	var (
 		object  *authorization.Object
 		details *authentication.UserDetails
@@ -76,26 +76,35 @@ func getRequiredLevel(ctx *middlewares.AutheliaCtx, username, targetURI string) 
 	)
 
 	if object, err = parseRedirectTarget(fasthttp.MethodGet, targetURI); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred determining the level the URI '%s' requires as it could not be parsed", redactedURIString(targetURI))
+		ctx.GetLogger().WithError(err).Errorf("Error occurred determining the auth level the URI '%s' requires as it could not be parsed", redactedURIString(targetURI))
 
 		return ""
 	}
 
-	if details, err = ctx.GetUserProvider().GetDetailsCached(username); err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred determining the level the URI '%s' requires for user '%s': error occurred loading user details", redactedURIString(targetURI), username)
+	if details, err = ctx.GetUserProvider().GetDetailsCached(userSession.Username); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("Error occurred determining the auth level the URI '%s' requires of user '%s': error occurred loading user details", redactedURIString(targetURI), userSession.Username)
 
 		return ""
 	}
 
-	_, level := ctx.Providers.Authorizer.GetRequiredLevel(
+	_, required := ctx.Providers.Authorizer.GetRequiredLevel(
 		authorization.Subject{
-			Username: username,
+			Username: userSession.Username,
 			Groups:   details.Groups,
 			IP:       ctx.RemoteIP(),
 		},
 		*object)
 
-	ctx.GetLogger().Debugf("Required level for the URL %s is %s", object, level)
+	level := userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA)
 
-	return level.String()
+	// A denied target counts as sufficient: no higher level would grant access to it, and the target refuses it itself.
+	sufficient := required == authorization.Denied || authorization.IsAuthLevelSufficient(level, required)
+
+	ctx.GetLogger().Debugf("Auth level %s is sufficient for the URL %s which requires %s: %t", level, object, required, sufficient)
+
+	if sufficient {
+		return "sufficient"
+	}
+
+	return "insufficient"
 }

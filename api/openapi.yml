@@ -916,7 +916,7 @@ paths:
       description: >
         End users usually need to be redirected to a target website after authentication. This endpoint aims to check
         if target URL is safe to redirect to. This prevents open redirect attacks. When it is safe, the response also
-        includes the access control policy which applies to the user for a GET request to the URL.
+        says whether the session's auth level is sufficient for a GET request to the URL.
       tags:
         - Utilities
       requestBody:
@@ -4336,18 +4336,17 @@ components:
           examples:
             - true
           description: If redirection URL is safe.
-        required_level:
+        auth_level:
           type: string
           description: >
-            The access control policy which applies to the user for a GET request to the URL. Only present when the URL
-            is safe and the policy could be determined.
+            Whether the session's auth level is sufficient for a GET request to the URL. A denied URL counts as
+            sufficient, since no higher level would grant access to it.
+            Only present when the URL is safe and the auth level could be determined.
           enum:
-            - 'bypass'
-            - 'one_factor'
-            - 'two_factor'
-            - 'deny'
+            - 'sufficient'
+            - 'insufficient'
           examples:
-            - 'one_factor'
+            - 'sufficient'
     handlers.configuration.ConfigurationBody:
       type: object
       properties:

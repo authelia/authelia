@@ -26,7 +26,7 @@ func TestCheckSafeRedirection(t *testing.T) {
 		have        string
 		expected    int
 		ok          bool
-		level       string
+		authLevel   string
 	}{
 		{
 			"ShouldReturnUnauthorized",
@@ -42,7 +42,7 @@ func TestCheckSafeRedirection(t *testing.T) {
 			"https://myapp.example.com",
 			fasthttp.StatusOK,
 			true,
-			"deny",
+			"sufficient",
 		},
 		{
 			"ShouldReturnFalseOnGoodDomainWithBadScheme",
@@ -123,8 +123,8 @@ func TestCheckSafeRedirection(t *testing.T) {
 
 			if tc.expected == fasthttp.StatusOK {
 				mock.Assert200OK(t, checkURIWithinDomainResponseBody{
-					OK:            tc.ok,
-					RequiredLevel: tc.level,
+					OK:        tc.ok,
+					AuthLevel: tc.authLevel,
 				})
 			}
 		})
@@ -184,21 +184,25 @@ func TestShouldFailOnInvalidURL(t *testing.T) {
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining if the URI 'https//invalid-url' is safe to redirect to as it could not be parsed", "parse \"https//invalid-url\": invalid URI for request")
 }
 
-func TestCheckSafeRedirectionRequiredLevel(t *testing.T) {
+func TestCheckSafeRedirectionAuthLevel(t *testing.T) {
+	oneFactor := authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}
+	twoFactor := authorization.AuthenticationMethodsReferences{UsernameAndPassword: true, TOTP: true}
+
 	testCases := []struct {
 		name     string
 		uri      string
 		groups   []string
+		amr      authorization.AuthenticationMethodsReferences
 		expected string
 	}{
-		{"ShouldReturnOneFactor", "https://one-factor.example.com/", nil, "one_factor"},
-		{"ShouldReturnTwoFactor", "https://two-factor.example.com/", nil, "two_factor"},
-		{"ShouldReturnBypass", "https://bypass.example.com/", nil, "bypass"},
-		{"ShouldReturnDeny", "https://deny.example.com/", nil, "deny"},
-		{"ShouldUseTheUserGroups", "https://admin.example.com/", []string{"admin"}, "two_factor"},
-		{"ShouldFallToTheDefaultPolicyWithoutTheGroup", "https://admin.example.com/", []string{"dev"}, "deny"},
-		{"ShouldEvaluateForGET", "https://bypass-post.example.com/", nil, "one_factor"},
-		{"ShouldEvaluateOtherCookieDomains", "https://two-factor.example2.com/", nil, "two_factor"},
+		{"ShouldBeSufficientForOneFactorAtOneFactor", "https://one-factor.example.com/", nil, oneFactor, "sufficient"},
+		{"ShouldBeInsufficientForTwoFactorAtOneFactor", "https://two-factor.example.com/", nil, oneFactor, "insufficient"},
+		{"ShouldBeSufficientForTwoFactorAtTwoFactor", "https://two-factor.example.com/", nil, twoFactor, "sufficient"},
+		{"ShouldBeSufficientForBypass", "https://bypass.example.com/", nil, oneFactor, "sufficient"},
+		{"ShouldBeSufficientForDeny", "https://deny.example.com/", nil, twoFactor, "sufficient"},
+		{"ShouldUseTheUserGroups", "https://admin.example.com/", []string{"admin"}, oneFactor, "insufficient"},
+		{"ShouldFallToTheDefaultPolicyWithoutTheGroup", "https://admin.example.com/", []string{"dev"}, oneFactor, "sufficient"},
+		{"ShouldEvaluateOtherCookieDomains", "https://two-factor.example2.com/", nil, oneFactor, "insufficient"},
 	}
 
 	for _, tc := range testCases {
@@ -206,7 +210,7 @@ func TestCheckSafeRedirectionRequiredLevel(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
 				CookieDomain:             exampleDotCom,
 				Username:                 testUsername,
-				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true},
+				AuthenticationMethodRefs: tc.amr,
 			})
 			defer mock.Close()
 
@@ -221,14 +225,51 @@ func TestCheckSafeRedirectionRequiredLevel(t *testing.T) {
 			CheckSafeRedirectionPOST(mock.Ctx)
 
 			mock.Assert200OK(t, checkURIWithinDomainResponseBody{
-				OK:            true,
-				RequiredLevel: tc.expected,
+				OK:        true,
+				AuthLevel: tc.expected,
 			})
 		})
 	}
 }
 
-func TestCheckSafeRedirectionRequiredLevelShouldIgnoreTheFragment(t *testing.T) {
+func TestCheckSafeRedirectionAuthLevelShouldEvaluateForGET(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
+		CookieDomain:             exampleDotCom,
+		Username:                 testUsername,
+		AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true},
+	})
+	defer mock.Close()
+
+	mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&schema.Configuration{
+		AccessControl: schema.AccessControl{
+			DefaultPolicy: "one_factor",
+			Rules: []schema.AccessControlRule{
+				{
+					Domains: []string{"app.example.com"},
+					Methods: []string{fasthttp.MethodGet},
+					Policy:  "two_factor",
+				},
+			},
+		},
+	})
+
+	mock.UserProviderMock.EXPECT().
+		GetDetailsCached(testUsername).
+		Return(&authentication.UserDetails{Username: testUsername}, nil)
+
+	mock.SetRequestBody(t, checkURIWithinDomainRequestBody{
+		URI: "https://app.example.com/",
+	})
+
+	CheckSafeRedirectionPOST(mock.Ctx)
+
+	mock.Assert200OK(t, checkURIWithinDomainResponseBody{
+		OK:        true,
+		AuthLevel: "insufficient",
+	})
+}
+
+func TestCheckSafeRedirectionAuthLevelShouldIgnoreTheFragment(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
 		CookieDomain:             exampleDotCom,
 		Username:                 testUsername,
@@ -260,12 +301,12 @@ func TestCheckSafeRedirectionRequiredLevelShouldIgnoreTheFragment(t *testing.T) 
 	CheckSafeRedirectionPOST(mock.Ctx)
 
 	mock.Assert200OK(t, checkURIWithinDomainResponseBody{
-		OK:            true,
-		RequiredLevel: "two_factor",
+		OK:        true,
+		AuthLevel: "insufficient",
 	})
 }
 
-func TestCheckSafeRedirectionShouldOmitRequiredLevelOnUserDetailsError(t *testing.T) {
+func TestCheckSafeRedirectionShouldOmitAuthLevelOnUserDetailsError(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
 		CookieDomain:             exampleDotCom,
 		Username:                 testUsername,
@@ -286,5 +327,5 @@ func TestCheckSafeRedirectionShouldOmitRequiredLevelOnUserDetailsError(t *testin
 	mock.Assert200OK(t, checkURIWithinDomainResponseBody{
 		OK: true,
 	})
-	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining the level the URI 'https://user:xxxxx@one-factor.example.com/' requires for user 'john': error occurred loading user details", "failed to connect")
+	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining the auth level the URI 'https://user:xxxxx@one-factor.example.com/' requires of user 'john': error occurred loading user details", "failed to connect")
 }

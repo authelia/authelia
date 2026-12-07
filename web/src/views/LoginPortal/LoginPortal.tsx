@@ -35,7 +35,7 @@ import { useUserInfoPOST } from "@hooks/UserInfo";
 import { SecondFactorMethod, SecondFactorRequirement } from "@models/Methods";
 import { UserInfo } from "@models/UserInfo";
 import { postExternalIdentityStart } from "@services/ExternalIdentity";
-import { checkSafeRedirection, isRequiredLevelMet } from "@services/SafeRedirection";
+import { checkSafeRedirection } from "@services/SafeRedirection";
 import { AuthenticationLevel } from "@services/State";
 import LoadingPage from "@views/LoadingPage/LoadingPage";
 import PasswordChangeRequiredForm from "@views/LoginPortal/PasswordChangeRequired/PasswordChangeRequiredForm";
@@ -183,9 +183,9 @@ const LoginPortal = function (props: Props) {
             try {
                 const res = await checkSafeRedirection(continueTargetURL);
 
-                if (res?.ok && isRequiredLevelMet(res.required_level, authenticationLevel)) {
+                if (res?.ok && res.auth_level === "sufficient") {
                     target = { secondFactorRequirement: SecondFactorRequirement.NotRequired, url: continueTargetURL };
-                } else if (res?.ok && res.required_level === "two_factor") {
+                } else if (res?.ok && res.auth_level === "insufficient") {
                     target = ContinueTargetRequired;
                 }
             } catch (err) {

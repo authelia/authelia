@@ -229,8 +229,8 @@ type checkURIWithinDomainRequestBody struct {
 }
 
 type checkURIWithinDomainResponseBody struct {
-	OK            bool   `json:"ok"`
-	RequiredLevel string `json:"required_level,omitempty"`
+	OK        bool   `json:"ok"`
+	AuthLevel string `json:"auth_level,omitempty"`
 }
 
 type redirectResponse struct {
