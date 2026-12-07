@@ -413,6 +413,25 @@ describe("redirect after enrollment", () => {
         expect(screen.getByTestId("webauthn-panel")).toHaveAttribute("data-has-info", "true");
     });
 
+    it("keeps cached user info held back when the refetch after mounting fails", () => {
+        mocks.userInfoError = new Error("failed");
+
+        const { rerender } = render(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("otp-panel")).toHaveAttribute("data-has-info", "false");
+        expect(screen.getByTestId("webauthn-panel")).toHaveAttribute("data-has-info", "false");
+
+        mocks.userInfoError = null;
+        rerender(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("otp-panel")).toHaveAttribute("data-has-info", "true");
+
+        mocks.userInfoError = new Error("failed again");
+        rerender(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("otp-panel")).toHaveAttribute("data-has-info", "true");
+    });
+
     it("takes the baseline from the user info fetched after mounting rather than the cached one", () => {
         mocks.userInfoFetchedAfterMount = false;
 

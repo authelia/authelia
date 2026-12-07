@@ -33,9 +33,14 @@ const TwoFactorAuthenticationView = function () {
         isFetchedAfterMount: userInfoFetchedAfterMount,
         refetch: refetchUserInfo,
     } = useUserInfoPOST();
-    // Cached user info can predate this visit. Enrollment waits for a response fetched after mounting, which is also
-    // the baseline for whether the first device was just added.
-    const userInfo = userInfoFetchedAfterMount ? cachedUserInfo : undefined;
+    // Cached user info can predate this visit. Enrollment waits for a successful response fetched after mounting, which
+    // is also the baseline for whether the first device was just added; a failed one leaves only the stale data.
+    const userInfoFresh = userInfoFetchedAfterMount && !fetchUserInfoError;
+    const [userInfoReleased, setUserInfoReleased] = useState(false);
+    if (userInfoFresh && !userInfoReleased) {
+        setUserInfoReleased(true);
+    }
+    const userInfo = userInfoFresh || userInfoReleased ? cachedUserInfo : undefined;
     const { localStorageMethodAvailable, setLocalStorageMethod } = useLocalStorageMethodContext();
 
     const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn) ?? false;
