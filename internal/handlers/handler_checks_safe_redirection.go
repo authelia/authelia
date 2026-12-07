@@ -53,7 +53,8 @@ func CheckSafeRedirectionPOST(ctx *middlewares.AutheliaCtx) {
 
 	body := checkURIWithinDomainResponseBody{OK: ctx.IsSafeRedirectionTargetURI(targetURI)}
 
-	if body.OK {
+	// The session only exists on its own cookie domain, so it can't access a target on another one.
+	if body.OK && ctx.GetCookieDomainFromTargetURI(targetURI) == s.CookieDomain {
 		body.AuthLevel = getAuthLevel(ctx, s, bodyJSON.URI)
 	}
 

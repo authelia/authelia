@@ -45,6 +45,14 @@ func TestCheckSafeRedirection(t *testing.T) {
 			"sufficient",
 		},
 		{
+			"ShouldNotDetermineAuthLevelOnAnotherCookieDomain",
+			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
+			"https://one-factor.example2.com",
+			fasthttp.StatusOK,
+			true,
+			"",
+		},
+		{
 			"ShouldReturnFalseOnGoodDomainWithBadScheme",
 			session.UserSession{CookieDomain: "example.com", Username: "john", AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true}},
 			"http://myapp.example.com",
@@ -107,7 +115,7 @@ func TestCheckSafeRedirection(t *testing.T) {
 			mock := mocks.NewMockAutheliaCtxWithUserSession(t, tc.userSession)
 			defer mock.Close()
 
-			if tc.ok {
+			if tc.authLevel != "" {
 				mock.UserProviderMock.EXPECT().
 					GetDetailsCached(tc.userSession.Username).
 					Return(&authentication.UserDetails{Username: tc.userSession.Username}, nil)
@@ -202,7 +210,6 @@ func TestCheckSafeRedirectionAuthLevel(t *testing.T) {
 		{"ShouldBeSufficientForDeny", "https://deny.example.com/", nil, twoFactor, "sufficient"},
 		{"ShouldUseTheUserGroups", "https://admin.example.com/", []string{"admin"}, oneFactor, "insufficient"},
 		{"ShouldFallToTheDefaultPolicyWithoutTheGroup", "https://admin.example.com/", []string{"dev"}, oneFactor, "sufficient"},
-		{"ShouldEvaluateOtherCookieDomains", "https://two-factor.example2.com/", nil, oneFactor, "insufficient"},
 	}
 
 	for _, tc := range testCases {

@@ -4341,7 +4341,8 @@ components:
           description: >
             Whether the session's auth level is sufficient for a GET request to the URL. A denied URL counts as
             sufficient, since no higher level would grant access to it.
-            Only present when the URL is safe and the auth level could be determined.
+            Only present when the URL is safe, belongs to the session's cookie domain, and the auth level could be
+            determined.
           enum:
             - 'sufficient'
             - 'insufficient'
