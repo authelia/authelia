@@ -6,10 +6,12 @@ package handlers
 
 import (
 	"errors"
+	"net"
 	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -359,4 +361,59 @@ func TestCheckSafeRedirectionShouldOmitAuthLevelWithoutUserDetails(t *testing.T)
 		OK: true,
 	})
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining the auth level the URI 'https://one-factor.example.com/' requires of user 'john': no user details were returned", "")
+}
+
+func TestCheckSafeRedirectionAuthLevelShouldUseTheRemoteIP(t *testing.T) {
+	_, lan, err := net.ParseCIDR("10.0.0.0/8")
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name     string
+		ip       string
+		expected string
+	}{
+		{"ShouldApplyTheNetworkRuleInsideTheNetwork", "10.1.2.3", "insufficient"},
+		{"ShouldNotApplyTheNetworkRuleOutsideTheNetwork", "192.168.1.2", "sufficient"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
+				CookieDomain:             exampleDotCom,
+				Username:                 testUsername,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{UsernameAndPassword: true},
+			})
+			defer mock.Close()
+
+			mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&schema.Configuration{
+				AccessControl: schema.AccessControl{
+					DefaultPolicy: "one_factor",
+					Rules: []schema.AccessControlRule{
+						{
+							Domains:  []string{"app.example.com"},
+							Networks: []*net.IPNet{lan},
+							Policy:   "two_factor",
+						},
+					},
+				},
+			})
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, tc.ip)
+
+			mock.UserProviderMock.EXPECT().
+				GetDetailsCached(testUsername).
+				Return(&authentication.UserDetails{Username: testUsername}, nil)
+
+			mock.SetRequestBody(t, checkURIWithinDomainRequestBody{
+				URI: "https://app.example.com/",
+			})
+
+			CheckSafeRedirectionPOST(mock.Ctx)
+
+			mock.Assert200OK(t, checkURIWithinDomainResponseBody{
+				OK:        true,
+				AuthLevel: tc.expected,
+			})
+		})
+	}
 }

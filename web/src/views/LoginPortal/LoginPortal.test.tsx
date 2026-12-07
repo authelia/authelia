@@ -1577,6 +1577,18 @@ describe("continue button", () => {
         expect(checkSafeRedirection).toHaveBeenCalledTimes(1);
     });
 
+    it("leaves an identity link to continue on its own and keeps saying the second factor is required", async () => {
+        mockQueryParams = { link_provider: "google" };
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
+
+        renderPortal({ ...oneFactor, default_redirection_url: home });
+
+        await settle();
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Required);
+        expect(checkSafeRedirection).not.toHaveBeenCalled();
+    });
+
     it("leaves a flow to continue on its own and keeps saying the second factor is required", async () => {
         mocks.redirectionURL = app;
 
