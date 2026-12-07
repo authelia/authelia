@@ -13,7 +13,7 @@ import {
     createRoute,
     createRouter,
 } from "@tanstack/react-router";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 
 import { stateQueryKey } from "@hooks/State";
 import { PortalSearch, parseSearch, stringifySearch } from "@root/router/Search";
@@ -45,9 +45,18 @@ vi.mock("@views/Settings/Security/SecurityView", () => ({
     default: () => <div data-testid="security-view" />,
 }));
 
-vi.mock("@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView", () => ({
-    default: () => <div data-testid="2fa-view" />,
-}));
+vi.mock("@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView", async () => {
+    const { useState } = await import("react");
+    let mounts = 0;
+
+    const TwoFactorAuthenticationView = () => {
+        const [mount] = useState(() => ++mounts);
+
+        return <div data-testid="2fa-view" data-mount={mount} />;
+    };
+
+    return { default: TwoFactorAuthenticationView };
+});
 
 vi.mock("@views/Settings/Common/AdminElevationGate", () => ({
     default: (props: any) => <div data-testid="admin-elevation-gate">{props.children}</div>,
@@ -64,6 +73,8 @@ vi.mock("@views/Settings/UserManagement/GroupManagementView", () => ({
 vi.mock("@views/Settings/ExternalIdentity/ExternalIdentityView", () => ({
     default: () => <div data-testid="openid-connect-view" />,
 }));
+
+const signedIn = { authentication_level: 1, factor_knowledge: true, username: "john" };
 
 async function renderSettings(path: string) {
     const rootRoute = createRootRoute({
@@ -102,7 +113,7 @@ async function renderSettings(path: string) {
 
     const client = createTestQueryClient();
 
-    client.setQueryData(stateQueryKey, { authentication_level: 1, factor_knowledge: true, username: "john" });
+    client.setQueryData(stateQueryKey, signedIn);
 
     render(
         <QueryClientProvider client={client}>
@@ -141,6 +152,10 @@ it("renders the group management view on its route", async () => {
     expect(screen.getByTestId("settings-layout")).toContainElement(screen.getByTestId("admin-elevation-gate"));
 });
 
+beforeEach(() => {
+    vi.mocked(getState).mockReset().mockResolvedValue(signedIn);
+});
+
 it.each([
     ["the session ends", () => vi.mocked(getState).mockResolvedValue({ authentication_level: 0 } as any)],
     ["the state cannot be retrieved", () => vi.mocked(getState).mockRejectedValue(new Error("failed"))],
@@ -148,6 +163,11 @@ it.each([
     const { client, router } = await renderSettings("/settings/security?rd=x");
 
     expect(await screen.findByTestId("security-view")).toBeInTheDocument();
+    await waitFor(() => expect(getState).toHaveBeenCalled());
+    await act(async () => {
+        await client.refetchQueries({ queryKey: stateQueryKey });
+    });
+    expect(router.state.location.pathname).toBe("/settings/security");
 
     change();
     await act(async () => {
@@ -157,4 +177,25 @@ it.each([
     expect(await screen.findByTestId("index-view")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
     expect(router.state.location.search).toEqual({ rd: "x" });
+});
+
+it("remounts the settings page when another user signs in, but not when the same user is refreshed", async () => {
+    const { client } = await renderSettings("/settings/two-factor-authentication");
+    const mount = () => screen.getByTestId("2fa-view").getAttribute("data-mount");
+
+    await screen.findByTestId("2fa-view");
+    await waitFor(() => expect(getState).toHaveBeenCalled());
+    const first = mount();
+
+    await act(async () => {
+        await client.refetchQueries({ queryKey: stateQueryKey });
+    });
+    expect(mount()).toBe(first);
+
+    vi.mocked(getState).mockResolvedValue({ ...signedIn, username: "jane" });
+    await act(async () => {
+        await client.refetchQueries({ queryKey: stateQueryKey });
+    });
+
+    await waitFor(() => expect(mount()).not.toBe(first));
 });

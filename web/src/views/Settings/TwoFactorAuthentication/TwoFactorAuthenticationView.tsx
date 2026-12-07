@@ -28,11 +28,14 @@ const TwoFactorAuthenticationView = function () {
 
     const { data: configuration, error: fetchConfigurationError, refetch: refetchConfiguration } = useConfiguration();
     const {
-        data: userInfo,
+        data: cachedUserInfo,
         error: fetchUserInfoError,
         isFetchedAfterMount: userInfoFetchedAfterMount,
         refetch: refetchUserInfo,
     } = useUserInfoPOST();
+    // Cached user info can predate this visit. Enrollment waits for a response fetched after mounting, which is also
+    // the baseline for whether the first device was just added.
+    const userInfo = userInfoFetchedAfterMount ? cachedUserInfo : undefined;
     const { localStorageMethodAvailable, setLocalStorageMethod } = useLocalStorageMethodContext();
 
     const enabledWebAuthn = configuration?.available_methods.has(SecondFactorMethod.WebAuthn) ?? false;
@@ -53,9 +56,8 @@ const TwoFactorAuthenticationView = function () {
     const hadDevicesBeforeRef = useRef<boolean | null>(null);
     const pendingRegistrationSuccessRef = useRef(false);
 
-    // Cached user info can predate this visit, so only a response fetched after mounting sets the baseline.
     useEffect(() => {
-        if (!userInfo || !userInfoFetchedAfterMount || hadDevicesBeforeRef.current !== null) {
+        if (!userInfo || hadDevicesBeforeRef.current !== null) {
             return;
         }
 
@@ -69,7 +71,7 @@ const TwoFactorAuthenticationView = function () {
                 hadDevicesBeforeRef.current = true;
             }
         }
-    }, [userInfo, userInfoFetchedAfterMount]);
+    }, [userInfo]);
 
     const handleRegistrationSuccess = useCallback(() => {
         if (hadDevicesBeforeRef.current === null) {

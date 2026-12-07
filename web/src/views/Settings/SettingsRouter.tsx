@@ -33,7 +33,9 @@ const SettingsRouter = function () {
 
     return (
         <SettingsLayout>
-            <Outlet />
+            {/* Remounting the page on a user change drops what it holds for the previous user, such as generated
+                recovery codes, including those from a request still in flight. */}
+            <Outlet key={state?.username} />
         </SettingsLayout>
     );
 };

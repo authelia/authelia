@@ -97,7 +97,7 @@ vi.mock("@hooks/WebAuthnCredentials", async () => {
 
 vi.mock("@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel", () => ({
     default: (props: any) => (
-        <div data-testid="otp-panel">
+        <div data-testid="otp-panel" data-has-info={props.info !== undefined}>
             <button data-testid="otp-refresh" onClick={() => props.handleRefreshState()} />
             <button data-testid="otp-register-success" onClick={() => props.onRegistrationSuccess?.()} />
         </div>
@@ -118,7 +118,7 @@ vi.mock("@views/Settings/TwoFactorAuthentication/WebAuthnCredentialsDisabledPane
 
 vi.mock("@views/Settings/TwoFactorAuthentication/WebAuthnCredentialsPanel", () => ({
     default: (props: any) => (
-        <div data-testid="webauthn-panel">
+        <div data-testid="webauthn-panel" data-has-info={props.info !== undefined}>
             <button data-testid="webauthn-refresh" onClick={() => props.handleRefreshState()} />
             <button data-testid="webauthn-register-success" onClick={() => props.onRegistrationSuccess?.()} />
         </div>
@@ -396,6 +396,21 @@ describe("redirect after enrollment", () => {
         fireEvent.click(screen.getByTestId("otp-register-success"));
 
         expect(screen.queryByTestId("redirect-dialog")).not.toBeInTheDocument();
+    });
+
+    it("keeps enrollment blocked until the user info is fetched after mounting", () => {
+        mocks.userInfoFetchedAfterMount = false;
+
+        const { rerender } = render(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("otp-panel")).toHaveAttribute("data-has-info", "false");
+        expect(screen.getByTestId("webauthn-panel")).toHaveAttribute("data-has-info", "false");
+
+        mocks.userInfoFetchedAfterMount = true;
+        rerender(<TwoFactorAuthenticationView />);
+
+        expect(screen.getByTestId("otp-panel")).toHaveAttribute("data-has-info", "true");
+        expect(screen.getByTestId("webauthn-panel")).toHaveAttribute("data-has-info", "true");
     });
 
     it("takes the baseline from the user info fetched after mounting rather than the cached one", () => {
