@@ -13,14 +13,20 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@services/WebAuthn", () => ({
+    cancelWebAuthnCeremony: vi.fn(),
     getWebAuthnOptions: vi.fn(),
     getWebAuthnResult: vi.fn(),
+    isWebAuthnSupported: () => true,
     postWebAuthnResponse: vi.fn(),
 }));
 
 vi.mock("@components/WebAuthnTryIcon", () => ({
     default: (props: any) => (
-        <div data-testid="webauthn-try-icon" data-state={props.webauthnTouchState}>
+        <div
+            data-testid="webauthn-try-icon"
+            data-state={props.webauthnTouchState}
+            data-timeout={props.ceremony ? String(props.ceremony.timeout) : "none"}
+        >
             <button data-testid="retry" onClick={() => props.onRetryClick()} />
         </div>
     ),
@@ -61,6 +67,15 @@ describe("rendering", () => {
         renderMethod();
         expect(screen.getByTestId("webauthn-try-icon")).toBeInTheDocument();
         await waitFor(() => expect(getOptionsMock).toHaveBeenCalled());
+    });
+
+    it("starts the countdown with the challenge timeout", async () => {
+        getOptionsMock.mockResolvedValue({ options: { ...options, timeout: 30000 }, status: 200 } as any);
+        getResultMock.mockReturnValue(new Promise(() => {}) as any);
+
+        render(<SecondFactorMethodWebAuthn onSecondFactorSuccess={vi.fn()} />);
+
+        await waitFor(() => expect(screen.getByTestId("webauthn-try-icon")).toHaveAttribute("data-timeout", "30000"));
     });
 
     it("starts the assertion automatically", async () => {
@@ -128,7 +143,7 @@ describe("assertion", () => {
 
         await expectState(WebAuthnTouchState.Failure);
         expect(console.error).toHaveBeenCalledWith(
-            expect.objectContaining({ message: "Failed to initiate security key sign in process" }),
+            expect.objectContaining({ message: "Unable to start sign in with your passkey or security key" }),
         );
         expect(onSecondFactorSuccess).not.toHaveBeenCalled();
     });
@@ -149,7 +164,7 @@ describe("assertion", () => {
 
         await expectState(WebAuthnTouchState.Failure);
         expect(console.error).toHaveBeenCalledWith(
-            expect.objectContaining({ message: "You cancelled the assertion request" }),
+            expect.objectContaining({ message: "The request timed out or was cancelled" }),
         );
     });
 
@@ -160,7 +175,9 @@ describe("assertion", () => {
 
         await expectState(WebAuthnTouchState.Failure);
         expect(console.error).toHaveBeenCalledWith(
-            expect.objectContaining({ message: "The browser did not respond with the expected attestation data" }),
+            expect.objectContaining({
+                message: "Your browser did not return a response from your passkey or security key",
+            }),
         );
         expect(postResponseMock).not.toHaveBeenCalled();
     });
@@ -172,7 +189,7 @@ describe("assertion", () => {
 
         await expectState(WebAuthnTouchState.Failure);
         expect(console.error).toHaveBeenCalledWith(
-            expect.objectContaining({ message: "The server rejected the security key" }),
+            expect.objectContaining({ message: "Your passkey or security key could not be verified" }),
         );
         expect(onSecondFactorSuccess).not.toHaveBeenCalled();
     });

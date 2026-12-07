@@ -172,7 +172,7 @@ const PasskeyForm = function (props: Props) {
             if (signal.aborted) return;
 
             if (optionsStatus.status !== 200 || optionsStatus.options == null) {
-                fail("Failed to initiate security key sign in process");
+                fail("Unable to start sign in with your passkey or security key");
 
                 return;
             }
@@ -184,13 +184,24 @@ const PasskeyForm = function (props: Props) {
             if (signal.aborted) return;
 
             if (result.result !== AssertionResult.Success) {
+                if (result.result === AssertionResult.FailureAborted) {
+                    if (interactive) {
+                        stopUI();
+                        rearm();
+                    } else {
+                        scheduleRetry();
+                    }
+
+                    return;
+                }
+
                 fail(AssertionResultFailureString(result.result));
 
                 return;
             }
 
             if (result.response == null) {
-                fail("The browser did not respond with the expected attestation data");
+                fail("Your browser did not return a response from your passkey or security key");
 
                 return;
             }
@@ -237,7 +248,7 @@ const PasskeyForm = function (props: Props) {
                 return;
             }
 
-            fail("The server rejected the security key");
+            fail("Your passkey or security key could not be verified");
         } catch (err) {
             if (axios.isCancel(err) || signal.aborted) {
                 stopUI();
@@ -247,7 +258,7 @@ const PasskeyForm = function (props: Props) {
 
             if (interactive) console.error(err);
 
-            fail("Failed to initiate security key sign in process");
+            fail("Unable to start sign in with your passkey or security key");
         }
     };
 
@@ -301,6 +312,7 @@ const PasskeyForm = function (props: Props) {
                     className="w-full"
                     onClick={() => void handleSignIn()}
                     disabled={props.disabled}
+                    aria-busy={loading}
                 >
                     <PasskeyIcon />
                     {translate("Sign in with a passkey")}

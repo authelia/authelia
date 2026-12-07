@@ -7,6 +7,8 @@ import {
     PublicKeyCredentialCreationOptionsJSON,
     PublicKeyCredentialRequestOptionsJSON,
     RegistrationResponseJSON,
+    WebAuthnAbortService,
+    browserSupportsWebAuthn,
     startAuthentication,
     startRegistration,
 } from "@simplewebauthn/browser";
@@ -77,6 +79,7 @@ function getAssertionResultFromDOMException(
             // § 6.3.2 Step 3.
             return AssertionResult.FailureUnrecognized;
         case "AbortError":
+            return AssertionResult.FailureAborted;
         case "NotAllowedError":
             // § 6.3.3 Step 6 and Step 7.
             return AssertionResult.FailureUserConsent;
@@ -99,10 +102,21 @@ function isCeremonyAborted(exception: unknown) {
     return exception.name === "AbortError" || (exception as { code?: string }).code === "ERROR_CEREMONY_ABORTED";
 }
 
+export function isWebAuthnSupported() {
+    return browserSupportsWebAuthn();
+}
+
+export function cancelWebAuthnCeremony() {
+    WebAuthnAbortService.cancelCeremony();
+}
+
 export async function getWebAuthnOptions(signal?: AbortSignal): Promise<PublicKeyCredentialRequestOptionsStatus> {
     let response: AxiosResponse<ServiceResponse<CredentialRequest>>;
 
-    response = await axios.get<ServiceResponse<CredentialRequest>>(WebAuthnAssertionPath, { signal });
+    response = await axios.get<ServiceResponse<CredentialRequest>>(WebAuthnAssertionPath, {
+        signal,
+        validateStatus: validateStatusAuthentication,
+    });
 
     if (response.data.status !== "OK" || response.data.data == null) {
         return {
@@ -127,16 +141,11 @@ export async function getWebAuthnResult(
     try {
         result.response = await startAuthentication({ optionsJSON: options, useBrowserAutofill });
     } catch (e) {
-        const exception = e as DOMException;
-        if (exception) {
-            result.result = getAssertionResultFromDOMException(exception, options);
+        result.result = getAssertionResultFromDOMException(e as DOMException, options);
 
-            if (!isCeremonyAborted(exception)) console.error(exception);
+        if (!isCeremonyAborted(e)) console.error(e);
 
-            return result;
-        } else {
-            console.error(`Unhandled exception occurred during WebAuthn authentication: ${e}`);
-        }
+        return result;
     }
 
     if (result.response == null) {
@@ -167,7 +176,7 @@ export async function postWebAuthnResponse(
             targetURL,
             userCode,
         },
-        { signal },
+        { signal, validateStatus: validateStatusAuthentication },
     );
 }
 
@@ -177,7 +186,10 @@ export async function getWebAuthnPasskeyOptions(
 ): Promise<PublicKeyCredentialRequestOptionsStatus> {
     const path = conditionalMediation ? FirstFactorPasskeyConditionalPath : FirstFactorPasskeyPath;
 
-    const response = await axios.get<ServiceResponse<CredentialRequest>>(path, { signal });
+    const response = await axios.get<ServiceResponse<CredentialRequest>>(path, {
+        signal,
+        validateStatus: validateStatusAuthentication,
+    });
 
     if (response.data.status !== "OK" || response.data.data == null) {
         return {
@@ -221,7 +233,10 @@ export async function postWebAuthnPasskeyResponse(
         targetURL,
     };
 
-    return axios.post<ServiceResponse<SignInResponse>>(FirstFactorPasskeyPath, data, { signal });
+    return axios.post<ServiceResponse<SignInResponse>>(FirstFactorPasskeyPath, data, {
+        signal,
+        validateStatus: validateStatusAuthentication,
+    });
 }
 
 export async function getWebAuthnRegistrationOptions(

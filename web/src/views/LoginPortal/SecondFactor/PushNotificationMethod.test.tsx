@@ -16,6 +16,14 @@ import { RateLimitedError } from "@services/RateLimit";
 import { AuthenticationLevel } from "@services/State";
 import PushNotificationMethod from "@views/LoginPortal/SecondFactor/PushNotificationMethod";
 
+const mocks = vi.hoisted(() => ({
+    createErrorNotification: vi.fn(),
+}));
+
+vi.mock("@contexts/NotificationsContext", () => ({
+    useNotifications: () => ({ createErrorNotification: mocks.createErrorNotification }),
+}));
+
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -390,10 +398,9 @@ describe("device selection", () => {
         fireEvent.click(screen.getByTestId("method-select"));
 
         await waitFor(() =>
-            expect(props.onSignInError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "Device selection was bypassed by Duo policy" }),
-            ),
+            expect(mocks.createErrorNotification).toHaveBeenCalledWith("Device selection was bypassed by Duo policy"),
         );
+        expect(props.onSignInError).not.toHaveBeenCalled();
         expect(screen.getByTestId("success-icon")).toBeInTheDocument();
     });
 

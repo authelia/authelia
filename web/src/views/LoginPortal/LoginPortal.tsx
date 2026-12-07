@@ -329,6 +329,7 @@ const LoginPortal = function (props: Props) {
                     configuration={configuration}
                     duoSelfEnrollment={props.duoSelfEnrollment}
                     onMethodChanged={() => void refetchUserInfo()}
+                    onAuthenticationLevelChanged={fetchState}
                     onAuthenticationSuccess={handleAuthSuccess}
                 />
             ) : null,

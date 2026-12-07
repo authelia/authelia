@@ -2,116 +2,33 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useReducer } from "react";
-
-import axios from "axios";
-import { useTranslation } from "react-i18next";
+import { useEffect } from "react";
 
 import WebAuthnTryIcon from "@components/WebAuthnTryIcon";
-import { useAbortSignal } from "@hooks/Abort";
-import { AssertionResult, AssertionResultFailureString, WebAuthnTouchState } from "@models/WebAuthn";
-import { getWebAuthnOptions, getWebAuthnResult, postWebAuthnResponse } from "@services/WebAuthn";
-
-type ComponentState = {
-    status: WebAuthnTouchState;
-    started: boolean;
-};
-
-type Action = { type: "setStarted"; started: boolean } | { type: "setStatus"; status: WebAuthnTouchState };
-
-const initialState: ComponentState = {
-    started: false,
-    status: WebAuthnTouchState.WaitTouch,
-};
-
-function reducer(state: ComponentState, action: Action): ComponentState {
-    switch (action.type) {
-        case "setStatus":
-            return { ...state, status: action.status };
-        case "setStarted":
-            return { ...state, started: action.started };
-        default:
-            return state;
-    }
-}
+import { useWebAuthnAssertion } from "@hooks/WebAuthnAssertion";
+import { getWebAuthnOptions, postWebAuthnResponse } from "@services/WebAuthn";
 
 export interface Props {
     onSecondFactorSuccess: () => void;
 }
 
 const SecondFactorMethodWebAuthn = function (props: Props) {
-    const [state, dispatch] = useReducer(reducer, initialState);
-    const getSignal = useAbortSignal();
-    const { t: translate } = useTranslation();
-
-    const { started, status } = state;
-
-    const handleRetry = () => {
-        dispatch({ status: WebAuthnTouchState.WaitTouch, type: "setStatus" });
-        dispatch({ started: false, type: "setStarted" });
-    };
-
-    const handleStart = useCallback(async () => {
-        dispatch({ started: true, type: "setStarted" });
-
-        const signal = getSignal();
-
-        try {
-            const optionsStatus = await getWebAuthnOptions(signal);
-
-            if (optionsStatus.status !== 200 || optionsStatus.options == null) {
-                dispatch({ status: WebAuthnTouchState.Failure, type: "setStatus" });
-                console.error(new Error(translate("Failed to initiate security key sign in process")));
-
-                return;
-            }
-
-            const result = await getWebAuthnResult(optionsStatus.options);
-
-            if (signal.aborted) return;
-
-            if (result.result !== AssertionResult.Success) {
-                dispatch({ status: WebAuthnTouchState.Failure, type: "setStatus" });
-
-                console.error(new Error(translate(AssertionResultFailureString(result.result))));
-
-                return;
-            }
-
-            if (result.response == null) {
-                console.error(new Error(translate("The browser did not respond with the expected attestation data")));
-                dispatch({ status: WebAuthnTouchState.Failure, type: "setStatus" });
-
-                return;
-            }
-
-            dispatch({ status: WebAuthnTouchState.InProgress, type: "setStatus" });
-
-            const response = await postWebAuthnResponse(result.response);
-
-            if (signal.aborted) return;
-
-            if (response.data.status === "OK" && response.status === 200) {
-                props.onSecondFactorSuccess();
-                return;
-            }
-
-            console.error(new Error(translate("The server rejected the security key")));
-            dispatch({ status: WebAuthnTouchState.Failure, type: "setStatus" });
-        } catch (err) {
-            if (signal.aborted || axios.isCancel(err)) return;
-            console.error(err);
-            dispatch({ status: WebAuthnTouchState.Failure, type: "setStatus" });
-        }
-    }, [getSignal, props, translate]);
+    const { ceremony, start, state } = useWebAuthnAssertion({
+        getOptions: getWebAuthnOptions,
+        onError: (err) => console.error(err),
+        onSuccess: () => props.onSecondFactorSuccess(),
+        postResponse: (response) => postWebAuthnResponse(response),
+    });
 
     useEffect(() => {
-        if (started) return;
+        start().catch(console.error);
+    }, [start]);
 
-        handleStart().catch(console.error);
-    }, [handleStart, started]);
+    const handleRetry = () => {
+        start().catch(console.error);
+    };
 
-    return <WebAuthnTryIcon onRetryClick={handleRetry} webauthnTouchState={status} />;
+    return <WebAuthnTryIcon ceremony={ceremony} onRetryClick={handleRetry} webauthnTouchState={state} />;
 };
 
 export default SecondFactorMethodWebAuthn;

@@ -2,20 +2,18 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-import axios from "axios";
 import { useTranslation } from "react-i18next";
 
 import WebAuthnTryIcon from "@components/WebAuthnTryIcon";
 import { RedirectionURL } from "@constants/SearchParams";
-import { useAbortSignal } from "@hooks/Abort";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
 import { useQueryParam } from "@hooks/QueryParam";
-import { AssertionResult, AssertionResultFailureString, WebAuthnTouchState } from "@models/WebAuthn";
+import { useWebAuthnAssertion } from "@hooks/WebAuthnAssertion";
 import { AuthenticationLevel } from "@services/State";
-import { getWebAuthnOptions, getWebAuthnResult, postWebAuthnResponse } from "@services/WebAuthn";
+import { getWebAuthnOptions, postWebAuthnResponse } from "@services/WebAuthn";
 import MethodContainer, { State as MethodContainerState } from "@views/LoginPortal/SecondFactor/MethodContainer";
 
 export interface Props {
@@ -23,6 +21,7 @@ export interface Props {
     authenticationLevel: AuthenticationLevel;
     registered: boolean;
 
+    onMethodSelectionClick?: () => void;
     onRegisterClick: () => void;
     onSignInError: (_err: Error) => void;
     onSignInSuccess: (_redirectURL: string | undefined) => void;
@@ -34,13 +33,13 @@ const WebAuthnMethod = function (props: Props) {
     const redirectionURL = useQueryParam(RedirectionURL);
     const { flow, id: flowID, subflow } = useFlow();
     const userCode = useUserCode();
-    const getSignal = useAbortSignal();
 
-    const stateReducer = (_state: WebAuthnTouchState, action: { type: WebAuthnTouchState }) => action.type;
-
-    const [state, dispatch] = useReducer(stateReducer, WebAuthnTouchState.WaitTouch);
-
-    const { onSignInError, onSignInSuccess } = props;
+    const { ceremony, start, state } = useWebAuthnAssertion({
+        getOptions: getWebAuthnOptions,
+        onError: props.onSignInError,
+        onSuccess: props.onSignInSuccess,
+        postResponse: (response) => postWebAuthnResponse(response, redirectionURL, flowID, flow, subflow, userCode),
+    });
 
     const doInitiateSignIn = useCallback(async () => {
         // If user is already authenticated, we don't initiate sign in process.
@@ -48,77 +47,8 @@ const WebAuthnMethod = function (props: Props) {
             return;
         }
 
-        const signal = getSignal();
-
-        try {
-            dispatch({ type: WebAuthnTouchState.WaitTouch });
-            const optionsStatus = await getWebAuthnOptions(signal);
-
-            if (optionsStatus.status !== 200 || optionsStatus.options == null) {
-                dispatch({ type: WebAuthnTouchState.Failure });
-                onSignInError(new Error(translate("Failed to initiate security key sign in process")));
-
-                return;
-            }
-
-            const result = await getWebAuthnResult(optionsStatus.options);
-
-            if (signal.aborted) return;
-
-            if (result.result !== AssertionResult.Success) {
-                dispatch({ type: WebAuthnTouchState.Failure });
-
-                onSignInError(new Error(translate(AssertionResultFailureString(result.result))));
-
-                return;
-            }
-
-            if (result.response == null) {
-                onSignInError(new Error(translate("The browser did not respond with the expected attestation data")));
-                dispatch({ type: WebAuthnTouchState.Failure });
-
-                return;
-            }
-
-            dispatch({ type: WebAuthnTouchState.InProgress });
-
-            const response = await postWebAuthnResponse(
-                result.response,
-                redirectionURL,
-                flowID,
-                flow,
-                subflow,
-                userCode,
-            );
-
-            if (signal.aborted) return;
-
-            if (response.data.status === "OK" && response.status === 200) {
-                onSignInSuccess(response.data.data ? response.data.data.redirect : undefined);
-                return;
-            }
-
-            onSignInError(new Error(translate("The server rejected the security key")));
-            dispatch({ type: WebAuthnTouchState.Failure });
-        } catch (err) {
-            if (signal.aborted || axios.isCancel(err)) return;
-            console.error(err);
-            onSignInError(new Error(translate("Failed to initiate security key sign in process")));
-            dispatch({ type: WebAuthnTouchState.Failure });
-        }
-    }, [
-        props.registered,
-        props.authenticationLevel,
-        getSignal,
-        redirectionURL,
-        flowID,
-        flow,
-        subflow,
-        userCode,
-        onSignInError,
-        translate,
-        onSignInSuccess,
-    ]);
+        await start();
+    }, [props.registered, props.authenticationLevel, start]);
 
     const doInitiateSignInRef = useRef(doInitiateSignIn);
 
@@ -140,13 +70,18 @@ const WebAuthnMethod = function (props: Props) {
     return (
         <MethodContainer
             id={props.id}
-            title={translate("Security Key")}
-            explanation={translate("Touch the token of your security key")}
+            title={translate("Passkey or Security Key")}
+            explanation={translate("Use your passkey or security key to continue")}
             registered={props.registered}
             state={methodState}
             onRegisterClick={props.onRegisterClick}
         >
-            <WebAuthnTryIcon onRetryClick={doInitiateSignIn} webauthnTouchState={state} />
+            <WebAuthnTryIcon
+                ceremony={ceremony}
+                onMethodSelectionClick={props.onMethodSelectionClick}
+                onRetryClick={doInitiateSignIn}
+                webauthnTouchState={state}
+            />
         </MethodContainer>
     );
 };

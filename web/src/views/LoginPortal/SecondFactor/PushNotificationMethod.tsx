@@ -13,6 +13,7 @@ import RateLimitCountdown from "@components/RateLimitCountdown";
 import SuccessIcon from "@components/SuccessIcon";
 import { Button } from "@components/UI/Button";
 import { RedirectionURL } from "@constants/SearchParams";
+import { useNotifications } from "@contexts/NotificationsContext";
 import { useAbortSignal } from "@hooks/Abort";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
@@ -55,6 +56,7 @@ export interface Props {
 
 const PushNotificationMethod = function (props: Props) {
     const { t: translate } = useTranslation();
+    const { createErrorNotification } = useNotifications();
 
     const { flow, id: flowID, subflow } = useFlow();
     const userCode = useUserCode();
@@ -148,7 +150,7 @@ const PushNotificationMethod = function (props: Props) {
                     break;
                 }
                 case "allow":
-                    onSignInError(new Error(translate("Device selection was bypassed by Duo policy")));
+                    createErrorNotification(translate("Device selection was bypassed by Duo policy"));
                     setState(State.Success);
                     break;
                 case "deny":
@@ -166,7 +168,7 @@ const PushNotificationMethod = function (props: Props) {
             console.error(err);
             onSignInError(new Error(translate("There was an issue fetching Duo device(s)")));
         }
-    }, [getSignal, onSignInError, translate, props.duoSelfEnrollment, processDevices, state]);
+    }, [getSignal, createErrorNotification, onSignInError, translate, props.duoSelfEnrollment, processDevices, state]);
 
     const handleSignIn = useCallback(async () => {
         if (props.authenticationLevel === AuthenticationLevel.TwoFactor) {

@@ -258,13 +258,13 @@ func TestHandle2FAResponse(t *testing.T) {
 		mock.Assert200OK(t, nil)
 	})
 
-	t.Run("ShouldHandleMalformedTargetURI", func(t *testing.T) {
+	t.Run("ShouldReplyOKWhenTargetURIMalformed", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
 
 		Handle2FAResponse(mock.Ctx, "!@#not a uri")
 
-		mock.Assert200KO(t, messageMFAValidationFailed)
+		mock.Assert200OK(t, nil)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpUnsafeTargetURI, regexpAnyError)
 	})
@@ -275,7 +275,7 @@ func TestHandle2FAResponse(t *testing.T) {
 
 		Handle2FAResponse(mock.Ctx, "https://user:secret@app.example.com/%zz")
 
-		mock.Assert200KO(t, messageMFAValidationFailed)
+		mock.Assert200OK(t, nil)
 
 		assert.NotContains(t, mock.Hook.LastEntry().Message, "secret")
 	})
@@ -286,7 +286,7 @@ func TestHandle2FAResponse(t *testing.T) {
 
 		Handle2FAResponse(mock.Ctx, "//user:secret@app.example.com/%zz")
 
-		mock.Assert200KO(t, messageMFAValidationFailed)
+		mock.Assert200OK(t, nil)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred determining if the URI '//app.example.com/%zz' is safe to redirect to as it could not be parsed", "error occurred parsing object url: parse \"//app.example.com/%zz\": invalid url")
 	})

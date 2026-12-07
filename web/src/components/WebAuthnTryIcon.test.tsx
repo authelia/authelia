@@ -5,6 +5,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import WebAuthnTryIcon from "@components/WebAuthnTryIcon";
+import { useTimer } from "@hooks/Timer";
 import { WebAuthnTouchState } from "@models/WebAuthn";
 
 const mockTrigger = vi.fn();
@@ -27,6 +28,10 @@ vi.mock("@components/FailureIcon", () => ({
 
 vi.mock("@components/FingerTouchIcon", () => ({
     default: () => <div data-testid="finger-touch" />,
+}));
+
+vi.mock("@components/UI/Spinner", () => ({
+    Spinner: () => <div data-testid="spinner" />,
 }));
 
 vi.mock("@views/LoginPortal/SecondFactor/IconWithContext", () => ({
@@ -71,6 +76,129 @@ it("retries on retry button click", () => {
     const button = screen.getByRole("button");
     fireEvent.click(button);
     expect(mockOnRetryClick).toHaveBeenCalledTimes(1);
+});
+
+it("announces the waiting status", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.WaitTouch} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Use your passkey or security key to continue");
+});
+
+it("announces the verifying status", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.InProgress} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Verifying");
+});
+
+it("labels the countdown", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.WaitTouch} />);
+    expect(screen.getByRole("progressbar", { name: "Time remaining to respond" })).toBeInTheDocument();
+});
+
+it("focuses retry when failed", () => {
+    const { rerender } = render(
+        <WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.WaitTouch} />,
+    );
+
+    rerender(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.Failure} />);
+
+    expect(screen.getByRole("button", { name: "Retry" })).toHaveFocus();
+});
+
+it("focuses another sign in method when unsupported", () => {
+    render(
+        <WebAuthnTryIcon
+            onMethodSelectionClick={vi.fn()}
+            onRetryClick={mockOnRetryClick}
+            webauthnTouchState={WebAuthnTouchState.Unsupported}
+        />,
+    );
+
+    expect(screen.getByRole("button", { name: "Use another sign in method" })).toHaveFocus();
+});
+
+it("explains an unsupported browser when no other method can be selected", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.Unsupported} />);
+
+    expect(screen.getByText("Your browser does not support the WebAuthn protocol")).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("does not run the countdown before the ceremony starts", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.WaitTouch} />);
+    expect(mockTrigger).not.toHaveBeenCalled();
     expect(mockClear).toHaveBeenCalledTimes(1);
+});
+
+it("runs the countdown for the ceremony timeout", () => {
+    render(
+        <WebAuthnTryIcon
+            ceremony={{ timeout: 60000 }}
+            onRetryClick={mockOnRetryClick}
+            webauthnTouchState={WebAuthnTouchState.WaitTouch}
+        />,
+    );
+    expect(vi.mocked(useTimer)).toHaveBeenLastCalledWith(60000);
+    expect(mockTrigger).toHaveBeenCalledTimes(1);
+});
+
+it("does not run the countdown when the ceremony has no timeout", () => {
+    render(
+        <WebAuthnTryIcon
+            ceremony={{}}
+            onRetryClick={mockOnRetryClick}
+            webauthnTouchState={WebAuthnTouchState.WaitTouch}
+        />,
+    );
+    expect(mockTrigger).not.toHaveBeenCalled();
+    expect(mockClear).toHaveBeenCalledTimes(1);
+});
+
+it("restarts the countdown for a new ceremony", () => {
+    const { rerender } = render(
+        <WebAuthnTryIcon
+            ceremony={{ timeout: 60000 }}
+            onRetryClick={mockOnRetryClick}
+            webauthnTouchState={WebAuthnTouchState.WaitTouch}
+        />,
+    );
+
+    rerender(
+        <WebAuthnTryIcon
+            ceremony={{ timeout: 60000 }}
+            onRetryClick={mockOnRetryClick}
+            webauthnTouchState={WebAuthnTouchState.WaitTouch}
+        />,
+    );
+
     expect(mockTrigger).toHaveBeenCalledTimes(2);
+});
+
+it("displays progress when in progress", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.InProgress} />);
+    expect(screen.getByTestId("spinner").parentElement).not.toHaveClass("hidden");
+    expect(screen.getByTestId("finger-touch").parentElement).toHaveClass("hidden");
+    expect(screen.getByTestId("failure-icon").parentElement).toHaveClass("hidden");
+});
+
+it("displays failure without retry when unsupported", () => {
+    render(<WebAuthnTryIcon onRetryClick={mockOnRetryClick} webauthnTouchState={WebAuthnTouchState.Unsupported} />);
+    expect(screen.getByTestId("failure-icon").parentElement).not.toHaveClass("hidden");
+    expect(screen.getByTestId("spinner").parentElement).toHaveClass("hidden");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("offers another sign in method when unsupported", () => {
+    const onMethodSelectionClick = vi.fn();
+
+    render(
+        <WebAuthnTryIcon
+            onMethodSelectionClick={onMethodSelectionClick}
+            onRetryClick={mockOnRetryClick}
+            webauthnTouchState={WebAuthnTouchState.Unsupported}
+        />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Use another sign in method" }));
+
+    expect(onMethodSelectionClick).toHaveBeenCalledTimes(1);
+    expect(mockOnRetryClick).not.toHaveBeenCalled();
 });

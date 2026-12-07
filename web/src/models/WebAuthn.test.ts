@@ -14,13 +14,13 @@ import {
 it("returns correct strings for assertion result failures", () => {
     expect(AssertionResultFailureString(AssertionResult.Success)).toBe("");
     expect(AssertionResultFailureString(AssertionResult.FailureUserConsent)).toBe(
-        "You cancelled the assertion request",
+        "The request timed out or was cancelled",
     );
     expect(AssertionResultFailureString(AssertionResult.FailureU2FFacetID)).toBe(
         "The server responded with an invalid Facet ID for the URL",
     );
     expect(AssertionResultFailureString(AssertionResult.FailureSyntax)).toBe(
-        "The assertion challenge was rejected as malformed or incompatible by your browser",
+        "Your browser rejected the sign in request as malformed or incompatible",
     );
     expect(AssertionResultFailureString(AssertionResult.FailureWebAuthnNotSupported)).toBe(
         "Your browser does not support the WebAuthn protocol",

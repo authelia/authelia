@@ -166,6 +166,23 @@ describe("sign in", () => {
         expect(props.onAuthenticationSuccess).not.toHaveBeenCalled();
     });
 
+    it("marks the button busy while signing in", async () => {
+        let resolve: (value: unknown) => void = () => {};
+        getResultMock.mockReturnValue(new Promise((r) => (resolve = r)) as any);
+
+        renderForm();
+
+        expect(getButton()).toHaveAttribute("aria-busy", "false");
+
+        fireEvent.click(getButton());
+
+        await waitFor(() => expect(getButton()).toHaveAttribute("aria-busy", "true"));
+
+        resolve({ response: { id: "credential-id" }, result: AssertionResult.Success });
+
+        await waitFor(() => expect(getButton()).toHaveAttribute("aria-busy", "false"));
+    });
+
     it("completes the passkey assertion and reports success", async () => {
         const { props } = renderForm();
 
@@ -237,7 +254,7 @@ describe("failures", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "Failed to initiate security key sign in process" }),
+                expect.objectContaining({ message: "Unable to start sign in with your passkey or security key" }),
             ),
         );
         expect(props.onAuthenticationStop).toHaveBeenCalled();
@@ -253,7 +270,7 @@ describe("failures", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "Failed to initiate security key sign in process" }),
+                expect.objectContaining({ message: "Unable to start sign in with your passkey or security key" }),
             ),
         );
     });
@@ -267,9 +284,21 @@ describe("failures", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "You cancelled the assertion request" }),
+                expect.objectContaining({ message: "The request timed out or was cancelled" }),
             ),
         );
+        expect(postResponseMock).not.toHaveBeenCalled();
+    });
+
+    it("stays silent when the ceremony is aborted", async () => {
+        getResultMock.mockResolvedValue({ result: AssertionResult.FailureAborted } as any);
+
+        const { props } = renderForm();
+
+        fireEvent.click(getButton());
+
+        await waitFor(() => expect(props.onAuthenticationStop).toHaveBeenCalled());
+        expect(props.onAuthenticationError).not.toHaveBeenCalled();
         expect(postResponseMock).not.toHaveBeenCalled();
     });
 
@@ -297,7 +326,7 @@ describe("failures", () => {
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    message: "The browser did not respond with the expected attestation data",
+                    message: "Your browser did not return a response from your passkey or security key",
                 }),
             ),
         );
@@ -313,7 +342,7 @@ describe("failures", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "The server rejected the security key" }),
+                expect.objectContaining({ message: "Your passkey or security key could not be verified" }),
             ),
         );
         expect(props.onAuthenticationSuccess).not.toHaveBeenCalled();
@@ -328,7 +357,7 @@ describe("failures", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "The server rejected the security key" }),
+                expect.objectContaining({ message: "Your passkey or security key could not be verified" }),
             ),
         );
     });
@@ -342,7 +371,7 @@ describe("failures", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "Failed to initiate security key sign in process" }),
+                expect.objectContaining({ message: "Unable to start sign in with your passkey or security key" }),
             ),
         );
         expect(console.error).toHaveBeenCalled();
@@ -464,7 +493,7 @@ describe("conditional mediation", () => {
 
         await waitFor(() =>
             expect(props.onAuthenticationError).toHaveBeenCalledWith(
-                expect.objectContaining({ message: "The server rejected the security key" }),
+                expect.objectContaining({ message: "Your passkey or security key could not be verified" }),
             ),
         );
     });

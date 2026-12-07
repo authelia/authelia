@@ -54,8 +54,8 @@ export enum AssertionResult {
     FailureUnknown,
     FailureUnknownSecurity,
     FailureWebAuthnNotSupported,
-    FailureChallenge,
     FailureUnrecognized,
+    FailureAborted,
 }
 
 export function AssertionResultFailureString(result: AssertionResult) {
@@ -63,11 +63,11 @@ export function AssertionResultFailureString(result: AssertionResult) {
         case AssertionResult.Success:
             return "";
         case AssertionResult.FailureUserConsent:
-            return "You cancelled the assertion request";
+            return "The request timed out or was cancelled";
         case AssertionResult.FailureU2FFacetID:
             return "The server responded with an invalid Facet ID for the URL";
         case AssertionResult.FailureSyntax:
-            return "The assertion challenge was rejected as malformed or incompatible by your browser";
+            return "Your browser rejected the sign in request as malformed or incompatible";
         case AssertionResult.FailureWebAuthnNotSupported:
             return "Your browser does not support the WebAuthn protocol";
         case AssertionResult.FailureUnrecognized:
@@ -157,8 +157,13 @@ export function toTransportName(transport: string) {
     }
 }
 
+export interface WebAuthnCeremony {
+    timeout?: number;
+}
+
 export enum WebAuthnTouchState {
     WaitTouch = 1,
     InProgress = 2,
     Failure = 3,
+    Unsupported = 4,
 }

@@ -25,6 +25,7 @@ import { useQueryParam } from "@hooks/QueryParam";
 import LoginLayout from "@layouts/LoginLayout";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postFirstFactor } from "@services/Password";
+import { isWebAuthnSupported } from "@services/WebAuthn";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 import ExternalIdentityForm from "@views/LoginPortal/FirstFactor/ExternalIdentityForm";
 import ExternalIdentityLinkNotice from "@views/LoginPortal/FirstFactor/ExternalIdentityLinkNotice";
@@ -358,7 +359,7 @@ const FirstFactorForm = function (props: Props) {
                             {loading ? <Spinner size={20} className="ml-2 h-5 w-5" /> : null}
                         </Button>
                     </div>
-                    {props.passkeyLogin ? (
+                    {props.passkeyLogin && isWebAuthnSupported() ? (
                         <PasskeyForm
                             disabled={disabled || loading || externalLoading}
                             rememberMe={props.rememberMe}

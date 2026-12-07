@@ -593,7 +593,7 @@ func (s *StandaloneSuite) TestRequestMethodScenario() {
 }
 
 func (s *StandaloneSuite) TestAvailableMethodsScenario() {
-	suite.Run(s.T(), NewAvailableMethodsScenario([]string{"TIME-BASED ONE-TIME PASSWORD", "SECURITY KEY - WEBAUTHN"}))
+	suite.Run(s.T(), NewAvailableMethodsScenario([]string{"TIME-BASED ONE-TIME PASSWORD", "PASSKEY OR SECURITY KEY"}))
 }
 
 func (s *StandaloneSuite) TestRedirectionURLScenario() {

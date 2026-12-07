@@ -20,7 +20,7 @@ import {
 } from "@constants/Routes";
 import { SecondFactorMethod } from "@models/Methods";
 import { parseSearch, stringifySearch } from "@root/router/Search";
-import { AuthenticationLevel } from "@services/State";
+import { AuthenticationLevel, getState } from "@services/State";
 import { setPreferred2FAMethod } from "@services/UserInfo";
 import SecondFactorForm, {
     OneTimePasswordMethodView,
@@ -77,6 +77,11 @@ vi.mock("@constants/Routes", () => ({
     SettingsTwoFactorAuthenticationSubRoute: "/2fa",
 }));
 
+vi.mock("@services/State", async () => ({
+    ...(await vi.importActual<typeof import("@services/State")>("@services/State")),
+    getState: vi.fn(),
+}));
+
 vi.mock("@services/UserInfo", () => ({
     setPreferred2FAMethod: vi.fn(),
 }));
@@ -123,7 +128,12 @@ vi.mock("@views/LoginPortal/SecondFactor/OneTimePasswordMethod", () => ({
 
 vi.mock("@views/LoginPortal/SecondFactor/WebAuthnMethod", () => ({
     default: (props: any) => (
-        <div data-testid="webauthn-method" data-registered={String(props.registered)}>
+        <div
+            data-testid="webauthn-method"
+            data-registered={String(props.registered)}
+            data-method-selection={String(props.onMethodSelectionClick !== undefined)}
+        >
+            <button data-testid="webauthn-method-selection" onClick={() => props.onMethodSelectionClick?.()} />
             <button data-testid="webauthn-register" onClick={() => props.onRegisterClick()} />
             <button data-testid="webauthn-error" onClick={() => props.onSignInError(new Error("key failed"))} />
             <button data-testid="webauthn-success" onClick={() => props.onSignInSuccess("https://example.com")} />
@@ -160,12 +170,14 @@ vi.mock("@views/LoginPortal/SecondFactor/RecoveryCodeMethod", () => ({
 }));
 
 const setPreferredMock = vi.mocked(setPreferred2FAMethod);
+const getStateMock = vi.mocked(getState);
 
 const defaultProps = {
     authenticationLevel: AuthenticationLevel.OneFactor,
     configuration: { available_methods: new Set([SecondFactorMethod.TOTP, SecondFactorMethod.WebAuthn]) },
     duoSelfEnrollment: false,
     factorKnowledge: true,
+    onAuthenticationLevelChanged: vi.fn(),
     onAuthenticationSuccess: vi.fn(),
     onMethodChanged: vi.fn(),
     userInfo: {
@@ -219,6 +231,7 @@ function createFormRouter(props: any, route: string) {
 async function renderForm(props: Record<string, any> = {}, route = "/totp") {
     const merged = {
         ...defaultProps,
+        onAuthenticationLevelChanged: vi.fn(),
         onAuthenticationSuccess: vi.fn(),
         onMethodChanged: vi.fn(),
         ...props,
@@ -241,6 +254,7 @@ beforeEach(() => {
     mocks.localStorageMethodAvailable = false;
     mocks.supportsWebAuthn = true;
     setPreferredMock.mockResolvedValue(undefined as any);
+    getStateMock.mockResolvedValue({ authentication_level: AuthenticationLevel.OneFactor } as any);
 });
 
 afterEach(() => {
@@ -355,7 +369,7 @@ describe("method callbacks", () => {
 
         fireEvent.click(screen.getByTestId("otp-error"));
 
-        expect(mocks.createErrorNotification).toHaveBeenCalledWith("otp failed");
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("otp failed"));
     });
 
     it("surfaces WebAuthn errors as notifications", async () => {
@@ -364,7 +378,7 @@ describe("method callbacks", () => {
 
         fireEvent.click(screen.getByTestId("webauthn-error"));
 
-        expect(mocks.createErrorNotification).toHaveBeenCalledWith("key failed");
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("key failed"));
     });
 
     it("surfaces push errors as notifications", async () => {
@@ -373,7 +387,54 @@ describe("method callbacks", () => {
 
         fireEvent.click(screen.getByTestId("push-error"));
 
-        expect(mocks.createErrorNotification).toHaveBeenCalledWith("push failed");
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("push failed"));
+    });
+
+    it("does not report a level change when the session is unchanged", async () => {
+        const { props } = await renderForm({}, "/totp");
+        await screen.findByTestId("otp-method");
+
+        fireEvent.click(screen.getByTestId("otp-error"));
+
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("otp failed"));
+        expect(props.onAuthenticationLevelChanged).not.toHaveBeenCalled();
+    });
+
+    it("reports an expired session instead of the method error", async () => {
+        getStateMock.mockResolvedValue({ authentication_level: AuthenticationLevel.Unauthenticated } as any);
+
+        const { props } = await renderForm({}, "/webauthn");
+        await screen.findByTestId("webauthn-method");
+
+        fireEvent.click(screen.getByTestId("webauthn-error"));
+
+        await waitFor(() => expect(props.onAuthenticationLevelChanged).toHaveBeenCalledTimes(1));
+        expect(mocks.createErrorNotification).toHaveBeenCalledWith("Your session has expired");
+        expect(mocks.createErrorNotification).not.toHaveBeenCalledWith("key failed");
+    });
+
+    it("continues without an error when the session is already two factor", async () => {
+        getStateMock.mockResolvedValue({ authentication_level: AuthenticationLevel.TwoFactor } as any);
+
+        const { props } = await renderForm({}, "/totp");
+        await screen.findByTestId("otp-method");
+
+        fireEvent.click(screen.getByTestId("otp-error"));
+
+        await waitFor(() => expect(props.onAuthenticationLevelChanged).toHaveBeenCalledTimes(1));
+        expect(mocks.createErrorNotification).not.toHaveBeenCalled();
+    });
+
+    it("surfaces the method error when the state cannot be retrieved", async () => {
+        getStateMock.mockRejectedValue(new Error("network"));
+
+        const { props } = await renderForm({}, "/push");
+        await screen.findByTestId("push-method");
+
+        fireEvent.click(screen.getByTestId("push-error"));
+
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("push failed"));
+        expect(props.onAuthenticationLevelChanged).not.toHaveBeenCalled();
     });
 
     it("forwards a successful one-time password sign in", async () => {
@@ -411,6 +472,20 @@ describe("method selection", () => {
         fireEvent.click(screen.getByText("Methods"));
 
         await waitFor(() => expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute("data-open", "true"));
+    });
+
+    it("opens the dialog from the WebAuthn method", async () => {
+        await renderForm({}, "/webauthn");
+
+        fireEvent.click(await screen.findByTestId("webauthn-method-selection"));
+
+        await waitFor(() => expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute("data-open", "true"));
+    });
+
+    it("does not offer method selection to the WebAuthn method when only one method is available", async () => {
+        await renderForm({ configuration: { available_methods: new Set([SecondFactorMethod.WebAuthn]) } }, "/webauthn");
+
+        expect(await screen.findByTestId("webauthn-method")).toHaveAttribute("data-method-selection", "false");
     });
 
     it("closes the dialog", async () => {
@@ -497,7 +572,7 @@ describe("recovery code mode", () => {
         fireEvent.click(await screen.findByText("Use a recovery code instead"));
         fireEvent.click(await screen.findByTestId("recovery-error"));
 
-        expect(mocks.createErrorNotification).toHaveBeenCalledWith("recovery failed");
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("recovery failed"));
     });
 
     it("forwards a successful recovery code sign in", async () => {
