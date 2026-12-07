@@ -13,6 +13,7 @@ import { useUserCode } from "@hooks/OpenIDConnect";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRateLimit } from "@hooks/RateLimit";
 import { useUserInfoTOTPConfiguration } from "@hooks/UserInfoTOTPConfiguration";
+import { SecondFactorRequirement } from "@models/Methods";
 import { completeTOTPSignIn } from "@services/OneTimePassword";
 import { RateLimitedError } from "@services/RateLimit";
 import { AuthenticationLevel } from "@services/State";
@@ -24,6 +25,7 @@ export interface Props {
     id: string;
     authenticationLevel: AuthenticationLevel;
     registered: boolean;
+    secondFactorRequirement?: SecondFactorRequirement;
 
     onRegisterClick: () => void;
     onSignInError: (_err: Error) => void;
@@ -152,6 +154,7 @@ const OneTimePasswordMethod = function (props: Props) {
             explanation={translate("Enter One-Time Password")}
             registered={props.registered}
             state={methodState}
+            secondFactorRequirement={props.secondFactorRequirement}
             onRegisterClick={props.onRegisterClick}
         >
             <div>

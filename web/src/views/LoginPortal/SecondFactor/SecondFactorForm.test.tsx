@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
-import { SecondFactorMethod } from "@models/Methods";
+import { SecondFactorMethod, SecondFactorRequirement } from "@models/Methods";
 import { AuthenticationLevel } from "@services/State";
 import { setPreferred2FAMethod } from "@services/UserInfo";
 import SecondFactorForm from "@views/LoginPortal/SecondFactor/SecondFactorForm";
@@ -69,6 +69,10 @@ vi.mock("@layouts/LoginLayout", () => ({
     ),
 }));
 
+vi.mock("@components/ContinueButton", () => ({
+    default: (props: any) => <div data-testid="continue-button" data-url={props.url} />,
+}));
+
 vi.mock("@components/LogoutButton", () => ({
     default: () => <button data-testid="logout-button">Logout</button>,
 }));
@@ -93,7 +97,11 @@ vi.mock("@views/LoginPortal/SecondFactor/MethodSelectionDialog", () => ({
 
 vi.mock("@views/LoginPortal/SecondFactor/OneTimePasswordMethod", () => ({
     default: (props: any) => (
-        <div data-testid="otp-method" data-registered={String(props.registered)}>
+        <div
+            data-testid="otp-method"
+            data-registered={String(props.registered)}
+            data-requirement={String(props.secondFactorRequirement)}
+        >
             <button data-testid="otp-register" onClick={() => props.onRegisterClick()} />
             <button data-testid="otp-error" onClick={() => props.onSignInError(new Error("otp failed"))} />
             <button data-testid="otp-success" onClick={() => props.onSignInSuccess("https://example.com")} />
@@ -103,7 +111,11 @@ vi.mock("@views/LoginPortal/SecondFactor/OneTimePasswordMethod", () => ({
 
 vi.mock("@views/LoginPortal/SecondFactor/WebAuthnMethod", () => ({
     default: (props: any) => (
-        <div data-testid="webauthn-method" data-registered={String(props.registered)}>
+        <div
+            data-testid="webauthn-method"
+            data-registered={String(props.registered)}
+            data-requirement={String(props.secondFactorRequirement)}
+        >
             <button data-testid="webauthn-register" onClick={() => props.onRegisterClick()} />
             <button data-testid="webauthn-error" onClick={() => props.onSignInError(new Error("key failed"))} />
             <button data-testid="webauthn-success" onClick={() => props.onSignInSuccess("https://example.com")} />
@@ -113,7 +125,11 @@ vi.mock("@views/LoginPortal/SecondFactor/WebAuthnMethod", () => ({
 
 vi.mock("@views/LoginPortal/SecondFactor/PushNotificationMethod", () => ({
     default: (props: any) => (
-        <div data-testid="push-method" data-self-enrollment={String(props.duoSelfEnrollment)}>
+        <div
+            data-testid="push-method"
+            data-self-enrollment={String(props.duoSelfEnrollment)}
+            data-requirement={String(props.secondFactorRequirement)}
+        >
             <button data-testid="push-selection" onClick={() => props.onSelectionClick()} />
             <button data-testid="push-error" onClick={() => props.onSignInError(new Error("push failed"))} />
             <button data-testid="push-success" onClick={() => props.onSignInSuccess("https://example.com")} />
@@ -270,6 +286,37 @@ describe("method routes", () => {
     it("renders the password method", async () => {
         renderForm({}, "/password");
         expect(await screen.findByTestId("password-method")).toBeInTheDocument();
+    });
+
+    it.each([
+        ["/totp", "otp-method"],
+        ["/webauthn", "webauthn-method"],
+        ["/push", "push-method"],
+    ])("passes the second factor requirement to the method at %s", async (route, testID) => {
+        renderForm({ secondFactorRequirement: SecondFactorRequirement.NotRequired }, route);
+        expect(await screen.findByTestId(testID)).toHaveAttribute(
+            "data-requirement",
+            String(SecondFactorRequirement.NotRequired),
+        );
+    });
+});
+
+describe("continue button", () => {
+    it("renders the continue button when there is somewhere to continue to", async () => {
+        renderForm({ continueURL: "https://home.example.com" });
+        expect(await screen.findByTestId("continue-button")).toHaveAttribute("data-url", "https://home.example.com");
+    });
+
+    it("does not render the continue button without somewhere to continue to", async () => {
+        renderForm();
+        await screen.findByTestId("otp-method");
+        expect(screen.queryByTestId("continue-button")).not.toBeInTheDocument();
+    });
+
+    it("renders the continue button below the password step", async () => {
+        renderForm({ continueURL: "https://home.example.com", factorKnowledge: false }, "/password");
+        await screen.findByTestId("password-method");
+        expect(screen.getByTestId("continue-button")).toBeInTheDocument();
     });
 });
 

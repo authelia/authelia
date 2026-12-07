@@ -4,6 +4,7 @@
 
 import { useTranslation } from "react-i18next";
 
+import ContinueButton from "@components/ContinueButton";
 import LogoutButton from "@components/LogoutButton";
 import MinimalLayout from "@layouts/MinimalLayout";
 import { UserInfo } from "@models/UserInfo";
@@ -11,6 +12,7 @@ import Authenticated from "@views/LoginPortal/Authenticated";
 
 export interface Props {
     userInfo: UserInfo;
+    continueURL?: string;
 }
 
 const AuthenticatedView = function (props: Props) {
@@ -29,6 +31,7 @@ const AuthenticatedView = function (props: Props) {
                 <div className="my-4 w-full rounded-[10px] border border-border p-8">
                     <Authenticated />
                 </div>
+                {props.continueURL ? <ContinueButton url={props.continueURL} /> : null}
             </div>
         </MinimalLayout>
     );

@@ -26,15 +26,16 @@ import {
 import { useLocalStorageMethodContext } from "@contexts/LocalStorageMethodContext";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
+import { useFlow } from "@hooks/Flow";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoPOST } from "@hooks/UserInfo";
-import { SecondFactorMethod } from "@models/Methods";
+import { SecondFactorMethod, SecondFactorRequirement } from "@models/Methods";
 import { UserInfo } from "@models/UserInfo";
 import { postExternalIdentityStart } from "@services/ExternalIdentity";
-import { checkSafeRedirection } from "@services/SafeRedirection";
+import { checkSafeRedirection, isRequiredLevelMet } from "@services/SafeRedirection";
 import { AuthenticationLevel } from "@services/State";
 import LoadingPage from "@views/LoadingPage/LoadingPage";
 import PasswordChangeRequiredForm from "@views/LoginPortal/PasswordChangeRequired/PasswordChangeRequiredForm";
@@ -52,6 +53,19 @@ export interface Props {
     resetPasswordCustomURL: string;
     registrationURL: string;
 }
+
+interface ContinueTarget {
+    url?: string;
+    secondFactorRequirement: SecondFactorRequirement;
+}
+
+interface ContinueTargetCheck {
+    target: ContinueTarget;
+    url: string;
+}
+
+const ContinueTargetUnknown: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Unknown };
+const ContinueTargetRequired: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Required };
 
 const RedirectionErrorMessage =
     "Redirection was determined to be unsafe and aborted ensure the redirection URL is correct";
@@ -82,9 +96,11 @@ const LoginPortal = function (props: Props) {
     const requestMethod = useQueryParam(RequestMethod);
     const linkProviderParam = useQueryParam(ExternalIdentityLinkProvider);
     const openIDConnectError = useQueryParam(ExternalIdentityError);
+    const { flow } = useFlow();
     const { createErrorNotification } = useNotifications();
     const [firstFactorDisabled, setFirstFactorDisabled] = useState(true);
     const [broadcastRedirect, setBroadcastRedirect] = useState(false);
+    const [continueTargetCheck, setContinueTargetCheck] = useState<ContinueTargetCheck>();
     const linkStartedRef = useRef(false);
     const redirector = useRedirector();
     const { localStorageMethod } = useLocalStorageMethodContext();
@@ -141,6 +157,58 @@ const LoginPortal = function (props: Props) {
         ((configuration?.available_methods?.size === 0 &&
             state.authentication_level >= AuthenticationLevel.OneFactor) ||
             state.authentication_level === AuthenticationLevel.TwoFactor);
+
+    const authenticationLevel = state?.authentication_level;
+    const continueTargetURL = redirectionURL ?? state?.default_redirection_url;
+
+    // A flow or an identity link only stops at the second factor when it requires one, and continues on its own.
+    const continuesOnItsOwn = !!flow || !!linkProvider;
+    const checkContinueTarget =
+        !continuesOnItsOwn &&
+        authenticationLevel !== undefined &&
+        authenticationLevel >= AuthenticationLevel.OneFactor &&
+        !!continueTargetURL &&
+        !(redirectionURL && authenticationComplete);
+
+    useEffect(() => {
+        if (!checkContinueTarget || authenticationLevel === undefined || !continueTargetURL) {
+            return;
+        }
+
+        let cancelled = false;
+
+        (async function () {
+            let target = ContinueTargetUnknown;
+
+            try {
+                const res = await checkSafeRedirection(continueTargetURL);
+
+                if (res?.ok && isRequiredLevelMet(res.required_level, authenticationLevel)) {
+                    target = { secondFactorRequirement: SecondFactorRequirement.NotRequired, url: continueTargetURL };
+                } else if (res?.ok && res.required_level === "two_factor") {
+                    target = ContinueTargetRequired;
+                }
+            } catch (err) {
+                console.error(err);
+            }
+
+            if (!cancelled) {
+                setContinueTargetCheck({ target, url: continueTargetURL });
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [checkContinueTarget, authenticationLevel, continueTargetURL]);
+
+    let continueTarget = ContinueTargetUnknown;
+
+    if (continuesOnItsOwn) {
+        continueTarget = ContinueTargetRequired;
+    } else if (checkContinueTarget && continueTargetCheck?.url === continueTargetURL) {
+        continueTarget = continueTargetCheck.target;
+    }
 
     const handleExternalIdentityLink = useCallback(async () => {
         if (!linkProvider || !authenticationComplete) {
@@ -339,13 +407,18 @@ const LoginPortal = function (props: Props) {
                             userInfo={userInfo}
                             configuration={configuration}
                             duoSelfEnrollment={props.duoSelfEnrollment}
+                            continueURL={continueTarget.url}
+                            secondFactorRequirement={continueTarget.secondFactorRequirement}
                             onMethodChanged={() => fetchUserInfo()}
                             onAuthenticationSuccess={handleAuthSuccess}
                         />
                     ) : null
                 }
             />
-            <Route path={AuthenticatedRoute} element={userInfo ? <AuthenticatedView userInfo={userInfo} /> : null} />
+            <Route
+                path={AuthenticatedRoute}
+                element={userInfo ? <AuthenticatedView userInfo={userInfo} continueURL={continueTarget.url} /> : null}
+            />
         </Routes>
     );
 };

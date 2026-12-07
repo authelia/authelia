@@ -8,6 +8,7 @@ import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { useTranslation } from "react-i18next";
 import { Route, Routes } from "react-router";
 
+import ContinueButton from "@components/ContinueButton";
 import LogoutButton from "@components/LogoutButton";
 import SwitchUserButton from "@components/SwitchUserButton";
 import { Button } from "@components/UI/Button";
@@ -25,7 +26,7 @@ import { useFlowPresent } from "@hooks/Flow";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import LoginLayout from "@layouts/LoginLayout";
 import { Configuration } from "@models/Configuration";
-import { SecondFactorMethod } from "@models/Methods";
+import { SecondFactorMethod, SecondFactorRequirement } from "@models/Methods";
 import { UserInfo } from "@models/UserInfo";
 import { AuthenticationLevel } from "@services/State";
 import { setPreferred2FAMethod } from "@services/UserInfo";
@@ -43,6 +44,8 @@ export interface Props {
     userInfo: UserInfo;
     configuration: Configuration;
     duoSelfEnrollment: boolean;
+    continueURL?: string;
+    secondFactorRequirement?: SecondFactorRequirement;
 
     onMethodChanged: () => void;
     onAuthenticationSuccess: (_redirectURL: string | undefined) => void;
@@ -147,6 +150,7 @@ const SecondFactorForm = function (props: Props) {
                                         authenticationLevel={props.authenticationLevel}
                                         // Whether the user has a TOTP secret registered already
                                         registered={props.userInfo.has_totp}
+                                        secondFactorRequirement={props.secondFactorRequirement}
                                         onRegisterClick={() => {
                                             navigate(`${SettingsRoute}${SettingsTwoFactorAuthenticationSubRoute}`);
                                         }}
@@ -163,6 +167,7 @@ const SecondFactorForm = function (props: Props) {
                                         authenticationLevel={props.authenticationLevel}
                                         // Whether the user has a WebAuthn device registered already
                                         registered={props.userInfo.has_webauthn}
+                                        secondFactorRequirement={props.secondFactorRequirement}
                                         onRegisterClick={() => {
                                             navigate(`${SettingsRoute}${SettingsTwoFactorAuthenticationSubRoute}`);
                                         }}
@@ -179,6 +184,7 @@ const SecondFactorForm = function (props: Props) {
                                         authenticationLevel={props.authenticationLevel}
                                         duoSelfEnrollment={props.duoSelfEnrollment}
                                         registered={props.userInfo.has_duo}
+                                        secondFactorRequirement={props.secondFactorRequirement}
                                         onSelectionClick={props.onMethodChanged}
                                         onSignInError={(err) => createErrorNotification(err.message)}
                                         onSignInSuccess={props.onAuthenticationSuccess}
@@ -201,6 +207,7 @@ const SecondFactorForm = function (props: Props) {
                         </div>
                     ) : null}
                 </div>
+                {props.continueURL ? <ContinueButton url={props.continueURL} /> : null}
             </div>
         </LoginLayout>
     );

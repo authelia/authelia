@@ -11,6 +11,7 @@ import { useConfiguration } from "@hooks/Configuration";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoPOST } from "@hooks/UserInfo";
+import { SecondFactorRequirement } from "@models/Methods";
 import { checkSafeRedirection } from "@services/SafeRedirection";
 import LoginPortal from "@views/LoginPortal/LoginPortal";
 
@@ -73,16 +74,18 @@ vi.mock("@hooks/UserInfo", () => ({
     useUserInfoPOST: vi.fn(),
 }));
 
-vi.mock("@services/SafeRedirection", () => ({
-    checkSafeRedirection: vi.fn(),
-}));
+vi.mock("@services/SafeRedirection", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@services/SafeRedirection")>();
+
+    return { ...actual, checkSafeRedirection: vi.fn() };
+});
 
 vi.mock("@views/LoadingPage/LoadingPage", () => ({
     default: () => <div data-testid="loading-page" />,
 }));
 
 vi.mock("@views/LoginPortal/AuthenticatedView/AuthenticatedView", () => ({
-    default: () => <div data-testid="authenticated-view" />,
+    default: (props: any) => <div data-testid="authenticated-view" data-continue-url={props.continueURL ?? ""} />,
 }));
 
 vi.mock("@views/LoginPortal/FirstFactor/FirstFactorForm", () => ({
@@ -107,7 +110,12 @@ vi.mock("@views/LoginPortal/FirstFactor/FirstFactorForm", () => ({
 
 vi.mock("@views/LoginPortal/SecondFactor/SecondFactorForm", () => ({
     default: (props: any) => (
-        <div data-testid="second-factor-form" data-level={props.authenticationLevel}>
+        <div
+            data-testid="second-factor-form"
+            data-level={props.authenticationLevel}
+            data-continue-url={props.continueURL ?? ""}
+            data-requirement={String(props.secondFactorRequirement)}
+        >
             <button data-testid="sf-method-changed" onClick={() => props.onMethodChanged()} />
             <button
                 data-testid="sf-success-redirect"
@@ -1308,5 +1316,225 @@ describe("external identity notifications and link page", () => {
 
         await waitFor(() => expect(mocks.fetchState).toHaveBeenCalledTimes(1));
         expect(mocks.redirector).not.toHaveBeenCalled();
+    });
+});
+
+describe("continue button", () => {
+    const home = "https://home.example.com";
+    const app = "https://app.example.com";
+
+    const oneFactor = { authentication_level: 1, factor_knowledge: true, username: "test" };
+    const oneFactorPasskey = { authentication_level: 1, factor_knowledge: false, username: "test" };
+    const twoFactor = { authentication_level: 2, factor_knowledge: true, username: "test" };
+
+    const userInfo = {
+        display_name: "test",
+        emails: [],
+        has_duo: false,
+        has_totp: false,
+        has_webauthn: false,
+        method: 1,
+    };
+
+    const renderPortal = (state: Record<string, unknown>, methods: number[] = [1], route = "/2fa/totp") => {
+        vi.mocked(useAutheliaState).mockReturnValue([state as any, mocks.fetchState, false, undefined]);
+        vi.mocked(useConfiguration).mockReturnValue([
+            {
+                available_methods: new Set(methods),
+                password_change_disabled: false,
+                password_reset_disabled: false,
+                recovery_codes_disabled: false,
+            },
+            vi.fn(),
+            false,
+            undefined,
+        ]);
+        vi.mocked(useUserInfoPOST).mockReturnValue([userInfo, mocks.fetchUserInfo, false, undefined]);
+
+        return render(
+            <MemoryRouter initialEntries={[route]}>
+                <LoginPortal {...defaultProps} />
+            </MemoryRouter>,
+        );
+    };
+
+    const expectSecondFactorForm = async (continueURL: string, requirement: SecondFactorRequirement) => {
+        await waitFor(() => {
+            const form = screen.getByTestId("second-factor-form");
+
+            expect(form).toHaveAttribute("data-continue-url", continueURL);
+            expect(form).toHaveAttribute("data-requirement", String(requirement));
+        });
+    };
+
+    const settle = async () => {
+        await act(async () => {});
+    };
+
+    it("offers the default URL after a one factor sign in when it only needs one factor", async () => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+
+        renderPortal({ ...oneFactor, default_redirection_url: home });
+
+        await expectSecondFactorForm(home, SecondFactorRequirement.NotRequired);
+        expect(checkSafeRedirection).toHaveBeenCalledWith(home);
+    });
+
+    it("offers the default URL on the password step after a passkey sign in", async () => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+
+        renderPortal({ ...oneFactorPasskey, default_redirection_url: home }, [1], "/2fa/password");
+
+        await expectSecondFactorForm(home, SecondFactorRequirement.NotRequired);
+    });
+
+    it("offers the rd target over the default URL to an existing one factor session", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+
+        renderPortal({ ...oneFactor, default_redirection_url: home });
+
+        await expectSecondFactorForm(app, SecondFactorRequirement.NotRequired);
+        expect(checkSafeRedirection).toHaveBeenCalledWith(app);
+        expect(checkSafeRedirection).not.toHaveBeenCalledWith(home);
+    });
+
+    it("offers a target which bypasses authentication", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "bypass" });
+
+        renderPortal(oneFactor);
+
+        await expectSecondFactorForm(app, SecondFactorRequirement.NotRequired);
+    });
+
+    it("offers the default URL to a two factor session", async () => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+
+        renderPortal({ ...twoFactor, default_redirection_url: home });
+
+        await expectSecondFactorForm(home, SecondFactorRequirement.NotRequired);
+    });
+
+    it("offers the default URL on the signed in page when no second factor is configured", async () => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+
+        renderPortal({ ...oneFactor, default_redirection_url: home }, [], "/authenticated");
+
+        await waitFor(() =>
+            expect(screen.getByTestId("authenticated-view")).toHaveAttribute("data-continue-url", home),
+        );
+    });
+
+    it("says the second factor is required for an rd target which needs it", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+
+        renderPortal(oneFactor);
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Required);
+    });
+
+    it("says the second factor is required for a default URL which needs it", async () => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+
+        renderPortal({ ...oneFactor, default_redirection_url: home });
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Required);
+    });
+
+    it("offers nothing and checks nothing without an rd target or a default URL", async () => {
+        renderPortal(oneFactor);
+
+        await settle();
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
+        expect(checkSafeRedirection).not.toHaveBeenCalled();
+    });
+
+    it("offers nothing on the signed in page without an rd target or a default URL", async () => {
+        renderPortal(oneFactor, [], "/authenticated");
+
+        await settle();
+
+        expect(screen.getByTestId("authenticated-view")).toHaveAttribute("data-continue-url", "");
+        expect(checkSafeRedirection).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["an unsafe target", { ok: false }],
+        ["a denied target", { ok: true, required_level: "deny" }],
+        ["a target whose level is unknown", { ok: true }],
+    ])("offers nothing for %s", async (_, response) => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue(response as any);
+
+        renderPortal(oneFactor);
+
+        await waitFor(() => expect(checkSafeRedirection).toHaveBeenCalledWith(app));
+        await settle();
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
+        expect(mockCreateErrorNotification).not.toHaveBeenCalled();
+    });
+
+    it("offers nothing when the check fails", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockRejectedValue(new Error("boom"));
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        renderPortal(oneFactor);
+
+        await waitFor(() => expect(checkSafeRedirection).toHaveBeenCalledWith(app));
+        await settle();
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
+
+        consoleError.mockRestore();
+    });
+
+    it("does not offer the previous target while the new one is being checked", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "one_factor" });
+
+        const { rerender } = renderPortal(oneFactor);
+
+        await expectSecondFactorForm(app, SecondFactorRequirement.NotRequired);
+
+        mocks.redirectionURL = home;
+        vi.mocked(checkSafeRedirection).mockReturnValue(new Promise(() => {}));
+
+        rerender(
+            <MemoryRouter initialEntries={["/2fa/totp"]}>
+                <LoginPortal {...defaultProps} />
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => expect(checkSafeRedirection).toHaveBeenCalledWith(home));
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
+    });
+
+    it("leaves an automatic redirection to the rd target alone", async () => {
+        mocks.redirectionURL = app;
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ ok: true, required_level: "two_factor" });
+
+        renderPortal({ ...twoFactor, default_redirection_url: home }, [1], "/");
+
+        await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith(app));
+        await settle();
+
+        expect(checkSafeRedirection).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a flow to continue on its own and keeps saying the second factor is required", async () => {
+        mocks.redirectionURL = app;
+
+        renderPortal({ ...oneFactor, default_redirection_url: home }, [1], "/2fa/totp?flow=openid_connect&flow_id=x");
+
+        await settle();
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Required);
+        expect(checkSafeRedirection).not.toHaveBeenCalled();
     });
 });
