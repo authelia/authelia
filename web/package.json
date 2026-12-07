@@ -22,7 +22,7 @@
     "qrcode.react": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "7.92.0",
+    "react-hook-form": "7.93.0",
     "react-i18next": "18.0.3",
     "react-router": "8.5.3",
     "zxcvbn": "4.4.2"
