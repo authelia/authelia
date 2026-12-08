@@ -592,3 +592,28 @@ describe("dismissal", () => {
         await waitFor(() => expect(setClosed).toHaveBeenCalled());
     });
 });
+
+describe("password length", () => {
+    const testCases = [
+        { invalid: "old", name: "ShouldRejectOldPasswordTooLong", next: "new-secret", old: "a".repeat(257) },
+        { invalid: "new", name: "ShouldRejectNewPasswordTooLong", next: "é".repeat(129), old: "old-secret" },
+    ];
+
+    testCases.forEach((tc) => {
+        it(tc.name, async () => {
+            renderDialog();
+            await waitFor(() => expect(getSubmit()).toBeInTheDocument());
+
+            fillForm(tc.old, tc.next, tc.next);
+            fireEvent.click(getSubmit());
+
+            await waitFor(() =>
+                expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+                    "The password must not be longer than {{max}} bytes",
+                ),
+            );
+            expect(postPasswordChangeMock).not.toHaveBeenCalled();
+            expect(tc.invalid === "old" ? getOldPassword() : getNewPassword()).toHaveAttribute("aria-invalid", "true");
+        });
+    });
+});

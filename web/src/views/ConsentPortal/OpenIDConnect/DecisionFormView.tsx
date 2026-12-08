@@ -31,6 +31,7 @@ import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import LoginLayout from "@layouts/LoginLayout";
 import { UserInfo } from "@models/UserInfo";
+import { PortalSearch } from "@root/router/Search";
 import {
     ConsentGetResponseBody,
     getConsentResponse,
@@ -40,6 +41,7 @@ import {
 } from "@services/ConsentOpenIDConnect";
 import { postFirstFactorReauthenticate } from "@services/Password";
 import { AutheliaState, AuthenticationLevel } from "@services/State";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 import DecisionFormPreConfiguration from "@views/ConsentPortal/OpenIDConnect/DecisionFormPreConfiguration";
 import DecisionFormReauthentication, {
     Props as ReauthenticationProps,
@@ -126,19 +128,19 @@ function DecisionFormView({ state, userInfo }: Props) {
 
     const navigateCompletion = useCallback(
         (decision: string) => {
-            const query = new URLSearchParams();
+            const query: PortalSearch = {};
 
             if (flow) {
-                query.set(Flow, flow);
+                query[Flow] = flow;
             }
 
             if (subflow) {
-                query.set(SubFlow, subflow);
+                query[SubFlow] = subflow;
             }
 
-            query.set(Decision, decision);
+            query[Decision] = decision;
 
-            navigate(ConsentRoute + ConsentCompletionSubRoute, false, false, false, query);
+            navigate(`${ConsentRoute}${ConsentCompletionSubRoute}`, false, false, false, query);
         },
         [flow, navigate, subflow],
     );
@@ -202,6 +204,20 @@ function DecisionFormView({ state, userInfo }: Props) {
 
         if (password.length === 0) {
             setErrorPassword(true);
+
+            focusPassword();
+
+            return;
+        }
+
+        if (isPasswordTooLong(password)) {
+            setErrorPassword(true);
+            setFailure(
+                translate("The password must not be longer than {{max}} bytes", {
+                    max: PasswordMaxLength,
+                    ns: "portal",
+                }),
+            );
 
             focusPassword();
 

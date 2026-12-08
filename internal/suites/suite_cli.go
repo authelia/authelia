@@ -6,6 +6,7 @@ package suites
 
 import (
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -13,6 +14,34 @@ import (
 var cliSuiteName = "CLI"
 
 const cliSuiteFIFOPath = "/tmp/authelia/CLISuite/notification.fifo"
+
+const cliSuiteUsersDir = "cli-users"
+
+func copyCLIUsersFixture() (err error) {
+	var data []byte
+
+	if data, err = os.ReadFile("internal/suites/CLI/users.yml"); err != nil {
+		return err
+	}
+
+	dir := SuiteTmpPath(cliSuiteUsersDir)
+
+	if err = os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+
+	if err = os.Chmod(dir, 0o777); err != nil {
+		return err
+	}
+
+	path := filepath.Join(dir, "users.yml")
+
+	if err = os.WriteFile(path, data, 0o666); err != nil { //nolint:gosec
+		return err
+	}
+
+	return os.Chmod(path, 0o666)
+}
 
 func init() {
 	_ = os.MkdirAll("/tmp/authelia/CLISuite/", 0o700)
@@ -27,6 +56,10 @@ func init() {
 	})
 
 	setup := func(suitePath string) (err error) {
+		if err = copyCLIUsersFixture(); err != nil {
+			return err
+		}
+
 		if err = dockerEnvironment.Up(); err != nil {
 			return err
 		}
@@ -40,6 +73,7 @@ func init() {
 
 	teardown := func(suitePath string) error {
 		err := dockerEnvironment.Down()
+		_ = os.RemoveAll(SuiteTmpPath(cliSuiteUsersDir))
 		_ = os.Remove(SuiteTmpPath("db.sqlite3"))
 		_ = os.Remove(SuiteTmpPath("db.sqlite"))
 		_ = os.RemoveAll(SuiteTmpPath("qr"))

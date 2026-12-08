@@ -42,6 +42,20 @@ func (m *MockFileUserDatabase) EXPECT() *MockFileUserDatabaseMockRecorder {
 	return m.recorder
 }
 
+// GetAllUsers mocks base method.
+func (m *MockFileUserDatabase) GetAllUsers() map[string]FileUserDatabaseUserDetails {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllUsers")
+	ret0, _ := ret[0].(map[string]FileUserDatabaseUserDetails)
+	return ret0
+}
+
+// GetAllUsers indicates an expected call of GetAllUsers.
+func (mr *MockFileUserDatabaseMockRecorder) GetAllUsers() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllUsers", reflect.TypeOf((*MockFileUserDatabase)(nil).GetAllUsers))
+}
+
 // GetUserDetails mocks base method.
 func (m *MockFileUserDatabase) GetUserDetails(username string) (FileUserDatabaseUserDetails, error) {
 	m.ctrl.T.Helper()
@@ -71,28 +85,31 @@ func (mr *MockFileUserDatabaseMockRecorder) Load() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Load", reflect.TypeOf((*MockFileUserDatabase)(nil).Load))
 }
 
-// Save mocks base method.
-func (m *MockFileUserDatabase) Save() error {
+// Reload mocks base method.
+func (m *MockFileUserDatabase) Reload() (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Save")
+	ret := m.ctrl.Call(m, "Reload")
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Reload indicates an expected call of Reload.
+func (mr *MockFileUserDatabaseMockRecorder) Reload() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Reload", reflect.TypeOf((*MockFileUserDatabase)(nil).Reload))
+}
+
+// Replace mocks base method.
+func (m *MockFileUserDatabase) Replace(users map[string]FileUserDatabaseUserDetails) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Replace", users)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// Save indicates an expected call of Save.
-func (mr *MockFileUserDatabaseMockRecorder) Save() *gomock.Call {
+// Replace indicates an expected call of Replace.
+func (mr *MockFileUserDatabaseMockRecorder) Replace(users any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Save", reflect.TypeOf((*MockFileUserDatabase)(nil).Save))
-}
-
-// SetUserDetails mocks base method.
-func (m *MockFileUserDatabase) SetUserDetails(username string, details *FileUserDatabaseUserDetails) {
-	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetUserDetails", username, details)
-}
-
-// SetUserDetails indicates an expected call of SetUserDetails.
-func (mr *MockFileUserDatabaseMockRecorder) SetUserDetails(username, details any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetUserDetails", reflect.TypeOf((*MockFileUserDatabase)(nil).SetUserDetails), username, details)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Replace", reflect.TypeOf((*MockFileUserDatabase)(nil).Replace), users)
 }

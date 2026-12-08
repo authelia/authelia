@@ -2,16 +2,17 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRemoteCall } from "@hooks/RemoteCall";
+import { useQuery } from "@tanstack/react-query";
+
 import {
     getUserInfoTOTPConfiguration,
     getUserInfoTOTPConfigurationOptional,
 } from "@services/UserInfoTOTPConfiguration";
 
-export function useUserInfoTOTPConfiguration() {
-    return useRemoteCall(getUserInfoTOTPConfiguration);
+export function useUserInfoTOTPConfiguration(enabled: boolean = true) {
+    return useQuery({ enabled, queryFn: getUserInfoTOTPConfiguration, queryKey: ["user", "totp", "required"] });
 }
 
-export function useUserInfoTOTPConfigurationOptional() {
-    return useRemoteCall(getUserInfoTOTPConfigurationOptional);
+export function useUserInfoTOTPConfigurationOptional(enabled: boolean = true) {
+    return useQuery({ enabled, queryFn: getUserInfoTOTPConfigurationOptional, queryKey: ["user", "totp", "optional"] });
 }

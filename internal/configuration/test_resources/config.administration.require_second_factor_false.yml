@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+---
+administration:
+  elevated_session:
+    require_second_factor: false
+...

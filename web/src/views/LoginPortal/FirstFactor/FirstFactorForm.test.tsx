@@ -13,16 +13,16 @@ const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
     navigate: vi.fn(),
     postMessage: vi.fn(),
-    queryParams: {} as Record<string, null | string>,
-    userCode: null as null | string,
+    queryParams: {} as Record<string, string | undefined>,
+    userCode: undefined as string | undefined,
 }));
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("react-router", async () => {
-    const actual = await vi.importActual("react-router");
+vi.mock("@tanstack/react-router", async () => {
+    const actual = await vi.importActual("@tanstack/react-router");
     return { ...actual, useNavigate: () => mocks.navigate };
 });
 
@@ -40,7 +40,7 @@ vi.mock("broadcast-channel", () => {
 });
 
 vi.mock("@hooks/QueryParam", () => ({
-    useQueryParam: (name: string) => mocks.queryParams[name] ?? null,
+    useQueryParam: (name: string) => mocks.queryParams[name],
 }));
 
 vi.mock("@hooks/Flow", () => ({
@@ -155,7 +155,7 @@ beforeEach(() => {
     mocks.capsLockModified = null;
     mocks.channelListeners = [];
     mocks.queryParams = {};
-    mocks.userCode = null;
+    mocks.userCode = undefined;
     postFirstFactorMock.mockReset();
 });
 
@@ -319,12 +319,12 @@ describe("sign in", () => {
             "john",
             "secret",
             false,
-            null,
-            null,
+            undefined,
+            undefined,
             "flow-id",
             "flow",
             "subflow",
-            null,
+            undefined,
         );
     });
 
@@ -629,7 +629,7 @@ describe("reset password", () => {
 
         fireEvent.click(screen.getByText("Reset password?"));
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/reset-password/step1");
+        expect(mocks.navigate).toHaveBeenCalledWith({ to: "/reset-password/step1" });
     });
 
     it("opens the custom reset password URL when configured", () => {
@@ -762,5 +762,22 @@ describe("passkey integration", () => {
         renderForm({ passkeyLogin: true, rememberMe: true });
 
         expect(screen.getByTestId("passkey-form")).toHaveAttribute("data-remember-me", "true");
+    });
+});
+
+describe("password length", () => {
+    it("rejects a password longer than the maximum bytes without a request", async () => {
+        const { props } = renderForm();
+
+        fireEvent.change(getUsername(), { target: { value: "john" } });
+        fireEvent.change(getPassword(), { target: { value: "é".repeat(129) } });
+        fireEvent.click(screen.getByRole("button", { name: /Sign in/ }));
+
+        await waitFor(() => expect(getPassword()).toHaveAttribute("aria-invalid", "true"));
+        expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+            "The password must not be longer than {{max}} bytes",
+        );
+        expect(postFirstFactorMock).not.toHaveBeenCalled();
+        expect(props.onAuthenticationStart).not.toHaveBeenCalled();
     });
 });

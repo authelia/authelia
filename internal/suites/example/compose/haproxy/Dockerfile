@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-FROM haproxy:3.4.8-alpine@sha256:8aa6458a9d22a8364a2d2ee9ce93de0cc4a2789e3cf63f0b44adc972863724d7
+FROM haproxy:3.5.0-alpine@sha256:3a59e9cdcd338d3281c2af5e0382cf3ac887c1b8f478685b8ffb4980dd36c785
 USER root
 
 RUN \

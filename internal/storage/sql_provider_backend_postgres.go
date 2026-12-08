@@ -52,6 +52,9 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlInsertOAuth2ConsentPreConfiguration = fmt.Sprintf(queryFmtInsertOAuth2ConsentPreConfigurationPostgreSQL, tableOAuth2ConsentPreConfiguration)
 	provider.sqlUpsertCachedData = fmt.Sprintf(queryFmtUpsertCachedDataPostgreSQL, tableCachedData)
 	provider.sqlUpsertSession = fmt.Sprintf(queryFmtUpsertSessionPostgreSQL, tableSession)
+	provider.sqlUpsertNewUserMetadata = fmt.Sprintf(queryFmtUpsertNewUserMetadataPostgreSQL, tableUserMetadata)
+	provider.sqlUpsertUserMetadataSignInByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsernamePostgreSQL, tableUserMetadata)
+	provider.sqlUpsertUserMetadataPasswordChangedByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsernamePostgreSQL, tableUserMetadata)
 	provider.sqlLockRecoveryCodesByUsername = fmt.Sprintf(queryFmtLockRecoveryCodesByUsernamePostgreSQL, tableRecoveryCodesLock)
 
 	// PostgreSQL requires rebinding of any query that contains a '?' placeholder to use the '$#' notation placeholders.
@@ -68,10 +71,12 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlConsumeIdentityVerification = provider.db.Rebind(provider.sqlConsumeIdentityVerification)
 	provider.sqlRevokeIdentityVerification = provider.db.Rebind(provider.sqlRevokeIdentityVerification)
 	provider.sqlSelectIdentityVerification = provider.db.Rebind(provider.sqlSelectIdentityVerification)
+	provider.sqlDeleteIdentityVerificationsByUsername = provider.db.Rebind(provider.sqlDeleteIdentityVerificationsByUsername)
 
 	provider.sqlInsertOneTimeCode = provider.db.Rebind(provider.sqlInsertOneTimeCode)
 	provider.sqlConsumeOneTimeCode = provider.db.Rebind(provider.sqlConsumeOneTimeCode)
 	provider.sqlRevokeOneTimeCode = provider.db.Rebind(provider.sqlRevokeOneTimeCode)
+	provider.sqlRevokeOneTimeCodeByID = provider.db.Rebind(provider.sqlRevokeOneTimeCodeByID)
 	provider.sqlSelectOneTimeCode = provider.db.Rebind(provider.sqlSelectOneTimeCode)
 	provider.sqlSelectOneTimeCodeBySignature = provider.db.Rebind(provider.sqlSelectOneTimeCodeBySignature)
 	provider.sqlSelectOneTimeCodeByID = provider.db.Rebind(provider.sqlSelectOneTimeCodeByID)
@@ -173,6 +178,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlDeleteStaleOAuth2ConsentSessions = provider.db.Rebind(provider.sqlDeleteStaleOAuth2ConsentSessions)
 	provider.sqlUpdateOAuth2ConsentSessionGranted = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionGranted)
 	provider.sqlUpdateOAuth2ConsentSessionBinding = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionBinding)
+	provider.sqlUpdateOAuth2ConsentSessionSubjectClear = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionSubjectClear)
 	provider.sqlSelectOAuth2ConsentSessionByChallengeID = provider.db.Rebind(provider.sqlSelectOAuth2ConsentSessionByChallengeID)
 
 	provider.sqlInsertOAuth2AccessTokenSession = provider.db.Rebind(provider.sqlInsertOAuth2AccessTokenSession)
@@ -230,6 +236,21 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlUpdateOAuth2RefreshTokenSessionRequest = provider.db.Rebind(provider.sqlUpdateOAuth2RefreshTokenSessionRequest)
 
 	provider.sqlSelectOAuth2BlacklistedJTI = provider.db.Rebind(provider.sqlSelectOAuth2BlacklistedJTI)
+
+	provider.sqlSelectUserMetadataByUsername = provider.db.Rebind(provider.sqlSelectUserMetadataByUsername)
+	provider.sqlSelectAllUserInfoAndMetadata = provider.db.Rebind(provider.sqlSelectAllUserInfoAndMetadata)
+	provider.sqlSelectUserInfoAndMetadataByUsername = provider.db.Rebind(provider.sqlSelectUserInfoAndMetadataByUsername)
+	provider.sqlDeleteUserMetadataByUsername = provider.db.Rebind(provider.sqlDeleteUserMetadataByUsername)
+	provider.sqlDeleteUserPreferencesByUsername = provider.db.Rebind(provider.sqlDeleteUserPreferencesByUsername)
+	provider.sqlDeleteWebAuthnUsersByUsername = provider.db.Rebind(provider.sqlDeleteWebAuthnUsersByUsername)
+	provider.sqlRevokeOAuth2ConsentPreConfigurationsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2ConsentPreConfigurationsByUsername)
+	provider.sqlExpireOAuth2ConsentSessionsByUsername = provider.db.Rebind(provider.sqlExpireOAuth2ConsentSessionsByUsername)
+	provider.sqlRevokeOAuth2AccessTokenSessionsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2AccessTokenSessionsByUsername)
+	provider.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2AuthorizeCodeSessionsByUsername)
+	provider.sqlRevokeOAuth2DeviceCodeSessionsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2DeviceCodeSessionsByUsername)
+	provider.sqlRevokeOAuth2OpenIDConnectSessionsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2OpenIDConnectSessionsByUsername)
+	provider.sqlRevokeOAuth2PKCERequestSessionsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2PKCERequestSessionsByUsername)
+	provider.sqlRevokeOAuth2RefreshTokenSessionsByUsername = provider.db.Rebind(provider.sqlRevokeOAuth2RefreshTokenSessionsByUsername)
 
 	provider.schema = config.Storage.PostgreSQL.Schema
 

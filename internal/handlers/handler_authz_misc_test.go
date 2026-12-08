@@ -7,7 +7,9 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -475,13 +477,25 @@ func TestAuthzShouldNotHonorTheSessionCookieAlone(t *testing.T) {
 }
 
 type testDelayer struct {
-	cached bool
+	cached     bool
+	delayed    bool
+	successful bool
 }
 
-func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, _ *bool) {}
+func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, successful *bool) {
+	d.delayed = true
 
-func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, _ *bool) {
+	if successful != nil {
+		d.successful = *successful
+	}
+}
+
+func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, successful *bool) {
 	d.cached = true
+
+	if successful != nil {
+		d.successful = *successful
+	}
 }
 
 type mismatchedCookieDomainManager struct {
@@ -687,6 +701,69 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionAudience(t *testing.T) {
 			} else {
 				assert.ErrorContains(t, err, tc.expected)
 			}
+		})
+	}
+}
+
+func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testing.T) {
+	testCases := []struct {
+		name      string
+		stateless bool
+	}{
+		{"ShouldAuthorizeStatefulIntrospection", false},
+		{"ShouldAuthorizeStatelessIntrospection", true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			client := newTestOIDCClientCredentialsClient(t)
+			client.AccessTokenSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
+			client.AccessTokenSignedResponseKeyID = testOIDCKeyID
+			client.Audience = []string{"https://app.example.com/"}
+
+			config := newTestOIDCConfig(t)
+			config.Discovery.JWTResponseAccessTokens = true
+			config.EnableJWTAccessTokenStatelessIntrospection = tc.stateless
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+			setupTestOIDCProvider(t, mock, config)
+			setupTestOIDCSessionStore(t, mock)
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+				testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
+				oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
+				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
+				oidc.FormParameterScope:           []string{testOIDCScopeBearerAuthz},
+				testOIDCFormParameterAudience:     []string{"https://app.example.com/"},
+			})
+
+			OAuth2TokenPOST(mock.Ctx, rw, r)
+
+			require.Equal(t, http.StatusOK, rw.Code)
+
+			token, ok := getTestOAuth2ErrorResponse(t, rw)["access_token"].(string)
+
+			require.True(t, ok)
+			require.True(t, strings.HasPrefix(token, "eyJ"))
+
+			target, err := url.ParseRequestURI("https://app.example.com")
+			require.NoError(t, err)
+
+			object := authorization.NewObject(target, fasthttp.MethodGet)
+
+			authn := &Authn{Header: HeaderAuthorization{Authorization: &model.Authorization{}}}
+
+			require.NoError(t, authn.Header.Authorization.ParseBearer(token))
+
+			_, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object)
+
+			require.NoError(t, err)
+			assert.Equal(t, testOIDCClientCredentialsID, clientID)
+			assert.True(t, ccs)
+			assert.Equal(t, authentication.OneFactor, level)
 		})
 	}
 }

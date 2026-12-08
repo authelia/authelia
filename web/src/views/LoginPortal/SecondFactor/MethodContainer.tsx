@@ -18,7 +18,6 @@ export enum State {
 export interface Props {
     id: string;
     title: string;
-    duoSelfEnrollment: boolean;
     registered: boolean;
     explanation: string;
     state: State;
@@ -31,12 +30,7 @@ export interface Props {
 const DefaultMethodContainer = function (props: Props) {
     const { t: translate } = useTranslation();
 
-    let registerMessage;
-    if (props.registered) {
-        registerMessage = props.title === translate("Push Notification") ? "" : translate("Manage devices");
-    } else {
-        registerMessage = translate("Register device");
-    }
+    const registerMessage = props.registered ? translate("Manage devices") : translate("Register device");
 
     let container: ReactNode;
     let stateClass: string = "";
@@ -46,7 +40,7 @@ const DefaultMethodContainer = function (props: Props) {
             stateClass = "state-already-authenticated";
             break;
         case State.NOT_REGISTERED:
-            container = <NotRegisteredContainer title={props.title} duoSelfEnrollment={props.duoSelfEnrollment} />;
+            container = <NotRegisteredContainer canRegister={props.onRegisterClick !== undefined} />;
             stateClass = "state-not-registered";
             break;
         case State.METHOD:
@@ -72,8 +66,7 @@ const DefaultMethodContainer = function (props: Props) {
                     {translate("Select a Device")}
                 </button>
             ) : null}
-            {(props.onRegisterClick && props.title !== "Push Notification") ||
-            (props.onRegisterClick && props.title === "Push Notification" && props.duoSelfEnrollment) ? (
+            {props.onRegisterClick ? (
                 <button
                     id={"register-link"}
                     className="text-base text-primary underline-offset-4 hover:underline"
@@ -87,20 +80,14 @@ const DefaultMethodContainer = function (props: Props) {
 };
 
 interface NotRegisteredContainerProps {
-    readonly title: string;
-    readonly duoSelfEnrollment: boolean;
+    readonly canRegister: boolean;
 }
 
 function NotRegisteredContainer(props: NotRegisteredContainerProps) {
     const { t: translate } = useTranslation();
-    let infoText;
-    if (props.title === translate("Push Notification")) {
-        infoText = props.duoSelfEnrollment
-            ? translate("Register your first device by clicking on the link below")
-            : translate("Contact your administrator to register a device");
-    } else {
-        infoText = translate("Register your first device by clicking on the link below");
-    }
+    const infoText = props.canRegister
+        ? translate("Register your first device by clicking on the link below")
+        : translate("Contact your administrator to register a device");
 
     return (
         <Fragment>

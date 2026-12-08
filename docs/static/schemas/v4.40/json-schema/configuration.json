@@ -188,7 +188,31 @@
             "MOVE",
             "PROPFIND",
             "PROPPATCH",
-            "UNLOCK"
+            "UNLOCK",
+            "ACL",
+            "BASELINE-CONTROL",
+            "BIND",
+            "CHECKIN",
+            "CHECKOUT",
+            "LABEL",
+            "LINK",
+            "MERGE",
+            "MKACTIVITY",
+            "MKCALENDAR",
+            "MKREDIRECTREF",
+            "MKWORKSPACE",
+            "ORDERPATCH",
+            "PRI",
+            "QUERY",
+            "REBIND",
+            "REPORT",
+            "SEARCH",
+            "UNBIND",
+            "UNCHECKOUT",
+            "UNLINK",
+            "UPDATE",
+            "UPDATEREDIRECTREF",
+            "VERSION-CONTROL"
           ]
         },
         {
@@ -210,7 +234,31 @@
               "MOVE",
               "PROPFIND",
               "PROPPATCH",
-              "UNLOCK"
+              "UNLOCK",
+              "ACL",
+              "BASELINE-CONTROL",
+              "BIND",
+              "CHECKIN",
+              "CHECKOUT",
+              "LABEL",
+              "LINK",
+              "MERGE",
+              "MKACTIVITY",
+              "MKCALENDAR",
+              "MKREDIRECTREF",
+              "MKWORKSPACE",
+              "ORDERPATCH",
+              "PRI",
+              "QUERY",
+              "REBIND",
+              "REPORT",
+              "SEARCH",
+              "UNBIND",
+              "UNCHECKOUT",
+              "UNLINK",
+              "UPDATE",
+              "UPDATEREDIRECTREF",
+              "VERSION-CONTROL"
             ]
           },
           "type": "array",
@@ -328,6 +376,109 @@
       "pattern": "^(udp[46]?:\\/\\/)?([^:\\/]*(:\\d+)|[^:\\/]+(:\\d+)?)(\\/.*)?$",
       "format": "uri"
     },
+    "Administration": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enables administration interface features.",
+          "default": false
+        },
+        "admin_group": {
+          "type": "string",
+          "title": "Admin Group",
+          "description": "The Group that will allow a user to access authelia administration features.",
+          "default": "authelia-admin"
+        },
+        "enable_user_management": {
+          "type": "boolean",
+          "title": "Enable User Management",
+          "description": "Enables the user management interface for users with the admin_group group.",
+          "default": false
+        },
+        "elevated_session": {
+          "$ref": "#/$defs/AdministrationElevatedSession",
+          "title": "Elevated Session",
+          "description": "Administration options for obtaining an administrator Elevated Session which is required for the administration features."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Administration represents the administration configuration."
+    },
+    "AdministrationElevatedSession": {
+      "properties": {
+        "code_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Code Lifespan",
+          "description": "The lifespan of the randomly generated administrator One Time Code after which it's considered invalid."
+        },
+        "elevation_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Elevation Lifespan",
+          "description": "The lifespan of the administrator elevation after initially validating the One-Time Code before it expires."
+        },
+        "characters": {
+          "type": "integer",
+          "maximum": 12,
+          "minimum": 6,
+          "title": "OTP Characters",
+          "description": "Number of characters in the generated administrator OTP codes.",
+          "default": 8
+        },
+        "require_second_factor": {
+          "type": "boolean",
+          "title": "Require Second Factor",
+          "description": "Requires the administrator use a second factor to obtain and use an administrator elevated session.",
+          "default": true
+        },
+        "require_reauthentication": {
+          "type": "string",
+          "enum": [
+            "password",
+            "second_factor",
+            "any"
+          ],
+          "title": "Require Reauthentication",
+          "description": "Requires the administrator has recently authenticated using the specified method before an administrator elevated session can be obtained or used. When not configured it defaults to second_factor if require_second_factor is enabled and a second factor method is enabled, otherwise it defaults to password."
+        },
+        "reauthentication_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Reauthentication Lifespan",
+          "description": "The duration after an authentication during which it satisfies the administrator reauthentication requirement. When not configured it defaults to the elevation_lifespan value, and it must not be lower than the elevation_lifespan value."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AdministrationElevatedSession represents the tunable aspects of the administrator elevated session."
+    },
     "AuthenticationBackend": {
       "properties": {
         "password_reset": {
@@ -359,11 +510,312 @@
           "$ref": "#/$defs/AuthenticationBackendLDAP",
           "title": "LDAP Backend",
           "description": "The LDAP authentication backend configuration."
+        },
+        "external_identity": {
+          "$ref": "#/$defs/AuthenticationBackendExternalIdentity",
+          "title": "External Identity",
+          "description": "The external identity configuration."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackend represents the configuration related to the authentication backend."
+    },
+    "AuthenticationBackendExternalIdentity": {
+      "properties": {
+        "providers": {
+          "items": {
+            "$ref": "#/$defs/AuthenticationBackendExternalIdentityProvider"
+          },
+          "type": "array",
+          "title": "Providers",
+          "description": "The list of external identity providers users may authenticate with."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendExternalIdentity represents the external identity configuration."
+    },
+    "AuthenticationBackendExternalIdentityProvider": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "title": "ID",
+          "description": "The unique identifier for this provider which appears in URLs and stored links."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "openid_connect",
+            "discord",
+            "plex",
+            "github"
+          ],
+          "title": "Type",
+          "description": "The type of the external identity provider.",
+          "default": "openid_connect"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name",
+          "description": "The display name for this provider shown on the login page."
+        },
+        "logo_uri": {
+          "type": "string",
+          "format": "uri",
+          "title": "Logo URI",
+          "description": "The URL of a logo for this provider which is displayed on its sign in button."
+        },
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "title": "Issuer",
+          "description": "The issuer identifier of the external provider."
+        },
+        "client_id": {
+          "type": "string",
+          "title": "Client ID",
+          "description": "The client identifier issued to Authelia by the external provider."
+        },
+        "client_secret": {
+          "type": "string",
+          "title": "Client Secret",
+          "description": "The client secret issued to Authelia by the external provider."
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Scopes",
+          "description": "The scopes requested from the external provider.",
+          "default": [
+            "openid",
+            "profile",
+            "email"
+          ]
+        },
+        "authorization_response_iss_parameter_supported": {
+          "type": "boolean",
+          "title": "Authorization Response Issuer Parameter Supported",
+          "description": "Requires the external provider to send the iss parameter in the authorization response as described by RFC9207. This is also required when the discovery document advertises support for it.",
+          "default": false
+        },
+        "require_pushed_authorization_requests": {
+          "type": "boolean",
+          "title": "Require Pushed Authorization Requests",
+          "description": "Sends every authorization request to the external provider as a Pushed Authorization Request as described by RFC9126. Pushed Authorization Requests are also used when the discovery document requires them.",
+          "default": false
+        },
+        "authorization_parameters": {
+          "patternProperties": {
+            ".*": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "title": "Authorization Parameters",
+          "description": "Additional parameters included in every authorization request sent to the external provider. The openid_connect type sends the prompt parameter with the value login unless it is configured here, and parameters with an empty value are not sent."
+        },
+        "shared_redirect_uri": {
+          "type": "boolean",
+          "title": "Shared Redirect URI",
+          "description": "Uses the redirect URI shared by every provider configured to use it rather than the redirect URI of this provider. An authorization response delivered to the shared redirect URI must include the iss parameter described by RFC9207.",
+          "default": false
+        },
+        "response_mode": {
+          "type": "string",
+          "enum": [
+            "query",
+            "form_post"
+          ],
+          "title": "Response Mode",
+          "description": "The response mode the external provider is asked to deliver the authorization response with.",
+          "default": "query"
+        },
+        "token_endpoint_auth_method": {
+          "type": "string",
+          "enum": [
+            "client_secret_basic",
+            "client_secret_post",
+            "none"
+          ],
+          "title": "Token Endpoint Auth Method",
+          "description": "The client authentication method used at the token endpoint.",
+          "default": "client_secret_basic"
+        },
+        "id_token_signed_response_alg": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "ID Token Signed Response Algorithm",
+          "description": "The JWS algorithm the ID Token must be signed with. When not configured it is selected from the algorithms the discovery document advertises, preferring RS256, and is RS256 when discovery is disabled."
+        },
+        "userinfo_signed_response_alg": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "UserInfo Signed Response Algorithm",
+          "description": "The JWS algorithm the UserInfo Response must be signed with. When not configured the UserInfo Response must not be signed."
+        },
+        "pkce": {
+          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderPKCE",
+          "title": "PKCE",
+          "description": "Proof Key for Code Exchange configuration."
+        },
+        "authentication_methods_reference": {
+          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderAMR",
+          "title": "Authentication Methods Reference",
+          "description": "Configures the handling of the amr claim from this provider."
+        },
+        "discovery": {
+          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderDiscovery",
+          "title": "Discovery",
+          "description": "Configures OpenID Connect Discovery 1.0 behavior for this provider."
+        },
+        "endpoints": {
+          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderEndpoints",
+          "title": "Endpoints",
+          "description": "Explicit endpoints which override or replace discovery."
+        },
+        "claims_mapping": {
+          "patternProperties": {
+            ".*": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "title": "Claims Mapping",
+          "description": "Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', 'email', and 'amr', or which refuse the sign in with 'disabled'. Only configured claims are overridden."
+        },
+        "jwks": {
+          "items": {
+            "$ref": "#/$defs/JWK"
+          },
+          "type": "array",
+          "title": "JSON Web Keys",
+          "description": "Inline JSON Web Keys used to verify ID Tokens instead of fetching them."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "client_id"
+      ],
+      "description": "AuthenticationBackendExternalIdentityProvider represents a single external identity provider."
+    },
+    "AuthenticationBackendExternalIdentityProviderAMR": {
+      "properties": {
+        "trust": {
+          "type": "boolean",
+          "title": "Trust",
+          "description": "Trusts the amr claim from this provider and merges it into the session authentication method references.",
+          "default": false
+        },
+        "default": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Default",
+          "description": "The amr values merged into the session authentication method references when this provider does not assert any, or in place of the values it asserts when override is enabled."
+        },
+        "override": {
+          "type": "boolean",
+          "title": "Override",
+          "description": "Merges the default amr values into the session authentication method references in place of any values this provider asserts.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendExternalIdentityProviderAMR represents the amr claim handling for a provider."
+    },
+    "AuthenticationBackendExternalIdentityProviderDiscovery": {
+      "properties": {
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables OpenID Connect Discovery 1.0 requiring all endpoints to be explicitly configured.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendExternalIdentityProviderDiscovery represents the discovery configuration for a provider."
+    },
+    "AuthenticationBackendExternalIdentityProviderEndpoints": {
+      "properties": {
+        "authorization": {
+          "type": "string",
+          "format": "uri",
+          "title": "Authorization Endpoint",
+          "description": "The authorization endpoint of the external provider."
+        },
+        "token": {
+          "type": "string",
+          "format": "uri",
+          "title": "Token Endpoint",
+          "description": "The token endpoint of the external provider."
+        },
+        "userinfo": {
+          "type": "string",
+          "format": "uri",
+          "title": "UserInfo Endpoint",
+          "description": "The UserInfo endpoint of the external provider."
+        },
+        "jwks": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Web Key Set URI",
+          "description": "The JSON Web Key Set URI of the external provider."
+        },
+        "pushed_authorization_request": {
+          "type": "string",
+          "format": "uri",
+          "title": "Pushed Authorization Request Endpoint",
+          "description": "The Pushed Authorization Request endpoint of the external provider."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendExternalIdentityProviderEndpoints represents explicit endpoints for a provider."
+    },
+    "AuthenticationBackendExternalIdentityProviderPKCE": {
+      "properties": {
+        "challenge_method": {
+          "type": "string",
+          "enum": [
+            "S256"
+          ],
+          "title": "Challenge Method",
+          "description": "The PKCE code challenge method.",
+          "default": "S256"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendExternalIdentityProviderPKCE represents the PKCE configuration for a provider."
     },
     "AuthenticationBackendExtraAttribute": {
       "properties": {
@@ -409,6 +861,11 @@
           "$ref": "#/$defs/AuthenticationBackendFileSearch",
           "title": "Search",
           "description": "Configures the user searching behavior."
+        },
+        "user_management": {
+          "$ref": "#/$defs/AuthenticationBackendFileUserManagement",
+          "title": "User Management",
+          "description": "The File User Management properties."
         },
         "extra_attributes": {
           "patternProperties": {
@@ -726,6 +1183,21 @@
       "type": "object",
       "description": "AuthenticationBackendFileSearch represents the configuration related to file-based backend searching."
     },
+    "AuthenticationBackendFileUserManagement": {
+      "properties": {
+        "required_attributes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Required Attributes",
+          "description": "The attributes required for new users."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendFileUserManagement represents the user management configuration for the file authentication backend."
+    },
     "AuthenticationBackendLDAP": {
       "properties": {
         "address": {
@@ -816,6 +1288,11 @@
           "$ref": "#/$defs/AuthenticationBackendLDAPAttributes",
           "title": "Attributes",
           "description": "The LDAP directory server attributes."
+        },
+        "user_management": {
+          "$ref": "#/$defs/AuthenticationBackendLDAPUserManagement",
+          "title": "User Management",
+          "description": "The LDAP User Management properties."
         },
         "permit_referrals": {
           "type": "boolean",
@@ -966,6 +1443,11 @@
           "title": "Attribute: Group Name",
           "description": "The directory server attribute which contains the group name for all groups."
         },
+        "group_member": {
+          "type": "string",
+          "title": "Attribute: Group Member",
+          "description": "The directory server attribute which contains the members of a group."
+        },
         "extra": {
           "patternProperties": {
             ".*": {
@@ -1047,6 +1529,61 @@
       "type": "object",
       "description": "AuthenticationBackendLDAPPooling represents the LDAP connection pooling configuration."
     },
+    "AuthenticationBackendLDAPUserManagement": {
+      "properties": {
+        "created_users_dn": {
+          "type": "string",
+          "title": "Created Users Distinguished Name",
+          "description": "The additional distinguished name for created users.",
+          "default": "''"
+        },
+        "created_groups_dn": {
+          "type": "string",
+          "title": "Created Groups Distinguished Name",
+          "description": "The additional distinguished name for created groups.",
+          "default": "''"
+        },
+        "created_users_rdn_attribute": {
+          "type": "string",
+          "title": "Created Users Relative Distinguished Name Attribute",
+          "description": "The value to use for the user's relative distinguished name attribute.",
+          "default": "''"
+        },
+        "created_users_rdn_format": {
+          "type": "string",
+          "title": "Created Users Relative Distinguished Name Format",
+          "description": "The template string used to generate created user's rdn format.",
+          "default": "''"
+        },
+        "required_attributes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Required Attributes",
+          "description": "The attributes required for new users."
+        },
+        "user_object_classes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Object Classes for Users",
+          "description": "The object classes assigned to created users, which replace the implementation defaults."
+        },
+        "group_object_classes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Object Classes for Groups",
+          "description": "The object classes assigned to created groups, which replace the implementation defaults."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendLDAPUserManagement represents the user management configuration for the LDAP authentication backend."
+    },
     "AuthenticationBackendPasswordChange": {
       "properties": {
         "disable": {
@@ -1102,6 +1639,28 @@
       "type": "object",
       "description": "AuthenticationBackendRegistration represents the configuration related to registration functionality."
     },
+    "Cache": {
+      "properties": {
+        "redis": {
+          "$ref": "#/$defs/RedisCache",
+          "title": "Redis Cache",
+          "description": "Redis Cache Configuration."
+        },
+        "redis_sentinel": {
+          "$ref": "#/$defs/RedisSentinelCache",
+          "title": "Redis Sentinel Cache",
+          "description": "Redis Sentinel Cache Configuration."
+        },
+        "redis_cluster": {
+          "$ref": "#/$defs/RedisClusterCache",
+          "title": "Redis Cluster Cache",
+          "description": "Redis Cluster Cache Configuration."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Cache represents the cache backend configuration."
+    },
     "Configuration": {
       "properties": {
         "theme": {
@@ -1132,6 +1691,11 @@
           "title": "Default 2FA method",
           "description": "When a user logs in for the first time this is the 2FA method configured for them."
         },
+        "administration": {
+          "$ref": "#/$defs/Administration",
+          "title": "Administration",
+          "description": "Administration Configuration"
+        },
         "log": {
           "$ref": "#/$defs/Log",
           "title": "Log",
@@ -1151,6 +1715,11 @@
           "$ref": "#/$defs/Session",
           "title": "Session",
           "description": "Session Configuration."
+        },
+        "cache": {
+          "$ref": "#/$defs/Cache",
+          "title": "Cache",
+          "description": "Cache Configuration."
         },
         "totp": {
           "$ref": "#/$defs/TOTP",
@@ -1233,6 +1802,12 @@
           "title": "The default redirection URL",
           "description": "Deprecated: Use the session cookies option with the same name instead.",
           "deprecated": true
+        },
+        "$schema": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Schema",
+          "description": "The JSON Schema which applies to this file."
         }
       },
       "additionalProperties": false,
@@ -1270,6 +1845,16 @@
           "type": "object",
           "title": "User Attributes",
           "description": "User attributes derived from other attributes."
+        },
+        "uri_parsers": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/URIParser"
+            }
+          },
+          "type": "object",
+          "title": "URI Parsers",
+          "description": "URI parsers which can be used by the authz endpoints."
         }
       },
       "additionalProperties": false,
@@ -1408,10 +1993,66 @@
           "title": "Discovery Response Signing Key ID",
           "description": "The Key ID this provider uses to sign the Discovery and Metadata Document responses (overrides the 'discovery_signed_response_alg')."
         },
+        "audience_strategy": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "wildcard"
+          ],
+          "title": "Audience Strategy",
+          "description": "The strategy used to match requested audience values against the audience values a client is permitted to request.",
+          "default": "exact"
+        },
+        "resource_strategy": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "prefix",
+            "wildcard"
+          ],
+          "title": "Resource Strategy",
+          "description": "The strategy used to match requested resource indicators against the resource values a client is permitted to request.",
+          "default": "exact"
+        },
+        "enable_client_assertion_legacy_audience": {
+          "type": "boolean",
+          "title": "Enable Client Assertion Legacy Audience",
+          "description": "Allows JWT client authentication assertions to use the endpoint URL or carry multiple audience values instead of requiring the issuer identifier as the sole audience value.",
+          "default": false
+        },
+        "enable_rsa1_5_key_management": {
+          "type": "boolean",
+          "title": "Enable RSA1_5 Key Management",
+          "description": "Permits the RSA1_5 JWE key management algorithm which is vulnerable to padding oracle attacks.",
+          "default": false
+        },
+        "enable_access_token_uri_query_parameter": {
+          "type": "boolean",
+          "title": "Enable Access Token URI Query Parameter",
+          "description": "Permits Bearer Access Tokens to be sent in the 'access_token' URI query parameter.",
+          "default": false
+        },
+        "enable_device_code_verification_uri_complete": {
+          "type": "boolean",
+          "title": "Enable Device Code Verification URI Complete",
+          "description": "Includes the 'verification_uri_complete' which embeds the user code in the Device Authorization Response.",
+          "default": false
+        },
+        "special_use_address_guard": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectSpecialUseAddressGuard",
+          "title": "Special Use Address Guard",
+          "description": "Configuration options for the guard which refuses connections to special-use addresses such as loopback and private addresses when fetching client supplied locations."
+        },
         "require_pushed_authorization_requests": {
           "type": "boolean",
           "title": "Require Pushed Authorization Requests",
           "description": "Requires Pushed Authorization Requests for all clients for this Issuer."
+        },
+        "require_signed_request_object": {
+          "type": "boolean",
+          "title": "Require Signed Request Object",
+          "description": "Requires all authorization requests for all clients for this Issuer be provided as a signed Request Object.",
+          "default": false
         },
         "cors": {
           "$ref": "#/$defs/IdentityProvidersOpenIDConnectCORS",
@@ -1485,7 +2126,6 @@
           "items": {
             "type": "string",
             "enum": [
-              "authorization",
               "device-authorization",
               "pushed-authorization-request",
               "token",
@@ -1593,6 +2233,16 @@
           "description": "Enables the Public Client Type.",
           "default": false
         },
+        "application_type": {
+          "type": "string",
+          "enum": [
+            "web",
+            "native"
+          ],
+          "title": "Application Type",
+          "description": "The Application Type of the client which determines if the client is a native application.",
+          "default": "web"
+        },
         "redirect_uris": {
           "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientURIs",
           "title": "Redirect URIs",
@@ -1610,7 +2260,25 @@
           "type": "array",
           "uniqueItems": true,
           "title": "Audience",
-          "description": "List of authorized audiences."
+          "description": "List of authorized audience values."
+        },
+        "resource": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Resource",
+          "description": "List of authorized resource values."
+        },
+        "introspection_audience": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Introspection Audience",
+          "description": "List of audience and resource values this client serves as a resource server at the introspection endpoint. When empty the client may only introspect the tokens issued to it."
         },
         "scopes": {
           "items": {
@@ -1708,6 +2376,36 @@
           "title": "Requested Audience Modes",
           "description": "The Requested Audience Modes used for this client."
         },
+        "requested_resource_mode": {
+          "type": "string",
+          "enum": [
+            "explicit",
+            "implicit"
+          ],
+          "title": "Requested Resource Modes",
+          "description": "The Requested Resource Modes used for this client."
+        },
+        "audience_strategy": {
+          "type": "string",
+          "enum": [
+            "",
+            "exact",
+            "wildcard"
+          ],
+          "title": "Audience Strategy",
+          "description": "The strategy used to match requested audience values for this client. Defaults to the provider strategy."
+        },
+        "resource_strategy": {
+          "type": "string",
+          "enum": [
+            "",
+            "exact",
+            "prefix",
+            "wildcard"
+          ],
+          "title": "Resource Strategy",
+          "description": "The strategy used to match requested resource indicators for this client. Defaults to the provider strategy."
+        },
         "consent_mode": {
           "type": "string",
           "enum": [
@@ -1739,10 +2437,28 @@
           "description": "Requires Pushed Authorization Requests for this client to perform an authorization.",
           "default": false
         },
+        "require_signed_request_object": {
+          "type": "boolean",
+          "title": "Require Signed Request Object",
+          "description": "Requires all authorization requests for this client be provided as a signed Request Object.",
+          "default": false
+        },
         "require_pkce": {
           "type": "boolean",
           "title": "Require PKCE",
           "description": "Requires a Proof Key for this client to perform Code Exchange.",
+          "default": false
+        },
+        "disable_refresh_token_rotation": {
+          "type": "boolean",
+          "title": "Disable Refresh Token Rotation",
+          "description": "Keeps the presented refresh token during the refresh token grant rather than issuing a new one. This has no effect for public clients.",
+          "default": false
+        },
+        "device_code_verification_uri_complete": {
+          "type": "boolean",
+          "title": "Device Code Verification URI Complete",
+          "description": "Includes the 'verification_uri_complete' which embeds the user code in the Device Authorization Response for this client.",
           "default": false
         },
         "pkce_challenge_method": {
@@ -2330,49 +3046,24 @@
           "title": "Introspection Endpoint Auth Signing Algorithm",
           "description": "The Introspection Endpoint Auth Signing Algorithm the provider accepts for this client. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
         },
-        "pushed_authorization_request_endpoint_auth_method": {
-          "type": "string",
-          "enum": [
-            "",
-            "none",
-            "client_secret_post",
-            "client_secret_basic",
-            "private_key_jwt",
-            "client_secret_jwt"
-          ],
-          "title": "Pushed Authorization Request Endpoint Auth Method",
-          "description": "The Pushed Authorization Request Endpoint Auth Method enforced by the provider for this client.",
-          "default": "client_secret_basic"
-        },
-        "pushed_authorization_request_endpoint_auth_signing_alg": {
-          "type": "string",
-          "enum": [
-            "",
-            "HS256",
-            "HS384",
-            "HS512",
-            "RS256",
-            "RS384",
-            "RS512",
-            "ES256",
-            "ES384",
-            "ES512",
-            "PS256",
-            "PS384",
-            "PS512",
-            "Ed25519",
-            "EdDSA",
-            "ML-DSA-44",
-            "ML-DSA-65",
-            "ML-DSA-87"
-          ],
-          "title": "Pushed Authorization Request Endpoint Auth Signing Algorithm",
-          "description": "The Pushed Authorization Request Endpoint Auth Signing Algorithm the provider accepts for this client. The Edwards-curve identifier 'EdDSA' is also accepted for compatibility with RFC 8037, however RFC 9864 deprecates it in favor of 'Ed25519' which is recommended instead."
-        },
         "allow_multiple_auth_methods": {
           "type": "boolean",
           "title": "Allow Multiple Authentication Methods",
           "description": "Permits this registered client to accept misbehaving clients which use a broad authentication approach. This is not standards complaint, use at your own security risk."
+        },
+        "client_assertion_jwt_validation_header_allow_empty_type": {
+          "type": "boolean",
+          "title": "Client Assertion JWT Validation Header Allow Empty Type",
+          "description": "Permits this registered client to send Client Assertions which omit the JWT 'typ' header. Explicit typing guards an assertion against being confused with another JWT, so this is not recommended, use at your own security risk.",
+          "default": false
+        },
+        "client_assertion_jwt_validation_header_allow_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Client Assertion JWT Validation Header Allow Types",
+          "description": "The JWT 'typ' header values this registered client is permitted to send Client Assertions with. Defaults to only the explicit 'client-authentication+jwt' type. Permitting the generic 'JWT' type is not recommended, use at your own security risk."
         },
         "jwks_uri": {
           "type": "string",
@@ -2510,6 +3201,20 @@
           ],
           "title": "Device Code Lifespan",
           "description": "The duration an Device Code is valid for."
+        },
+        "refresh_token_maximum": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Refresh Token Maximum Lifespan",
+          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value."
         },
         "grants": {
           "$ref": "#/$defs/IdentityProvidersOpenIDConnectLifespanGrants",
@@ -2693,6 +3398,20 @@
           "title": "Device Code Lifespan",
           "description": "The duration an Device Code is valid for."
         },
+        "refresh_token_maximum": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Refresh Token Maximum Lifespan",
+          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."
+        },
         "jwt_secured_authorization": {
           "oneOf": [
             {
@@ -2799,6 +3518,34 @@
       "type": "object",
       "description": "IdentityProvidersOpenIDConnectScope represents a single custom scope configuration."
     },
+    "IdentityProvidersOpenIDConnectSpecialUseAddressGuard": {
+      "properties": {
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables the guard which permits client supplied locations such as the 'jwks_uri' and 'request_uri' to be fetched from special-use addresses such as loopback and private addresses.",
+          "default": false
+        },
+        "allowed_networks": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Allowed Networks",
+          "description": "The networks the guard permits client supplied locations to be fetched from even when they are special-use addresses."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectSpecialUseAddressGuard represents the configuration of the guard which refuses connections to special-use addresses when fetching client supplied locations."
+    },
     "IdentityValidation": {
       "properties": {
         "reset_password": {
@@ -2864,6 +3611,12 @@
           "type": "boolean",
           "title": "Skip Second Factor",
           "description": "Skips the primary identity verification process if the user has authenticated with a second factor.",
+          "default": false
+        },
+        "experimental_insecure_disable_remote_ip_check": {
+          "type": "boolean",
+          "title": "Experimental: Insecure: Disable Remote IP Check",
+          "description": "This option is experimental, insecure, not recommended, and may be removed at any time. When true the elevation is not destroyed when the Remote IP of a request does not match the Remote IP the elevation was created with.",
           "default": false
         }
       },
@@ -2987,6 +3740,12 @@
           ],
           "title": "Format",
           "description": "The Format of Log messages."
+        },
+        "disable_timestamp": {
+          "type": "boolean",
+          "title": "Disable Timestamp",
+          "description": "Disables the timestamp in Log messages.",
+          "default": false
         },
         "file_path": {
           "type": "string",
@@ -3326,6 +4085,849 @@
       "type": "object",
       "description": "RecoveryCodes represents the configuration related to user-managed second-factor recovery codes."
     },
+    "RedisCache": {
+      "properties": {
+        "address": {
+          "$ref": "#/$defs/AddressTCP",
+          "title": "Address",
+          "description": "The address for the Redis server to connect to."
+        },
+        "database": {
+          "type": "integer",
+          "title": "Database",
+          "description": "The database to use for the Redis server.",
+          "default": 0
+        },
+        "username": {
+          "type": "string",
+          "title": "Username",
+          "description": "The username to use for the Redis server."
+        },
+        "password": {
+          "type": "string",
+          "title": "Password",
+          "description": "The password to use for the Redis server."
+        },
+        "tls": {
+          "$ref": "#/$defs/TLS",
+          "title": "TLS",
+          "description": "The TLS configuration for the Redis server."
+        },
+        "dial_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Dial Timeout",
+          "description": "The dial timeout for the Redis server."
+        },
+        "read_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Read Timeout",
+          "description": "The read timeout for the Redis server."
+        },
+        "write_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Write Timeout",
+          "description": "The write timeout for the Redis server."
+        },
+        "connection_lifetime": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Connection Lifetime",
+          "description": "The maximum lifetime of a connection before it is closed and replaced. A value of 0 means connections are not closed because of their age."
+        },
+        "idle_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Idle Timeout",
+          "description": "The connection idle timeout for the Redis server."
+        },
+        "pool_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Pool Timeout",
+          "description": "The pool timeout for the Redis server. Defaults to the read timeout plus 1 second."
+        },
+        "minimum_retry_backoff": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Minimum Retry Backoff",
+          "description": "The minimum retry backoff to use when connecting to the Redis server."
+        },
+        "maximum_retry_backoff": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Maximum Retry Backoff",
+          "description": "The maximum retry backoff to use when connecting to the Redis server."
+        },
+        "maximum_retries": {
+          "type": "integer",
+          "title": "Max Retries",
+          "description": "The maximum number of retries to attempt when connecting to the Redis server.",
+          "default": 3
+        },
+        "pool_size": {
+          "type": "integer",
+          "title": "Pool Size",
+          "description": "The pool size to use when connecting to the Redis server. A value of 0 uses the client default which is based on the number of available CPUs.",
+          "default": 0
+        },
+        "pool_minimum_idle_connections": {
+          "type": "integer",
+          "title": "Pool Minimum Idle Connections",
+          "description": "The minimum idle connections to keep open with the pool when connecting to the Redis server.",
+          "default": 0
+        },
+        "pool_maximum_idle_connections": {
+          "type": "integer",
+          "title": "Pool Maximum Idle Connections",
+          "description": "The maximum idle connections to keep open with the pool when connecting to the Redis server.",
+          "default": 10
+        },
+        "pool_maximum_connections": {
+          "type": "integer",
+          "title": "Pool Maximum Connections",
+          "description": "The maximum number of connections the pool can have open when connecting to the Redis server.",
+          "default": 0
+        },
+        "dialer_retries": {
+          "type": "integer",
+          "title": "Dialer Retries",
+          "description": "The maximum number of retry attempts when dialing a connection fails.",
+          "default": 5
+        },
+        "dialer_retry_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Dialer Retry Timeout",
+          "description": "The backoff duration between dial retry attempts."
+        },
+        "maximum_concurrent_dials": {
+          "type": "integer",
+          "title": "Maximum Concurrent Dials",
+          "description": "The maximum number of concurrent connection creation goroutines. Defaults to the pool size."
+        },
+        "connection_lifetime_jitter": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Connection Lifetime Jitter",
+          "description": "The absolute jitter applied to the connection lifetime to prevent all connections expiring simultaneously. Must not be greater than the connection lifetime."
+        },
+        "context_timeout_enabled": {
+          "type": "boolean",
+          "title": "Context Timeout Enabled",
+          "description": "Enables the client respecting context timeouts and deadlines.",
+          "default": false
+        },
+        "pool_fifo": {
+          "type": "boolean",
+          "title": "Pool FIFO",
+          "description": "Uses a FIFO connection pool rather than a LIFO connection pool.",
+          "default": false
+        },
+        "read_buffer_size": {
+          "type": "integer",
+          "title": "Read Buffer Size",
+          "description": "The size of the read buffer in bytes for each connection.",
+          "default": 32768
+        },
+        "write_buffer_size": {
+          "type": "integer",
+          "title": "Write Buffer Size",
+          "description": "The size of the write buffer in bytes for each connection.",
+          "default": 32768
+        },
+        "failing_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Failing Timeout",
+          "description": "The duration a node is avoided for after being marked as failing."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "RedisCache represents the configuration for a standalone Redis cache backend."
+    },
+    "RedisClusterCache": {
+      "properties": {
+        "addresses": {
+          "items": {
+            "$ref": "#/$defs/AddressTCP"
+          },
+          "type": "array",
+          "title": "Addresses",
+          "description": "The addresses of the Redis Cluster nodes to connect to."
+        },
+        "route_by_replica": {
+          "type": "boolean",
+          "title": "Route By Replica",
+          "description": "Route read-only commands to replica nodes.",
+          "default": false
+        },
+        "route_by_latency": {
+          "type": "boolean",
+          "title": "Route By Latency",
+          "description": "Route commands to the node with the lowest latency.",
+          "default": false
+        },
+        "route_randomly": {
+          "type": "boolean",
+          "title": "Route Randomly",
+          "description": "Route commands randomly to nodes.",
+          "default": false
+        },
+        "maximum_redirects": {
+          "type": "integer",
+          "title": "Max Redirects",
+          "description": "The maximum number of redirects to follow when connecting to the Redis server.",
+          "default": 3
+        },
+        "cluster_state_reload_interval": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Cluster State Reload Interval",
+          "description": "The interval the cluster state is reloaded at."
+        },
+        "username": {
+          "type": "string",
+          "title": "Username",
+          "description": "The username to use for the Redis server."
+        },
+        "password": {
+          "type": "string",
+          "title": "Password",
+          "description": "The password to use for the Redis server."
+        },
+        "tls": {
+          "$ref": "#/$defs/TLS",
+          "title": "TLS",
+          "description": "The TLS configuration for the Redis server."
+        },
+        "dial_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Dial Timeout",
+          "description": "The dial timeout for the Redis server."
+        },
+        "read_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Read Timeout",
+          "description": "The read timeout for the Redis server."
+        },
+        "write_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Write Timeout",
+          "description": "The write timeout for the Redis server."
+        },
+        "connection_lifetime": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Connection Lifetime",
+          "description": "The maximum lifetime of a connection before it is closed and replaced. A value of 0 means connections are not closed because of their age."
+        },
+        "idle_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Idle Timeout",
+          "description": "The connection idle timeout for the Redis server."
+        },
+        "pool_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Pool Timeout",
+          "description": "The pool timeout for the Redis server. Defaults to the read timeout plus 1 second."
+        },
+        "minimum_retry_backoff": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Minimum Retry Backoff",
+          "description": "The minimum retry backoff to use when connecting to the Redis server."
+        },
+        "maximum_retry_backoff": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Maximum Retry Backoff",
+          "description": "The maximum retry backoff to use when connecting to the Redis server."
+        },
+        "maximum_retries": {
+          "type": "integer",
+          "title": "Max Retries",
+          "description": "The maximum number of retries to attempt when connecting to the Redis server.",
+          "default": 3
+        },
+        "pool_size": {
+          "type": "integer",
+          "title": "Pool Size",
+          "description": "The pool size to use when connecting to the Redis server. A value of 0 uses the client default which is based on the number of available CPUs.",
+          "default": 0
+        },
+        "pool_minimum_idle_connections": {
+          "type": "integer",
+          "title": "Pool Minimum Idle Connections",
+          "description": "The minimum idle connections to keep open with the pool when connecting to the Redis server.",
+          "default": 0
+        },
+        "pool_maximum_idle_connections": {
+          "type": "integer",
+          "title": "Pool Maximum Idle Connections",
+          "description": "The maximum idle connections to keep open with the pool when connecting to the Redis server.",
+          "default": 10
+        },
+        "pool_maximum_connections": {
+          "type": "integer",
+          "title": "Pool Maximum Connections",
+          "description": "The maximum number of connections the pool can have open when connecting to the Redis server.",
+          "default": 0
+        },
+        "dialer_retries": {
+          "type": "integer",
+          "title": "Dialer Retries",
+          "description": "The maximum number of retry attempts when dialing a connection fails.",
+          "default": 5
+        },
+        "dialer_retry_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Dialer Retry Timeout",
+          "description": "The backoff duration between dial retry attempts."
+        },
+        "maximum_concurrent_dials": {
+          "type": "integer",
+          "title": "Maximum Concurrent Dials",
+          "description": "The maximum number of concurrent connection creation goroutines. Defaults to the pool size."
+        },
+        "connection_lifetime_jitter": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Connection Lifetime Jitter",
+          "description": "The absolute jitter applied to the connection lifetime to prevent all connections expiring simultaneously. Must not be greater than the connection lifetime."
+        },
+        "context_timeout_enabled": {
+          "type": "boolean",
+          "title": "Context Timeout Enabled",
+          "description": "Enables the client respecting context timeouts and deadlines.",
+          "default": false
+        },
+        "pool_fifo": {
+          "type": "boolean",
+          "title": "Pool FIFO",
+          "description": "Uses a FIFO connection pool rather than a LIFO connection pool.",
+          "default": false
+        },
+        "read_buffer_size": {
+          "type": "integer",
+          "title": "Read Buffer Size",
+          "description": "The size of the read buffer in bytes for each connection.",
+          "default": 32768
+        },
+        "write_buffer_size": {
+          "type": "integer",
+          "title": "Write Buffer Size",
+          "description": "The size of the write buffer in bytes for each connection.",
+          "default": 32768
+        },
+        "failing_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Failing Timeout",
+          "description": "The duration a node is avoided for after being marked as failing."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "RedisClusterCache represents the configuration for a Redis Cluster cache backend."
+    },
+    "RedisSentinelCache": {
+      "properties": {
+        "master_name": {
+          "type": "string",
+          "title": "Master Name",
+          "description": "The name of the sentinel master."
+        },
+        "sentinel_username": {
+          "type": "string",
+          "title": "Sentinel Username",
+          "description": "The username for the Redis Sentinel connection."
+        },
+        "sentinel_password": {
+          "type": "string",
+          "title": "Sentinel Password",
+          "description": "The password for the Redis Sentinel connection."
+        },
+        "sentinel_mode": {
+          "type": "string",
+          "enum": [
+            "failover",
+            "cluster"
+          ],
+          "title": "Sentinel Mode",
+          "description": "The mode for the Redis Sentinel connection.",
+          "default": "failover"
+        },
+        "addresses": {
+          "items": {
+            "$ref": "#/$defs/AddressTCP"
+          },
+          "type": "array",
+          "title": "Addresses",
+          "description": "The addresses of the Redis Sentinel nodes to connect to."
+        },
+        "route_by_latency": {
+          "type": "boolean",
+          "title": "Route By Latency",
+          "description": "Route commands to the node with the lowest latency.",
+          "default": false
+        },
+        "route_randomly": {
+          "type": "boolean",
+          "title": "Route Randomly",
+          "description": "Route commands randomly to nodes.",
+          "default": false
+        },
+        "database": {
+          "type": "integer",
+          "title": "Database",
+          "description": "The database to use for the Redis server.",
+          "default": 0
+        },
+        "replica_only": {
+          "type": "boolean",
+          "title": "Replica Only",
+          "description": "Routes all commands to replica nodes.",
+          "default": false
+        },
+        "use_disconnected_replicas": {
+          "type": "boolean",
+          "title": "Use Disconnected Replicas",
+          "description": "Allows routing commands to replicas which sentinel reports as disconnected.",
+          "default": false
+        },
+        "username": {
+          "type": "string",
+          "title": "Username",
+          "description": "The username to use for the Redis server."
+        },
+        "password": {
+          "type": "string",
+          "title": "Password",
+          "description": "The password to use for the Redis server."
+        },
+        "tls": {
+          "$ref": "#/$defs/TLS",
+          "title": "TLS",
+          "description": "The TLS configuration for the Redis server."
+        },
+        "dial_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Dial Timeout",
+          "description": "The dial timeout for the Redis server."
+        },
+        "read_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Read Timeout",
+          "description": "The read timeout for the Redis server."
+        },
+        "write_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Write Timeout",
+          "description": "The write timeout for the Redis server."
+        },
+        "connection_lifetime": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Connection Lifetime",
+          "description": "The maximum lifetime of a connection before it is closed and replaced. A value of 0 means connections are not closed because of their age."
+        },
+        "idle_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Idle Timeout",
+          "description": "The connection idle timeout for the Redis server."
+        },
+        "pool_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Pool Timeout",
+          "description": "The pool timeout for the Redis server. Defaults to the read timeout plus 1 second."
+        },
+        "minimum_retry_backoff": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Minimum Retry Backoff",
+          "description": "The minimum retry backoff to use when connecting to the Redis server."
+        },
+        "maximum_retry_backoff": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Maximum Retry Backoff",
+          "description": "The maximum retry backoff to use when connecting to the Redis server."
+        },
+        "maximum_retries": {
+          "type": "integer",
+          "title": "Max Retries",
+          "description": "The maximum number of retries to attempt when connecting to the Redis server.",
+          "default": 3
+        },
+        "pool_size": {
+          "type": "integer",
+          "title": "Pool Size",
+          "description": "The pool size to use when connecting to the Redis server. A value of 0 uses the client default which is based on the number of available CPUs.",
+          "default": 0
+        },
+        "pool_minimum_idle_connections": {
+          "type": "integer",
+          "title": "Pool Minimum Idle Connections",
+          "description": "The minimum idle connections to keep open with the pool when connecting to the Redis server.",
+          "default": 0
+        },
+        "pool_maximum_idle_connections": {
+          "type": "integer",
+          "title": "Pool Maximum Idle Connections",
+          "description": "The maximum idle connections to keep open with the pool when connecting to the Redis server.",
+          "default": 10
+        },
+        "pool_maximum_connections": {
+          "type": "integer",
+          "title": "Pool Maximum Connections",
+          "description": "The maximum number of connections the pool can have open when connecting to the Redis server.",
+          "default": 0
+        },
+        "dialer_retries": {
+          "type": "integer",
+          "title": "Dialer Retries",
+          "description": "The maximum number of retry attempts when dialing a connection fails.",
+          "default": 5
+        },
+        "dialer_retry_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Dialer Retry Timeout",
+          "description": "The backoff duration between dial retry attempts."
+        },
+        "maximum_concurrent_dials": {
+          "type": "integer",
+          "title": "Maximum Concurrent Dials",
+          "description": "The maximum number of concurrent connection creation goroutines. Defaults to the pool size."
+        },
+        "connection_lifetime_jitter": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Connection Lifetime Jitter",
+          "description": "The absolute jitter applied to the connection lifetime to prevent all connections expiring simultaneously. Must not be greater than the connection lifetime."
+        },
+        "context_timeout_enabled": {
+          "type": "boolean",
+          "title": "Context Timeout Enabled",
+          "description": "Enables the client respecting context timeouts and deadlines.",
+          "default": false
+        },
+        "pool_fifo": {
+          "type": "boolean",
+          "title": "Pool FIFO",
+          "description": "Uses a FIFO connection pool rather than a LIFO connection pool.",
+          "default": false
+        },
+        "read_buffer_size": {
+          "type": "integer",
+          "title": "Read Buffer Size",
+          "description": "The size of the read buffer in bytes for each connection.",
+          "default": 32768
+        },
+        "write_buffer_size": {
+          "type": "integer",
+          "title": "Write Buffer Size",
+          "description": "The size of the write buffer in bytes for each connection.",
+          "default": 32768
+        },
+        "failing_timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Failing Timeout",
+          "description": "The duration a node is avoided for after being marked as failing."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "RedisSentinelCache represents the configuration for a Redis Sentinel cache backend."
+    },
     "RefreshIntervalDuration": {
       "oneOf": [
         {
@@ -3528,6 +5130,14 @@
           "description": "Enables the rate limiter for this endpoint.",
           "default": true
         },
+        "ipv6_mask": {
+          "type": "integer",
+          "maximum": 128,
+          "minimum": 48,
+          "title": "IPv6 Mask",
+          "description": "The prefix length used to group IPv6 addresses into a single rate limit bucket.",
+          "default": 64
+        },
         "buckets": {
           "items": {
             "$ref": "#/$defs/ServerEndpointRateLimitBucket"
@@ -3639,6 +5249,16 @@
           "title": "OpenID Connect Revocation",
           "description": "Configures the rate limiter which applies to the OpenID Connect 1.0 Revocation Endpoint."
         },
+        "external_identity_start": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "External Identity Start",
+          "description": "Configures the rate limiter which applies to the endpoint that initializes an external identity login."
+        },
+        "external_identity_callback": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "External Identity Callback",
+          "description": "Configures the rate limiter which applies to the redirect URI endpoint for external identity logins."
+        },
         "openid_connect_user_code": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "OpenID Connect User Code",
@@ -3701,6 +5321,16 @@
           "title": "Implementation",
           "description": "The specific Authorization implementation to use for this endpoint."
         },
+        "headers": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/ServerEndpointsAuthzHeader"
+            }
+          },
+          "type": "object",
+          "title": "Headers",
+          "description": "The specific Authorization headers to use for this endpoint."
+        },
         "authn_strategies": {
           "items": {
             "$ref": "#/$defs/ServerEndpointsAuthzAuthnStrategy"
@@ -3714,6 +5344,11 @@
           "title": "Disable Access Denied Redirect",
           "description": "Disables redirecting users denied by an access control rule to the access denied page, responding with the Forbidden status instead.",
           "default": false
+        },
+        "uri_parser": {
+          "type": "string",
+          "title": "URI Parser",
+          "description": "The name of the URI parser definition used for the request URI of this endpoint."
         }
       },
       "additionalProperties": false,
@@ -3768,18 +5403,72 @@
       "type": "object",
       "description": "ServerEndpointsAuthzAuthnStrategy is the Authz endpoints configuration for the HTTP server."
     },
+    "ServerEndpointsAuthzHeader": {
+      "properties": {
+        "user_attribute": {
+          "type": "string",
+          "title": "User Attribute",
+          "description": "The user attribute to use for the header."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "user_attribute"
+      ],
+      "description": "ServerEndpointsAuthzHeader is the Authz endpoint response header configuration for the HTTP server."
+    },
     "ServerHeaders": {
       "properties": {
         "csp_template": {
           "type": "string",
           "title": "CSP Template",
           "description": "The Content Security Policy template.",
-          "default": "default-src 'self'; base-uri 'self'; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
+          "default": "default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
+        },
+        "trusted_proxies": {
+          "$ref": "#/$defs/ServerHeadersTrustedProxies",
+          "title": "Trusted Proxies",
+          "description": "Configures the removal of proxy headers from requests that do not originate from a trusted proxy."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "ServerHeaders represents the customization of the http server headers."
+    },
+    "ServerHeadersTrustedProxies": {
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "title": "Enable",
+          "description": "Enables the removal of proxy headers from requests that do not originate from a trusted proxy.",
+          "default": false
+        },
+        "networks": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Networks",
+          "description": "The remote IP's, network ranges in CIDR notation, or network definition names that are trusted as proxies, allowing proxy headers (X-Forwarded-*, X-Real-*, X-Original-*) from these sources."
+        },
+        "walk_x_forwarded_for": {
+          "type": "boolean",
+          "title": "Walk X-Forwarded-For",
+          "description": "Determines the remote IP by walking the X-Forwarded-For header from right to left and using the first IP which is not trusted as a proxy.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ServerHeadersTrustedProxies represents the trusted proxies configuration of the http server."
     },
     "ServerTLS": {
       "properties": {
@@ -3917,10 +5606,34 @@
           "title": "Remember Me",
           "description": "The session expiration when remember me is checked."
         },
+        "anonymous_expiration": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Anonymous Expiration",
+          "description": "The expiration of sessions which do not belong to a user."
+        },
         "secret": {
           "type": "string",
           "title": "Secret",
           "description": "Secret used to encrypt the session data."
+        },
+        "storage": {
+          "type": "string",
+          "enum": [
+            "internal",
+            "cache"
+          ],
+          "title": "Storage",
+          "description": "The storage provider to use for session storage.",
+          "default": "internal"
         },
         "cookies": {
           "items": {
@@ -3929,11 +5642,6 @@
           "type": "array",
           "title": "Cookies",
           "description": "List of cookie domain configurations."
-        },
-        "redis": {
-          "$ref": "#/$defs/SessionRedis",
-          "title": "Redis",
-          "description": "Redis Session Provider configuration."
         },
         "domain": {
           "type": "string",
@@ -4007,6 +5715,20 @@
           "title": "Remember Me",
           "description": "The session expiration when remember me is checked."
         },
+        "anonymous_expiration": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Anonymous Expiration",
+          "description": "The expiration of sessions which do not belong to a user."
+        },
         "domain": {
           "type": "string",
           "format": "hostname",
@@ -4024,146 +5746,39 @@
           "format": "uri",
           "title": "Default Redirection URL",
           "description": "The default redirection URL for this session cookie configuration."
+        },
+        "anchor_remote_ip": {
+          "$ref": "#/$defs/SessionCookieAnchorRemoteIP",
+          "title": "Anchor Remote IP",
+          "description": "Destroys sessions for this session cookie configuration when they're used from a remote IP outside of the network they were created from."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "SessionCookie represents the configuration for a cookie domain."
     },
-    "SessionRedis": {
+    "SessionCookieAnchorRemoteIP": {
       "properties": {
-        "host": {
-          "type": "string",
-          "title": "Host",
-          "description": "The redis server host."
-        },
-        "port": {
+        "ipv4_mask": {
           "type": "integer",
-          "title": "Port",
-          "description": "The redis server port.",
-          "default": 6379
+          "maximum": 32,
+          "minimum": 1,
+          "title": "IPv4 Mask",
+          "description": "The prefix length of the network sessions are anchored to when the remote IP is an IPv4 address.",
+          "default": 32
         },
-        "timeout": {
-          "oneOf": [
-            {
-              "type": "string",
-              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
-            },
-            {
-              "type": "integer",
-              "description": "The duration in seconds"
-            }
-          ],
-          "title": "Timeout",
-          "description": "The Redis server connection timeout."
-        },
-        "max_retries": {
+        "ipv6_mask": {
           "type": "integer",
-          "title": "Maximum Retries",
-          "description": "The maximum number of retries on a failed command.",
-          "default": 3
-        },
-        "username": {
-          "type": "string",
-          "title": "Username",
-          "description": "The redis username."
-        },
-        "password": {
-          "type": "string",
-          "title": "Password",
-          "description": "The redis password."
-        },
-        "database_index": {
-          "type": "integer",
-          "title": "Database Index",
-          "description": "The redis database index.",
-          "default": 0
-        },
-        "maximum_active_connections": {
-          "type": "integer",
-          "title": "Maximum Active Connections",
-          "description": "The maximum connections that can be made to redis at one time.",
-          "default": 8
-        },
-        "minimum_idle_connections": {
-          "type": "integer",
-          "title": "Minimum Idle Connections",
-          "description": "The minimum idle connections that should be open to redis."
-        },
-        "tls": {
-          "$ref": "#/$defs/TLS",
-          "title": "TLS",
-          "description": "The TLS configuration for the redis server."
-        },
-        "high_availability": {
-          "$ref": "#/$defs/SessionRedisHighAvailability",
-          "title": "High Availability",
-          "description": "The redis high availability configuration."
+          "maximum": 128,
+          "minimum": 1,
+          "title": "IPv6 Mask",
+          "description": "The prefix length of the network sessions are anchored to when the remote IP is an IPv6 address.",
+          "default": 64
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "SessionRedis represents the configuration related to redis session store."
-    },
-    "SessionRedisHighAvailability": {
-      "properties": {
-        "sentinel_name": {
-          "type": "string",
-          "title": "Sentinel Name",
-          "description": "The name of the sentinel instance."
-        },
-        "sentinel_username": {
-          "type": "string",
-          "title": "Sentinel Username",
-          "description": "The username for the sentinel instance."
-        },
-        "sentinel_password": {
-          "type": "string",
-          "title": "Sentinel Password",
-          "description": "The password for the sentinel instance."
-        },
-        "route_by_latency": {
-          "type": "boolean",
-          "title": "Route by Latency",
-          "description": "Uses the Route by Latency mode.",
-          "default": false
-        },
-        "route_randomly": {
-          "type": "boolean",
-          "title": "Route Randomly",
-          "description": "Uses the Route Randomly mode.",
-          "default": false
-        },
-        "nodes": {
-          "items": {
-            "$ref": "#/$defs/SessionRedisHighAvailabilityNode"
-          },
-          "type": "array",
-          "title": "Nodes",
-          "description": "The pre-populated list of nodes for the sentinel instance."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "SessionRedisHighAvailability holds configuration variables for Redis Cluster/Sentinel."
-    },
-    "SessionRedisHighAvailabilityNode": {
-      "properties": {
-        "host": {
-          "type": "string",
-          "title": "Host",
-          "description": "The redis sentinel node host."
-        },
-        "port": {
-          "type": "integer",
-          "title": "Port",
-          "description": "The redis sentinel node port.",
-          "default": 26379
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "SessionRedisHighAvailabilityNode Represents a Node."
+      "description": "SessionCookieAnchorRemoteIP represents the configuration for anchoring the sessions of a cookie domain to the network of the remote IP."
     },
     "Storage": {
       "properties": {
@@ -4611,6 +6226,29 @@
       "type": "object",
       "description": "TelemetryMetrics represents the telemetry metrics config."
     },
+    "URIParser": {
+      "properties": {
+        "allow": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Allow",
+          "description": "The URI ambiguity classes to allow which are otherwise rejected by default."
+        },
+        "reject": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Reject",
+          "description": "The URI ambiguity classes to reject which are otherwise allowed by default."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "URIParser represents a URI parser definition."
+    },
     "UUID": {
       "items": {
         "type": "integer"
@@ -4636,30 +6274,6 @@
     },
     "WebAuthn": {
       "properties": {
-        "disable": {
-          "type": "boolean",
-          "title": "Disable",
-          "description": "Disables the WebAuthn 2FA functionality.",
-          "default": false
-        },
-        "enable_passkey_login": {
-          "type": "boolean",
-          "title": "Enable Passkey Logins",
-          "description": "Allows users to sign in via Passkeys.",
-          "default": false
-        },
-        "experimental_enable_passkey_uv_two_factors": {
-          "type": "boolean",
-          "title": "Experimental: Enable User Verified Passkey Second Factor",
-          "description": "This option is experimental and WILL be removed. When true this will consider a Passkey login where the WebAuthn user verification requirement is met as being a single event 2FA login.",
-          "default": false
-        },
-        "experimental_enable_passkey_upgrade": {
-          "type": "boolean",
-          "title": "Experimental: Enable User Verified Passkey Second Factor",
-          "description": "When true this will attempt to automatically upgrade a WebAuthn credential to a Passkey when the browser or authenticator does not report a newly registered WebAuthn credential to be a Passkey.",
-          "default": false
-        },
         "display_name": {
           "type": "string",
           "title": "Display Name",
@@ -4701,10 +6315,54 @@
           "title": "Selection Criteria",
           "description": "WebAuthn Authenticator selection criteria settings."
         },
+        "extensions_unsolicited_output_policy": {
+          "type": "string",
+          "enum": [
+            "reject",
+            "ignore"
+          ],
+          "title": "Extensions Unsolicited Output Policy",
+          "description": "The policy for handling client extension outputs which were not requested by the WebAuthn relying party.",
+          "default": "reject"
+        },
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables the WebAuthn 2FA functionality.",
+          "default": false
+        },
+        "enable_passkey_login": {
+          "type": "boolean",
+          "title": "Enable Passkey Logins",
+          "description": "Allows users to sign in via Passkeys.",
+          "default": false
+        },
+        "experimental_enable_passkey_uv_two_factors": {
+          "type": "boolean",
+          "title": "Experimental: Enable User Verified Passkey Second Factor",
+          "description": "This option is experimental and WILL be removed. When true this will consider a Passkey login where the WebAuthn user verification requirement is met as being a single event 2FA login.",
+          "default": false
+        },
+        "experimental_enable_passkey_upgrade": {
+          "type": "boolean",
+          "title": "Experimental: Enable User Verified Passkey Second Factor",
+          "description": "When true this will attempt to automatically upgrade a WebAuthn credential to a Passkey when the browser or authenticator does not report a newly registered WebAuthn credential to be a Passkey.",
+          "default": false
+        },
         "metadata": {
           "$ref": "#/$defs/WebAuthnMetadata",
           "title": "Metadata",
           "description": "WebAuthn Metadata Service settings."
+        },
+        "relying_parties": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/WebAuthnRelyingParty"
+            }
+          },
+          "type": "object",
+          "title": "Relying Parties",
+          "description": "WebAuthn Relying Parties allows customizing some aspects of each relying party."
         }
       },
       "additionalProperties": false,
@@ -4836,6 +6494,81 @@
       "additionalProperties": false,
       "type": "object",
       "description": "WebAuthnMetadata represents the WebAuthn Metadata Service configuration."
+    },
+    "WebAuthnRelyingParty": {
+      "properties": {
+        "display_name": {
+          "type": "string",
+          "title": "Display Name",
+          "description": "The display name attribute for the WebAuthn relying party.",
+          "default": "Authelia"
+        },
+        "attestation_conveyance_preference": {
+          "type": "string",
+          "enum": [
+            "none",
+            "indirect",
+            "direct"
+          ],
+          "title": "Conveyance Preference",
+          "description": "The default conveyance preference for all WebAuthn credentials.",
+          "default": "indirect"
+        },
+        "timeout": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Timeout",
+          "description": "The default timeout for all WebAuthn ceremonies."
+        },
+        "filtering": {
+          "$ref": "#/$defs/WebAuthnFiltering",
+          "title": "Filtering",
+          "description": "WebAuthn Authenticator filtering settings."
+        },
+        "selection_criteria": {
+          "$ref": "#/$defs/WebAuthnSelectionCriteria",
+          "title": "Selection Criteria",
+          "description": "WebAuthn Authenticator selection criteria settings."
+        },
+        "extensions_unsolicited_output_policy": {
+          "type": "string",
+          "enum": [
+            "reject",
+            "ignore"
+          ],
+          "title": "Extensions Unsolicited Output Policy",
+          "description": "The policy for handling client extension outputs which were not requested by the WebAuthn relying party.",
+          "default": "reject"
+        },
+        "origins": {
+          "items": {
+            "type": "string",
+            "format": "uri"
+          },
+          "type": "array",
+          "title": "Origins",
+          "description": "The list of allowed origins for the WebAuthn relying party."
+        },
+        "opaque_origins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Opaque Origins",
+          "description": "The list of additional allowed origins for the WebAuthn relying party."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "WebAuthnRelyingParty represents the configuration of a single WebAuthn relying party, which is a relying party id and the origins which are permitted to perform ceremonies against it."
     },
     "WebAuthnSelectionCriteria": {
       "properties": {

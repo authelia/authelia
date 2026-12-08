@@ -16,7 +16,7 @@ import (
 )
 
 func TestErrorMessagesShouldHaveUniqueCodes(t *testing.T) {
-	require.Len(t, middlewares.ErrorMessages, 25)
+	require.Len(t, middlewares.ErrorMessages, 55)
 
 	pattern := regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)*$`)
 	seen := map[string]bool{}
@@ -37,4 +37,13 @@ func TestSetJSONErrorShouldIncludeCode(t *testing.T) {
 	mock.Ctx.SetJSONError(middlewares.ErrorMessagePasswordPolicy)
 
 	assert.Equal(t, `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`, string(mock.Ctx.Response.Body()))
+}
+
+func TestSetJSONWarningShouldIncludeCodeWithOKStatus(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	mock.Ctx.SetJSONWarning(middlewares.ErrorMessageUserCreateIncomplete)
+
+	assert.Equal(t, `{"status":"OK","code":"user_create_incomplete","message":"The user has been created but metadata creation failed."}`, string(mock.Ctx.Response.Body()))
 }

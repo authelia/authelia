@@ -40,6 +40,16 @@ import (
 
 // LoadProvidersStorageRunE is a special PreRunE that loads the storage provider into the CmdCtx.
 func (ctx *CmdCtx) LoadProvidersStorageRunE(cmd *cobra.Command, args []string) (err error) {
+	if err = ctx.LoadTrustedCertificatesStrictRunE(cmd, args); err != nil {
+		return err
+	}
+
+	return ctx.LoadProvidersStorageOnlyRunE(cmd, args)
+}
+
+// LoadTrustedCertificatesStrictRunE loads the trusted certificates into the CmdCtx, returning an error if loading
+// them produced any errors or warnings.
+func (ctx *CmdCtx) LoadTrustedCertificatesStrictRunE(_ *cobra.Command, _ []string) (err error) {
 	switch warns, errs := ctx.LoadTrustedCertificates(); {
 	case len(errs) != 0:
 		err = fmt.Errorf("had the following errors loading the trusted certificates")
@@ -58,12 +68,16 @@ func (ctx *CmdCtx) LoadProvidersStorageRunE(cmd *cobra.Command, args []string) (
 
 		return err
 	default:
-		if ctx.providers.StorageProvider, err = getStorageProvider(ctx); err != nil {
-			return err
-		}
-
 		return nil
 	}
+}
+
+// LoadProvidersStorageOnlyRunE loads the storage provider into the CmdCtx using the trusted certificates which have
+// already been loaded.
+func (ctx *CmdCtx) LoadProvidersStorageOnlyRunE(_ *cobra.Command, _ []string) (err error) {
+	ctx.providers.StorageProvider, err = getStorageProvider(ctx)
+
+	return err
 }
 
 // ConfigStorageCommandLineConfigRunE configures the storage command mapping.

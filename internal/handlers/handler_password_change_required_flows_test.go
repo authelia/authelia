@@ -483,7 +483,9 @@ func TestChangePasswordPOSTShouldClearTheRequiredAttributeOutsideTheHeldFlow(t *
 		mock.UserProviderMock.EXPECT().GetDetails(testUsername).Return(&authentication.UserDetails{Username: testUsername}, nil),
 	)
 
-	ChangePasswordPOST(mock.Ctx)
+	expectChangePasswordAttempt(mock, true)
+
+	ChangePasswordPOST(nil)(mock.Ctx)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 

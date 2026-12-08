@@ -167,8 +167,9 @@ const (
 	errFmtFileAuthBackendPasswordArgon2MemoryTooLow = "authentication_backend: file: password: argon2: " +
 		"option 'memory' is configured as '%d' but must be greater than or equal to '%d' or '%d' (the value of 'parallelism) multiplied by '%d'"
 
-	errFmtLDAPAuthBackendUnauthenticatedBindWithPassword     = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when a password is specified"
-	errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when password reset is enabled"
+	errFmtLDAPAuthBackendUnauthenticatedBindWithPassword       = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when a password is specified"
+	errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled   = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when password reset is enabled"
+	errFmtLDAPAuthBackendUnauthenticatedBindWithUserManagement = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"
 
 	errFmtLDAPAuthBackendMissingOption                  = "authentication_backend: ldap: option '%s' is required"
 	errFmtLDAPAuthBackendExtraAttributeValueTypeMissing = "authentication_backend: ldap: attributes: extra: %s: option 'value_type' is required"
@@ -189,6 +190,22 @@ const (
 		"must contain one of the %s placeholders when using a group_search_mode of '%s' but they're absent"
 	errFmtLDAPAuthBackendFilterMissingAttribute = "authentication_backend: ldap: attributes: option '%s' " +
 		"must be provided when using the %s placeholder but it's absent"
+
+	errFmtLDAPAuthBackendUserManagementRequiredAttributeNotSupported   = "authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute '%s' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured"
+	errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid             = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: '%s' is not a valid attribute name"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateInvalid              = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: %w"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldNotRequired     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a required attribute: add it to the option 'required_attributes'"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateActionUnsupported    = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the '%s' action which is not supported: only fields, functions and the 'if' action are supported"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateNoFields             = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name"
+	errFmtLDAPAuthBackendUserManagementRDNAttributeRequired            = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' must be configured when the option 'created_users_rdn_format' is configured"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeProtected         = "authentication_backend: ldap: attributes: extra: attribute '%s' can't be used when user management is enabled: the attribute controls the password or the state of the account"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeName              = "authentication_backend: ldap: attributes: extra: %s: attribute name '%s' can't be used when user management is enabled: the name is a user management attribute"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeMapped            = "authentication_backend: ldap: attributes: extra: attribute '%s' can't be used when user management is enabled: the attribute is already mapped by the option '%s'"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeDuplicateName     = "authentication_backend: ldap: attributes: extra: %s: attribute name '%s' can't be used when user management is enabled: the name is already used by the attribute '%s'"
+	errFmtFileAuthBackendUserManagementRequiredAttributeNotSupported   = "authentication_backend: file: user_management: option 'required_attributes' contains the attribute '%s' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'"
+	errFmtAuthBackendUserManagementUserObjectClassesRequiredForCustom  = "authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers"
+	errFmtAuthBackendUserManagementGroupObjectClassesRequiredForCustom = "authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers"
 )
 
 // TOTP Error constants.
@@ -259,6 +276,7 @@ const (
 	errFmtOIDCProviderPrivateKeysRSA15NotEnabled         = "identity_providers: oidc: jwks: key #%d with key id '%s': option 'algorithm' is configured as '%s' but the 'enable_rsa1_5_key_management' option is not enabled"
 	errFmtOIDCProviderSigAlgDeprecated                   = "identity_providers: oidc: option '%s' is configured as '%s' which RFC 9864 has deprecated in the IANA registry as it does not identify the curve in use, it's recommended to configure it as '%s' instead"
 	errFmtOIDCProviderPrivateKeysSigAlgDeprecated        = "identity_providers: oidc: jwks: key #%d with key id '%s': option 'algorithm' is configured as '%s' which RFC 9864 has deprecated in the IANA registry as it does not identify the curve in use, it's recommended to configure it as '%s' instead"
+	errFmtOIDCProviderSigAlgKeyIDMismatch                = "identity_providers: oidc: option '%s' must be '%s' or not configured when option '%s' is configured as '%s' but it's configured as '%s'"
 	errFmtOIDCProviderInvalidValue                       = "identity_providers: oidc: option " +
 		errFmtMustBeOneOf
 
@@ -384,12 +402,16 @@ const (
 		"'%s' must be 'none' when configured as the public client type but it's configured as '%s'"
 	errFmtOIDCClientInvalidEndpointAuthSigAlg = errFmtOIDCClientOption +
 		"'%s' must be one of %s when option '%s' is configured to '%s'"
-	errFmtOIDCClientInvalidTokenEndpointAuthSigAlgReg = errFmtOIDCClientOption +
-		"'token_endpoint_auth_signing_alg' must be one of the registered public key algorithm values %s when option 'token_endpoint_auth_method' is configured to '%s'"
-	errFmtOIDCClientInvalidTokenEndpointAuthSigAlgMissingPrivateKeyJWT = errFmtOIDCClientOption +
-		"'token_endpoint_auth_signing_alg' is required when option 'token_endpoint_auth_method' is configured to 'private_key_jwt'"
+	errFmtOIDCClientInvalidEndpointAuthSigAlgReg = errFmtOIDCClientOption +
+		"'%s' must be one of the registered public key algorithm values %s when option '%s' is configured to '%s'"
+	errFmtOIDCClientInvalidEndpointAuthSigAlgMissingPrivateKeyJWT = errFmtOIDCClientOption +
+		"'%s' is required when option '%s' is configured to 'private_key_jwt'"
 	errFmtOIDCClientInvalidPublicKeysPrivateKeyJWT = errFmtOIDCClientOption +
-		"'jwks_uri' or 'jwks' is required with 'token_endpoint_auth_method' set to 'private_key_jwt'"
+		"'jwks_uri' or 'jwks' is required with '%s' set to 'private_key_jwt'"
+	errFmtOIDCClientSigAlgKeyIDMismatch = errFmtOIDCClientOption +
+		"'%s' must be '%s' or not configured when option '%s' is configured as '%s' but it's configured as '%s'"
+	errFmtOIDCClientInvalidPublicKeysPrivateKeyJWTNoSigKeys = errFmtOIDCClientOption +
+		"'jwks' must contain at least one valid key with a 'use' of 'sig' when option '%s' is set to 'private_key_jwt'"
 	errFmtOIDCClientAccessTokenJWTNoAudience = errFmtOIDCClientOption +
 		"'audience' should be configured when option 'access_token_signed_response_alg' is configured to '%s' as " +
 		"RFC9068 requires the 'aud' claim in a JWT Profile Access Token and it is otherwise absent, which will " +
@@ -401,6 +423,8 @@ const (
 		"'sector_identifier_uri' with value '%s': must have the 'https' scheme but has the '%s' scheme"
 	errFmtOIDCClientInvalidSectorIdentifier = errFmtOIDCClientOption +
 		"'sector_identifier_uri' with value '%s': must not have a %s but it has a %s with the value '%s'"
+	errFmtOIDCClientInvalidSectorIdentifierPassword = errFmtOIDCClientOption +
+		"'sector_identifier_uri' with value '%s': must not have a password"
 	errFmtOIDCClientInvalidSectorIdentifierRedirect = errFmtOIDCClientOption +
 		"'sector_identifier_uri' with value '%s': must be a json document that contains all of the 'redirect_uris' for the client but had an error validating it: %w"
 	errFmtOIDCClientRefreshTokenRotationPublic = errFmtOIDCClientOption +
@@ -443,10 +467,14 @@ const (
 	errFmtOIDCClientPublicKeysRSAKeyGreaterThanMaximumBits    = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' is an RSA %d bit public key but it must at maximum be a RSA %d bit public key"
 	errFmtOIDCClientPublicKeysRSAKeyLessThan2048Bits          = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' is an RSA %d bit private key but it must at minimum be a RSA 2048 bit private key"
 	errFmtOIDCClientPublicKeysNotUsable                       = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' is not usable: %w"
-	errFmtOIDCClientPublicKeysKeyNotRSAOrECDSA                = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' must be a RSA public key or ECDSA public key but it's type is %T"
+	errFmtOIDCClientPublicKeysKeyNotSupported                 = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' must be a RSA, ECDSA, Ed25519, or ML-DSA public key but it's type is %T"
+	errFmtOIDCClientPublicKeysEncKeyNotRSAOrECDSA             = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'key' must be a RSA public key or ECDSA public key when option 'use' is 'enc' but it's type is %T"
 	errFmtOIDCClientPublicKeysCertificateChainKeyMismatch     = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'certificate_chain' does not appear to contain the public key for the public key provided by option 'key'"
 	errFmtOIDCClientPublicKeysCertificateChainInvalid         = "identity_providers: oidc: clients: client '%s': jwks: key #%d with key id '%s': option 'certificate_chain' produced an error during validation of the chain: %w"
 	errFmtOIDCClientPublicKeysROSAMissingAlgorithm            = errFmtOIDCClientOption + "'request_object_signing_alg' must be one of %s configured in the client option 'jwks'"
+	errFmtOIDCClientEncryptionKeyMissing                      = errFmtOIDCClientOption + "'%s_encrypted_response_alg' is configured as '%s' but option 'jwks' does not contain a key with a 'use' of 'enc' and an 'algorithm' of '%s'"
+	errFmtOIDCClientEncryptionKeyMissingKeyID                 = errFmtOIDCClientOption + "'%s_encrypted_response_alg' is configured as '%s' but option 'jwks' does not contain a key with a 'use' of 'enc', an 'algorithm' of '%s', and a 'key_id' of '%s'"
+	errFmtOIDCClientRequestObjectSigningAlgNoKeys             = errFmtOIDCClientOption + "'jwks_uri' or 'jwks' must be configured when 'request_object_signing_alg' is set to '%s'"
 	errFmtOIDCClientRequireSignedRequestObjectAlgNone         = errFmtOIDCClientOption + "'request_object_signing_alg' must not be configured as 'none' when the %s option 'require_signed_request_object' is 'true' as an unsigned request object can never satisfy this requirement"
 )
 
@@ -501,6 +529,9 @@ const (
 		"https://www.authelia.com/c/acl#bypass"
 	errAccessControlRuleBypassPolicyInvalidWithSubjectsWithGroupDomainRegex = errAccessControlRuleBypassPolicyOptionBypassIs +
 		"not supported when 'domain_regex' option contains the user or group named matches. For more information see: " +
+		"https://www.authelia.com/c/acl-match-concept-2"
+	errAccessControlRuleBypassPolicyInvalidWithSubjectsWithResourcesRegex = errAccessControlRuleBypassPolicyOptionBypassIs +
+		"not supported when 'resources' option contains the user or group named matches. For more information see: " +
 		"https://www.authelia.com/c/acl-match-concept-2"
 	errAccessControlRuleBypassPolicyInvalidWithSubjectsWithGroupDomain = errAccessControlRuleBypassPolicyOptionBypassIs +
 		"not supported when 'domain' option contains the user or group tokens. For more information see: " +
@@ -627,6 +658,7 @@ const (
 const (
 	errPasswordPolicyMultipleDefined                        = "password_policy: only a single password policy mechanism can be specified"
 	errFmtPasswordPolicyStandardMinLengthNotGreaterThanZero = "password_policy: standard: option 'min_length' must be greater than 0 but it's configured as %d"
+	errFmtPasswordPolicyStandardMaxLengthTooLarge           = "password_policy: standard: option 'max_length' must be less than or equal to %d but it's configured as %d"
 	errFmtPasswordPolicyZXCVBNMinScoreInvalid               = "password_policy: zxcvbn: option 'min_score' is invalid: must be between 1 and 4 but it's configured as %d"
 )
 
@@ -658,9 +690,23 @@ const (
 )
 
 const (
-	errFmtIdentityValidationResetPasswordJWTAlgorithm      = "identity_validation: reset_password: option 'jwt_algorithm' must be one of %s but it's configured as '%s'"
-	errFmtIdentityValidationResetPasswordJWTSecret         = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
-	errFmtIdentityValidationElevatedSessionCharacterLength = "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as %d"
+	errFmtIdentityValidationResetPasswordJWTAlgorithm               = "identity_validation: reset_password: option 'jwt_algorithm' must be one of %s but it's configured as '%s'"
+	errFmtIdentityValidationResetPasswordJWTSecret                  = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
+	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
+	errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning = "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
+
+	errFmtIdentityValidationResetPasswordJWTSecretUserManagement = "identity_validation: reset_password: option 'jwt_secret' is required when user management is enabled even if the reset password functionality is disabled: administrators send password reset links to users which are signed with it"
+)
+
+const (
+	errAdministrationUserManagementWithoutAdministration = "administration: option 'enable_user_management' is enabled but option 'enabled' is not enabled so user management is not available"
+	errFmtAdministrationAdminGroupInvalid                = "administration: option 'admin_group' has the value '%s' which is not a valid group name so no user can be a member of it and administration will be unavailable: a group name may only contain letters, numbers, periods, underscores, hyphens, and inner spaces"
+
+	errFmtAdministrationElevatedSessionCharacters                   = "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
+	errFmtAdministrationElevatedSessionReauthenticationLifespan     = "administration: elevated_session: option 'reauthentication_lifespan' must be greater than or equal to option 'elevation_lifespan' but it's configured as '%s' while 'elevation_lifespan' is '%s'"
+	errFmtAdministrationElevatedSessionRequireReauthenticationOff   = "administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of %s"
+	errFmtAdministrationElevatedSessionRequireReauthentication      = "administration: elevated_session: option 'require_reauthentication' must be one of %s but it's configured as '%s'"
+	errFmtAdministrationElevatedSessionRequireSecondFactorNoMethods = "administration: elevated_session: option 'require_second_factor' is enabled but no second factor method is enabled"
 )
 
 const (
@@ -701,6 +747,8 @@ var (
 		schema.LDAPGroupSearchModeFilter,
 		schema.LDAPGroupSearchModeMemberOf,
 	}
+
+	ldapUserManagementProtectedAttributes = []string{"userPassword", "unicodePwd", "userAccountControl"}
 )
 
 var (
@@ -759,8 +807,6 @@ const (
 	attrOIDCRevocationAuthSigningAlg      = "revocation_endpoint_auth_signing_alg"
 	attrOIDCIntrospectionAuthMethod       = "introspection_endpoint_auth_method"
 	attrOIDCIntrospectionAuthSigningAlg   = "introspection_endpoint_auth_signing_alg"
-	attrOIDCPARAuthMethod                 = "pushed_authorization_request_endpoint_auth_method"
-	attrOIDCPARAuthSigningAlg             = "pushed_authorization_request_endpoint_auth_signing_alg"
 	attrOIDCDiscoSigAlg                   = "discovery_signed_response_alg"
 	attrOIDCDiscoSigKID                   = "discovery_signed_response_key_id"
 	attrOIDCAuthorizationPrefix           = "authorization"
@@ -792,6 +838,10 @@ var (
 )
 
 var (
+	validAdministrationElevatedSessionReauthentication = []string{schema.ElevatedSessionReauthenticationPassword, schema.ElevatedSessionReauthenticationSecondFactor, schema.ElevatedSessionReauthenticationAny}
+)
+
+var (
 	validOIDCCORSEndpoints = []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo}
 
 	validOIDCReservedClaims                  = []string{oidc.ClaimJWTID, oidc.ClaimAuthorizedParty, oidc.ClaimClientIdentifier, oidc.ClaimScope, oidc.ClaimScopeNonStandard, oidc.ClaimIssuer, oidc.ClaimSubject, oidc.ClaimAudience, oidc.ClaimSessionID, oidc.ClaimStateHash, oidc.ClaimCodeHash, oidc.ClaimIssuedAt, oidc.ClaimUpdatedAt, oidc.ClaimNotBefore, oidc.ClaimExpirationTime, oidc.ClaimAuthenticationTime, oidc.ClaimAuthenticationMethodsReference, oidc.ClaimAuthenticationContextClassReference, oidc.ClaimNonce}
@@ -814,7 +864,8 @@ var (
 	validOIDCClientJWKEncryptionKeyAlgs                    = []string{oidc.EncryptionAlgNone, oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}
 	validOIDCClientJWKContentEncryptionAlgs                = []string{oidc.EncryptionEncA128GCM, oidc.EncryptionEncA192GCM, oidc.EncryptionEncA256GCM, oidc.EncryptionEncA128CBCHS256, oidc.EncryptionEncA192CBCHS384, oidc.EncryptionEncA256CBCHS512}
 
-	validOIDCJWKEncryptionAlgs = []string{oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgDirect, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}
+	validOIDCClientJWKPublicKeyEncryptionAlgs = []string{oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW}
+	validOIDCJWKEncryptionAlgs                = []string{oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgDirect, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}
 
 	validOIDCClientScopesBearerAuthz        = []string{oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeAutheliaBearerAuthz}
 	validOIDCClientResponseModesBearerAuthz = []string{oidc.ResponseModeFormPost, oidc.ResponseModeFormPostJWT}
@@ -851,6 +902,7 @@ var (
 	reAuthzEndpointName       = regexp.MustCompile(`^[a-zA-Z](([a-zA-Z0-9/._-]*)([a-zA-Z]))?$`)
 	reAuthzEndpointHeaderName = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
 	reOpenIDConnectKID        = regexp.MustCompile(`^([a-zA-Z0-9](([a-zA-Z0-9._~-]*)([a-zA-Z0-9]))?)?$`)
+	reLDAPAttributeName       = regexp.MustCompile(`^(?:[a-zA-Z][a-zA-Z0-9-]*|[0-9]+(?:\.[0-9]+)*)$`)
 	reRFC3986Unreserved       = regexp.MustCompile(`^[a-zA-Z0-9._~-]+$`)
 
 	reExternalIdentityProviderID       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)

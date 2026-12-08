@@ -21,6 +21,7 @@ import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { PasswordPolicyConfiguration, PasswordPolicyMode } from "@models/PasswordPolicy";
 import { postPasswordChange } from "@services/ChangePassword";
 import { getPasswordPolicyConfiguration } from "@services/PasswordPolicyConfiguration";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 interface Props {
     username: string;
@@ -120,6 +121,22 @@ const ChangePasswordDialog = (props: Props) => {
             if (repeatNewPassword.trim() === "") {
                 setRepeatNewPasswordError(true);
             }
+            setLoading(false);
+            return;
+        }
+        if (isPasswordTooLong(oldPassword)) {
+            setOldPasswordError(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
+            setLoading(false);
+            return;
+        }
+        if (isPasswordTooLong(newPassword)) {
+            setNewPasswordError(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
             setLoading(false);
             return;
         }

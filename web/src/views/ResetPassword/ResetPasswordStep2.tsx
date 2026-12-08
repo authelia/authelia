@@ -4,8 +4,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 
 import PasswordMeter from "@components/PasswordMeter";
 import RateLimitCountdown from "@components/RateLimitCountdown";
@@ -25,6 +25,7 @@ import { getPasswordPolicyConfiguration } from "@services/PasswordPolicyConfigur
 import { RateLimitedError } from "@services/RateLimit";
 import { completeResetPasswordProcess, resetPassword } from "@services/ResetPassword";
 import { ServiceError } from "@services/ServiceError";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 const uninitiated = Symbol("uninitiated");
 
@@ -124,6 +125,14 @@ const ResetPasswordStep2 = function () {
             return;
         }
 
+        if (isPasswordTooLong(password1)) {
+            setErrorPassword1(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
+            return;
+        }
+
         if (password1 !== password2) {
             setErrorPassword1(true);
             setErrorPassword2(true);
@@ -137,7 +146,7 @@ const ResetPasswordStep2 = function () {
             await resetPassword(password1);
 
             createSuccessNotification(translate("Password has been reset"));
-            setTimeout(() => navigate(IndexRoute), 1500);
+            setTimeout(() => navigate({ to: IndexRoute }), 1500);
         } catch (err) {
             console.error(err);
             if (
@@ -159,7 +168,7 @@ const ResetPasswordStep2 = function () {
         doResetPassword().catch(console.error);
     };
 
-    const handleCancelClick = () => navigate(IndexRoute);
+    const handleCancelClick = () => navigate({ to: IndexRoute });
 
     return (
         <MinimalLayout title={translate("Enter new password")} id="reset-password-step2-stage">

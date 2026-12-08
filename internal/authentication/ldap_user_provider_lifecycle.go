@@ -92,7 +92,7 @@ func (p *LDAPUserProvider) logStartupCheckDiscovery(discovery LDAPDiscovery) {
 		p.log.Warn("The configured LDAP server does not support discovery via searching the RootDSE.")
 	}
 
-	if !discovery.Extensions.PwdModify && !p.disableResetPassword &&
+	if !discovery.Extensions.PwdModify && !p.passwordWritesDisabled &&
 		p.config.Implementation != schema.LDAPImplementationActiveDirectory {
 		p.log.Warn("Your LDAP server implementation may not support a method for password hashing " +
 			"known to Authelia, it's strongly recommended you ensure your directory server hashes the password " +

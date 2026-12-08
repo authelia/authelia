@@ -44,6 +44,18 @@ func (s *LDAPSuite) TestChangePasswordScenario() {
 	suite.Run(s.T(), NewChangePasswordScenario(NewPasswordChangeRequiredLDAPBackend()))
 }
 
+func (s *LDAPSuite) TestUserManagementOpenLDAPScenario() {
+	suite.Run(s.T(), NewUserManagementOpenLDAPScenario())
+}
+
+func (s *LDAPSuite) TestGroupManagementScenario() {
+	suite.Run(s.T(), NewGroupManagementAPIScenario())
+}
+
+func (s *LDAPSuite) TestUserManagementUIScenario() {
+	suite.Run(s.T(), NewUserManagementUIScenario())
+}
+
 func TestLDAPSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

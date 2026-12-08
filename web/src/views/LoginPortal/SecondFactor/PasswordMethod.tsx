@@ -29,7 +29,6 @@ const PasswordMethod = function (props: Props) {
             id={props.id}
             title={translate("Password")}
             explanation={translate("Enter your password to confirm your identity")}
-            duoSelfEnrollment={false}
             registered={true}
             state={methodState}
         >

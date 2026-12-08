@@ -5,6 +5,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
+import { createQueryWrapper } from "@utils/Testing";
 import ExternalIdentityView from "@views/Settings/ExternalIdentity/ExternalIdentityView";
 
 const getExternalIdentityLinks = vi.fn();
@@ -29,9 +30,11 @@ vi.mock("@hooks/QueryParam", () => ({
     useQueryParam: (name: string) => queryParams[name] ?? null,
 }));
 
-vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoPOST: () => [undefined, vi.fn(), false, undefined],
-}));
+vi.mock("@hooks/UserInfo", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return { useUserInfoPOST: () => mockQueryResult(undefined) };
+});
 
 vi.mock("@services/ExternalIdentity", () => ({
     deleteExternalIdentityLink: vi.fn(),
@@ -82,7 +85,7 @@ it("renders the links returned by the service", async () => {
         ],
     });
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(screen.getByText("Google")).toBeInTheDocument());
 });
@@ -98,7 +101,7 @@ it("renders the pending panel when pending is present", async () => {
         },
     });
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(screen.getByText("Link your {{name}} account")).toBeInTheDocument());
 });
@@ -106,7 +109,7 @@ it("renders the pending panel when pending is present", async () => {
 it("does not render the pending panel when it is absent", async () => {
     getExternalIdentityLinks.mockResolvedValue({ links: [] });
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(screen.getByText("No external accounts are linked")).toBeInTheDocument());
 
@@ -117,7 +120,7 @@ it("offers a link action for a configured provider which is not linked", async (
     getExternalIdentityLinks.mockResolvedValue({ links: [] });
     getExternalIdentityProviders.mockResolvedValue([{ id: "google", name: "Google" }]);
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(document.getElementById("external-identity-link-start-google")).toBeInTheDocument());
 });
@@ -140,7 +143,7 @@ it("does not offer a link action for a provider which is already linked", async 
         { id: "github", name: "GitHub" },
     ]);
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(document.getElementById("external-identity-link-start-github")).toBeInTheDocument());
 
@@ -159,7 +162,7 @@ it("does not offer a link action for a provider with a pending proposal", async 
     });
     getExternalIdentityProviders.mockResolvedValue([{ id: "google", name: "Google" }]);
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(screen.getByText("No external accounts are linked")).toBeInTheDocument());
 
@@ -175,7 +178,7 @@ it("navigates to the authorization url when a link action is used", async () => 
 
     vi.stubGlobal("location", { ...window.location, assign });
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(document.getElementById("external-identity-link-start-google")).toBeInTheDocument());
 
@@ -194,7 +197,7 @@ it("notifies that linking failed when returned from a rejected link", async () =
     getExternalIdentityLinks.mockResolvedValue({ links: [] });
     getExternalIdentityProviders.mockResolvedValue([{ id: "google", name: "Google" }]);
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() =>
         expect(createErrorNotification).toHaveBeenCalledWith("There was a problem {{action}} the {{item}}"),
@@ -209,7 +212,7 @@ it("does not notify that linking failed without the error parameter", async () =
     getExternalIdentityLinks.mockResolvedValue({ links: [] });
     getExternalIdentityProviders.mockResolvedValue([{ id: "google", name: "Google" }]);
 
-    render(<ExternalIdentityView />);
+    render(<ExternalIdentityView />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => expect(document.getElementById("external-identity-link-start-google")).toBeInTheDocument());
 

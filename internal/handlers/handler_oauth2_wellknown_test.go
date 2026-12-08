@@ -220,6 +220,47 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 		assert.NotContains(t, metadata, "signed_metadata")
 	})
 
+	t.Run("ShouldRejectAnInvalidForwardedHostWithinTheCookieDomain", func(t *testing.T) {
+		testCases := []struct {
+			host     string
+			expected int
+		}{
+			{"auth.example.com", fasthttp.StatusOK},
+			{`x"><b>.example.com`, fasthttp.StatusBadRequest},
+			{"x'.example.com", fasthttp.StatusBadRequest},
+			{"other.example.net@auth.example.com", fasthttp.StatusBadRequest},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.host, func(t *testing.T) {
+				mock := mocks.NewMockAutheliaCtx(t)
+				defer mock.Close()
+
+				setupTestOIDCProvider(t, mock, nil)
+
+				// A single cookie without an authelia_url makes the issuer any host within the cookie domain, which leaves
+				// only the host validation to reject a malformed one.
+				mock.Ctx.Configuration.Session.Cookies = mock.Ctx.Configuration.Session.Cookies[:1]
+				mock.Ctx.Configuration.Session.Cookies[0].AutheliaURL = nil
+
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+
+				WellKnownOpenIDConfigurationGET(mock.Ctx)
+
+				require.Equal(t, tc.expected, mock.Ctx.Response.StatusCode())
+
+				if tc.expected == fasthttp.StatusOK {
+					metadata := map[string]any{}
+
+					require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &metadata))
+					assert.Equal(t, "https://"+tc.host, metadata["issuer"])
+				} else {
+					assert.NotContains(t, string(mock.Ctx.Response.Body()), tc.host)
+				}
+			})
+		}
+	})
+
 	t.Run("ShouldReturnSignedMetadataWithKeyID", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()

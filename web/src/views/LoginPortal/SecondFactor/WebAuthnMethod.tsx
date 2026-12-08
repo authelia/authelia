@@ -142,7 +142,6 @@ const WebAuthnMethod = function (props: Props) {
             id={props.id}
             title={translate("Security Key")}
             explanation={translate("Touch the token of your security key")}
-            duoSelfEnrollment={false}
             registered={props.registered}
             state={methodState}
             onRegisterClick={props.onRegisterClick}

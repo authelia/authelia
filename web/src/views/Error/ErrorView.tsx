@@ -40,20 +40,11 @@ const ErrorView = function () {
     const forbidden = useQueryParam(ErrorCode) === ErrorCodeForbidden;
     const host = getHost(useQueryParam(RedirectionURL));
 
-    const [state, fetchState, , fetchStateError] = useAutheliaState();
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoGET();
+    const { data: state, error: fetchStateError } = useAutheliaState();
 
     const authenticated = state !== undefined && state.authentication_level >= AuthenticationLevel.OneFactor;
 
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
-
-    useEffect(() => {
-        if (authenticated) {
-            fetchUserInfo();
-        }
-    }, [authenticated, fetchUserInfo]);
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoGET(authenticated);
 
     useEffect(() => {
         if (fetchStateError) {
@@ -68,8 +59,8 @@ const ErrorView = function () {
     }, [fetchUserInfoError, createErrorNotification, translate]);
 
     const ready =
-        fetchStateError !== undefined ||
-        fetchUserInfoError !== undefined ||
+        fetchStateError !== null ||
+        fetchUserInfoError !== null ||
         (state !== undefined && (!authenticated || userInfo !== undefined));
 
     let message = translate("An unexpected error occurred");

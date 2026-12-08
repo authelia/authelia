@@ -5,15 +5,19 @@
 package handlers
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"github.com/valyala/fasthttp"
+	"go.uber.org/mock/gomock"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -22,12 +26,14 @@ import (
 func TestLogoutPOST(t *testing.T) {
 	testCases := []struct {
 		name      string
+		setup     func(t *testing.T, mock *mocks.MockAutheliaCtx)
 		have      string
 		expected  string
 		expectedf func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
 		{
 			"ShouldHandleBodyParseError",
+			nil,
 			"not a valid json",
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -36,27 +42,54 @@ func TestLogoutPOST(t *testing.T) {
 		},
 		{
 			"ShouldHandleNoTargetURL",
+			nil,
 			`{}`,
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			nil,
 		},
 		{
 			"ShouldHandleSafeTargetURL",
+			nil,
 			`{"targetURL":"https://www.example.com"}`,
 			`{"status":"OK","data":{"safeTargetURL":true}}`,
 			nil,
 		},
 		{
 			"ShouldHandleUnsafeTargetURL",
+			nil,
 			`{"targetURL":"https://www.notexample.com"}`,
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			nil,
 		},
 		{
 			"ShouldHandleMalformedTargetURL",
+			nil,
 			`{"targetURL":"https//www.example.com"}`,
 			`{"status":"OK","data":{"safeTargetURL":false}}`,
 			nil,
+		},
+		{
+			"ShouldDestroySessionWithAdminElevation",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.SetOneFactorPassword(mock.Ctx.GetClock().Now(), false)
+				us.SetTwoFactorTOTP(mock.Ctx.GetClock().Now())
+				us.Elevations.Admin = &session.Elevation{ID: 1, RemoteIP: mock.Ctx.RemoteIP(), Expires: mock.Ctx.GetClock().Now().Add(30 * time.Minute)}
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+			},
+			`{}`,
+			`{"status":"OK","data":{"safeTargetURL":false}}`,
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+				assert.Empty(t, us.Username)
+				assert.Nil(t, us.Elevations.Admin)
+			},
 		},
 	}
 
@@ -73,6 +106,10 @@ func TestLogoutPOST(t *testing.T) {
 			us.Username = testUsername
 
 			require.NoError(t, mock.Ctx.SaveSession(&us))
+
+			if tc.setup != nil {
+				tc.setup(t, mock)
+			}
 
 			mock.Ctx.Request.SetBodyString(tc.have)
 
@@ -240,4 +277,114 @@ func (s *LogoutSuite) TestShouldDestroySession() {
 	b := s.mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")
 
 	assert.True(s.T(), strings.HasPrefix(string(b), "__Host-Http-authelia_session=;"))
+}
+
+func TestLogoutPOSTClearConsentSubject(t *testing.T) {
+	t.Run("ShouldClearSubjectOfOwnConsentSession", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		subject := uuid.Must(uuid.NewRandom())
+		consent := newTestOIDCConsentSession(t, mock, subject)
+
+		expectTestOIDCConsentSubject(t, mock, subject)
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
+			Return(consent, nil)
+
+		mock.StorageMock.EXPECT().
+			ClearOAuth2ConsentSessionSubject(gomock.Any(), consent.ChallengeID, subject).
+			Return(true, nil)
+
+		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
+
+		us, err := mock.Ctx.GetSession()
+		require.NoError(t, err)
+		assert.True(t, us.IsAnonymous())
+	})
+
+	t.Run("ShouldNotClearSubjectWhenConsentSessionHasNone", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		consent := newTestOIDCConsentSession(t, mock, uuid.Nil)
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
+			Return(consent, nil)
+
+		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
+	})
+
+	t.Run("ShouldNotClearSubjectWhenAnonymous", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, uuid.Must(uuid.NewRandom())))
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
+	})
+
+	t.Run("ShouldNotClearSubjectWithMalformedFlowID", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		mock.Ctx.Request.SetBodyString(`{"flowID":"not-a-uuid"}`)
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
+	})
+
+	t.Run("ShouldContinueLogoutWhenClearFails", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		subject := uuid.Must(uuid.NewRandom())
+		consent := newTestOIDCConsentSession(t, mock, subject)
+
+		expectTestOIDCConsentSubject(t, mock, subject)
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), consent.ChallengeID).
+			Return(consent, nil)
+
+		mock.StorageMock.EXPECT().
+			ClearOAuth2ConsentSessionSubject(gomock.Any(), consent.ChallengeID, subject).
+			Return(false, fmt.Errorf("error in db"))
+
+		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
+
+		AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 0), "Error occurred clearing the consent session subject during logout", "error in db")
+	})
 }

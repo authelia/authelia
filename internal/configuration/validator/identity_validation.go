@@ -25,8 +25,13 @@ func ValidateIdentityValidation(config *schema.Configuration, validator *schema.
 		validator.Push(fmt.Errorf(errFmtIdentityValidationResetPasswordJWTAlgorithm, utils.StringJoinOr(validIdentityValidationJWTAlgorithms), config.IdentityValidation.ResetPassword.JWTAlgorithm))
 	}
 
-	if !config.AuthenticationBackend.PasswordReset.Disable && len(config.IdentityValidation.ResetPassword.JWTSecret) == 0 {
-		validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecret))
+	if len(config.IdentityValidation.ResetPassword.JWTSecret) == 0 {
+		switch {
+		case !config.AuthenticationBackend.PasswordReset.Disable:
+			validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecret))
+		case config.Administration.IsUserManagementEnabled():
+			validator.Push(errors.New(errFmtIdentityValidationResetPasswordJWTSecretUserManagement))
+		}
 	}
 
 	if config.IdentityValidation.ElevatedSession.CodeLifespan <= 0 {
@@ -37,9 +42,11 @@ func ValidateIdentityValidation(config *schema.Configuration, validator *schema.
 		config.IdentityValidation.ElevatedSession.ElevationLifespan = schema.DefaultIdentityValidation.ElevatedSession.ElevationLifespan
 	}
 
-	if config.IdentityValidation.ElevatedSession.Characters <= 0 {
-		config.IdentityValidation.ElevatedSession.Characters = schema.DefaultIdentityValidation.ElevatedSession.Characters
-	} else if config.IdentityValidation.ElevatedSession.Characters > 20 {
+	if config.IdentityValidation.ElevatedSession.Characters < 6 || config.IdentityValidation.ElevatedSession.Characters > 12 {
 		validator.Push(fmt.Errorf(errFmtIdentityValidationElevatedSessionCharacterLength, config.IdentityValidation.ElevatedSession.Characters))
+	}
+
+	if config.IdentityValidation.ElevatedSession.DisableRemoteIPCheck {
+		validator.PushWarning(errors.New(errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning))
 	}
 }

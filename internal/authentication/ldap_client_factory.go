@@ -564,9 +564,14 @@ func ldapDialBind(log *logrus.Entry, config *schema.AuthenticationBackendLDAP, d
 
 func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDAP, dialer LDAPClientDialer, tls *tls.Config, dialOpts []ldap.DialOpt, options *LDAPClientFactoryOptions) (client LDAPExtendedClient, err error) {
 	var base LDAPBaseClient
+
+	start := time.Now()
+
 	if base, err = dialer.DialURL(options.Address, dialOpts...); err != nil {
 		return nil, fmt.Errorf("error occurred dialing address: %w", err)
 	}
+
+	log.WithField("address", options.Address).WithField("rtt", time.Since(start)).Trace("Performed LDAP dial")
 
 	base.SetTimeout(config.Timeout)
 
@@ -590,14 +595,20 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 	}
 
 	if tls != nil && !secure && startTLS {
+		start = time.Now()
+
 		if err = client.StartTLS(tls); err != nil {
 			_ = client.Close()
 
 			return nil, fmt.Errorf("error occurred performing starttls: %w", err)
 		}
+
+		log.WithField("rtt", time.Since(start)).Trace("Performed LDAP starttls")
 	}
 
 	// TODO: Add additional bind logic here, such as MD5Bind, NTLMBind, NTLMUnauthenticatedBind, etc.
+	start = time.Now()
+
 	switch {
 	case options.Password == "" && options.PermitUnauthenticatedBind:
 		err = client.UnauthenticatedBind(options.Username)
@@ -610,6 +621,8 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 
 		return nil, fmt.Errorf("error occurred performing bind: %w", err)
 	}
+
+	log.WithField("username", options.Username).WithField("rtt", time.Since(start)).Trace("Performed LDAP bind")
 
 	return client, nil
 }

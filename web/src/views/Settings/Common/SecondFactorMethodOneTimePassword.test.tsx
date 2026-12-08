@@ -4,6 +4,7 @@
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+import { useUserInfoTOTPConfiguration } from "@hooks/UserInfoTOTPConfiguration";
 import { completeTOTPSignIn } from "@services/OneTimePassword";
 import { RateLimitedError } from "@services/RateLimit";
 import SecondFactorMethodOneTimePassword from "@views/Settings/Common/SecondFactorMethodOneTimePassword";
@@ -12,7 +13,6 @@ const mocks = vi.hoisted(() => ({
     config: { digits: 6, period: 30 } as any,
     configError: null as Error | null,
     createErrorNotification: vi.fn(),
-    fetchConfig: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -25,9 +25,13 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/UserInfoTOTPConfiguration", () => ({
-    useUserInfoTOTPConfiguration: () => [mocks.config, mocks.fetchConfig, false, mocks.configError],
-}));
+vi.mock("@hooks/UserInfoTOTPConfiguration", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useUserInfoTOTPConfiguration: vi.fn(() => mockQueryResult(mocks.config, { error: mocks.configError })),
+    };
+});
 
 vi.mock("@services/OneTimePassword", () => ({
     completeTOTPSignIn: vi.fn(),
@@ -92,9 +96,9 @@ describe("rendering", () => {
         expect(screen.queryByTestId("otp-dial")).not.toBeInTheDocument();
     });
 
-    it("fetches the configuration on mount", () => {
+    it("queries the configuration", () => {
         renderMethod();
-        expect(mocks.fetchConfig).toHaveBeenCalled();
+        expect(useUserInfoTOTPConfiguration).toHaveBeenCalledWith();
     });
 
     it("renders the loading page and logs when the configuration fails to load", () => {

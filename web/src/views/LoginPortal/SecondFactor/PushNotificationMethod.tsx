@@ -319,11 +319,10 @@ const PushNotificationMethod = function (props: Props) {
             id={props.id}
             title={translate("Push Notification")}
             explanation={translate("A notification has been sent to your smartphone")}
-            duoSelfEnrollment={enrollUrl ? props.duoSelfEnrollment : false}
             registered={props.registered}
             state={methodState}
             onSelectClick={handleFetchDuoDevices}
-            onRegisterClick={() => window.open(enrollUrl, "_blank", "noopener,noreferrer")}
+            onRegisterClick={enrollUrl ? () => window.open(enrollUrl, "_blank", "noopener,noreferrer") : undefined}
         >
             <div className="flex w-full justify-center">{icon}</div>
             <RateLimitCountdown secondsRemaining={secondsRemaining} />

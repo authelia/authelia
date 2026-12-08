@@ -99,6 +99,51 @@ func TestShouldHaveNotifier(t *testing.T) {
 	assert.NotNil(t, config.Notifier)
 }
 
+func TestShouldWarnAndDropOpenIDConnectClientPushedAuthorizationRequestAuthKeys(t *testing.T) {
+	data := []byte(`
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'app'
+        token_endpoint_auth_method: 'client_secret_basic'
+        pushed_authorization_request_endpoint_auth_method: 'private_key_jwt'
+        pushed_authorization_request_endpoint_auth_signing_alg: 'RS256'
+      - client_id: 'other'
+`)
+
+	val := schema.NewStructValidator()
+
+	keys, config, err := Load(val, NewBytesSource(data))
+
+	require.NoError(t, err)
+	assert.Len(t, val.Errors(), 0)
+
+	warnings := make([]string, len(val.Warnings()))
+
+	for i, warning := range val.Warnings() {
+		warnings[i] = warning.Error()
+	}
+
+	assert.ElementsMatch(t, []string{
+		"identity_providers: oidc: clients: client 'app': configuration key 'pushed_authorization_request_endpoint_auth_method' is deprecated in 4.40.0 and has been removed: the value 'private_key_jwt' is ignored and the Pushed Authorization Request Endpoint uses the value of 'token_endpoint_auth_method' instead: you should remove this key as it may be an error in 5.0.0",
+		"identity_providers: oidc: clients: client 'app': configuration key 'pushed_authorization_request_endpoint_auth_signing_alg' is deprecated in 4.40.0 and has been removed: the value 'RS256' is ignored and the Pushed Authorization Request Endpoint uses the value of 'token_endpoint_auth_signing_alg' instead: you should remove this key as it may be an error in 5.0.0",
+	}, warnings)
+
+	for _, key := range keys {
+		assert.NotContains(t, key, "pushed_authorization_request_endpoint_auth")
+	}
+
+	require.NotNil(t, config.IdentityProviders.OIDC)
+	require.Len(t, config.IdentityProviders.OIDC.Clients, 2)
+	assert.Equal(t, "client_secret_basic", config.IdentityProviders.OIDC.Clients[0].TokenEndpointAuthMethod)
+
+	val.Clear()
+
+	validator.ValidateKeys(keys, GetMultiKeyMappedDeprecationKeys(), DefaultEnvPrefix, val)
+
+	assert.Len(t, val.Errors(), 0)
+}
+
 func TestShouldHandleNoAutoMapEmptyNewKey(t *testing.T) {
 	testSetEnv(t, "SESSION_SECRET", "abc")
 	testSetEnv(t, "STORAGE_MYSQL_PASSWORD", "abc")
@@ -1186,6 +1231,50 @@ func TestShouldValidateAndRaiseErrorsOnBadConfiguration(t *testing.T) {
 	assert.Equal(t, "debug", c.Log.Level)
 }
 
+func TestLoadUserManagementKeys(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		path     string
+		expected []string
+		errors   []string
+	}{
+		{
+			Name:     "ShouldAcceptFileUserManagementRequiredAttributes",
+			path:     "./test_resources/config.user_management.file_required_attributes.yml",
+			expected: []string{"email"},
+		},
+		{
+			Name:   "ShouldRejectDefaultUserGroupsAsUnknownKey",
+			path:   "./test_resources/config.user_management.default_user_groups.yml",
+			errors: []string{"configuration key not expected: authentication_backend.file.user_management.default_user_groups"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			val := schema.NewStructValidator()
+
+			keys, c, err := Load(val, NewDefaultSources([]string{tc.path}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+
+			require.NoError(t, err)
+
+			validator.ValidateKeys(keys, GetMultiKeyMappedDeprecationKeys(), DefaultEnvPrefix, val)
+
+			require.Len(t, val.Errors(), len(tc.errors))
+
+			for i, expected := range tc.errors {
+				assert.EqualError(t, val.Errors()[i], expected)
+			}
+
+			assert.Len(t, val.Warnings(), 0)
+
+			if tc.expected != nil {
+				assert.Equal(t, tc.expected, c.AuthenticationBackend.File.UserManagement.RequiredAttributes)
+			}
+		})
+	}
+}
+
 func TestShouldValidateDeprecatedEnvNames(t *testing.T) {
 	testSetEnv(t, "AUTHENTICATION_BACKEND_LDAP_URL", "ldap://from-env")
 
@@ -1351,7 +1440,7 @@ func TestShouldConfigureRefreshIntervalDefault(t *testing.T) {
 	assert.Len(t, val.Errors(), 0)
 	assert.Len(t, val.Warnings(), 0)
 
-	validator.ValidateAuthenticationBackend(&config.AuthenticationBackend, val)
+	validator.ValidateAuthenticationBackend(config, val)
 
 	require.NotNil(t, config.AuthenticationBackend.RefreshInterval)
 	assert.False(t, config.AuthenticationBackend.RefreshInterval.Always())
@@ -1664,6 +1753,293 @@ func TestConfigurationTemplate(t *testing.T) {
 
 	assert.Len(t, val.Errors(), 0)
 	assert.Len(t, val.Warnings(), 0)
+}
+
+func TestLoadElevatedSession(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		paths    []string
+		env      map[string]string
+		expected schema.AdministrationElevatedSession
+		identity int
+		errors   []string
+	}{
+		{
+			Name: "ShouldDefaultAdministrationElevatedSessionRequireSecondFactor",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name:  "ShouldHonorAdministrationElevatedSessionRequireSecondFactorFalse",
+			paths: []string{"./test_resources/config.administration.require_second_factor_false.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      false,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationPassword,
+			},
+		},
+		{
+			Name: "ShouldDeriveAdministrationElevatedSessionRequireReauthenticationSecondFactor",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name:  "ShouldDeriveAdministrationElevatedSessionRequireReauthenticationPassword",
+			paths: []string{"./test_resources/config.administration.require_second_factor_false.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationPassword,
+			},
+		},
+		{
+			Name:  "ShouldHonorAdministrationElevatedSessionRequireReauthentication",
+			paths: []string{"./test_resources/config.administration.require_reauthentication_any.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationAny,
+			},
+		},
+		{
+			Name:  "ShouldErrorOnDisabledAdministrationElevatedSessionRequireReauthentication",
+			paths: []string{"./test_resources/config.administration.require_reauthentication_disabled.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationDisabled,
+			},
+			errors: []string{
+				"administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of 'password', 'second_factor', or 'any'",
+			},
+		},
+		{
+			Name: "ShouldErrorOnDisabledAdministrationElevatedSessionRequireReauthenticationFromEnvironment",
+			env: map[string]string{
+				"ADMINISTRATION_ELEVATED_SESSION_REQUIRE_REAUTHENTICATION": "disabled",
+			},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationDisabled,
+			},
+			errors: []string{
+				"administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of 'password', 'second_factor', or 'any'",
+			},
+		},
+		{
+			Name: "ShouldDefaultAdministrationElevatedSessionCharacters",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name:  "ShouldDefaultAdministrationElevatedSessionCharactersWhenBlockSetsOtherKeys",
+			paths: []string{"./test_resources/config.administration.elevation_lifespan.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Hour,
+				ReauthenticationLifespan: time.Hour,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name:  "ShouldErrorOnExplicitZeroAdministrationElevatedSessionCharacters",
+			paths: []string{"./test_resources/config.administration.characters_zero.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               0,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+			errors: []string{
+				"administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 0",
+			},
+		},
+		{
+			Name: "ShouldDefaultIdentityValidationElevatedSessionCharacters",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+			identity: 8,
+		},
+		{
+			Name:  "ShouldDefaultIdentityValidationElevatedSessionCharactersWhenBlockSetsOtherKeys",
+			paths: []string{"./test_resources/config.identity_validation.elevation_lifespan.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+			identity: 8,
+		},
+		{
+			Name:  "ShouldErrorOnExplicitZeroIdentityValidationElevatedSessionCharacters",
+			paths: []string{"./test_resources/config.identity_validation.characters_zero.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+			errors: []string{
+				"identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 0",
+			},
+		},
+		{
+			Name: "ShouldErrorOnZeroIdentityValidationElevatedSessionCharactersFromEnvironment",
+			env: map[string]string{
+				"IDENTITY_VALIDATION_ELEVATED_SESSION_CHARACTERS": "0",
+			},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+			errors: []string{
+				"identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as 0",
+			},
+		},
+		{
+			Name:  "ShouldLoadAdministrationElevatedSessionValues",
+			paths: []string{"./test_resources/config.administration.values.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 2,
+				ElevationLifespan:        time.Minute * 15,
+				ReauthenticationLifespan: time.Hour,
+				Characters:               10,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name: "ShouldDefaultAdministrationElevatedSessionReauthenticationLifespan",
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name:  "ShouldDefaultAdministrationElevatedSessionReauthenticationLifespanToElevationLifespan",
+			paths: []string{"./test_resources/config.administration.elevation_lifespan.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Hour,
+				ReauthenticationLifespan: time.Hour,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+		},
+		{
+			Name:  "ShouldErrorOnAdministrationElevatedSessionReauthenticationLifespanBelowElevationLifespan",
+			paths: []string{"./test_resources/config.administration.reauthentication_lifespan_below.yml"},
+			expected: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				ReauthenticationLifespan: time.Minute * 5,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationSecondFactor,
+			},
+			errors: []string{
+				"administration: elevated_session: option 'reauthentication_lifespan' must be greater than or equal to option 'elevation_lifespan' but it's configured as '5m0s' while 'elevation_lifespan' is '30m0s'",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			testSetEnv(t, "SESSION_SECRET", "abc")
+			testSetEnv(t, "STORAGE_MYSQL_PASSWORD", "abc")
+			testSetEnv(t, "STORAGE_ENCRYPTION_KEY", "an-example-encryption-key-of-adequate-length")
+			testSetEnv(t, "IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET", "abc")
+			testSetEnv(t, "AUTHENTICATION_BACKEND_LDAP_PASSWORD", "abc")
+			testSetEnv(t, "DUO_API_SECRET_KEY", "abc")
+
+			for key, value := range tc.env {
+				testSetEnv(t, key, value)
+			}
+
+			val := schema.NewStructValidator()
+			keys, config, err := Load(val, NewDefaultSources(append([]string{"./test_resources/config.yml"}, tc.paths...), DefaultEnvPrefix, DefaultEnvDelimiter)...)
+
+			require.NoError(t, err)
+
+			validator.ValidateKeys(keys, GetMultiKeyMappedDeprecationKeys(), DefaultEnvPrefix, val)
+			validator.ValidateConfiguration(config, val)
+
+			assert.Equal(t, tc.expected, config.Administration.ElevatedSession)
+
+			if tc.identity != 0 {
+				assert.Equal(t, tc.identity, config.IdentityValidation.ElevatedSession.Characters)
+			}
+
+			errs := val.Errors()
+
+			assert.Len(t, errs, len(tc.errors))
+
+			for i, expected := range tc.errors {
+				if i < len(errs) {
+					assert.EqualError(t, errs[i], expected)
+				}
+			}
+
+			assert.Len(t, val.Warnings(), 0)
+		})
+	}
 }
 
 const (

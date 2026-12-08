@@ -68,6 +68,14 @@ func FirstFactorPasswordPOST(delayer middlewares.Delayer) middlewares.RequestHan
 			return
 		}
 
+		if err = validatePasswordLength(bodyJSON.Password); err != nil {
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, details.Username, nil), regulation.AuthType1FA, err)
+
+			respondUnauthorized(ctx, messageAuthenticationFailed)
+
+			return
+		}
+
 		var changeRequired bool
 
 		userPasswordOk, err := ctx.Providers.UserProvider.CheckUserPassword(details.Username, bodyJSON.Password)
@@ -172,6 +180,8 @@ func FirstFactorPasswordPOST(delayer middlewares.Delayer) middlewares.RequestHan
 
 		successful = true
 
+		recordUserSignIn(ctx, userSession.Username)
+
 		if len(bodyJSON.Flow) > 0 {
 			handleFlowResponse(ctx, &userSession, details, bodyJSON.FlowID, bodyJSON.Flow, bodyJSON.SubFlow, bodyJSON.UserCode)
 		} else {
@@ -250,6 +260,14 @@ func FirstFactorReauthenticatePOST(delayer middlewares.Delayer) middlewares.Requ
 			return
 		}
 
+		if err = validatePasswordLength(bodyJSON.Password); err != nil {
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthType1FA, err)
+
+			respondUnauthorized(ctx, messageAuthenticationFailed)
+
+			return
+		}
+
 		userPasswordOk, err := ctx.Providers.UserProvider.CheckUserPassword(userSession.Username, bodyJSON.Password)
 		if err != nil {
 			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthType1FA, err)
@@ -304,6 +322,8 @@ func FirstFactorReauthenticatePOST(delayer middlewares.Delayer) middlewares.Requ
 
 			return
 		}
+
+		recordUserSignIn(ctx, userSession.Username)
 
 		successful = true
 

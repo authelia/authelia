@@ -84,10 +84,32 @@ const (
 const (
 	ldapAttributeUnicodePwd   = "unicodePwd"
 	ldapAttributeUserPassword = "userPassword"
+
+	ldapAttrCommonName  = "cn"
+	ldapAttrObjectClass = "objectClass"
+
+	ldapAttributeMember         = "member"
+	ldapAttributeMemberUID      = "memberUid"
+	ldapAttributeUniqueMember   = "uniqueMember"
+	ldapAttributeSAMAccountName = "sAMAccountName"
+
+	ldapObjectClassGroupOfNames       = "groupOfNames"
+	ldapObjectClassGroupOfUniqueNames = "groupOfUniqueNames"
+	ldapObjectClassPosixGroup         = "posixGroup"
+	ldapObjectClassTop                = "top"
 )
 
 const (
 	ldapBaseObjectFilter = "(objectClass=*)"
+)
+
+const ldapSearchPagingSize uint32 = 500
+
+// The sentinels substituted for the user placeholders of the groups filter when deciding whether it can be batched.
+const (
+	ldapGroupsBatchSentinelDN       = "authelia-batch-sentinel-dn"
+	ldapGroupsBatchSentinelUsername = "authelia-batch-sentinel-username"
+	ldapGroupsBatchSentinelMemberOf = "authelia-batch-sentinel-memberof"
 )
 
 const (
@@ -126,11 +148,21 @@ var (
 	// ErrUserNotFound indicates the user wasn't found in the authentication backend.
 	ErrUserNotFound = errors.New("user not found")
 
+	// ErrUserExists is returned when attempting to create a user that already exists in the authentication backend.
+	ErrUserExists = errors.New("user already exists")
+
+	// ErrUserInvalid is returned when the details supplied to create or update a user are invalid or would produce a
+	// user database that cannot be loaded.
+	ErrUserInvalid = errors.New("user details are invalid")
+
+	// ErrGroupNotFound indicates the group wasn't found in the authentication backend.
+	ErrGroupNotFound = errors.New("group not found")
+
+	// ErrGroupExists is returned when attempting to create a group that already exists in the authentication backend.
+	ErrGroupExists = errors.New("group already exists")
+
 	// ErrWatcherNoContent is returned when the file is empty.
 	ErrWatcherNoContent = errors.New("no file content")
-
-	// ErrWatcherCooldown is returned when the file watcher is on cooldown.
-	ErrWatcherCooldown = errors.New("watcher on cooldown")
 
 	// ErrOperationFailed is returned when an operation against the user provider fails.
 	ErrOperationFailed = errors.New("operation failed")
@@ -157,6 +189,35 @@ var (
 	// ErrPoolClosedInitialize is returned when a pool is initialized after it has been closed, which is unsupported as
 	// the clients it dialed would never be usable.
 	ErrPoolClosedInitialize = NewPoolCtxErr(errors.New("error initializing client pool: the pool is closed"))
+)
+
+var (
+	// ErrUsernameIsRequired is returned when a username is required but was not provided.
+	ErrUsernameIsRequired = errors.New("username is required")
+
+	// ErrUsernameInvalid is returned when a username does not satisfy the username rule.
+	ErrUsernameInvalid = errors.New("username is invalid")
+
+	// ErrPasswordIsRequired is returned when a password is required but was not provided.
+	ErrPasswordIsRequired = errors.New("password is required")
+
+	// ErrDisplayNameInvalid is returned when a display name contains characters which are not printable.
+	ErrDisplayNameInvalid = errors.New("display name is invalid")
+
+	// ErrGroupNameInvalid is returned when a group name does not satisfy the group rule.
+	ErrGroupNameInvalid = errors.New("group name is invalid")
+
+	// ErrEmailInvalid is returned when an email address is not valid.
+	ErrEmailInvalid = errors.New("email address is invalid")
+
+	// ErrEmailMultiple is returned when more than one email address is provided.
+	ErrEmailMultiple = errors.New("only one email address is allowed")
+
+	// ErrGroupLookupFailed is returned when the groups available in the authentication backend could not be retrieved.
+	ErrGroupLookupFailed = errors.New("group lookup failed")
+
+	// ErrUserDataValidationFailed is returned when the authentication backend rejects the details of a new user.
+	ErrUserDataValidationFailed = errors.New("user data validation failed")
 )
 
 const fileAuthenticationMode = 0600
@@ -188,6 +249,61 @@ func (e *errReload) Unwrap() error {
 func (e *errReload) WatcherReloadErrorCritical() bool {
 	return e.critical
 }
+
+// LDAP Boolean Syntax Values.
+//
+// See the linked documents for more information.
+//
+// RFC4517 Section 3.3.3: https://datatracker.ietf.org/doc/html/rfc4517#section-3.3.3
+//
+// Syntax OID Reference: https://oidref.com/1.3.6.1.4.1.1466.115.121.1.7
+const (
+	BooleanValueTrue  = "TRUE"
+	BooleanValueFalse = "FALSE"
+)
+
+// User management attribute names for update masks.
+const (
+	AttributeUsername       = "username"
+	AttributePassword       = "password"
+	AttributeDisplayName    = "display_name"
+	AttributeGivenName      = "given_name"
+	AttributeFamilyName     = "family_name"
+	AttributeMiddleName     = "middle_name"
+	AttributeNickname       = "nickname"
+	AttributeGender         = "gender"
+	AttributeBirthdate      = "birthdate"
+	AttributeWebsite        = "website"
+	AttributeProfile        = "profile"
+	AttributePicture        = "picture"
+	AttributeZoneInfo       = "zoneinfo"
+	AttributeLocale         = "locale"
+	AttributePhoneNumber    = "phone_number"
+	AttributePhoneExtension = "phone_extension"
+	AttributeMail           = "mail"
+	AttributeGroups         = "groups"
+	AttributeAddress        = "address"
+	AttributeExtra          = "extra"
+	AttributeCommonName     = "common_name"
+)
+
+// Address subfield attribute names.
+const (
+	AttributeAddressStreetAddress = "street_address"
+	AttributeAddressLocality      = "locality"
+	AttributeAddressRegion        = "region"
+	AttributeAddressPostalCode    = "postal_code"
+	AttributeAddressCountry       = "country"
+)
+
+// Attribute prefixes for composite attributes.
+const (
+	PrefixAttributeExtra   = "extra."
+	PrefixAttributeAddress = "address."
+)
+
+// AttributeMetadataMap maps user management attribute names to their metadata. It is derived from UserAttributes.
+var AttributeMetadataMap = newAttributeMetadataMap()
 
 // Active Directory reports why a simple bind was refused in the diagnostic message of an Invalid Credentials
 // result, as a hexadecimal code following the literal "data ". These are the two which mean the password itself was

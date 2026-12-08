@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+---
+administration:
+  elevated_session:
+    code_lifespan: '2 minutes'
+    elevation_lifespan: '15 minutes'
+    reauthentication_lifespan: '1 hour'
+    characters: 10
+...

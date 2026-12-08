@@ -2,14 +2,28 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
 import axios from "axios";
 
 import App from "@root/App";
 import "@i18n/index";
+import { createAppRouter } from "@root/router";
+import { queryClient } from "@services/QueryClient";
+
+const mocks = vi.hoisted(() => ({ router: undefined as unknown }));
+
+vi.mock("@root/router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@root/router")>()),
+    get router() {
+        return mocks.router;
+    },
+}));
 
 vi.mock("@views/ConsentPortal/ConsentPortal", () => ({
     default: () => <div data-testid="consent-portal" />,
+    OpenIDConnectDecisionView: () => null,
+    OpenIDConnectDeviceAuthorizationView: () => null,
 }));
 
 vi.mock("@views/LoginPortal/SignOut/SignOut", () => ({
@@ -24,8 +38,12 @@ vi.mock("@views/ResetPassword/ResetPasswordStep2", () => ({
     default: () => <div data-testid="reset-password-step2" />,
 }));
 
-vi.mock("@views/Settings/SettingsRouter", () => ({
-    default: () => <div data-testid="settings-router" />,
+vi.mock("@layouts/SettingsLayout", () => ({
+    default: (props: any) => <div data-testid="settings-layout">{props.children}</div>,
+}));
+
+vi.mock("@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView", () => ({
+    default: () => <div data-testid="two-factor-authentication" />,
 }));
 
 vi.mock("@views/Revoke/RevokeOneTimeCodeView", () => ({
@@ -37,6 +55,7 @@ vi.mock("@views/Revoke/RevokeResetPasswordTokenView", () => ({
 }));
 
 vi.mock("@views/LoginPortal/LoginPortal", () => ({
+    AuthenticatedRouteView: () => null,
     default: (props: any) => (
         <div
             data-testid="login-portal"
@@ -48,10 +67,16 @@ vi.mock("@views/LoginPortal/LoginPortal", () => ({
             data-registration-url={props.registrationURL}
         />
     ),
+    ExternalIdentityLinkView: () => null,
+    FirstFactorView: () => null,
+    SecondFactorView: () => null,
 }));
 
 async function renderAt(path: string) {
-    window.history.pushState({}, "", path);
+    const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+    mocks.router = router;
+
+    await router.load();
 
     await act(async () => {
         render(<App />);
@@ -59,12 +84,15 @@ async function renderAt(path: string) {
 }
 
 beforeEach(() => {
-    vi.spyOn(axios, "get").mockResolvedValue({ data: { data: {}, status: "OK" }, status: 200 });
+    vi.spyOn(axios, "get").mockResolvedValue({
+        data: { data: { authentication_level: 1 }, status: "OK" },
+        status: 200,
+    });
 });
 
 afterEach(() => {
     vi.restoreAllMocks();
-    window.history.pushState({}, "", "/");
+    queryClient.clear();
 });
 
 it("renders without crashing", async () => {
@@ -88,13 +116,10 @@ it("passes the document configuration to the login portal", async () => {
 });
 
 it.each([
-    ["/reset-password/step1", "reset-password-step1"],
-    ["/reset-password/step2", "reset-password-step2"],
     ["/logout", "sign-out"],
     ["/revoke/one-time-code", "revoke-one-time-code"],
-    ["/revoke/reset-password", "revoke-reset-password"],
-    ["/settings/two-factor-authentication", "settings-router"],
-    ["/consent/openid", "consent-portal"],
+    ["/settings/two-factor-authentication", "two-factor-authentication"],
+    ["/consent/openid/decision", "consent-portal"],
 ])("renders %s", async (path, testId) => {
     await renderAt(path);
     expect(screen.getByTestId(testId)).toBeInTheDocument();
@@ -103,4 +128,35 @@ it.each([
 it("falls through to the login portal for unknown paths", async () => {
     await renderAt("/some/unknown/path");
     expect(screen.getByTestId("login-portal")).toBeInTheDocument();
+});
+
+describe.each([
+    { customURL: "", enabled: "true", name: "reset enabled", step1: "reset-password-step1" },
+    { customURL: "", enabled: "false", name: "reset disabled", step1: "login-portal" },
+    { customURL: "https://reset.example.com", enabled: "true", name: "custom url set", step1: "login-portal" },
+])("reset routes with $name", (tc) => {
+    beforeEach(() => {
+        document.body.dataset.resetpassword = tc.enabled;
+        document.body.dataset.resetpasswordcustomurl = tc.customURL;
+    });
+
+    afterEach(() => {
+        document.body.dataset.resetpassword = "true";
+        document.body.dataset.resetpasswordcustomurl = "";
+    });
+
+    it("renders or redirects the start page", async () => {
+        await renderAt("/reset-password/step1");
+        expect(screen.getByTestId(tc.step1)).toBeInTheDocument();
+    });
+
+    it("renders the finish page", async () => {
+        await renderAt("/reset-password/step2");
+        expect(screen.getByTestId("reset-password-step2")).toBeInTheDocument();
+    });
+
+    it("renders the revoke page", async () => {
+        await renderAt("/revoke/reset-password");
+        expect(screen.getByTestId("revoke-reset-password")).toBeInTheDocument();
+    });
 });

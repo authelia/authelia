@@ -8,6 +8,11 @@ import (
 	"github.com/authelia/authelia/v4/internal/model"
 )
 
+// PasswordPolicyChecker checks a password against the configured password policy.
+type PasswordPolicyChecker interface {
+	Check(password string) (err error)
+}
+
 // UserProvider is the interface for interacting with the authentication backends.
 type UserProvider interface {
 	model.StartupCheck
@@ -37,6 +42,24 @@ type UserProvider interface {
 
 	// ChangePassword is used to change a user's password but requires their old password to be successfully verified.
 	ChangePassword(username string, oldPassword string, newPassword string) (err error)
+
+	GetUser(username string) (details *UserDetailsExtended, err error)
+
+	ListUsers() (userList []UserDetailsExtended, err error)
+
+	AddUser(userData *UserDetailsExtended) (err error)
+	UpdateUserWithMask(username string, userData *UserDetailsExtended, updateMask []string) error
+	DeleteUser(username string) (err error)
+
+	AddGroup(newGroup string) (err error)
+	DeleteGroup(group string) (err error)
+	ListGroups() ([]string, error)
+
+	IsExtraAttribute(fieldName string) bool
+	GetRequiredAttributes() []string
+	GetSupportedAttributes() map[string]UserManagementAttributeMetadata
+	ValidateUserData(userData *UserDetailsExtended) error
+	ValidatePartialUpdate(userData *UserDetailsExtended, updateMask []string) error
 
 	// ClearExtraAttribute removes the value of an extra attribute for a specific user.
 	ClearExtraAttribute(username string, attribute string) (err error)

@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import i18n from "i18next";
-import { MemoryRouter } from "react-router";
 
+import { renderWithRouter } from "@utils/Testing";
 import CompletionView from "@views/ConsentPortal/CompletionView";
 
 vi.mock("@components/HomeButton", () => ({
@@ -33,27 +33,25 @@ beforeAll(async () => {
     await i18n.changeLanguage("en");
 });
 
-const renderWithRouter = (search: string) =>
-    render(
-        <MemoryRouter initialEntries={[`/consent/completion${search}`]}>
-            <CompletionView />
-        </MemoryRouter>,
-    );
+const renderCompletion = (search: string) =>
+    renderWithRouter(<CompletionView />, { path: `/consent/completion${search}` });
 
-it("keeps the scheme of the documentation url", () => {
-    renderWithRouter("?error=invalid_request&error_uri=https%3A%2F%2Fwww.authelia.com%2Fdocs");
+it("keeps the scheme of the documentation url", async () => {
+    await renderCompletion("?error=invalid_request&error_uri=https%3A%2F%2Fwww.authelia.com%2Fdocs");
 
     expect(screen.getByText("https://www.authelia.com/docs")).toBeInTheDocument();
 });
 
-it("does not attempt to translate the error code", () => {
-    renderWithRouter("?error=access_denied");
+it("does not attempt to translate the error code", async () => {
+    await renderCompletion("?error=access_denied");
 
     expect(screen.getByText("access_denied")).toBeInTheDocument();
 });
 
-it("keeps a colon inside an error description", () => {
-    renderWithRouter("?error=invalid_client&error_description=Client%20authentication%20failed%3A%20bad%20secret");
+it("keeps a colon inside an error description", async () => {
+    await renderCompletion(
+        "?error=invalid_client&error_description=Client%20authentication%20failed%3A%20bad%20secret",
+    );
 
     expect(screen.getByText("Client authentication failed: bad secret")).toBeInTheDocument();
 });

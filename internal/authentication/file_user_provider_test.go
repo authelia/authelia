@@ -6,6 +6,7 @@ package authentication
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,9 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-crypt/crypt/algorithm"
 	"github.com/go-crypt/crypt/algorithm/bcrypt"
 	"github.com/go-crypt/crypt/algorithm/pbkdf2"
-	"github.com/go-crypt/crypt/algorithm/plaintext"
 	"github.com/go-crypt/crypt/algorithm/scrypt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,615 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
+
+func TestFileUserProviderConcurrentWritesShouldSerializeSave(t *testing.T) {
+	const (
+		concurrency = 10
+		timeout     = 30 * time.Second
+	)
+
+	WithDatabase(t, UserDatabaseContent, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+
+		provider := NewFileUserProvider(&config)
+
+		require.NoError(t, provider.StartupCheck())
+
+		detector := &concurrentSaveDetectingDatabase{FileUserProviderDatabase: provider.database}
+		provider.database = detector
+
+		done := make(chan struct{})
+
+		var (
+			addMu     sync.Mutex
+			addErrors []error
+		)
+
+		go func() {
+			defer close(done)
+
+			wg := &sync.WaitGroup{}
+
+			for i := 0; i < concurrency; i++ {
+				wg.Add(1)
+
+				go func() {
+					defer wg.Done()
+
+					_ = provider.ChangePassword("john", "password", "apple123")
+				}()
+
+				wg.Add(1)
+
+				go func() {
+					defer wg.Done()
+
+					_ = provider.UpdatePassword("harry", "apple123")
+				}()
+
+				wg.Add(1)
+
+				go func(i int) {
+					defer wg.Done()
+
+					username := fmt.Sprintf("concurrent%d", i)
+
+					err := provider.Management.AddUser(&UserDetailsExtended{
+						UserDetails: &UserDetails{
+							Username:    username,
+							DisplayName: username,
+							Emails:      []string{username + "@example.com"},
+						},
+						Password: "apple123",
+					})
+
+					addMu.Lock()
+
+					addErrors = append(addErrors, err)
+
+					addMu.Unlock()
+				}(i)
+
+				wg.Add(1)
+
+				go func() {
+					defer wg.Done()
+
+					_ = provider.DeleteUser("bob")
+				}()
+			}
+
+			wg.Wait()
+		}()
+
+		select {
+		case <-done:
+		case <-time.After(timeout):
+			t.Fatalf("deadlock detected: the concurrent workload did not complete within %s", timeout)
+		}
+
+		addMu.Lock()
+
+		assert.Len(t, addErrors, concurrency)
+
+		for _, err := range addErrors {
+			assert.NoError(t, err)
+		}
+
+		addMu.Unlock()
+
+		detector.mu.Lock()
+
+		assert.GreaterOrEqual(t, detector.saves, concurrency)
+
+		detector.mu.Unlock()
+
+		assert.False(t, detector.overlapped, "two Save() calls ran concurrently: writes are not properly serialized by the provider mutex")
+	})
+}
+
+func TestShouldChangePassword(t *testing.T) {
+	testCases := []struct {
+		name        string
+		username    string
+		oldPassword string
+		newPassword string
+		err         string
+	}{
+		{
+			"ShouldChangePasswordSuccessfully",
+			"john",
+			"password",
+			"newpassword",
+			"",
+		},
+		{
+			"ShouldErrUserNotFound",
+			"nouser",
+			"password",
+			"newpassword",
+			"user not found",
+		},
+		{
+			"ShouldErrDisabledUser",
+			"dis",
+			"password",
+			"newpassword",
+			"user not found",
+		},
+		{
+			"ShouldErrEmptyNewPassword",
+			"john",
+			"password",
+			"",
+			"your supplied password does not meet the password policy requirements",
+		},
+		{
+			"ShouldErrWhitespaceNewPassword",
+			"john",
+			"password",
+			"   ",
+			"your supplied password does not meet the password policy requirements",
+		},
+		{
+			"ShouldErrSamePassword",
+			"john",
+			"password",
+			"password",
+			"your supplied password does not meet the password policy requirements",
+		},
+		{
+			"ShouldErrIncorrectOldPassword",
+			"john",
+			"wrong_password",
+			"newpassword",
+			"incorrect password",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				config := DefaultFileAuthenticationBackendConfiguration
+				config.Path = path
+
+				provider := NewFileUserProvider(&config)
+
+				assert.NoError(t, provider.StartupCheck())
+
+				err := provider.ChangePassword(tc.username, tc.oldPassword, tc.newPassword)
+
+				if tc.err == "" {
+					assert.NoError(t, err)
+
+					// Verify the new password works by resetting the provider.
+					provider = NewFileUserProvider(&config)
+
+					assert.NoError(t, provider.StartupCheck())
+
+					ok, err := provider.CheckUserPassword(tc.username, tc.newPassword)
+					assert.NoError(t, err)
+					assert.True(t, ok)
+				} else {
+					assert.ErrorContains(t, err, tc.err)
+				}
+			})
+		})
+	}
+}
+
+func TestShouldChangePasswordHashError(t *testing.T) {
+	WithDatabase(t, UserDatabaseContent, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+
+		provider := NewFileUserProvider(&config)
+
+		assert.NoError(t, provider.StartupCheck())
+
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+
+		mock := NewMockHash(ctrl)
+		provider.hash = mock
+
+		mock.EXPECT().Hash("newpassword").Return(nil, fmt.Errorf("failed to mock hash"))
+
+		err := provider.ChangePassword("john", "password", "newpassword")
+		assert.ErrorContains(t, err, "operation failed")
+	})
+}
+
+func TestShouldChangePasswordSaveError(t *testing.T) {
+	WithDatabase(t, UserDatabaseContent, func(path string) {
+		db := NewFileUserDatabase(path, false, false, nil)
+		assert.NoError(t, db.Load())
+
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+
+		provider := NewFileUserProvider(&config)
+
+		assert.NoError(t, provider.StartupCheck())
+
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+
+		mock := NewMockFileUserDatabase(ctrl)
+
+		provider.database = mock
+
+		details, _ := db.GetUserDetails("john")
+
+		gomock.InOrder(
+			mock.EXPECT().GetUserDetails("john").Return(details, nil),
+			mock.EXPECT().Reload().Return(false, nil),
+			mock.EXPECT().GetUserDetails("john").Return(details, nil),
+			mock.EXPECT().GetAllUsers().Return(db.GetAllUsers()),
+			mock.EXPECT().Replace(gomock.Any()).Return(fmt.Errorf("failed to mock save")),
+		)
+
+		err := provider.ChangePassword("john", "password", "newpassword")
+		assert.ErrorContains(t, err, "operation failed")
+	})
+}
+
+func TestFileUserProviderClearExtraAttribute(t *testing.T) {
+	testCases := []struct {
+		name      string
+		username  string
+		attribute string
+		expected  map[string]any
+		err       string
+	}{
+		{
+			"ShouldClearAnAttributeWhichIsSet",
+			"john",
+			"example",
+			nil,
+			"",
+		},
+		{
+			"ShouldSkipAnAttributeWhichIsNotSet",
+			"john",
+			"nonexistent",
+			map[string]any{"example": "123"},
+			"",
+		},
+		{
+			"ShouldErrorOnAnUnknownUser",
+			"nonexistent",
+			"example",
+			nil,
+			"user not found : user not found",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+				config := DefaultFileAuthenticationBackendConfiguration
+				config.Path = path
+				config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+				provider := NewFileUserProvider(&config)
+
+				require.NoError(t, provider.StartupCheck())
+
+				err := provider.ClearExtraAttribute(tc.username, tc.attribute)
+
+				if tc.err != "" {
+					assert.EqualError(t, err, tc.err)
+
+					return
+				}
+
+				require.NoError(t, err)
+
+				database := NewFileUserDatabase(path, false, false, getExtra(&config))
+
+				require.NoError(t, database.Load())
+
+				details, err := database.GetUserDetails(tc.username)
+
+				require.NoError(t, err)
+				assert.Equal(t, tc.expected, details.Extra)
+			})
+		})
+	}
+}
+
+func TestFileUserProviderClearExtraAttributeShouldNotMutateDetailsHeldByCallers(t *testing.T) {
+	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+		provider := NewFileUserProvider(&config)
+		require.NoError(t, provider.StartupCheck())
+
+		held, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+
+		wg.Go(func() {
+			for range 1000 {
+				_ = held.Extra["example"]
+			}
+		})
+
+		require.NoError(t, provider.ClearExtraAttribute("john", "example"))
+
+		wg.Wait()
+
+		assert.Equal(t, map[string]any{"example": "123"}, held.Extra)
+
+		after, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+
+		assert.Empty(t, after.Extra)
+	})
+}
+
+func TestFileUserProviderConcurrentUpdatesShouldNotRevertEachOther(t *testing.T) {
+	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
+		config := DefaultFileAuthenticationBackendConfiguration
+		config.Path = path
+		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+
+		provider := NewFileUserProvider(&config)
+		require.NoError(t, provider.StartupCheck())
+
+		var wg sync.WaitGroup
+
+		wg.Go(func() {
+			assert.NoError(t, provider.ChangePassword("john", "password", "a-new-password"))
+		})
+
+		wg.Go(func() {
+			assert.NoError(t, provider.ClearExtraAttribute("john", "example"))
+		})
+
+		wg.Wait()
+
+		valid, err := provider.CheckUserPassword("john", "a-new-password")
+		require.NoError(t, err)
+		assert.True(t, valid)
+
+		details, err := provider.GetDetailsExtended("john")
+		require.NoError(t, err)
+		assert.Empty(t, details.Extra)
+	})
+}
+
+func TestFileUserProviderListUsers(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		content  []byte
+		setup    func(t *testing.T, provider *FileUserProvider, path string)
+		err      string
+		expected []string
+
+		displayName string
+	}{
+		{
+			Name:     "ShouldListAllUsersIncludingDisabled",
+			content:  UserDatabaseContent,
+			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+
+			displayName: "Harry Potter",
+		},
+		{
+			Name:    "ShouldReloadChangedDatabase",
+			content: UserDatabaseContent,
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expected: []string{"bob", "dis", "enumeration", "harry", "james", "john"},
+
+			displayName: "Harry External",
+		},
+		{
+			Name:    "ShouldReturnReloadError",
+			content: UserDatabaseContent,
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "failed to reload user database: failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, tc.content, func(path string) {
+				provider := newTestFileUserProviderFromPath(t, path)
+
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
+				}
+
+				users, err := provider.ListUsers()
+
+				if tc.err != "" {
+					assert.Nil(t, users)
+					assert.EqualError(t, err, tc.err)
+
+					return
+				}
+
+				require.NoError(t, err)
+
+				actual := make([]string, 0, len(users))
+
+				var displayName string
+
+				for _, user := range users {
+					actual = append(actual, user.Username)
+
+					if user.Username == "harry" {
+						displayName = user.DisplayName
+					}
+				}
+
+				assert.Equal(t, tc.displayName, displayName)
+
+				assert.ElementsMatch(t, tc.expected, actual)
+			})
+		})
+	}
+}
+
+func TestFileUserProviderGetUser(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		username string
+		err      string
+		disabled bool
+		email    string
+	}{
+		{
+			Name:     "ShouldReturnUser",
+			username: "john",
+			email:    "john.doe@authelia.com",
+		},
+		{
+			Name:     "ShouldReturnDisabledUser",
+			username: "dis",
+			disabled: true,
+			email:    "disabled@authelia.com",
+		},
+		{
+			Name:     "ShouldErrorOnUnknownUser",
+			username: "unknown",
+			err:      "user not found",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				provider := newTestFileUserProviderFromPath(t, path)
+
+				user, err := provider.GetUser(tc.username)
+
+				if tc.err != "" {
+					assert.Nil(t, user)
+					assert.EqualError(t, err, tc.err)
+
+					return
+				}
+
+				require.NoError(t, err)
+
+				assert.Equal(t, tc.username, user.Username)
+				assert.Equal(t, []string{tc.email}, user.Emails)
+			})
+		})
+	}
+}
+
+func TestFileUserProviderManagementDelegation(t *testing.T) {
+	user := &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}
+	mask := []string{"display_name"}
+
+	testCases := []struct {
+		Name     string
+		call     func(p *FileUserProvider) any
+		nilValue any
+		expected any
+	}{
+		{
+			Name:     "ShouldDelegateListGroups",
+			call:     func(p *FileUserProvider) any { _, err := p.ListGroups(); return err },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateDeleteGroup",
+			call:     func(p *FileUserProvider) any { return p.DeleteGroup("group") },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateAddGroup",
+			call:     func(p *FileUserProvider) any { return p.AddGroup("group") },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateAddUser",
+			call:     func(p *FileUserProvider) any { return p.AddUser(user) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateUpdateUserWithMask",
+			call:     func(p *FileUserProvider) any { return p.UpdateUserWithMask("john", user, mask) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateDeleteUser",
+			call:     func(p *FileUserProvider) any { return p.DeleteUser("john") },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateValidateUserData",
+			call:     func(p *FileUserProvider) any { return p.ValidateUserData(user) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateValidatePartialUpdate",
+			call:     func(p *FileUserProvider) any { return p.ValidatePartialUpdate(user, mask) },
+			nilValue: errTestManagementNotConfigured,
+			expected: errTestManagementStub,
+		},
+		{
+			Name:     "ShouldDelegateGetRequiredAttributes",
+			call:     func(p *FileUserProvider) any { return p.GetRequiredAttributes() },
+			nilValue: []string{},
+			expected: []string{"stub"},
+		},
+		{
+			Name:     "ShouldDelegateGetSupportedAttributes",
+			call:     func(p *FileUserProvider) any { return p.GetSupportedAttributes() },
+			nilValue: map[string]UserManagementAttributeMetadata{},
+			expected: map[string]UserManagementAttributeMetadata{"stub": {Type: Text}},
+		},
+		{
+			Name:     "ShouldReportExtraAttribute",
+			call:     func(p *FileUserProvider) any { return p.IsExtraAttribute("example") },
+			nilValue: true,
+			expected: true,
+		},
+		{
+			Name:     "ShouldNotReportUnknownExtraAttribute",
+			call:     func(p *FileUserProvider) any { return p.IsExtraAttribute("unknown") },
+			nilValue: false,
+			expected: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := NewFileUserProvider(&schema.AuthenticationBackendFile{
+				ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: ValueTypeString}},
+			})
+
+			provider.Management = nil
+
+			assert.Equal(t, tc.nilValue, tc.call(provider))
+
+			provider.Management = &stubFileUserManagement{}
+
+			assert.Equal(t, tc.expected, tc.call(provider))
+		})
+	}
+}
 
 func TestShouldErrorPermissionsOnLocalFS(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -116,8 +726,7 @@ func TestShouldNotPanicOnNilDB(t *testing.T) {
 	assert.NoError(t, os.WriteFile(f, UserDatabaseContent, 0600))
 
 	provider := &FileUserProvider{
-		config:        &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig},
-		timeoutReload: time.Now().Add(-1 * time.Second),
+		config: &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig},
 	}
 
 	assert.NoError(t, provider.StartupCheck())
@@ -132,9 +741,8 @@ func TestShouldHandleBadConfig(t *testing.T) {
 	assert.NoError(t, os.WriteFile(f, UserDatabaseContentExtra, 0600))
 
 	provider := &FileUserProvider{
-		config:        &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig, ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "integer"}}},
-		mutex:         sync.Mutex{},
-		timeoutReload: time.Now().Add(-1 * time.Second),
+		config: &schema.AuthenticationBackendFile{Path: f, Password: schema.DefaultPasswordConfig, ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "integer"}}},
+		mutex:  sync.Mutex{},
 	}
 
 	assert.EqualError(t, provider.StartupCheck(), "error decoding the authentication database: error occurred validating extra attributes for user 'john': attribute 'example' has the known type 'string' but 'integer' is the expected type")
@@ -151,18 +759,16 @@ func TestShouldReloadDatabase(t *testing.T) {
 		err      string
 	}{
 		{
-			"ShouldSkipReloadRecentlyReloaded",
+			"ShouldSkipReloadUnchanged",
 			func(t *testing.T, provider *FileUserProvider) {
-				provider.timeoutReload = time.Now().Add(time.Minute)
+				require.NoError(t, provider.database.Load())
 			},
 			false,
-			"watcher on cooldown",
+			"",
 		},
 		{
 			"ShouldReloadWithoutError",
-			func(t *testing.T, provider *FileUserProvider) {
-				provider.timeoutReload = time.Now().Add(time.Minute * -1)
-			},
+			nil,
 			true,
 			"",
 		},
@@ -172,8 +778,6 @@ func TestShouldReloadDatabase(t *testing.T) {
 				p := filepath.Join(dir, "empty.yml")
 
 				_, _ = os.Create(p)
-
-				provider.timeoutReload = time.Now().Add(time.Minute * -1)
 
 				provider.config.Path = p
 
@@ -198,7 +802,9 @@ func TestShouldReloadDatabase(t *testing.T) {
 				},
 			})
 
-			tc.setup(t, provider)
+			if tc.setup != nil {
+				tc.setup(t, provider)
+			}
 
 			actual, theError := provider.Reload()
 
@@ -442,7 +1048,7 @@ func TestFileUserProviderShouldNotDeadlockOnUpdatePassword(t *testing.T) {
 		timeout     = 30 * time.Second
 	)
 
-	hash, err := plaintext.New()
+	hash, err := pbkdf2.New(pbkdf2.WithIterations(pbkdf2.IterationsMin))
 	require.NoError(t, err)
 
 	update := func(provider *FileUserProvider) {
@@ -526,278 +1132,320 @@ func TestFileUserProviderShouldNotDeadlockOnUpdatePassword(t *testing.T) {
 	}
 }
 
-func TestShouldChangePassword(t *testing.T) {
+func TestFileUserProviderUpdatePassword(t *testing.T) {
 	testCases := []struct {
-		name        string
-		username    string
-		oldPassword string
-		newPassword string
-		err         string
+		Name     string
+		username string
+		setup    func(t *testing.T, provider *FileUserProvider, path string)
+		hook     func(t *testing.T, provider *FileUserProvider, path string)
+		err      string
+		expect   func(t *testing.T, provider *FileUserProvider, path string)
 	}{
 		{
-			"ShouldChangePasswordSuccessfully",
-			"john",
-			"password",
-			"newpassword",
-			"",
+			Name:     "ShouldNotLoseConcurrentUpdateUserWithMask",
+			username: "john",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &loadCountingDatabase{FileUserProviderDatabase: provider.database}
+			},
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.UpdateUserWithMask("john", &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "Johnny"}, []string{AttributeGivenName}))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assert.Equal(t, 0, provider.database.(*loadCountingDatabase).loads)
+
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetailsExtended("john")
+				require.NoError(t, err)
+				assert.Equal(t, "Johnny", details.GivenName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "john", "apple123")
+			},
 		},
 		{
-			"ShouldErrUserNotFound",
-			"nouser",
-			"password",
-			"newpassword",
-			"user not found",
+			Name:     "ShouldReloadWhenFileChangedOnDisk",
+			username: "john",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &loadCountingDatabase{FileUserProviderDatabase: provider.database}
+			},
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assert.Equal(t, 1, provider.database.(*loadCountingDatabase).loads)
+
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetails("harry")
+				require.NoError(t, err)
+				assert.Equal(t, "Harry External", details.DisplayName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "john", "apple123")
+			},
 		},
 		{
-			"ShouldErrDisabledUser",
-			"dis",
-			"password",
-			"newpassword",
-			"user not found",
+			Name:     "ShouldReloadWhenFileRevertedToOwnSave",
+			username: "john",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.UpdatePassword("john", "first"))
+
+				saved := path + ".saved"
+
+				require.NoError(t, os.Rename(path, saved))
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+
+				reloaded, err := provider.Reload()
+				require.NoError(t, err)
+				require.True(t, reloaded)
+
+				require.NoError(t, os.Rename(saved, path))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetails("harry")
+				require.NoError(t, err)
+				assert.Equal(t, "Harry Potter", details.DisplayName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "john", "apple123")
+			},
 		},
 		{
-			"ShouldErrEmptyNewPassword",
-			"john",
-			"password",
-			"",
-			"your supplied password does not meet the password policy requirements",
+			Name:     "ShouldReloadWhenFileRevertedToPreSaveContent",
+			username: "john",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.UpdateUserWithMask("harry", &UserDetailsExtended{UserDetails: &UserDetails{Username: "harry"}, GivenName: "Changed"}, []string{AttributeGivenName}))
+				require.NoError(t, os.WriteFile(path, UserDatabaseContent, 0600))
+
+				provider.database = &loadCountingDatabase{FileUserProviderDatabase: provider.database}
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assert.Equal(t, 1, provider.database.(*loadCountingDatabase).loads)
+
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetailsExtended("harry")
+				require.NoError(t, err)
+				assert.Equal(t, "", details.GivenName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "john", "apple123")
+			},
 		},
 		{
-			"ShouldErrWhitespaceNewPassword",
-			"john",
-			"password",
-			"   ",
-			"your supplied password does not meet the password policy requirements",
+			Name:     "ShouldWriteWhenFileRemoved",
+			username: "john",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.Remove(path))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, newTestFileUserProviderFromPath(t, path), "john", "apple123")
+			},
 		},
 		{
-			"ShouldErrSamePassword",
-			"john",
-			"password",
-			"password",
-			"your supplied password does not meet the password policy requirements",
+			Name:     "ShouldReturnErrorWhenUserDeletedConcurrently",
+			username: "john",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.DeleteUser("john"))
+			},
+			err: "user not found",
 		},
 		{
-			"ShouldErrIncorrectOldPassword",
-			"john",
-			"wrong_password",
-			"newpassword",
-			"incorrect password",
+			Name:     "ShouldReturnErrorForDisabledUser",
+			username: "dis",
+			err:      "user not found",
+		},
+		{
+			Name:     "ShouldReturnReloadError",
+			username: "john",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+		{
+			Name:     "ShouldRestoreMemoryWhenSaveFails",
+			username: "john",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &saveErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "save failed",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, provider, "john", "password")
+			},
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
 			WithDatabase(t, UserDatabaseContent, func(path string) {
-				config := DefaultFileAuthenticationBackendConfiguration
-				config.Path = path
+				provider := newTestFileUserProviderWithHashHook(t, path, tc.hook)
 
-				provider := NewFileUserProvider(&config)
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
+				}
 
-				assert.NoError(t, provider.StartupCheck())
-
-				err := provider.ChangePassword(tc.username, tc.oldPassword, tc.newPassword)
+				err := provider.UpdatePassword(tc.username, "apple123")
 
 				if tc.err == "" {
-					assert.NoError(t, err)
-
-					// Verify the new password works by resetting the provider.
-					provider = NewFileUserProvider(&config)
-
-					assert.NoError(t, provider.StartupCheck())
-
-					ok, err := provider.CheckUserPassword(tc.username, tc.newPassword)
-					assert.NoError(t, err)
-					assert.True(t, ok)
+					require.NoError(t, err)
 				} else {
-					assert.ErrorContains(t, err, tc.err)
+					require.EqualError(t, err, tc.err)
+				}
+
+				if tc.expect != nil {
+					tc.expect(t, provider, path)
 				}
 			})
 		})
 	}
 }
 
-func TestShouldChangePasswordHashError(t *testing.T) {
-	WithDatabase(t, UserDatabaseContent, func(path string) {
-		config := DefaultFileAuthenticationBackendConfiguration
-		config.Path = path
-
-		provider := NewFileUserProvider(&config)
-
-		assert.NoError(t, provider.StartupCheck())
-
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-
-		mock := NewMockHash(ctrl)
-		provider.hash = mock
-
-		mock.EXPECT().Hash("newpassword").Return(nil, fmt.Errorf("failed to mock hash"))
-
-		err := provider.ChangePassword("john", "password", "newpassword")
-		assert.ErrorContains(t, err, "operation failed")
-	})
-}
-
-func TestShouldChangePasswordSaveError(t *testing.T) {
-	WithDatabase(t, UserDatabaseContent, func(path string) {
-		db := NewFileUserDatabase(path, false, false, nil)
-		assert.NoError(t, db.Load())
-
-		config := DefaultFileAuthenticationBackendConfiguration
-		config.Path = path
-
-		provider := NewFileUserProvider(&config)
-
-		assert.NoError(t, provider.StartupCheck())
-
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-
-		mock := NewMockFileUserDatabase(ctrl)
-
-		provider.database = mock
-
-		details, _ := db.GetUserDetails("john")
-
-		gomock.InOrder(
-			mock.EXPECT().GetUserDetails("john").Return(details, nil),
-			mock.EXPECT().GetUserDetails("john").Return(details, nil),
-			mock.EXPECT().SetUserDetails("john", gomock.Any()),
-			mock.EXPECT().Save().Return(fmt.Errorf("failed to mock save")),
-		)
-
-		err := provider.ChangePassword("john", "password", "newpassword")
-		assert.ErrorContains(t, err, "operation failed")
-	})
-}
-
-func TestFileUserProviderClearExtraAttribute(t *testing.T) {
+func TestFileUserProviderChangePassword(t *testing.T) {
 	testCases := []struct {
-		name      string
-		username  string
-		attribute string
-		expected  map[string]any
-		err       string
+		Name   string
+		setup  func(t *testing.T, provider *FileUserProvider, path string)
+		hook   func(t *testing.T, provider *FileUserProvider, path string)
+		err    string
+		expect func(t *testing.T, provider *FileUserProvider, path string)
 	}{
 		{
-			"ShouldClearAnAttributeWhichIsSet",
-			"john",
-			"example",
-			nil,
-			"",
+			Name: "ShouldNotLoseConcurrentUpdateUserWithMask",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &loadCountingDatabase{FileUserProviderDatabase: provider.database}
+			},
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.UpdateUserWithMask("john", &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}, GivenName: "Johnny"}, []string{AttributeGivenName}))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assert.Equal(t, 0, provider.database.(*loadCountingDatabase).loads)
+
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetailsExtended("john")
+				require.NoError(t, err)
+				assert.Equal(t, "Johnny", details.GivenName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "john", "apple123")
+			},
 		},
 		{
-			"ShouldSkipAnAttributeWhichIsNotSet",
-			"john",
-			"nonexistent",
-			map[string]any{"example": "123"},
-			"",
+			Name: "ShouldReloadWhenFileChangedOnDisk",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyModified, 0600))
+			},
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				reloaded := newTestFileUserProviderFromPath(t, path)
+
+				details, err := reloaded.GetDetails("harry")
+				require.NoError(t, err)
+				assert.Equal(t, "Harry External", details.DisplayName)
+
+				assertTestFileUserProviderPassword(t, reloaded, "john", "apple123")
+			},
 		},
 		{
-			"ShouldErrorOnAnUnknownUser",
-			"nonexistent",
-			"example",
-			nil,
-			"user not found : user not found",
+			Name: "ShouldRejectPasswordChangedConcurrently",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.UpdatePassword("john", "other"))
+			},
+			err: "incorrect password",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, newTestFileUserProviderFromPath(t, path), "john", "other")
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenUserDeletedConcurrently",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, provider.DeleteUser("john"))
+			},
+			err: "user not found : user not found",
+		},
+		{
+			Name: "ShouldReturnErrorWhenUserDisabledConcurrently",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentExternallyDisabled, 0600))
+			},
+			err: "user not found",
+		},
+		{
+			Name: "ShouldReturnReloadError",
+			hook: func(t *testing.T, provider *FileUserProvider, path string) {
+				require.NoError(t, os.WriteFile(path, UserDatabaseContentMalformed, 0600))
+			},
+			err: "operation failed : failed to reload the changed authentication database: error reading the authentication database: could not parse the YAML database: yaml: line 2: did not find expected node content",
+		},
+		{
+			Name: "ShouldReturnAuthenticationFailedWhenMatchErrors",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &matchErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "authentication failed",
+		},
+		{
+			Name: "ShouldRestoreMemoryWhenSaveFails",
+			setup: func(t *testing.T, provider *FileUserProvider, path string) {
+				provider.database = &saveErrorDatabase{FileUserProviderDatabase: provider.database}
+			},
+			err: "operation failed : save failed",
+			expect: func(t *testing.T, provider *FileUserProvider, path string) {
+				assertTestFileUserProviderPassword(t, provider, "john", "password")
+			},
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			WithDatabase(t, UserDatabaseContentExtra, func(path string) {
-				config := DefaultFileAuthenticationBackendConfiguration
-				config.Path = path
-				config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+		t.Run(tc.Name, func(t *testing.T) {
+			WithDatabase(t, UserDatabaseContent, func(path string) {
+				provider := newTestFileUserProviderWithHashHook(t, path, tc.hook)
 
-				provider := NewFileUserProvider(&config)
-
-				require.NoError(t, provider.StartupCheck())
-
-				err := provider.ClearExtraAttribute(tc.username, tc.attribute)
-
-				if tc.err != "" {
-					assert.EqualError(t, err, tc.err)
-
-					return
+				if tc.setup != nil {
+					tc.setup(t, provider, path)
 				}
 
-				require.NoError(t, err)
+				err := provider.ChangePassword("john", "password", "apple123")
 
-				database := NewFileUserDatabase(path, false, false, getExtra(&config))
+				if tc.err == "" {
+					require.NoError(t, err)
+				} else {
+					require.EqualError(t, err, tc.err)
+				}
 
-				require.NoError(t, database.Load())
-
-				details, err := database.GetUserDetails(tc.username)
-
-				require.NoError(t, err)
-				assert.Equal(t, tc.expected, details.Extra)
+				if tc.expect != nil {
+					tc.expect(t, provider, path)
+				}
 			})
 		})
 	}
 }
 
-func TestFileUserProviderClearExtraAttributeShouldNotMutateDetailsHeldByCallers(t *testing.T) {
-	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
-		config := DefaultFileAuthenticationBackendConfiguration
-		config.Path = path
-		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+type concurrentSaveDetectingDatabase struct {
+	FileUserProviderDatabase
 
-		provider := NewFileUserProvider(&config)
-		require.NoError(t, provider.StartupCheck())
-
-		held, err := provider.GetDetailsExtended("john")
-		require.NoError(t, err)
-
-		var wg sync.WaitGroup
-
-		wg.Go(func() {
-			for range 1000 {
-				_ = held.Extra["example"]
-			}
-		})
-
-		require.NoError(t, provider.ClearExtraAttribute("john", "example"))
-
-		wg.Wait()
-
-		assert.Equal(t, map[string]any{"example": "123"}, held.Extra)
-
-		after, err := provider.GetDetailsExtended("john")
-		require.NoError(t, err)
-
-		assert.Empty(t, after.Extra)
-	})
+	mu         sync.Mutex
+	busy       bool
+	overlapped bool
+	saves      int
 }
 
-func TestFileUserProviderConcurrentUpdatesShouldNotRevertEachOther(t *testing.T) {
-	WithDatabase(t, UserDatabaseContentExtra, func(path string) {
-		config := DefaultFileAuthenticationBackendConfiguration
-		config.Path = path
-		config.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{"example": {ValueType: "string"}}
+func (d *concurrentSaveDetectingDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
+	d.mu.Lock()
+	if d.busy {
+		d.overlapped = true
+	}
 
-		provider := NewFileUserProvider(&config)
-		require.NoError(t, provider.StartupCheck())
+	d.busy = true
+	d.saves++
+	d.mu.Unlock()
 
-		var wg sync.WaitGroup
+	time.Sleep(5 * time.Millisecond)
 
-		wg.Go(func() {
-			assert.NoError(t, provider.ChangePassword("john", "password", "a-new-password"))
-		})
+	err = d.FileUserProviderDatabase.Replace(users)
 
-		wg.Go(func() {
-			assert.NoError(t, provider.ClearExtraAttribute("john", "example"))
-		})
+	d.mu.Lock()
+	d.busy = false
+	d.mu.Unlock()
 
-		wg.Wait()
-
-		valid, err := provider.CheckUserPassword("john", "a-new-password")
-		require.NoError(t, err)
-		assert.True(t, valid)
-
-		details, err := provider.GetDetailsExtended("john")
-		require.NoError(t, err)
-		assert.Empty(t, details.Extra)
-	})
+	return err
 }
 
 type failingSaveFileUserDatabase struct {
@@ -806,12 +1454,12 @@ type failingSaveFileUserDatabase struct {
 	fail bool
 }
 
-func (d *failingSaveFileUserDatabase) Save() (err error) {
+func (d *failingSaveFileUserDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
 	if d.fail {
 		return fmt.Errorf("failed to mock the save")
 	}
 
-	return d.FileUserProviderDatabase.Save()
+	return d.FileUserProviderDatabase.Replace(users)
 }
 
 func TestFileUserProviderClearExtraAttributeShouldRestoreTheAttributeWhenTheSaveFails(t *testing.T) {
@@ -873,7 +1521,7 @@ func TestShouldRaiseWhenLoadingMalformedDatabaseForFirstTime(t *testing.T) {
 
 		provider := NewFileUserProvider(&config)
 
-		assert.EqualError(t, provider.StartupCheck(), "error reading the authentication database: could not parse the YAML database: go-yaml load error in scanner at L4.C6: mapping values are not allowed in this context")
+		assert.EqualError(t, provider.StartupCheck(), "error reading the authentication database: could not parse the YAML database: yaml: line 4: mapping values are not allowed in this context")
 	})
 }
 
@@ -1264,9 +1912,10 @@ func TestDatabaseError(t *testing.T) {
 		provider.database = mock
 
 		gomock.InOrder(
+			mock.EXPECT().Reload().Return(false, nil),
 			mock.EXPECT().GetUserDetails("john").Return(db.GetUserDetails("john")),
-			mock.EXPECT().SetUserDetails("john", gomock.Any()),
-			mock.EXPECT().Save().Return(fmt.Errorf("failed to mock save")),
+			mock.EXPECT().GetAllUsers().Return(db.GetAllUsers()),
+			mock.EXPECT().Replace(gomock.Any()).Return(fmt.Errorf("failed to mock save")),
 		)
 
 		assert.EqualError(t, provider.UpdatePassword("john", "apple123"), "failed to mock save")
@@ -1549,6 +2198,53 @@ users:
       - dev
 `)
 
+var (
+	errTestManagementNotConfigured = errors.New("user management is not configured for this provider")
+	errTestManagementStub          = errors.New("stub")
+)
+
+type stubFileUserManagement struct{}
+
+func (s *stubFileUserManagement) AddUser(userData *UserDetailsExtended) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) UpdateUserWithMask(username string, userData *UserDetailsExtended, updateMask []string) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) DeleteUser(username string) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) AddGroup(newGroup string) error {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) DeleteGroup(group string) (err error) {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) ListGroups() ([]string, error) {
+	return nil, errTestManagementStub
+}
+
+func (s *stubFileUserManagement) GetRequiredAttributes() []string {
+	return []string{"stub"}
+}
+
+func (s *stubFileUserManagement) GetSupportedAttributes() map[string]UserManagementAttributeMetadata {
+	return map[string]UserManagementAttributeMetadata{"stub": {Type: Text}}
+}
+
+func (s *stubFileUserManagement) ValidateUserData(userData *UserDetailsExtended) error {
+	return errTestManagementStub
+}
+
+func (s *stubFileUserManagement) ValidatePartialUpdate(userData *UserDetailsExtended, updateMask []string) error {
+	return errTestManagementStub
+}
+
 func WithDatabase(t *testing.T, content []byte, f func(path string)) {
 	t.Helper()
 
@@ -1565,7 +2261,7 @@ func WithDatabase(t *testing.T, content []byte, f func(path string)) {
 	require.NoError(t, db.Close())
 }
 
-func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
+func TestShouldReloadOnlyChangedContent(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "users.yml")
 
@@ -1579,7 +2275,6 @@ func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
 
 	assert.False(t, reloaded)
 	assert.NoError(t, err)
-	assert.False(t, time.Now().Before(provider.timeoutReload))
 
 	_, err = provider.GetDetails("harry")
 	require.NoError(t, err)
@@ -1599,5 +2294,128 @@ func TestShouldNotStartReloadCooldownWhenContentUnchanged(t *testing.T) {
 	reloaded, err = provider.Reload()
 
 	assert.False(t, reloaded)
-	assert.EqualError(t, err, "watcher on cooldown")
+	assert.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harriet:"), 1), 0600))
+
+	reloaded, err = provider.Reload()
+
+	assert.True(t, reloaded)
+	assert.NoError(t, err)
+
+	_, err = provider.GetDetails("harriet")
+	assert.NoError(t, err)
+
+	assertTestFileUserProviderPassword(t, provider, "john", "password")
 }
+
+func newTestFileUserProviderWithHashHook(t *testing.T, path string, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
+	t.Helper()
+
+	config := DefaultFileAuthenticationBackendConfiguration
+	config.Path = path
+
+	return newTestFileUserProviderWithConfigAndHashHook(t, &config, hook)
+}
+
+func newTestFileUserProviderWithConfigAndHashHook(t *testing.T, config *schema.AuthenticationBackendFile, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
+	t.Helper()
+
+	path := config.Path
+
+	provider := NewFileUserProvider(config)
+
+	require.NoError(t, provider.StartupCheck())
+
+	hash, err := pbkdf2.New(pbkdf2.WithIterations(pbkdf2.IterationsMin))
+	require.NoError(t, err)
+
+	ctrl := gomock.NewController(t)
+
+	mock := NewMockHash(ctrl)
+
+	hooked := false
+
+	mock.EXPECT().Hash(gomock.Any()).DoAndReturn(func(value string) (algorithm.Digest, error) {
+		if value == "apple123" && hook != nil && !hooked {
+			hooked = true
+
+			hook(t, provider, path)
+		}
+
+		return hash.Hash(value)
+	}).AnyTimes()
+
+	provider.hash = mock
+
+	return provider
+}
+
+func newTestFileUserProviderFromPath(t *testing.T, path string) *FileUserProvider {
+	t.Helper()
+
+	config := DefaultFileAuthenticationBackendConfiguration
+	config.Path = path
+
+	provider := NewFileUserProvider(&config)
+
+	require.NoError(t, provider.StartupCheck())
+
+	return provider
+}
+
+func assertTestFileUserProviderPassword(t *testing.T, provider *FileUserProvider, username, password string) {
+	t.Helper()
+
+	match, err := provider.CheckUserPassword(username, password)
+	require.NoError(t, err)
+	assert.True(t, match)
+}
+
+type loadCountingDatabase struct {
+	FileUserProviderDatabase
+
+	loads int
+}
+
+func (d *loadCountingDatabase) Load() (err error) {
+	d.loads++
+
+	return d.FileUserProviderDatabase.Load()
+}
+
+func (d *loadCountingDatabase) Reload() (reloaded bool, err error) {
+	if reloaded, err = d.FileUserProviderDatabase.Reload(); reloaded {
+		d.loads++
+	}
+
+	return reloaded, err
+}
+
+type matchErrorDatabase struct {
+	FileUserProviderDatabase
+}
+
+func (d *matchErrorDatabase) GetUserDetails(username string) (details FileUserDatabaseUserDetails, err error) {
+	if details, err = d.FileUserProviderDatabase.GetUserDetails(username); err != nil {
+		return details, err
+	}
+
+	details.Password = schema.NewPasswordDigest(&matchErrorDigest{Digest: details.Password.Digest})
+
+	return details, nil
+}
+
+type matchErrorDigest struct {
+	algorithm.Digest
+}
+
+func (d *matchErrorDigest) MatchAdvanced(password string) (match bool, err error) {
+	return false, fmt.Errorf("match failed")
+}
+
+var (
+	UserDatabaseContentExternallyModified = bytes.Replace(UserDatabaseContent, []byte(`displayname: "Harry Potter"`), []byte(`displayname: "Harry External"`), 1)
+	UserDatabaseContentExternallyDisabled = bytes.Replace(UserDatabaseContent, []byte("  john:\n"), []byte("  john:\n    disabled: true\n"), 1)
+	UserDatabaseContentMalformed          = []byte("users: [")
+)

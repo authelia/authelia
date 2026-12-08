@@ -12,7 +12,6 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
-	"sync"
 
 	"github.com/valyala/fasthttp"
 
@@ -29,10 +28,16 @@ import (
 // this is utilized to pass information between the backend and frontend
 // and generate a nonce to support a restrictive CSP for the styles the
 // frontend injects at runtime.
+//
+//nolint:gocyclo
 func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middlewares.RequestHandler {
 	ext := path.Ext(t.Name())
 
 	return func(ctx *middlewares.AutheliaCtx) {
+		if !isTemplateRootURLValid(ctx) {
+			return
+		}
+
 		var err error
 
 		lang := "en"
@@ -52,6 +57,9 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		}
 
 		middlewares.SetBaseSecurityHeaders(ctx.RequestCtx)
+
+		// The document is rendered per request with a unique CSP nonce so a stored copy must never be reused.
+		ctx.Response.Header.Set(fasthttp.HeaderCacheControl, middlewares.HeaderCacheControlNotStore)
 
 		switch ext {
 		case utils.ExtHTML:
@@ -125,10 +133,16 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 	ext := path.Ext(t.Name())
 
 	return func(ctx *middlewares.AutheliaCtx) {
+		if !isTemplateRootURLValid(ctx) {
+			return
+		}
+
 		var nonce string
 
 		switch ext {
 		case utils.ExtHTML:
+			ctx.Response.Header.Set(fasthttp.HeaderCacheControl, middlewares.HeaderCacheControlNotStore)
+
 			nonce = ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
 			ctx.Response.Header.Del(fasthttp.HeaderContentSecurityPolicy)
 			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, fmt.Sprintf(tmplCSPSwagger, nonce))
@@ -181,80 +195,84 @@ func ServeTemplatedOpenAPI(t templates.Template, opts *TemplatedFileOptions) mid
 
 // ETagRootURL dynamically matches the If-None-Match header and adds the ETag header.
 func ETagRootURL(next middlewares.RequestHandler) middlewares.RequestHandler {
-	etags := map[string][]byte{}
-
-	mu := &sync.Mutex{}
-
 	return func(ctx *middlewares.AutheliaCtx) {
-		k := ctx.TemplateRootURL().String()
+		head := ctx.IsHead()
 
-		mu.Lock()
-
-		etag, ok := etags[k]
-
-		mu.Unlock()
-
-		if ok && bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)) {
-			ctx.Response.Header.SetBytesKV(headerETag, etag)
-			ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
-
-			ctx.SetStatusCode(fasthttp.StatusNotModified)
-
-			return
+		if head {
+			ctx.Request.Header.SetMethod(fasthttp.MethodGet)
 		}
 
 		next(ctx)
 
-		if ctx.Response.SkipBody || ctx.Response.StatusCode() != fasthttp.StatusOK {
-			// Skip generating the ETag as the response body should be empty.
+		if head {
+			ctx.Request.Header.SetMethod(fasthttp.MethodHead)
+		}
+
+		if ctx.Response.StatusCode() != fasthttp.StatusOK {
 			return
 		}
 
-		etagNew := generateEtag(ctx.Response.Body())
+		etag := generateEtag(ctx.Response.Body())
 
-		mu.Lock()
-
-		if !ok || !bytes.Equal(etag, etagNew) {
-			etags[k] = etagNew
-		}
-
-		mu.Unlock()
-
-		ctx.Response.Header.SetBytesKV(headerETag, etagNew)
+		ctx.Response.Header.SetBytesKV(headerETag, etag)
 		ctx.Response.Header.SetBytesKV(headerCacheControl, headerValueCacheControlETaggedAssets)
+
+		switch {
+		case bytes.Equal(etag, ctx.Request.Header.PeekBytes(headerIfNoneMatch)):
+			ctx.Response.ResetBody()
+			ctx.SetStatusCode(fasthttp.StatusNotModified)
+		case head:
+			length := len(ctx.Response.Body())
+
+			ctx.Response.ResetBody()
+			ctx.Response.SkipBody = true
+			ctx.Response.Header.Set(fasthttp.HeaderContentLength, strconv.Itoa(length))
+		}
 	}
+}
+
+func isTemplateRootURLValid(ctx *middlewares.AutheliaCtx) bool {
+	if ctx.IsTemplateRootURLValid() {
+		return true
+	}
+
+	ctx.Logger.Errorf("Error occurred rendering template: the request has an invalid scheme %q or host %q, which usually means the proxy forwards a client supplied X-Forwarded-Proto or X-Forwarded-Host header", ctx.XForwardedProto(), ctx.GetXForwardedHost())
+	ctx.ReplyBadRequest()
+
+	return false
 }
 
 // NewTemplatedFileOptions returns a new *TemplatedFileOptions.
 func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileOptions) {
 	opts = &TemplatedFileOptions{
-		AssetPath:               config.Server.AssetPath,
-		CSRFCookieName:          session.CSRFCookieName(config.Session.Name),
-		SessionName:             config.Session.Name,
-		DuoSelfEnrollment:       strFalse,
-		PasskeyLogin:            strconv.FormatBool(config.WebAuthn.EnablePasskeyLogin),
-		ExternalIdentityLogin:   strconv.FormatBool(config.AuthenticationBackend.ExternalIdentity != nil && len(config.AuthenticationBackend.ExternalIdentity.Providers) != 0),
-		RememberMe:              strconv.FormatBool(!config.Session.DisableRememberMe),
-		ResetPassword:           strconv.FormatBool(!config.AuthenticationBackend.PasswordReset.Disable),
-		ResetPasswordCustomURL:  config.AuthenticationBackend.PasswordReset.CustomURL.String(),
-		TOTPAppAppleStore:       totpAppStoreLink(config.TOTP.Apps.AppleStore),
-		TOTPAppGooglePlay:       totpAppStoreLink(config.TOTP.Apps.GooglePlay),
-		RegistrationURL:         config.AuthenticationBackend.Registration.CustomURL.String(),
-		PasswordChange:          strconv.FormatBool(!config.AuthenticationBackend.PasswordChange.Disable),
-		PrivacyPolicyURL:        "",
-		PrivacyPolicyAccept:     strFalse,
-		Session:                 "",
-		Theme:                   config.Theme,
-		EndpointsPasswordReset:  !config.AuthenticationBackend.PasswordReset.Disable && config.AuthenticationBackend.PasswordReset.CustomURL.String() == "",
-		EndpointsPasswordChange: !config.AuthenticationBackend.PasswordChange.Disable,
-		EndpointsWebAuthn:       !config.WebAuthn.Disable,
-		EndpointsPasskeys:       !config.WebAuthn.Disable && config.WebAuthn.EnablePasskeyLogin,
-		EndpointsTOTP:           !config.TOTP.Disable,
-		EndpointsDuo:            !config.DuoAPI.Disable,
-		EndpointsRecoveryCodes:  !config.RecoveryCodes.Disable,
-		EndpointsOpenIDConnect:  config.IdentityProviders.OIDC != nil,
-		EndpointsHealthVerbose:  config.Server.Endpoints.Health.Verbose,
-		EndpointsAuthz:          config.Server.Endpoints.Authz,
+		AssetPath:                    config.Server.AssetPath,
+		CSRFCookieName:               session.CSRFCookieName(config.Session.Name),
+		SessionName:                  config.Session.Name,
+		DuoSelfEnrollment:            strFalse,
+		PasskeyLogin:                 strconv.FormatBool(config.WebAuthn.EnablePasskeyLogin),
+		ExternalIdentityLogin:        strconv.FormatBool(config.AuthenticationBackend.ExternalIdentity != nil && len(config.AuthenticationBackend.ExternalIdentity.Providers) != 0),
+		RememberMe:                   strconv.FormatBool(!config.Session.DisableRememberMe),
+		ResetPassword:                strconv.FormatBool(!config.AuthenticationBackend.PasswordReset.Disable),
+		ResetPasswordCustomURL:       config.AuthenticationBackend.PasswordReset.CustomURL.String(),
+		TOTPAppAppleStore:            totpAppStoreLink(config.TOTP.Apps.AppleStore),
+		TOTPAppGooglePlay:            totpAppStoreLink(config.TOTP.Apps.GooglePlay),
+		RegistrationURL:              config.AuthenticationBackend.Registration.CustomURL.String(),
+		PasswordChange:               strconv.FormatBool(!config.AuthenticationBackend.PasswordChange.Disable),
+		PrivacyPolicyURL:             "",
+		PrivacyPolicyAccept:          strFalse,
+		Session:                      "",
+		Theme:                        config.Theme,
+		EndpointsPasswordResetStart:  middlewares.IsPasswordResetSelfServiceEnabled(config),
+		EndpointsPasswordResetFinish: middlewares.IsPasswordResetSelfServiceEnabled(config) || middlewares.IsPasswordResetAdminEnabled(config),
+		EndpointsPasswordChange:      !config.AuthenticationBackend.PasswordChange.Disable,
+		EndpointsWebAuthn:            !config.WebAuthn.Disable,
+		EndpointsPasskeys:            !config.WebAuthn.Disable && config.WebAuthn.EnablePasskeyLogin,
+		EndpointsTOTP:                !config.TOTP.Disable,
+		EndpointsDuo:                 !config.DuoAPI.Disable,
+		EndpointsRecoveryCodes:       !config.RecoveryCodes.Disable,
+		EndpointsOpenIDConnect:       config.IdentityProviders.OIDC != nil,
+		EndpointsHealthVerbose:       config.Server.Endpoints.Health.Verbose,
+		EndpointsAuthz:               config.Server.Endpoints.Authz,
 	}
 
 	if config.PrivacyPolicy.Enabled {
@@ -298,15 +316,16 @@ type TemplatedFileOptions struct {
 	SessionName            string
 	Theme                  string
 
-	EndpointsPasswordReset  bool
-	EndpointsPasswordChange bool
-	EndpointsWebAuthn       bool
-	EndpointsPasskeys       bool
-	EndpointsTOTP           bool
-	EndpointsDuo            bool
-	EndpointsRecoveryCodes  bool
-	EndpointsOpenIDConnect  bool
-	EndpointsHealthVerbose  bool
+	EndpointsPasswordResetStart  bool
+	EndpointsPasswordResetFinish bool
+	EndpointsPasswordChange      bool
+	EndpointsWebAuthn            bool
+	EndpointsPasskeys            bool
+	EndpointsTOTP                bool
+	EndpointsDuo                 bool
+	EndpointsRecoveryCodes       bool
+	EndpointsOpenIDConnect       bool
+	EndpointsHealthVerbose       bool
 
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
 }
@@ -366,24 +385,25 @@ func (options *TemplatedFileOptions) OpenAPIData(base, baseURL, domain, cookie, 
 	}
 
 	return TemplatedFileOpenAPIData{
-		Base:           base,
-		BaseURL:        baseURL,
-		Domain:         domain,
-		CSPNonce:       nonce,
-		Session:        session.SessionCookieName(cookie),
-		SessionAuthz:   session.AuthzCookieName(cookie),
-		SessionBinding: session.UserAgentBindingCookieName(cookie),
-		CSRFCookieName: session.CSRFCookieName(cookie),
-		PasswordReset:  options.EndpointsPasswordReset,
-		PasswordChange: options.EndpointsPasswordChange,
-		WebAuthn:       options.EndpointsWebAuthn,
-		Passkeys:       options.EndpointsPasskeys,
-		TOTP:           options.EndpointsTOTP,
-		Duo:            options.EndpointsDuo,
-		RecoveryCodes:  options.EndpointsRecoveryCodes,
-		OpenIDConnect:  options.EndpointsOpenIDConnect,
-		HealthVerbose:  options.EndpointsHealthVerbose,
-		EndpointsAuthz: options.EndpointsAuthz,
+		Base:                base,
+		BaseURL:             baseURL,
+		Domain:              domain,
+		CSPNonce:            nonce,
+		Session:             session.SessionCookieName(cookie),
+		SessionAuthz:        session.AuthzCookieName(cookie),
+		SessionBinding:      session.UserAgentBindingCookieName(cookie),
+		CSRFCookieName:      session.CSRFCookieName(cookie),
+		PasswordResetStart:  options.EndpointsPasswordResetStart,
+		PasswordResetFinish: options.EndpointsPasswordResetFinish,
+		PasswordChange:      options.EndpointsPasswordChange,
+		WebAuthn:            options.EndpointsWebAuthn,
+		Passkeys:            options.EndpointsPasskeys,
+		TOTP:                options.EndpointsTOTP,
+		Duo:                 options.EndpointsDuo,
+		RecoveryCodes:       options.EndpointsRecoveryCodes,
+		OpenIDConnect:       options.EndpointsOpenIDConnect,
+		HealthVerbose:       options.EndpointsHealthVerbose,
+		EndpointsAuthz:      options.EndpointsAuthz,
 	}
 }
 
@@ -413,23 +433,24 @@ type TemplatedFileCommonData struct {
 
 // TemplatedFileOpenAPIData is a struct which is used for the OpenAPI spec file.
 type TemplatedFileOpenAPIData struct {
-	Base           string
-	BaseURL        string
-	Domain         string
-	CSPNonce       string
-	Session        string
-	SessionAuthz   string
-	SessionBinding string
-	CSRFCookieName string
-	PasswordReset  bool
-	PasswordChange bool
-	WebAuthn       bool
-	Passkeys       bool
-	TOTP           bool
-	Duo            bool
-	RecoveryCodes  bool
-	OpenIDConnect  bool
-	HealthVerbose  bool
+	Base                string
+	BaseURL             string
+	Domain              string
+	CSPNonce            string
+	Session             string
+	SessionAuthz        string
+	SessionBinding      string
+	CSRFCookieName      string
+	PasswordResetStart  bool
+	PasswordResetFinish bool
+	PasswordChange      bool
+	WebAuthn            bool
+	Passkeys            bool
+	TOTP                bool
+	Duo                 bool
+	RecoveryCodes       bool
+	OpenIDConnect       bool
+	HealthVerbose       bool
 
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
 }

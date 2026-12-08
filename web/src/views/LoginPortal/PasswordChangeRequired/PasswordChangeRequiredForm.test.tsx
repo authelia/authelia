@@ -190,3 +190,29 @@ it("offers to retry only the state refresh after the password has changed", asyn
     await waitFor(() => expect(onPasswordChanged).toHaveBeenCalledTimes(2));
     expect(postPasswordChange).toHaveBeenCalledTimes(1);
 });
+
+it("refuses to submit when the current password is too long", async () => {
+    renderForm();
+
+    type("old-password", "a".repeat(257));
+    type("new-password", "not-a-secret");
+    type("repeat-new-password", "not-a-secret");
+
+    fireEvent.click(document.getElementById("password-change-button") as HTMLElement);
+
+    await waitFor(() => expect(createErrorNotification).toHaveBeenCalledWith(expect.stringContaining("256 bytes")));
+    expect(postPasswordChange).not.toHaveBeenCalled();
+});
+
+it("refuses to submit when the new password is too long", async () => {
+    renderForm();
+
+    type("old-password", "temporary");
+    type("new-password", "é".repeat(129));
+    type("repeat-new-password", "é".repeat(129));
+
+    fireEvent.click(document.getElementById("password-change-button") as HTMLElement);
+
+    await waitFor(() => expect(createErrorNotification).toHaveBeenCalledWith(expect.stringContaining("256 bytes")));
+    expect(postPasswordChange).not.toHaveBeenCalled();
+});

@@ -4,23 +4,21 @@
 
 import { act, render, screen, waitFor } from "@testing-library/react";
 
+import { queryClient } from "@services/QueryClient";
 import { signOut } from "@services/SignOut";
 import SignOut from "@views/LoginPortal/SignOut/SignOut";
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
+    flowID: undefined as string | undefined,
     navigate: vi.fn(),
-    redirectionURL: null as null | string,
+    redirectionURL: undefined as string | undefined,
     redirector: vi.fn(),
-    searchParams: new URLSearchParams(),
+    search: {} as Record<string, string>,
 }));
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
-}));
-
-vi.mock("react-router", () => ({
-    useSearchParams: () => [mocks.searchParams, vi.fn()],
 }));
 
 vi.mock("@constants/Routes", () => ({
@@ -28,6 +26,7 @@ vi.mock("@constants/Routes", () => ({
 }));
 
 vi.mock("@constants/SearchParams", () => ({
+    FlowID: "flow_id",
     RedirectionRestoreURL: "rd_restore",
     RedirectionURL: "rd",
 }));
@@ -39,7 +38,8 @@ vi.mock("@contexts/NotificationsContext", () => ({
 }));
 
 vi.mock("@hooks/QueryParam", () => ({
-    useQueryParam: () => mocks.redirectionURL,
+    usePortalSearch: () => mocks.search,
+    useQueryParam: (key: string) => (key === "flow_id" ? mocks.flowID : mocks.redirectionURL),
 }));
 
 vi.mock("@hooks/Redirector", () => ({
@@ -70,8 +70,9 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.redirectionURL = null;
-    mocks.searchParams = new URLSearchParams();
+    mocks.redirectionURL = undefined;
+    mocks.flowID = undefined;
+    mocks.search = {};
     signOutMock.mockResolvedValue({ safeTargetURL: false } as any);
 });
 
@@ -93,7 +94,23 @@ describe("rendering", () => {
 
         render(<SignOut />);
 
-        await waitFor(() => expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything()));
+        await waitFor(() =>
+            expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything(), undefined),
+        );
+    });
+
+    it("signs out with the flow id", async () => {
+        mocks.flowID = "6c2b5c4e-1f0a-4f6e-9a5c-3d7b2e1f0a9c";
+
+        render(<SignOut />);
+
+        await waitFor(() =>
+            expect(signOutMock).toHaveBeenCalledWith(
+                undefined,
+                expect.anything(),
+                "6c2b5c4e-1f0a-4f6e-9a5c-3d7b2e1f0a9c",
+            ),
+        );
     });
 });
 
@@ -157,7 +174,7 @@ describe("redirection", () => {
 
     it("restores the redirection URL from the restore parameter", async () => {
         vi.useFakeTimers();
-        mocks.searchParams = new URLSearchParams({ rd_restore: "https://app.example.com", rm: "GET" });
+        mocks.search = { rd_restore: "https://app.example.com", rm: "GET" };
 
         render(<SignOut />);
 
@@ -165,12 +182,10 @@ describe("redirection", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/", false, false, false, expect.any(URLSearchParams));
-
-        const search = mocks.navigate.mock.calls[0][4] as URLSearchParams;
-        expect(search.get("rd")).toBe("https://app.example.com");
-        expect(search.get("rm")).toBe("GET");
-        expect(search.has("rd_restore")).toBe(false);
+        expect(mocks.navigate).toHaveBeenCalledWith("/", false, false, false, {
+            rd: "https://app.example.com",
+            rm: "GET",
+        });
     });
 });
 
@@ -208,5 +223,30 @@ describe("failures", () => {
         await advance(2000);
 
         expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+});
+
+describe("cached session data", () => {
+    beforeEach(() => {
+        queryClient.setQueryData(["state"], { username: "john" });
+    });
+
+    afterEach(() => {
+        queryClient.clear();
+    });
+
+    it("clears the cache once signed out", async () => {
+        render(<SignOut />);
+
+        await waitFor(() => expect(queryClient.getQueryData(["state"])).toBeUndefined());
+    });
+
+    it("keeps the cache when sign out fails", async () => {
+        signOutMock.mockRejectedValue(new Error("failed"));
+
+        render(<SignOut />);
+
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalled());
+        expect(queryClient.getQueryData(["state"])).toEqual({ username: "john" });
     });
 });

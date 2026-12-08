@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -74,6 +75,12 @@ func validateOAuth2DeviceAuthorizationConsent(ctx *middlewares.AutheliaCtx, requ
 	switch {
 	case consent.ClientID != requester.GetClient().GetID():
 		return fmt.Errorf("the consent session belongs to client '%s' rather than client '%s'", consent.ClientID, requester.GetClient().GetID())
+	case !oauthelia2.Arguments(consent.RequestedScopes).Matches(requester.GetRequestedScopes()...):
+		return fmt.Errorf("the consent session requested scope '%s' rather than scope '%s'", strings.Join(consent.RequestedScopes, " "), strings.Join(requester.GetRequestedScopes(), " "))
+	case !oauthelia2.Arguments(consent.RequestedAudience).Matches(requester.GetRequestedAudience()...):
+		return fmt.Errorf("the consent session requested audience '%s' rather than audience '%s'", strings.Join(consent.RequestedAudience, " "), strings.Join(requester.GetRequestedAudience(), " "))
+	case !oauthelia2.Arguments(consent.RequestedResource).Matches(requester.GetRequestedResource()...):
+		return fmt.Errorf("the consent session requested resource '%s' rather than resource '%s'", strings.Join(consent.RequestedResource, " "), strings.Join(requester.GetRequestedResource(), " "))
 	case !consent.Responded() || !consent.IsAuthorized():
 		return errors.New("the consent session has not been authorized")
 	case !consent.CanGrant(ctx.GetClock().Now()):

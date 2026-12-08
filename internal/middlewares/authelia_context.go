@@ -93,7 +93,17 @@ func (ctx *AutheliaCtx) secondFactorMethods(webauthnAvailable bool) (methods []s
 
 // SetJSONError sets the body of the response to an JSON error KO message.
 func (ctx *AutheliaCtx) SetJSONError(message ErrorMessage) {
-	if err := ctx.ReplyJSON(ErrorResponse{Status: "KO", Code: message.Code, Message: message.Message}, 0); err != nil {
+	ctx.setJSONMessage("KO", message)
+}
+
+// SetJSONWarning sets the body of the response to a JSON OK message which carries a warning code for an operation that
+// completed but left follow up work incomplete.
+func (ctx *AutheliaCtx) SetJSONWarning(message ErrorMessage) {
+	ctx.setJSONMessage("OK", message)
+}
+
+func (ctx *AutheliaCtx) setJSONMessage(status string, message ErrorMessage) {
+	if err := ctx.ReplyJSON(ErrorResponse{Status: status, Code: message.Code, Message: message.Message}, 0); err != nil {
 		ctx.Logger.Error(err)
 	}
 }
@@ -263,12 +273,28 @@ func (ctx *AutheliaCtx) BasePathSlash() string {
 	return strSlash
 }
 
-// TemplateRootURL is the same as RootURL but includes a final slash as well.
+// TemplateRootURL is the same as RootURL but includes a final slash as well. When [AutheliaCtx.IsTemplateRootURLValid]
+// is false it returns a relative URL with only the path, so neither the scheme nor the host reach the output.
 func (ctx *AutheliaCtx) TemplateRootURL() (issuerURL *url.URL) {
+	if !ctx.IsTemplateRootURLValid() {
+		return &url.URL{Path: ctx.BasePathSlash()}
+	}
+
 	return &url.URL{
 		Scheme: string(ctx.XForwardedProto()),
 		Host:   string(ctx.GetXForwardedHost()),
 		Path:   ctx.BasePathSlash(),
+	}
+}
+
+// IsTemplateRootURLValid returns true if the scheme from [AutheliaCtx.XForwardedProto] is http or https and the host
+// from [AutheliaCtx.GetXForwardedHost] is valid per [utils.IsHostHeaderValid].
+func (ctx *AutheliaCtx) IsTemplateRootURLValid() bool {
+	switch strings.ToLower(string(ctx.XForwardedProto())) {
+	case strProtoHTTP, strProtoHTTPS:
+		return utils.IsHostHeaderValid(string(ctx.GetXForwardedHost()))
+	default:
+		return false
 	}
 }
 
@@ -558,12 +584,24 @@ func (ctx *AutheliaCtx) RemoteIP() net.IP {
 }
 
 // GetXForwardedURL returns the parsed X-Forwarded-Proto, X-Forwarded-Host, and X-Forwarded-URI request header as a
-// *[url.URL].
+// *[url.URL]. The scheme must be http, https, ws, or wss, and the host must be valid per [utils.IsHostHeaderValid], so
+// a host carrying userinfo, a path, a query, a fragment, or markup is rejected rather than parsed.
 func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	forwardedProto, forwardedHost, forwardedURI := ctx.XForwardedProto(), ctx.GetXForwardedHost(), ctx.GetXForwardedURI()
 
 	if len(forwardedHost) == 0 {
 		return nil, ErrMissingXForwardedHost
+	}
+
+	switch strings.ToLower(string(forwardedProto)) {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedProto, forwardedProto)
+	}
+
+	if !utils.IsHostHeaderValid(string(forwardedHost)) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedHost, forwardedHost)
 	}
 
 	value := utils.BytesJoin(forwardedProto, protoHostSeparator, forwardedHost, forwardedURI)
@@ -575,7 +613,8 @@ func (ctx *AutheliaCtx) GetXForwardedURL() (requestURI *url.URL, err error) {
 	return requestURI, nil
 }
 
-// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL].
+// GetXOriginalURL returns the parsed X-OriginalURL request header as a *[url.URL]. The value must be an absolute http,
+// https, ws, or wss URL without userinfo whose host is valid per [utils.IsHostHeaderValid].
 func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 	value := ctx.XOriginalURL()
 
@@ -585,6 +624,17 @@ func (ctx *AutheliaCtx) GetXOriginalURL() (requestURI *url.URL, err error) {
 
 	if requestURI, err = url.ParseRequestURI(string(value)); err != nil {
 		return nil, fmt.Errorf("failed to parse X-Original-URL header: %w", err)
+	}
+
+	switch requestURI.Scheme {
+	case strProtoHTTP, strProtoHTTPS, strProtoWS, strProtoWSS:
+		break
+	default:
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
+	}
+
+	if requestURI.User != nil || requestURI.Host == "" || !utils.IsHostHeaderValid(requestURI.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXOriginalURL, value)
 	}
 
 	return requestURI, nil
@@ -624,6 +674,10 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 
 	if len(issuerURL.Host) == 0 {
 		return nil, ErrMissingXForwardedHost
+	}
+
+	if !utils.IsHostHeaderValid(issuerURL.Host) {
+		return nil, fmt.Errorf("%w %q", ErrInvalidXForwardedHost, issuerURL.Host)
 	}
 
 	switch issuerURL.Scheme {
@@ -914,3 +968,15 @@ var (
 	_ session.CachingContext = (*AutheliaCtx)(nil)
 	_ session.LoggingContext = (*AutheliaCtx)(nil)
 )
+
+// PathParam returns the percent-decoded value of the named route path parameter. The router matches against the original
+// encoded path, so values such as an email address arrive encoded. An empty string is returned when the parameter is
+// not present, and an error when the value is not correctly encoded.
+func PathParam(ctx *AutheliaCtx, name string) (value string, err error) {
+	raw, ok := ctx.UserValue(name).(string)
+	if !ok {
+		return "", nil
+	}
+
+	return url.PathUnescape(raw)
+}

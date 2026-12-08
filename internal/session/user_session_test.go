@@ -122,11 +122,12 @@ func TestUserSession_SetFactors(t *testing.T) {
 				session.SetTwoFactorDuo(time.Unix(20000, 0))
 			},
 			&UserSession{
-				Username:                   "john",
-				KeepMeLoggedIn:             true,
-				LastActivity:               20000,
-				FirstFactorAuthnTimestamp:  10000,
-				SecondFactorAuthnTimestamp: 20000,
+				Username:                             "john",
+				KeepMeLoggedIn:                       true,
+				LastActivity:                         20000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           20000,
+				SecondFactorPossessionAuthnTimestamp: 20000,
 				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
 					KnowledgeBasedAuthentication: true,
 					UsernameAndPassword:          true,
@@ -150,6 +151,163 @@ func TestUserSession_SetFactors(t *testing.T) {
 					KnowledgeBasedAuthentication: true,
 					UsernameAndPassword:          true,
 					RecoveryCode:                 true,
+				},
+			},
+		},
+		{
+			"ShouldSetOneFactorPasswordAndTwoFactorTOTP",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPassword(time.Unix(10000, 0), true)
+				session.SetTwoFactorTOTP(time.Unix(20000, 0))
+			},
+			&UserSession{
+				Username:                             "john",
+				KeepMeLoggedIn:                       true,
+				LastActivity:                         20000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           20000,
+				SecondFactorPossessionAuthnTimestamp: 20000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					TOTP:                         true,
+				},
+			},
+		},
+		{
+			"ShouldSetOneFactorPasswordAndTwoFactorWebAuthn",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPassword(time.Unix(10000, 0), true)
+				session.SetTwoFactorWebAuthn(time.Unix(20000, 0), true, true, true)
+			},
+			&UserSession{
+				Username:                             "john",
+				KeepMeLoggedIn:                       true,
+				LastActivity:                         20000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           20000,
+				SecondFactorPossessionAuthnTimestamp: 20000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					WebAuthn:                     true,
+					WebAuthnHardware:             true,
+					WebAuthnUserVerified:         true,
+					WebAuthnUserPresence:         true,
+				},
+			},
+		},
+		{
+			"ShouldSetPossessionTimestampForTOTP",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPassword(time.Unix(10000, 0), false)
+				session.SetTwoFactorRecoveryCode(time.Unix(20000, 0))
+				session.SetTwoFactorTOTP(time.Unix(30000, 0))
+			},
+			&UserSession{
+				Username:                             "john",
+				LastActivity:                         30000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           30000,
+				SecondFactorPossessionAuthnTimestamp: 30000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					RecoveryCode:                 true,
+					TOTP:                         true,
+				},
+			},
+		},
+		{
+			"ShouldSetPossessionTimestampForWebAuthn",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPassword(time.Unix(10000, 0), false)
+				session.SetTwoFactorRecoveryCode(time.Unix(20000, 0))
+				session.SetTwoFactorWebAuthn(time.Unix(30000, 0), false, true, false)
+			},
+			&UserSession{
+				Username:                             "john",
+				LastActivity:                         30000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           30000,
+				SecondFactorPossessionAuthnTimestamp: 30000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					RecoveryCode:                 true,
+					WebAuthn:                     true,
+					WebAuthnSoftware:             true,
+					WebAuthnUserPresence:         true,
+				},
+			},
+		},
+		{
+			"ShouldSetPossessionTimestampForDuo",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPassword(time.Unix(10000, 0), false)
+				session.SetTwoFactorRecoveryCode(time.Unix(20000, 0))
+				session.SetTwoFactorDuo(time.Unix(30000, 0))
+			},
+			&UserSession{
+				Username:                             "john",
+				LastActivity:                         30000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           30000,
+				SecondFactorPossessionAuthnTimestamp: 30000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					RecoveryCode:                 true,
+					Duo:                          true,
+				},
+			},
+		},
+		{
+			"ShouldNotSetPossessionTimestampForRecoveryCode",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPassword(time.Unix(10000, 0), false)
+				session.SetTwoFactorTOTP(time.Unix(20000, 0))
+				session.SetTwoFactorRecoveryCode(time.Unix(30000, 0))
+			},
+			&UserSession{
+				Username:                             "john",
+				LastActivity:                         30000,
+				FirstFactorAuthnTimestamp:            10000,
+				SecondFactorAuthnTimestamp:           30000,
+				SecondFactorPossessionAuthnTimestamp: 20000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					TOTP:                         true,
+					RecoveryCode:                 true,
+				},
+			},
+		},
+		{
+			"ShouldNotSetPossessionTimestampForPasswordAsSecondFactor",
+			func(session *UserSession) {
+				*session = NewUserSession("john")
+				session.SetOneFactorPasskey(time.Unix(10000, 0), false, true, true, true)
+				session.SetTwoFactorPassword(time.Unix(30000, 0))
+			},
+			&UserSession{
+				Username:                   "john",
+				LastActivity:               30000,
+				FirstFactorAuthnTimestamp:  10000,
+				SecondFactorAuthnTimestamp: 30000,
+				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
+					KnowledgeBasedAuthentication: true,
+					UsernameAndPassword:          true,
+					WebAuthn:                     true,
+					WebAuthnHardware:             true,
+					WebAuthnUserVerified:         true,
+					WebAuthnUserPresence:         true,
 				},
 			},
 		},

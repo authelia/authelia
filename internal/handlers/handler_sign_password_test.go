@@ -7,11 +7,15 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -34,6 +38,90 @@ func TestSecondFactorPasswordPOSTShouldErrorSessionProviderUnavailable(t *testin
 	mock.Assert401KO(t, messageAuthenticationFailed)
 
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Failed to get session provider during 2FA attempt", "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
+}
+
+func TestSecondFactorPasswordPOSTPasswordLength(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Password string
+		Check    bool
+		Error    string
+	}{
+		{
+			Name:     "ShouldMarkIncorrectPassword",
+			Password: "123456",
+			Check:    true,
+			Error:    "",
+		},
+		{
+			Name:     "ShouldMarkPasswordTooLong",
+			Password: strings.Repeat("a", passwordMaxLength+1),
+			Check:    false,
+			Error:    "password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:     "ShouldMarkPasswordTooLongMultiByte",
+			Password: strings.Repeat("é", passwordMaxLength/2) + "a",
+			Check:    false,
+			Error:    "password exceeds the maximum length of 256 bytes",
+		},
+		{
+			Name:     "ShouldCheckPasswordAtMaximumLengthMultiByte",
+			Password: strings.Repeat("é", passwordMaxLength/2),
+			Check:    true,
+			Error:    "",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = testUsername
+			userSession.AuthenticationMethodRefs.WebAuthn = true
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			attempt := model.AuthenticationAttempt{
+				Username:   testUsername,
+				Successful: false,
+				Banned:     false,
+				Time:       mock.Clock.Now(),
+				Type:       regulation.AuthTypePassword,
+				RemoteIP:   model.NewNullIPFromString("0.0.0.0"),
+			}
+
+			if tc.Check {
+				gomock.InOrder(
+					mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq(testUsername), gomock.Eq(tc.Password)).Return(false, nil),
+					mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(attempt)).Return(nil),
+				)
+			} else {
+				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Eq(attempt)).Return(nil)
+			}
+
+			body, err := json.Marshal(bodySecondFactorPasswordRequest{Password: tc.Password}) //nolint:gosec
+			require.NoError(t, err)
+
+			mock.Ctx.Request.SetBody(body)
+
+			delayer := &testDelayer{}
+
+			SecondFactorPasswordPOST(delayer)(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, `{"status":"KO","code":"authentication_failed","message":"Authentication failed. Check your credentials."}`, string(mock.Ctx.Response.Body()))
+			assert.Equal(t, "application/json; charset=utf-8", string(mock.Ctx.Response.Header.ContentType()))
+			assert.True(t, delayer.delayed)
+			assert.False(t, delayer.successful)
+
+			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Unsuccessful Password authentication attempt by user 'john'", tc.Error)
+		})
+	}
 }
 
 func TestRunHandlerSignPasswordSuite(t *testing.T) {

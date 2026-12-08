@@ -2,10 +2,16 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useSearchParams } from "react-router";
+import { useSearch } from "@tanstack/react-router";
+
+import { PortalSearch } from "@root/router/Search";
+
+export function usePortalSearch(): PortalSearch {
+    return useSearch({ strict: false });
+}
 
 export function useQueryParam(queryParam: string) {
-    const [query] = useSearchParams();
-    const value = query.get(queryParam);
-    return value !== "" ? (value as string) : undefined;
+    const value = usePortalSearch()[queryParam];
+
+    return value !== "" ? value : undefined;
 }

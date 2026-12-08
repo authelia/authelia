@@ -314,6 +314,26 @@ func TestSQLProviderSimpleExecErrors(t *testing.T) {
 			expectErr: "error deleting preferred duo device for user 'john': boom",
 		},
 		{
+			name: "ShouldReturnErrDeleteUserPreferencesByUsername",
+			setup: func(db *mocks.MockSQLXDB) {
+				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), "john").Return(nil, errors.New("boom"))
+			},
+			invoke: func(p *storage.SQLProvider) error {
+				return p.DeleteUserPreferencesByUsername(context.Background(), "john")
+			},
+			expectErr: "error deleting preferences for user 'john': boom",
+		},
+		{
+			name: "ShouldReturnErrDeleteWebAuthnUsersByUsername",
+			setup: func(db *mocks.MockSQLXDB) {
+				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), "john").Return(nil, errors.New("boom"))
+			},
+			invoke: func(p *storage.SQLProvider) error {
+				return p.DeleteWebAuthnUsersByUsername(context.Background(), "john")
+			},
+			expectErr: "error deleting WebAuthn user handles for user 'john': boom",
+		},
+		{
 			name: "ShouldReturnErrConsumeIdentityVerification",
 			setup: func(db *mocks.MockSQLXDB) {
 				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), "jti").Return(nil, errors.New("boom"))
@@ -352,6 +372,18 @@ func TestSQLProviderSimpleExecErrors(t *testing.T) {
 				return p.SaveOAuth2ConsentSessionBinding(context.Background(), &model.OAuth2ConsentSession{ID: 7, ChallengeID: uuid.Nil, Binding: "digest"})
 			},
 			expectErr: "error updating oauth2 consent session (binding) with id '7' and challenge id '00000000-0000-0000-0000-000000000000': boom",
+		},
+		{
+			name: "ShouldReturnErrClearOAuth2ConsentSessionSubject",
+			setup: func(db *mocks.MockSQLXDB) {
+				db.EXPECT().ExecContext(gomock.Any(), gomock.Any(), uuid.Nil, uuid.Nil).Return(nil, errors.New("boom"))
+			},
+			invoke: func(p *storage.SQLProvider) error {
+				_, err := p.ClearOAuth2ConsentSessionSubject(context.Background(), uuid.Nil, uuid.Nil)
+
+				return err
+			},
+			expectErr: "error clearing the subject of oauth2 consent session with challenge id '00000000-0000-0000-0000-000000000000': boom",
 		},
 		{
 			name: "ShouldReturnErrRevokeOAuth2PARContext",

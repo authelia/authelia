@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"github.com/valyala/fasthttp"
+
+	"github.com/authelia/otp"
+	"github.com/authelia/otp/totp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
@@ -173,6 +177,76 @@ func (s *StandaloneWebDriverSuite) TestShouldCheckUserIsAskedToRegisterDevice() 
 	s.doLoginOneFactor(s.T(), s.Context(ctx), username, password, false, BaseDomain, "")
 
 	s.WaitElementLocatedByClassName(s.T(), s.Context(ctx), "state-method")
+}
+
+func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnrollment() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	username := "harry"
+	password := "password"
+	targetURL := fmt.Sprintf("%s/secret.html", SecureBaseURL)
+
+	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
+	require.NoError(s.T(), err)
+
+	require.NoError(s.T(), provider.DeleteTOTPConfiguration(ctx, username))
+
+	s.doLoginOneFactor(s.T(), s.Context(ctx), username, password, false, BaseDomain, targetURL)
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "register-link")
+
+	credential := s.GetOneTimePassword(username)
+
+	s.doRegisterTOTPStart(s.T(), s.Context(ctx), username)
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-next")
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "qr-toggle")
+
+	values := s.doWaitSecretURL(s.T(), s.Context(ctx)).Query()
+
+	credential.Secret = values.Get("secret")
+
+	algorithm := otp.AlgorithmSHA1
+
+	switch strings.ToUpper(values.Get("algorithm")) {
+	case SHA1:
+		algorithm = otp.AlgorithmSHA1
+	case SHA256:
+		algorithm = otp.AlgorithmSHA256
+	case SHA512:
+		algorithm = otp.AlgorithmSHA512
+	}
+
+	period, err := strconv.ParseUint(values.Get("period"), 10, 32)
+	require.NoError(s.T(), err)
+
+	digits, err := strconv.ParseInt(values.Get("digits"), 10, 32)
+	require.NoError(s.T(), err)
+
+	credential.ValidationOptions = totp.ValidateOpts{
+		Period:    uint(period),
+		Skew:      1,
+		Digits:    otp.Digits(digits),
+		Algorithm: algorithm,
+	}
+
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-next")
+
+	s.doRegisterTOTPFinish(s.T(), s.Context(ctx), username, credential)
+
+	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
+	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "dialog-continue")
+
+	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
+	s.doValidateTOTP(s.T(), s.Context(ctx), username)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+	s.verifyURLIs(s.T(), s.Context(ctx), targetURL)
 }
 
 type StandaloneSuite struct {
@@ -366,7 +440,7 @@ func (s *StandaloneSuite) TestShouldRespondWithDefaultAuthzHeaders() {
 	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
 
 	s.Assert().Equal("john", res.Header.Get("Remote-User"))
-	s.Assert().ElementsMatch([]string{"admins", "dev"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
+	s.Assert().ElementsMatch([]string{"admins", "dev", "authelia-admin"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
 	s.Assert().Equal("John Doe", res.Header.Get("Remote-Name"))
 	s.Assert().Equal("john.doe@authelia.com", res.Header.Get("Remote-Email"))
 
@@ -381,7 +455,7 @@ func (s *StandaloneSuite) TestShouldRespondWithConfiguredAuthzHeaders() {
 	s.Require().Equal(fasthttp.StatusOK, res.StatusCode)
 
 	s.Assert().Equal("john", res.Header.Get("Remote-User"))
-	s.Assert().ElementsMatch([]string{"admins", "dev"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
+	s.Assert().ElementsMatch([]string{"admins", "dev", "authelia-admin"}, strings.Split(res.Header.Get("Remote-Groups"), ","))
 	s.Assert().Equal("John", res.Header.Get("Remote-Given-Name"))
 	s.Assert().Equal("1001", res.Header.Get("Remote-Employee-Id"))
 	s.Assert().Equal("true", res.Header.Get("Remote-Is-Admin"))
@@ -532,6 +606,10 @@ func (s *StandaloneSuite) TestRedirectionCheckScenario() {
 
 func (s *StandaloneSuite) TestLanguageMenuScenario() {
 	suite.Run(s.T(), NewLanguageMenuScenario())
+}
+
+func (s *StandaloneSuite) TestUserManagementFileScenario() {
+	suite.Run(s.T(), NewUserManagementFileScenario())
 }
 
 func TestStandaloneSuite(t *testing.T) {

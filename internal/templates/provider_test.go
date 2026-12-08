@@ -5,10 +5,12 @@
 package templates
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,4 +139,47 @@ type testrffs struct {
 
 func (t *testrffs) ReadFile(name string) ([]byte, error) {
 	return fs.ReadFile(t.FS, name)
+}
+
+func TestLoadTemplatedAssetsShouldEscapeHTMLDocumentsOnly(t *testing.T) {
+	provider, err := New(Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(fstest.MapFS{
+		AssetPathIndex:    {Data: []byte("\n  <!doctype html><a data-x=\"{{ .X }}\" href=\"{{ .X }}\">{{ .X }}</a>")},
+		AssetPathAPIIndex: {Data: []byte(`{"x":{{ .X | quote }}}`)},
+		AssetPathAPISpec:  {Data: []byte(`url: '{{ .X }}'`)},
+	}))
+
+	data := map[string]string{"X": `a"b<c>&d`}
+
+	testCases := []struct {
+		name     string
+		have     Template
+		expected string
+	}{
+		{"ShouldEscapeHTMLContextually", provider.GetAssetIndexTemplate(), "\n  <!doctype html><a data-x=\"a&#34;b&lt;c&gt;&amp;d\" href=\"a%22b%3cc%3e&amp;d\">a&#34;b&lt;c&gt;&amp;d</a>"},
+		{"ShouldNotEscapeJSON", provider.GetAssetOpenAPIIndexTemplate(), `{"x":"a\"b<c>&d"}`},
+		{"ShouldNotEscapeYAML", provider.GetAssetOpenAPISpecTemplate(), `url: 'a"b<c>&d'`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := &bytes.Buffer{}
+
+			require.NoError(t, tc.have.Execute(buf, data))
+			assert.Equal(t, tc.expected, buf.String())
+		})
+	}
+}
+
+func TestLoadTemplatedAssetsShouldFailBadHTMLTemplate(t *testing.T) {
+	provider, err := New(Config{})
+	require.NoError(t, err)
+
+	err = provider.LoadTemplatedAssets(fstest.MapFS{
+		AssetPathIndex: {Data: []byte("<html>{{ bad template")},
+	})
+
+	assert.EqualError(t, err, "error occurred loading template 'assets/public_html/index.html': template: assets/public_html/index.html:1: function \"bad\" not defined")
 }

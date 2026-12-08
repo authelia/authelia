@@ -4,6 +4,7 @@
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+import { useUserInfoTOTPConfiguration } from "@hooks/UserInfoTOTPConfiguration";
 import { completeTOTPSignIn } from "@services/OneTimePassword";
 import { RateLimitedError } from "@services/RateLimit";
 import { AuthenticationLevel } from "@services/State";
@@ -11,8 +12,7 @@ import OneTimePasswordMethod from "@views/LoginPortal/SecondFactor/OneTimePasswo
 
 const mocks = vi.hoisted(() => ({
     config: { digits: 6, period: 30 } as any,
-    configError: undefined as Error | undefined,
-    fetchConfig: vi.fn(),
+    configError: null as Error | null,
     queryParams: {} as Record<string, null | string>,
     userCode: null as null | string,
 }));
@@ -33,9 +33,13 @@ vi.mock("@hooks/OpenIDConnect", () => ({
     useUserCode: () => mocks.userCode,
 }));
 
-vi.mock("@hooks/UserInfoTOTPConfiguration", () => ({
-    useUserInfoTOTPConfiguration: () => [mocks.config, mocks.fetchConfig, false, mocks.configError],
-}));
+vi.mock("@hooks/UserInfoTOTPConfiguration", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useUserInfoTOTPConfiguration: vi.fn(() => mockQueryResult(mocks.config, { error: mocks.configError })),
+    };
+});
 
 vi.mock("@services/OneTimePassword", () => ({
     completeTOTPSignIn: vi.fn(),
@@ -99,7 +103,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.config = { digits: 6, period: 30 };
-    mocks.configError = undefined;
+    mocks.configError = null;
     mocks.queryParams = {};
     mocks.userCode = null;
     completeSignInMock.mockResolvedValue({ redirect: "https://example.com" });
@@ -160,17 +164,17 @@ describe("rendering", () => {
 describe("configuration", () => {
     it("fetches the configuration when registered at one factor level", () => {
         renderMethod();
-        expect(mocks.fetchConfig).toHaveBeenCalled();
+        expect(useUserInfoTOTPConfiguration).toHaveBeenLastCalledWith(true);
     });
 
     it("does not fetch the configuration when not registered", () => {
         renderMethod({ registered: false });
-        expect(mocks.fetchConfig).not.toHaveBeenCalled();
+        expect(useUserInfoTOTPConfiguration).toHaveBeenLastCalledWith(false);
     });
 
     it("does not fetch the configuration when already at two factor level", () => {
         renderMethod({ authenticationLevel: AuthenticationLevel.TwoFactor });
-        expect(mocks.fetchConfig).not.toHaveBeenCalled();
+        expect(useUserInfoTOTPConfiguration).toHaveBeenLastCalledWith(false);
     });
 
     it("reports a failure to load the configuration", async () => {

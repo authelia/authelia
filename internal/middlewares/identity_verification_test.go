@@ -5,8 +5,11 @@
 package middlewares_test
 
 import (
+	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +25,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/templates"
 )
 
 func TestIdentityVerificationStart_ShouldPanic(t *testing.T) {
@@ -132,6 +136,353 @@ func TestShouldSucceedIdentityVerificationStartProcessHS256(t *testing.T) {
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
 	defer mock.Close()
+}
+
+func TestIdentityVerificationStart(t *testing.T) {
+	testCases := []struct {
+		Name        string
+		Setup       func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Retriever   func(ctx *middlewares.AutheliaCtx) (*session.Identity, error)
+		Delay       bool
+		DelayResult bool
+		Assert      func(t *testing.T, mock *mocks.MockAutheliaCtx)
+	}{
+		{
+			Name: "ShouldReturnErrorWhenSaveFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(errors.New("cannot save"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert200KO(t, middlewares.ErrorMessageOperationFailed)
+				mock.AssertLastLogMessage(t, "Error occurred saving the identity verification", "cannot save")
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenNotifierFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+				mock.NotifierMock.EXPECT().Send(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("no notif"))
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert200KO(t, middlewares.ErrorMessageOperationFailed)
+				mock.AssertLastLogMessage(t, "Error occurred sending the identity verification email", "no notif")
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenIssuerUnknown",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "http")
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert200KO(t, middlewares.ErrorMessageOperationFailed)
+				mock.AssertLastLogMessage(t, "Error occurred determining issuer for identity verification", "invalid X-Forwarded-Proto header value 'http'")
+			},
+		},
+		{
+			Name: "ShouldDelayAsFailureWhenNotifierFails",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+				mock.NotifierMock.EXPECT().Send(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("no notif"))
+			},
+			Delay:       true,
+			DelayResult: false,
+		},
+		{
+			Name: "ShouldDelayAsSuccessOnlyAfterMailIsSent",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+				mock.NotifierMock.EXPECT().Send(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+			},
+			Delay:       true,
+			DelayResult: true,
+		},
+		{
+			Name: "ShouldDelayAsFailureWhenIdentityUnknown",
+			Retriever: func(ctx *middlewares.AutheliaCtx) (*session.Identity, error) {
+				return nil, errors.New("unknown")
+			},
+			Delay:       true,
+			DelayResult: false,
+		},
+		{
+			Name: "ShouldNotDelayWhenIssuerUnknown",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "http")
+			},
+			Delay: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			}
+
+			retriever := tc.Retriever
+
+			if retriever == nil {
+				retriever = defaultRetriever
+			}
+
+			var delayer middlewares.Delayer
+
+			if tc.Assert == nil {
+				mockDelayer := mocks.NewMockDelayer(mock.Ctrl)
+
+				if tc.Delay {
+					mockDelayer.EXPECT().Delay(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ middlewares.TimingContext, _ time.Time, successfulPtr *bool) {
+						assert.Equal(t, tc.DelayResult, *successfulPtr)
+					})
+				}
+
+				delayer = mockDelayer
+			}
+
+			middlewares.IdentityVerificationStart(newArgs(retriever), delayer)(mock.Ctx)
+
+			if tc.Assert != nil {
+				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
+func TestMintTokenAndSendPasswordResetEmail(t *testing.T) {
+	testCases := []struct {
+		Name      string
+		Algorithm string
+		Secret    string
+		Signer    middlewares.IdentityVerificationSigner
+		Setup     func(t *testing.T, mock *mocks.MockAutheliaCtx)
+		Err       string
+	}{
+		{
+			Name:      "ShouldSendWithHS256",
+			Algorithm: "HS256",
+			Secret:    testJWTSecret,
+		},
+		{
+			Name:      "ShouldSendWithHS384",
+			Algorithm: "HS384",
+			Secret:    testJWTSecret,
+		},
+		{
+			Name:      "ShouldSendWithHS512",
+			Algorithm: "HS512",
+			Secret:    testJWTSecret,
+		},
+		{
+			Name:   "ShouldSendWithDefaultAlgorithm",
+			Secret: testJWTSecret,
+		},
+		{
+			Name:      "ShouldSendWithEmptySecret",
+			Algorithm: "HS256",
+			Secret:    "",
+		},
+		{
+			Name:      "ShouldFailWhenSigningFails",
+			Algorithm: "HS256",
+			Secret:    testJWTSecret,
+			Signer: func(token *jwt.Token, secret []byte) (string, error) {
+				return "", errors.New("cannot sign")
+			},
+			Err: "cannot sign",
+		},
+		{
+			Name:      "ShouldFailWhenStorageFails",
+			Algorithm: "HS256",
+			Secret:    testJWTSecret,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(errors.New("cannot save"))
+			},
+			Err: "cannot save",
+		},
+		{
+			Name:      "ShouldFailWhenNotifierFails",
+			Algorithm: "HS256",
+			Secret:    testJWTSecret,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+				mock.NotifierMock.EXPECT().Send(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("no notif"))
+			},
+			Err: "no notif",
+		},
+		{
+			Name:      "ShouldFailWhenIssuerUnknown",
+			Algorithm: "HS256",
+			Secret:    testJWTSecret,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "http")
+			},
+			Err: "invalid X-Forwarded-Proto header value 'http'",
+		},
+		{
+			Name:      "ShouldFailWhenIdentifierGenerationFails",
+			Algorithm: "HS256",
+			Secret:    testJWTSecret,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				uuid.SetRand(strings.NewReader(""))
+
+				t.Cleanup(func() {
+					uuid.SetRand(nil)
+				})
+			},
+			Err: "EOF",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = tc.Secret
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTAlgorithm = tc.Algorithm
+
+			if tc.Setup != nil {
+				tc.Setup(t, mock)
+			} else if tc.Err == "" {
+				mock.StorageMock.EXPECT().SaveIdentityVerification(mock.Ctx, gomock.Any()).Return(nil)
+				mock.NotifierMock.EXPECT().
+					Send(gomock.Any(), gomock.Any(), gomock.Eq("Title"), gomock.Any(), gomock.Any()).
+					Do(func(_ any, _ mail.Address, _ string, _ any, data any) {
+						values, ok := data.(templates.EmailIdentityVerificationJWTValues)
+						require.True(t, ok)
+
+						assert.True(t, strings.HasPrefix(values.LinkURL, "https://login.example.com:8080/target?token="), values.LinkURL)
+						assert.True(t, strings.HasPrefix(values.RevocationLinkURL, "https://login.example.com:8080/revoke?token="), values.RevocationLinkURL)
+
+						link, err := url.Parse(values.LinkURL)
+						require.NoError(t, err)
+
+						revoke, err := url.Parse(values.RevocationLinkURL)
+						require.NoError(t, err)
+
+						assert.NotEmpty(t, link.Query().Get("token"))
+						assert.Equal(t, link.Query().Get("token"), revoke.Query().Get("token"))
+						assert.Equal(t, "Register", values.LinkText)
+						assert.Equal(t, "Revoke", values.RevocationLinkText)
+					}).
+					Return(nil)
+			}
+
+			args := newArgs(nil)
+			args.RevokeEndpoint = "/revoke"
+			args.MailButtonRevokeContent = "Revoke"
+
+			var err error
+
+			if tc.Signer != nil {
+				err = middlewares.MintTokenWithSignerAndSendEmail(mock.Ctx, args, &session.Identity{Username: "john", Email: "john@example.com"}, tc.Signer)
+			} else {
+				err = middlewares.MintTokenAndSendPasswordResetEmail(mock.Ctx, args, &session.Identity{Username: "john", Email: "john@example.com"})
+			}
+
+			if tc.Err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
+func TestIdentityVerificationFinish(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Action         string
+		Args           middlewares.IdentityVerificationFinishArgs
+		Accepted       bool
+		ExpectedLog    string
+		ExpectedAction string
+	}{
+		{
+			Name:   "ShouldUseIsActionValidFuncWhenSet",
+			Action: "OTHER_ACTION",
+			Args: middlewares.IdentityVerificationFinishArgs{
+				ActionClaim:       "EXP_ACTION",
+				IsActionValidFunc: func(ctx *middlewares.AutheliaCtx, action string) bool { return action == "OTHER_ACTION" },
+			},
+			Accepted:       true,
+			ExpectedAction: "OTHER_ACTION",
+		},
+		{
+			Name:   "ShouldRejectWhenIsActionValidFuncRefuses",
+			Action: "EXP_ACTION",
+			Args: middlewares.IdentityVerificationFinishArgs{
+				ActionClaim:       "EXP_ACTION",
+				IsActionValidFunc: func(ctx *middlewares.AutheliaCtx, action string) bool { return false },
+			},
+			ExpectedLog: "Error occurred handling the identity verification token, the token action 'EXP_ACTION' is not allowed by the endpoint",
+		},
+		{
+			Name:        "ShouldCompareActionClaimWhenFuncIsNil",
+			Action:      "OTHER_ACTION",
+			Args:        middlewares.IdentityVerificationFinishArgs{ActionClaim: "EXP_ACTION"},
+			ExpectedLog: "Error occurred handling the identity verification token, the token action 'OTHER_ACTION' does not match the endpoint action 'EXP_ACTION' which is not allowed",
+		},
+		{
+			Name:           "ShouldPassActionToNext",
+			Action:         "EXP_ACTION",
+			Args:           middlewares.IdentityVerificationFinishArgs{ActionClaim: "EXP_ACTION"},
+			Accepted:       true,
+			ExpectedAction: "EXP_ACTION",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret = testJWTSecret
+
+			token, verification := createToken(t, mock, "john", tc.Action, time.Now().Add(time.Minute))
+
+			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"token":"%s"}`, token))
+
+			mock.StorageMock.EXPECT().
+				FindIdentityVerification(mock.Ctx, verification.JTI.String()).
+				Return(true, nil)
+
+			if tc.Accepted {
+				mock.StorageMock.EXPECT().
+					ConsumeIdentityVerification(mock.Ctx, verification.JTI.String(), model.NewNullIP(mock.Ctx.RemoteIP())).
+					Return(nil)
+			}
+
+			var (
+				called                       bool
+				actualUsername, actualAction string
+			)
+
+			middlewares.IdentityVerificationFinish(tc.Args, func(ctx *middlewares.AutheliaCtx, username, action string) {
+				called, actualUsername, actualAction = true, username, action
+			})(mock.Ctx)
+
+			assert.Equal(t, tc.Accepted, called)
+
+			if tc.Accepted {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, "", string(mock.Ctx.Response.Body()))
+				assert.Equal(t, "john", actualUsername)
+				assert.Equal(t, tc.ExpectedAction, actualAction)
+			} else {
+				mock.Assert200KO(t, middlewares.ErrorMessageOperationFailed)
+				mock.AssertLastLogMessage(t, tc.ExpectedLog, "")
+			}
+		})
+	}
 }
 
 func TestRunIdentityVerificationFinish(t *testing.T) {
@@ -517,7 +868,7 @@ func createToken(t *testing.T, ctx *mocks.MockAutheliaCtx, username, action stri
 	return ss, verification
 }
 
-func next(ctx *middlewares.AutheliaCtx, username string) {}
+func next(ctx *middlewares.AutheliaCtx, username, action string) {}
 
 func newFinishArgs() middlewares.IdentityVerificationFinishArgs {
 	return middlewares.IdentityVerificationFinishArgs{

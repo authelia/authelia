@@ -4,60 +4,68 @@
 
 import { useCallback } from "react";
 
-import { useNavigate, useSearchParams } from "react-router";
+import { NavigateOptions, useNavigate } from "@tanstack/react-router";
 
 import { Flow, FlowID, RedirectionURL, SubFlow, UserCode } from "@constants/SearchParams";
+import { usePortalSearch } from "@hooks/QueryParam";
+import { PortalSearch } from "@root/router/Search";
+
+export type RouterPath = NonNullable<NavigateOptions["to"]>;
 
 export function useRouterNavigate() {
     const navigate = useNavigate();
-    const [query] = useSearchParams();
+    const query = usePortalSearch();
+
+    const go = useCallback(
+        (pathname: RouterPath, search: PortalSearch) => {
+            void navigate({ search, to: pathname });
+        },
+        [navigate],
+    );
 
     return useCallback(
         (
-            pathname: string,
+            pathname: RouterPath,
             preserveSearchParams: boolean = true,
             preserveFlow: boolean = true,
             preserveRedirection: boolean = true,
-            searchParamsOverride: undefined | URLSearchParams = undefined,
+            searchParamsOverride: PortalSearch | undefined = undefined,
         ) => {
-            if (searchParamsOverride && URLSearchParamsHasValues(searchParamsOverride)) {
-                navigate({ pathname: pathname, search: `?${searchParamsOverride.toString()}` });
-            } else if (URLSearchParamsHasValues(query)) {
+            if (searchParamsOverride && hasValues(searchParamsOverride)) {
+                go(pathname, searchParamsOverride);
+            } else if (hasValues(query)) {
                 if (preserveSearchParams) {
-                    navigate({ pathname: pathname, search: `?${query.toString()}` });
+                    go(pathname, query);
                 } else if (preserveFlow || preserveRedirection) {
-                    const params = new URLSearchParams();
+                    const params: PortalSearch = {};
 
                     if (preserveRedirection) {
-                        const redirection = query?.get(RedirectionURL);
-
-                        if (redirection) params.set(RedirectionURL, redirection);
+                        copyIfSet(query, params, RedirectionURL);
                     }
 
                     if (preserveFlow) {
-                        const flow = query?.get(Flow);
-                        const subflow = query?.get(SubFlow);
-                        const flowID = query?.get(FlowID);
-                        const userCode = query?.get(UserCode);
-
-                        if (flow) params.set(Flow, flow);
-                        if (subflow) params.set(SubFlow, subflow);
-                        if (flowID) params.set(FlowID, flowID);
-                        if (userCode) params.set(UserCode, userCode);
+                        copyIfSet(query, params, Flow);
+                        copyIfSet(query, params, SubFlow);
+                        copyIfSet(query, params, FlowID);
+                        copyIfSet(query, params, UserCode);
                     }
 
-                    navigate({ pathname: pathname, search: `?${params.toString()}` });
+                    go(pathname, params);
                 } else {
-                    navigate({ pathname: pathname });
+                    go(pathname, {});
                 }
             } else {
-                navigate({ pathname: pathname });
+                go(pathname, {});
             }
         },
-        [navigate, query],
+        [go, query],
     );
 }
 
-function URLSearchParamsHasValues(params?: URLSearchParams) {
-    return params ? !params.entries().next().done : false;
+function hasValues(params: PortalSearch) {
+    return Object.keys(params).length > 0;
+}
+
+function copyIfSet(from: PortalSearch, to: PortalSearch, key: string) {
+    if (from[key]) to[key] = from[key];
 }

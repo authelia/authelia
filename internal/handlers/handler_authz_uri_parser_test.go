@@ -156,6 +156,57 @@ func TestAuthzRejectsUserInfoByDefault(t *testing.T) {
 	}
 }
 
+func TestAuthzAllowedUserInfoShouldSelectTheSessionByHost(t *testing.T) {
+	implementations := map[string]AuthzImplementation{
+		"ForwardAuth": AuthzImplForwardAuth,
+		"AuthRequest": AuthzImplAuthRequest,
+		"ExtAuthz":    AuthzImplExtAuthz,
+		"Legacy":      AuthzImplLegacy,
+	}
+
+	testCases := []struct {
+		name     string
+		host     string
+		expected func(impl authzURIParserImpl) int
+	}{
+		{"ShouldNotSelectTheSessionOfTheUserInfo", "example.com@other.example.net", func(impl authzURIParserImpl) int { return impl.reject }},
+		{"ShouldSelectTheSessionOfTheHost", "other.example.net@bypass.example.com", func(authzURIParserImpl) int { return fasthttp.StatusOK }},
+	}
+
+	for _, impl := range authzURIParserImpls() {
+		for _, tc := range testCases {
+			t.Run(impl.name+"/"+tc.name, func(t *testing.T) {
+				authz := NewAuthzBuilder().WithConfig(uriParserConfig(schema.URIParser{Allow: []string{"user_info"}})).WithEndpointConfig(schema.ServerEndpointsAuthz{
+					Implementation: implementations[impl.name].String(),
+					URIParser:      "custom",
+				}).Build()
+
+				mock := mocks.NewMockAutheliaCtx(t)
+
+				defer mock.Close()
+
+				impl.set(mock.Ctx, tc.host, "/")
+
+				authz.Handler(mock.Ctx)
+
+				assert.Equal(t, tc.expected(impl), mock.Ctx.Response.StatusCode())
+
+				if tc.expected(impl) != fasthttp.StatusOK {
+					assert.Empty(t, mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation))
+					assert.Empty(t, mock.Ctx.Response.Header.Peek("Remote-User"))
+
+					entry := mock.Hook.LastEntry()
+
+					require.NotNil(t, entry)
+					assert.Equal(t, "Target URL does not appear to have a relevant session cookies configuration", entry.Message)
+					// The redacted target keeps the username, the session lookup used the host 'other.example.net'.
+					assert.Equal(t, "https://example.com@other.example.net/", fmt.Sprint(entry.Data["target_url"]))
+				}
+			})
+		}
+	}
+}
+
 func TestAuthzAllowsUnambiguousEncoded(t *testing.T) {
 	for _, impl := range authzURIParserImpls() {
 		for _, path := range []string{"/group%2Fproject", "/a%25b"} {

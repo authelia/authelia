@@ -27,16 +27,16 @@ var (
 
 	headerSecFetchMode = []byte("Sec-Fetch-Mode")
 	headerSecFetchDest = []byte("Sec-Fetch-Dest")
+	headerSecFetchSite = []byte("Sec-Fetch-Site")
 
 	headerXForwardedURI    = []byte("X-Forwarded-URI")
 	headerXOriginalURL     = []byte("X-Original-URL")
 	headerXOriginalMethod  = []byte("X-Original-Method")
 	headerXForwardedMethod = []byte("X-Forwarded-Method")
 
-	headerVary         = []byte(fasthttp.HeaderVary)
-	headerOrigin       = []byte(fasthttp.HeaderOrigin)
-	headerSecFetchSite = []byte("Sec-Fetch-Site")
-	headerXCSRFToken   = []byte("X-CSRF-Token")
+	headerVary       = []byte(fasthttp.HeaderVary)
+	headerOrigin     = []byte(fasthttp.HeaderOrigin)
+	headerXCSRFToken = []byte("X-CSRF-Token")
 
 	headerAccessControlAllowCredentials = []byte(fasthttp.HeaderAccessControlAllowCredentials)
 	headerAccessControlAllowHeaders     = []byte(fasthttp.HeaderAccessControlAllowHeaders)
@@ -108,6 +108,8 @@ const (
 	strProtoHTTP2 = "HTTP/2"
 	strProtoHTTPS = "https"
 	strProtoHTTP  = "http"
+	strProtoWSS   = "wss"
+	strProtoWS    = "ws"
 	strSlash      = "/"
 	localhost     = "127.0.0.1"
 
