@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@components/UI/Button";
 import { Separator } from "@components/UI/Separator";
-import { useRedirector } from "@hooks/Redirector";
 
 export interface Props {
     url: string;
@@ -16,7 +15,6 @@ export interface Props {
 
 const ContinueButton = function (props: Props) {
     const { t: translate } = useTranslation();
-    const redirector = useRedirector();
 
     return (
         <div className="mb-4 flex w-full flex-col gap-4">
@@ -33,7 +31,7 @@ const ContinueButton = function (props: Props) {
                     variant={"default"}
                     className="w-full"
                     aria-describedby={"continue-target"}
-                    onClick={() => redirector(props.url)}
+                    render={<a href={props.url} />}
                 >
                     {translate("Continue")}
                     <ArrowRight />
