@@ -165,39 +165,41 @@ const SecondFactorForm = function (props: Props) {
                         </Button>
                     ) : null}
                 </div>
-                <div className="my-4 min-w-[300px] rounded-[10px] border border-border p-8">
-                    {recoveryCodeMode ? (
-                        <RecoveryCodeMethod
-                            id={"recovery-code-method"}
-                            onSignInError={(err) => createErrorNotification(err.message)}
-                            onSignInSuccess={props.onAuthenticationSuccess}
-                            onCancel={() => setRecoveryCodeMode(false)}
+                <div>
+                    <div className="my-4 min-w-[300px] rounded-[10px] border border-border p-8">
+                        {recoveryCodeMode ? (
+                            <RecoveryCodeMethod
+                                id={"recovery-code-method"}
+                                onSignInError={(err) => createErrorNotification(err.message)}
+                                onSignInSuccess={props.onAuthenticationSuccess}
+                                onCancel={() => setRecoveryCodeMode(false)}
+                            />
+                        ) : (
+                            <SecondFactorMethodViewsContext value={methods}>
+                                <Outlet />
+                            </SecondFactorMethodViewsContext>
+                        )}
+                        {!recoveryCodeMode && props.factorKnowledge && props.userInfo.has_recovery_codes ? (
+                            <div className="mt-4 text-center">
+                                <Button
+                                    id={"recovery-code-link"}
+                                    variant={"ghost"}
+                                    className="text-sm tracking-wide"
+                                    color={"secondary"}
+                                    onClick={() => setRecoveryCodeMode(true)}
+                                >
+                                    {translate("Use a recovery code instead")}
+                                </Button>
+                            </div>
+                        ) : null}
+                    </div>
+                    {props.continueURL ? (
+                        <ContinueButton
+                            url={props.continueURL}
+                            separator={props.authenticationLevel < AuthenticationLevel.TwoFactor}
                         />
-                    ) : (
-                        <SecondFactorMethodViewsContext value={methods}>
-                            <Outlet />
-                        </SecondFactorMethodViewsContext>
-                    )}
-                    {!recoveryCodeMode && props.factorKnowledge && props.userInfo.has_recovery_codes ? (
-                        <div className="mt-4 text-center">
-                            <Button
-                                id={"recovery-code-link"}
-                                variant={"ghost"}
-                                className="text-sm tracking-wide"
-                                color={"secondary"}
-                                onClick={() => setRecoveryCodeMode(true)}
-                            >
-                                {translate("Use a recovery code instead")}
-                            </Button>
-                        </div>
                     ) : null}
                 </div>
-                {props.continueURL ? (
-                    <ContinueButton
-                        url={props.continueURL}
-                        separator={props.authenticationLevel < AuthenticationLevel.TwoFactor}
-                    />
-                ) : null}
             </div>
         </LoginLayout>
     );
