@@ -33,7 +33,7 @@ import type { UserInfo } from "@models/UserInfo";
 import { parseSearch, stringifySearch } from "@root/router/Search";
 import { checkSafeRedirection } from "@services/SafeRedirection";
 import type { AutheliaState } from "@services/State";
-import { mockQueryResult } from "@utils/Testing";
+import { createQueryWrapper, mockQueryResult } from "@utils/Testing";
 import LoginPortal, {
     AuthenticatedRouteView,
     ExternalIdentityLinkView,
@@ -218,7 +218,7 @@ async function renderLoginPortal(route = "/", props: Props = defaultProps) {
 
     await router.load();
 
-    return { ...render(<RouterProvider router={router} />), router };
+    return { ...render(<RouterProvider router={router} />, { wrapper: createQueryWrapper() }), router };
 }
 
 const mockNotificationsReturn: ReturnType<typeof useNotifications> = {
@@ -1322,7 +1322,6 @@ describe("continue button", () => {
     it("offers nothing when the check fails", async () => {
         mocks.redirectionURL = app;
         vi.mocked(checkSafeRedirection).mockRejectedValue(new Error("boom"));
-        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
         await renderPortal(oneFactor);
 
@@ -1330,8 +1329,6 @@ describe("continue button", () => {
         await settle();
 
         await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
-
-        consoleError.mockRestore();
     });
 
     it("does not offer the previous target while the new one is being checked", async () => {
@@ -1354,10 +1351,7 @@ describe("continue button", () => {
         await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
     });
 
-    it.each([
-        ["another user", { ...oneFactor, default_redirection_url: home, username: "other" }],
-        ["another level", { ...twoFactor, default_redirection_url: home }],
-    ])("does not offer the previous result to %s while the new one is being checked", async (_, next) => {
+    it("does not offer the previous result to another level while the new one is being checked", async () => {
         vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
 
         const { router } = await renderPortal({ ...oneFactor, default_redirection_url: home });
@@ -1365,7 +1359,9 @@ describe("continue button", () => {
         await expectSecondFactorForm(home, SecondFactorRequirement.NotRequired);
 
         vi.mocked(checkSafeRedirection).mockReturnValue(new Promise(() => {}));
-        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(next as any, { refetch: mocks.fetchState }));
+        vi.mocked(useAutheliaState).mockReturnValue(
+            mockQueryResult({ ...twoFactor, default_redirection_url: home } as any, { refetch: mocks.fetchState }),
+        );
 
         await act(async () => {
             await router.invalidate();

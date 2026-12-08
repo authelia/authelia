@@ -4,6 +4,7 @@
 
 import { Fragment, ReactNode, createContext, lazy, use, useCallback, useEffect, useRef, useState } from "react";
 
+import { useQuery } from "@tanstack/react-query";
 import { Outlet, useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
@@ -59,13 +60,6 @@ interface ContinueTarget {
     secondFactorRequirement: SecondFactorRequirement;
 }
 
-interface ContinueTargetCheck {
-    level: AuthenticationLevel;
-    target: ContinueTarget;
-    url: string;
-    username?: string;
-}
-
 const ContinueTargetUnknown: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Unknown };
 const ContinueTargetRequired: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Required };
 
@@ -102,7 +96,6 @@ const LoginPortal = function (props: Props) {
     const { createErrorNotification } = useNotifications();
     const [firstFactorDisabled, setFirstFactorDisabled] = useState(true);
     const [broadcastRedirect, setBroadcastRedirect] = useState(false);
-    const [continueTargetCheck, setContinueTargetCheck] = useState<ContinueTargetCheck>();
     const linkStartedRef = useRef(false);
     const redirector = useRedirector();
     const { localStorageMethod } = useLocalStorageMethodContext();
@@ -155,7 +148,6 @@ const LoginPortal = function (props: Props) {
             state.authentication_level === AuthenticationLevel.TwoFactor);
 
     const authenticationLevel = state?.authentication_level;
-    const username = state?.username;
     const continueTargetURL = redirectionURL ?? state?.default_redirection_url;
 
     // A flow or an identity link only stops at the second factor when it requires one, and continues on its own.
@@ -169,49 +161,23 @@ const LoginPortal = function (props: Props) {
         !!continueTargetURL &&
         !(redirectionURL && authenticationComplete);
 
-    useEffect(() => {
-        if (!checkContinueTarget || authenticationLevel === undefined || !continueTargetURL) {
-            return;
-        }
-
-        let cancelled = false;
-
-        (async function () {
-            let target = ContinueTargetUnknown;
-
-            try {
-                const res = await checkSafeRedirection(continueTargetURL);
-
-                if (res?.ok && res.auth_level === "sufficient") {
-                    target = { secondFactorRequirement: SecondFactorRequirement.NotRequired, url: continueTargetURL };
-                } else if (res?.ok && res.auth_level === "insufficient") {
-                    target = ContinueTargetRequired;
-                }
-            } catch (err) {
-                console.error(err);
-            }
-
-            if (!cancelled) {
-                setContinueTargetCheck({ level: authenticationLevel, target, url: continueTargetURL, username });
-            }
-        })();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [checkContinueTarget, authenticationLevel, continueTargetURL, username]);
+    // The cache keeps the answers for a previous level until they are fetched again, so the level is part of the key.
+    const { data: continueTargetCheck } = useQuery({
+        enabled: checkContinueTarget,
+        queryFn: () => checkSafeRedirection(continueTargetURL!),
+        queryKey: ["checks", "safe-redirection", continueTargetURL, authenticationLevel],
+    });
 
     let continueTarget = ContinueTargetUnknown;
 
     if (continuesOnItsOwn) {
         continueTarget = ContinueTargetRequired;
-    } else if (
-        checkContinueTarget &&
-        continueTargetCheck?.url === continueTargetURL &&
-        continueTargetCheck.level === authenticationLevel &&
-        continueTargetCheck.username === username
-    ) {
-        continueTarget = continueTargetCheck.target;
+    } else if (checkContinueTarget && continueTargetCheck?.ok) {
+        if (continueTargetCheck.auth_level === "sufficient") {
+            continueTarget = { secondFactorRequirement: SecondFactorRequirement.NotRequired, url: continueTargetURL };
+        } else if (continueTargetCheck.auth_level === "insufficient") {
+            continueTarget = ContinueTargetRequired;
+        }
     }
 
     const handleExternalIdentityLink = useCallback(async () => {
