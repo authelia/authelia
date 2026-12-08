@@ -5,10 +5,14 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosResponse } from "axios";
 
+import { useAllGroupsGET } from "@hooks/GroupManagement";
+import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { UserDetailsExtended } from "@models/UserManagement";
 import { setAdminElevationHandler } from "@services/AdminSessionElevation";
 import { PatchWithOptionalResponse } from "@services/Client";
-import { patchChangeUser } from "@services/UserManagement";
+import { getAllGroups } from "@services/GroupManagement";
+import { getUserAttributeMetadata, patchChangeUser } from "@services/UserManagement";
+import { createQueryWrapper } from "@utils/Testing";
 import EditUserDialog from "@views/Settings/UserManagement/EditUserDialog";
 
 vi.mock("react-i18next", () => ({
@@ -32,24 +36,47 @@ vi.mock("@contexts/NotificationsContext", () => ({
 
 const mocks = vi.hoisted(() => ({
     groups: undefined as string[] | undefined,
-    groupsError: undefined as Error | undefined,
+    groupsError: null as Error | null,
     groupsLoading: false,
     metadata: undefined as any,
-    metadataError: undefined as Error | undefined,
-    refetchGroups: vi.fn(),
-    refetchMetadata: vi.fn(),
+    metadataError: null as Error | null,
+    metadataLoading: false,
+    realQueries: false,
     translations: {} as Record<string, string>,
 }));
 
-vi.mock("@hooks/UserManagement", () => ({
-    useUserManagementAttributeMetadataGET: () => [mocks.metadata, mocks.refetchMetadata, false, mocks.metadataError],
-}));
+vi.mock("@hooks/UserManagement", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@hooks/UserManagement")>();
+    const { mockQueryResult } = await import("@utils/Testing");
 
-vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [mocks.groups, mocks.refetchGroups, mocks.groupsLoading, mocks.groupsError],
+    return {
+        useUserManagementAttributeMetadataGET: vi.fn((enabled?: boolean) =>
+            mocks.realQueries
+                ? actual.useUserManagementAttributeMetadataGET(enabled)
+                : mockQueryResult(mocks.metadata, { error: mocks.metadataError, isFetching: mocks.metadataLoading }),
+        ),
+    };
+});
+
+vi.mock("@hooks/GroupManagement", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@hooks/GroupManagement")>();
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useAllGroupsGET: vi.fn((enabled?: boolean) =>
+            mocks.realQueries
+                ? actual.useAllGroupsGET(enabled)
+                : mockQueryResult(mocks.groups, { error: mocks.groupsError, isFetching: mocks.groupsLoading }),
+        ),
+    };
+});
+
+vi.mock("@services/GroupManagement", () => ({
+    getAllGroups: vi.fn(),
 }));
 
 vi.mock("@services/UserManagement", () => ({
+    getUserAttributeMetadata: vi.fn(),
     patchChangeUser: vi.fn(),
 }));
 
@@ -146,13 +173,17 @@ beforeEach(() => {
     onClose.mockReset();
     onSuccess.mockReset();
     mocks.groups = ["admins", "dev"];
-    mocks.groupsError = undefined;
+    mocks.groupsError = null;
     mocks.groupsLoading = false;
     mocks.metadata = metadata;
-    mocks.metadataError = undefined;
+    mocks.metadataError = null;
+    mocks.metadataLoading = false;
     mocks.translations = {};
-    mocks.refetchGroups.mockReset();
-    mocks.refetchMetadata.mockReset();
+    mocks.realQueries = false;
+    vi.mocked(getAllGroups).mockReset();
+    vi.mocked(getUserAttributeMetadata).mockReset();
+    vi.mocked(useAllGroupsGET).mockClear();
+    vi.mocked(useUserManagementAttributeMetadataGET).mockClear();
 });
 
 afterEach(() => {
@@ -163,29 +194,35 @@ afterEach(() => {
 it("fetches the attribute metadata and the groups when opened", () => {
     render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(mocks.refetchMetadata).toHaveBeenCalled();
-    expect(mocks.refetchGroups).toHaveBeenCalled();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(true);
+    expect(useAllGroupsGET).toHaveBeenLastCalledWith(true);
 });
 
-it("requests metadata once", () => {
-    mocks.metadata = undefined;
+it("requests metadata once", async () => {
+    mocks.realQueries = true;
+    vi.mocked(getUserAttributeMetadata).mockResolvedValue(mocks.metadata);
+    vi.mocked(getAllGroups).mockResolvedValue(["admins", "dev"]);
 
-    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+    const wrapper = createQueryWrapper();
+    const { rerender } = render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />, {
+        wrapper,
+    });
 
-    expect(mocks.refetchMetadata).toHaveBeenCalledOnce();
-    expect(mocks.refetchGroups).not.toHaveBeenCalled();
+    expect(getUserAttributeMetadata).toHaveBeenCalledOnce();
+    expect(getAllGroups).not.toHaveBeenCalled();
 
-    mocks.metadata = metadata;
+    await waitFor(() => expect(getAllGroups).toHaveBeenCalledOnce());
+
     rerender(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(mocks.refetchMetadata).toHaveBeenCalledOnce();
-    expect(mocks.refetchGroups).toHaveBeenCalledOnce();
+    expect(getUserAttributeMetadata).toHaveBeenCalledOnce();
+    expect(getAllGroups).toHaveBeenCalledOnce();
 
     rerender(<EditUserDialog open={false} user={user} onClose={onClose} onSuccess={onSuccess} />);
     rerender(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(mocks.refetchMetadata).toHaveBeenCalledTimes(2);
-    expect(mocks.refetchGroups).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(getUserAttributeMetadata).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(getAllGroups).toHaveBeenCalledTimes(2));
 });
 
 it("ignores a second submit while pending", async () => {
@@ -388,6 +425,31 @@ it("patches only the changed top-level fields with a matching update mask", asyn
     expect(mockCreateSuccess).toHaveBeenCalledWith("User modified successfully.");
     expect(onClose).toHaveBeenCalledOnce();
     expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+it("leaves an unset optional field that was shown and hidden again out of the update", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+    mocks.metadata = {
+        ...metadata,
+        supported_attributes: { ...metadata.supported_attributes, nickname: { type: "text" } },
+    };
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.click(screen.getByText("Hide Additional Fields"));
+
+    expect(submit()).toBeDisabled();
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("john", { display_name: "Johnny" }, ["display_name"]);
 });
 
 it("saves an edit when the read-only username fails the rule and leaves it out of the update", async () => {
@@ -717,7 +779,8 @@ it("renders nothing when closed", () => {
     render(<EditUserDialog open={false} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
     expect(byId("edit-user-username")).toBeNull();
-    expect(mocks.refetchMetadata).not.toHaveBeenCalled();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(false);
+    expect(useAllGroupsGET).toHaveBeenLastCalledWith(false);
 });
 
 const elevationCases = [
@@ -858,8 +921,8 @@ it("does not request groups when the groups field type is text", () => {
 
     render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(mocks.refetchMetadata).toHaveBeenCalled();
-    expect(mocks.refetchGroups).not.toHaveBeenCalled();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(true);
+    expect(useAllGroupsGET).toHaveBeenLastCalledWith(false);
 });
 
 it("shows a required standard optional field among the default fields", () => {
@@ -872,6 +935,7 @@ it("shows a required standard optional field among the default fields", () => {
 });
 
 it("shows a spinner and no form while the groups are loading", () => {
+    mocks.groups = undefined;
     mocks.groupsLoading = true;
 
     render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
@@ -913,4 +977,31 @@ it("closes when Escape is pressed and nothing changed", () => {
     pressEscape();
 
     expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("leaves a field changed back to its loaded value out of the update mask", async () => {
+    vi.mocked(patchChangeUser).mockResolvedValue(undefined);
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    fireEvent.click(screen.getByText("Show Additional Fields"));
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: "Johnny" } });
+    fireEvent.change(byId("edit-user-extra-custom_field"), { target: { value: "b" } });
+    fireEvent.change(byId("edit-user-display_name"), { target: { value: user.display_name } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    await waitFor(() => expect(patchChangeUser).toHaveBeenCalledOnce());
+    expect(patchChangeUser).toHaveBeenCalledWith("john", { extra: { custom_field: "b" } }, ["extra.custom_field"]);
+});
+
+it("keeps the form while the groups are fetched again", () => {
+    mocks.groupsLoading = true;
+
+    render(<EditUserDialog open={true} user={user} onClose={onClose} onSuccess={onSuccess} />);
+
+    expect(document.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
+    expect(submit()).toBeInTheDocument();
 });

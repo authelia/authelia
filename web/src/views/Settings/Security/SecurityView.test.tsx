@@ -4,6 +4,9 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+import { useConfiguration } from "@hooks/Configuration";
+import { useAutheliaState } from "@hooks/State";
+import { useUserInfoGET } from "@hooks/UserInfo";
 import { getUserSessionElevation } from "@services/UserSessionElevation";
 import SecurityView from "@views/Settings/Security/SecurityView";
 
@@ -12,9 +15,6 @@ const mocks = vi.hoisted(() => ({
     configurationError: null as Error | null,
     createErrorNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
-    fetchConfiguration: vi.fn(),
-    fetchState: vi.fn(),
-    fetchUserInfo: vi.fn(),
     state: { username: "johndoe" } as any,
     userInfo: { display_name: "John Doe", emails: ["john@example.com"] } as any,
     userInfoError: null as Error | null,
@@ -24,9 +24,13 @@ vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@hooks/Configuration", () => ({
-    useConfiguration: () => [mocks.configuration, mocks.fetchConfiguration, false, mocks.configurationError],
-}));
+vi.mock("@hooks/Configuration", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return {
+        useConfiguration: vi.fn(() => mockQueryResult(mocks.configuration, { error: mocks.configurationError })),
+    };
+});
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
@@ -35,13 +39,17 @@ vi.mock("@contexts/NotificationsContext", () => ({
     }),
 }));
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [mocks.state, mocks.fetchState, false, undefined],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
 
-vi.mock("@hooks/UserInfo", () => ({
-    useUserInfoGET: () => [mocks.userInfo, mocks.fetchUserInfo, false, mocks.userInfoError],
-}));
+    return { useAutheliaState: vi.fn(() => mockQueryResult(mocks.state)) };
+});
+
+vi.mock("@hooks/UserInfo", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return { useUserInfoGET: vi.fn(() => mockQueryResult(mocks.userInfo, { error: mocks.userInfoError })) };
+});
 
 vi.mock("@services/UserSessionElevation", () => ({
     getUserSessionElevation: vi.fn(),
@@ -121,10 +129,11 @@ describe("rendering", () => {
         expect(screen.getByTestId("change-password-dialog")).toBeInTheDocument();
     });
 
-    it("fetches the user info and configuration on mount", () => {
+    it("queries the user info, state and configuration", () => {
         render(<SecurityView />);
-        expect(mocks.fetchUserInfo).toHaveBeenCalled();
-        expect(mocks.fetchConfiguration).toHaveBeenCalled();
+        expect(useUserInfoGET).toHaveBeenCalledWith();
+        expect(useAutheliaState).toHaveBeenCalledWith();
+        expect(useConfiguration).toHaveBeenCalledWith();
     });
 
     it("shows the primary email address", () => {

@@ -7,7 +7,6 @@ package suites
 import (
 	"fmt"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -27,12 +26,6 @@ const (
 )
 
 const rowAbsent = `(selector) => document.querySelector(selector) === null`
-
-var userManagementTOTPSteps = struct {
-	sync.Mutex
-
-	used map[string]map[int64]struct{}
-}{used: map[string]map[int64]struct{}{}}
 
 func (rs *RodSession) doOpenSettingsMenuClickUsers(t *testing.T, page *rod.Page) {
 	rs.doOpenSettingsMenu(t, page)
@@ -174,68 +167,15 @@ func (rs *RodSession) doUserManagementElevateSecondFactor(t *testing.T, page *ro
 }
 
 func (rs *RodSession) doUserManagementEnterAdminTOTP(t *testing.T, page *rod.Page) {
+	// The suites running these scenarios disable the TOTP reuse security policy, so a code may be reused within its step.
 	credential := rs.GetOneTimePassword(userManagementAdmin)
 
 	require.True(t, credential.Valid())
 
-	period, err := time.ParseDuration(fmt.Sprintf("%ds", credential.ValidationOptions.Period))
+	passcode, err := credential.Generate(time.Now())
 	require.NoError(t, err)
 
-	seconds := int64(period / time.Second)
-
-	for {
-		step := time.Now().Unix() / seconds
-
-		if claimUserManagementTOTPStep(credential.Secret, step) {
-			passcode, err := credential.Generate(time.Unix(step*seconds, 0))
-			require.NoError(t, err)
-
-			rs.doEnterOTP(t, page, passcode)
-
-			return
-		}
-
-		select {
-		case <-page.GetContext().Done():
-			require.FailNow(t, "No unused One-Time Password step became available", page.GetContext().Err().Error())
-		case <-time.After(time.Until(time.Unix((step+1)*seconds, 0))):
-		}
-	}
-}
-
-func (rs *RodSession) doUserManagementMarkAdminTOTPUsed(t *testing.T) {
-	credential := rs.GetOneTimePassword(userManagementAdmin)
-
-	require.True(t, credential.Valid())
-
-	period, err := time.ParseDuration(fmt.Sprintf("%ds", credential.ValidationOptions.Period))
-	require.NoError(t, err)
-
-	seconds := int64(period / time.Second)
-	step := time.Now().Unix() / seconds
-
-	claimUserManagementTOTPStep(credential.Secret, step-1)
-	claimUserManagementTOTPStep(credential.Secret, step)
-}
-
-func claimUserManagementTOTPStep(secret string, step int64) bool {
-	userManagementTOTPSteps.Lock()
-
-	defer userManagementTOTPSteps.Unlock()
-
-	steps, ok := userManagementTOTPSteps.used[secret]
-	if !ok {
-		steps = map[int64]struct{}{}
-		userManagementTOTPSteps.used[secret] = steps
-	}
-
-	if _, used := steps[step]; used {
-		return false
-	}
-
-	steps[step] = struct{}{}
-
-	return true
+	rs.doEnterOTP(t, page, passcode)
 }
 
 func rowSelector(tableID, rowClass string) string {

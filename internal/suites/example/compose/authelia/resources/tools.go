@@ -10,6 +10,6 @@
 package toolspkgs
 
 import (
-	_ "github.com/cespare/reflex"
+	_ "github.com/air-verse/air"
 	_ "github.com/go-delve/delve/cmd/dlv"
 )

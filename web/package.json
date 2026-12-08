@@ -10,6 +10,9 @@
   "dependencies": {
     "@base-ui/react": "1.9.0",
     "@simplewebauthn/browser": "14.0.0",
+    "@tanstack/react-form": "1.33.6",
+    "@tanstack/react-query": "5.108.5",
+    "@tanstack/react-router": "1.171.0",
     "@tanstack/react-table": "9.3.1",
     "axios": "1.22.0",
     "broadcast-channel": "7.4.0",
@@ -22,9 +25,7 @@
     "qrcode.react": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "7.72.1",
     "react-i18next": "18.0.3",
-    "react-router": "8.5.3",
     "zxcvbn": "4.4.2"
   },
   "scripts": {
@@ -62,6 +63,7 @@
     "@eslint-react/eslint-plugin": "5.30.8",
     "@limegrass/eslint-plugin-import-alias": "1.6.1",
     "@tailwindcss/vite": "4.3.5",
+    "@tanstack/router-plugin": "1.170.1",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@types/react": "19.3.3",

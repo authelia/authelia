@@ -2,14 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useSearchParams } from "react-router";
-
 import { UserCode } from "@constants/SearchParams";
+import { usePortalSearch } from "@hooks/QueryParam";
 
 export function useUserCode() {
-    const [query] = useSearchParams();
-
-    const userCode = query.get(UserCode);
-
-    return userCode === null ? undefined : userCode;
+    return usePortalSearch()[UserCode];
 }

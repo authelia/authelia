@@ -7,7 +7,6 @@ import { ReactNode, useState } from "react";
 import { cn } from "cn";
 import { ChevronDown, CircleCheck, CircleSlash, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
 
 import HomeButton from "@components/HomeButton";
 import { Card } from "@components/UI/Card";
@@ -23,6 +22,7 @@ import {
     Error as ErrorParam,
     ErrorURI,
 } from "@constants/SearchParams";
+import { usePortalSearch } from "@hooks/QueryParam";
 import LoginLayout from "@layouts/LoginLayout";
 
 type Outcome = "accepted" | "error" | "rejected";
@@ -48,10 +48,10 @@ const outcomes: Record<Outcome, { className: string; icon: ReactNode; title: str
 function CompletionView() {
     const { t: translate } = useTranslation(["consent"]);
 
-    const [query] = useSearchParams();
+    const query = usePortalSearch();
 
-    const decision = query.get(Decision);
-    const error = query.get(ErrorParam);
+    const decision = query[Decision] ?? null;
+    const error = query[ErrorParam] ?? null;
 
     const outcome: Outcome = error ? "error" : decision === DecisionAccepted ? "accepted" : "rejected";
     const { className, icon, title } = outcomes[outcome];
@@ -74,10 +74,10 @@ function CompletionView() {
                 {error ? (
                     <CompletionErrorView
                         error={error}
-                        error_description={query.get(ErrorDescription)}
-                        error_hint={query.get(ErrorHint)}
-                        error_debug={query.get(ErrorDebug)}
-                        error_uri={query.get(ErrorURI)}
+                        error_description={query[ErrorDescription] ?? null}
+                        error_hint={query[ErrorHint] ?? null}
+                        error_debug={query[ErrorDebug] ?? null}
+                        error_uri={query[ErrorURI] ?? null}
                     />
                 ) : null}
                 <EmptyContent>

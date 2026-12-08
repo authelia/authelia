@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { Fragment, ReactNode, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, ReactNode, createContext, lazy, use, useCallback, useEffect, useRef, useState } from "react";
 
+import { Outlet, useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Route, Routes, useLocation } from "react-router";
 
 import {
     AuthenticatedRoute,
@@ -20,13 +20,13 @@ import {
 import {
     ExternalIdentityError,
     ExternalIdentityLinkProvider,
+    Flow,
     RedirectionURL,
     RequestMethod,
 } from "@constants/SearchParams";
 import { useLocalStorageMethodContext } from "@contexts/LocalStorageMethodContext";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
-import { useFlow } from "@hooks/Flow";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
@@ -98,7 +98,7 @@ const LoginPortal = function (props: Props) {
     const requestMethod = useQueryParam(RequestMethod);
     const linkProviderParam = useQueryParam(ExternalIdentityLinkProvider);
     const openIDConnectError = useQueryParam(ExternalIdentityError);
-    const { flow } = useFlow();
+    const flow = useQueryParam(Flow);
     const { createErrorNotification } = useNotifications();
     const [firstFactorDisabled, setFirstFactorDisabled] = useState(true);
     const [broadcastRedirect, setBroadcastRedirect] = useState(false);
@@ -108,22 +108,16 @@ const LoginPortal = function (props: Props) {
     const { localStorageMethod } = useLocalStorageMethodContext();
     const { t: translate } = useTranslation();
 
-    const [state, fetchState, , fetchStateError] = useAutheliaState();
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoPOST();
-    const [configuration, fetchConfiguration, , fetchConfigurationError] = useConfiguration();
+    const { data: state, error: fetchStateError, refetch: refetchState } = useAutheliaState();
+    const authenticated = state !== undefined && state.authentication_level >= AuthenticationLevel.OneFactor;
+    const { data: userInfo, error: fetchUserInfoError, refetch: refetchUserInfo } = useUserInfoPOST(authenticated);
+    const { data: configuration, error: fetchConfigurationError } = useConfiguration(authenticated);
 
     const navigate = useRouterNavigate();
 
-    useEffect(() => {
-        fetchState();
-    }, [fetchState]);
-
-    useEffect(() => {
-        if (state && state.authentication_level >= AuthenticationLevel.OneFactor) {
-            fetchUserInfo();
-            fetchConfiguration();
-        }
-    }, [state, fetchUserInfo, fetchConfiguration]);
+    const fetchState = useCallback(() => {
+        void refetchState();
+    }, [refetchState]);
 
     useEffect(() => {
         if (fetchStateError) {
@@ -400,38 +394,67 @@ const LoginPortal = function (props: Props) {
         />
     ) : undefined;
 
+    const views: LoginPortalViews = {
+        authenticated: userInfo ? <AuthenticatedView userInfo={userInfo} continueURL={continueTarget.url} /> : null,
+        externalIdentityLink: passwordChangeRequiredForm ?? firstFactorForm(linkProvider),
+        firstFactor: passwordChangeRequiredForm ?? firstFactorForm(),
+        secondFactor:
+            state && userInfo && configuration ? (
+                <SecondFactorForm
+                    authenticationLevel={state.authentication_level}
+                    factorKnowledge={state.factor_knowledge}
+                    userInfo={userInfo}
+                    configuration={configuration}
+                    duoSelfEnrollment={props.duoSelfEnrollment}
+                    continueURL={continueTarget.url}
+                    secondFactorRequirement={continueTarget.secondFactorRequirement}
+                    onMethodChanged={() => void refetchUserInfo()}
+                    onAuthenticationSuccess={handleAuthSuccess}
+                />
+            ) : null,
+    };
+
     return (
-        <Routes>
-            <Route path={IndexRoute} element={passwordChangeRequiredForm ?? firstFactorForm()} />
-            <Route
-                path={ExternalIdentityLinkRoute}
-                element={passwordChangeRequiredForm ?? firstFactorForm(linkProvider)}
-            />
-            <Route
-                path={`${SecondFactorRoute}/*`}
-                element={
-                    state && userInfo && configuration ? (
-                        <SecondFactorForm
-                            authenticationLevel={state.authentication_level}
-                            factorKnowledge={state.factor_knowledge}
-                            userInfo={userInfo}
-                            configuration={configuration}
-                            duoSelfEnrollment={props.duoSelfEnrollment}
-                            continueURL={continueTarget.url}
-                            secondFactorRequirement={continueTarget.secondFactorRequirement}
-                            onMethodChanged={() => fetchUserInfo()}
-                            onAuthenticationSuccess={handleAuthSuccess}
-                        />
-                    ) : null
-                }
-            />
-            <Route
-                path={AuthenticatedRoute}
-                element={userInfo ? <AuthenticatedView userInfo={userInfo} continueURL={continueTarget.url} /> : null}
-            />
-        </Routes>
+        <LoginPortalViewsContext value={views}>
+            <Outlet />
+        </LoginPortalViewsContext>
     );
 };
+
+interface LoginPortalViews {
+    authenticated: ReactNode;
+    externalIdentityLink: ReactNode;
+    firstFactor: ReactNode;
+    secondFactor: ReactNode;
+}
+
+const LoginPortalViewsContext = createContext<LoginPortalViews | null>(null);
+
+function useLoginPortalView(view: keyof LoginPortalViews) {
+    const views = use(LoginPortalViewsContext);
+
+    if (views === null) {
+        throw new Error("Login portal views must be rendered within the LoginPortal route");
+    }
+
+    return views[view];
+}
+
+export function FirstFactorView() {
+    return useLoginPortalView("firstFactor");
+}
+
+export function ExternalIdentityLinkView() {
+    return useLoginPortalView("externalIdentityLink");
+}
+
+export function SecondFactorView() {
+    return useLoginPortalView("secondFactor");
+}
+
+export function AuthenticatedRouteView() {
+    return useLoginPortalView("authenticated");
+}
 
 interface ComponentOrLoadingProps {
     readonly ready: boolean;

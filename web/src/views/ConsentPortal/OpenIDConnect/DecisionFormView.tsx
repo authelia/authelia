@@ -31,6 +31,7 @@ import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import LoginLayout from "@layouts/LoginLayout";
 import { UserInfo } from "@models/UserInfo";
+import { PortalSearch } from "@root/router/Search";
 import {
     ConsentGetResponseBody,
     getConsentResponse,
@@ -127,19 +128,19 @@ function DecisionFormView({ state, userInfo }: Props) {
 
     const navigateCompletion = useCallback(
         (decision: string) => {
-            const query = new URLSearchParams();
+            const query: PortalSearch = {};
 
             if (flow) {
-                query.set(Flow, flow);
+                query[Flow] = flow;
             }
 
             if (subflow) {
-                query.set(SubFlow, subflow);
+                query[SubFlow] = subflow;
             }
 
-            query.set(Decision, decision);
+            query[Decision] = decision;
 
-            navigate(ConsentRoute + ConsentCompletionSubRoute, false, false, false, query);
+            navigate(`${ConsentRoute}${ConsentCompletionSubRoute}`, false, false, false, query);
         },
         [flow, navigate, subflow],
     );

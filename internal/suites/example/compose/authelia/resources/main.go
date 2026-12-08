@@ -14,7 +14,7 @@ func main() {
 	log.SetFlags(0)
 
 	tools := []string{
-		"github.com/cespare/reflex",
+		"github.com/air-verse/air",
 		"github.com/go-delve/delve/cmd/dlv",
 	}
 

@@ -4,34 +4,30 @@
 
 import { useCallback } from "react";
 
-import { useSearchParams } from "react-router";
-
 import { clearTableState } from "@components/DataTable/useTableState";
 import { LogoutRoute as SignOutRoute } from "@constants/Routes";
 import { RedirectionRestoreURL, RedirectionURL } from "@constants/SearchParams";
+import { usePortalSearch } from "@hooks/QueryParam";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
+import { PortalSearch } from "@root/router/Search";
 
 export function useSignOut() {
     const navigate = useRouterNavigate();
-    const [query] = useSearchParams();
+    const query = usePortalSearch();
 
     return useCallback(
         (preserve: boolean) => {
             clearTableState();
 
             if (preserve) {
-                if (!query.has(RedirectionURL)) {
+                if (query[RedirectionURL] === undefined) {
                     navigate(SignOutRoute, preserve, preserve, preserve);
                 } else {
-                    const search = new URLSearchParams();
+                    const search: PortalSearch = {};
 
-                    query.forEach((value, key) => {
-                        if (key !== RedirectionURL) {
-                            search.set(key, value);
-                        } else {
-                            search.set(RedirectionRestoreURL, value);
-                        }
-                    });
+                    for (const [key, value] of Object.entries(query)) {
+                        search[key === RedirectionURL ? RedirectionRestoreURL : key] = value;
+                    }
 
                     navigate(SignOutRoute, preserve, preserve, preserve, search);
                 }

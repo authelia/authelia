@@ -13,7 +13,7 @@ vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("react-router", () => ({
+vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => mockNavigate,
 }));
 
@@ -85,7 +85,7 @@ it("navigates to index on successful reset", async () => {
     });
 
     expect(mockCreateInfo).toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledWith("/");
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
 });
 
 it("shows rate limited error", async () => {
@@ -108,7 +108,7 @@ it("shows rate limited error", async () => {
 it("navigates to index when cancel is clicked", () => {
     render(<ResetPasswordStep1 />);
     fireEvent.click(screen.getByText("Cancel"));
-    expect(mockNavigate).toHaveBeenCalledWith("/");
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
 });
 
 it("shows error when service throws", async () => {

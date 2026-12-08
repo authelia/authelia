@@ -2,21 +2,31 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 
 import { useAllGroupsGET } from "@hooks/GroupManagement";
-import { useRemoteCall } from "@hooks/RemoteCall";
 import { getAllGroups } from "@services/GroupManagement";
+import { createQueryWrapper } from "@utils/Testing";
 
-vi.mock("@hooks/RemoteCall", () => ({
-    useRemoteCall: vi.fn(),
+vi.mock("@services/GroupManagement", () => ({
+    getAllGroups: vi.fn().mockResolvedValue(["admins"]),
 }));
 
-it("calls useRemoteCall with getAllGroups", () => {
-    vi.mocked(useRemoteCall).mockReturnValue("result" as any);
+beforeEach(() => {
+    vi.clearAllMocks();
+});
 
-    const { result } = renderHook(() => useAllGroupsGET());
+it("fetches all groups", async () => {
+    const { result } = renderHook(() => useAllGroupsGET(), { wrapper: createQueryWrapper() });
 
-    expect(useRemoteCall).toHaveBeenCalledWith(getAllGroups);
-    expect(result.current).toBe("result");
+    await waitFor(() => expect(result.current.data).toEqual(["admins"]));
+    expect(getAllGroups).toHaveBeenCalledTimes(1);
+});
+
+it("does not fetch while disabled", async () => {
+    renderHook(() => useAllGroupsGET(false), { wrapper: createQueryWrapper() });
+
+    await Promise.resolve();
+
+    expect(getAllGroups).not.toHaveBeenCalled();
 });

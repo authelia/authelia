@@ -17,9 +17,19 @@ vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({ createErrorNotification: vi.fn() }),
 }));
 
-vi.mock("@hooks/GroupManagement", () => ({
-    useAllGroupsGET: () => [["«admins»"], vi.fn(), false, undefined],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult({ username: "«admin»" });
+
+    return { useAutheliaState: () => result };
+});
+
+vi.mock("@hooks/GroupManagement", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+    const result = mockQueryResult(["«admins»"]);
+
+    return { useAllGroupsGET: () => result };
+});
 
 vi.mock("@views/Settings/UserManagement/NewGroupDialog", () => ({ default: () => null }));
 vi.mock("@views/Settings/UserManagement/VerifyDeleteGroupDialog", () => ({ default: () => null }));

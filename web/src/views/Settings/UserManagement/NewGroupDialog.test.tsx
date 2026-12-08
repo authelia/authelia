@@ -7,6 +7,7 @@ import { AxiosError, AxiosResponse } from "axios";
 
 import { useUserManagementAttributeMetadataGET } from "@hooks/UserManagement";
 import { postNewGroup } from "@services/GroupManagement";
+import { mockQueryResult } from "@utils/Testing";
 import NewGroupDialog from "@views/Settings/UserManagement/NewGroupDialog";
 
 vi.mock("react-i18next", () => ({
@@ -42,12 +43,11 @@ const groupRule = {
 };
 
 const mockMetadata = (rule: typeof groupRule | undefined) => {
-    vi.mocked(useUserManagementAttributeMetadataGET).mockReturnValue([
-        rule ? { group_rule: rule, required_attributes: [], supported_attributes: {} } : undefined,
-        refetch,
-        false,
-        undefined,
-    ]);
+    vi.mocked(useUserManagementAttributeMetadataGET).mockReturnValue(
+        mockQueryResult(rule ? { group_rule: rule, required_attributes: [], supported_attributes: {} } : undefined, {
+            refetch,
+        }),
+    );
 };
 
 const name = () => document.getElementById("new-group-name") as HTMLInputElement;
@@ -136,16 +136,17 @@ it("closes without creating when cancel is clicked", () => {
 });
 
 it("requests metadata once", () => {
-    vi.mocked(useUserManagementAttributeMetadataGET).mockReturnValue([undefined, refetch, false, undefined]);
+    mockMetadata(undefined);
 
     const { rerender } = render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(refetch).toHaveBeenCalledOnce();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(true);
 
     mockMetadata(groupRule);
     rerender(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(refetch).toHaveBeenCalledOnce();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(true);
+    expect(refetch).not.toHaveBeenCalled();
 });
 
 it("ignores a second submit while pending", async () => {
@@ -192,11 +193,11 @@ it("closes when Escape is pressed", () => {
 it("fetches the group rule when opened and not when closed", () => {
     const { rerender } = render(<NewGroupDialog open={false} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(refetch).not.toHaveBeenCalled();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(false);
 
     rerender(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
 
-    expect(refetch).toHaveBeenCalledOnce();
+    expect(useUserManagementAttributeMetadataGET).toHaveBeenLastCalledWith(true);
 });
 
 it("rejects an invalid group name without calling the API", async () => {
@@ -315,4 +316,31 @@ describe("group creation failures", () => {
             expect(onSuccess).not.toHaveBeenCalled();
         });
     }
+});
+
+it("validates only on submit, then again on every change", async () => {
+    render(<NewGroupDialog open={true} onClose={onClose} onSuccess={onSuccess} />);
+
+    const message =
+        "Group names must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, and may contain spaces only between other characters.";
+
+    fireEvent.change(name(), { target: { value: "bad!" } });
+    fireEvent.blur(name());
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+
+    fireEvent.change(name(), { target: { value: "good" } });
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    fireEvent.change(name(), { target: { value: "" } });
+
+    expect(screen.getByText("Group name is required")).toBeInTheDocument();
+    expect(postNewGroup).not.toHaveBeenCalled();
 });

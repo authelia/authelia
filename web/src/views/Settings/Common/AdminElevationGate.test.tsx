@@ -16,6 +16,7 @@ import {
 } from "@services/AdminSessionElevation";
 import { Get, PostWithOptionalResponse, PostWithWarning } from "@services/Client";
 import { getUserInfo } from "@services/UserInfo";
+import { createQueryWrapper } from "@utils/Testing";
 import AdminElevationGate from "@views/Settings/Common/AdminElevationGate";
 import UserManagementView from "@views/Settings/UserManagement/UserManagementView";
 
@@ -104,6 +105,7 @@ async function renderGate(children = <div data-testid="admin-content" />) {
             <AdminElevationContextProvider>
                 <AdminElevationGate>{children}</AdminElevationGate>
             </AdminElevationContextProvider>,
+            { wrapper: createQueryWrapper() },
         );
     });
 }

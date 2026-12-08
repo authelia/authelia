@@ -91,6 +91,6 @@ export default [
     prettierPluginRecommended,
 
     {
-        ignores: [".pnpm-store", ".vitest", "build", "coverage", "html", "!**/.*.js"],
+        ignores: [".pnpm-store", ".vitest", "build", "coverage", "html", "src/routeTree.gen.ts", "!**/.*.js"],
     },
 ];

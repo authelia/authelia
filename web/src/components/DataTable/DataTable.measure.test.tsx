@@ -10,9 +10,11 @@ vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({ createErrorNotification: vi.fn() }),
 }));
 
-vi.mock("@hooks/State", () => ({
-    useAutheliaState: () => [{ username: "john" }, vi.fn()],
-}));
+vi.mock("@hooks/State", async () => {
+    const { mockQueryResult } = await import("@utils/Testing");
+
+    return { useAutheliaState: () => mockQueryResult({ username: "john" }) };
+});
 
 interface Row {
     username: string;

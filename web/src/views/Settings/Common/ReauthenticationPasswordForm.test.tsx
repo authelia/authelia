@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { postFirstFactorReauthenticate } from "@services/Password";
 import ReauthenticationPasswordForm from "@views/Settings/Common/ReauthenticationPasswordForm";
@@ -149,6 +149,9 @@ it("toggles the password visibility", () => {
 it("rejects a password longer than the maximum bytes without a request", async () => {
     const onAuthenticationSuccess = vi.fn();
     render(<ReauthenticationPasswordForm onAuthenticationSuccess={onAuthenticationSuccess} />);
+
+    // Focusing the field clears the error, so the delayed focus after mounting has to happen before the submit.
+    await waitFor(() => expect(document.getElementById("reauthenticate-password-textfield")).toHaveFocus());
 
     typePassword("é".repeat(129));
 

@@ -4,8 +4,8 @@
 
 import { useCallback, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 
 import ComponentWithTooltip from "@components/ComponentWithTooltip";
 import RateLimitCountdown from "@components/RateLimitCountdown";
@@ -54,7 +54,7 @@ const ResetPasswordStep1 = function () {
         try {
             await initiateResetPasswordProcess(username);
             createInfoNotification(translate("An email has been sent to your address to complete the process"));
-            navigate(IndexRoute);
+            navigate({ to: IndexRoute });
         } catch (err) {
             if (err instanceof RateLimitedError) {
                 handleRateLimited(err.retryAfter);
@@ -70,7 +70,7 @@ const ResetPasswordStep1 = function () {
     };
 
     const handleCancelClick = () => {
-        navigate(IndexRoute);
+        navigate({ to: IndexRoute });
     };
 
     return (

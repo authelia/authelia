@@ -50,7 +50,7 @@ const SecondFactorMethodOneTimePassword = function (props: Props) {
     const { passcode, status } = state;
     const { createErrorNotification } = useNotifications();
 
-    const [config, fetchConfig, , fetchConfigError] = useUserInfoTOTPConfiguration();
+    const { data: config, error: fetchConfigError } = useUserInfoTOTPConfiguration();
 
     const { secondsRemaining, trigger: triggerRateLimit } = useRateLimit(() =>
         dispatch({ status: State.Idle, type: "setStatus" }),
@@ -62,10 +62,6 @@ const SecondFactorMethodOneTimePassword = function (props: Props) {
             dispatch({ status: State.Failure, type: "setStatus" });
         }
     }, [fetchConfigError]);
-
-    useEffect(() => {
-        fetchConfig();
-    }, [fetchConfig]);
 
     const handleRateLimited = useCallback(
         (retryAfter: number) => {
