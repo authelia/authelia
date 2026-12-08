@@ -1372,6 +1372,24 @@ describe("continue button", () => {
         await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
     });
 
+    it("does not offer an earlier result for a target the portal now redirects to automatically", async () => {
+        vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
+
+        const { router } = await renderPortal({ ...twoFactor, default_redirection_url: home });
+
+        await expectSecondFactorForm(home, SecondFactorRequirement.NotRequired);
+
+        mocks.redirectionURL = home;
+
+        await act(async () => {
+            await router.invalidate();
+        });
+
+        await waitFor(() => expect(mocks.redirector).toHaveBeenCalledWith(home));
+
+        await expectSecondFactorForm("", SecondFactorRequirement.Unknown);
+    });
+
     it("waits for the configuration so an automatic redirection isn't checked twice", async () => {
         mocks.redirectionURL = app;
         vi.mocked(checkSafeRedirection).mockResolvedValue({ auth_level: "sufficient", ok: true });
