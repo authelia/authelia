@@ -7,6 +7,7 @@ package authentication
 import (
 	"crypto/tls"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -889,15 +890,16 @@ func TestLDAPDialBindOptsStartTLS(t *testing.T) {
 		expected bool
 		warn     bool
 	}{
-		{"ShouldNotUpgradeWhenAdvertised", testLDAPAddress, testLDAPURL, false, false, true},
+		{"ShouldNotUpgradeOrWarnConfiguredAddress", testLDAPAddress, testLDAPURL, false, false, false},
 		{"ShouldUpgradeWhenForced", testLDAPAddress, testLDAPURL, true, true, false},
 		{"ShouldNotUpgradeExplicitlySecure", testLDAPSAddress, testLDAPSURL, false, false, false},
 		{"ShouldNotUpgradeSecureReferral", testLDAPAddress, "ldaps://referral.example.com", false, false, false},
 		{"ShouldNotUpgradeSecureReferralWhenForced", testLDAPAddress, "ldaps://referral.example.com", true, false, false},
 		{"ShouldWarnInsecureReferral", testLDAPSAddress, "ldap://referral.example.com", false, false, true},
-		{"ShouldNotUpgradeInsecureReferralFromSecureAddressWhenForced", testLDAPSAddress, "ldap://referral.example.com", true, false, true},
+		{"ShouldUpgradeInsecureReferralFromSecureAddressWhenForced", testLDAPSAddress, "ldap://referral.example.com", true, true, false},
+		{"ShouldWarnInsecureReferralFromInsecureAddress", testLDAPAddress, "ldap://referral.example.com", false, false, true},
 		{"ShouldUpgradeInsecureReferralWhenForced", testLDAPAddress, "ldap://referral.example.com", true, true, false},
-		{"ShouldNotUpgradeUnixSocket", MustParseAddress("ldapi:///var/run/slapd.sock"), "ldapi:///var/run/slapd.sock", false, false, true},
+		{"ShouldNotUpgradeOrWarnUnixSocket", MustParseAddress("ldapi:///var/run/slapd.sock"), "ldapi:///var/run/slapd.sock", false, false, false},
 		{"ShouldUpgradeUnixSocketWhenForced", MustParseAddress("ldapi:///var/run/slapd.sock"), "ldapi:///var/run/slapd.sock", true, true, false},
 	}
 
@@ -945,6 +947,52 @@ func TestLDAPDialBindOptsStartTLS(t *testing.T) {
 				assert.Contains(t, hook.LastEntry().Message, "Your LDAP Server advertises support for StartTLS but it is not being used.")
 			} else {
 				assert.Empty(t, hook.AllEntries())
+			}
+		})
+	}
+}
+
+func TestLDAPUserProviderLogStartupCheckDiscoveryStartTLS(t *testing.T) {
+	testCases := []struct {
+		name     string
+		address  *schema.AddressLDAP
+		startTLS bool
+		tls      bool
+		warn     bool
+	}{
+		{"ShouldWarnWhenAdvertised", testLDAPAddress, false, true, true},
+		{"ShouldNotWarnWhenNotAdvertised", testLDAPAddress, false, false, false},
+		{"ShouldNotWarnWhenStartTLS", testLDAPAddress, true, true, false},
+		{"ShouldNotWarnWhenExplicitlySecure", testLDAPSAddress, false, true, false},
+		{"ShouldNotWarnUnixSocket", MustParseAddress("ldapi:///var/run/slapd.sock"), false, true, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := logrus.New()
+			hook := test.NewLocal(logger)
+
+			provider := &LDAPUserProvider{
+				config: &schema.AuthenticationBackendLDAP{Address: tc.address, StartTLS: tc.startTLS},
+				log:    logger,
+			}
+
+			provider.logStartupCheckDiscovery(LDAPDiscovery{Successful: true, Extensions: LDAPDiscoveryExtensions{TLS: tc.tls}})
+
+			var warnings []*logrus.Entry
+
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.WarnLevel && strings.Contains(entry.Message, "StartTLS") {
+					warnings = append(warnings, entry)
+				}
+			}
+
+			if tc.warn {
+				require.Len(t, warnings, 1)
+				assert.Equal(t, tc.address.String(), warnings[0].Data["address"])
+				assert.Contains(t, warnings[0].Message, "Your LDAP Server advertises support for StartTLS but it is not being used.")
+			} else {
+				assert.Empty(t, warnings)
 			}
 		})
 	}

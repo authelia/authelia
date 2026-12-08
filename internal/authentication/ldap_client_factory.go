@@ -585,16 +585,17 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 		discovery:      discovery,
 	}
 
-	secure := ldapIsAddressSecure(config, options.Address)
-	startTLS := config.StartTLS && !config.Address.IsExplicitlySecure()
+	scheme := ldapAddressScheme(options.Address)
+	startTLS := config.StartTLS && scheme != schema.AddressSchemeLDAPS
 
-	if !secure && !startTLS && discovery.Extensions.TLS {
+	// The configured address is reported once by the startup check, so only referrals are reported per connection.
+	if !startTLS && scheme == schema.AddressSchemeLDAP && discovery.Extensions.TLS && options.Address != config.Address.String() {
 		log.WithField("address", options.Address).Warn("Your LDAP Server advertises support for StartTLS but it is not being used. We strongly " +
 			"recommend using the scheme 'ldaps://' or enabling the StartTLS option to secure connections with your " +
 			"LDAP Server.")
 	}
 
-	if tls != nil && !secure && startTLS {
+	if tls != nil && startTLS {
 		start = time.Now()
 
 		if err = client.StartTLS(tls); err != nil {
@@ -627,11 +628,11 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 	return client, nil
 }
 
-func ldapIsAddressSecure(config *schema.AuthenticationBackendLDAP, address string) bool {
+func ldapAddressScheme(address string) string {
 	u, err := url.Parse(address)
 	if err != nil {
-		return config.Address.IsExplicitlySecure()
+		return ""
 	}
 
-	return strings.EqualFold(u.Scheme, schema.AddressSchemeLDAPS)
+	return strings.ToLower(u.Scheme)
 }
