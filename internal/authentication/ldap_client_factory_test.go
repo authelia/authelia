@@ -997,3 +997,23 @@ func TestLDAPUserProviderLogStartupCheckDiscoveryStartTLS(t *testing.T) {
 		})
 	}
 }
+
+func TestLDAPAddressScheme(t *testing.T) {
+	testCases := []struct {
+		name     string
+		address  string
+		expected string
+	}{
+		{"ShouldReturnLDAP", "ldap://ldap.example.com", schema.AddressSchemeLDAP},
+		{"ShouldReturnLDAPS", "ldaps://ldap.example.com", schema.AddressSchemeLDAPS},
+		{"ShouldReturnLDAPI", "ldapi:///var/run/slapd.sock", schema.AddressSchemeLDAPI},
+		{"ShouldReturnLowerCase", "LDAPS://ldap.example.com", schema.AddressSchemeLDAPS},
+		{"ShouldReturnEmptyOnParseError", "ldap://%zz", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, ldapAddressScheme(tc.address))
+		})
+	}
+}
