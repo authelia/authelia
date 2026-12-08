@@ -45,4 +45,4 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 )
 
-replace golang.org/x/net => golang.org/x/net v0.63.0
+replace golang.org/x/net => golang.org/x/net v0.64.0
