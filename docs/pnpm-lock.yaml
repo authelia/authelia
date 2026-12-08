@@ -184,7 +184,7 @@ settings:
 overrides:
   adm-zip: 0.6.1
   brace-expansion: 5.1.2
-  glob: 15.0.0
+  glob: 15.0.2
   katex: 0.19.1
   minimatch: 11.0.10
   picomatch: 4.0.7
@@ -1595,8 +1595,8 @@ packages:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
 
-  glob@15.0.0:
-    resolution: {integrity: sha512-tiRK5MxAsWTadBLU7T3r2hanLM785BdqH9cfQ9wSTQNU+yULR5gTNiHjB1jpp88qIbX1U+rdrCUXhNv9A2G91g==}
+  glob@15.0.2:
+    resolution: {integrity: sha512-/1BMdVXr0J+N1dQKcx8Nj7gHaJxXNAGwlqzrXigELQiILxcVpA40s7UhFB42DBafzHnqOZTPJ955/Gf308xKjA==}
     engines: {node: 20 || >=22}
 
   good-listener@1.2.2:
@@ -2489,7 +2489,7 @@ snapshots:
       chokidar: 5.0.0
       commander: 14.0.3
       convert-source-map: 2.0.0
-      glob: 15.0.0
+      glob: 15.0.2
       slash: 5.1.0
 
   '@babel/code-frame@8.0.6':
@@ -3830,7 +3830,7 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@15.0.0:
+  glob@15.0.2:
     dependencies:
       minimatch: 11.0.10
       path-scurry: 4.1.0
