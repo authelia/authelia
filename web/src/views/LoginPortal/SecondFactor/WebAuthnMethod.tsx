@@ -13,6 +13,7 @@ import { useAbortSignal } from "@hooks/Abort";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
 import { useQueryParam } from "@hooks/QueryParam";
+import { SecondFactorRequirement } from "@models/Methods";
 import { AssertionResult, AssertionResultFailureString, WebAuthnTouchState } from "@models/WebAuthn";
 import { AuthenticationLevel } from "@services/State";
 import { getWebAuthnOptions, getWebAuthnResult, postWebAuthnResponse } from "@services/WebAuthn";
@@ -22,6 +23,7 @@ export interface Props {
     id: string;
     authenticationLevel: AuthenticationLevel;
     registered: boolean;
+    secondFactorRequirement?: SecondFactorRequirement;
 
     onRegisterClick: () => void;
     onSignInError: (_err: Error) => void;
@@ -144,6 +146,7 @@ const WebAuthnMethod = function (props: Props) {
             explanation={translate("Touch the token of your security key")}
             registered={props.registered}
             state={methodState}
+            secondFactorRequirement={props.secondFactorRequirement}
             onRegisterClick={props.onRegisterClick}
         >
             <WebAuthnTryIcon onRetryClick={doInitiateSignIn} webauthnTouchState={state} />

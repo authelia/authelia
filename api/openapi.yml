@@ -914,8 +914,9 @@ paths:
       operationId: postCheckSafeRedirection
       summary: Check whether URI is safe to redirect to.
       description: >
-        End users usually needs to be redirected to a target website after authentication. This endpoint aims to check
-        if target URL is safe to redirect to. This prevents open redirect attacks.
+        End users usually need to be redirected to a target website after authentication. This endpoint aims to check
+        if target URL is safe to redirect to. This prevents open redirect attacks. When it is safe, the response also
+        says whether the session's auth level is sufficient for a GET request to the URL.
       tags:
         - Utilities
       requestBody:
@@ -4335,6 +4336,17 @@ components:
           examples:
             - true
           description: If redirection URL is safe.
+        auth_level:
+          type: string
+          description: >
+            Whether the session's auth level is sufficient for a GET request to the URL. A denied URL counts as
+            sufficient, since no higher level would grant access to it. Only present when the URL is safe, belongs to
+            the session's cookie domain, and the auth level could be determined.
+          enum:
+            - 'sufficient'
+            - 'insufficient'
+          examples:
+            - 'sufficient'
     handlers.configuration.ConfigurationBody:
       type: object
       properties:

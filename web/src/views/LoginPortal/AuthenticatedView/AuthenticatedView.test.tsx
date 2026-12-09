@@ -10,6 +10,12 @@ vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock("@components/ContinueButton", () => ({
+    default: (props: any) => (
+        <div data-testid="continue-button" data-url={props.url} data-separator={String(!!props.separator)} />
+    ),
+}));
+
 vi.mock("@components/LogoutButton", () => ({
     default: () => <button data-testid="logout-button">Logout</button>,
 }));
@@ -40,4 +46,20 @@ it("renders logout button and authenticated component", () => {
 it("gives the layout an identifier of its own rather than the one Authenticated carries", () => {
     render(<AuthenticatedView userInfo={{ display_name: "John", emails: [], groups: [], method: "totp" } as any} />);
     expect(screen.getByTestId("minimal-layout")).toHaveAttribute("data-id", "authenticated-view");
+});
+
+it("renders the continue button when there is somewhere to continue to", () => {
+    render(
+        <AuthenticatedView
+            userInfo={{ display_name: "John", emails: [], groups: [], method: "totp" } as any}
+            continueURL="https://home.example.com"
+        />,
+    );
+    expect(screen.getByTestId("continue-button")).toHaveAttribute("data-url", "https://home.example.com");
+    expect(screen.getByTestId("continue-button")).toHaveAttribute("data-separator", "false");
+});
+
+it("does not render the continue button without somewhere to continue to", () => {
+    render(<AuthenticatedView userInfo={{ display_name: "John", emails: [], groups: [], method: "totp" } as any} />);
+    expect(screen.queryByTestId("continue-button")).not.toBeInTheDocument();
 });
