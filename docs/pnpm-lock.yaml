@@ -287,8 +287,8 @@ importers:
         version: 8.4.1(sass-embedded@1.108.2)(sass@1.108.2)(yaml@2.9.1)
     optionalDependencies:
       hugo-extended:
-        specifier: 0.171.1
-        version: 0.171.1
+        specifier: 0.171.2
+        version: 0.171.2
       sass-embedded:
         specifier: 1.108.2
         version: 1.108.2
@@ -1616,8 +1616,8 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  hugo-extended@0.171.1:
-    resolution: {integrity: sha512-8Ut3XK+rs7YOz15L/0pqoHwwDWuW/01/78bmYyOjyW7F5RQOX3sRLBg3K7DWggPXKdswh0+jtOpRWZ1QPyu+7A==}
+  hugo-extended@0.171.2:
+    resolution: {integrity: sha512-paTeBA6niLx/nQqJ9UnB0FmvOLLpo6W+day0RnaF04Hs6utuC98sZRl/o3rDd1PVCGtOsrVZUjK+WAaQZtbo7g==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3850,7 +3850,7 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  hugo-extended@0.171.1:
+  hugo-extended@0.171.2:
     dependencies:
       adm-zip: 0.6.1
       tar: 8.1.5
