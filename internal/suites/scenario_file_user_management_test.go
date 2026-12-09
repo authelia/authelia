@@ -18,6 +18,7 @@ func NewUserManagementFileScenario() *UserManagementFileScenario {
 		UserManagementAPIScenario: UserManagementAPIScenario{
 			arbitraryGroups:     true,
 			emailSearchDisabled: true,
+			familyNameOptional:  true,
 		},
 	}
 }

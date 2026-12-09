@@ -45,7 +45,7 @@ func (s *ActiveDirectorySuite) TestSigninEmailScenario() {
 }
 
 func (s *ActiveDirectorySuite) TestUserManagement() {
-	suite.Run(s.T(), NewUserManagementActiveDirectoryScenario())
+	suite.Run(s.T(), NewUserManagementAPIScenario())
 }
 
 func TestActiveDirectorySuite(t *testing.T) {

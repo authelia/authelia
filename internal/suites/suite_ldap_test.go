@@ -45,7 +45,7 @@ func (s *LDAPSuite) TestChangePasswordScenario() {
 }
 
 func (s *LDAPSuite) TestUserManagementOpenLDAPScenario() {
-	suite.Run(s.T(), NewUserManagementOpenLDAPScenario())
+	suite.Run(s.T(), NewUserManagementAPIScenario())
 }
 
 func (s *LDAPSuite) TestGroupManagementScenario() {

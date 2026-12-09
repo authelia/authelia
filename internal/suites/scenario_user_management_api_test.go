@@ -53,6 +53,7 @@ type UserManagementAPIScenario struct {
 
 	arbitraryGroups     bool
 	emailSearchDisabled bool
+	familyNameOptional  bool
 }
 
 func NewUserManagementAPIScenario() *UserManagementAPIScenario {
@@ -222,8 +223,24 @@ func (s *UserManagementAPIScenario) TestShouldCreateUser() {
 			user: newTestUser([]string{}),
 		},
 		{
+			name: "ShouldCreateUserWithSingleGroup",
+			user: newTestUser([]string{"dev"}),
+		},
+		{
 			name: "ShouldCreateUserWithMultipleGroups",
 			user: newTestUser([]string{"dev", "admins"}),
+		},
+		{
+			name: "ShouldCreateUserWithDisplayName",
+			user: map[string]any{
+				"username":     testUserUsername,
+				"given_name":   "test",
+				"family_name":  "user",
+				"display_name": "Test User Display",
+				"mail":         []string{testUserEmail},
+				"groups":       []string{"dev"},
+				"password":     testPassword,
+			},
 		},
 		{
 			name: "ShouldCreateUserWithExtraAttributes",
@@ -249,6 +266,30 @@ func (s *UserManagementAPIScenario) TestShouldCreateUser() {
 				s.Assert().Equal("tag1", user.Extra["tags"].([]any)[0])
 			},
 		},
+		{
+			name: "ShouldCreateUserWithTypedExtraAttributes",
+			user: map[string]any{
+				"username":    testUserUsername,
+				"given_name":  "test",
+				"family_name": "user",
+				"mail":        []string{testUserEmail},
+				"groups":      []string{"dev"},
+				"password":    testPassword,
+				"extra": map[string]any{
+					"employee_number": 1001,
+					"employee_type":   "Full-Time",
+					"test_flag":       true,
+					"tags":            []string{"engineering", "onsite"},
+				},
+			},
+			expected: func(user authentication.UserDetailsExtended) {
+				s.Require().NotNil(user.Extra)
+				s.Assert().Equal(float64(1001), user.Extra["employee_number"])
+				s.Assert().Equal("Full-Time", user.Extra["employee_type"])
+				s.Assert().Equal(true, user.Extra["test_flag"])
+				s.Assert().ElementsMatch([]any{"engineering", "onsite"}, user.Extra["tags"])
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -265,9 +306,10 @@ func (s *UserManagementAPIScenario) TestShouldCreateUser() {
 
 func (s *UserManagementAPIScenario) TestShouldNotCreateUser() {
 	testCases := []struct {
-		name            string
-		user            map[string]any
-		groupValidation bool
+		name               string
+		user               map[string]any
+		groupValidation    bool
+		familyNameRequired bool
 	}{
 		{
 			name:            "ShouldFailWithNonexistentGroups",
@@ -285,12 +327,39 @@ func (s *UserManagementAPIScenario) TestShouldNotCreateUser() {
 				"password":    testPassword,
 			},
 		},
+		{
+			name: "ShouldFailWithMissingUsername",
+			user: map[string]any{
+				"username":    "",
+				"given_name":  "test",
+				"family_name": "user",
+				"mail":        []string{testUserEmail},
+				"groups":      []string{"dev"},
+				"password":    testPassword,
+			},
+		},
+		{
+			name: "ShouldFailWithMissingSurname",
+			user: map[string]any{
+				"username":    testUserUsername,
+				"given_name":  "test",
+				"family_name": "",
+				"mail":        []string{testUserEmail},
+				"groups":      []string{"dev"},
+				"password":    testPassword,
+			},
+			familyNameRequired: true,
+		},
 	}
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
 			if tc.groupValidation {
 				s.skipIfArbitraryGroups()
+			}
+
+			if tc.familyNameRequired && s.familyNameOptional {
+				s.T().Skip("File provider requires a display name instead of a family name")
 			}
 
 			s.loginAdmin()
@@ -484,6 +553,20 @@ func (s *UserManagementAPIScenario) TestShouldChangeUser() {
 				s.Assert().Equal("Dylan", user.FamilyName)
 				s.Assert().Equal("+1234567890", user.PhoneNumber)
 			},
+		},
+		{
+			name:     "ShouldUpdateMultipleFields",
+			username: testUserUsername,
+			create:   newTestUser([]string{"dev"}),
+			body: map[string]any{
+				"username":     testUserUsername,
+				"given_name":   "Bob",
+				"family_name":  "Dylan",
+				"display_name": "Updated Bob Dylan",
+				"mail":         []string{"updated@example.com"},
+			},
+			mask:   "given_name,family_name,display_name,mail",
+			status: http.StatusOK,
 		},
 		{
 			name:     "ShouldAddUserToExistingGroups",
