@@ -5,7 +5,6 @@
 package suites
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -39,166 +38,108 @@ func (s *UserManagementActiveDirectoryScenario) SetupTest() {
 	s.UserManagementAPIScenario.SetupTest()
 }
 
-func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateNewUser() {
-	s.loginAdmin()
-
-	_, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-
-	newUser := map[string]interface{}{
-		"username":    testUserUsername,
-		"given_name":  "test",
-		"family_name": "user",
-		"mail":        []string{"testuser@example.com"},
-		"groups":      []string{"dev"},
-		"password":    "password",
+func (s *UserManagementActiveDirectoryScenario) TestShouldCreateActiveDirectoryUser() {
+	testCases := []struct {
+		name     string
+		user     map[string]any
+		status   int
+		expected func(user authentication.UserDetailsExtended)
+	}{
+		{
+			name:   "ShouldCreateNewUser",
+			user:   newTestUser([]string{"dev"}),
+			status: http.StatusCreated,
+		},
+		{
+			name: "ShouldFailWithMissingUsername",
+			user: map[string]any{
+				"username":    "",
+				"given_name":  "test",
+				"family_name": "user",
+				"mail":        []string{testUserEmail},
+				"groups":      []string{"dev"},
+				"password":    testPassword,
+			},
+			status: http.StatusBadRequest,
+		},
+		{
+			name: "ShouldFailWithMissingSurname",
+			user: map[string]any{
+				"username":    testUserUsername,
+				"given_name":  "test",
+				"family_name": "",
+				"mail":        []string{testUserEmail},
+				"groups":      []string{"dev"},
+				"password":    testPassword,
+			},
+			status: http.StatusBadRequest,
+		},
+		{
+			name: "ShouldCreateUserWithDisplayNameAsCN",
+			user: map[string]any{
+				"username":     testUserUsername,
+				"given_name":   "test",
+				"family_name":  "user",
+				"display_name": "Test User Display",
+				"mail":         []string{testUserEmail},
+				"groups":       []string{"dev"},
+				"password":     testPassword,
+			},
+			status: http.StatusCreated,
+		},
+		{
+			name: "ShouldCreateUserWithADExtraAttributes",
+			user: map[string]any{
+				"username":    testUserUsername,
+				"given_name":  "test",
+				"family_name": "user",
+				"mail":        []string{testUserEmail},
+				"groups":      []string{"dev"},
+				"password":    testPassword,
+				"extra": map[string]any{
+					"employee_number": 1001,
+					"employee_type":   "Full-Time",
+					"test_flag":       true,
+					"tags":            []string{"engineering", "onsite"},
+				},
+			},
+			status: http.StatusCreated,
+			expected: func(user authentication.UserDetailsExtended) {
+				s.Require().NotNil(user.Extra)
+				s.Assert().Equal(float64(1001), user.Extra["employee_number"])
+				s.Assert().Equal("Full-Time", user.Extra["employee_type"])
+				s.Assert().Equal(true, user.Extra["test_flag"])
+				s.Assert().ElementsMatch([]any{"engineering", "onsite"}, user.Extra["tags"])
+			},
+		},
 	}
 
-	res, body := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Assert().Equal(http.StatusCreated, res.StatusCode,
-		fmt.Sprintf("Failed to create user: %s", string(body)))
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			s.loginAdmin()
 
-	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
+			res, body := s.apiRequest(http.MethodPost, "/api/admin/users", tc.user)
+			s.Require().Equal(tc.status, res.StatusCode, string(body))
+
+			if tc.expected != nil {
+				tc.expected(s.doGetUser(testUserUsername))
+			}
+		})
+	}
 }
 
-func (s *UserManagementActiveDirectoryScenario) Test_ChangeUserPATCH_ActiveDirectory_ShouldUpdateUser() {
+func (s *UserManagementActiveDirectoryScenario) TestShouldChangeActiveDirectoryUser() {
 	s.loginAdmin()
+	s.doCreateUser(newTestUser([]string{"dev"}))
 
-	username := nonAdminUsername
-	updateData := map[string]interface{}{
-		"username":     username,
+	updateData := map[string]any{
+		"username":     testUserUsername,
 		"given_name":   "Bob",
 		"family_name":  "Dylan",
 		"display_name": "Updated Bob Dylan",
 		"mail":         []string{"updated@example.com"},
 	}
 
-	res, body := s.apiRequest("PATCH", fmt.Sprintf("/api/admin/users/%s?update_mask=given_name,family_name,display_name,mail", username), updateData)
-
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
-		fmt.Sprintf("Failed to update user: %s", string(body)))
-}
-
-func (s *UserManagementActiveDirectoryScenario) Test_DeleteUserDELETE_ActiveDirectory_ShouldDeleteUser() {
-	s.loginAdmin()
-
-	username := testUserUsername
-
-	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", username), nil)
-
-	newUser := map[string]interface{}{
-		"username":    username,
-		"given_name":  "test",
-		"family_name": "user",
-		"mail":        []string{"testuser@example.com"},
-		"groups":      []string{"dev"},
-		"password":    "password",
-	}
-
-	res, body := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Assert().Equal(http.StatusCreated, res.StatusCode,
-		fmt.Sprintf("Failed to create user: %s", string(body)))
-
-	res, body = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", username), nil)
-
-	s.Assert().Equal(http.StatusOK, res.StatusCode,
-		fmt.Sprintf("Failed to delete user: %s", string(body)))
-
-	res, _ = s.apiRequest("GET", fmt.Sprintf("/api/admin/users/%s", username), nil)
-	s.Assert().Equal(http.StatusNotFound, res.StatusCode)
-}
-
-func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldFailWithMissingUsername() {
-	s.loginAdmin()
-
-	newUser := map[string]interface{}{
-		"username":    "",
-		"given_name":  "test",
-		"family_name": "user",
-		"mail":        []string{"testuser@example.com"},
-		"groups":      []string{"dev"},
-		"password":    "password",
-	}
-
-	res, _ := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Assert().Equal(http.StatusBadRequest, res.StatusCode)
-}
-
-func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldFailWithMissingSurname() {
-	s.loginAdmin()
-
-	newUser := map[string]interface{}{
-		"username":    testUserUsername,
-		"given_name":  "test",
-		"family_name": "",
-		"mail":        []string{"testuser@example.com"},
-		"groups":      []string{"dev"},
-		"password":    "password",
-	}
-
-	res, _ := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Assert().Equal(http.StatusBadRequest, res.StatusCode)
-}
-
-func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateUserWithDisplayNameAsCN() {
-	s.loginAdmin()
-
-	_, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-
-	newUser := map[string]interface{}{
-		"username":     testUserUsername,
-		"given_name":   "test",
-		"family_name":  "user",
-		"display_name": "Test User Display",
-		"mail":         []string{"testuser@example.com"},
-		"groups":       []string{"dev"},
-		"password":     "password",
-	}
-
-	res, body := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Assert().Equal(http.StatusCreated, res.StatusCode,
-		fmt.Sprintf("Failed to create user: %s", string(body)))
-
-	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-}
-
-func (s *UserManagementActiveDirectoryScenario) Test_NewUserPOST_ActiveDirectory_ShouldCreateUserWithADExtraAttributes() {
-	s.loginAdmin()
-
-	_, _ = s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-
-	newUser := map[string]interface{}{
-		"username":    testUserUsername,
-		"given_name":  "test",
-		"family_name": "user",
-		"mail":        []string{"testuser@example.com"},
-		"groups":      []string{"dev"},
-		"password":    "password",
-		"extra": map[string]interface{}{
-			"employee_number": 1001,
-			"employee_type":   "Full-Time",
-			"test_flag":       true,
-			"tags":            []string{"engineering", "onsite"},
-		},
-	}
-
-	res, body := s.apiRequest("POST", "/api/admin/users", newUser)
-	s.Require().Equal(http.StatusCreated, res.StatusCode,
-		fmt.Sprintf("Failed to create user with AD extra attributes: %s", string(body)))
-
-	res, body = s.apiRequest("GET", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.Require().Equal(http.StatusOK, res.StatusCode)
-
-	var response struct {
-		Status string                             `json:"status"`
-		Data   authentication.UserDetailsExtended `json:"data"`
-	}
-
-	s.Require().NoError(json.Unmarshal(body, &response))
-	s.Require().NotNil(response.Data.Extra)
-	s.Assert().Equal(float64(1001), response.Data.Extra["employee_number"])
-	s.Assert().Equal("Full-Time", response.Data.Extra["employee_type"])
-	s.Assert().Equal(true, response.Data.Extra["test_flag"])
-	s.Assert().ElementsMatch([]any{"engineering", "onsite"}, response.Data.Extra["tags"])
-
-	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
+	res, body := s.apiRequest(http.MethodPatch, fmt.Sprintf("/api/admin/users/%s?update_mask=given_name,family_name,display_name,mail", testUserUsername), updateData)
+	s.Assert().Equal(http.StatusOK, res.StatusCode, "Failed to update user: %s", string(body))
 }
