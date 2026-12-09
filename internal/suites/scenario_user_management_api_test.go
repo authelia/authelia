@@ -728,7 +728,7 @@ func (s *UserManagementAPIScenario) TestShouldRequireAdminElevation() {
 			setup: func() {
 				s.login(adminUsername, adminPassword)
 			},
-			expected: adminAPIElevatedForbidden{Reauthentication: true},
+			expected: adminAPIElevatedForbidden{SecondFactor: true},
 		},
 		{
 			name: "ShouldRefuseAdminRouteWithUserElevationOnly",
