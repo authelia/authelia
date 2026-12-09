@@ -4,6 +4,9 @@
 
 ---
 services:
+  openldap:
+    environment:
+      OPENLDAP_BOOTSTRAP_TLS_REQUIRED: 'true'
   authelia-backend:
     volumes:
       - './HighAvailability/configuration.yml:/config/configuration.yml'
