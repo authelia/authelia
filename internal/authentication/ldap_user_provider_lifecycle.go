@@ -99,8 +99,8 @@ func (p *LDAPUserProvider) logStartupCheckDiscovery(discovery LDAPDiscovery) {
 			"attribute when users reset their password via Authelia.")
 	}
 
-	if discovery.Extensions.TLS && !p.config.StartTLS && !p.config.Address.IsExplicitlySecure() {
-		p.log.Error("Your LDAP Server supports TLS but you don't appear to be utilizing it. We strongly " +
+	if discovery.Extensions.TLS && !p.config.StartTLS && p.config.Address.Scheme() == schema.AddressSchemeLDAP {
+		p.log.WithField("address", p.config.Address.String()).Warn("Your LDAP Server advertises support for StartTLS but it is not being used. We strongly " +
 			"recommend using the scheme 'ldaps://' or enabling the StartTLS option to secure connections with your " +
 			"LDAP Server.")
 	}
