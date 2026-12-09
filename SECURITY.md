@@ -19,14 +19,14 @@ decisions are made with security being the priority and we always aim to impleme
    a vulnerability must abide by the [Artificial Intelligence Policy], including full disclosure of its use. Emails and
    Private Vulnerability Reports, including the initial submission, are subject to the conversational areas of the
    repository rule, which effectively only allows using Generative Artificial Intelligence to generate code and perform
-   analysis; both of which must still be disclosed. Please read the full [Artificial Intelligence Policy] for more
-   information.
+   analysis; both of which must still be disclosed. The only other exception is translation into English, which must
+   follow the translation guidelines below. Please read the full [Artificial Intelligence Policy] for more information.
 3. Reporters that are aware of specific requirements to trigger a vulnerability such as configurations or architectures
    should include this information in their report.
 4. The report and interactions in the report are subject to the [Code of Conduct].
 5. Attachments must not be provided with a report unless they are explicitly requested. All information relevant to the
    report, such as reproduction steps, proof-of-concept code, logs, and configuration, should instead be included
-   directly in the body of the email or Private Vulnerability Report.
+   directly in the body of the email, Private Vulnerability Report, or chat message.
 
 **_Translation:**_ You may use artificial intelligence to perform translation but it must be strictly follow the
 policy around translations which is located in the [Translation Section of the Artificial Intelligence Policy].
@@ -39,7 +39,8 @@ other project to follow this model as it is considered as a best practice by man
 
 If you believe you have identified a security vulnerability or security related bug with __Authelia__ please make every
 effort to contact us privately using one of the [contact options](#contact-options) below. Please do not open an issue,
-do not notify us in public, and do not disclose this issue to third parties.
+do not notify us in public, and do not disclose this issue to third parties other than those permitted in
+[Bug Bounties and Third Parties](#bug-bounties-and-third-parties).
 
 Using this process helps ensure that users affected have an avenue to fixing the issue as close to the issue being
 made public as possible. This mitigates the increasing the attack surface (via improving attacker knowledge) for
@@ -76,14 +77,12 @@ The [core team] members are identified in [Matrix] as room admins, and in [Disco
 
 ## Bug Bounties and Third Parties
 
-Authelia does not operate, fund, or endorse a bug bounty program, and no payment or reward is offered for reports at
-any specific severity and any decision to reward a reporter is entirely discretionary. Any website or platform that
-other than expressly listed in this policy that claims it can accept reports for Authelia does so without the
-involvement or consent of the Authelia team. Such platforms are not a security contact for Authelia, and a vulnerability
-submitted to one has not been reported to Authelia. Any such websites are accepting reports in violation of this policy
-and in contradiction of [coordinated vulnerability disclosure].
-
-We
+Authelia does not operate, fund, or endorse a bug bounty program, and no payment or reward is offered for reports at any
+specific severity and any decision to reward a reporter is entirely discretionary. Any website or platform other than
+those expressly listed in this policy that claims it can accept reports for Authelia does so without the involvement or
+consent of the Authelia team. Such platforms are not a security contact for Authelia, and a vulnerability submitted to
+one has not been reported to Authelia. Any such websites are accepting reports in violation of this policy and in
+contradiction of [coordinated vulnerability disclosure].
 
 Reports must be made directly to the core team using one of the [contact options](#contact-options). In addition:
 
