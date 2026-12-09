@@ -5,12 +5,16 @@
 package authentication
 
 import (
+	"crypto/tls"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -874,5 +878,142 @@ func testLDAPRootDSESearchResult() *ldap.SearchResult {
 				},
 			},
 		},
+	}
+}
+
+func TestLDAPDialBindOptsStartTLS(t *testing.T) {
+	testCases := []struct {
+		name     string
+		address  *schema.AddressLDAP
+		dial     string
+		startTLS bool
+		expected bool
+		warn     bool
+	}{
+		{"ShouldNotUpgradeOrWarnConfiguredAddress", testLDAPAddress, testLDAPURL, false, false, false},
+		{"ShouldUpgradeWhenForced", testLDAPAddress, testLDAPURL, true, true, false},
+		{"ShouldNotUpgradeExplicitlySecure", testLDAPSAddress, testLDAPSURL, false, false, false},
+		{"ShouldNotUpgradeSecureReferral", testLDAPAddress, "ldaps://referral.example.com", false, false, false},
+		{"ShouldNotUpgradeSecureReferralWhenForced", testLDAPAddress, "ldaps://referral.example.com", true, false, false},
+		{"ShouldWarnInsecureReferral", testLDAPSAddress, "ldap://referral.example.com", false, false, true},
+		{"ShouldUpgradeInsecureReferralFromSecureAddressWhenForced", testLDAPSAddress, "ldap://referral.example.com", true, true, false},
+		{"ShouldWarnInsecureReferralFromInsecureAddress", testLDAPAddress, "ldap://referral.example.com", false, false, true},
+		{"ShouldUpgradeInsecureReferralWhenForced", testLDAPAddress, "ldap://referral.example.com", true, true, false},
+		{"ShouldNotUpgradeOrWarnUnixSocket", MustParseAddress("ldapi:///var/run/slapd.sock"), "ldapi:///var/run/slapd.sock", false, false, false},
+		{"ShouldUpgradeUnixSocketWhenForced", MustParseAddress("ldapi:///var/run/slapd.sock"), "ldapi:///var/run/slapd.sock", true, true, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			config := &schema.AuthenticationBackendLDAP{
+				Address:  tc.address,
+				User:     "cn=admin,dc=example,dc=com",
+				Password: "password",
+				StartTLS: tc.startTLS,
+			}
+
+			mockDialer := NewMockLDAPClientDialer(ctrl)
+			mockClient := NewMockLDAPClient(ctrl)
+
+			calls := []any{
+				mockDialer.EXPECT().DialURL(tc.dial, gomock.Any()).Return(mockClient, nil),
+				mockClient.EXPECT().SetTimeout(gomock.Any()),
+				NewRootDSESearchRequest(mockClient, nil),
+			}
+
+			if tc.expected {
+				calls = append(calls, mockClient.EXPECT().StartTLS(gomock.Not(gomock.Nil())).Return(nil))
+			}
+
+			calls = append(calls, mockClient.EXPECT().Bind("cn=admin,dc=example,dc=com", "password").Return(nil))
+
+			gomock.InOrder(calls...)
+
+			logger := logrus.New()
+			hook := test.NewLocal(logger)
+
+			client, err := ldapDialBindOpts(logger.WithFields(nil), config, mockDialer, &tls.Config{}, nil, ldapClientFactoryOptions(config, WithAddress(tc.dial)))
+
+			require.NoError(t, err)
+			require.NotNil(t, client)
+
+			if tc.warn {
+				require.Len(t, hook.AllEntries(), 1)
+				assert.Equal(t, logrus.WarnLevel, hook.LastEntry().Level)
+				assert.Equal(t, tc.dial, hook.LastEntry().Data["address"])
+				assert.Contains(t, hook.LastEntry().Message, "Your LDAP Server advertises support for StartTLS but it is not being used.")
+			} else {
+				assert.Empty(t, hook.AllEntries())
+			}
+		})
+	}
+}
+
+func TestLDAPUserProviderLogStartupCheckDiscoveryStartTLS(t *testing.T) {
+	testCases := []struct {
+		name     string
+		address  *schema.AddressLDAP
+		startTLS bool
+		tls      bool
+		warn     bool
+	}{
+		{"ShouldWarnWhenAdvertised", testLDAPAddress, false, true, true},
+		{"ShouldNotWarnWhenNotAdvertised", testLDAPAddress, false, false, false},
+		{"ShouldNotWarnWhenStartTLS", testLDAPAddress, true, true, false},
+		{"ShouldNotWarnWhenExplicitlySecure", testLDAPSAddress, false, true, false},
+		{"ShouldNotWarnUnixSocket", MustParseAddress("ldapi:///var/run/slapd.sock"), false, true, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := logrus.New()
+			hook := test.NewLocal(logger)
+
+			provider := &LDAPUserProvider{
+				config: &schema.AuthenticationBackendLDAP{Address: tc.address, StartTLS: tc.startTLS},
+				log:    logger,
+			}
+
+			provider.logStartupCheckDiscovery(LDAPDiscovery{Successful: true, Extensions: LDAPDiscoveryExtensions{TLS: tc.tls}})
+
+			var warnings []*logrus.Entry
+
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.WarnLevel && strings.Contains(entry.Message, "StartTLS") {
+					warnings = append(warnings, entry)
+				}
+			}
+
+			if tc.warn {
+				require.Len(t, warnings, 1)
+				assert.Equal(t, tc.address.String(), warnings[0].Data["address"])
+				assert.Contains(t, warnings[0].Message, "Your LDAP Server advertises support for StartTLS but it is not being used.")
+			} else {
+				assert.Empty(t, warnings)
+			}
+		})
+	}
+}
+
+func TestLDAPAddressScheme(t *testing.T) {
+	testCases := []struct {
+		name     string
+		address  string
+		expected string
+	}{
+		{"ShouldReturnLDAP", "ldap://ldap.example.com", schema.AddressSchemeLDAP},
+		{"ShouldReturnLDAPS", "ldaps://ldap.example.com", schema.AddressSchemeLDAPS},
+		{"ShouldReturnLDAPI", "ldapi:///var/run/slapd.sock", schema.AddressSchemeLDAPI},
+		{"ShouldReturnLowerCase", "LDAPS://ldap.example.com", schema.AddressSchemeLDAPS},
+		{"ShouldReturnEmptyOnParseError", "ldap://%zz", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, ldapAddressScheme(tc.address))
+		})
 	}
 }
