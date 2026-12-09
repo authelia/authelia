@@ -7,6 +7,7 @@
 package server
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -28,9 +29,12 @@ func (devTemplatedAssets) Open(name string) (fs.File, error) {
 func (devTemplatedAssets) ReadFile(name string) ([]byte, error) {
 	switch name {
 	case templates.AssetPathAPIIndex, templates.AssetPathAPISpec:
-		// The embedded copies are empty placeholders which only the release build replaces with these files.
-		return os.ReadFile(filepath.Join("api", path.Base(name)))
-	default:
-		return assets.ReadFile(name)
+		// The embedded copies are empty placeholders in a checkout, so the hot reloaded backend reads the files from it.
+		// Packaged dev builds such as the coverage image have no checkout and embed the real files instead.
+		if data, err := os.ReadFile(filepath.Join("api", path.Base(name))); !errors.Is(err, fs.ErrNotExist) {
+			return data, err
+		}
 	}
+
+	return assets.ReadFile(name)
 }
