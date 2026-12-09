@@ -20,6 +20,7 @@ import (
 	"github.com/authelia/otp"
 	"github.com/authelia/otp/totp"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
@@ -109,6 +110,11 @@ func (s *AdminAPIScenario) login(username, password string) {
 
 	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed: %s", string(body))
 	s.Require().NotEmpty(s.cookies, "No cookies received")
+
+	// The portal posts the user information after every login, which creates the preferences record the second
+	// factor enrollment lookups depend on; without it the result depends on whether a browser scenario ran first.
+	res, body = s.doRequest(fasthttp.MethodPost, "/api/user/info", nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode, "Initializing the user information failed: %s", string(body))
 }
 
 func (s *AdminAPIScenario) loginAdmin() {
@@ -254,6 +260,40 @@ func (s *AdminAPIScenario) apiRequest(method, path string, body any) (*http.Resp
 	}
 
 	return res, responseBody
+}
+
+func (s *AdminAPIScenario) doCreateUser(user map[string]any) {
+	res, body := s.apiRequest(http.MethodPost, "/api/admin/users", user)
+	s.Require().Equal(http.StatusCreated, res.StatusCode, "Failed to create user: %s", string(body))
+}
+
+func (s *AdminAPIScenario) doGetUser(username string) authentication.UserDetailsExtended {
+	res, body := s.apiRequest(http.MethodGet, fmt.Sprintf("/api/admin/users/%s", username), nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
+
+	var response adminAPIResponse[authentication.UserDetailsExtended]
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Assert().Equal("OK", response.Status)
+
+	return response.Data
+}
+
+func (s *AdminAPIScenario) doCreateGroup(name string) {
+	res, body := s.apiRequest(http.MethodPost, "/api/admin/groups", map[string]any{"name": name})
+	s.Require().Equal(http.StatusCreated, res.StatusCode, "Failed to create group: %s", string(body))
+}
+
+func (s *AdminAPIScenario) doGetGroups() []string {
+	res, body := s.apiRequest(http.MethodGet, "/api/admin/groups", nil)
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
+
+	var response adminAPIResponse[[]string]
+
+	s.Require().NoError(json.Unmarshal(body, &response))
+	s.Assert().Equal("OK", response.Status)
+
+	return response.Data
 }
 
 func (s *AdminAPIScenario) doRequest(method, path string, body any) (*http.Response, []byte) {
