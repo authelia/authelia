@@ -171,8 +171,12 @@ The `Bearer` and `DPoP` schemes both present an OAuth 2.0 Access Token issued by
 [OpenID Connect 1.0 Provider](../identity-providers/openid-connect/provider.md), however the `DPoP` scheme additionally
 requires the token to be bound to a proof-of-possession key in accordance with
 [RFC9449](https://datatracker.ietf.org/doc/html/rfc9449) which requires the
-[dpop](../identity-providers/openid-connect/provider.md#dpop) provider option to be enabled. Every request which
-presents a `DPoP` bound Access Token records its proof in the storage backend to prevent replay, see the
+[dpop](../identity-providers/openid-connect/provider.md#dpop) provider option to be enabled, and configuring the `DPoP`
+scheme while it is disabled is a configuration error. Every request which presents a `DPoP` bound Access Token is
+introspected and records its proof in the storage backend to prevent replay, so each such request costs a database
+write in addition to the read. As this endpoint is typically called for every request to a protected application, the
+throughput of `DPoP` protected applications is bounded by the write throughput of the storage backend, which is
+particularly limited with SQLite as it serializes writes. See the
 [storage considerations](../identity-providers/openid-connect/provider.md#dpop) for more information.
 
 Clients presenting an Access Token rely on the `401` response containing the `WWW-Authenticate` challenge and, when

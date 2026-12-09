@@ -348,14 +348,14 @@ func (c *Config) LoadHandlers(store *Store) {
 	validator := openid.NewOpenIDConnectRequestValidator(c.Strategy.JWT, c)
 
 	var (
-		handlerDPoPAuthorize       any = nil
-		handlerDPoPDeviceAuthorize any = nil
+		handlerDPoPAuthorize       any
+		handlerDPoPDeviceAuthorize any
 		handlerDPoPToken           any
 
-		handlerKeyBindingAuthorize       any = nil
-		handlerKeyBindingDeviceAuthorize any = nil
-		handlerKeyBindingUserAuthorize   any = nil
-		handlerKeyBindingToken           any = nil
+		handlerKeyBindingAuthorize       any
+		handlerKeyBindingDeviceAuthorize any
+		handlerKeyBindingUserAuthorize   any
+		handlerKeyBindingToken           any
 	)
 
 	if c.DPoP.Enabled {
@@ -1188,7 +1188,7 @@ func (c *Config) GetDPoPStrategy(ctx context.Context) (strategy oauthelia2.DPoPS
 	return c.Strategy.DPoP
 }
 
-// GetOIDCKeyBindingEnabled returns the OpenID Connect Key Binding 1.0 enabled flag. It is not ANDead with the DPoP
+// GetOIDCKeyBindingEnabled returns the OpenID Connect Key Binding 1.0 enabled flag. It is not combined with the DPoP
 // enabled flag: every provider path which consults this one consults that one beside it, as key binding carries no
 // meaning without a proof of possession to bind.
 func (c *Config) GetOIDCKeyBindingEnabled(ctx context.Context) (enabled bool) {

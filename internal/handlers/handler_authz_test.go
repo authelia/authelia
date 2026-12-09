@@ -1434,6 +1434,7 @@ func (s *AuthzSuite) TestShouldValidateDPoPProofsUsingBearerAuthorization() {
 		Duplicate         bool
 		Enforced          bool
 		NonceEnforced     bool
+		NonceSaveErr      error
 		ExpectedStatus    int
 		ExpectedChallenge string
 		ExpectedNonce     bool
@@ -1484,6 +1485,16 @@ func (s *AuthzSuite) TestShouldValidateDPoPProofsUsingBearerAuthorization() {
 			ExpectedStatus:    fasthttp.StatusUnauthorized,
 			ExpectedChallenge: `DPoP error="use_dpop_nonce"`,
 			ExpectedNonce:     true,
+		},
+		{
+			Name:              "ShouldChallengeWithServerErrorWhenNonceCannotBeSaved",
+			Bound:             true,
+			Scheme:            oidc.SchemeDPoP,
+			Proof:             true,
+			NonceEnforced:     true,
+			NonceSaveErr:      fmt.Errorf("bad conn"),
+			ExpectedStatus:    fasthttp.StatusUnauthorized,
+			ExpectedChallenge: `DPoP error="server_error"`,
 		},
 		{
 			Name:           "ShouldAllowBoundTokenPresentedAsDPoPWithValidProof",
@@ -1627,7 +1638,7 @@ func (s *AuthzSuite) TestShouldValidateDPoPProofsUsingBearerAuthorization() {
 				if tc.NonceEnforced {
 					mock.StorageMock.EXPECT().
 						SaveOAuth2DPoPNonce(gomock.Any(), gomock.Any()).
-						Return(nil)
+						Return(tc.NonceSaveErr)
 				} else {
 					mock.StorageMock.EXPECT().
 						CheckAndSetOAuth2DPoPProofUsed(gomock.Any(), newTestDPoPProofMatcher(t, proof, jkt, fasthttp.MethodGet, targetURI), gomock.Any()).
