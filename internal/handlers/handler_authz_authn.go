@@ -695,7 +695,9 @@ func handleVerifyGETAuthorizationBearerDPoP(ctx context.Context, provider AuthzB
 	var nerr error
 
 	if nonce, nerr = oidc.NewDPoPNonceChallenge(ctx, provider.GetDPoPStrategy(ctx), err); nerr != nil {
-		err = nerr
+		authn.Header.Error = oauthelia2.ErrorToRFC6749Error(nerr)
+
+		return fmt.Errorf("error validating the dpop proof: %w: error occurred generating the dpop nonce: %w", oauthelia2.ErrorToDebugRFC6749Error(err), oauthelia2.ErrorToDebugRFC6749Error(nerr))
 	}
 
 	authn.Header.Error = oauthelia2.ErrorToRFC6749Error(err)

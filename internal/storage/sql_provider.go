@@ -2364,6 +2364,8 @@ func (p *SQLProvider) CheckAndSetOAuth2DPoPProofUsed(ctx context.Context, proof 
 		return false, fmt.Errorf("error inserting oauth2 dpop proof with signature '%s': error occurred determining the number of affected rows: %w", proof.Signature, err)
 	}
 
+	// Zero rows are affected only when the conflicting record is unexpired and therefore left unchanged. MySQL reports
+	// this only while the CLIENT_FOUND_ROWS flag is off, as otherwise the matched row is counted even when unchanged.
 	return rowsAffected == 0, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"testing"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -66,4 +67,19 @@ func TestNewMySQLProvider(t *testing.T) {
 			assert.NotNil(t, provider)
 		})
 	}
+}
+
+func TestDSNMySQLShouldNotReportFoundRows(t *testing.T) {
+	address, err := schema.NewAddress("tcp://mysql")
+	require.NoError(t, err)
+
+	config, err := mysql.ParseDSN(dsnMySQL(&schema.StorageMySQL{
+		StorageSQL: schema.StorageSQL{
+			Address:  &schema.AddressTCP{Address: *address},
+			Database: "authelia",
+		},
+	}, nil))
+	require.NoError(t, err)
+
+	assert.False(t, config.ClientFoundRows)
 }
