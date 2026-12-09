@@ -175,7 +175,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpsertPreferred2FAMethod:        fmt.Sprintf(queryFmtUpsertPreferred2FAMethod, tableUserPreferences),
 		sqlSelectPreferred2FAMethod:        fmt.Sprintf(queryFmtSelectPreferred2FAMethod, tableUserPreferences),
 		sqlDeleteUserPreferencesByUsername: fmt.Sprintf(queryFmtDeleteUserPreferencesByUsername, tableUserPreferences),
-		sqlSelectUserInfo:                  fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices, tableUserPreferences),
+		sqlSelectUserInfo:                  fmt.Sprintf(queryFmtSelectUserInfoByUsername, tableUserPreferences, tableTOTPConfigurations, tableWebAuthnCredentials, tableDuoDevices),
 
 		sqlInsertUserOpaqueIdentifier:            fmt.Sprintf(queryFmtInsertUserOpaqueIdentifier, tableUserOpaqueIdentifier),
 		sqlSelectUserOpaqueIdentifier:            fmt.Sprintf(queryFmtSelectUserOpaqueIdentifier, tableUserOpaqueIdentifier),

@@ -110,11 +110,6 @@ func (s *AdminAPIScenario) login(username, password string) {
 
 	s.Require().Equal(http.StatusOK, res.StatusCode, "Login failed: %s", string(body))
 	s.Require().NotEmpty(s.cookies, "No cookies received")
-
-	// The portal posts the user information after every login, which creates the preferences record the second
-	// factor enrollment lookups depend on; without it the result depends on whether a browser scenario ran first.
-	res, body = s.doRequest(fasthttp.MethodPost, "/api/user/info", nil)
-	s.Require().Equal(http.StatusOK, res.StatusCode, "Initializing the user information failed: %s", string(body))
 }
 
 func (s *AdminAPIScenario) loginAdmin() {

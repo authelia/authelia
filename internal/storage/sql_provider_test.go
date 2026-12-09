@@ -1070,6 +1070,26 @@ func TestSQLProviderLoadUserInfo(t *testing.T) {
 		assert.Equal(t, "totp", info.Method)
 		assert.True(t, info.HasTOTP)
 	})
+
+	t.Run("ShouldReturnInfoForUserWith2FAWithoutPreferences", func(t *testing.T) {
+		require.NoError(t, provider.SaveTOTPConfiguration(ctx, model.TOTPConfiguration{
+			CreatedAt: time.Now().Truncate(time.Second),
+			Username:  "harry",
+			Issuer:    "Authelia",
+			Algorithm: "SHA1",
+			Digits:    6,
+			Period:    30,
+			Secret:    []byte("SECRET"),
+		}))
+
+		info, err := provider.LoadUserInfo(ctx, "harry")
+
+		assert.NoError(t, err)
+		assert.Equal(t, "", info.Method)
+		assert.True(t, info.HasTOTP)
+		assert.False(t, info.HasWebAuthn)
+		assert.False(t, info.HasDuo)
+	})
 }
 
 func TestSQLProviderCachedData(t *testing.T) {
