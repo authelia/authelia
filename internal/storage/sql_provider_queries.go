@@ -40,12 +40,10 @@ const (
 const (
 	queryFmtSelectUserInfoByUsername = `
 		SELECT
-			second_factor_method,
+		   COALESCE((SELECT second_factor_method FROM %s WHERE username = ?), '') AS second_factor_method,
 		   (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_totp,
 		   (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_webauthn,
-		   (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_duo
-		FROM %s
-		WHERE username = ?;`
+		   (SELECT EXISTS (SELECT id FROM %s WHERE username = ?)) AS has_duo;`
 
 	queryFmtSelectPreferred2FAMethod = `
 		SELECT second_factor_method
