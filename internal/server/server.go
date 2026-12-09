@@ -23,7 +23,7 @@ import (
 func New(config *schema.Configuration, providers middlewares.Providers) (server *fasthttp.Server, listener net.Listener, paths []string, isTLS bool, err error) {
 	var handler fasthttp.RequestHandler
 
-	if err = providers.Templates.LoadTemplatedAssets(assets); err != nil {
+	if err = providers.Templates.LoadTemplatedAssets(templatedAssets()); err != nil {
 		return nil, nil, nil, false, fmt.Errorf("error occurred initializing main server: error occurred loading templated assets: %w", err)
 	}
 
