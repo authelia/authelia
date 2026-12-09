@@ -41,6 +41,9 @@ internal/server/public_html/static/
 internal/server/public_html/favicon.ico
 internal/server/public_html/manifest.json
 internal/server/public_html/robots.txt
+internal/server/public_html/api/*
+!internal/server/public_html/api/index.html
+!internal/server/public_html/api/openapi.yml
 
 .suite
 .kube
