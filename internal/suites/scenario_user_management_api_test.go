@@ -82,8 +82,12 @@ func (s *UserManagementAPIScenario) TearDownSubTest() {
 
 func (s *UserManagementAPIScenario) cleanupTestFixtures() {
 	s.loginAdmin()
-	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
-	s.apiRequest("DELETE", fmt.Sprintf("/api/admin/users/%s", testUserUsername2), nil)
+
+	for _, username := range []string{testUserUsername, testUserUsername2} {
+		res, body := s.apiRequest(http.MethodDelete, fmt.Sprintf("/api/admin/users/%s", username), nil)
+		s.Assert().Contains([]int{http.StatusOK, http.StatusNotFound}, res.StatusCode, "Failed to clean up user '%s': %s", username, string(body))
+	}
+
 	s.logout()
 }
 
@@ -394,6 +398,7 @@ func (s *UserManagementAPIScenario) TestShouldChangeUser() {
 		mask            string
 		status          int
 		groupValidation bool
+		initial         func(user authentication.UserDetailsExtended)
 		expected        func(user authentication.UserDetailsExtended)
 	}{
 		{
@@ -618,6 +623,11 @@ func (s *UserManagementAPIScenario) TestShouldChangeUser() {
 			name:     "ShouldUpdateExtraFields",
 			username: testUserUsername,
 			create:   newTestUser(nil),
+			initial: func(user authentication.UserDetailsExtended) {
+				s.Assert().Empty(user.Extra["employee_number"])
+				s.Assert().Empty(user.Extra["employee_type"])
+				s.Assert().Empty(user.Extra["test_flag"])
+			},
 			body: map[string]any{
 				"extra": map[string]any{
 					"employee_number": 42,
@@ -660,6 +670,10 @@ func (s *UserManagementAPIScenario) TestShouldChangeUser() {
 			if tc.setup != nil {
 				res, body := s.apiRequest(http.MethodPatch, fmt.Sprintf("/api/admin/users/%s?update_mask=%s", tc.username, tc.setupMask), tc.setup)
 				s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
+			}
+
+			if tc.initial != nil {
+				tc.initial(s.doGetUser(tc.username))
 			}
 
 			res, body := s.apiRequest(http.MethodPatch, fmt.Sprintf("/api/admin/users/%s?update_mask=%s", tc.username, tc.mask), tc.body)
@@ -793,6 +807,9 @@ func (s *UserManagementAPIScenario) TestShouldDeleteUser() {
 			}
 
 			if tc.create {
+				res, body = s.apiRequest(http.MethodDelete, fmt.Sprintf("/api/admin/users/%s", tc.identifier), nil)
+				s.Assert().Equal(http.StatusNotFound, res.StatusCode, "Deleting an already deleted user should return not found: %s", string(body))
+
 				res, body = s.apiRequest(http.MethodGet, fmt.Sprintf("/api/admin/users/%s", testUserUsername), nil)
 				s.Assert().Equal(http.StatusNotFound, res.StatusCode, string(body))
 			}
