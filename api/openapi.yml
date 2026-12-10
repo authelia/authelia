@@ -5384,6 +5384,12 @@ components:
               type: boolean
               examples:
                 - false
+            settings_require_second_factor:
+              description: >
+                Whether the session must perform second factor authentication before it can access the user settings.
+              type: boolean
+              examples:
+                - false
             administration:
               description: >
                 The administration features available to the user. It is only present in the GET response, and only

@@ -212,11 +212,15 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 		Build()
 
 	middlewareElevated1FA := newPortalAPIBridgeBuilder(config, providers).
-		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireElevated).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireSettingsSecondFactor, middlewares.RequireElevated).
 		Build()
 
 	middlewarePasswordChange := newPortalAPIBridgeBuilder(config, providers).
 		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireElevatedOrPasswordChangeRequired).
+		Build()
+
+	middlewareSettingsSecondFactor := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireSettingsSecondFactor).
 		Build()
 
 	r.HEAD("/api/health", middlewareAPI(handlers.HealthGET))
@@ -343,7 +347,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 			WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SecondFactorRecoveryCode), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.Require1FA).
 			Build()
 
-		r.GET("/api/secondfactor/recovery-codes", middleware1FA(handlers.RecoveryCodesStatusGET))
+		r.GET("/api/secondfactor/recovery-codes", middlewareSettingsSecondFactor(handlers.RecoveryCodesStatusGET))
 		r.POST("/api/secondfactor/recovery-codes/generate", middlewareElevated1FA(handlers.RecoveryCodesGenerationPOST))
 		r.POST("/api/secondfactor/recovery-code", middlewareRateLimitRecoveryCode(handlers.RecoveryCodePOST))
 	}
@@ -370,7 +374,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 			r.POST("/api/secondfactor/password", middlewareRateLimitPassword(handlers.SecondFactorPasswordPOST(delayerPassword)))
 		}
 
-		r.GET("/api/secondfactor/webauthn/credentials", middleware1FA(handlers.WebAuthnCredentialsGET))
+		r.GET("/api/secondfactor/webauthn/credentials", middlewareSettingsSecondFactor(handlers.WebAuthnCredentialsGET))
 
 		r.PUT("/api/secondfactor/webauthn/credential/register", middlewareElevated1FA(handlers.WebAuthnRegistrationPUT))
 		r.POST("/api/secondfactor/webauthn/credential/register", middlewareElevated1FA(handlers.WebAuthnRegistrationPOST))
@@ -397,7 +401,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 		r.GET("/api/identity/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentitySharedCallbackGET))
 		r.POST("/api/identity/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentitySharedCallbackPOST))
 
-		r.GET("/api/user/identity/links", middleware1FA(handlers.UserExternalIdentityLinksGET))
+		r.GET("/api/user/identity/links", middlewareSettingsSecondFactor(handlers.UserExternalIdentityLinksGET))
 		r.PUT("/api/user/identity/link", middlewareElevated1FA(handlers.UserExternalIdentityLinkPUT))
 		r.DELETE("/api/user/identity/link/pending", middleware1FA(handlers.UserExternalIdentityLinkPendingDELETE))
 		r.DELETE("/api/user/identity/link/{linkID}", middlewareElevated1FA(handlers.UserExternalIdentityLinkDELETE))
