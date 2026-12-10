@@ -110,8 +110,8 @@ const (
 )
 
 const (
-	frequencyGarbageCollectionOAuth2DPoP = time.Minute * 30
-	backChannelLogoutConcurrencyDefault  = 10
+	frequencyGarbageCollectionOAuth2    = time.Minute * 30
+	backChannelLogoutConcurrencyDefault = 10
 )
 
 // Redirect URI prefix strings.

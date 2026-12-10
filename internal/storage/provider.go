@@ -473,6 +473,12 @@ type Provider interface {
 	// client. It returns ErrNoRowsAffected when the value is already recorded for the client and has not expired.
 	SaveOAuth2RequestReplay(ctx context.Context, replay model.OAuth2RequestReplay) (err error)
 
+	// DeleteExpiredOAuth2BlacklistedJTIs removes every OAuth2.0 blacklisted JTI which expired at or before now.
+	DeleteExpiredOAuth2BlacklistedJTIs(ctx context.Context, now time.Time) (err error)
+
+	// DeleteExpiredOAuth2RequestReplays removes every OAuth2.0 request replay record which expired at or before now.
+	DeleteExpiredOAuth2RequestReplays(ctx context.Context, now time.Time) (err error)
+
 	/*
 		Implementation for User Sessions.
 	*/

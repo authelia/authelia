@@ -1598,24 +1598,27 @@ func TestSQLProviderOAuth2RequestReplayLegacyTimeZone(t *testing.T) {
 	}
 }
 
-func TestSQLProviderGarbageCollection(t *testing.T) {
+func TestSQLProviderDeleteExpiredOAuth2BlacklistedJTIsAndRequestReplays(t *testing.T) {
 	provider := newTestSQLiteProviderWithEncryption(t)
 	require.NoError(t, provider.StartupCheck())
 
 	ctx := context.Background()
 
-	assert.Equal(t, time.Hour, provider.GarbageCollectionFrequency(ctx))
-
 	zone := time.FixedZone("UTC-12", -12*60*60)
 
-	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "expired", ExpiresAt: time.Now().Add(-time.Hour)}))
-	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "live", ExpiresAt: time.Now().Add(time.Hour)}))
+	now := time.Now().Truncate(time.Second)
 
-	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired", ExpiresAt: time.Now().Add(-time.Hour)}))
-	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired-zone", ExpiresAt: time.Now().Add(-time.Hour).In(zone)}))
-	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "live", ExpiresAt: time.Now().Add(time.Hour)}))
+	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "expired", ExpiresAt: now.Add(-time.Hour)}))
+	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "expired-now", ExpiresAt: now}))
+	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "live", ExpiresAt: now.Add(time.Hour)}))
 
-	require.NoError(t, provider.GarbageCollection(ctx))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired", ExpiresAt: now.Add(-time.Hour)}))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired-zone", ExpiresAt: now.Add(-time.Hour).In(zone)}))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired-now", ExpiresAt: now}))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "live", ExpiresAt: now.Add(time.Hour)}))
+
+	require.NoError(t, provider.DeleteExpiredOAuth2BlacklistedJTIs(ctx, now))
+	require.NoError(t, provider.DeleteExpiredOAuth2RequestReplays(ctx, now.In(zone)))
 
 	for _, table := range []string{"oauth2_blacklisted_jti", "oauth2_request_replay"} {
 		var count int

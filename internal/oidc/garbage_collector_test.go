@@ -59,10 +59,12 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 		err   string
 	}{
 		{
-			"ShouldCollectBothTables",
+			"ShouldCollectAllTables",
 			func(store *mocks.MockStorage) {
 				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(nil)
 			},
 			"",
 		},
@@ -80,6 +82,25 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(errors.New("nonce error"))
 			},
 			"nonce error",
+		},
+		{
+			"ShouldReturnBlacklistedJTIError",
+			func(store *mocks.MockStorage) {
+				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(errors.New("jti error"))
+			},
+			"jti error",
+		},
+		{
+			"ShouldReturnRequestReplayError",
+			func(store *mocks.MockStorage) {
+				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(errors.New("replay error"))
+			},
+			"replay error",
 		},
 	}
 

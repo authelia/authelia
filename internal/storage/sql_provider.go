@@ -192,8 +192,8 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertOAuth2BlacklistedJTI: fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
 		sqlInsertOAuth2RequestReplay:  fmt.Sprintf(queryFmtInsertOAuth2RequestReplay, tableOAuth2RequestReplay),
 
-		sqlDeleteOAuth2BlacklistedJTIExpired: fmt.Sprintf(queryFmtDeleteOAuth2BlacklistedJTIExpired, tableOAuth2BlacklistedJTI),
-		sqlDeleteOAuth2RequestReplayExpired:  fmt.Sprintf(queryFmtDeleteOAuth2RequestReplayExpired, tableOAuth2RequestReplay),
+		sqlDeleteExpiredOAuth2BlacklistedJTIs: fmt.Sprintf(queryFmtDeleteExpiredOAuth2BlacklistedJTIs, tableOAuth2BlacklistedJTI),
+		sqlDeleteExpiredOAuth2RequestReplays:  fmt.Sprintf(queryFmtDeleteExpiredOAuth2RequestReplays, tableOAuth2RequestReplay),
 
 		sqlUpdateOAuth2RefreshTokenSessionRequest: fmt.Sprintf(queryFmtUpdateOAuth2RefreshTokenSessionRequest, tableOAuth2RefreshTokenSession),
 		sqlDecideOAuth2DeviceCodeSession:          fmt.Sprintf(queryFmtDecideOAuth2DeviceCodeSession, tableOAuth2DeviceCodeSession),
@@ -545,8 +545,8 @@ type SQLProvider struct {
 	sqlInsertOAuth2BlacklistedJTI string
 	sqlInsertOAuth2RequestReplay  string
 
-	sqlDeleteOAuth2BlacklistedJTIExpired string
-	sqlDeleteOAuth2RequestReplayExpired  string
+	sqlDeleteExpiredOAuth2BlacklistedJTIs string
+	sqlDeleteExpiredOAuth2RequestReplays  string
 
 	sqlUpdateOAuth2RefreshTokenSessionRequest string
 	sqlDecideOAuth2DeviceCodeSession          string
@@ -2367,21 +2367,21 @@ func (p *SQLProvider) SaveOAuth2RequestReplay(ctx context.Context, replay model.
 	return nil
 }
 
-// GarbageCollectionFrequency returns how often GarbageCollection should be performed.
-func (p *SQLProvider) GarbageCollectionFrequency(ctx context.Context) (frequency time.Duration) {
-	return time.Hour
-}
-
-// GarbageCollection deletes expired OAuth 2.0 blacklisted JTI and request replay records.
-func (p *SQLProvider) GarbageCollection(ctx context.Context) (err error) {
-	now := time.Now().UTC()
-
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteOAuth2BlacklistedJTIExpired, now); err != nil {
-		return fmt.Errorf("error deleting expired rows from table '%s': %w", tableOAuth2BlacklistedJTI, err)
+// DeleteExpiredOAuth2BlacklistedJTIs removes every OAuth2.0 blacklisted JTI which expired at or before now. A JTI is
+// only blacklisted to reject the assertion presenting it a second time before the assertion expires.
+func (p *SQLProvider) DeleteExpiredOAuth2BlacklistedJTIs(ctx context.Context, now time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2BlacklistedJTIs, now.UTC()); err != nil {
+		return fmt.Errorf("error deleting expired oauth2 blacklisted jtis: %w", err)
 	}
 
-	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteOAuth2RequestReplayExpired, now); err != nil {
-		return fmt.Errorf("error deleting expired rows from table '%s': %w", tableOAuth2RequestReplay, err)
+	return nil
+}
+
+// DeleteExpiredOAuth2RequestReplays removes every OAuth2.0 request replay record which expired at or before now. A
+// value is only recorded to reject it being used a second time before it expires.
+func (p *SQLProvider) DeleteExpiredOAuth2RequestReplays(ctx context.Context, now time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2RequestReplays, now.UTC()); err != nil {
+		return fmt.Errorf("error deleting expired oauth2 request replays: %w", err)
 	}
 
 	return nil

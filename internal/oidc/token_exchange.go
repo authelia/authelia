@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 
 	oauthelia2 "authelia.com/provider/oauth2"
+
+	"github.com/authelia/authelia/v4/internal/authentication"
 )
 
 // HydrateTokenExchangeSessionWithRequestingClient re-establishes the identity of the client performing an RFC 8693
@@ -88,6 +90,17 @@ func TokenExchangeSubjectClientCredentials(session *Session) (cc bool) {
 	subject := tokenExchangeSubjectSession(session)
 
 	return subject != nil && subject.ClientCredentials
+}
+
+// TokenExchangeSubjectAuthenticationLevel returns the authentication level recorded on the stored subject token's
+// grant, or authentication.NotAuthenticated when the subject token was not a stored token or the grant predates the
+// level being recorded.
+func TokenExchangeSubjectAuthenticationLevel(session *Session) (level authentication.Level) {
+	if subject := tokenExchangeSubjectSession(session); subject != nil {
+		return subject.AuthenticationLevel
+	}
+
+	return authentication.NotAuthenticated
 }
 
 // IsTokenExchangeTxnTokenReplacement returns true if the RFC 8693 Token Exchange presents a Transaction Token as the
