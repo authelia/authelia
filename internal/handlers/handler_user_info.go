@@ -20,14 +20,15 @@ import (
 
 // UserInfoResponseBody is the response of the self-service user information endpoints.
 type UserInfoResponseBody struct {
-	DisplayName      string   `json:"display_name"`
-	Emails           []string `json:"emails"`
-	Method           string   `json:"method"`
-	HasTOTP          bool     `json:"has_totp"`
-	HasWebAuthn      bool     `json:"has_webauthn"`
-	HasDuo           bool     `json:"has_duo"`
-	HasRecoveryCodes bool     `json:"has_recovery_codes"`
-	LowRecoveryCodes bool     `json:"low_recovery_codes"`
+	DisplayName                 string   `json:"display_name"`
+	Emails                      []string `json:"emails"`
+	Method                      string   `json:"method"`
+	HasTOTP                     bool     `json:"has_totp"`
+	HasWebAuthn                 bool     `json:"has_webauthn"`
+	HasDuo                      bool     `json:"has_duo"`
+	HasRecoveryCodes            bool     `json:"has_recovery_codes"`
+	LowRecoveryCodes            bool     `json:"low_recovery_codes"`
+	SettingsRequireSecondFactor bool     `json:"settings_require_second_factor"`
 }
 
 // UserInfoGETResponseBody is the response of GET /api/user/info, which adds the optional administration object.
@@ -46,14 +47,15 @@ type UserInfoAdministration struct {
 
 func newUserInfoResponseBody(info model.UserInfo, emails []string) UserInfoResponseBody {
 	return UserInfoResponseBody{
-		DisplayName:      info.DisplayName,
-		Emails:           emails,
-		Method:           info.Method,
-		HasTOTP:          info.HasTOTP,
-		HasWebAuthn:      info.HasWebAuthn,
-		HasDuo:           info.HasDuo,
-		HasRecoveryCodes: info.HasRecoveryCodes,
-		LowRecoveryCodes: info.LowRecoveryCodes,
+		DisplayName:                 info.DisplayName,
+		Emails:                      emails,
+		Method:                      info.Method,
+		HasTOTP:                     info.HasTOTP,
+		HasWebAuthn:                 info.HasWebAuthn,
+		HasDuo:                      info.HasDuo,
+		HasRecoveryCodes:            info.HasRecoveryCodes,
+		LowRecoveryCodes:            info.LowRecoveryCodes,
+		SettingsRequireSecondFactor: info.SettingsRequireSecondFactor,
 	}
 }
 

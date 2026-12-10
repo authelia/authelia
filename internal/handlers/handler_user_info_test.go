@@ -286,7 +286,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"dev", "admins"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":true,"group_management":true}}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false,"administration":{"user_management":true,"group_management":true}}`,
 		},
 		{
 			Name: "ShouldIncludeAdministrationWithoutManagementForAdmin",
@@ -295,7 +295,7 @@ func TestUserInfoGET(t *testing.T) {
 				config.Administration.AdminGroup = "admins"
 			},
 			Groups:   []string{"admins"},
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
+			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false,"administration":{"user_management":false,"group_management":false}}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationForNonAdmin",
@@ -306,7 +306,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"dev"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationWhenDisabled",
@@ -317,7 +317,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"admins"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 		{
 			Name: "ShouldNotIncludeAdminListFields",
@@ -326,7 +326,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"admins", "dev"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 	}
 
@@ -377,7 +377,7 @@ func TestUserInfoPOST(t *testing.T) {
 	}{
 		{
 			Name:     "ShouldMatchMasterResponseShape",
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 	}
 
