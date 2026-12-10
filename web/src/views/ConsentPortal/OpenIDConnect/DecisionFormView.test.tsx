@@ -112,15 +112,11 @@ const response = (overrides: Partial<any> = {}) => ({
     ...overrides,
 });
 
-const completionQuery = (decision: string) => {
-    const query = new URLSearchParams();
-
-    query.set("flow", "openid-connect");
-    query.set("subflow", "device_authorization");
-    query.set("decision", decision);
-
-    return query;
-};
+const completionQuery = (decision: string) => ({
+    decision,
+    flow: "openid-connect",
+    subflow: "device_authorization",
+});
 
 const renderView = (level: AuthenticationLevel = AuthenticationLevel.TwoFactor) =>
     render(<DecisionFormView state={{ authentication_level: level } as any} userInfo={userInfo} />);
@@ -943,4 +939,23 @@ it("does not render the client logo when client_logo_uri is omitted", async () =
     const { container } = await renderLoaded();
 
     expect(container.querySelector("#openid-consent-client-logo")).toBeNull();
+});
+
+it("reports inline and does not reauthenticate when the password is longer than the maximum bytes", async () => {
+    await renderLoaded(response({ require_login: true }));
+
+    await acceptToReauthentication();
+
+    await act(async () => {
+        fireEvent.change(screen.getByLabelText("Password"), { target: { value: "é".repeat(129) } });
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /Submit/ }));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The password must not be longer than {{max}} bytes");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(postFirstFactorReauthenticate).not.toHaveBeenCalled();
+    expect(postConsentResponseAccept).not.toHaveBeenCalled();
 });

@@ -92,15 +92,15 @@ func (p *LDAPUserProvider) logStartupCheckDiscovery(discovery LDAPDiscovery) {
 		p.log.Warn("The configured LDAP server does not support discovery via searching the RootDSE.")
 	}
 
-	if !discovery.Extensions.PwdModify && !p.disableResetPassword &&
+	if !discovery.Extensions.PwdModify && !p.passwordWritesDisabled &&
 		p.config.Implementation != schema.LDAPImplementationActiveDirectory {
 		p.log.Warn("Your LDAP server implementation may not support a method for password hashing " +
 			"known to Authelia, it's strongly recommended you ensure your directory server hashes the password " +
 			"attribute when users reset their password via Authelia.")
 	}
 
-	if discovery.Extensions.TLS && !p.config.StartTLS && !p.config.Address.IsExplicitlySecure() {
-		p.log.Error("Your LDAP Server supports TLS but you don't appear to be utilizing it. We strongly " +
+	if discovery.Extensions.TLS && !p.config.StartTLS && p.config.Address.Scheme() == schema.AddressSchemeLDAP {
+		p.log.WithField("address", p.config.Address.String()).Warn("Your LDAP Server advertises support for StartTLS but it is not being used. We strongly " +
 			"recommend using the scheme 'ldaps://' or enabling the StartTLS option to secure connections with your " +
 			"LDAP Server.")
 	}

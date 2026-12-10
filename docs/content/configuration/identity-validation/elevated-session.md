@@ -27,6 +27,20 @@ stored in the session which allows the privileged actions. The elevation itself 
 only lasts for a finite amount of time. Users at this time may not revoke the elevated session manually, but may revoke
 the One-Time Code so that it cannot be used to create a new elevated session.
 
+{{< callout context="note" title="Note" icon="outline/info-circle" >}}
+None of the options on this page apply to the administrator elevation. Administrators who use the
+[administration](../miscellaneous/administration.md) features have their own elevated session which is configured with
+the `administration.elevated_session` options, documented on the [administration](../miscellaneous/administration.md)
+page.
+
+The administrator elevation always requires reauthentication, which is configured by the
+`administration.elevated_session` options `require_reauthentication` and `reauthentication_lifespan`. A wrong password
+entered while reauthenticating counts as a failed authentication attempt for [regulation](../security/regulation.md),
+like any other password check. The administrator `reauthentication_lifespan` must not be lower than the administrator
+`elevation_lifespan` and defaults to it. The options of this page are not affected by that, their defaults and
+validation are unchanged.
+{{< /callout >}}
+
 ## Configuration
 
 {{< config-alert-example >}}
@@ -62,8 +76,13 @@ The lifespan of the elevation after initially validating the One-Time Code befor
 
 {{< confkey type="integer" default="8" required="no" >}}
 
-The number of characters the random One-Time Code has. Maximum value is currently 20, but we recommend keeping it
-between 8 and 12. It's strongly discouraged to reduce it below 8.
+The number of characters the random One-Time Code has. The value must be between 6 and 12 and any other value, including
+0, is a startup error. We recommend keeping it at 8 or higher.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+This is stricter than earlier releases, where 0 meant the default of 8 and values up to 20 were accepted. A
+configuration which sets 0, a value from 1 to 5, or a value from 13 to 20 no longer starts.
+{{< /callout >}}
 
 ### require_second_factor
 
@@ -95,6 +114,9 @@ instead.
 
 As with [require_second_factor](#require_second_factor), enabling this option makes the second factor methods
 available for registration in the user settings even when no access control rule uses the `two_factor` policy.
+
+This option has no counterpart for the administrator elevation, which never skips the One-Time Code process on the
+basis of second factor authentication alone.
 
 This option can be combined with the [require_second_factor](#require_second_factor) option to make second factor
 authentication both necessary and sufficient for elevation: users with a configured second factor method must perform

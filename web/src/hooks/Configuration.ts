@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRemoteCall } from "@hooks/RemoteCall";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+
 import { getConfiguration } from "@services/Configuration";
 
-export function useConfiguration() {
-    return useRemoteCall(getConfiguration);
+export const configurationQuery = queryOptions({ queryFn: getConfiguration, queryKey: ["configuration"] });
+
+export function useConfiguration(enabled: boolean = true) {
+    return useQuery({ ...configurationQuery, enabled });
 }

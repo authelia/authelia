@@ -4,13 +4,13 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@components/UI/Spinner";
 import { ExternalIdentityError, ExternalIdentityLinkProvider } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useQueryParam } from "@hooks/QueryParam";
-import { useRemoteCall } from "@hooks/RemoteCall";
 import { useUserInfoPOST } from "@hooks/UserInfo";
 import {
     deleteExternalIdentityLinkPending,
@@ -30,14 +30,23 @@ const ExternalIdentityView = function () {
     const { t: translate } = useTranslation("settings");
     const { createErrorNotification, createSuccessNotification } = useNotifications();
 
-    const [userInfo, fetchUserInfo, , fetchUserInfoError] = useUserInfoPOST();
-    const [links, fetchLinks, , fetchLinksError] = useRemoteCall(getExternalIdentityLinks);
-    const [providers, fetchProviders, , fetchProvidersError] = useRemoteCall(getExternalIdentityProviders);
+    const { data: userInfo, error: fetchUserInfoError } = useUserInfoPOST();
+    const {
+        data: links,
+        error: fetchLinksError,
+        refetch: refetchLinks,
+    } = useQuery({
+        queryFn: ({ signal }) => getExternalIdentityLinks(signal),
+        queryKey: ["user", "external-identity", "links"],
+    });
+    const { data: providers, error: fetchProvidersError } = useQuery({
+        queryFn: ({ signal }) => getExternalIdentityProviders(signal),
+        queryKey: ["external-identity", "providers"],
+    });
 
     const linkError = useQueryParam(ExternalIdentityError);
     const linkProvider = useQueryParam(ExternalIdentityLinkProvider);
 
-    const [refreshState, setRefreshState] = useState(0);
     const [linking, setLinking] = useState<string>();
 
     const [elevation, setElevation] = useState<UserSessionElevation>();
@@ -51,20 +60,8 @@ const ExternalIdentityView = function () {
     const [deleteLinkID, setDeleteLinkID] = useState<number>();
 
     const handleRefreshState = useCallback(() => {
-        setRefreshState((refreshState) => refreshState + 1);
-    }, []);
-
-    useEffect(() => {
-        fetchUserInfo();
-    }, [fetchUserInfo]);
-
-    useEffect(() => {
-        fetchLinks();
-    }, [fetchLinks, refreshState]);
-
-    useEffect(() => {
-        fetchProviders();
-    }, [fetchProviders]);
+        void refetchLinks();
+    }, [refetchLinks]);
 
     useEffect(() => {
         if (fetchUserInfoError) {

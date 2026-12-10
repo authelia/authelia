@@ -2,32 +2,37 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { renderHook } from "@testing-library/react";
-import { useSearchParams } from "react-router";
+import { usePortalSearch, useQueryParam } from "@hooks/QueryParam";
+import { renderHookWithRouter } from "@utils/Testing";
 
-import { useQueryParam } from "@hooks/QueryParam";
+it("returns value when query param is present", async () => {
+    const { result } = await renderHookWithRouter(() => useQueryParam("test"), { path: "/?test=hello" });
 
-vi.mock("react-router", () => ({
-    useSearchParams: vi.fn(),
-}));
-
-it("returns value when query param is present", () => {
-    const mockSearchParams = new URLSearchParams("test=hello");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useQueryParam("test"));
     expect(result.current).toBe("hello");
 });
 
-it("returns null when query param is absent", () => {
-    const mockSearchParams = new URLSearchParams("");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useQueryParam("test"));
-    expect(result.current).toBeNull();
+it("returns undefined when query param is absent", async () => {
+    const { result } = await renderHookWithRouter(() => useQueryParam("test"), { path: "/" });
+
+    expect(result.current).toBeUndefined();
 });
 
-it("returns undefined when query param is empty string", () => {
-    const mockSearchParams = new URLSearchParams("test=");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useQueryParam("test"));
+it("returns undefined when query param is empty string", async () => {
+    const { result } = await renderHookWithRouter(() => useQueryParam("test"), { path: "/?test=" });
+
     expect(result.current).toBeUndefined();
+});
+
+it("keeps numeric looking values as strings", async () => {
+    const { result } = await renderHookWithRouter(() => useQueryParam("flow_id"), { path: "/?flow_id=123" });
+
+    expect(result.current).toBe("123");
+});
+
+it("returns every search param as a string", async () => {
+    const { result } = await renderHookWithRouter(() => usePortalSearch(), {
+        path: "/?rd=https%3A%2F%2Fapp.example.com%2F&remember=true&empty=",
+    });
+
+    expect(result.current).toEqual({ empty: "", rd: "https://app.example.com/", remember: "true" });
 });

@@ -112,7 +112,7 @@ type RegisterRoutesBridgedFunc = func(r *router.Router, config *schema.Configura
 func handlerMain(config *schema.Configuration, providers middlewares.Providers) (handler fasthttp.RequestHandler, err error) {
 	var r *router.Router
 
-	if r, err = handlerRouter(config, providers); err != nil {
+	if r, err = newRouterMain(config, providers); err != nil {
 		return nil, err
 	}
 
@@ -128,7 +128,7 @@ func handlerMain(config *schema.Configuration, providers middlewares.Providers) 
 }
 
 //nolint:gocyclo
-func handlerRouter(config *schema.Configuration, providers middlewares.Providers) (r *router.Router, err error) {
+func newRouterMain(config *schema.Configuration, providers middlewares.Providers) (r *router.Router, err error) {
 	optsTemplatedFile := NewTemplatedFileOptions(config)
 
 	serveIndexHandler := ServeTemplatedFile(providers.Templates.GetAssetIndexTemplate(), optsTemplatedFile)
@@ -280,11 +280,17 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 	r.POST("/api/firstfactor/reauthenticate", middleware1FA(handlers.FirstFactorReauthenticatePOST(delayerPassword)))
 	r.POST("/api/logout", middlewareAPI(middlewares.RequireCSRFToken(handlers.LogoutPOST)))
 
-	if !config.AuthenticationBackend.PasswordReset.Disable && config.AuthenticationBackend.PasswordReset.CustomURL.String() == "" {
+	resetSelfService, resetAdmin := middlewares.IsPasswordResetSelfServiceEnabled(config), middlewares.IsPasswordResetAdminEnabled(config)
+
+	if resetSelfService {
 		rateLimitResetPasswordStart := middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()
-		rateLimitResetPasswordFinish := middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordFinish), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()
 
 		r.POST("/api/reset-password/identity/start", middlewareAPI(middlewares.RequireCSRFToken(rateLimitResetPasswordStart(handlers.ResetPasswordIdentityStart))))
+	}
+
+	if resetSelfService || resetAdmin {
+		rateLimitResetPasswordFinish := middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordFinish), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()
+
 		r.POST("/api/reset-password/identity/finish", middlewareAPI(middlewares.RequireCSRFToken(rateLimitResetPasswordFinish(handlers.ResetPasswordIdentityFinish))))
 
 		r.POST("/api/reset-password", middlewareAPI(middlewares.RequireCSRFToken(handlers.ResetPasswordPOST)))
@@ -292,13 +298,20 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 	}
 
 	if !config.AuthenticationBackend.PasswordChange.Disable {
-		r.POST("/api/change-password", middlewarePasswordChange(handlers.ChangePasswordPOST))
+		delayerPasswordChange := middlewares.NewTimingAttackDelay(10, time.Second).SetRecord(true)
+
+		r.POST("/api/change-password", middlewarePasswordChange(handlers.ChangePasswordPOST(delayerPasswordChange)))
 	}
 
 	r.GET("/api/user/info", middleware1FA(handlers.UserInfoGET))
 	r.POST("/api/user/info", middleware1FA(handlers.UserInfoPOST))
 	r.POST("/api/user/info/2fa_method", middleware1FA(handlers.MethodPreferencePOST))
 
+	if config.Administration.Enabled {
+		registerAdminRoutes(r, config, providers)
+	}
+
+	// User Session Elevation.
 	middlewareElevatePOST := newPortalAPIBridgeBuilder(config, providers).
 		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.Require1FA).
 		Build()
@@ -423,6 +436,57 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 	r.NotFound = handleNotFound(bridge(serveIndexHandler))
 
 	return r, nil
+}
+
+func registerAdminRoutes(r *router.Router, config *schema.Configuration, providers middlewares.Providers) {
+	middlewareAdminUser := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminUser).
+		Build()
+
+	middlewareAdminElevationStart := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser).
+		Build()
+
+	middlewareAdminElevationFinish := newPortalAPIBridgeBuilder(config, providers).
+		WithPreMiddlewares(middlewares.ArbitraryDelay(time.Second)).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SessionElevationFinish), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminUser).
+		Build()
+
+	middlewareAdminElevated := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireAdminElevated).
+		Build()
+
+	middlewareAdminReset := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ResetPasswordStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.RequireAdminElevated).
+		Build()
+
+	r.GET("/api/admin/session/elevation", middlewareAdminUser(handlers.AdminSessionElevationGET))
+	r.POST("/api/admin/session/elevation", middlewareAdminElevationStart(handlers.AdminSessionElevationPOST))
+	r.PUT("/api/admin/session/elevation", middlewareAdminElevationFinish(handlers.AdminSessionElevationPUT))
+	r.DELETE("/api/admin/session/elevation", middlewareAdminUser(handlers.AdminSessionElevationDELETE))
+
+	if !config.Administration.IsUserManagementEnabled() {
+		return
+	}
+
+	r.GET("/api/admin/user-fields", middlewareAdminElevated(handlers.UserManagementAttributesGET))
+
+	r.GET("/api/admin/users", middlewareAdminElevated(handlers.AllUsersInfoGET))
+	r.POST("/api/admin/users", middlewareAdminElevated(handlers.NewUserPOST))
+
+	r.GET("/api/admin/users/{username}", middlewareAdminElevated(handlers.GetUserGET))
+	r.PATCH("/api/admin/users/{username}", middlewareAdminElevated(handlers.ChangeUserPATCH))
+	r.DELETE("/api/admin/users/{username}", middlewareAdminElevated(handlers.DeleteUserDELETE))
+
+	if config.AuthenticationBackend.File == nil {
+		r.GET("/api/admin/groups", middlewareAdminElevated(handlers.GetGroupsGET))
+		r.POST("/api/admin/groups", middlewareAdminElevated(handlers.NewGroupPOST))
+		r.DELETE("/api/admin/groups/{group}", middlewareAdminElevated(handlers.DeleteGroupDELETE))
+	}
+
+	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
+
+	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
 }
 
 // RegisterOpenIDConnectRoutes handles registration of OpenID Connect 1.0 routes.

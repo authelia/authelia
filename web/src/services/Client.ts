@@ -2,15 +2,20 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import axios from "axios";
+import axios, { AxiosResponse } from "axios";
 
 import { CSRFHeaderName } from "@constants/constants";
-import { ServiceResponse, hasServiceError, toData } from "@services/Api";
+import { ServiceResponse, WarningResponse, hasServiceError, toData } from "@services/Api";
+import { ErrorCode } from "@services/ErrorCode";
 import { ServiceError } from "@services/ServiceError";
 import { getCSRFCookieName } from "@utils/Configuration";
 
 axios.defaults.xsrfCookieName = getCSRFCookieName();
 axios.defaults.xsrfHeaderName = CSRFHeaderName;
+
+export interface WarningResult {
+    warning?: ErrorCode;
+}
 
 export async function PutWithOptionalResponse<T = undefined>(
     path: string,
@@ -35,10 +40,26 @@ export async function PostWithOptionalResponse<T = undefined>(
 ): Promise<T | undefined> {
     const res = await axios.post<ServiceResponse<T>>(path, body, { signal });
 
-    if (res.status !== 200 || hasServiceError(res).errored) {
+    if ((res.status !== 200 && res.status !== 201) || hasServiceError(res).errored) {
         const { code, message } = hasServiceError(res);
 
         throw new ServiceError(`Failed POST to ${path}. Code: ${res.status}. Message: ${message}`, res.status, code);
+    }
+
+    return toData<T>(res);
+}
+
+export async function PatchWithOptionalResponse<T = undefined>(
+    path: string,
+    body?: any,
+    signal?: AbortSignal,
+): Promise<T | undefined> {
+    const res = await axios.patch<ServiceResponse<T>>(path, body, { signal });
+
+    if (res.status !== 200 || hasServiceError(res).errored) {
+        const { code, message } = hasServiceError(res);
+
+        throw new ServiceError(`Failed PATCH to ${path}. Code: ${res.status}. Message: ${message}`, res.status, code);
     }
 
     return toData<T>(res);
@@ -58,6 +79,37 @@ export async function DeleteWithOptionalResponse<T = undefined>(
     }
 
     return toData<T>(res);
+}
+
+export async function PostWithWarning(path: string, body?: unknown, signal?: AbortSignal): Promise<WarningResult> {
+    const res = await axios.post<ServiceResponse<undefined> | WarningResponse>(path, body, { signal });
+
+    return toWarningResult("POST", path, res, [200, 201, 207]);
+}
+
+export async function DeleteWithWarning(path: string, body?: unknown, signal?: AbortSignal): Promise<WarningResult> {
+    const res = await axios.delete<ServiceResponse<undefined> | WarningResponse>(path, { data: body, signal });
+
+    return toWarningResult("DELETE", path, res, [200, 207]);
+}
+
+function toWarningResult(
+    method: string,
+    path: string,
+    res: AxiosResponse<ServiceResponse<undefined> | WarningResponse>,
+    statuses: number[],
+): WarningResult {
+    const { code, errored, message } = hasServiceError(res as AxiosResponse<ServiceResponse<undefined>>);
+
+    if (!statuses.includes(res.status) || errored) {
+        throw new ServiceError(
+            `Failed ${method} to ${path}. Code: ${res.status}. Message: ${message}`,
+            res.status,
+            code,
+        );
+    }
+
+    return res.status === 207 && "code" in res.data ? { warning: res.data.code } : {};
 }
 
 export async function Post<T>(path: string, body?: any, signal?: AbortSignal) {

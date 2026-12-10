@@ -20,12 +20,779 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestLDAPUserManagementRequiredAttributesValidation(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Setup    func(config *schema.Configuration)
+		Expected []string
+	}{
+		{
+			Name: "ShouldAcceptMappedAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"username", "password", "mail", "given_name", "family_name", "street_address", "locality", "common_name"}
+			},
+		},
+		{
+			Name: "ShouldRejectUnmappedAttribute",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"mail", "phone_number"}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name: "ShouldAcceptExtraAttributesByName",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"employee_id", "isActive"}
+			},
+		},
+		{
+			Name: "ShouldRejectEmptyAttributeName",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra[""] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{""}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute '' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name: "ShouldRejectUnsatisfiableAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"address", "address.street_address", "groups", "full_name", "emails", "employeeNumber", "extra.employee_id"}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'address' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'address.street_address' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'groups' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'full_name' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'emails' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'employeeNumber' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'extra.employee_id' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name: "ShouldRejectProtectedExtraAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["userPassword"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["UNICODEPWD"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "ad_secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["userAccountControl"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "account_control", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "integer"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'UNICODEPWD' can't be used when user management is enabled: the attribute controls the password or the state of the account",
+				"authentication_backend: ldap: attributes: extra: attribute 'userAccountControl' can't be used when user management is enabled: the attribute controls the password or the state of the account",
+				"authentication_backend: ldap: attributes: extra: attribute 'userPassword' can't be used when user management is enabled: the attribute controls the password or the state of the account",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributesNamedAsUserManagementAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "password", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["mail"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["cn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "common_name", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'group_name'",
+				"authentication_backend: ldap: attributes: extra: cn: attribute name 'common_name' can't be used when user management is enabled: the name is a user management attribute",
+				"authentication_backend: ldap: attributes: extra: description: attribute name 'password' can't be used when user management is enabled: the name is a user management attribute",
+				"authentication_backend: ldap: attributes: extra: attribute 'mail' can't be used when user management is enabled: the attribute is already mapped by the option 'mail'",
+				"authentication_backend: ldap: attributes: extra: mail: attribute name 'mail' can't be used when user management is enabled: the name is a user management attribute",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributeKeyedPasswordWithoutName",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["password"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: password: attribute name 'password' can't be used when user management is enabled: the name is a user management attribute",
+			},
+		},
+		{
+			Name: "ShouldReportReservedExtraAttributeNameOnce",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["uid"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "username", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: uid: attribute name 'username' is reserved",
+				"authentication_backend: ldap: attributes: extra: attribute 'uid' can't be used when user management is enabled: the attribute is already mapped by the option 'username'",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributesKeyedAsMappedAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.DistinguishedName = "distinguishedName"
+				config.AuthenticationBackend.LDAP.Attributes.Nickname = "initials"
+				config.AuthenticationBackend.LDAP.Attributes.GroupMember = "member"
+				config.AuthenticationBackend.LDAP.Attributes.Extra["GIVENNAME"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "first", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["displayName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "shown_as", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["distinguishedName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "entry_dn", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["member"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "members", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string", MultiValued: true}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["memberOf"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "member_groups", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string", MultiValued: true}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["sn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "last", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["street"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "road", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'GIVENNAME' can't be used when user management is enabled: the attribute is already mapped by the option 'given_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'displayName' can't be used when user management is enabled: the attribute is already mapped by the option 'display_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'distinguishedName' can't be used when user management is enabled: the attribute is already mapped by the option 'distinguished_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'initials' can't be used when user management is enabled: the attribute is already mapped by the option 'nickname'",
+				"authentication_backend: ldap: attributes: extra: attribute 'member' can't be used when user management is enabled: the attribute is already mapped by the option 'group_member'",
+				"authentication_backend: ldap: attributes: extra: attribute 'memberOf' can't be used when user management is enabled: the attribute is already mapped by the option 'member_of'",
+				"authentication_backend: ldap: attributes: extra: attribute 'sn' can't be used when user management is enabled: the attribute is already mapped by the option 'family_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'street' can't be used when user management is enabled: the attribute is already mapped by the option 'street_address'",
+			},
+		},
+		{
+			Name: "ShouldReportEveryOptionMappingTheExtraAttribute",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.DisplayName = "cn"
+				config.AuthenticationBackend.LDAP.Attributes.Extra["cn"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "full", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'display_name'",
+				"authentication_backend: ldap: attributes: extra: attribute 'cn' can't be used when user management is enabled: the attribute is already mapped by the option 'group_name'",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributesWithDuplicateNames",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["badge"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "employee_id", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: employeeNumber: attribute name 'employee_id' can't be used when user management is enabled: the name is already used by the attribute 'badge'",
+			},
+		},
+		{
+			Name: "ShouldRejectExtraAttributeNameMatchingAnotherKey",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.Attributes.Extra["employeeNumber"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "description", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+			Expected: []string{
+				"authentication_backend: ldap: attributes: extra: employeeNumber: attribute name 'description' can't be used when user management is enabled: the name is already used by the attribute 'description'",
+			},
+		},
+		{
+			Name: "ShouldAcceptExtraAttributeKeyedAsUnmappedAttribute",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["initials"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "short", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldNotValidateMappedExtraAttributeKeysWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP.Attributes.Extra["givenName"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "first", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldAcceptNonCollidingExtraAttributeNamedLikeLDAPKey",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP.Attributes.Extra["password"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "legacy_password_hint", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldNotValidateExtraAttributeNamesWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP.Attributes.Extra["description"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "password", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+			},
+		},
+		{
+			Name: "ShouldNotValidateWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP.Attributes.Extra["userPassword"] = schema.AuthenticationBackendLDAPAttributesAttribute{Name: "secret", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}}
+				config.AuthenticationBackend.LDAP.UserManagement.RequiredAttributes = []string{"full_name"}
+			},
+		},
+		{
+			Name: "ShouldAcceptFileAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP = nil
+				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path:            "/tmp/users.yml",
+					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"employee_id": {ValueType: "string"}},
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"username", "password", "display_name", "given_name", "mail", "street_address", "phone_number", "extra.employee_id"},
+					},
+				}
+			},
+		},
+		{
+			Name: "ShouldRejectFileUnsatisfiableAttributes",
+			Setup: func(config *schema.Configuration) {
+				config.AuthenticationBackend.LDAP = nil
+				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path:            "/tmp/users.yml",
+					ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"employee_id": {ValueType: "string"}},
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"common_name", "groups", "address", "address.locality", "full_name", "employee_id", "extra.unknown"},
+					},
+				}
+			},
+			Expected: []string{
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'groups' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'address' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'address.locality' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'full_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'employee_id' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'extra.unknown' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+			},
+		},
+		{
+			Name: "ShouldNotValidateFileWhenUserManagementDisabled",
+			Setup: func(config *schema.Configuration) {
+				config.Administration.EnableUserManagement = false
+				config.AuthenticationBackend.LDAP = nil
+				config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+					Path: "/tmp/users.yml",
+					UserManagement: schema.AuthenticationBackendFileUserManagement{
+						RequiredAttributes: []string{"full_name"},
+					},
+				}
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := newUserManagementLDAPTestConfiguration()
+
+			if tc.Setup != nil {
+				tc.Setup(config)
+			}
+
+			validator := schema.NewStructValidator()
+
+			ValidateAuthenticationBackend(config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.Expected))
+
+			for i, expected := range tc.Expected {
+				assert.EqualError(t, validator.Errors()[i], expected)
+			}
+		})
+	}
+}
+
+func TestValidateAuthenticationBackendUserManagement(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Administration schema.Administration
+		RequiredAttrs  []string
+		Expected       []string
+		NilLDAP        bool
+		NilConfig      bool
+		File           *schema.AuthenticationBackendFile
+	}{
+		{
+			Name:    "ShouldNotPanicWhenLDAPNil",
+			NilLDAP: true,
+		},
+		{
+			Name:      "ShouldNotPanicWhenConfigNil",
+			NilConfig: true,
+		},
+		{
+			Name:           "ShouldValidateWhenAdministrationDisabled",
+			Administration: schema.Administration{},
+			RequiredAttrs:  []string{"mail", "phone_number"},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name:           "ShouldValidateWhenAdministrationEnabled",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+			RequiredAttrs:  []string{"mail", "phone_number"},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute 'phone_number' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured",
+			},
+		},
+		{
+			Name:    "ShouldValidateFileWhenLDAPNil",
+			NilLDAP: true,
+			File: &schema.AuthenticationBackendFile{
+				UserManagement: schema.AuthenticationBackendFileUserManagement{RequiredAttributes: []string{"mail", "common_name"}},
+			},
+			Expected: []string{
+				"authentication_backend: file: user_management: option 'required_attributes' contains the attribute 'common_name' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'",
+			},
+		},
+		{
+			Name:           "ShouldPassValidAttributesWhenAdministrationDisabled",
+			Administration: schema.Administration{},
+			RequiredAttrs:  []string{"mail"},
+			Expected:       nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Administration: tc.Administration,
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Attributes: schema.AuthenticationBackendLDAPAttributes{Mail: "mail"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							RequiredAttributes: tc.RequiredAttrs,
+							UserObjectClasses:  []string{"top", "person"},
+							GroupObjectClasses: []string{"top", "groupOfNames"},
+						},
+					},
+				},
+			}
+
+			if tc.NilLDAP {
+				config.AuthenticationBackend.LDAP = nil
+			}
+
+			config.AuthenticationBackend.File = tc.File
+
+			if tc.NilConfig {
+				config = nil
+			}
+
+			ValidateAuthenticationBackendUserManagement(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Expected, actual)
+		})
+	}
+}
+
+func TestValidateAuthenticationBackend(t *testing.T) {
+	testCases := []struct {
+		Name                      string
+		PermitUnauthenticatedBind bool
+		Administration            schema.Administration
+		ExternalIdentity          *schema.AuthenticationBackendExternalIdentity
+		Errors                    []string
+	}{
+		{
+			Name:             "ShouldValidateExternalIdentityWhenConfigured",
+			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
+			Errors:           []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
+		},
+		{
+			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
+			PermitUnauthenticatedBind: true,
+			Administration:            schema.Administration{Enabled: true, EnableUserManagement: true},
+			Errors:                    []string{"authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"},
+		},
+		{
+			Name:                      "ShouldAllowUnauthenticatedBindWithoutUserManagement",
+			PermitUnauthenticatedBind: true,
+		},
+		{
+			Name:                      "ShouldAllowUnauthenticatedBindWithAdministrationWithoutUserManagement",
+			PermitUnauthenticatedBind: true,
+			Administration:            schema.Administration{Enabled: true},
+		},
+		{
+			Name:           "ShouldAllowAuthenticatedBindWithUserManagement",
+			Administration: schema.Administration{Enabled: true, EnableUserManagement: true},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Administration: tc.Administration,
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordReset:    schema.AuthenticationBackendPasswordReset{Disable: true},
+					ExternalIdentity: tc.ExternalIdentity,
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation:            schema.LDAPImplementationCustom,
+						Address:                   &schema.AddressLDAP{Address: *testLDAPAddress},
+						BaseDN:                    testLDAPBaseDN,
+						UsersFilter:               "({username_attribute}={input})",
+						GroupsFilter:              "(cn={input})",
+						PermitUnauthenticatedBind: tc.PermitUnauthenticatedBind,
+						Attributes:                schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							UserObjectClasses:  []string{"top", "person"},
+							GroupObjectClasses: []string{"top", "groupOfNames"},
+						},
+					},
+				},
+			}
+
+			if !tc.PermitUnauthenticatedBind {
+				config.AuthenticationBackend.LDAP.User = testLDAPUser
+				config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+			}
+
+			ValidateAuthenticationBackend(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Errors, actual)
+			assert.Len(t, validator.Warnings(), 0)
+		})
+	}
+}
+
+func TestValidateLDAPAuthenticationBackendUserManagementObjectClasses(t *testing.T) {
+	testCases := []struct {
+		Name           string
+		Implementation string
+		Have           schema.AuthenticationBackendLDAPUserManagement
+		Expected       schema.AuthenticationBackendLDAPUserManagement
+		Errors         []string
+	}{
+		{
+			Name:           "ShouldDefaultObjectClassesForRFC2307bis",
+			Implementation: schema.LDAPImplementationRFC2307bis,
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.UserObjectClasses,
+				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.UserManagement.GroupObjectClasses,
+			},
+		},
+		{
+			Name:           "ShouldDefaultObjectClassesForActiveDirectory",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.UserObjectClasses,
+				GroupObjectClasses: schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.UserManagement.GroupObjectClasses,
+			},
+		},
+		{
+			Name:           "ShouldRequireObjectClassesForCustom",
+			Implementation: schema.LDAPImplementationCustom,
+			Errors: []string{
+				"authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers",
+				"authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers",
+			},
+		},
+		{
+			Name:           "ShouldKeepConfiguredObjectClasses",
+			Implementation: schema.LDAPImplementationActiveDirectory,
+			Have: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  []string{"top", "person"},
+				GroupObjectClasses: []string{"top", "group"},
+			},
+			Expected: schema.AuthenticationBackendLDAPUserManagement{
+				UserObjectClasses:  []string{"top", "person"},
+				GroupObjectClasses: []string{"top", "group"},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: tc.Implementation,
+						UserManagement: tc.Have,
+					},
+				},
+			}
+
+			validateLDAPAuthenticationBackendUserManagementObjectClasses(config, validator)
+
+			actual := make([]string, 0, len(validator.Errors()))
+
+			for _, err := range validator.Errors() {
+				actual = append(actual, err.Error())
+			}
+
+			assert.ElementsMatch(t, tc.Errors, actual)
+
+			if len(tc.Errors) == 0 {
+				assert.Equal(t, tc.Expected.UserObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.UserObjectClasses)
+				assert.Equal(t, tc.Expected.GroupObjectClasses, config.AuthenticationBackend.LDAP.UserManagement.GroupObjectClasses)
+			}
+		})
+	}
+}
+
+func TestLDAPUserManagementRDNAttributeValidation(t *testing.T) {
+	testCases := []struct {
+		name           string
+		implementation string
+		format         string
+		attribute      string
+		expected       string
+		errs           []string
+	}{
+		{
+			name:           "ShouldDefaultRDNAttributeActiveDirectory",
+			implementation: schema.LDAPImplementationActiveDirectory,
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldDefaultRDNAttributeRFC2307bis",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			expected:       "uid",
+		},
+		{
+			name:           "ShouldKeepConfiguredRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "cn",
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldKeepConfiguredRDNAttributeWithFormat",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			format:         "[[ .username ]]",
+			attribute:      "cn",
+			expected:       "cn",
+		},
+		{
+			name:           "ShouldErrorWhenFormatSetWithoutRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			format:         "[[ .username ]]",
+			expected:       "",
+			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' must be configured when the option 'created_users_rdn_format' is configured"},
+		},
+		{
+			name:           "ShouldErrorOnInvalidRDNAttributeName",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "c n=x",
+			expected:       "c n=x",
+			errs:           []string{"authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: 'c n=x' is not a valid attribute name"},
+		},
+		{
+			name:           "ShouldAllowNumericOIDRDNAttribute",
+			implementation: schema.LDAPImplementationRFC2307bis,
+			attribute:      "2.5.4.3",
+			expected:       "2.5.4.3",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: tc.implementation,
+						Attributes:     schema.AuthenticationBackendLDAPAttributes{Username: "uid"},
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							CreatedUsersRDNFormat:    tc.format,
+							CreatedUsersRDNAttribute: tc.attribute,
+						},
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateLDAPAuthenticationBackendUserManagementRDNAttribute(config, validator)
+
+			assert.Equal(t, tc.expected, config.AuthenticationBackend.LDAP.UserManagement.CreatedUsersRDNAttribute)
+
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, err := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
+}
+
+func TestValidateLDAPUserManagementRDNTemplate(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Format   string
+		Required []string
+		Setup    func(config *schema.AuthenticationBackendLDAP)
+		Expected []string
+	}{
+		{
+			Name:   "ShouldSkipEmptyFormat",
+			Format: "",
+		},
+		{
+			Name:     "ShouldAcceptRequiredFields",
+			Format:   "[[ .given_name ]] [[ .family_name ]]",
+			Required: []string{"given_name"},
+		},
+		{
+			Name:   "ShouldAcceptBaseRequiredFields",
+			Format: "[[ .username ]]-[[ .mail ]]",
+		},
+		{
+			Name:     "ShouldAcceptEveryListedAttribute",
+			Format:   "[[ .username ]][[ .display_name ]][[ .given_name ]][[ .family_name ]][[ .middle_name ]][[ .nickname ]][[ .common_name ]][[ .gender ]][[ .birthdate ]][[ .website ]][[ .profile ]][[ .picture ]][[ .zoneinfo ]][[ .locale ]][[ .phone_number ]][[ .phone_extension ]][[ .mail ]][[ .street_address ]][[ .locality ]][[ .region ]][[ .postal_code ]][[ .country ]]",
+			Required: []string{"display_name", "given_name", "middle_name", "nickname", "common_name", "gender", "birthdate", "website", "profile", "picture", "zoneinfo", "locale", "phone_number", "phone_extension", "street_address", "locality", "region", "postal_code", "country"},
+		},
+		{
+			Name:     "ShouldAcceptBuiltinFunctionsAndVariables",
+			Format:   "[[ $name := .given_name ]][[ printf \"%s.%s\" $name $.family_name ]]",
+			Required: []string{"given_name"},
+		},
+		{
+			Name:   "ShouldRejectUndefinedFunction",
+			Format: "[[ .username | lower ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: function \"lower\" not defined",
+			},
+		},
+		{
+			Name:   "ShouldRejectInvalidSyntax",
+			Format: "[[ .given_name ",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: template: rdn:1: unclosed action",
+			},
+		},
+		{
+			Name:     "ShouldAcceptConditionWithoutElse",
+			Format:   "[[ if .nickname ]][[ .nickname ]]-[[ end ]][[ .username ]]",
+			Required: []string{"nickname"},
+		},
+		{
+			Name:   "ShouldWalkConditionBranches",
+			Format: "[[ if .middle_name ]][[ .middle_name ]][[ else if .nickname ]][[ .nickname ]][[ else ]][[ .given_name ]][[ end ]] [[ .family_name ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'middle_name' which is not a required attribute: add it to the option 'required_attributes'",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'nickname' which is not a required attribute: add it to the option 'required_attributes'",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'given_name' which is not a required attribute: add it to the option 'required_attributes'",
+			},
+		},
+		{
+			Name:   "ShouldRejectUnknownFields",
+			Format: "[[ .full_name ]][[ .emails ]][[ .address.locality ]][[ .employee_number ]][[ .password ]][[ .groups ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'full_name' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'emails' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'address.locality' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'employee_number' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'password' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'groups' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:     "ShouldRejectUnmappedField",
+			Format:   "[[ .phone_number ]]",
+			Required: []string{"phone_number"},
+			Setup: func(config *schema.AuthenticationBackendLDAP) {
+				config.Attributes.PhoneNumber = ""
+			},
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'phone_number' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectFieldNotRequired",
+			Format: "[[ .given_name ]] [[ .given_name ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'given_name' which is not a required attribute: add it to the option 'required_attributes'",
+			},
+		},
+		{
+			Name:   "ShouldRejectWholeData",
+			Format: "[[ . ]][[ $ ]][[ index . \"username\" ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '.' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectChainedField",
+			Format: "[[ (.username).x ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '(.username).x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectNestedField",
+			Format: "[[ .username.x ]][[ $.username.y ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field 'username.y' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectFieldAccessOnVariable",
+			Format: "[[ $name := .username ]][[ $name.x ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '$name.x' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration",
+			},
+		},
+		{
+			Name:   "ShouldRejectUnsupportedActions",
+			Format: "[[ define \"x\" ]][[ .username ]][[ end ]][[ range .username ]][[ . ]][[ end ]][[ with .mail ]][[ . ]][[ end ]][[ template \"x\" ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'range' action which is not supported: only fields, functions and the 'if' action are supported",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'with' action which is not supported: only fields, functions and the 'if' action are supported",
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the 'template' action which is not supported: only fields, functions and the 'if' action are supported",
+			},
+		},
+		{
+			Name:   "ShouldRejectFormatWithoutFields",
+			Format: "  ",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name",
+			},
+		},
+		{
+			Name:   "ShouldRejectConstantFormat",
+			Format: "[[ \"john\" ]]",
+			Expected: []string{
+				"authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config := &schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Implementation: schema.LDAPImplementationRFC2307bis,
+						Attributes:     newRDNTemplateTestAttributes(),
+						UserManagement: schema.AuthenticationBackendLDAPUserManagement{
+							CreatedUsersRDNFormat:    tc.Format,
+							CreatedUsersRDNAttribute: "cn",
+							RequiredAttributes:       tc.Required,
+						},
+					},
+				},
+			}
+
+			if tc.Setup != nil {
+				tc.Setup(config.AuthenticationBackend.LDAP)
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateLDAPAuthenticationBackendUserManagementRDNTemplate(config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.Expected))
+
+			for i, expected := range tc.Expected {
+				assert.EqualError(t, validator.Errors()[i], expected)
+			}
+		})
+	}
+}
+
 func TestShouldRaiseErrorWhenBothBackendsProvided(t *testing.T) {
 	validator := schema.NewStructValidator()
-	backendConfig := schema.AuthenticationBackend{}
+	backendConfig := schema.Configuration{}
 
-	backendConfig.LDAP = &schema.AuthenticationBackendLDAP{}
-	backendConfig.File = &schema.AuthenticationBackendFile{
+	backendConfig.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	backendConfig.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
 		Path: "/tmp",
 	}
 
@@ -42,7 +809,7 @@ func TestShouldRaiseErrorWhenBothBackendsProvided(t *testing.T) {
 
 func TestShouldRaiseErrorWhenNoBackendProvided(t *testing.T) {
 	validator := schema.NewStructValidator()
-	backendConfig := schema.AuthenticationBackend{}
+	backendConfig := schema.Configuration{}
 
 	ValidateAuthenticationBackend(&backendConfig, validator)
 
@@ -52,7 +819,7 @@ func TestShouldRaiseErrorWhenNoBackendProvided(t *testing.T) {
 
 type FileBasedAuthenticationBackend struct {
 	suite.Suite
-	config    schema.AuthenticationBackend
+	config    schema.Configuration
 	validator *schema.StructValidator
 }
 
@@ -60,8 +827,8 @@ func (suite *FileBasedAuthenticationBackend) SetupTest() {
 	password := schema.DefaultPasswordConfig
 
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.File = &schema.AuthenticationBackendFile{Path: "/a/path", Password: password}
+	suite.config.AuthenticationBackend = schema.AuthenticationBackend{}
+	suite.config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Path: "/a/path", Password: password}
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldValidateCompleteConfiguration() {
@@ -72,20 +839,20 @@ func (suite *FileBasedAuthenticationBackend) TestShouldValidateCompleteConfigura
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldValidateWatchDefaultResetInterval() {
-	suite.config.File.Watch = true
+	suite.config.AuthenticationBackend.File.Watch = true
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.True(suite.config.RefreshInterval.Valid())
-	suite.True(suite.config.RefreshInterval.Always())
-	suite.False(suite.config.RefreshInterval.Never())
+	suite.True(suite.config.AuthenticationBackend.RefreshInterval.Valid())
+	suite.True(suite.config.AuthenticationBackend.RefreshInterval.Always())
+	suite.False(suite.config.AuthenticationBackend.RefreshInterval.Never())
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenNoPathProvided() {
-	suite.config.File.Path = ""
+	suite.config.AuthenticationBackend.File.Path = ""
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -96,33 +863,33 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenNoPathProvi
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldSetDefaultConfigurationWhenBlank() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
 
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.Equal(0, suite.config.File.Password.KeyLength)   //nolint:staticcheck
-	suite.Equal(0, suite.config.File.Password.Iterations)  //nolint:staticcheck
-	suite.Equal(0, suite.config.File.Password.SaltLength)  //nolint:staticcheck
-	suite.Equal(0, suite.config.File.Password.Memory)      //nolint:staticcheck
-	suite.Equal(0, suite.config.File.Password.Parallelism) //nolint:staticcheck
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(0, suite.config.AuthenticationBackend.File.Password.KeyLength)   //nolint:staticcheck
+	suite.Equal(0, suite.config.AuthenticationBackend.File.Password.Iterations)  //nolint:staticcheck
+	suite.Equal(0, suite.config.AuthenticationBackend.File.Password.SaltLength)  //nolint:staticcheck
+	suite.Equal(0, suite.config.AuthenticationBackend.File.Password.Memory)      //nolint:staticcheck
+	suite.Equal(0, suite.config.AuthenticationBackend.File.Password.Parallelism) //nolint:staticcheck
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(schema.DefaultPasswordConfig.Algorithm, suite.config.File.Password.Algorithm)
-	suite.Equal(schema.DefaultPasswordConfig.KeyLength, suite.config.File.Password.KeyLength)     //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.Iterations, suite.config.File.Password.Iterations)   //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.SaltLength, suite.config.File.Password.SaltLength)   //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.Memory, suite.config.File.Password.Memory)           //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.Parallelism, suite.config.File.Password.Parallelism) //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Algorithm, suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(schema.DefaultPasswordConfig.KeyLength, suite.config.AuthenticationBackend.File.Password.KeyLength)     //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Iterations, suite.config.AuthenticationBackend.File.Password.Iterations)   //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.SaltLength, suite.config.AuthenticationBackend.File.Password.SaltLength)   //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Memory, suite.config.AuthenticationBackend.File.Password.Memory)           //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Parallelism, suite.config.AuthenticationBackend.File.Password.Parallelism) //nolint:staticcheck
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfigurationSHA512() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
 
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{
 		Algorithm:  schema.SHA512Lower,
 		Iterations: 1000000, //nolint:staticcheck
 		SaltLength: 8,       //nolint:staticcheck
@@ -133,17 +900,17 @@ func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfiguratio
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(hashSHA2Crypt, suite.config.File.Password.Algorithm)
-	suite.Equal(schema.SHA512Lower, suite.config.File.Password.SHA2Crypt.Variant)
-	suite.Equal(1000000, suite.config.File.Password.SHA2Crypt.Iterations)
-	suite.Equal(8, suite.config.File.Password.SHA2Crypt.SaltLength)
+	suite.Equal(hashSHA2Crypt, suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(schema.SHA512Lower, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Variant)
+	suite.Equal(1000000, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Iterations)
+	suite.Equal(8, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfigurationSHA512ButNotOverride() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
 
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{
 		Algorithm:  schema.SHA512Lower,
 		Iterations: 1000000, //nolint:staticcheck
 		SaltLength: 8,       //nolint:staticcheck
@@ -159,17 +926,17 @@ func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfiguratio
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(hashSHA2Crypt, suite.config.File.Password.Algorithm)
-	suite.Equal(schema.SHA256Lower, suite.config.File.Password.SHA2Crypt.Variant)
-	suite.Equal(50000, suite.config.File.Password.SHA2Crypt.Iterations)
-	suite.Equal(12, suite.config.File.Password.SHA2Crypt.SaltLength)
+	suite.Equal(hashSHA2Crypt, suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(schema.SHA256Lower, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Variant)
+	suite.Equal(50000, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Iterations)
+	suite.Equal(12, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfigurationSHA512Alt() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
 
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{
 		Algorithm:  schema.SHA512Lower,
 		Iterations: 1000000, //nolint:staticcheck
 		SaltLength: 64,      //nolint:staticcheck
@@ -180,17 +947,17 @@ func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfiguratio
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(hashSHA2Crypt, suite.config.File.Password.Algorithm)
-	suite.Equal(schema.SHA512Lower, suite.config.File.Password.SHA2Crypt.Variant)
-	suite.Equal(1000000, suite.config.File.Password.SHA2Crypt.Iterations)
-	suite.Equal(16, suite.config.File.Password.SHA2Crypt.SaltLength)
+	suite.Equal(hashSHA2Crypt, suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(schema.SHA512Lower, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Variant)
+	suite.Equal(1000000, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Iterations)
+	suite.Equal(16, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfigurationArgon2() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
 
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{
 		Algorithm:   "argon2id",
 		Iterations:  4,    //nolint:staticcheck
 		Memory:      1024, //nolint:staticcheck
@@ -204,20 +971,20 @@ func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfiguratio
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("argon2", suite.config.File.Password.Algorithm)
-	suite.Equal("argon2id", suite.config.File.Password.Argon2.Variant)
-	suite.Equal(4, suite.config.File.Password.Argon2.Iterations)
-	suite.Equal(1048576, suite.config.File.Password.Argon2.Memory)
-	suite.Equal(4, suite.config.File.Password.Argon2.Parallelism)
-	suite.Equal(64, suite.config.File.Password.Argon2.KeyLength)
-	suite.Equal(64, suite.config.File.Password.Argon2.SaltLength)
+	suite.Equal("argon2", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal("argon2id", suite.config.AuthenticationBackend.File.Password.Argon2.Variant)
+	suite.Equal(4, suite.config.AuthenticationBackend.File.Password.Argon2.Iterations)
+	suite.Equal(1048576, suite.config.AuthenticationBackend.File.Password.Argon2.Memory)
+	suite.Equal(4, suite.config.AuthenticationBackend.File.Password.Argon2.Parallelism)
+	suite.Equal(64, suite.config.AuthenticationBackend.File.Password.Argon2.KeyLength)
+	suite.Equal(64, suite.config.AuthenticationBackend.File.Password.Argon2.SaltLength)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfigurationArgon2ButNotOverride() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
 
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{
 		Algorithm:   "argon2id",
 		Iterations:  4,    //nolint:staticcheck
 		Memory:      1024, //nolint:staticcheck
@@ -239,36 +1006,36 @@ func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfiguratio
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("argon2", suite.config.File.Password.Algorithm)
-	suite.Equal("argon2d", suite.config.File.Password.Argon2.Variant)
-	suite.Equal(1, suite.config.File.Password.Argon2.Iterations)
-	suite.Equal(2048, suite.config.File.Password.Argon2.Memory)
-	suite.Equal(1, suite.config.File.Password.Argon2.Parallelism)
-	suite.Equal(32, suite.config.File.Password.Argon2.KeyLength)
-	suite.Equal(32, suite.config.File.Password.Argon2.SaltLength)
+	suite.Equal("argon2", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal("argon2d", suite.config.AuthenticationBackend.File.Password.Argon2.Variant)
+	suite.Equal(1, suite.config.AuthenticationBackend.File.Password.Argon2.Iterations)
+	suite.Equal(2048, suite.config.AuthenticationBackend.File.Password.Argon2.Memory)
+	suite.Equal(1, suite.config.AuthenticationBackend.File.Password.Argon2.Parallelism)
+	suite.Equal(32, suite.config.AuthenticationBackend.File.Password.Argon2.KeyLength)
+	suite.Equal(32, suite.config.AuthenticationBackend.File.Password.Argon2.SaltLength)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldMigrateLegacyConfigurationWhenOnlySHA512Set() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.config.File.Password.Algorithm = schema.SHA512Lower
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password.Algorithm = schema.SHA512Lower
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(hashSHA2Crypt, suite.config.File.Password.Algorithm)
-	suite.Equal(schema.SHA512Lower, suite.config.File.Password.SHA2Crypt.Variant)
-	suite.Equal(schema.DefaultPasswordConfig.SHA2Crypt.Iterations, suite.config.File.Password.SHA2Crypt.Iterations)
-	suite.Equal(schema.DefaultPasswordConfig.SHA2Crypt.SaltLength, suite.config.File.Password.SHA2Crypt.SaltLength)
+	suite.Equal(hashSHA2Crypt, suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(schema.SHA512Lower, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Variant)
+	suite.Equal(schema.DefaultPasswordConfig.SHA2Crypt.Iterations, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Iterations)
+	suite.Equal(schema.DefaultPasswordConfig.SHA2Crypt.SaltLength, suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidArgon2Variant() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.config.File.Password.Algorithm = "argon2"
-	suite.config.File.Password.Argon2.Variant = testInvalid
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password.Algorithm = "argon2"
+	suite.config.AuthenticationBackend.File.Password.Argon2.Variant = testInvalid
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -279,10 +1046,10 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidArgon2
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidSHA2CryptVariant() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.config.File.Password.Algorithm = hashSHA2Crypt
-	suite.config.File.Password.SHA2Crypt.Variant = testInvalid
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password.Algorithm = hashSHA2Crypt
+	suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Variant = testInvalid
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -293,10 +1060,10 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidSHA2Cr
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidSHA2CryptSaltLength() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.config.File.Password.Algorithm = hashSHA2Crypt
-	suite.config.File.Password.SHA2Crypt.SaltLength = 40
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password.Algorithm = hashSHA2Crypt
+	suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength = 40
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -307,10 +1074,10 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidSHA2Cr
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidPBKDF2Variant() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.config.File.Password.Algorithm = "pbkdf2"
-	suite.config.File.Password.PBKDF2.Variant = testInvalid
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password.Algorithm = "pbkdf2"
+	suite.config.AuthenticationBackend.File.Password.PBKDF2.Variant = testInvalid
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -321,10 +1088,10 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidPBKDF2
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidBcryptVariant() {
-	suite.config.File.Password = schema.AuthenticationBackendFilePassword{}
-	suite.Equal("", suite.config.File.Password.Algorithm)
-	suite.config.File.Password.Algorithm = "bcrypt"
-	suite.config.File.Password.Bcrypt.Variant = testInvalid
+	suite.config.AuthenticationBackend.File.Password = schema.AuthenticationBackendFilePassword{}
+	suite.Equal("", suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.config.AuthenticationBackend.File.Password.Algorithm = "bcrypt"
+	suite.config.AuthenticationBackend.File.Password.Bcrypt.Variant = testInvalid
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -335,8 +1102,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorOnInvalidBcrypt
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenSHA2CryptOptionsTooLow() {
-	suite.config.File.Password.SHA2Crypt.Iterations = -1
-	suite.config.File.Password.SHA2Crypt.SaltLength = -1
+	suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Iterations = -1
+	suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength = -1
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -348,8 +1115,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenSHA2CryptOp
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenSHA2CryptOptionsTooHigh() {
-	suite.config.File.Password.SHA2Crypt.Iterations = 999999999999
-	suite.config.File.Password.SHA2Crypt.SaltLength = 99
+	suite.config.AuthenticationBackend.File.Password.SHA2Crypt.Iterations = 999999999999
+	suite.config.AuthenticationBackend.File.Password.SHA2Crypt.SaltLength = 99
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -361,8 +1128,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenSHA2CryptOp
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenPBKDF2OptionsTooLow() {
-	suite.config.File.Password.PBKDF2.Iterations = -1
-	suite.config.File.Password.PBKDF2.SaltLength = -1
+	suite.config.AuthenticationBackend.File.Password.PBKDF2.Iterations = -1
+	suite.config.AuthenticationBackend.File.Password.PBKDF2.SaltLength = -1
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -374,8 +1141,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenPBKDF2Optio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenPBKDF2OptionsTooHigh() {
-	suite.config.File.Password.PBKDF2.Iterations = 2147483649
-	suite.config.File.Password.PBKDF2.SaltLength = 2147483650
+	suite.config.AuthenticationBackend.File.Password.PBKDF2.Iterations = 2147483649
+	suite.config.AuthenticationBackend.File.Password.PBKDF2.SaltLength = 2147483650
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -387,7 +1154,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenPBKDF2Optio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenBcryptOptionsTooLow() {
-	suite.config.File.Password.Bcrypt.Cost = -1
+	suite.config.AuthenticationBackend.File.Password.Bcrypt.Cost = -1
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -398,7 +1165,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenBcryptOptio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenBcryptOptionsTooHigh() {
-	suite.config.File.Password.Bcrypt.Cost = 900
+	suite.config.AuthenticationBackend.File.Password.Bcrypt.Cost = 900
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -409,11 +1176,11 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenBcryptOptio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptOptionsTooLow() {
-	suite.config.File.Password.Scrypt.Iterations = -1
-	suite.config.File.Password.Scrypt.BlockSize = -21
-	suite.config.File.Password.Scrypt.Parallelism = -11
-	suite.config.File.Password.Scrypt.KeyLength = -77
-	suite.config.File.Password.Scrypt.SaltLength = 7
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Iterations = -1
+	suite.config.AuthenticationBackend.File.Password.Scrypt.BlockSize = -21
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Parallelism = -11
+	suite.config.AuthenticationBackend.File.Password.Scrypt.KeyLength = -77
+	suite.config.AuthenticationBackend.File.Password.Scrypt.SaltLength = 7
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -428,11 +1195,11 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptOptio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptOptionsTooHigh() {
-	suite.config.File.Password.Scrypt.Iterations = 59
-	suite.config.File.Password.Scrypt.BlockSize = 360287970189639672
-	suite.config.File.Password.Scrypt.Parallelism = 1073741825
-	suite.config.File.Password.Scrypt.KeyLength = 1374389534409
-	suite.config.File.Password.Scrypt.SaltLength = 2147483647
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Iterations = 59
+	suite.config.AuthenticationBackend.File.Password.Scrypt.BlockSize = 360287970189639672
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Parallelism = 1073741825
+	suite.config.AuthenticationBackend.File.Password.Scrypt.KeyLength = 1374389534409
+	suite.config.AuthenticationBackend.File.Password.Scrypt.SaltLength = 2147483647
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -447,11 +1214,11 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptOptio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2OptionsTooLow() {
-	suite.config.File.Password.Argon2.Iterations = -1
-	suite.config.File.Password.Argon2.Memory = -1
-	suite.config.File.Password.Argon2.Parallelism = -1
-	suite.config.File.Password.Argon2.KeyLength = 1
-	suite.config.File.Password.Argon2.SaltLength = -1
+	suite.config.AuthenticationBackend.File.Password.Argon2.Iterations = -1
+	suite.config.AuthenticationBackend.File.Password.Argon2.Memory = -1
+	suite.config.AuthenticationBackend.File.Password.Argon2.Parallelism = -1
+	suite.config.AuthenticationBackend.File.Password.Argon2.KeyLength = 1
+	suite.config.AuthenticationBackend.File.Password.Argon2.SaltLength = -1
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -466,11 +1233,11 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2Optio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2OptionsTooHigh() {
-	suite.config.File.Password.Argon2.Iterations = 9999999999
-	suite.config.File.Password.Argon2.Memory = 4294967296
-	suite.config.File.Password.Argon2.Parallelism = 16777216
-	suite.config.File.Password.Argon2.KeyLength = 9999999998
-	suite.config.File.Password.Argon2.SaltLength = 9999999997
+	suite.config.AuthenticationBackend.File.Password.Argon2.Iterations = 9999999999
+	suite.config.AuthenticationBackend.File.Password.Argon2.Memory = 4294967296
+	suite.config.AuthenticationBackend.File.Password.Argon2.Parallelism = 16777216
+	suite.config.AuthenticationBackend.File.Password.Argon2.KeyLength = 9999999998
+	suite.config.AuthenticationBackend.File.Password.Argon2.SaltLength = 9999999997
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -485,8 +1252,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2Optio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2MemoryTooLow() {
-	suite.config.File.Password.Argon2.Memory = 4
-	suite.config.File.Password.Argon2.Parallelism = 4
+	suite.config.AuthenticationBackend.File.Password.Argon2.Memory = 4
+	suite.config.AuthenticationBackend.File.Password.Argon2.Parallelism = 4
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -497,8 +1264,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2Memor
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2MemoryTooLowMultiplier() {
-	suite.config.File.Password.Argon2.Memory = 8
-	suite.config.File.Password.Argon2.Parallelism = 4
+	suite.config.AuthenticationBackend.File.Password.Argon2.Memory = 8
+	suite.config.AuthenticationBackend.File.Password.Argon2.Parallelism = 4
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -509,7 +1276,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenArgon2Memor
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenBadAlgorithmDefined() {
-	suite.config.File.Password.Algorithm = "bogus"
+	suite.config.AuthenticationBackend.File.Password.Algorithm = "bogus"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -520,29 +1287,29 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenBadAlgorith
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldSetDefaultValues() {
-	suite.config.File.Password.Algorithm = ""
-	suite.config.File.Password.Iterations = 0  //nolint:staticcheck
-	suite.config.File.Password.SaltLength = 0  //nolint:staticcheck
-	suite.config.File.Password.Memory = 0      //nolint:staticcheck
-	suite.config.File.Password.Parallelism = 0 //nolint:staticcheck
+	suite.config.AuthenticationBackend.File.Password.Algorithm = ""
+	suite.config.AuthenticationBackend.File.Password.Iterations = 0  //nolint:staticcheck
+	suite.config.AuthenticationBackend.File.Password.SaltLength = 0  //nolint:staticcheck
+	suite.config.AuthenticationBackend.File.Password.Memory = 0      //nolint:staticcheck
+	suite.config.AuthenticationBackend.File.Password.Parallelism = 0 //nolint:staticcheck
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(schema.DefaultPasswordConfig.Algorithm, suite.config.File.Password.Algorithm)
-	suite.Equal(schema.DefaultPasswordConfig.Iterations, suite.config.File.Password.Iterations)   //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.SaltLength, suite.config.File.Password.SaltLength)   //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.Memory, suite.config.File.Password.Memory)           //nolint:staticcheck
-	suite.Equal(schema.DefaultPasswordConfig.Parallelism, suite.config.File.Password.Parallelism) //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Algorithm, suite.config.AuthenticationBackend.File.Password.Algorithm)
+	suite.Equal(schema.DefaultPasswordConfig.Iterations, suite.config.AuthenticationBackend.File.Password.Iterations)   //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.SaltLength, suite.config.AuthenticationBackend.File.Password.SaltLength)   //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Memory, suite.config.AuthenticationBackend.File.Password.Memory)           //nolint:staticcheck
+	suite.Equal(schema.DefaultPasswordConfig.Parallelism, suite.config.AuthenticationBackend.File.Password.Parallelism) //nolint:staticcheck
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenResetURLIsInvalid() {
-	suite.config.PasswordReset.CustomURL = url.URL{Scheme: "ldap", Host: "google.com"}
-	suite.config.PasswordReset.Disable = true
+	suite.config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "ldap", Host: "google.com"}
+	suite.config.AuthenticationBackend.PasswordReset.Disable = true
 
-	suite.True(suite.config.PasswordReset.Disable)
+	suite.True(suite.config.AuthenticationBackend.PasswordReset.Disable)
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -551,11 +1318,11 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenResetURLIsI
 
 	suite.EqualError(suite.validator.Errors()[0], "authentication_backend: password_reset: option 'custom_url' is configured to 'ldap://google.com' which has the scheme 'ldap' but the scheme must be either 'http' or 'https'")
 
-	suite.True(suite.config.PasswordReset.Disable)
+	suite.True(suite.config.AuthenticationBackend.PasswordReset.Disable)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldNotRaiseErrorWhenResetURLIsValid() {
-	suite.config.PasswordReset.CustomURL = url.URL{Scheme: schemeHTTPS, Host: "google.com"}
+	suite.config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: schemeHTTPS, Host: "google.com"}
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -564,7 +1331,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldNotRaiseErrorWhenResetURL
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenRegistrationURLIsInvalid() {
-	suite.config.Registration.CustomURL = url.URL{Scheme: "ldap", Host: "google.com"}
+	suite.config.AuthenticationBackend.Registration.CustomURL = url.URL{Scheme: "ldap", Host: "google.com"}
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -575,7 +1342,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenRegistratio
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldNotRaiseErrorWhenRegistrationURLIsValid() {
-	suite.config.Registration.CustomURL = url.URL{Scheme: schemeHTTPS, Host: "google.com"}
+	suite.config.AuthenticationBackend.Registration.CustomURL = url.URL{Scheme: schemeHTTPS, Host: "google.com"}
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -591,21 +1358,21 @@ func (suite *FileBasedAuthenticationBackend) TestShouldNotRaiseErrorWhenRegistra
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldConfigureDisableResetPasswordWhenCustomURL() {
-	suite.config.PasswordReset.CustomURL = url.URL{Scheme: schemeHTTPS, Host: "google.com"}
-	suite.config.PasswordReset.Disable = true
+	suite.config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: schemeHTTPS, Host: "google.com"}
+	suite.config.AuthenticationBackend.PasswordReset.Disable = true
 
-	suite.True(suite.config.PasswordReset.Disable)
+	suite.True(suite.config.AuthenticationBackend.PasswordReset.Disable)
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.False(suite.config.PasswordReset.Disable)
+	suite.False(suite.config.AuthenticationBackend.PasswordReset.Disable)
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldValidateExtraAttributeString() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"custom_attr": {ValueType: "string"},
 	}
 
@@ -616,7 +1383,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldValidateExtraAttributeStr
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldValidateExtraAttributeInteger() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"custom_int": {ValueType: "integer"},
 	}
 
@@ -627,7 +1394,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldValidateExtraAttributeInt
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldValidateExtraAttributeBoolean() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"custom_bool": {ValueType: "boolean"},
 	}
 
@@ -638,7 +1405,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldValidateExtraAttributeBoo
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenExtraAttributeValueTypeMissing() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"custom_attr": {ValueType: ""},
 	}
 
@@ -650,7 +1417,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenExtraAttributeValueTypeInvalid() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"custom_attr": {ValueType: "invalid"},
 	}
 
@@ -662,7 +1429,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenExtraAttributeNameReserved() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"username": {ValueType: "string"},
 	}
 
@@ -674,7 +1441,7 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseMultipleErrorsForExtraAttributes() {
-	suite.config.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
+	suite.config.AuthenticationBackend.File.ExtraAttributes = map[string]schema.AuthenticationBackendExtraAttribute{
 		"email": {ValueType: "string"},
 		"bad":   {ValueType: ""},
 	}
@@ -686,13 +1453,13 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseMultipleErrorsForExt
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptVariantInvalid() {
-	suite.config.File.Password.Algorithm = "scrypt"
-	suite.config.File.Password.Scrypt.Variant = "invalid"
-	suite.config.File.Password.Scrypt.Iterations = 1
-	suite.config.File.Password.Scrypt.BlockSize = 1
-	suite.config.File.Password.Scrypt.Parallelism = 1
-	suite.config.File.Password.Scrypt.KeyLength = 16
-	suite.config.File.Password.Scrypt.SaltLength = 8
+	suite.config.AuthenticationBackend.File.Password.Algorithm = "scrypt"
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Variant = "invalid"
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Iterations = 1
+	suite.config.AuthenticationBackend.File.Password.Scrypt.BlockSize = 1
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Parallelism = 1
+	suite.config.AuthenticationBackend.File.Password.Scrypt.KeyLength = 16
+	suite.config.AuthenticationBackend.File.Password.Scrypt.SaltLength = 8
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -713,13 +1480,13 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptVaria
 }
 
 func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptYescryptParallelismNotOne() {
-	suite.config.File.Password.Algorithm = hashScrypt
-	suite.config.File.Password.Scrypt.Variant = hashScryptVariantYesCrypt
-	suite.config.File.Password.Scrypt.Iterations = 1
-	suite.config.File.Password.Scrypt.BlockSize = 1
-	suite.config.File.Password.Scrypt.Parallelism = 2
-	suite.config.File.Password.Scrypt.KeyLength = 16
-	suite.config.File.Password.Scrypt.SaltLength = 8
+	suite.config.AuthenticationBackend.File.Password.Algorithm = hashScrypt
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Variant = hashScryptVariantYesCrypt
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Iterations = 1
+	suite.config.AuthenticationBackend.File.Password.Scrypt.BlockSize = 1
+	suite.config.AuthenticationBackend.File.Password.Scrypt.Parallelism = 2
+	suite.config.AuthenticationBackend.File.Password.Scrypt.KeyLength = 16
+	suite.config.AuthenticationBackend.File.Password.Scrypt.SaltLength = 8
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -745,22 +1512,22 @@ func TestFileBasedAuthenticationBackend(t *testing.T) {
 
 type LDAPAuthenticationBackendSuite struct {
 	suite.Suite
-	config    schema.AuthenticationBackend
+	config    schema.Configuration
 	validator *schema.StructValidator
 }
 
 func (suite *LDAPAuthenticationBackendSuite) SetupTest() {
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.LDAP = &schema.AuthenticationBackendLDAP{}
-	suite.config.LDAP.Implementation = schema.LDAPImplementationCustom
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
-	suite.config.LDAP.User = testLDAPUser
-	suite.config.LDAP.Password = testLDAPPassword
-	suite.config.LDAP.BaseDN = testLDAPBaseDN
-	suite.config.LDAP.Attributes.Username = "uid"
-	suite.config.LDAP.UsersFilter = "({username_attribute}={input})"
-	suite.config.LDAP.GroupsFilter = "(cn={input})"
+	suite.config.AuthenticationBackend = schema.AuthenticationBackend{}
+	suite.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	suite.config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationCustom
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
+	suite.config.AuthenticationBackend.LDAP.User = testLDAPUser
+	suite.config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+	suite.config.AuthenticationBackend.LDAP.BaseDN = testLDAPBaseDN
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = "uid"
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "({username_attribute}={input})"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(cn={input})"
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateCompleteConfiguration() {
@@ -771,32 +1538,32 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateCompleteConfigura
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateDefaultImplementationAndUsernameAttribute() {
-	suite.config.LDAP.Implementation = ""
-	suite.config.LDAP.Attributes.Username = ""
+	suite.config.AuthenticationBackend.LDAP.Implementation = ""
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = ""
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
-	suite.Equal(schema.LDAPImplementationCustom, suite.config.LDAP.Implementation)
+	suite.Equal(schema.LDAPImplementationCustom, suite.config.AuthenticationBackend.LDAP.Implementation)
 
-	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Attributes.Username, suite.config.LDAP.Attributes.Username)
+	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Attributes.Username, suite.config.AuthenticationBackend.LDAP.Attributes.Username)
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(0, suite.config.LDAP.Pooling.Retries)
-	suite.Equal(0, suite.config.LDAP.Pooling.Count)
-	suite.Equal(time.Duration(0), suite.config.LDAP.Pooling.Timeout)
+	suite.Equal(0, suite.config.AuthenticationBackend.LDAP.Pooling.Retries)
+	suite.Equal(0, suite.config.AuthenticationBackend.LDAP.Pooling.Count)
+	suite.Equal(time.Duration(0), suite.config.AuthenticationBackend.LDAP.Pooling.Timeout)
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateDefaultPooling() {
-	suite.config.LDAP.Pooling.Enable = true
+	suite.config.AuthenticationBackend.LDAP.Pooling.Enable = true
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
-	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Retries, suite.config.LDAP.Pooling.Retries)
-	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Count, suite.config.LDAP.Pooling.Count)
-	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Timeout, suite.config.LDAP.Pooling.Timeout)
+	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Retries, suite.config.AuthenticationBackend.LDAP.Pooling.Retries)
+	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Count, suite.config.AuthenticationBackend.LDAP.Pooling.Count)
+	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.Pooling.Timeout, suite.config.AuthenticationBackend.LDAP.Pooling.Timeout)
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenImplementationIsInvalidMSAD() {
-	suite.config.LDAP.Implementation = "masd"
+	suite.config.AuthenticationBackend.LDAP.Implementation = "masd"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -807,7 +1574,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenImplementat
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenURLNotProvided() {
-	suite.config.LDAP.Address = nil
+	suite.config.AuthenticationBackend.LDAP.Address = nil
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
@@ -817,7 +1584,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenURLNotProvi
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenUserNotProvided() {
-	suite.config.LDAP.User = ""
+	suite.config.AuthenticationBackend.LDAP.User = ""
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -828,7 +1595,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenUserNotProv
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenPasswordNotProvided() {
-	suite.config.LDAP.Password = ""
+	suite.config.AuthenticationBackend.LDAP.Password = ""
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -839,8 +1606,8 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenPasswordNot
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldNotRaiseErrorWhenPasswordNotProvidedWithPermitUnauthenticatedBind() {
-	suite.config.LDAP.Password = ""
-	suite.config.LDAP.PermitUnauthenticatedBind = true
+	suite.config.AuthenticationBackend.LDAP.Password = ""
+	suite.config.AuthenticationBackend.LDAP.PermitUnauthenticatedBind = true
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -851,9 +1618,9 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldNotRaiseErrorWhenPassword
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenPasswordProvidedWithPermitUnauthenticatedBind() {
-	suite.config.LDAP.Password = "test"
-	suite.config.LDAP.PermitUnauthenticatedBind = true
-	suite.config.PasswordReset.Disable = true
+	suite.config.AuthenticationBackend.LDAP.Password = "test"
+	suite.config.AuthenticationBackend.LDAP.PermitUnauthenticatedBind = true
+	suite.config.AuthenticationBackend.PasswordReset.Disable = true
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -864,38 +1631,38 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenPasswordPro
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultPorts() {
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("ldap://abc")}
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("ldap://abc")}
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("ldap://abc:389", suite.config.LDAP.Address.String())
+	suite.Equal("ldap://abc:389", suite.config.AuthenticationBackend.LDAP.Address.String())
 
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("ldaps://abc")}
-
-	ValidateAuthenticationBackend(&suite.config, suite.validator)
-
-	suite.Len(suite.validator.Warnings(), 0)
-	suite.Len(suite.validator.Errors(), 0)
-
-	suite.Equal("ldaps://abc:636", suite.config.LDAP.Address.String())
-
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("ldapi:///a/path")}
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("ldaps://abc")}
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("ldapi:///a/path", suite.config.LDAP.Address.String())
+	suite.Equal("ldaps://abc:636", suite.config.AuthenticationBackend.LDAP.Address.String())
+
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("ldapi:///a/path")}
+
+	ValidateAuthenticationBackend(&suite.config, suite.validator)
+
+	suite.Len(suite.validator.Warnings(), 0)
+	suite.Len(suite.validator.Errors(), 0)
+
+	suite.Equal("ldapi:///a/path", suite.config.AuthenticationBackend.LDAP.Address.String())
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldNotRaiseErrorWhenPermitUnauthenticatedBindConfiguredCorrectly() {
-	suite.config.LDAP.Password = ""
-	suite.config.LDAP.PermitUnauthenticatedBind = true
-	suite.config.PasswordReset.Disable = true
+	suite.config.AuthenticationBackend.LDAP.Password = ""
+	suite.config.AuthenticationBackend.LDAP.PermitUnauthenticatedBind = true
+	suite.config.AuthenticationBackend.PasswordReset.Disable = true
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -904,7 +1671,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldNotRaiseErrorWhenPermitUn
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseOnEmptyGroupsFilter() {
-	suite.config.LDAP.GroupsFilter = ""
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = ""
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -915,7 +1682,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseOnEmptyGroupsFilter(
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseOnEmptyUsersFilter() {
-	suite.config.LDAP.UsersFilter = ""
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = ""
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -926,7 +1693,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseOnEmptyUsersFilter()
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldNotRaiseOnEmptyUsernameAttribute() {
-	suite.config.LDAP.Attributes.Username = ""
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = ""
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -940,12 +1707,12 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultImplementation(
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(schema.LDAPImplementationCustom, suite.config.LDAP.Implementation)
+	suite.Equal(schema.LDAPImplementationCustom, suite.config.AuthenticationBackend.LDAP.Implementation)
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorOnBadFilterPlaceholders() {
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={0})(objectCategory=person)(objectClass=user)(!userAccountControl:1.2.840.113556.1.4.803:=2))"
-	suite.config.LDAP.GroupsFilter = "(&({username_attribute}={1})(member={0})(objectClass=group)(objectCategory=group))"
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={0})(objectCategory=person)(objectClass=user)(!userAccountControl:1.2.840.113556.1.4.803:=2))"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(&({username_attribute}={1})(member={0})(objectClass=group)(objectCategory=group))"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -965,7 +1732,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultGroupNameAttrib
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("cn", suite.config.LDAP.Attributes.GroupName)
+	suite.Equal("cn", suite.config.AuthenticationBackend.LDAP.Attributes.GroupName)
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultMailAttribute() {
@@ -974,7 +1741,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultMailAttribute()
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("mail", suite.config.LDAP.Attributes.Mail)
+	suite.Equal("mail", suite.config.AuthenticationBackend.LDAP.Attributes.Mail)
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultDisplayNameAttribute() {
@@ -983,7 +1750,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultDisplayNameAttr
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal("displayName", suite.config.LDAP.Attributes.DisplayName)
+	suite.Equal("displayName", suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName)
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultRefreshInterval() {
@@ -992,14 +1759,14 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultRefreshInterval
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Require().NotNil(suite.config.RefreshInterval)
-	suite.False(suite.config.RefreshInterval.Always())
-	suite.False(suite.config.RefreshInterval.Never())
-	suite.Equal(time.Minute*5, suite.config.RefreshInterval.Value())
+	suite.Require().NotNil(suite.config.AuthenticationBackend.RefreshInterval)
+	suite.False(suite.config.AuthenticationBackend.RefreshInterval.Always())
+	suite.False(suite.config.AuthenticationBackend.RefreshInterval.Never())
+	suite.Equal(time.Minute*5, suite.config.AuthenticationBackend.RefreshInterval.Value())
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseWhenUsersFilterDoesNotContainEnclosingParenthesis() {
-	suite.config.LDAP.UsersFilter = "{username_attribute}={input}"
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "{username_attribute}={input}"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1010,7 +1777,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseWhenUsersFilterDoesN
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseWhenGroupsFilterDoesNotContainEnclosingParenthesis() {
-	suite.config.LDAP.GroupsFilter = "cn={input}"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "cn={input}"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1021,7 +1788,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseWhenGroupsFilterDoes
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseWhenUsersFilterDoesNotContainUsernameAttribute() {
-	suite.config.LDAP.UsersFilter = "(&({mail_attribute}={input})(objectClass=person))"
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({mail_attribute}={input})(objectClass=person))"
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
@@ -1031,7 +1798,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseWhenUsersFilterDoesN
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldHelpDetectNoInputPlaceholder() {
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={mail_attribute})(objectClass=person))"
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={mail_attribute})(objectClass=person))"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1042,18 +1809,18 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldHelpDetectNoInputPlacehol
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldSetDefaultTLSMinimumVersion() {
-	suite.config.LDAP.TLS = &schema.TLS{MinimumVersion: schema.TLSVersion{}}
+	suite.config.AuthenticationBackend.LDAP.TLS = &schema.TLS{MinimumVersion: schema.TLSVersion{}}
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.TLS.MinimumVersion.Value, suite.config.LDAP.TLS.MinimumVersion.MinVersion())
+	suite.Equal(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationCustom.TLS.MinimumVersion.Value, suite.config.AuthenticationBackend.LDAP.TLS.MinimumVersion.MinVersion())
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldNotAllowSSL30() {
-	suite.config.LDAP.TLS = &schema.TLS{
+	suite.config.AuthenticationBackend.LDAP.TLS = &schema.TLS{
 		MinimumVersion: schema.TLSVersion{Value: tls.VersionSSL30}, //nolint:staticcheck
 	}
 
@@ -1066,7 +1833,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldNotAllowSSL30() {
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnBadSearchMode() {
-	suite.config.LDAP.GroupSearchMode = "memberOF"
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = "memberOF"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1077,9 +1844,9 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnBadSearchMode() {
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldNoErrorOnPlaceholderSearchMode() {
-	suite.config.LDAP.GroupSearchMode = memberof
-	suite.config.LDAP.GroupsFilter = filterMemberOfRDN
-	suite.config.LDAP.Attributes.MemberOf = memberOf
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = memberof
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = filterMemberOfRDN
+	suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf = memberOf
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1088,7 +1855,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldNoErrorOnPlaceholderSearc
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnMissingPlaceholderSearchMode() {
-	suite.config.LDAP.GroupSearchMode = memberof
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = memberof
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1099,8 +1866,8 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnMissingPlaceholder
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnMissingDistinguishedNameDN() {
-	suite.config.LDAP.Attributes.DistinguishedName = ""
-	suite.config.LDAP.GroupsFilter = "(|({memberof:dn}))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName = ""
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(|({memberof:dn}))"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1112,8 +1879,8 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnMissingDistinguish
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnMissingMemberOfRDN() {
-	suite.config.LDAP.Attributes.DistinguishedName = ""
-	suite.config.LDAP.GroupsFilter = filterMemberOfRDN
+	suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName = ""
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = filterMemberOfRDN
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
@@ -1124,7 +1891,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldErrorOnMissingMemberOfRDN
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldNotAllowTLSVerMinGreaterThanVerMax() {
-	suite.config.LDAP.TLS = &schema.TLS{
+	suite.config.AuthenticationBackend.LDAP.TLS = &schema.TLS{
 		MinimumVersion: schema.TLSVersion{Value: tls.VersionTLS13},
 		MaximumVersion: schema.TLSVersion{Value: tls.VersionTLS12},
 	}
@@ -1138,7 +1905,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldNotAllowTLSVerMinGreaterT
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeString() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom_attr": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
 	}
 
@@ -1149,7 +1916,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeStr
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeInteger() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom_int": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "integer"}},
 	}
 
@@ -1160,7 +1927,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeInt
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeBoolean() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom_bool": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "boolean"}},
 	}
 
@@ -1171,7 +1938,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeBoo
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttributeValueTypeMissing() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom_attr": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: ""}},
 	}
 
@@ -1183,7 +1950,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttributeValueTypeInvalid() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom_attr": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "float"}},
 	}
 
@@ -1195,7 +1962,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttributeNameReserved() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"username": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
 	}
 
@@ -1207,7 +1974,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttributeCustomNameReserved() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom": {
 			Name: "email",
 
@@ -1223,7 +1990,7 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldRaiseErrorWhenExtraAttrib
 }
 
 func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeWithCustomName() {
-	suite.config.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+	suite.config.AuthenticationBackend.LDAP.Attributes.Extra = map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 		"custom": {
 			Name:                                "myattr",
 			AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"},
@@ -1246,14 +2013,14 @@ type ActiveDirectoryAuthenticationBackendSuite struct {
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) SetupTest() {
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.LDAP = &schema.AuthenticationBackendLDAP{}
-	suite.config.LDAP.Implementation = schema.LDAPImplementationActiveDirectory
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
-	suite.config.LDAP.User = testLDAPUser
-	suite.config.LDAP.Password = testLDAPPassword
-	suite.config.LDAP.BaseDN = testLDAPBaseDN
-	suite.config.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.TLS
+	suite.config = schema.Configuration{}
+	suite.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	suite.config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationActiveDirectory
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
+	suite.config.AuthenticationBackend.LDAP.User = testLDAPUser
+	suite.config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+	suite.config.AuthenticationBackend.LDAP.BaseDN = testLDAPBaseDN
+	suite.config.AuthenticationBackend.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory.TLS
 }
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldSetActiveDirectoryDefaults() {
@@ -1266,26 +2033,26 @@ func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldSetActiveDirec
 }
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotManuallyConfigured() {
-	suite.config.LDAP.Timeout = time.Second * 2
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={input})(objectCategory=person)(objectClass=user)(!userAccountControl:1.2.840.113556.1.4.803:=2))"
-	suite.config.LDAP.Attributes.Username = "cn"
-	suite.config.LDAP.Attributes.Mail = "userPrincipalName"
-	suite.config.LDAP.Attributes.DisplayName = "name"
-	suite.config.LDAP.GroupsFilter = "(&(member={dn})(objectClass=group)(objectCategory=group))"
-	suite.config.LDAP.Attributes.GroupName = "distinguishedName"
-	suite.config.LDAP.AdditionalUsersDN = "OU=test"
-	suite.config.LDAP.AdditionalGroupsDN = "OU=grps"
-	suite.config.LDAP.Attributes.MemberOf = member
-	suite.config.LDAP.GroupSearchMode = memberof
-	suite.config.LDAP.Attributes.DistinguishedName = "objectGUID"
+	suite.config.AuthenticationBackend.LDAP.Timeout = time.Second * 2
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={input})(objectCategory=person)(objectClass=user)(!userAccountControl:1.2.840.113556.1.4.803:=2))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = "cn"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Mail = "userPrincipalName"
+	suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName = "name"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(&(member={dn})(objectClass=group)(objectCategory=group))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.GroupName = "distinguishedName"
+	suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN = "OU=test"
+	suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN = "OU=grps"
+	suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf = member
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = memberof
+	suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName = "objectGUID"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.NotEqualImplementationDefaults(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationActiveDirectory)
 
-	suite.Equal(member, suite.config.LDAP.Attributes.MemberOf)
-	suite.Equal("objectGUID", suite.config.LDAP.Attributes.DistinguishedName)
-	suite.Equal(memberof, suite.config.LDAP.GroupSearchMode)
+	suite.Equal(member, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	suite.Equal("objectGUID", suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
+	suite.Equal(memberof, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldAdmitUsersWhoMustChangeTheirPassword() {
@@ -1294,35 +2061,35 @@ func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldAdmitUsersWhoM
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(schema.LDAPUsersFilterActiveDirectory, suite.config.LDAP.UsersFilter)
-	suite.NotContains(suite.config.LDAP.UsersFilter, "(!(pwdLastSet=0))")
+	suite.Equal(schema.LDAPUsersFilterActiveDirectory, suite.config.AuthenticationBackend.LDAP.UsersFilter)
+	suite.NotContains(suite.config.AuthenticationBackend.LDAP.UsersFilter, "(!(pwdLastSet=0))")
 }
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldExcludeUsersWhoMustChangeTheirPasswordWhenPasswordChangeIsDisabled() {
-	suite.config.PasswordChange.Disable = true
+	suite.config.AuthenticationBackend.PasswordChange.Disable = true
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.Len(suite.validator.Warnings(), 0)
 	suite.Len(suite.validator.Errors(), 0)
 
-	suite.Equal(schema.LDAPUsersFilterActiveDirectoryExcludeMustChange, suite.config.LDAP.UsersFilter)
-	suite.Contains(suite.config.LDAP.UsersFilter, "(!(pwdLastSet=0))")
+	suite.Equal(schema.LDAPUsersFilterActiveDirectoryExcludeMustChange, suite.config.AuthenticationBackend.LDAP.UsersFilter)
+	suite.Contains(suite.config.AuthenticationBackend.LDAP.UsersFilter, "(!(pwdLastSet=0))")
 }
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldNotReplaceAConfiguredUsersFilterWhenPasswordChangeIsDisabled() {
-	suite.config.PasswordChange.Disable = true
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={input})(objectCategory=person))"
+	suite.config.AuthenticationBackend.PasswordChange.Disable = true
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={input})(objectCategory=person))"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
-	suite.Equal("(&({username_attribute}={input})(objectCategory=person))", suite.config.LDAP.UsersFilter)
+	suite.Equal("(&({username_attribute}={input})(objectCategory=person))", suite.config.AuthenticationBackend.LDAP.UsersFilter)
 }
 
 func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldRaiseErrorOnInvalidURLWithHTTP() {
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("http://dc1:389")}
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: MustParseAddress("http://dc1:389")}
 
-	validateLDAPAuthenticationAddress(suite.config.LDAP, suite.validator)
+	validateLDAPAuthenticationAddress(suite.config.AuthenticationBackend.LDAP, suite.validator)
 
 	suite.Require().Len(suite.validator.Errors(), 1)
 	suite.EqualError(suite.validator.Errors()[0], "authentication_backend: ldap: option 'address' with value 'http://dc1:389' is invalid: scheme must be one of 'ldap', 'ldaps', or 'ldapi' but is configured as 'http'")
@@ -1338,14 +2105,14 @@ type RFC2307bisAuthenticationBackendSuite struct {
 
 func (suite *RFC2307bisAuthenticationBackendSuite) SetupTest() {
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.LDAP = &schema.AuthenticationBackendLDAP{}
-	suite.config.LDAP.Implementation = schema.LDAPImplementationRFC2307bis
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
-	suite.config.LDAP.User = testLDAPUser
-	suite.config.LDAP.Password = testLDAPPassword
-	suite.config.LDAP.BaseDN = testLDAPBaseDN
-	suite.config.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.TLS
+	suite.config = schema.Configuration{}
+	suite.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	suite.config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationRFC2307bis
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
+	suite.config.AuthenticationBackend.LDAP.User = testLDAPUser
+	suite.config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+	suite.config.AuthenticationBackend.LDAP.BaseDN = testLDAPBaseDN
+	suite.config.AuthenticationBackend.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis.TLS
 }
 
 func (suite *RFC2307bisAuthenticationBackendSuite) TestShouldSetDefaults() {
@@ -1358,25 +2125,25 @@ func (suite *RFC2307bisAuthenticationBackendSuite) TestShouldSetDefaults() {
 }
 
 func (suite *RFC2307bisAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotManuallyConfigured() {
-	suite.config.LDAP.Timeout = time.Second * 2
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=Person))"
-	suite.config.LDAP.Attributes.Username = "o"
-	suite.config.LDAP.Attributes.Mail = "Email"
-	suite.config.LDAP.Attributes.DisplayName = "Given"
-	suite.config.LDAP.GroupsFilter = "(&(member={dn})(objectClass=posixGroup)(objectClass=top))"
-	suite.config.LDAP.Attributes.GroupName = "gid"
-	suite.config.LDAP.Attributes.MemberOf = member
-	suite.config.LDAP.AdditionalUsersDN = "OU=users,OU=OpenLDAP"
-	suite.config.LDAP.AdditionalGroupsDN = "OU=groups,OU=OpenLDAP"
-	suite.config.LDAP.GroupSearchMode = memberof
+	suite.config.AuthenticationBackend.LDAP.Timeout = time.Second * 2
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=Person))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = "o"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Mail = "Email"
+	suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName = "Given"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(&(member={dn})(objectClass=posixGroup)(objectClass=top))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.GroupName = "gid"
+	suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf = member
+	suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN = "OU=users,OU=OpenLDAP"
+	suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN = "OU=groups,OU=OpenLDAP"
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = memberof
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.NotEqualImplementationDefaults(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationRFC2307bis)
 
-	suite.Equal(member, suite.config.LDAP.Attributes.MemberOf)
-	suite.Equal("", suite.config.LDAP.Attributes.DistinguishedName)
-	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.LDAP.GroupSearchMode)
+	suite.Equal(member, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	suite.Equal("", suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
+	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
 func TestRFC2307bisAuthenticationBackend(t *testing.T) {
@@ -1389,14 +2156,14 @@ type FreeIPAAuthenticationBackendSuite struct {
 
 func (suite *FreeIPAAuthenticationBackendSuite) SetupTest() {
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.LDAP = &schema.AuthenticationBackendLDAP{}
-	suite.config.LDAP.Implementation = schema.LDAPImplementationFreeIPA
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
-	suite.config.LDAP.User = testLDAPUser
-	suite.config.LDAP.Password = testLDAPPassword
-	suite.config.LDAP.BaseDN = testLDAPBaseDN
-	suite.config.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationFreeIPA.TLS
+	suite.config = schema.Configuration{}
+	suite.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	suite.config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationFreeIPA
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
+	suite.config.AuthenticationBackend.LDAP.User = testLDAPUser
+	suite.config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+	suite.config.AuthenticationBackend.LDAP.BaseDN = testLDAPBaseDN
+	suite.config.AuthenticationBackend.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationFreeIPA.TLS
 }
 
 func (suite *FreeIPAAuthenticationBackendSuite) TestShouldSetDefaults() {
@@ -1409,25 +2176,25 @@ func (suite *FreeIPAAuthenticationBackendSuite) TestShouldSetDefaults() {
 }
 
 func (suite *FreeIPAAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotManuallyConfigured() {
-	suite.config.LDAP.Timeout = time.Second * 2
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=person)(!(nsAccountLock=TRUE)))"
-	suite.config.LDAP.Attributes.Username = "dn"
-	suite.config.LDAP.Attributes.Mail = "email"
-	suite.config.LDAP.Attributes.DisplayName = "gecos"
-	suite.config.LDAP.GroupsFilter = "(&(member={dn})(objectClass=posixgroup))"
-	suite.config.LDAP.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
-	suite.config.LDAP.Attributes.GroupName = "groupName"
-	suite.config.LDAP.Attributes.MemberOf = member
-	suite.config.LDAP.AdditionalUsersDN = "OU=people"
-	suite.config.LDAP.AdditionalGroupsDN = "OU=grp"
+	suite.config.AuthenticationBackend.LDAP.Timeout = time.Second * 2
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=person)(!(nsAccountLock=TRUE)))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = "dn"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Mail = "email"
+	suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName = "gecos"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(&(member={dn})(objectClass=posixgroup))"
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = schema.LDAPGroupSearchModeMemberOf
+	suite.config.AuthenticationBackend.LDAP.Attributes.GroupName = "groupName"
+	suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf = member
+	suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN = "OU=people"
+	suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN = "OU=grp"
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.NotEqualImplementationDefaults(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationFreeIPA)
 
-	suite.Equal(member, suite.config.LDAP.Attributes.MemberOf)
-	suite.Equal("", suite.config.LDAP.Attributes.DistinguishedName)
-	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.LDAP.GroupSearchMode)
+	suite.Equal(member, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	suite.Equal("", suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
+	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
 func TestFreeIPAAuthenticationBackend(t *testing.T) {
@@ -1440,14 +2207,14 @@ type LLDAPAuthenticationBackendSuite struct {
 
 func (suite *LLDAPAuthenticationBackendSuite) SetupTest() {
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.LDAP = &schema.AuthenticationBackendLDAP{}
-	suite.config.LDAP.Implementation = schema.LDAPImplementationLLDAP
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
-	suite.config.LDAP.User = testLDAPUser
-	suite.config.LDAP.Password = testLDAPPassword
-	suite.config.LDAP.BaseDN = testLDAPBaseDN
-	suite.config.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationLLDAP.TLS
+	suite.config = schema.Configuration{}
+	suite.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	suite.config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationLLDAP
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
+	suite.config.AuthenticationBackend.LDAP.User = testLDAPUser
+	suite.config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+	suite.config.AuthenticationBackend.LDAP.BaseDN = testLDAPBaseDN
+	suite.config.AuthenticationBackend.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationLLDAP.TLS
 }
 
 func (suite *LLDAPAuthenticationBackendSuite) TestShouldSetDefaults() {
@@ -1460,25 +2227,25 @@ func (suite *LLDAPAuthenticationBackendSuite) TestShouldSetDefaults() {
 }
 
 func (suite *LLDAPAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotManuallyConfigured() {
-	suite.config.LDAP.Timeout = time.Second * 2
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=Person)(!(nsAccountLock=TRUE)))"
-	suite.config.LDAP.Attributes.Username = "username"
-	suite.config.LDAP.Attributes.Mail = "m"
-	suite.config.LDAP.Attributes.DisplayName = "fn"
-	suite.config.LDAP.Attributes.MemberOf = member
-	suite.config.LDAP.GroupsFilter = "(&(member={dn})(!(objectClass=posixGroup)))"
-	suite.config.LDAP.Attributes.GroupName = "grpz"
-	suite.config.LDAP.AdditionalUsersDN = "OU=no"
-	suite.config.LDAP.AdditionalGroupsDN = "OU=yes"
-	suite.config.LDAP.GroupSearchMode = memberof
+	suite.config.AuthenticationBackend.LDAP.Timeout = time.Second * 2
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=Person)(!(nsAccountLock=TRUE)))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = "username"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Mail = "m"
+	suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName = "fn"
+	suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf = member
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(&(member={dn})(!(objectClass=posixGroup)))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.GroupName = "grpz"
+	suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN = "OU=no"
+	suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN = "OU=yes"
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = memberof
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.NotEqualImplementationDefaults(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationLLDAP)
 
-	suite.Equal(member, suite.config.LDAP.Attributes.MemberOf)
-	suite.Equal("", suite.config.LDAP.Attributes.DistinguishedName)
-	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.LDAP.GroupSearchMode)
+	suite.Equal(member, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	suite.Equal("", suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
+	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
 func TestLLDAPAuthenticationBackend(t *testing.T) {
@@ -1491,14 +2258,14 @@ type GLAuthAuthenticationBackendSuite struct {
 
 func (suite *GLAuthAuthenticationBackendSuite) SetupTest() {
 	suite.validator = schema.NewStructValidator()
-	suite.config = schema.AuthenticationBackend{}
-	suite.config.LDAP = &schema.AuthenticationBackendLDAP{}
-	suite.config.LDAP.Implementation = schema.LDAPImplementationGLAuth
-	suite.config.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
-	suite.config.LDAP.User = testLDAPUser
-	suite.config.LDAP.Password = testLDAPPassword
-	suite.config.LDAP.BaseDN = testLDAPBaseDN
-	suite.config.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationGLAuth.TLS
+	suite.config = schema.Configuration{}
+	suite.config.AuthenticationBackend.LDAP = &schema.AuthenticationBackendLDAP{}
+	suite.config.AuthenticationBackend.LDAP.Implementation = schema.LDAPImplementationGLAuth
+	suite.config.AuthenticationBackend.LDAP.Address = &schema.AddressLDAP{Address: *testLDAPAddress}
+	suite.config.AuthenticationBackend.LDAP.User = testLDAPUser
+	suite.config.AuthenticationBackend.LDAP.Password = testLDAPPassword
+	suite.config.AuthenticationBackend.LDAP.BaseDN = testLDAPBaseDN
+	suite.config.AuthenticationBackend.LDAP.TLS = schema.DefaultLDAPAuthenticationBackendConfigurationImplementationGLAuth.TLS
 }
 
 func (suite *GLAuthAuthenticationBackendSuite) TestShouldSetDefaults() {
@@ -1511,25 +2278,25 @@ func (suite *GLAuthAuthenticationBackendSuite) TestShouldSetDefaults() {
 }
 
 func (suite *GLAuthAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotManuallyConfigured() {
-	suite.config.LDAP.Timeout = time.Second * 2
-	suite.config.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=Person)(!(accountStatus=inactive)))"
-	suite.config.LDAP.Attributes.Username = "description"
-	suite.config.LDAP.Attributes.Mail = "sender"
-	suite.config.LDAP.Attributes.DisplayName = "given"
-	suite.config.LDAP.GroupsFilter = "(&(member={dn})(objectClass=posixGroup))"
-	suite.config.LDAP.Attributes.GroupName = "grp"
-	suite.config.LDAP.AdditionalUsersDN = "OU=users,OU=GlAuth"
-	suite.config.LDAP.AdditionalGroupsDN = "OU=groups,OU=GLAuth"
-	suite.config.LDAP.Attributes.MemberOf = member
-	suite.config.LDAP.GroupSearchMode = memberof
+	suite.config.AuthenticationBackend.LDAP.Timeout = time.Second * 2
+	suite.config.AuthenticationBackend.LDAP.UsersFilter = "(&({username_attribute}={input})(objectClass=Person)(!(accountStatus=inactive)))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Username = "description"
+	suite.config.AuthenticationBackend.LDAP.Attributes.Mail = "sender"
+	suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName = "given"
+	suite.config.AuthenticationBackend.LDAP.GroupsFilter = "(&(member={dn})(objectClass=posixGroup))"
+	suite.config.AuthenticationBackend.LDAP.Attributes.GroupName = "grp"
+	suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN = "OU=users,OU=GlAuth"
+	suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN = "OU=groups,OU=GLAuth"
+	suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf = member
+	suite.config.AuthenticationBackend.LDAP.GroupSearchMode = memberof
 
 	ValidateAuthenticationBackend(&suite.config, suite.validator)
 
 	suite.NotEqualImplementationDefaults(schema.DefaultLDAPAuthenticationBackendConfigurationImplementationGLAuth)
 
-	suite.Equal(member, suite.config.LDAP.Attributes.MemberOf)
-	suite.Equal("", suite.config.LDAP.Attributes.DistinguishedName)
-	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.LDAP.GroupSearchMode)
+	suite.Equal(member, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	suite.Equal("", suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
+	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
 func TestGLAuthAuthenticationBackend(t *testing.T) {
@@ -1538,45 +2305,120 @@ func TestGLAuthAuthenticationBackend(t *testing.T) {
 
 type LDAPImplementationSuite struct {
 	suite.Suite
-	config    schema.AuthenticationBackend
+	config    schema.Configuration
 	validator *schema.StructValidator
 }
 
 func (suite *LDAPImplementationSuite) EqualImplementationDefaults(expected schema.AuthenticationBackendLDAP) {
-	suite.Equal(expected.Timeout, suite.config.LDAP.Timeout)
-	suite.Equal(expected.AdditionalUsersDN, suite.config.LDAP.AdditionalUsersDN)
-	suite.Equal(expected.AdditionalGroupsDN, suite.config.LDAP.AdditionalGroupsDN)
-	suite.Equal(expected.UsersFilter, suite.config.LDAP.UsersFilter)
-	suite.Equal(expected.GroupsFilter, suite.config.LDAP.GroupsFilter)
-	suite.Equal(expected.GroupSearchMode, suite.config.LDAP.GroupSearchMode)
+	suite.Equal(expected.Timeout, suite.config.AuthenticationBackend.LDAP.Timeout)
+	suite.Equal(expected.AdditionalUsersDN, suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN)
+	suite.Equal(expected.AdditionalGroupsDN, suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN)
+	suite.Equal(expected.UsersFilter, suite.config.AuthenticationBackend.LDAP.UsersFilter)
+	suite.Equal(expected.GroupsFilter, suite.config.AuthenticationBackend.LDAP.GroupsFilter)
+	suite.Equal(expected.GroupSearchMode, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 
-	suite.Equal(expected.Attributes, suite.config.LDAP.Attributes)
+	suite.Equal(expected.Attributes.DistinguishedName, suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
+	suite.Equal(expected.Attributes.Username, suite.config.AuthenticationBackend.LDAP.Attributes.Username)
+	suite.Equal(expected.Attributes.DisplayName, suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName)
+	suite.Equal(expected.Attributes.Mail, suite.config.AuthenticationBackend.LDAP.Attributes.Mail)
+	suite.Equal(expected.Attributes.MemberOf, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	suite.Equal(expected.Attributes.GroupName, suite.config.AuthenticationBackend.LDAP.Attributes.GroupName)
 }
 
 func (suite *LDAPImplementationSuite) NotEqualImplementationDefaults(expected schema.AuthenticationBackendLDAP) {
-	suite.NotEqual(expected.Timeout, suite.config.LDAP.Timeout)
-	suite.NotEqual(expected.UsersFilter, suite.config.LDAP.UsersFilter)
-	suite.NotEqual(expected.GroupsFilter, suite.config.LDAP.GroupsFilter)
-	suite.NotEqual(expected.GroupSearchMode, suite.config.LDAP.GroupSearchMode)
-	suite.NotEqual(expected.Attributes.Username, suite.config.LDAP.Attributes.Username)
-	suite.NotEqual(expected.Attributes.DisplayName, suite.config.LDAP.Attributes.DisplayName)
-	suite.NotEqual(expected.Attributes.Mail, suite.config.LDAP.Attributes.Mail)
-	suite.NotEqual(expected.Attributes.GroupName, suite.config.LDAP.Attributes.GroupName)
+	suite.NotEqual(expected.Timeout, suite.config.AuthenticationBackend.LDAP.Timeout)
+	suite.NotEqual(expected.UsersFilter, suite.config.AuthenticationBackend.LDAP.UsersFilter)
+	suite.NotEqual(expected.GroupsFilter, suite.config.AuthenticationBackend.LDAP.GroupsFilter)
+	suite.NotEqual(expected.GroupSearchMode, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
+	suite.NotEqual(expected.Attributes.Username, suite.config.AuthenticationBackend.LDAP.Attributes.Username)
+	suite.NotEqual(expected.Attributes.DisplayName, suite.config.AuthenticationBackend.LDAP.Attributes.DisplayName)
+	suite.NotEqual(expected.Attributes.Mail, suite.config.AuthenticationBackend.LDAP.Attributes.Mail)
+	suite.NotEqual(expected.Attributes.GroupName, suite.config.AuthenticationBackend.LDAP.Attributes.GroupName)
 
 	if expected.Attributes.DistinguishedName != "" {
-		suite.NotEqual(expected.Attributes.DistinguishedName, suite.config.LDAP.Attributes.DistinguishedName)
+		suite.NotEqual(expected.Attributes.DistinguishedName, suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
 	}
 
 	if expected.AdditionalUsersDN != "" {
-		suite.NotEqual(expected.AdditionalUsersDN, suite.config.LDAP.AdditionalUsersDN)
+		suite.NotEqual(expected.AdditionalUsersDN, suite.config.AuthenticationBackend.LDAP.AdditionalUsersDN)
 	}
 
 	if expected.AdditionalGroupsDN != "" {
-		suite.NotEqual(expected.AdditionalGroupsDN, suite.config.LDAP.AdditionalGroupsDN)
+		suite.NotEqual(expected.AdditionalGroupsDN, suite.config.AuthenticationBackend.LDAP.AdditionalGroupsDN)
 	}
 
 	if expected.Attributes.MemberOf != "" {
-		suite.NotEqual(expected.Attributes.MemberOf, suite.config.LDAP.Attributes.MemberOf)
+		suite.NotEqual(expected.Attributes.MemberOf, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
+	}
+}
+
+func mustParseAddress(uri string) *schema.AddressLDAP {
+	addr, err := schema.NewAddress(uri)
+	if err != nil {
+		panic(err)
+	}
+
+	return &schema.AddressLDAP{Address: *addr}
+}
+
+func newUserManagementLDAPTestConfiguration() *schema.Configuration {
+	return &schema.Configuration{
+		Administration: schema.Administration{
+			Enabled:              true,
+			EnableUserManagement: true,
+		},
+		AuthenticationBackend: schema.AuthenticationBackend{
+			LDAP: &schema.AuthenticationBackendLDAP{
+				Implementation: schema.LDAPImplementationRFC2307bis,
+				Address:        mustParseAddress("ldap://127.0.0.1"),
+				User:           "cn=admin,dc=example,dc=com",
+				Password:       "password",
+				UsersFilter:    "(&(|({username_attribute}={input})({mail_attribute}={input}))(objectClass=person))",
+				GroupsFilter:   "(member={dn})",
+				Attributes: schema.AuthenticationBackendLDAPAttributes{
+					Mail:          "mail",
+					GivenName:     "givenName",
+					FamilyName:    "sn",
+					StreetAddress: "street",
+					Locality:      "l",
+					Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+						"employeeNumber": {Name: "employee_id", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
+						"isActive":       {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "boolean"}},
+					},
+				},
+			},
+		},
+	}
+}
+
+func newRDNTemplateTestAttributes() schema.AuthenticationBackendLDAPAttributes {
+	return schema.AuthenticationBackendLDAPAttributes{
+		Username:       "uid",
+		DisplayName:    "displayName",
+		Mail:           "mail",
+		GivenName:      "givenName",
+		FamilyName:     "sn",
+		MiddleName:     "middleName",
+		Nickname:       "nickname",
+		Profile:        "profile",
+		Picture:        "picture",
+		Website:        "website",
+		Gender:         "gender",
+		Birthdate:      "birthDate",
+		ZoneInfo:       "zoneinfo",
+		Locale:         "preferredLanguage",
+		PhoneNumber:    "telephoneNumber",
+		PhoneExtension: "phoneExtension",
+		MemberOf:       "memberOf",
+		GroupName:      "cn",
+		StreetAddress:  "street",
+		Locality:       "l",
+		Region:         "st",
+		PostalCode:     "postalCode",
+		Country:        "c",
+		Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+			"employeeNumber": {Name: "employee_number", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "integer"}},
+		},
 	}
 }
 

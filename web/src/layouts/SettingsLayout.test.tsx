@@ -4,7 +4,9 @@
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
+import { useUserInfoGET } from "@hooks/UserInfo";
 import SettingsLayout from "@layouts/SettingsLayout";
+import { mockQueryResult } from "@utils/Testing";
 
 const mockNavigate = vi.fn();
 
@@ -20,16 +22,34 @@ vi.mock("@constants/Routes", () => ({
     IndexRoute: "/",
     SecuritySubRoute: "/security",
     SettingsExternalIdentitySubRoute: "/external-identity",
+    SettingsGroupManagementSubRoute: "/groups",
     SettingsRoute: "/settings",
     SettingsTwoFactorAuthenticationSubRoute: "/two-factor-authentication",
+    SettingsUserManagementSubRoute: "/users",
+}));
+
+vi.mock("@contexts/AdminElevationContext", () => ({
+    default: (props: any) => <div data-testid="admin-elevation-provider">{props.children}</div>,
 }));
 
 vi.mock("@hooks/RouterNavigate", () => ({
     useRouterNavigate: () => mockNavigate,
 }));
 
+const mocks = vi.hoisted(() => ({
+    userInfo: undefined as any,
+    userInfoError: null as Error | null,
+}));
+
+vi.mock("@hooks/UserInfo", () => ({
+    useUserInfoGET: vi.fn(() => mockQueryResult(mocks.userInfo, { error: mocks.userInfoError })),
+}));
+
 beforeEach(() => {
     mockNavigate.mockReset();
+    mocks.userInfo = undefined;
+    mocks.userInfoError = null;
+    vi.mocked(useUserInfoGET).mockClear();
     document.body.dataset.externalidentitylogin = "false";
 });
 
@@ -56,6 +76,7 @@ it("renders children", async () => {
     });
 
     expect(screen.getByTestId("child")).toBeInTheDocument();
+    expect(screen.getByTestId("admin-elevation-provider")).toContainElement(screen.getByTestId("child"));
 });
 
 it("renders navigation items", async () => {
@@ -123,6 +144,112 @@ it("does not navigate when the selected nav item is clicked", async () => {
         value: { pathname: "/" },
         writable: true,
     });
+});
+
+const userInfo = (administration?: { user_management: boolean; group_management: boolean }) => ({
+    administration,
+    display_name: "John",
+    emails: [],
+    has_duo: false,
+    has_totp: false,
+    has_webauthn: false,
+    method: 1,
+});
+
+const openDrawer = async () => {
+    await act(async () => {
+        render(<SettingsLayout />);
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByLabelText("open drawer"));
+    });
+};
+
+it("fetches only the user info on mount", async () => {
+    await act(async () => {
+        render(<SettingsLayout />);
+    });
+
+    expect(useUserInfoGET).toHaveBeenCalledWith();
+});
+
+it("shows admin links from userInfo.administration", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: true });
+
+    await openDrawer();
+
+    expect(screen.getByText("User Management")).toBeInTheDocument();
+    expect(screen.getByText("Group Management")).toBeInTheDocument();
+    expect(document.getElementById("settings-menu-users")).toBeInTheDocument();
+    expect(document.getElementById("settings-menu-groups")).toBeInTheDocument();
+});
+
+it("hides the management items from a user without administration", async () => {
+    mocks.userInfo = userInfo();
+
+    await openDrawer();
+
+    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
+    expect(screen.queryByText("Group Management")).not.toBeInTheDocument();
+    expect(screen.getByText("Security")).toBeInTheDocument();
+});
+
+it("hides only the group management item when group management is disabled", async () => {
+    mocks.userInfo = userInfo({ group_management: false, user_management: true });
+
+    await openDrawer();
+
+    expect(screen.getByText("User Management")).toBeInTheDocument();
+    expect(screen.queryByText("Group Management")).not.toBeInTheDocument();
+});
+
+it("hides only the user management item when user management is disabled", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: false });
+
+    await openDrawer();
+
+    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
+    expect(screen.getByText("Group Management")).toBeInTheDocument();
+});
+
+it("hides the management items while the user info is not loaded", async () => {
+    mocks.userInfo = undefined;
+
+    await openDrawer();
+
+    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
+});
+
+it("hides the management items when the user info fetch fails", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: true });
+    mocks.userInfoError = new Error("boom");
+
+    await openDrawer();
+
+    expect(screen.queryByText("User Management")).not.toBeInTheDocument();
+});
+
+it("navigates to the user management route when its item is clicked", async () => {
+    mocks.userInfo = userInfo({ group_management: true, user_management: true });
+
+    await openDrawer();
+
+    await act(async () => {
+        fireEvent.click(screen.getByText("User Management"));
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith("/settings/users");
+
+    await act(async () => {
+        fireEvent.click(screen.getByLabelText("open drawer"));
+    });
+
+    await act(async () => {
+        fireEvent.click(screen.getByText("Group Management"));
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith("/settings/groups");
 });
 
 it("does not render the linked accounts nav item when no provider is configured", async () => {

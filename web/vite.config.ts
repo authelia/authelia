@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import tailwindcss from "@tailwindcss/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import checkerPlugin from "vite-plugin-checker";
@@ -44,6 +45,10 @@ export default defineConfig(({ mode }) => {
                     chunkFileNames: (chunkInfo) => {
                         if (chunkInfo.name === "index") {
                             return `static/js/[name].[hash].js`;
+                        } else if (chunkInfo.moduleIds.some((id) => id.includes("/src/routes/"))) {
+                            // Route chunks are named after their files, and the backend embeds the assets with
+                            // go:embed, which skips names starting with "_" such as "_login" or the "$" splat route.
+                            return `static/js/routes.[name].[hash].js`;
                         } else {
                             if (chunkInfo.moduleIds.length === 0) {
                                 return `static/js/[name].[hash].js`;
@@ -61,11 +66,7 @@ export default defineConfig(({ mode }) => {
                                     } else if (match[2] === "ResetPassword") {
                                         return `static/js/reset-password.[name].[hash].js`;
                                     } else if (match[2] === "Settings") {
-                                        if (chunkInfo.name === "SettingsRouter") {
-                                            return `static/js/settings.router.[hash].js`;
-                                        } else {
-                                            return `static/js/settings.[name].[hash].js`;
-                                        }
+                                        return `static/js/settings.[name].[hash].js`;
                                     } else {
                                         if (chunkInfo.name === "LoginLayout") {
                                             return `static/js/${match[1]}.Login.[hash].js`;
@@ -94,6 +95,13 @@ export default defineConfig(({ mode }) => {
                 typescript: { typescriptPath: "@typescript/native" },
             }),
             istanbulPlugin,
+            tanstackRouter({
+                autoCodeSplitting: true,
+                // HMR has no use under Vitest, and its injected code would count against coverage in every route.
+                codeSplittingOptions: { addHmr: mode !== "test" },
+                routeFileIgnorePattern: "\\.test\\.tsx?$",
+                target: "react",
+            }),
             react(),
             svgr(),
             tailwindcss(),

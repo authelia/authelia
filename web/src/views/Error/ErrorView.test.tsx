@@ -6,12 +6,11 @@ import { render, screen } from "@testing-library/react";
 
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoGET } from "@hooks/UserInfo";
+import { mockQueryResult } from "@utils/Testing";
 import ErrorView from "@views/Error/ErrorView";
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
-    fetchState: vi.fn(),
-    fetchUserInfo: vi.fn(),
     params: {} as Record<string, string | undefined>,
 }));
 
@@ -69,21 +68,19 @@ const stateMock = vi.mocked(useAutheliaState);
 const userInfoMock = vi.mocked(useUserInfoGET);
 
 function setState(level?: number, error?: Error) {
-    stateMock.mockReturnValue([
-        level === undefined ? undefined : ({ authentication_level: level } as any),
-        mocks.fetchState,
-        false,
-        error,
-    ]);
+    stateMock.mockReturnValue(
+        mockQueryResult(level === undefined ? undefined : ({ authentication_level: level } as any), {
+            error: error ?? null,
+        }),
+    );
 }
 
 function setUserInfo(displayName?: string, error?: Error) {
-    userInfoMock.mockReturnValue([
-        displayName === undefined ? undefined : ({ display_name: displayName } as any),
-        mocks.fetchUserInfo,
-        false,
-        error,
-    ]);
+    userInfoMock.mockReturnValue(
+        mockQueryResult(displayName === undefined ? undefined : ({ display_name: displayName } as any), {
+            error: error ?? null,
+        }),
+    );
 }
 
 beforeEach(() => {
@@ -97,7 +94,7 @@ describe("access denied", () => {
     it("fetches the state on mount", () => {
         render(<ErrorView />);
 
-        expect(mocks.fetchState).toHaveBeenCalled();
+        expect(stateMock).toHaveBeenCalled();
     });
 
     it("shows the loading page until the state is known", () => {
@@ -114,7 +111,7 @@ describe("access denied", () => {
 
         render(<ErrorView />);
 
-        expect(mocks.fetchUserInfo).toHaveBeenCalled();
+        expect(userInfoMock).toHaveBeenLastCalledWith(true);
         expect(screen.getByTestId("loading")).toBeInTheDocument();
     });
 
@@ -134,7 +131,7 @@ describe("access denied", () => {
 
         render(<ErrorView />);
 
-        expect(mocks.fetchUserInfo).not.toHaveBeenCalled();
+        expect(userInfoMock).toHaveBeenLastCalledWith(false);
         expect(screen.getByTestId("layout")).toHaveAttribute("data-id", "access-denied-stage");
         expect(screen.queryByTestId("switch-user-button")).not.toBeInTheDocument();
         expect(screen.queryByTestId("logout-button")).not.toBeInTheDocument();

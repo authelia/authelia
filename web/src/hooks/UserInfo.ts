@@ -2,13 +2,18 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRemoteCall } from "@hooks/RemoteCall";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+
 import { getUserInfo, postUserInfo } from "@services/UserInfo";
 
-export function useUserInfoPOST() {
-    return useRemoteCall(postUserInfo);
+export const userInfoPOSTQuery = queryOptions({ queryFn: postUserInfo, queryKey: ["user", "info", "POST"] });
+
+export const userInfoGETQuery = queryOptions({ queryFn: getUserInfo, queryKey: ["user", "info", "GET"] });
+
+export function useUserInfoPOST(enabled: boolean = true) {
+    return useQuery({ ...userInfoPOSTQuery, enabled });
 }
 
-export function useUserInfoGET() {
-    return useRemoteCall(getUserInfo);
+export function useUserInfoGET(enabled: boolean = true) {
+    return useQuery({ ...userInfoGETQuery, enabled });
 }

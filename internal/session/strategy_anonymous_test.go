@@ -292,12 +292,19 @@ func TestUserSession_RequiresPersistence(t *testing.T) {
 		{"ShouldRequireForUsername", func(userSession *UserSession) { userSession.Username = testUsername }, true},
 		{"ShouldRequireForFirstFactorTimestamp", func(userSession *UserSession) { userSession.FirstFactorAuthnTimestamp = 1 }, true},
 		{"ShouldRequireForSecondFactorTimestamp", func(userSession *UserSession) { userSession.SecondFactorAuthnTimestamp = 1 }, true},
+		{"ShouldRequireForSecondFactorPossessionTimestamp", func(userSession *UserSession) { userSession.SecondFactorPossessionAuthnTimestamp = 1 }, true},
 		{"ShouldRequireForAMR", func(userSession *UserSession) { userSession.AuthenticationMethodRefs.WebAuthnUserVerified = true }, true},
 		{"ShouldRequireForExtraAMR", func(userSession *UserSession) { userSession.AuthenticationMethodRefs.Extra = []string{"x"} }, true},
 		{"ShouldRequireForWebAuthn", func(userSession *UserSession) { userSession.WebAuthn = &WebAuthn{} }, true},
 		{"ShouldRequireForTOTP", func(userSession *UserSession) { userSession.TOTP = &TOTP{} }, true},
 		{"ShouldRequireForPasswordReset", func(userSession *UserSession) { userSession.PasswordResetUsername = &username }, true},
 		{"ShouldRequireForElevation", func(userSession *UserSession) { userSession.Elevations.User = &Elevation{} }, true},
+		{"ShouldPersistAdminElevation", func(userSession *UserSession) { userSession.Elevations.Admin = &Elevation{} }, true},
+		{"ShouldPersistPossessionTimestamp", func(userSession *UserSession) {
+			userSession.CookieDomain = testDomain
+			userSession.LastActivity = 1700000000
+			userSession.SecondFactorPossessionAuthnTimestamp = 1700000000
+		}, true},
 	}
 
 	for _, tc := range testCases {

@@ -15,8 +15,127 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
+
+// IdentityVerificationSigner signs an identity verification token with the secret and returns the encoded token.
+type IdentityVerificationSigner func(token *jwt.Token, secret []byte) (signed string, err error)
+
+func defaultIdentityVerificationSigner(token *jwt.Token, secret []byte) (signed string, err error) {
+	return token.SignedString(secret)
+}
+
+// MintTokenAndSendPasswordResetEmail mints an identity verification token and emails it to the user. It does not write
+// to the response, the caller is responsible for the response when an error is returned.
+func MintTokenAndSendPasswordResetEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity) (err error) {
+	return MintTokenWithSignerAndSendEmail(ctx, args, identity, defaultIdentityVerificationSigner)
+}
+
+// MintTokenWithSignerAndSendEmail is MintTokenAndSendPasswordResetEmail with an explicit token signer.
+func MintTokenWithSignerAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity, signer IdentityVerificationSigner) (err error) {
+	var issuerURL *url.URL
+
+	if issuerURL, err = ctx.IssuerURL(); err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred determining issuer for identity verification")
+
+		return err
+	}
+
+	return mintTokenAndSendEmail(ctx, args, identity, issuerURL, signer)
+}
+
+func mintTokenAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs, identity *session.Identity, issuerURL *url.URL, signer IdentityVerificationSigner) (err error) {
+	jti, err := uuid.NewRandom()
+	if err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred generating UUIDv4 jti for identity verification")
+
+		return err
+	}
+
+	verification := model.NewIdentityVerification(jti, identity.Username, args.ActionClaim, ctx.RemoteIP(), ctx.Configuration.IdentityValidation.ResetPassword.JWTExpiration)
+
+	// Create the claim with the action to sign it.
+	claims := verification.ToIdentityVerificationClaim(issuerURL)
+
+	var method *jwt.SigningMethodHMAC
+
+	switch ctx.Configuration.IdentityValidation.ResetPassword.JWTAlgorithm {
+	case "HS256":
+		method = jwt.SigningMethodHS256
+	case "HS384":
+		method = jwt.SigningMethodHS384
+	case "HS512":
+		method = jwt.SigningMethodHS512
+	default:
+		method = jwt.SigningMethodHS256
+	}
+
+	token := jwt.NewWithClaims(method, claims)
+
+	signedToken, err := signer(token, []byte(ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret))
+	if err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred signing the identity verification token")
+
+		return err
+	}
+
+	if err = ctx.Providers.StorageProvider.SaveIdentityVerification(ctx, verification); err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred saving the identity verification")
+
+		return err
+	}
+
+	linkURL := &url.URL{
+		Scheme: issuerURL.Scheme,
+		Host:   issuerURL.Host,
+		Path:   issuerURL.Path,
+	}
+
+	query := linkURL.Query()
+
+	query.Set(queryArgToken, signedToken)
+
+	linkURL.RawQuery = query.Encode()
+	linkURL = linkURL.JoinPath(args.TargetEndpoint)
+
+	revocationLinkURL := &url.URL{
+		Scheme: issuerURL.Scheme,
+		Host:   issuerURL.Host,
+		Path:   issuerURL.Path,
+	}
+
+	query = revocationLinkURL.Query()
+
+	query.Set(queryArgToken, signedToken)
+
+	revocationLinkURL.RawQuery = query.Encode()
+	revocationLinkURL = revocationLinkURL.JoinPath(args.RevokeEndpoint)
+
+	domain, _ := ctx.GetCookieDomain()
+
+	data := templates.EmailIdentityVerificationJWTValues{
+		Title:              args.MailTitle,
+		LinkURL:            linkURL.String(),
+		LinkText:           args.MailButtonContent,
+		RevocationLinkURL:  revocationLinkURL.String(),
+		RevocationLinkText: args.MailButtonRevokeContent,
+		DisplayName:        identity.DisplayName,
+		Domain:             domain,
+		RemoteIP:           ctx.RemoteIP().String(),
+	}
+
+	ctx.GetLogger().Debugf("Sending an email to user %s (%s) to confirm identity for %s.",
+		identity.Username, identity.Email, args.ActionClaim)
+
+	if err = ctx.Providers.Notifier.Send(ctx, identity.Address(), args.MailTitle, ctx.Providers.Templates.GetIdentityVerificationJWTEmailTemplate(), data); err != nil {
+		ctx.GetLogger().WithError(err).Error("Error occurred sending the identity verification email")
+
+		return err
+	}
+
+	return nil
+}
 
 // IdentityVerificationStart the handler for initiating the identity validation process.
 func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delayer) RequestHandler {
@@ -29,6 +148,7 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 			issuerURL *url.URL
 			err       error
 		)
+
 		if issuerURL, err = ctx.IssuerURL(); err != nil {
 			ctx.GetLogger().WithError(err).Error("Error occurred determining issuer for identity verification")
 			ctx.SetJSONError(messageOperationFailed)
@@ -59,94 +179,7 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 			return
 		}
 
-		var jti uuid.UUID
-
-		if jti, err = uuid.NewRandom(); err != nil {
-			ctx.GetLogger().WithError(err).Error("Error occurred generating UUIDv4 jti for identity verification")
-			ctx.SetJSONError(messageOperationFailed)
-
-			return
-		}
-
-		verification := model.NewIdentityVerification(jti, identity.Username, args.ActionClaim, ctx.RemoteIP(), ctx.Configuration.IdentityValidation.ResetPassword.JWTExpiration)
-
-		// Create the claim with the action to sign it.
-		claims := verification.ToIdentityVerificationClaim(issuerURL)
-
-		var method *jwt.SigningMethodHMAC
-
-		switch ctx.Configuration.IdentityValidation.ResetPassword.JWTAlgorithm {
-		case "HS256":
-			method = jwt.SigningMethodHS256
-		case "HS384":
-			method = jwt.SigningMethodHS384
-		case "HS512":
-			method = jwt.SigningMethodHS512
-		default:
-			method = jwt.SigningMethodHS256
-		}
-
-		token := jwt.NewWithClaims(method, claims)
-
-		signedToken, err := token.SignedString([]byte(ctx.Configuration.IdentityValidation.ResetPassword.JWTSecret))
-		if err != nil {
-			ctx.GetLogger().WithError(err).Error("Error occurred signing the identity verification token")
-			ctx.SetJSONError(messageOperationFailed)
-
-			return
-		}
-
-		if err = ctx.Providers.StorageProvider.SaveIdentityVerification(ctx, verification); err != nil {
-			ctx.GetLogger().WithError(err).Error("Error occurred saving the identity verification")
-			ctx.SetJSONError(messageOperationFailed)
-
-			return
-		}
-
-		linkURL := &url.URL{
-			Scheme: issuerURL.Scheme,
-			Host:   issuerURL.Host,
-			Path:   issuerURL.Path,
-		}
-
-		query := linkURL.Query()
-
-		query.Set(queryArgToken, signedToken)
-
-		linkURL.RawQuery = query.Encode()
-		linkURL = linkURL.JoinPath(args.TargetEndpoint)
-
-		revocationLinkURL := &url.URL{
-			Scheme: issuerURL.Scheme,
-			Host:   issuerURL.Host,
-			Path:   issuerURL.Path,
-		}
-
-		query = revocationLinkURL.Query()
-
-		query.Set(queryArgToken, signedToken)
-
-		revocationLinkURL.RawQuery = query.Encode()
-		revocationLinkURL = revocationLinkURL.JoinPath(args.RevokeEndpoint)
-
-		domain, _ := ctx.GetCookieDomain()
-
-		data := templates.EmailIdentityVerificationJWTValues{
-			Title:              args.MailTitle,
-			LinkURL:            linkURL.String(),
-			LinkText:           args.MailButtonContent,
-			RevocationLinkURL:  revocationLinkURL.String(),
-			RevocationLinkText: args.MailButtonRevokeContent,
-			DisplayName:        identity.DisplayName,
-			Domain:             domain,
-			RemoteIP:           ctx.RemoteIP().String(),
-		}
-
-		ctx.GetLogger().Debugf("Sending an email to user %s (%s) to confirm identity for registering a device.",
-			identity.Username, identity.Email)
-
-		if err = ctx.Providers.Notifier.Send(ctx, identity.Address(), args.MailTitle, ctx.Providers.Templates.GetIdentityVerificationJWTEmailTemplate(), data); err != nil {
-			ctx.GetLogger().WithError(err).Error("Error occurred sending the identity verification email")
+		if err = mintTokenAndSendEmail(ctx, args, identity, issuerURL, defaultIdentityVerificationSigner); err != nil {
 			ctx.SetJSONError(messageOperationFailed)
 
 			return
@@ -161,7 +194,7 @@ func IdentityVerificationStart(args IdentityVerificationStartArgs, delayer Delay
 // IdentityVerificationFinish the middleware for finishing the identity validation process.
 //
 //nolint:gocyclo
-func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(ctx *AutheliaCtx, username string)) RequestHandler {
+func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(ctx *AutheliaCtx, username, action string)) RequestHandler {
 	return func(ctx *AutheliaCtx) {
 		var finishBody IdentityVerificationFinishBody
 
@@ -264,7 +297,15 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 		}
 
 		// Verify that the action claim in the token is the one expected for the given endpoint.
-		if claims.Action != args.ActionClaim {
+		switch {
+		case args.IsActionValidFunc != nil:
+			if !args.IsActionValidFunc(ctx, claims.Action) {
+				ctx.GetLogger().Errorf("Error occurred handling the identity verification token, the token action '%s' is not allowed by the endpoint", claims.Action)
+				ctx.SetJSONError(messageOperationFailed)
+
+				return
+			}
+		case claims.Action != args.ActionClaim:
 			ctx.GetLogger().Errorf("Error occurred handling the identity verification token, the token action '%s' does not match the endpoint action '%s' which is not allowed", claims.Action, args.ActionClaim)
 			ctx.SetJSONError(messageOperationFailed)
 
@@ -292,6 +333,6 @@ func IdentityVerificationFinish(args IdentityVerificationFinishArgs, next func(c
 			return
 		}
 
-		next(ctx, claims.Username)
+		next(ctx, claims.Username, claims.Action)
 	}
 }

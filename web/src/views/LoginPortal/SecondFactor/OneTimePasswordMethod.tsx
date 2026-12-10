@@ -36,7 +36,9 @@ const OneTimePasswordMethod = function (props: Props) {
     const redirectionURL = useQueryParam(RedirectionURL);
     const { flow, id: flowID, subflow } = useFlow();
     const userCode = useUserCode();
-    const [resp, fetchConfig, , err] = useUserInfoTOTPConfiguration();
+    const { data: resp, error: err } = useUserInfoTOTPConfiguration(
+        props.registered && props.authenticationLevel === AuthenticationLevel.OneFactor,
+    );
 
     const [passcode, setPasscode] = useState("");
 
@@ -67,12 +69,6 @@ const OneTimePasswordMethod = function (props: Props) {
             dispatch({ type: State.Failure });
         }
     }, [onSignInErrorCallbackRef, err, translate]);
-
-    useEffect(() => {
-        if (props.registered && props.authenticationLevel === AuthenticationLevel.OneFactor) {
-            fetchConfig();
-        }
-    }, [fetchConfig, props.authenticationLevel, props.registered]);
 
     const handleRateLimited = useCallback(
         (retryAfter: number) => {
@@ -155,7 +151,7 @@ const OneTimePasswordMethod = function (props: Props) {
             onRegisterClick={props.onRegisterClick}
         >
             <div>
-                {resp !== undefined || err !== undefined ? (
+                {resp !== undefined || err !== null ? (
                     <OTPDial
                         passcode={passcode}
                         period={resp?.period || 30}

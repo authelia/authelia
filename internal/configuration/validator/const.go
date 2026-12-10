@@ -167,8 +167,9 @@ const (
 	errFmtFileAuthBackendPasswordArgon2MemoryTooLow = "authentication_backend: file: password: argon2: " +
 		"option 'memory' is configured as '%d' but must be greater than or equal to '%d' or '%d' (the value of 'parallelism) multiplied by '%d'"
 
-	errFmtLDAPAuthBackendUnauthenticatedBindWithPassword     = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when a password is specified"
-	errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when password reset is enabled"
+	errFmtLDAPAuthBackendUnauthenticatedBindWithPassword       = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when a password is specified"
+	errFmtLDAPAuthBackendUnauthenticatedBindWithResetEnabled   = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when password reset is enabled"
+	errFmtLDAPAuthBackendUnauthenticatedBindWithUserManagement = "authentication_backend: ldap: option 'permit_unauthenticated_bind' can't be enabled when user management is enabled"
 
 	errFmtLDAPAuthBackendMissingOption                  = "authentication_backend: ldap: option '%s' is required"
 	errFmtLDAPAuthBackendExtraAttributeValueTypeMissing = "authentication_backend: ldap: attributes: extra: %s: option 'value_type' is required"
@@ -189,6 +190,22 @@ const (
 		"must contain one of the %s placeholders when using a group_search_mode of '%s' but they're absent"
 	errFmtLDAPAuthBackendFilterMissingAttribute = "authentication_backend: ldap: attributes: option '%s' " +
 		"must be provided when using the %s placeholder but it's absent"
+
+	errFmtLDAPAuthBackendUserManagementRequiredAttributeNotSupported   = "authentication_backend: ldap: user_management: option 'required_attributes' contains the attribute '%s' which is not a supported attribute: supported attributes are determined by the LDAP attribute mappings and extra attributes configured"
+	errFmtLDAPAuthBackendUserManagementRDNAttributeInvalid             = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' is invalid: '%s' is not a valid attribute name"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateInvalid              = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' is invalid: %w"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldUnsupported     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a supported attribute: ensure the attribute is mapped in the LDAP configuration"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateFieldNotRequired     = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' references field '%s' which is not a required attribute: add it to the option 'required_attributes'"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateActionUnsupported    = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' uses the '%s' action which is not supported: only fields, functions and the 'if' action are supported"
+	errFmtLDAPAuthBackendUserManagementRDNTemplateNoFields             = "authentication_backend: ldap: user_management: option 'created_users_rdn_format' does not reference any field: every created user would have the same relative distinguished name"
+	errFmtLDAPAuthBackendUserManagementRDNAttributeRequired            = "authentication_backend: ldap: user_management: option 'created_users_rdn_attribute' must be configured when the option 'created_users_rdn_format' is configured"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeProtected         = "authentication_backend: ldap: attributes: extra: attribute '%s' can't be used when user management is enabled: the attribute controls the password or the state of the account"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeName              = "authentication_backend: ldap: attributes: extra: %s: attribute name '%s' can't be used when user management is enabled: the name is a user management attribute"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeMapped            = "authentication_backend: ldap: attributes: extra: attribute '%s' can't be used when user management is enabled: the attribute is already mapped by the option '%s'"
+	errFmtLDAPAuthBackendUserManagementExtraAttributeDuplicateName     = "authentication_backend: ldap: attributes: extra: %s: attribute name '%s' can't be used when user management is enabled: the name is already used by the attribute '%s'"
+	errFmtFileAuthBackendUserManagementRequiredAttributeNotSupported   = "authentication_backend: file: user_management: option 'required_attributes' contains the attribute '%s' which is not a supported attribute: supported attributes are the user attributes and the configured extra attributes prefixed with 'extra.'"
+	errFmtAuthBackendUserManagementUserObjectClassesRequiredForCustom  = "authentication_backend: ldap: user_management: option 'user_object_classes' must be specified for custom/unknown LDAP servers"
+	errFmtAuthBackendUserManagementGroupObjectClassesRequiredForCustom = "authentication_backend: ldap: user_management: option 'group_object_classes' must be specified for custom/unknown LDAP servers"
 )
 
 // TOTP Error constants.
@@ -641,6 +658,7 @@ const (
 const (
 	errPasswordPolicyMultipleDefined                        = "password_policy: only a single password policy mechanism can be specified"
 	errFmtPasswordPolicyStandardMinLengthNotGreaterThanZero = "password_policy: standard: option 'min_length' must be greater than 0 but it's configured as %d"
+	errFmtPasswordPolicyStandardMaxLengthTooLarge           = "password_policy: standard: option 'max_length' must be less than or equal to %d but it's configured as %d"
 	errFmtPasswordPolicyZXCVBNMinScoreInvalid               = "password_policy: zxcvbn: option 'min_score' is invalid: must be between 1 and 4 but it's configured as %d"
 )
 
@@ -674,8 +692,21 @@ const (
 const (
 	errFmtIdentityValidationResetPasswordJWTAlgorithm               = "identity_validation: reset_password: option 'jwt_algorithm' must be one of %s but it's configured as '%s'"
 	errFmtIdentityValidationResetPasswordJWTSecret                  = "identity_validation: reset_password: option 'jwt_secret' is required when the reset password functionality isn't disabled"
-	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be 20 or less but it's configured as %d"
+	errFmtIdentityValidationElevatedSessionCharacterLength          = "identity_validation: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
 	errIdentityValidationElevatedSessionDisableRemoteIPCheckWarning = "identity_validation: elevated_session: option 'experimental_insecure_disable_remote_ip_check' is enabled: this option is experimental, insecure, not recommended, and may be removed at any time"
+
+	errFmtIdentityValidationResetPasswordJWTSecretUserManagement = "identity_validation: reset_password: option 'jwt_secret' is required when user management is enabled even if the reset password functionality is disabled: administrators send password reset links to users which are signed with it"
+)
+
+const (
+	errAdministrationUserManagementWithoutAdministration = "administration: option 'enable_user_management' is enabled but option 'enabled' is not enabled so user management is not available"
+	errFmtAdministrationAdminGroupInvalid                = "administration: option 'admin_group' has the value '%s' which is not a valid group name so no user can be a member of it and administration will be unavailable: a group name may only contain letters, numbers, periods, underscores, hyphens, and inner spaces"
+
+	errFmtAdministrationElevatedSessionCharacters                   = "administration: elevated_session: option 'characters' must be between 6 and 12 but it's configured as %d"
+	errFmtAdministrationElevatedSessionReauthenticationLifespan     = "administration: elevated_session: option 'reauthentication_lifespan' must be greater than or equal to option 'elevation_lifespan' but it's configured as '%s' while 'elevation_lifespan' is '%s'"
+	errFmtAdministrationElevatedSessionRequireReauthenticationOff   = "administration: elevated_session: option 'require_reauthentication' must not be 'disabled' as the administrator elevation always requires reauthentication: it must be one of %s"
+	errFmtAdministrationElevatedSessionRequireReauthentication      = "administration: elevated_session: option 'require_reauthentication' must be one of %s but it's configured as '%s'"
+	errFmtAdministrationElevatedSessionRequireSecondFactorNoMethods = "administration: elevated_session: option 'require_second_factor' is enabled but no second factor method is enabled"
 )
 
 const (
@@ -716,6 +747,8 @@ var (
 		schema.LDAPGroupSearchModeFilter,
 		schema.LDAPGroupSearchModeMemberOf,
 	}
+
+	ldapUserManagementProtectedAttributes = []string{"userPassword", "unicodePwd", "userAccountControl"}
 )
 
 var (
@@ -805,6 +838,10 @@ var (
 )
 
 var (
+	validAdministrationElevatedSessionReauthentication = []string{schema.ElevatedSessionReauthenticationPassword, schema.ElevatedSessionReauthenticationSecondFactor, schema.ElevatedSessionReauthenticationAny}
+)
+
+var (
 	validOIDCCORSEndpoints = []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo}
 
 	validOIDCReservedClaims                  = []string{oidc.ClaimJWTID, oidc.ClaimAuthorizedParty, oidc.ClaimClientIdentifier, oidc.ClaimScope, oidc.ClaimScopeNonStandard, oidc.ClaimIssuer, oidc.ClaimSubject, oidc.ClaimAudience, oidc.ClaimSessionID, oidc.ClaimStateHash, oidc.ClaimCodeHash, oidc.ClaimIssuedAt, oidc.ClaimUpdatedAt, oidc.ClaimNotBefore, oidc.ClaimExpirationTime, oidc.ClaimAuthenticationTime, oidc.ClaimAuthenticationMethodsReference, oidc.ClaimAuthenticationContextClassReference, oidc.ClaimNonce}
@@ -865,6 +902,7 @@ var (
 	reAuthzEndpointName       = regexp.MustCompile(`^[a-zA-Z](([a-zA-Z0-9/._-]*)([a-zA-Z]))?$`)
 	reAuthzEndpointHeaderName = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
 	reOpenIDConnectKID        = regexp.MustCompile(`^([a-zA-Z0-9](([a-zA-Z0-9._~-]*)([a-zA-Z0-9]))?)?$`)
+	reLDAPAttributeName       = regexp.MustCompile(`^(?:[a-zA-Z][a-zA-Z0-9-]*|[0-9]+(?:\.[0-9]+)*)$`)
 	reRFC3986Unreserved       = regexp.MustCompile(`^[a-zA-Z0-9._~-]+$`)
 
 	reExternalIdentityProviderID       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)

@@ -30,6 +30,7 @@ import { useUserCode } from "@hooks/OpenIDConnect";
 import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import LoginLayout from "@layouts/LoginLayout";
+import { PortalSearch } from "@root/router/Search";
 import { postConsentUserCode } from "@services/ConsentOpenIDConnect";
 import { AutheliaState, AuthenticationLevel } from "@services/State";
 import { getBasePath } from "@utils/BasePath";
@@ -90,14 +91,14 @@ function DeviceAuthorizationFormView({ state }: Props) {
 
     useEffect(() => {
         if (state.authentication_level === AuthenticationLevel.Unauthenticated) {
-            const params = new URLSearchParams();
+            const params: PortalSearch = {};
 
             if (userCode) {
-                params.set(UserCode, userCode);
+                params[UserCode] = userCode;
             }
 
-            params.set(Flow, FlowNameOpenIDConnect);
-            params.set(SubFlow, SubFlowNameDeviceAuthorization);
+            params[Flow] = FlowNameOpenIDConnect;
+            params[SubFlow] = SubFlowNameDeviceAuthorization;
 
             navigate(IndexRoute, true, true, true, params);
         }

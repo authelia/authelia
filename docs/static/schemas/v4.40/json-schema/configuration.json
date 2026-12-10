@@ -376,6 +376,109 @@
       "pattern": "^(udp[46]?:\\/\\/)?([^:\\/]*(:\\d+)|[^:\\/]+(:\\d+)?)(\\/.*)?$",
       "format": "uri"
     },
+    "Administration": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enables administration interface features.",
+          "default": false
+        },
+        "admin_group": {
+          "type": "string",
+          "title": "Admin Group",
+          "description": "The Group that will allow a user to access authelia administration features.",
+          "default": "authelia-admin"
+        },
+        "enable_user_management": {
+          "type": "boolean",
+          "title": "Enable User Management",
+          "description": "Enables the user management interface for users with the admin_group group.",
+          "default": false
+        },
+        "elevated_session": {
+          "$ref": "#/$defs/AdministrationElevatedSession",
+          "title": "Elevated Session",
+          "description": "Administration options for obtaining an administrator Elevated Session which is required for the administration features."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Administration represents the administration configuration."
+    },
+    "AdministrationElevatedSession": {
+      "properties": {
+        "code_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Code Lifespan",
+          "description": "The lifespan of the randomly generated administrator One Time Code after which it's considered invalid."
+        },
+        "elevation_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Elevation Lifespan",
+          "description": "The lifespan of the administrator elevation after initially validating the One-Time Code before it expires."
+        },
+        "characters": {
+          "type": "integer",
+          "maximum": 12,
+          "minimum": 6,
+          "title": "OTP Characters",
+          "description": "Number of characters in the generated administrator OTP codes.",
+          "default": 8
+        },
+        "require_second_factor": {
+          "type": "boolean",
+          "title": "Require Second Factor",
+          "description": "Requires the administrator use a second factor to obtain and use an administrator elevated session.",
+          "default": true
+        },
+        "require_reauthentication": {
+          "type": "string",
+          "enum": [
+            "password",
+            "second_factor",
+            "any"
+          ],
+          "title": "Require Reauthentication",
+          "description": "Requires the administrator has recently authenticated using the specified method before an administrator elevated session can be obtained or used. When not configured it defaults to second_factor if require_second_factor is enabled and a second factor method is enabled, otherwise it defaults to password."
+        },
+        "reauthentication_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Reauthentication Lifespan",
+          "description": "The duration after an authentication during which it satisfies the administrator reauthentication requirement. When not configured it defaults to the elevation_lifespan value, and it must not be lower than the elevation_lifespan value."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AdministrationElevatedSession represents the tunable aspects of the administrator elevated session."
+    },
     "AuthenticationBackend": {
       "properties": {
         "password_reset": {
@@ -759,6 +862,11 @@
           "title": "Search",
           "description": "Configures the user searching behavior."
         },
+        "user_management": {
+          "$ref": "#/$defs/AuthenticationBackendFileUserManagement",
+          "title": "User Management",
+          "description": "The File User Management properties."
+        },
         "extra_attributes": {
           "patternProperties": {
             ".*": {
@@ -1075,6 +1183,21 @@
       "type": "object",
       "description": "AuthenticationBackendFileSearch represents the configuration related to file-based backend searching."
     },
+    "AuthenticationBackendFileUserManagement": {
+      "properties": {
+        "required_attributes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Required Attributes",
+          "description": "The attributes required for new users."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendFileUserManagement represents the user management configuration for the file authentication backend."
+    },
     "AuthenticationBackendLDAP": {
       "properties": {
         "address": {
@@ -1165,6 +1288,11 @@
           "$ref": "#/$defs/AuthenticationBackendLDAPAttributes",
           "title": "Attributes",
           "description": "The LDAP directory server attributes."
+        },
+        "user_management": {
+          "$ref": "#/$defs/AuthenticationBackendLDAPUserManagement",
+          "title": "User Management",
+          "description": "The LDAP User Management properties."
         },
         "permit_referrals": {
           "type": "boolean",
@@ -1315,6 +1443,11 @@
           "title": "Attribute: Group Name",
           "description": "The directory server attribute which contains the group name for all groups."
         },
+        "group_member": {
+          "type": "string",
+          "title": "Attribute: Group Member",
+          "description": "The directory server attribute which contains the members of a group."
+        },
         "extra": {
           "patternProperties": {
             ".*": {
@@ -1395,6 +1528,61 @@
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackendLDAPPooling represents the LDAP connection pooling configuration."
+    },
+    "AuthenticationBackendLDAPUserManagement": {
+      "properties": {
+        "created_users_dn": {
+          "type": "string",
+          "title": "Created Users Distinguished Name",
+          "description": "The additional distinguished name for created users.",
+          "default": "''"
+        },
+        "created_groups_dn": {
+          "type": "string",
+          "title": "Created Groups Distinguished Name",
+          "description": "The additional distinguished name for created groups.",
+          "default": "''"
+        },
+        "created_users_rdn_attribute": {
+          "type": "string",
+          "title": "Created Users Relative Distinguished Name Attribute",
+          "description": "The value to use for the user's relative distinguished name attribute.",
+          "default": "''"
+        },
+        "created_users_rdn_format": {
+          "type": "string",
+          "title": "Created Users Relative Distinguished Name Format",
+          "description": "The template string used to generate created user's rdn format.",
+          "default": "''"
+        },
+        "required_attributes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Required Attributes",
+          "description": "The attributes required for new users."
+        },
+        "user_object_classes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Object Classes for Users",
+          "description": "The object classes assigned to created users, which replace the implementation defaults."
+        },
+        "group_object_classes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Object Classes for Groups",
+          "description": "The object classes assigned to created groups, which replace the implementation defaults."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendLDAPUserManagement represents the user management configuration for the LDAP authentication backend."
     },
     "AuthenticationBackendPasswordChange": {
       "properties": {
@@ -1502,6 +1690,11 @@
           ],
           "title": "Default 2FA method",
           "description": "When a user logs in for the first time this is the 2FA method configured for them."
+        },
+        "administration": {
+          "$ref": "#/$defs/Administration",
+          "title": "Administration",
+          "description": "Administration Configuration"
         },
         "log": {
           "$ref": "#/$defs/Log",

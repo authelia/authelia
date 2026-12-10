@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -64,6 +65,112 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				assert.Equal(t, authentication.OneFactor, userSession.AuthenticationLevel(false))
 				assert.Equal(t, authorization.AuthenticationMethodsReferences{FederatedIdentity: true}, userSession.AuthenticationMethodRefs,
 					"a provider which does not trust the asserted amr values must not have them adopted")
+			},
+			Location: "https://app.example.com/",
+		},
+		{
+			Name: "ShouldNotWriteSignInDateWhenAdministrationDisabled",
+			Complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
+				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
+			},
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = false
+
+				mock.StorageMock.EXPECT().
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
+
+				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
+				mock.StorageMock.EXPECT().LoadBannedUser(mock.Ctx, "john").Return(nil, nil)
+
+				mock.UserProviderMock.EXPECT().
+					GetDetails("john").
+					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
+
+				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				userSession, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				assert.Equal(t, "john", userSession.Username)
+			},
+			Location: "https://app.example.com/",
+		},
+		{
+			Name: "ShouldWriteSignInDateWhenAdministrationEnabled",
+			Complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
+				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
+			},
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				mock.StorageMock.EXPECT().
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
+
+				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
+				mock.StorageMock.EXPECT().LoadBannedUser(mock.Ctx, "john").Return(nil, nil)
+
+				mock.UserProviderMock.EXPECT().
+					GetDetails("john").
+					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
+
+				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, "john", gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				userSession, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				assert.Equal(t, "john", userSession.Username)
+			},
+			Location: "https://app.example.com/",
+		},
+		{
+			Name: "ShouldLogWhenMetadataWriteFails",
+			Complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
+				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
+			},
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.Administration.Enabled = true
+
+				mock.StorageMock.EXPECT().
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
+
+				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
+				mock.StorageMock.EXPECT().LoadBannedUser(mock.Ctx, "john").Return(nil, nil)
+
+				mock.UserProviderMock.EXPECT().
+					GetDetails("john").
+					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
+
+				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, "john", gomock.Any()).Return(errors.New("metadata failed"))
+				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
+				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				userSession, err := mock.Ctx.GetSession()
+				require.NoError(t, err)
+
+				assert.Equal(t, "john", userSession.Username)
+
+				var found bool
+
+				for _, entry := range mock.Hook.AllEntries() {
+					if entry.Message == "failed to update user sign in date for user 'john'" {
+						found = true
+
+						assert.Equal(t, logrus.ErrorLevel, entry.Level)
+						assert.EqualError(t, entry.Data[logrus.ErrorKey].(error), "metadata failed")
+					}
+				}
+
+				assert.True(t, found)
 			},
 			Location: "https://app.example.com/",
 		},

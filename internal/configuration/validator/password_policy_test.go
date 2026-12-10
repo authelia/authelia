@@ -91,6 +91,63 @@ func TestValidatePasswordPolicy(t *testing.T) {
 			},
 		},
 		{
+			desc: "ShouldNotRaiseErrorsStandardMaxLengthAtMaximum",
+			have: &schema.PasswordPolicy{
+				Standard: schema.PasswordPolicyStandard{
+					Enabled:   true,
+					MinLength: 8,
+					MaxLength: 256,
+				},
+			},
+			expected: &schema.PasswordPolicy{
+				Standard: schema.PasswordPolicyStandard{
+					Enabled:   true,
+					MinLength: 8,
+					MaxLength: 256,
+				},
+			},
+		},
+		{
+			desc: "ShouldRaiseErrorsStandardMaxLengthTooLarge",
+			have: &schema.PasswordPolicy{
+				Standard: schema.PasswordPolicyStandard{
+					Enabled:   true,
+					MinLength: 8,
+					MaxLength: 257,
+				},
+			},
+			expected: &schema.PasswordPolicy{
+				Standard: schema.PasswordPolicyStandard{
+					Enabled:   true,
+					MinLength: 8,
+					MaxLength: 257,
+				},
+			},
+			expectedErrs: []string{
+				"password_policy: standard: option 'max_length' must be less than or equal to 256 but it's configured as 257",
+			},
+		},
+		{
+			desc: "ShouldNotRaiseErrorsStandardMaxLengthTooLargeWhenDisabled",
+			have: &schema.PasswordPolicy{
+				Standard: schema.PasswordPolicyStandard{
+					MaxLength: 257,
+				},
+				ZXCVBN: schema.PasswordPolicyZXCVBN{
+					Enabled: true,
+				},
+			},
+			expected: &schema.PasswordPolicy{
+				Standard: schema.PasswordPolicyStandard{
+					MaxLength: 257,
+				},
+				ZXCVBN: schema.PasswordPolicyZXCVBN{
+					Enabled:  true,
+					MinScore: 3,
+				},
+			},
+		},
+		{
 			desc: "ShouldRaiseErrorsZXCVBNTooLow",
 			have: &schema.PasswordPolicy{
 				ZXCVBN: schema.PasswordPolicyZXCVBN{

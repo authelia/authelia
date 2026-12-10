@@ -62,6 +62,7 @@ cache:
 authentication_backend:
   ldap:
     address: 'ldap://ldap.example.com'
+    start_tls: true
     base_dn: 'dc=example,dc=com'
     additional_users_dn: 'ou=users'
     users_filter: '(&({username_attribute}={input})(objectClass=person))'

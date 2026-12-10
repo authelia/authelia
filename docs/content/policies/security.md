@@ -29,12 +29,18 @@ decisions are made with security being the priority and we always aim to impleme
 
 1. Reports that include a severity rating must use the CVSSv4 rating system.
 2. Reporters that use Generative Artificial Intelligence in any part of discovery of a vulnerability, providing
-   information about a vulnerability, providing a proof-of-concept for a vulnerability, or providing a suggested fix
-   to a vulnerability must fully disclose the use of Generative Artificial Intelligence as well as how it was used for
-   which parts of the process. Please read the full [Artificial Intelligence Policy] for more information.
+   information about a vulnerability, providing a proof-of-concept for a vulnerability, or providing a suggested fix to
+   a vulnerability must abide by the [Artificial Intelligence Policy], including full disclosure of its use. Emails and
+   Private Vulnerability Reports, including the initial submission, are subject to the conversational areas of the
+   repository rule, which effectively only allows using Generative Artificial Intelligence to generate code and perform
+   analysis; both of which must still be disclosed. The only other exception is translation into English, which must
+   follow the translation guidelines below. Please read the full [Artificial Intelligence Policy] for more information.
 3. Reporters that are aware of specific requirements to trigger a vulnerability such as configurations or architectures
    should include this information in their report.
 4. The report and interactions in the report are subject to the [Code of Conduct].
+5. Attachments must not be provided with a report unless they are explicitly requested. All information relevant to the
+   report, such as reproduction steps, proof-of-concept code, logs, and configuration, should instead be included
+   directly in the body of the email, Private Vulnerability Report, or chat message.
 
 **\_Translation:**_ You may use artificial intelligence to perform translation but it must be strictly follow the
 policy around translations which is located in the [Translation Section of the Artificial Intelligence Policy].
@@ -47,7 +53,8 @@ other project to follow this model as it is considered as a best practice by man
 
 If you believe you have identified a security vulnerability or security related bug with **Authelia** please make every
 effort to contact us privately using one of the [contact options](#contact-options) below. Please do not open an issue,
-do not notify us in public, and do not disclose this issue to third parties.
+do not notify us in public, and do not disclose this issue to third parties other than those permitted in
+[Bug Bounties and Third Parties](#bug-bounties-and-third-parties).
 
 Using this process helps ensure that users affected have an avenue to fixing the issue as close to the issue being
 made public as possible. This mitigates the increasing the attack surface (via improving attacker knowledge) for
@@ -81,6 +88,29 @@ Please avoid this method unless absolutely necessary. We generally prefer that u
 members to deal with the report and prevents mistakes when contacting a [core team] member.
 
 The [core team] members are identified in [Matrix] as room admins, and in [Discord] with the `Core Team` role.
+
+## Bug Bounties and Third Parties
+
+Authelia does not operate, fund, or endorse a bug bounty program, and no payment or reward is offered for reports at any
+specific severity and any decision to reward a reporter is entirely discretionary. Any website or platform other than
+those expressly listed in this policy that claims it can accept reports for Authelia does so without the involvement or
+consent of the Authelia team. Such platforms are not a security contact for Authelia, and a vulnerability submitted to
+one has not been reported to Authelia. Any such websites are accepting reports in violation of this policy and in
+contradiction of [coordinated vulnerability disclosure].
+
+Reports must be made directly to the core team using one of the [contact options](#contact-options). In addition:
+
+1. Reports must be submitted by the person or people who discovered the vulnerability. Reports relayed by an
+   intermediary are not accepted, with the following exceptions:
+   - CERT/CC, and national or governmental CERTs and CSIRTs such as ASD's ACSC, CISA, and JPCERT/CC.
+   - The security team of the discoverer's employer.
+2. Reporters must disclose any third party that has received, or holds rights to, the details of the vulnerability,
+   including any platform, broker, or buyer.
+3. Reports subject to terms that permit a third party to sell, license, or share the vulnerability details, or to
+   control the timing of disclosure, are not considered [coordinated vulnerability disclosure].
+
+Reports that do not meet these requirements will be closed. The core team will then assess and remediate the issue
+independently, and decides at its discretion whether an advisory or CVE is published and whether credit is given.
 
 ## Process
 

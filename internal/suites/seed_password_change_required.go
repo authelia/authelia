@@ -25,8 +25,8 @@ const (
 
 	passwordChangeRequiredReplaced = "new-password"
 
-	passwordChangeRequiredLDAPAdminDN = "cn=admin,dc=example,dc=com"                        //nolint:gosec // A suite fixture distinguished name, not a credential.
-	passwordChangeRequiredLDAPUserDN  = "cn=John Doe (external),ou=users,dc=example,dc=com" //nolint:gosec // A suite fixture distinguished name, not a credential.
+	passwordChangeRequiredLDAPAdminDN = "cn=admin,dc=example,dc=com"          //nolint:gosec // A suite fixture distinguished name, not a credential.
+	passwordChangeRequiredLDAPUserDN  = "uid=john,ou=users,dc=example,dc=com" //nolint:gosec // A suite fixture distinguished name, not a credential.
 
 	passwordChangeRequiredLDAPPassword = "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/" //nolint:gosec // Suite fixture password hash, not a real credential.
 )

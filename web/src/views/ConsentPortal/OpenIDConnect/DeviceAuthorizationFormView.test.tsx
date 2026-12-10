@@ -92,7 +92,10 @@ it("renders loading page when unauthenticated", () => {
 it("navigates to the index route when unauthenticated", () => {
     renderView(AuthenticationLevel.Unauthenticated);
 
-    expect(mocks.navigate).toHaveBeenCalledWith("/", true, true, true, expect.any(URLSearchParams));
+    expect(mocks.navigate).toHaveBeenCalledWith("/", true, true, true, {
+        flow: "openid_connect",
+        subflow: "device_authorization",
+    });
 });
 
 it("renders form when authenticated", () => {

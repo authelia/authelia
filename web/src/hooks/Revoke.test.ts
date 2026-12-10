@@ -2,44 +2,30 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { renderHook } from "@testing-library/react";
-import { useSearchParams } from "react-router";
-
 import { useID, useToken } from "@hooks/Revoke";
-
-vi.mock("react-router", () => ({
-    useSearchParams: vi.fn(),
-}));
+import { renderHookWithRouter } from "@utils/Testing";
 
 vi.mock("@constants/SearchParams", () => ({
     Identifier: "id",
     IdentityToken: "token",
 }));
 
-it("returns id when present", () => {
-    const mockSearchParams = new URLSearchParams("id=123");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useID());
+it("returns id when present", async () => {
+    const { result } = await renderHookWithRouter(() => useID(), { path: "/?id=123" });
     expect(result.current).toBe("123");
 });
 
-it("returns undefined when id not present", () => {
-    const mockSearchParams = new URLSearchParams("");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useID());
+it("returns undefined when id not present", async () => {
+    const { result } = await renderHookWithRouter(() => useID(), { path: "/" });
     expect(result.current).toBeUndefined();
 });
 
-it("returns token when present", () => {
-    const mockSearchParams = new URLSearchParams("token=abc");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useToken());
+it("returns token when present", async () => {
+    const { result } = await renderHookWithRouter(() => useToken(), { path: "/?token=abc" });
     expect(result.current).toBe("abc");
 });
 
-it("returns undefined when token not present", () => {
-    const mockSearchParams = new URLSearchParams("");
-    (useSearchParams as any).mockReturnValue([mockSearchParams]);
-    const { result } = renderHook(() => useToken());
+it("returns undefined when token not present", async () => {
+    const { result } = await renderHookWithRouter(() => useToken(), { path: "/" });
     expect(result.current).toBeUndefined();
 });

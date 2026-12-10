@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+root = "/app"
+# Some suites mount the shared suite directory at /tmp.
+tmp_dir = "/home/dev/.cache/air"
+
+[build]
+cmd = "go build -tags=dev -gcflags='all=-N -l' -o ./authelia ./cmd/authelia"
+entrypoint = ["dlv", "exec", "--headless", "--listen=:2345", "--api-version=2", "--continue", "--accept-multiclient", "./authelia"]
+include_ext = ["go", "sh", "yml"]
+include_file = ["go.mod"]
+exclude_dir = ["web"]
+# The users file is rewritten by the backend itself whenever a user or password changes.
+exclude_regex = ['(^|/)users\.yml$']
+send_interrupt = true
+stop_on_error = true
+kill_delay = "500ms"
+rerun = true
+rerun_delay = 3000

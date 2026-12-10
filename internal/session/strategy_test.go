@@ -9,9 +9,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -345,6 +348,68 @@ func TestDefaultStrategy_SaveShouldApplyRememberMeExpiration(t *testing.T) {
 
 			for _, expiration := range repository.expirations {
 				assert.Equal(t, tc.expected, expiration)
+			}
+		})
+	}
+}
+
+func TestDefaultStrategyRegenerate(t *testing.T) {
+	testCases := []struct {
+		Name       string
+		Have       Elevations
+		Possession int64
+		Assert     func(t *testing.T, actual UserSession)
+	}{
+		{
+			Name: "ShouldPreserveElevationsOnRegenerate",
+			Have: Elevations{
+				User:  &Elevation{ID: 1, RemoteIP: net.ParseIP("192.0.2.1"), Expires: time.Unix(1700000000, 0).UTC()},
+				Admin: &Elevation{ID: 2, RemoteIP: net.ParseIP("192.0.2.2"), Expires: time.Unix(1700001800, 0).UTC()},
+			},
+			Assert: func(t *testing.T, actual UserSession) {
+				require.NotNil(t, actual.Elevations.User)
+				require.NotNil(t, actual.Elevations.Admin)
+				assert.Equal(t, 1, actual.Elevations.User.ID)
+				assert.Equal(t, 2, actual.Elevations.Admin.ID)
+				assert.Equal(t, "192.0.2.2", actual.Elevations.Admin.RemoteIP.String())
+			},
+		},
+		{
+			Name: "ShouldNotInventAdminElevationOnRegenerate",
+			Have: Elevations{User: &Elevation{ID: 1}},
+			Assert: func(t *testing.T, actual UserSession) {
+				require.NotNil(t, actual.Elevations.User)
+				assert.Nil(t, actual.Elevations.Admin)
+			},
+		},
+		{
+			Name:       "ShouldPreservePossessionTimestampOnRegenerate",
+			Possession: 1700000000,
+			Assert: func(t *testing.T, actual UserSession) {
+				assert.Equal(t, int64(1700000000), actual.SecondFactorPossessionAuthnTimestamp)
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			strategy := newTestStrategy(t, nil)
+			ctx := newTestContext()
+
+			userSession := strategy.NewDefault()
+			userSession.Username = testUsername
+			userSession.Elevations = tc.Have
+			userSession.SecondFactorPossessionAuthnTimestamp = tc.Possession
+
+			require.NoError(t, strategy.Save(ctx, &userSession))
+			require.NoError(t, strategy.Regenerate(ctx))
+
+			actual, err := strategy.Get(ctx)
+
+			require.NoError(t, err)
+
+			if tc.Assert != nil {
+				tc.Assert(t, *actual)
 			}
 		})
 	}
@@ -958,6 +1023,195 @@ func TestDefaultStrategy_RegenerateShouldResealSessionAgainstTheNewIdentifier(t 
 	assert.Equal(t, testUsername, actual.Username)
 }
 
+func TestDefaultStrategyDestroyByUsername(t *testing.T) {
+	testCases := []struct {
+		Name       string
+		Repository func(base *testRepository, codec Codec) Repository
+		Sessions   []string
+		Exclude    func(pids []string) []string
+		Expected   string
+		Remaining  []string
+	}{
+		{
+			Name:       "ShouldDeleteEverySessionOfTheUser",
+			Repository: nil,
+			Sessions:   []string{testUsername, testUsername, "fred"},
+			Exclude:    nil,
+			Expected:   "",
+			Remaining:  []string{"fred"},
+		},
+		{
+			Name:       "ShouldSucceedWhenTheUserHasNoSessions",
+			Repository: nil,
+			Sessions:   []string{"fred"},
+			Exclude:    nil,
+			Expected:   "",
+			Remaining:  []string{"fred"},
+		},
+		{
+			Name:       "ShouldKeepTheExcludedSessions",
+			Repository: nil,
+			Sessions:   []string{testUsername, testUsername, testUsername, "fred"},
+			Exclude: func(pids []string) []string {
+				return []string{pids[0], "", pids[2]}
+			},
+			Expected:  "",
+			Remaining: []string{testUsername, testUsername, "fred"},
+		},
+		{
+			Name:       "ShouldIgnoreUnknownExcludedSessions",
+			Repository: nil,
+			Sessions:   []string{testUsername, "fred"},
+			Exclude: func(_ []string) []string {
+				return []string{"unknown"}
+			},
+			Expected:  "",
+			Remaining: []string{"fred"},
+		},
+		{
+			Name: "ShouldReturnErrorWhenTheExcludedSessionLookupFails",
+			Repository: func(base *testRepository, _ Codec) Repository {
+				return &destroyFailingRepository{testRepository: base, publicID: true}
+			},
+			Sessions: []string{testUsername, testUsername},
+			Exclude: func(pids []string) []string {
+				return []string{pids[0]}
+			},
+			Expected:  "error occurred retrieving the excluded session from backend: public id lookup failed",
+			Remaining: []string{testUsername, testUsername},
+		},
+		{
+			Name: "ShouldReturnErrorWhenTheLookupFails",
+			Repository: func(base *testRepository, _ Codec) Repository {
+				return &destroyFailingRepository{testRepository: base, lookup: true}
+			},
+			Sessions:  []string{testUsername},
+			Exclude:   nil,
+			Expected:  "error occurred retrieving the sessions from backend: lookup failed",
+			Remaining: []string{testUsername},
+		},
+		{
+			Name: "ShouldAttemptEverySessionAndJoinTheDeleteFailures",
+			Repository: func(base *testRepository, _ Codec) Repository {
+				return &destroyFailingRepository{testRepository: base, delete: true}
+			},
+			Sessions:  []string{testUsername, testUsername},
+			Exclude:   nil,
+			Expected:  "error occurred deleting session from backend: delete failed\nerror occurred deleting session from backend: delete failed",
+			Remaining: []string{testUsername, testUsername},
+		},
+		{
+			Name: "ShouldDeleteSessionMovedDuringRevocation",
+			Repository: func(base *testRepository, codec Codec) Repository {
+				return &churningRepository{testRepository: base, codec: codec, move: 1}
+			},
+			Sessions:  []string{testUsername, testUsername, "fred"},
+			Exclude:   nil,
+			Expected:  "",
+			Remaining: []string{"fred"},
+		},
+		{
+			Name: "ShouldKeepExcludedSessionMovedDuringRevocation",
+			Repository: func(base *testRepository, codec Codec) Repository {
+				return &churningRepository{testRepository: base, codec: codec, move: 0}
+			},
+			Sessions: []string{testUsername, testUsername, testUsername, "fred"},
+			Exclude: func(pids []string) []string {
+				return []string{pids[0]}
+			},
+			Expected:  "",
+			Remaining: []string{testUsername, "fred"},
+		},
+		{
+			Name: "ShouldKeepExcludedSessionMovedBeforeItsPublicIDIsIndexed",
+			Repository: func(base *testRepository, codec Codec) Repository {
+				return &churningRepository{testRepository: base, codec: codec, move: 0, stale: true}
+			},
+			Sessions: []string{testUsername, testUsername, testUsername, "fred"},
+			Exclude: func(pids []string) []string {
+				return []string{pids[0]}
+			},
+			Expected:  "",
+			Remaining: []string{testUsername, "fred"},
+		},
+		{
+			Name: "ShouldNotDeleteSessionWhenTheExclusionCheckFails",
+			Repository: func(base *testRepository, _ Codec) Repository {
+				return &failingRepository{testRepository: base}
+			},
+			Sessions: []string{testUsername, testUsername},
+			Exclude: func(pids []string) []string {
+				return []string{pids[0]}
+			},
+			Expected:  "error occurred retrieving the session from backend: context deadline exceeded",
+			Remaining: []string{testUsername, testUsername},
+		},
+		{
+			Name: "ShouldReturnErrorWhenSessionsKeepAppearing",
+			Repository: func(base *testRepository, codec Codec) Repository {
+				return &churningRepository{testRepository: base, codec: codec, move: -1, fresh: true}
+			},
+			Sessions:  []string{testUsername, "fred"},
+			Exclude:   nil,
+			Expected:  "error occurred deleting sessions from backend: sessions of the user were still being created",
+			Remaining: []string{"fred"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			base := newTestRepository()
+			codec := newTestCodec(t)
+
+			var repository Repository = base
+
+			if tc.Repository != nil {
+				repository = tc.Repository(base, codec)
+			}
+
+			strategy := newTestStrategyWithRepository(t, repository, nil)
+
+			pids := make([]string, 0, len(tc.Sessions))
+
+			for _, username := range tc.Sessions {
+				userSession := strategy.New(username)
+
+				require.NoError(t, strategy.Save(newTestContext(), &userSession))
+
+				pids = append(pids, userSession.PublicID)
+			}
+
+			var exclude []string
+
+			if tc.Exclude != nil {
+				exclude = tc.Exclude(pids)
+			}
+
+			err := strategy.DestroyByUsername(context.Background(), testUsername, exclude...)
+
+			if tc.Expected == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.Expected)
+			}
+
+			remaining := make([]string, 0, len(tc.Remaining))
+
+			for key, data := range base.data {
+				_, id, _ := strings.Cut(key, ":")
+
+				userSession := &UserSession{}
+
+				require.NoError(t, codec.Open(testDomain, NewRecord(id, data), userSession))
+
+				remaining = append(remaining, userSession.Username)
+			}
+
+			assert.ElementsMatch(t, tc.Remaining, remaining)
+		})
+	}
+}
+
 var (
 	_ Repository = (*testRepository)(nil)
 	_ Repository = (*mismatchedRepository)(nil)
@@ -970,6 +1224,147 @@ type failingRepository struct {
 
 func (r *failingRepository) Get(_ context.Context, _, _ string) (record Record, err error) {
 	return nil, context.DeadlineExceeded
+}
+
+type destroyFailingRepository struct {
+	*testRepository
+
+	lookup, delete, publicID bool
+}
+
+func (r *destroyFailingRepository) GetByPublicID(ctx context.Context, issuer, pid string) (record Record, err error) {
+	if r.publicID {
+		return nil, errors.New("public id lookup failed")
+	}
+
+	return r.testRepository.GetByPublicID(ctx, issuer, pid)
+}
+
+func (r *destroyFailingRepository) GetIDsByUsername(ctx context.Context, issuer, username string) (ids []string, err error) {
+	if r.lookup {
+		return nil, errors.New("lookup failed")
+	}
+
+	return r.testRepository.GetIDsByUsername(ctx, issuer, username)
+}
+
+func (r *destroyFailingRepository) Delete(ctx context.Context, issuer, id, pid, username string) (err error) {
+	if r.delete {
+		return errors.New("delete failed")
+	}
+
+	return r.testRepository.Delete(ctx, issuer, id, pid, username)
+}
+
+type churningRepository struct {
+	*testRepository
+
+	codec        Codec
+	saved        []string
+	move         int
+	moved, stale bool
+	fresh        bool
+}
+
+func (r *churningRepository) Save(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) (err error) {
+	if username != "" {
+		r.saved = append(r.saved, id)
+	}
+
+	return r.testRepository.Save(ctx, issuer, id, pid, username, expiration, data)
+}
+
+func (r *churningRepository) GetIDsByUsername(ctx context.Context, issuer, username string) (ids []string, err error) {
+	if r.fresh {
+		if err = r.create(ctx, issuer, username); err != nil {
+			return nil, err
+		}
+	}
+
+	return slices.Clone(r.usernames[r.key(username, issuer)]), nil
+}
+
+func (r *churningRepository) Delete(ctx context.Context, issuer, id, pid, username string) (err error) {
+	if username != "" && !r.moved && r.move >= 0 {
+		r.moved = true
+
+		if err = r.relocate(ctx, issuer, r.saved[r.move]); err != nil {
+			return err
+		}
+	}
+
+	if err = r.testRepository.Delete(ctx, issuer, id, pid, ""); err != nil {
+		return err
+	}
+
+	if username != "" {
+		key := r.key(username, issuer)
+
+		r.usernames[key] = slices.DeleteFunc(r.usernames[key], func(value string) bool { return value == id })
+	}
+
+	return nil
+}
+
+func (r *churningRepository) relocate(ctx context.Context, issuer, oldID string) (err error) {
+	userSession := UserSession{}
+
+	if err = r.codec.Open(testDomain, NewRecord(oldID, r.data[r.key(oldID, issuer)]), &userSession); err != nil {
+		return err
+	}
+
+	var (
+		raw  []byte
+		data []byte
+	)
+
+	if raw, err = r.codec.GenerateSessionID(); err != nil {
+		return err
+	}
+
+	id := r.codec.Sign(raw)
+
+	if data, err = r.codec.Seal(testDomain, id, userSession); err != nil {
+		return err
+	}
+
+	if err = r.ChangeID(ctx, issuer, oldID, id, userSession.PublicID, userSession.Username, r.expirations[r.key(oldID, issuer)], data); err != nil {
+		return err
+	}
+
+	if r.stale {
+		r.publicIDs[r.key(userSession.PublicID, issuer)] = oldID
+	}
+
+	key := r.key(userSession.Username, issuer)
+
+	r.usernames[key] = append(slices.DeleteFunc(r.usernames[key], func(value string) bool { return value == oldID }), id)
+
+	return nil
+}
+
+func (r *churningRepository) create(ctx context.Context, issuer, username string) (err error) {
+	var (
+		raw  []byte
+		pid  string
+		data []byte
+	)
+
+	if raw, err = r.codec.GenerateSessionID(); err != nil {
+		return err
+	}
+
+	if pid, err = r.codec.GeneratePublicID(); err != nil {
+		return err
+	}
+
+	id := r.codec.Sign(raw)
+
+	if data, err = r.codec.Seal(testDomain, id, UserSession{Username: username, PublicID: pid, CookieDomain: testDomain}); err != nil {
+		return err
+	}
+
+	return r.testRepository.Save(ctx, issuer, id, pid, username, time.Hour, data)
 }
 
 type testContext struct {

@@ -100,6 +100,20 @@ authentication_backend:
           name: ''
           multi_valued: false
           value_type: 'string'
+    user_management:
+      created_users_dn: ''
+      created_groups_dn: ''
+      created_users_rdn_attribute: ''
+      created_users_rdn_format: ''
+      required_attributes: []
+      user_object_classes:
+        - 'top'
+        - 'person'
+        - 'organizationalPerson'
+        - 'inetOrgPerson'
+      group_object_classes:
+        - 'top'
+        - 'groupOfNames'
 ```
 
 ## Options
@@ -281,6 +295,7 @@ server and utilizing a service account._
 
 Permits binding to the server without a password. For this option to be enabled both the [password](#password)
 configuration option must be blank and the [password_reset disable](introduction.md#disable) option must be `true`.
+This option can't be combined with [user management](#user_management), startup fails if both are enabled.
 
 ### user
 
@@ -514,6 +529,20 @@ authentication_backend:
           value_type: 'integer'
 ```
 
+##### Restrictions
+
+When [administration and user management](../miscellaneous/administration.md) are enabled the extra attributes are
+restricted as follows, and a configuration which breaks any of these rules fails at startup:
+
+- The key of an extra attribute is the directory server attribute and can't be one of `userPassword`, `unicodePwd` or
+  `userAccountControl` regardless of case, as these attributes control the password or the state of an account.
+- The key can't be equal, regardless of case, to the directory server attribute of any of the attribute mappings above
+  such as `mail`, `cn`, `uid`, `sAMAccountName` or `givenName`, including the values which are set by the
+  [implementation](#implementation). Each of these is already managed by the mapping.
+- The name of the attribute within Authelia (the [name](#name) option, or the key when there is no name) can't be the
+  name of a user management attribute such as `password`, `groups`, `mail`, `display_name` or `common_name`, unless the
+  name is already reserved by Authelia in which case the existing reserved name error applies.
+
 #### name
 
 {{< confkey type="string" required="no" >}}
@@ -533,6 +562,189 @@ must have parsable values.
 {{< confkey type="boolean" required="no" >}}
 
 This indicates the underlying type can have multiple values.
+
+### user_management
+
+These options configure how users and groups are created when
+[administration and user management](../miscellaneous/administration.md) are enabled. They are validated at startup
+only when both are enabled, and it is an error to enable [permit_unauthenticated_bind](#permit_unauthenticated_bind)
+at the same time as user management.
+
+User management requires that the account used to bind to the directory server is permitted to perform the write
+operations, and the [permit_referrals](#permit_referrals) option controls if referrals are followed when writing.
+
+The `activedirectory` and `rfc2307bis` implementations have defaults for the options which apply to them; for the
+`custom` implementation and the other implementations that do not have one, the object classes must be configured.
+
+#### created_users_dn
+
+{{< confkey type="string" required="no" >}}
+
+The distinguished name which is prefixed, delimited by a comma, to the users base distinguished name (the
+[additional_users_dn](#additional_users_dn) and [base_dn](#base_dn)) to determine where created users are placed. With
+this set to `OU=created` and the users base distinguished name `OU=users,DC=example,DC=com` users are created in
+`OU=created,OU=users,DC=example,DC=com`. The container must already exist.
+
+#### created_groups_dn
+
+{{< confkey type="string" required="no" >}}
+
+The distinguished name which is prefixed, delimited by a comma, to the groups base distinguished name (the
+[additional_groups_dn](#additional_groups_dn) and [base_dn](#base_dn)) to determine where created groups are placed. The
+container must already exist.
+
+#### created_users_rdn_attribute
+
+{{< confkey type="string" required="situational" >}}
+
+The attribute used as the relative distinguished name of created users. The default is `cn` for the `activedirectory`
+implementation, and the [username](#username) attribute for all other implementations. It must be configured when
+[created_users_rdn_format](#created_users_rdn_format) is configured.
+
+The value must be a valid directory attribute name: either a name which starts with a letter and has only letters,
+numbers and hyphens, or a numeric object identifier. Attribute names with options (i.e. `cn;lang-en`) and names with
+underscores are not accepted.
+
+With the `activedirectory` implementation and the default the entry is `CN=<username>,...` and the `cn` of the user is
+the same as the username.
+
+#### created_users_rdn_format
+
+{{< confkey type="string" required="no" >}}
+
+The template used to generate the value of the relative distinguished name of created users. When it is not configured
+the value is the username. The value which results is escaped as a distinguished name value and surrounding spaces are
+removed; a template which produces an empty value fails when creating the user.
+
+The template uses the Go `text/template` syntax with the delimiters `[[` and `]]` rather than the usual braces, so that
+braces in values are not confused with them. A user attribute is referenced as a field of the dot, for example
+`[[.given_name]] [[.family_name]]` produces `John Smith`. The fields are the user attribute names listed in
+[required_attributes](#required_attributes), excluding `password`. The template functions which are built into the
+language, and the `if` action, are available; the `range`, `with` and `template` actions are not.
+
+```yaml
+authentication_backend:
+  ldap:
+    user_management:
+      created_users_rdn_attribute: 'cn'
+      created_users_rdn_format: '[[.given_name]] [[.family_name]]'
+      required_attributes:
+        - 'given_name'
+```
+
+The following rules are checked at startup:
+
+- It must reference at least one field.
+- Every field it references must be an attribute which is mapped to a directory server attribute in the
+  [attributes](#attributes) section.
+- Every field it references must also be a required attribute, either one that is always required (`username`,
+  `password`, `family_name` and `mail`) or one that is listed in [required_attributes](#required_attributes), as a
+  missing value would otherwise make the template fail. This also applies to a field which is only tested by an `if`
+  action.
+- It must not be configured without [created_users_rdn_attribute](#created_users_rdn_attribute).
+
+#### required_attributes
+
+{{< confkey type="list(string)" required="no" >}}
+
+The attributes which must be provided when an administrator creates a user. The `username`, `password`, `family_name`
+and `mail` attributes are always required. This option adds to them.
+
+The valid values are the user attribute names `username`, `password`, `display_name`, `given_name`, `family_name`,
+`middle_name`, `nickname`, `gender`, `birthdate`, `website`, `profile`, `picture`, `zoneinfo`, `locale`, `phone_number`,
+`phone_extension`, `mail`, `street_address`, `locality`, `region`, `postal_code`, `country` and `common_name`, for each of
+which the corresponding option in the [attributes](#attributes) section must be configured, or the name of an
+[extra attribute](#extra) without any prefix. Any other value is a startup error.
+
+#### user_object_classes
+
+{{< confkey type="list(string)" required="situational" >}}
+
+The object classes assigned to created users. The default for the `activedirectory` implementation is `top`, `person`,
+`organizationalPerson`, and `user`, and for the `rfc2307bis` implementation it is `top`, `person`,
+`organizationalPerson`, and `inetOrgPerson`. It is required for every other implementation, including `custom`.
+
+#### group_object_classes
+
+{{< confkey type="list(string)" required="situational" >}}
+
+The object classes assigned to created groups. The default for the `activedirectory` implementation is `top` and `group`,
+and for the `rfc2307bis` implementation it is `top` and `groupOfNames`. It is required for every other implementation,
+including `custom`.
+
+Groups can't be created when this list includes `posixGroup` for any implementation other than `activedirectory`, as
+the `gidNumber` it requires can't be provided. The membership of existing `posixGroup` groups is still managed.
+
+#### Name rules
+
+The names of users and groups created by administration or the command line must follow these rules. Groups can be
+created on their own with this backend, which supports group management:
+
+- A username is 1 to 100 characters of letters, numbers, periods, underscores and hyphens, or it is an email address.
+- A group name is 1 to 100 characters of letters, numbers, periods, underscores and hyphens; spaces are permitted only
+  between other characters.
+- The names `.` and `..` are refused for new users and new groups. Existing users and groups with these names can still
+  be looked up and deleted.
+- A display name is 1 to 100 characters of letters, marks, numbers, punctuation, symbols or spaces, and is not only
+  spaces.
+
+#### Uniqueness
+
+Before a user is created or an email is changed, a search of the whole users base distinguished name checks that no
+other entry has the same username or email. The search does not use the [users_filter](#users_filter), so disabled and
+expired accounts count as taken. It is limited to entries which have the `person` or `posixAccount` object class or,
+for the `activedirectory` implementation, are a user, so contacts and groups which have an email are ignored.
+
+#### Group membership
+
+Groups which use the `member` or `uniqueMember` attribute as the group member attribute must have at least one member.
+This applies to the `groupOfNames` and `groupOfUniqueNames` object classes, and, when neither of those is in
+[group_object_classes](#group_object_classes), to any other object class used with `member` or `uniqueMember` as the
+`group_member` attribute, with the exception of the `activedirectory` implementation. This is decided from the
+configuration and not from the directory schema.
+
+To satisfy this, Authelia adds the distinguished name of the group itself as a placeholder member when it creates the
+group. The placeholder is removed when the first real member is added, and it is put back when the last real member is
+removed. The placeholder is never shown as a member of the group. Groups which use `posixGroup` with `memberUid`, and
+groups in Active Directory, don't need and don't get a placeholder.
+
+#### Listing users
+
+When users are listed, Authelia searches for them using the [users_filter](#users_filter) with `{input}` replaced by
+the wildcard `*`, in pages of 500 entries, and uses a single search of the [groups_filter](#groups_filter) for the groups
+of all of the users where the filter is of a simple enough shape. Take the following into consideration:
+
+- If the filter allows signing in with the email address, for example the default filters which contain
+  `({mail_attribute}={input})`, an entry which has an email but not the username attribute will match, and an entry which
+  can't be processed makes listing fail. Prefer a filter which requires the username attribute for these directories.
+- A filter which uses `{input}` as the value of an extensible match, for example `(uid:caseIgnoreMatch:={input})`, will
+  not list any users as the wildcard is treated as a literal value.
+- A groups filter where a placeholder is used in a substring or extensible match, negated, or combined with another
+  placeholder in an `&`, is not searched once. It is instead searched once for each user, which costs more requests on
+  large directories. Nested group filters such as the Active Directory `1.2.840.113556.1.4.1941` rule list direct
+  membership only.
+- The matching of group members to users is performed case-insensitively by Authelia instead of using the matching
+  rules of the directory server.
+
+#### Active Directory
+
+When creating a user the `activedirectory` implementation performs the following steps:
+
+1. A search checks for an existing entry with the same username or email.
+1. The user is added in a disabled state (`userAccountControl` of `514`) without a password.
+1. The password is set using the `unicodePwd` attribute, which Active Directory only accepts over a protected
+   connection, so use `ldaps://` or [start_tls](#start_tls).
+1. The groups of the user are assigned.
+1. The user is enabled by setting `userAccountControl` to `512`.
+
+If the password, the groups or the enable step fail the user is deleted again. If that deletion also fails the
+disabled entry is left behind, the error which is logged names it and the step which failed, and it must be removed
+using the directory tools. Authelia can't list or delete the disabled entry, but it still counts as taken for the
+uniqueness check, so creating a user with the same username or email is refused until it is removed.
+
+The account the server binds with needs the following rights over the container where users are created: create user
+objects, reset passwords, write the `userAccountControl` attribute, and delete user objects; it also needs to modify the
+members of groups when managing group membership.
 
 ## Refresh Interval
 

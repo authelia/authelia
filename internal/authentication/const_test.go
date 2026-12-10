@@ -32,10 +32,10 @@ func MustParseAddress(input string) *schema.AddressLDAP {
 }
 
 func TestErrReload(t *testing.T) {
-	have := &errReload{err: ErrWatcherCooldown}
+	have := &errReload{err: ErrWatcherNoContent}
 
-	assert.Equal(t, have.Unwrap(), ErrWatcherCooldown)
-	assert.Equal(t, have.Error(), "watcher on cooldown")
+	assert.Equal(t, have.Unwrap(), ErrWatcherNoContent)
+	assert.Equal(t, have.Error(), "no file content")
 	assert.Equal(t, have.WatcherReloadErrorCritical(), false)
 
 	have.critical = true

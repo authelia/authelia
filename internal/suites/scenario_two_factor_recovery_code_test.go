@@ -82,7 +82,7 @@ func (s *TwoFactorRecoveryCodeScenario) TestShouldNotAuthorizeSecretBeforeRecove
 	s.doVisit(s.T(), s.Context(ctx), targetURL)
 	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 
-	raw := GetLoginBaseURLWithFallbackPrefix(BaseDomain, "/")
+	raw := GetLoginPortalURL(BaseDomain)
 
 	expected, err := url.ParseRequestURI(raw)
 	s.Assert().NoError(err)

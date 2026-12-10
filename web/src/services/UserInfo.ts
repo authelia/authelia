@@ -3,20 +3,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SecondFactorMethod } from "@models/Methods";
-import { UserInfo } from "@models/UserInfo";
+import { Administration, UserInfo } from "@models/UserInfo";
 import { UserInfo2FAMethodPath, UserInfoPath } from "@services/Api";
 import { Get, Post, PostWithOptionalResponse } from "@services/Client";
+import { Translate } from "@services/ErrorCode";
 
 export type Method2FA = "mobile_push" | "totp" | "webauthn";
 
 export interface UserInfoPayload {
     display_name: string;
     emails: string[];
+    disabled?: boolean;
+    last_logged_in?: string;
+    password_change_required?: boolean;
+    last_password_change?: string;
+    logout_required?: boolean;
+    user_created_at?: string;
     method: Method2FA;
     has_webauthn: boolean;
     has_totp: boolean;
     has_duo: boolean;
     settings_require_second_factor?: boolean;
+    administration?: Administration;
 }
 
 export interface MethodPreferencePayload {
@@ -38,6 +46,23 @@ export function toSecondFactorMethod(method: Method2FA): SecondFactorMethod {
     }
 }
 
+export function toSecondFactorMethodOptional(method: Method2FA | string | undefined): SecondFactorMethod | undefined {
+    if (!method) {
+        return undefined;
+    }
+
+    switch (method) {
+        case "totp":
+            return SecondFactorMethod.TOTP;
+        case "webauthn":
+            return SecondFactorMethod.WebAuthn;
+        case "mobile_push":
+            return SecondFactorMethod.MobilePush;
+        default:
+            return undefined;
+    }
+}
+
 export function toMethod2FA(method: SecondFactorMethod): Method2FA {
     switch (method) {
         case SecondFactorMethod.TOTP:
@@ -46,6 +71,17 @@ export function toMethod2FA(method: SecondFactorMethod): Method2FA {
             return "webauthn";
         case SecondFactorMethod.MobilePush:
             return "mobile_push";
+    }
+}
+
+export function to2FAString(method: SecondFactorMethod, translate: Translate): string {
+    switch (method) {
+        case SecondFactorMethod.TOTP:
+            return translate("TOTP");
+        case SecondFactorMethod.WebAuthn:
+            return translate("WebAuthn");
+        case SecondFactorMethod.MobilePush:
+            return translate("Mobile Push");
     }
 }
 

@@ -2,13 +2,32 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    RouterProvider,
+    createMemoryHistory,
+    createRootRoute,
+    createRoute,
+    createRouter,
+} from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 
+import {
+    SecondFactorPasswordSubRoute,
+    SecondFactorPushSubRoute,
+    SecondFactorRoute,
+    SecondFactorTOTPSubRoute,
+    SecondFactorWebAuthnSubRoute,
+} from "@constants/Routes";
 import { SecondFactorMethod } from "@models/Methods";
+import { parseSearch, stringifySearch } from "@root/router/Search";
 import { AuthenticationLevel } from "@services/State";
 import { setPreferred2FAMethod } from "@services/UserInfo";
-import SecondFactorForm from "@views/LoginPortal/SecondFactor/SecondFactorForm";
+import SecondFactorForm, {
+    OneTimePasswordMethodView,
+    PasswordMethodView,
+    PushNotificationMethodView,
+    WebAuthnMethodView,
+} from "@views/LoginPortal/SecondFactor/SecondFactorForm";
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
@@ -51,6 +70,7 @@ vi.mock("@hooks/RouterNavigate", () => ({
 vi.mock("@constants/Routes", () => ({
     SecondFactorPasswordSubRoute: "/password",
     SecondFactorPushSubRoute: "/push",
+    SecondFactorRoute: "/2fa",
     SecondFactorTOTPSubRoute: "/totp",
     SecondFactorWebAuthnSubRoute: "/webauthn",
     SettingsRoute: "/settings",
@@ -154,26 +174,65 @@ const defaultProps = {
     onMethodChanged: vi.fn(),
     userInfo: {
         display_name: "John",
+        groups: [],
         has_duo: false,
         has_totp: true,
         has_webauthn: true,
+        username: "John",
     },
 } as any;
 
-function renderForm(props: Record<string, any> = {}, route = "/totp") {
+function createFormRouter(props: any, route: string) {
+    const rootRoute = createRootRoute();
+    const formRoute = createRoute({
+        component: () => <SecondFactorForm {...props} />,
+        getParentRoute: () => rootRoute,
+        path: SecondFactorRoute,
+    });
+    const methodRoutes = [
+        createRoute({
+            component: PasswordMethodView,
+            getParentRoute: () => formRoute,
+            path: SecondFactorPasswordSubRoute,
+        }),
+        createRoute({
+            component: OneTimePasswordMethodView,
+            getParentRoute: () => formRoute,
+            path: SecondFactorTOTPSubRoute,
+        }),
+        createRoute({
+            component: WebAuthnMethodView,
+            getParentRoute: () => formRoute,
+            path: SecondFactorWebAuthnSubRoute,
+        }),
+        createRoute({
+            component: PushNotificationMethodView,
+            getParentRoute: () => formRoute,
+            path: SecondFactorPushSubRoute,
+        }),
+    ];
+
+    return createRouter({
+        history: createMemoryHistory({ initialEntries: [`${SecondFactorRoute}${route}`] }),
+        parseSearch,
+        routeTree: rootRoute.addChildren([formRoute.addChildren(methodRoutes)]),
+        stringifySearch,
+    });
+}
+
+async function renderForm(props: Record<string, any> = {}, route = "/totp") {
     const merged = {
         ...defaultProps,
         onAuthenticationSuccess: vi.fn(),
         onMethodChanged: vi.fn(),
         ...props,
     };
+    const router = createFormRouter(merged, route);
+
+    await router.load();
 
     return {
-        ...render(
-            <MemoryRouter initialEntries={[route]}>
-                <SecondFactorForm {...merged} />
-            </MemoryRouter>,
-        ),
+        ...render(<RouterProvider router={router} />),
         props: merged,
     };
 }
@@ -194,36 +253,36 @@ afterEach(() => {
 
 describe("rendering", () => {
     it("renders login layout with user greeting", async () => {
-        renderForm();
+        await renderForm();
         expect(await screen.findByTestId("login-layout")).toHaveAttribute("data-title", "Hi John");
         expect(screen.getByTestId("logout-button")).toBeInTheDocument();
     });
 
-    it("renders methods button when multiple methods available", () => {
-        renderForm();
+    it("renders methods button when multiple methods available", async () => {
+        await renderForm();
         expect(screen.getByText("Methods")).toBeInTheDocument();
         expect(screen.getByTestId("method-selection-dialog")).toBeInTheDocument();
     });
 
-    it("does not render methods button when only one method available", () => {
-        renderForm({ configuration: { available_methods: new Set([SecondFactorMethod.TOTP]) } });
+    it("does not render methods button when only one method available", async () => {
+        await renderForm({ configuration: { available_methods: new Set([SecondFactorMethod.TOTP]) } });
         expect(screen.queryByText("Methods")).not.toBeInTheDocument();
         expect(screen.queryByTestId("method-selection-dialog")).not.toBeInTheDocument();
     });
 
-    it("does not render methods button without the knowledge factor", () => {
-        renderForm({ factorKnowledge: false });
+    it("does not render methods button without the knowledge factor", async () => {
+        await renderForm({ factorKnowledge: false });
         expect(screen.queryByText("Methods")).not.toBeInTheDocument();
     });
 
     it("renders the recovery code link when the user has recovery codes", async () => {
-        renderForm({ userInfo: { ...defaultProps.userInfo, has_recovery_codes: true } }, "/password");
+        await renderForm({ userInfo: { ...defaultProps.userInfo, has_recovery_codes: true } }, "/password");
         expect(await screen.findByTestId("password-method")).toBeInTheDocument();
         expect(screen.getByText("Use a recovery code instead")).toBeInTheDocument();
     });
 
     it("does not render the recovery code link without the knowledge factor", async () => {
-        renderForm(
+        await renderForm(
             { factorKnowledge: false, userInfo: { ...defaultProps.userInfo, has_recovery_codes: true } },
             "/password",
         );
@@ -231,23 +290,23 @@ describe("rendering", () => {
         expect(screen.queryByText("Use a recovery code instead")).not.toBeInTheDocument();
     });
 
-    it("renders the switch user button when a flow is present", () => {
+    it("renders the switch user button when a flow is present", async () => {
         mocks.flowPresent = true;
 
-        renderForm();
+        await renderForm();
 
         expect(screen.getByTestId("switch-user-button")).toBeInTheDocument();
     });
 
-    it("hides the switch user button without a flow", () => {
-        renderForm();
+    it("hides the switch user button without a flow", async () => {
+        await renderForm();
         expect(screen.queryByTestId("switch-user-button")).not.toBeInTheDocument();
     });
 
-    it("tells the dialog whether the browser supports WebAuthn", () => {
+    it("tells the dialog whether the browser supports WebAuthn", async () => {
         mocks.supportsWebAuthn = false;
 
-        renderForm();
+        await renderForm();
 
         expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute("data-webauthn", "false");
     });
@@ -255,29 +314,29 @@ describe("rendering", () => {
 
 describe("method routes", () => {
     it("renders the one-time password method", async () => {
-        renderForm({}, "/totp");
+        await renderForm({}, "/totp");
         expect(await screen.findByTestId("otp-method")).toHaveAttribute("data-registered", "true");
     });
 
     it("renders the WebAuthn method", async () => {
-        renderForm({}, "/webauthn");
+        await renderForm({}, "/webauthn");
         expect(await screen.findByTestId("webauthn-method")).toHaveAttribute("data-registered", "true");
     });
 
     it("renders the push notification method", async () => {
-        renderForm({ duoSelfEnrollment: true }, "/push");
+        await renderForm({ duoSelfEnrollment: true }, "/push");
         expect(await screen.findByTestId("push-method")).toHaveAttribute("data-self-enrollment", "true");
     });
 
     it("renders the password method", async () => {
-        renderForm({}, "/password");
+        await renderForm({}, "/password");
         expect(await screen.findByTestId("password-method")).toBeInTheDocument();
     });
 });
 
 describe("method callbacks", () => {
     it("navigates to the settings page to register a one-time password", async () => {
-        renderForm({}, "/totp");
+        await renderForm({}, "/totp");
         await screen.findByTestId("otp-method");
 
         fireEvent.click(screen.getByTestId("otp-register"));
@@ -286,7 +345,7 @@ describe("method callbacks", () => {
     });
 
     it("navigates to the settings page to register a WebAuthn credential", async () => {
-        renderForm({}, "/webauthn");
+        await renderForm({}, "/webauthn");
         await screen.findByTestId("webauthn-method");
 
         fireEvent.click(screen.getByTestId("webauthn-register"));
@@ -302,7 +361,7 @@ describe("method callbacks", () => {
     });
 
     it("surfaces one-time password errors as notifications", async () => {
-        renderForm({}, "/totp");
+        await renderForm({}, "/totp");
         await screen.findByTestId("otp-method");
 
         fireEvent.click(screen.getByTestId("otp-error"));
@@ -311,7 +370,7 @@ describe("method callbacks", () => {
     });
 
     it("surfaces WebAuthn errors as notifications", async () => {
-        renderForm({}, "/webauthn");
+        await renderForm({}, "/webauthn");
         await screen.findByTestId("webauthn-method");
 
         fireEvent.click(screen.getByTestId("webauthn-error"));
@@ -320,7 +379,7 @@ describe("method callbacks", () => {
     });
 
     it("surfaces push errors as notifications", async () => {
-        renderForm({}, "/push");
+        await renderForm({}, "/push");
         await screen.findByTestId("push-method");
 
         fireEvent.click(screen.getByTestId("push-error"));
@@ -329,7 +388,7 @@ describe("method callbacks", () => {
     });
 
     it("forwards a successful one-time password sign in", async () => {
-        const { props } = renderForm({}, "/totp");
+        const { props } = await renderForm({}, "/totp");
         await screen.findByTestId("otp-method");
 
         fireEvent.click(screen.getByTestId("otp-success"));
@@ -338,7 +397,7 @@ describe("method callbacks", () => {
     });
 
     it("forwards a successful password sign in", async () => {
-        const { props } = renderForm({}, "/password");
+        const { props } = await renderForm({}, "/password");
         await screen.findByTestId("password-method");
 
         fireEvent.click(screen.getByTestId("password-success"));
@@ -347,7 +406,7 @@ describe("method callbacks", () => {
     });
 
     it("reports a Duo device selection as a method change", async () => {
-        const { props } = renderForm({}, "/push");
+        const { props } = await renderForm({}, "/push");
         await screen.findByTestId("push-method");
 
         fireEvent.click(screen.getByTestId("push-selection"));
@@ -358,7 +417,7 @@ describe("method callbacks", () => {
 
 describe("method selection", () => {
     it("opens the dialog from the methods button", async () => {
-        renderForm();
+        await renderForm();
 
         fireEvent.click(screen.getByText("Methods"));
 
@@ -366,7 +425,7 @@ describe("method selection", () => {
     });
 
     it("closes the dialog", async () => {
-        renderForm();
+        await renderForm();
 
         fireEvent.click(screen.getByText("Methods"));
         await waitFor(() => expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute("data-open", "true"));
@@ -379,7 +438,7 @@ describe("method selection", () => {
     });
 
     it("persists the method on the server when local storage is unavailable", async () => {
-        const { props } = renderForm();
+        const { props } = await renderForm();
 
         fireEvent.click(screen.getByTestId("select-totp"));
 
@@ -391,7 +450,7 @@ describe("method selection", () => {
     it("stores the method locally when local storage is available", async () => {
         mocks.localStorageMethodAvailable = true;
 
-        const { props } = renderForm();
+        const { props } = await renderForm();
 
         fireEvent.click(screen.getByTestId("select-totp"));
 
@@ -403,7 +462,7 @@ describe("method selection", () => {
     it("notifies when the preferred method cannot be persisted", async () => {
         setPreferredMock.mockRejectedValue(new Error("boom"));
 
-        const { props } = renderForm();
+        const { props } = await renderForm();
 
         fireEvent.click(screen.getByTestId("select-totp"));
 
@@ -416,7 +475,7 @@ describe("method selection", () => {
     });
 
     it("closes the dialog after a method is selected", async () => {
-        renderForm();
+        await renderForm();
 
         fireEvent.click(screen.getByText("Methods"));
         await waitFor(() => expect(screen.getByTestId("method-selection-dialog")).toHaveAttribute("data-open", "true"));
@@ -433,7 +492,7 @@ describe("recovery code mode", () => {
     const recoveryUserInfo = { ...defaultProps.userInfo, has_recovery_codes: true };
 
     it("switches to the recovery code method from the link", async () => {
-        renderForm({ userInfo: recoveryUserInfo }, "/totp");
+        await renderForm({ userInfo: recoveryUserInfo }, "/totp");
         await screen.findByTestId("otp-method");
 
         fireEvent.click(screen.getByText("Use a recovery code instead"));
@@ -444,7 +503,7 @@ describe("recovery code mode", () => {
     });
 
     it("surfaces recovery code errors as notifications", async () => {
-        renderForm({ userInfo: recoveryUserInfo }, "/totp");
+        await renderForm({ userInfo: recoveryUserInfo }, "/totp");
 
         fireEvent.click(await screen.findByText("Use a recovery code instead"));
         fireEvent.click(await screen.findByTestId("recovery-error"));
@@ -453,7 +512,7 @@ describe("recovery code mode", () => {
     });
 
     it("forwards a successful recovery code sign in", async () => {
-        const { props } = renderForm({ userInfo: recoveryUserInfo }, "/totp");
+        const { props } = await renderForm({ userInfo: recoveryUserInfo }, "/totp");
 
         fireEvent.click(await screen.findByText("Use a recovery code instead"));
         fireEvent.click(await screen.findByTestId("recovery-success"));
@@ -462,7 +521,7 @@ describe("recovery code mode", () => {
     });
 
     it("returns to the second factor method when cancelled", async () => {
-        renderForm({ userInfo: recoveryUserInfo }, "/totp");
+        await renderForm({ userInfo: recoveryUserInfo }, "/totp");
 
         fireEvent.click(await screen.findByText("Use a recovery code instead"));
         fireEvent.click(await screen.findByTestId("recovery-cancel"));
@@ -471,4 +530,12 @@ describe("recovery code mode", () => {
         expect(screen.queryByTestId("recovery-code-method")).not.toBeInTheDocument();
         expect(screen.getByText("Use a recovery code instead")).toBeInTheDocument();
     });
+});
+
+it("refuses to render a method view outside the second factor route", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => render(<PasswordMethodView />)).toThrow(
+        "Second factor method views must be rendered within the SecondFactorForm route",
+    );
 });

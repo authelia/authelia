@@ -4,9 +4,9 @@
 
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import { BroadcastChannel } from "broadcast-channel";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 
 import { Alert, AlertTitle } from "@components/UI/Alert";
 import { Button } from "@components/UI/Button";
@@ -25,6 +25,7 @@ import { useQueryParam } from "@hooks/QueryParam";
 import LoginLayout from "@layouts/LoginLayout";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postFirstFactor } from "@services/Password";
+import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 import ExternalIdentityForm from "@views/LoginPortal/FirstFactor/ExternalIdentityForm";
 import ExternalIdentityLinkNotice from "@views/LoginPortal/FirstFactor/ExternalIdentityLinkNotice";
 import PasskeyForm from "@views/LoginPortal/FirstFactor/PasskeyForm";
@@ -124,6 +125,15 @@ const FirstFactorForm = function (props: Props) {
             return;
         }
 
+        if (isPasswordTooLong(password)) {
+            setPasswordError(true);
+            createErrorNotification(
+                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+            );
+
+            return;
+        }
+
         setLoading(true);
 
         props.onAuthenticationStart();
@@ -177,7 +187,7 @@ const FirstFactorForm = function (props: Props) {
             if (props.resetPasswordCustomURL) {
                 window.open(props.resetPasswordCustomURL);
             } else {
-                navigate(ResetPasswordStep1Route);
+                navigate({ to: ResetPasswordStep1Route });
             }
         }
     };

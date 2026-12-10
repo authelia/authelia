@@ -5,21 +5,30 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
+	"go.uber.org/mock/gomock"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
+	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/random"
+	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
 
@@ -266,6 +275,7 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 		name    string
 		config  func() *schema.Configuration
 		setOIDC bool
+		assert  func(t *testing.T, config *schema.Configuration, providers middlewares.Providers)
 	}{
 		{
 			"ShouldSucceedWithPasskeyLogin",
@@ -281,6 +291,7 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 				}
 			},
 			false,
+			nil,
 		},
 		{
 			"ShouldSucceedWithPprof",
@@ -296,6 +307,7 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 				}
 			},
 			false,
+			nil,
 		},
 		{
 			"ShouldSucceedWithExpvars",
@@ -311,6 +323,7 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 				}
 			},
 			false,
+			nil,
 		},
 		{
 			"ShouldSucceedWithOpenIDConnect",
@@ -326,6 +339,7 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 				}
 			},
 			true,
+			nil,
 		},
 		{
 			"ShouldSucceedWithAllFeatures",
@@ -348,6 +362,196 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 				}
 			},
 			true,
+			nil,
+		},
+		{
+			"ShouldRequireTheAdministratorElevationOnEveryAdministrationRoute",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(nil)
+			},
+			false,
+			assertTestAdminRoutesElevated,
+		},
+		{
+			"ShouldNotRegisterGroupRoutesOnTheFileBackend",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{Path: "users.yml"}
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.ElementsMatch(t, append(testAdminRoutesElevation(), testAdminRoutesUsers()...), listTestAdminRoutes(t, config, providers))
+			},
+		},
+		{
+			"ShouldRegisterAdminPasswordChangeWhenUserPasswordChangeDisabled",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordChange.Disable = true
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				routes := listTestAdminRoutes(t, config, providers)
+
+				assert.Contains(t, routes, "POST /api/admin/users/{username}/password/change")
+				assert.ElementsMatch(t, append(append(testAdminRoutesElevation(), testAdminRoutesUsers()...), testAdminRoutesGroups()...), routes)
+			},
+		},
+		{
+			"ShouldRegisterOnlyTheElevationRoutesWithoutUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Administration.EnableUserManagement = false
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.ElementsMatch(t, testAdminRoutesElevation(), listTestAdminRoutes(t, config, providers))
+			},
+		},
+		{
+			"ShouldNotRegisterAdministrationRoutesWhenDisabled",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.Empty(t, listTestAdminRoutes(t, config, providers))
+			},
+		},
+		{
+			"ShouldNotShareTheElevationRateLimitersBetweenUserAndAdministrator",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					limit := schema.ServerEndpointRateLimit{Enable: true, Buckets: []schema.ServerEndpointRateLimitBucket{{Period: time.Minute, Requests: 1}}}
+
+					config.Server.Endpoints.RateLimits.SessionElevationStart = limit
+					config.Server.Endpoints.RateLimits.SessionElevationFinish = limit
+				})
+			},
+			false,
+			assertTestAdminRoutesRateLimiters,
+		},
+		{
+			"ShouldRegisterAdminResetWhenPasswordResetDisabled",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.Contains(t, listTestAdminRoutes(t, config, providers), testResetRouteAdmin)
+			},
+		},
+		{
+			"ShouldRegisterAdminResetWhenCustomURLConfigured",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.Contains(t, listTestAdminRoutes(t, config, providers), testResetRouteAdmin)
+			},
+		},
+		{
+			"ShouldNotRegisterAdminResetWithoutUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Administration.EnableUserManagement = false
+				})
+			},
+			false,
+			func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+				assert.NotContains(t, listTestAdminRoutes(t, config, providers), testResetRouteAdmin)
+			},
+		},
+		{
+			"ShouldNotShareTheResetStartRateLimiterBetweenUserAndAdministrator",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Server.Endpoints.RateLimits.ResetPasswordStart = schema.ServerEndpointRateLimit{Enable: true, Buckets: []schema.ServerEndpointRateLimitBucket{{Period: time.Minute, Requests: 1}}}
+				})
+			},
+			false,
+			assertTestAdminResetRateLimiters,
+		},
+		{
+			"ShouldRegisterResetRoutesWhenResetEnabledWithoutAdministration",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteStart, testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE),
+		},
+		{
+			"ShouldRegisterResetRoutesWhenResetEnabledWithUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(nil)
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteStart, testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin),
+		},
+		{
+			"ShouldNotRegisterResetRoutesWhenResetDisabledWithoutAdministration",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(),
+		},
+		{
+			"ShouldNotRegisterResetRoutesWhenResetDisabledWithAdministrationWithoutUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+					config.Administration.EnableUserManagement = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(),
+		},
+		{
+			"ShouldRegisterResetFinishButNotStartWhenResetDisabledWithUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.Disable = true
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin),
+		},
+		{
+			"ShouldNotRegisterResetRoutesWhenCustomURLWithoutAdministration",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+					config.Administration.Enabled = false
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(),
+		},
+		{
+			"ShouldRegisterResetFinishButNotStartWhenCustomURLWithUserManagement",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.AuthenticationBackend.PasswordReset.CustomURL = url.URL{Scheme: "https", Host: "reset.example.com"}
+				})
+			},
+			false,
+			newTestResetRoutesAssertion(testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin),
 		},
 	}
 
@@ -367,6 +571,10 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.NotNil(t, handler)
+
+			if tc.assert != nil {
+				tc.assert(t, config, providers)
+			}
 		})
 	}
 }
@@ -471,6 +679,396 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 			assert.Equal(t, tc.ExpectedContentType, string(ctx.Response.Header.ContentType()))
 			assert.Contains(t, string(ctx.Response.Body()), tc.ExpectedBodyContains)
 		})
+	}
+}
+
+func assertTestAdminRoutesElevated(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	const (
+		bodyAdminElevation   = `{"status":"KO","data":{"admin_elevation":true,"first_factor":false,"second_factor":false,"reauthentication":false}}`
+		bodyReauthentication = `{"status":"KO","data":{"admin_elevation":false,"first_factor":false,"second_factor":false,"reauthentication":true}}`
+		bodyOperationFailed  = `{"status":"KO","code":"operation_failed","message":"Operation failed."}`
+		bodyOK               = `{"status":"OK"}`
+		bodyForbidden        = "403 Forbidden"
+	)
+
+	stale := func(now time.Time) int64 {
+		return now.Add(-time.Minute * 31).Unix()
+	}
+
+	testCases := []struct {
+		Name                string
+		RequireSecondFactor bool
+		Session             func(now time.Time, us *session.UserSession)
+		Header              map[string]string
+		Methods             []string
+		Expected            map[string]testAdminRouteResponse
+		ExpectedDefault     testAdminRouteResponse
+	}{
+		{
+			Name:                "ShouldRequireAdminElevationForTwoFactorAdmin",
+			RequireSecondFactor: true,
+			Session: func(now time.Time, us *session.UserSession) {
+				us.SetOneFactorPassword(now, false)
+				us.SetTwoFactorTOTP(now)
+			},
+			Expected: map[string]testAdminRouteResponse{
+				"GET /api/admin/session/elevation":    {fasthttp.StatusOK, `{"status":"OK","data":{"elevated":false,"expires":0,"second_factor":false,"has_second_factor":false,"require_reauthentication":false,"reauthentication_methods":[]}}`},
+				"POST /api/admin/session/elevation":   {fasthttp.StatusForbidden, bodyOperationFailed},
+				"PUT /api/admin/session/elevation":    {fasthttp.StatusBadRequest, bodyOperationFailed},
+				"DELETE /api/admin/session/elevation": {fasthttp.StatusOK, bodyOK},
+			},
+			ExpectedDefault: testAdminRouteResponse{fasthttp.StatusForbidden, bodyAdminElevation},
+		},
+		{
+			Name:                "ShouldRequireAdminElevationForOneFactorAdminWhenSecondFactorNotRequired",
+			RequireSecondFactor: false,
+			Session: func(now time.Time, us *session.UserSession) {
+				us.SetOneFactorPassword(now, false)
+			},
+			Expected: map[string]testAdminRouteResponse{
+				"GET /api/admin/session/elevation":    {fasthttp.StatusOK, `{"status":"OK","data":{"elevated":false,"expires":0,"second_factor":false,"has_second_factor":false,"require_reauthentication":false,"reauthentication_methods":[]}}`},
+				"POST /api/admin/session/elevation":   {fasthttp.StatusForbidden, bodyOperationFailed},
+				"PUT /api/admin/session/elevation":    {fasthttp.StatusBadRequest, bodyOperationFailed},
+				"DELETE /api/admin/session/elevation": {fasthttp.StatusOK, bodyOK},
+			},
+			ExpectedDefault: testAdminRouteResponse{fasthttp.StatusForbidden, bodyAdminElevation},
+		},
+		{
+			Name:                "ShouldRequireReauthenticationForElevatedAdminWithStaleAuthentication",
+			RequireSecondFactor: true,
+			Session: func(now time.Time, us *session.UserSession) {
+				us.SetOneFactorPassword(now, false)
+				us.SetTwoFactorTOTP(now)
+				us.FirstFactorAuthnTimestamp = stale(now)
+				us.Elevations.Admin = &session.Elevation{ID: 1, RemoteIP: net.ParseIP("127.0.0.1"), Expires: now.Add(time.Minute * 10)}
+			},
+			Expected: map[string]testAdminRouteResponse{
+				"GET /api/admin/session/elevation":    {fasthttp.StatusOK, `{"status":"OK","data":{"elevated":true,"expires":600,"second_factor":false,"has_second_factor":false,"require_reauthentication":true,"reauthentication_methods":["password"]}}`},
+				"POST /api/admin/session/elevation":   {fasthttp.StatusForbidden, bodyReauthentication},
+				"PUT /api/admin/session/elevation":    {fasthttp.StatusForbidden, bodyReauthentication},
+				"DELETE /api/admin/session/elevation": {fasthttp.StatusOK, bodyOK},
+			},
+			ExpectedDefault: testAdminRouteResponse{fasthttp.StatusForbidden, bodyReauthentication},
+		},
+		{
+			Name:                "ShouldRefuseCrossSiteRequestsForElevatedAdmin",
+			RequireSecondFactor: true,
+			Session: func(now time.Time, us *session.UserSession) {
+				us.SetOneFactorPassword(now, false)
+				us.SetTwoFactorTOTP(now)
+				us.Elevations.Admin = &session.Elevation{ID: 1, RemoteIP: net.ParseIP("127.0.0.1"), Expires: now.Add(time.Minute * 10)}
+			},
+			Header:          map[string]string{"Sec-Fetch-Site": "cross-site"},
+			Methods:         []string{fasthttp.MethodPost, fasthttp.MethodPut, fasthttp.MethodPatch, fasthttp.MethodDelete},
+			ExpectedDefault: testAdminRouteResponse{fasthttp.StatusForbidden, bodyForbidden},
+		},
+	}
+
+	routes := listTestAdminRoutes(t, config, providers)
+
+	require.ElementsMatch(t, append(append(testAdminRoutesElevation(), testAdminRoutesUsers()...), testAdminRoutesGroups()...), routes)
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			config.Administration.ElevatedSession.RequireSecondFactor = tc.RequireSecondFactor
+
+			ctrl := gomock.NewController(t)
+
+			fixed := &clock.Fixed{}
+			fixed.Set(time.Unix(1700000000, 0))
+
+			userProvider := mocks.NewMockUserProvider(ctrl)
+			storageProvider := mocks.NewMockStorage(ctrl)
+
+			userProvider.EXPECT().GetDetails("john").Return(&authentication.UserDetails{Username: "john", Groups: []string{"admins"}}, nil).AnyTimes()
+			storageProvider.EXPECT().LoadUserInfo(gomock.Any(), "john").Return(model.UserInfo{}, nil).AnyTimes()
+			storageProvider.EXPECT().SaveOneTimeCode(gomock.Any(), gomock.Any()).Return("", errors.New("storage unavailable")).AnyTimes()
+			storageProvider.EXPECT().LoadOneTimeCodeByID(gomock.Any(), 1).Return(&model.OneTimeCode{ID: 1, Username: "john", Intent: model.OTCIntentAdminSessionElevation, ConsumedAt: sql.NullTime{Valid: true, Time: fixed.Now()}}, nil).AnyTimes()
+			storageProvider.EXPECT().RevokeOneTimeCodeByID(gomock.Any(), 1, model.NewIP(net.ParseIP("127.0.0.1"))).Return(nil).AnyTimes()
+
+			providers.Clock = fixed
+			providers.UserProvider = userProvider
+			providers.StorageProvider = storageProvider
+
+			var err error
+
+			providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+			require.NoError(t, err)
+
+			r, err := newRouterMain(config, providers)
+			require.NoError(t, err)
+
+			for _, route := range routes {
+				method, path, _ := strings.Cut(route, " ")
+
+				if tc.Methods != nil && !slices.Contains(tc.Methods, method) {
+					continue
+				}
+
+				t.Run(route, func(t *testing.T) {
+					cookie, token := newTestAdminRouteSession(t, config, providers, func(us *session.UserSession) {
+						tc.Session(fixed.Now(), us)
+					})
+
+					ctx := newAssetRequestCtx(method, strings.NewReplacer("{username}", "john", "{group}", "developers").Replace(path), "")
+					ctx.Request.Header.SetHost("login.example.com")
+					ctx.Request.Header.SetCookie(session.SessionCookieName("authelia_session"), cookie)
+					ctx.Request.Header.Set("X-CSRF-Token", token)
+
+					if method == fasthttp.MethodPut {
+						ctx.Request.SetBodyString(`{"otc":""}`)
+					}
+
+					for key, value := range tc.Header {
+						ctx.Request.Header.Set(key, value)
+					}
+
+					started := time.Now()
+
+					r.Handler(ctx)
+
+					expected, ok := tc.Expected[route]
+					if !ok {
+						expected = tc.ExpectedDefault
+					}
+
+					assert.Equal(t, expected.Status, ctx.Response.StatusCode())
+					assert.Equal(t, expected.Body, string(ctx.Response.Body()))
+
+					if route == "PUT /api/admin/session/elevation" && tc.Header == nil {
+						assert.GreaterOrEqual(t, time.Since(started), time.Second)
+					}
+				})
+			}
+		})
+	}
+}
+
+func assertTestAdminRoutesRateLimiters(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	var err error
+
+	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+	require.NoError(t, err)
+
+	r, err := newRouterMain(config, providers)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		Name     string
+		Method   string
+		Path     string
+		Expected int
+	}{
+		{"ShouldPassFirstUserElevationStart", fasthttp.MethodPost, "/api/user/session/elevation", fasthttp.StatusForbidden},
+		{"ShouldLimitSecondUserElevationStart", fasthttp.MethodPost, "/api/user/session/elevation", fasthttp.StatusTooManyRequests},
+		{"ShouldNotLimitFirstAdminElevationStart", fasthttp.MethodPost, "/api/admin/session/elevation", fasthttp.StatusForbidden},
+		{"ShouldLimitSecondAdminElevationStart", fasthttp.MethodPost, "/api/admin/session/elevation", fasthttp.StatusTooManyRequests},
+		{"ShouldPassFirstUserElevationFinish", fasthttp.MethodPut, "/api/user/session/elevation", fasthttp.StatusForbidden},
+		{"ShouldLimitSecondUserElevationFinish", fasthttp.MethodPut, "/api/user/session/elevation", fasthttp.StatusTooManyRequests},
+		{"ShouldNotLimitFirstAdminElevationFinish", fasthttp.MethodPut, "/api/admin/session/elevation", fasthttp.StatusForbidden},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx := newAssetRequestCtx(tc.Method, tc.Path, "")
+			ctx.Request.Header.SetHost("login.example.com")
+
+			r.Handler(ctx)
+
+			assert.Equal(t, tc.Expected, ctx.Response.StatusCode())
+		})
+	}
+}
+
+func assertTestAdminResetRateLimiters(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	var err error
+
+	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+	require.NoError(t, err)
+
+	r, err := newRouterMain(config, providers)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		Name     string
+		Path     string
+		Expected int
+	}{
+		{"ShouldPassFirstUserResetStart", "/api/reset-password/identity/start", fasthttp.StatusOK},
+		{"ShouldLimitSecondUserResetStart", "/api/reset-password/identity/start", fasthttp.StatusTooManyRequests},
+		{"ShouldNotLimitFirstAdminReset", "/api/admin/users/john/password/reset", fasthttp.StatusForbidden},
+		{"ShouldLimitSecondAdminReset", "/api/admin/users/john/password/reset", fasthttp.StatusTooManyRequests},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx := newAssetRequestCtx(fasthttp.MethodPost, tc.Path, "")
+			ctx.Request.Header.SetHost("login.example.com")
+
+			r.Handler(ctx)
+
+			assert.Equal(t, tc.Expected, ctx.Response.StatusCode())
+		})
+	}
+}
+
+const (
+	testResetRouteStart  = "POST /api/reset-password/identity/start"
+	testResetRouteFinish = "POST /api/reset-password/identity/finish"
+	testResetRoutePOST   = "POST /api/reset-password"
+	testResetRouteDELETE = "DELETE /api/reset-password"
+	testResetRouteAdmin  = "POST /api/admin/users/{username}/password/reset"
+)
+
+func newTestResetRoutesAssertion(expected ...string) func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	return func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+		r, err := newRouterMain(config, providers)
+		require.NoError(t, err)
+
+		registered := r.List()
+
+		for _, route := range []string{testResetRouteStart, testResetRouteFinish, testResetRoutePOST, testResetRouteDELETE, testResetRouteAdmin} {
+			t.Run(route, func(t *testing.T) {
+				method, path, _ := strings.Cut(route, " ")
+
+				assert.Equal(t, slices.Contains(expected, route), slices.Contains(registered[method], path))
+
+				if slices.Contains(expected, route) {
+					return
+				}
+
+				ctx := newAssetRequestCtx(method, strings.ReplaceAll(path, "{username}", "john"), "")
+				ctx.Request.Header.SetHost("login.example.com")
+
+				r.Handler(ctx)
+
+				assert.Equal(t, fasthttp.StatusNotFound, ctx.Response.StatusCode())
+			})
+		}
+	}
+}
+
+type testAdminRouteResponse struct {
+	Status int
+	Body   string
+}
+
+func newTestAdminRoutesConfig(update func(config *schema.Configuration)) *schema.Configuration {
+	config := &schema.Configuration{
+		Server: schema.Server{
+			Address:   schema.DefaultServerConfiguration.Address,
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+		},
+		Session: schema.Session{
+			Cookies: []schema.SessionCookie{
+				{
+					SessionCookieCommon: schema.SessionCookieCommon{
+						Name:       "authelia_session",
+						RememberMe: schema.DefaultSessionConfiguration.RememberMe,
+						Expiration: schema.DefaultSessionConfiguration.Expiration,
+					},
+					Domain:                "example.com",
+					DefaultRedirectionURL: &url.URL{Scheme: "https", Host: "www.example.com"},
+					AutheliaURL:           &url.URL{Scheme: "https", Host: "login.example.com"},
+				},
+			},
+		},
+		Administration: schema.Administration{
+			Enabled:              true,
+			EnableUserManagement: true,
+			AdminGroup:           "admins",
+			ElevatedSession: schema.AdministrationElevatedSession{
+				CodeLifespan:             time.Minute * 5,
+				ElevationLifespan:        time.Minute * 30,
+				Characters:               8,
+				RequireSecondFactor:      true,
+				RequireReauthentication:  schema.ElevatedSessionReauthenticationPassword,
+				ReauthenticationLifespan: time.Minute * 30,
+			},
+		},
+	}
+
+	if update != nil {
+		update(config)
+	}
+
+	return config
+}
+
+func newTestAdminRouteSession(t *testing.T, config *schema.Configuration, providers middlewares.Providers, update func(us *session.UserSession)) (cookie, token string) {
+	t.Helper()
+
+	requestCtx := newAssetRequestCtx(fasthttp.MethodGet, "/", "")
+	requestCtx.Request.Header.SetHost("login.example.com")
+
+	ctx := middlewares.NewAutheliaCtx(requestCtx, *config, providers)
+
+	us, err := ctx.GetSession()
+	require.NoError(t, err)
+
+	us.Username = "john"
+
+	update(&us)
+
+	require.NoError(t, ctx.SaveSession(&us))
+
+	value := &fasthttp.Cookie{}
+	value.SetKey(session.SessionCookieName("authelia_session"))
+
+	require.True(t, requestCtx.Response.Header.Cookie(value))
+
+	csrf := &fasthttp.Cookie{}
+	csrf.SetKey(session.CSRFCookieName("authelia_session"))
+
+	require.True(t, requestCtx.Response.Header.Cookie(csrf))
+
+	return string(value.Value()), string(csrf.Value())
+}
+
+func listTestAdminRoutes(t *testing.T, config *schema.Configuration, providers middlewares.Providers) (routes []string) {
+	t.Helper()
+
+	r, err := newRouterMain(config, providers)
+	require.NoError(t, err)
+
+	for method, paths := range r.List() {
+		for _, path := range paths {
+			if strings.HasPrefix(path, "/api/admin/") {
+				routes = append(routes, method+" "+path)
+			}
+		}
+	}
+
+	return routes
+}
+
+func testAdminRoutesElevation() []string {
+	return []string{
+		"GET /api/admin/session/elevation",
+		"POST /api/admin/session/elevation",
+		"PUT /api/admin/session/elevation",
+		"DELETE /api/admin/session/elevation",
+	}
+}
+
+func testAdminRoutesUsers() []string {
+	return []string{
+		"GET /api/admin/user-fields",
+		"GET /api/admin/users",
+		"POST /api/admin/users",
+		"GET /api/admin/users/{username}",
+		"PATCH /api/admin/users/{username}",
+		"DELETE /api/admin/users/{username}",
+		"POST /api/admin/users/{username}/password/change",
+		"POST /api/admin/users/{username}/password/reset",
+	}
+}
+
+func testAdminRoutesGroups() []string {
+	return []string{
+		"GET /api/admin/groups",
+		"POST /api/admin/groups",
+		"DELETE /api/admin/groups/{group}",
 	}
 }
 
