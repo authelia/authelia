@@ -28,6 +28,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -400,6 +401,8 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 
 				return nil
 			})
+		mock.EventsMock.EXPECT().
+			Emit(mock.Ctx, gomock.Cond(condAdminIdentityVerification(true)))
 		mock.NotifierMock.EXPECT().
 			Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, to mail.Address, _ string, _ any, data any) error {
@@ -653,6 +656,8 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 				mock.NotifierMock.EXPECT().
 					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Reset your password"), gomock.Any(), gomock.Any()).
 					Return(errors.New("no notif"))
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condAdminIdentityVerification(false)))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageUserPasswordResetEmailFailed)
@@ -688,6 +693,8 @@ func TestAdminResetPasswordPOST(t *testing.T) {
 			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			mock.UserProviderMock.EXPECT().GetDetailsCached("admin").Return(&authentication.UserDetails{Username: "admin", DisplayName: "Admin", Emails: []string{"admin@example.com"}}, nil).AnyTimes()
 
 			if !tc.NoUsername {
 				username := tc.Username
@@ -2352,6 +2359,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2367,6 +2376,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
 				mock.StorageMock.EXPECT().UpdatePasswordChangedDateByUsername(mock.Ctx, "john", gomock.Any()).Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2382,6 +2393,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
 				mock.StorageMock.EXPECT().UpdatePasswordChangedDateByUsername(mock.Ctx, "john", gomock.Any()).Return(errors.New("metadata failed"))
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2400,6 +2413,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.NotifierMock.EXPECT().
 					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Password changed successfully"), gomock.Any(), gomock.Any()).
 					Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, true))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2413,6 +2428,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john@example.com").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2443,6 +2460,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.NotifierMock.EXPECT().
 					Send(gomock.Eq(mock.Ctx), gomock.Any(), gomock.Eq("Password changed successfully"), gomock.Any(), gomock.Any()).
 					Return(errors.New("no notif"))
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2468,6 +2487,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2496,6 +2517,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
 
 				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2517,6 +2540,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2593,6 +2618,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("root").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "root", Groups: []string{"admins"}}}, nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("root", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condActorAdministrator(condUserPassword(events.TypeAdminUserPasswordChanged, false))))
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
@@ -2619,6 +2646,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
 
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			mock.UserProviderMock.EXPECT().GetDetailsCached("admin").Return(&authentication.UserDetails{Username: "admin", DisplayName: "Admin", Emails: []string{"admin@example.com"}}, nil).AnyTimes()
 
 			if !tc.NoUsername {
 				username := tc.Username

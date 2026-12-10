@@ -66,7 +66,7 @@ func SecondFactorPasswordPOST(delayer middlewares.Delayer) middlewares.RequestHa
 		)
 
 		if err = validatePasswordLength(bodyJSON.Password); err != nil {
-			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypePassword, err)
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypePassword, newErrAuthenticationRejected(err))
 
 			respondUnauthorized(ctx, messageAuthenticationFailed)
 

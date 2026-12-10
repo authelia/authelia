@@ -16,6 +16,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
@@ -564,24 +565,34 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	addresses := userInfo.Addresses()
 
 	if len(addresses) == 0 {
-		ctx.ReplyOK()
+		err = fmt.Errorf("user has no email address configured")
+	} else {
+		ctx.Logger.WithFields(map[string]any{
+			"username": username,
+			"email":    addresses[0].String(),
+		}).
+			Debug("Sending an email to inform user that their password has changed.")
 
-		return
+		err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data)
 	}
 
-	email := addresses[0].String()
+	ctx.EmitEvent(events.NewEvent(&events.DataUserPassword{
+		Type:    events.TypeAdminUserPasswordChanged,
+		Subject: subjectFromDetails(username, userInfo),
+		Actor:   newEventActorAdministrator(ctx, userSession.Username),
+		Notification: ctx.NewNotification(err, data.Title, recipientsFromDetails(username, userInfo), &events.NotificationValues{
+			BodyPrefix: data.BodyPrefix,
+			BodyEvent:  data.BodyEvent,
+			BodySuffix: data.BodySuffix,
+			Details:    data.Details,
+		}),
+	}))
 
-	ctx.Logger.WithFields(map[string]any{
-		"username": username,
-		"email":    email,
-	}).
-		Debug("Sending an email to inform user that their password has changed.")
-
-	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
+	if len(addresses) != 0 && err != nil {
 		ctx.Logger.WithError(err).
 			WithFields(map[string]any{
 				"username": username,
-				"email":    email,
+				"email":    addresses[0].String(),
 			}).
 			Debug("Unable to notify user of password change")
 	}
@@ -657,6 +668,10 @@ func AdminResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ActionClaim:             ActionAdminResetPassword,
 		IdentityRetrieverFunc:   nil,
 	}
+
+	actor := newEventActorAdministrator(ctx, userSession.Username)
+
+	ivArgs.Actor = &actor
 
 	if err = middlewares.MintTokenAndSendPasswordResetEmail(ctx, ivArgs, userIdentity); err != nil {
 		ctx.Logger.WithError(err).WithFields(newAdminAuditFields(ctx, userSession.Username, "username", userInfo.Username)).Errorf("unable to send reset password email")
@@ -914,4 +929,16 @@ func applyUpdateMaskField(partial, body *authentication.UserDetailsExtended, fie
 
 func isActingAdministrator(userSession session.UserSession, username string) bool {
 	return strings.EqualFold(userSession.Username, username)
+}
+
+func newEventActorAdministrator(ctx *middlewares.AutheliaCtx, username string) events.Actor {
+	subject := events.Subject{Username: username}
+
+	if details, err := ctx.Providers.UserProvider.GetDetailsCached(username); err == nil && details != nil {
+		subject.DisplayName, subject.Emails = details.DisplayName, details.Emails
+	} else {
+		ctx.Logger.WithError(err).Debugf("Unable to look up the details of administrator '%s' for the webhook event actor", username)
+	}
+
+	return events.NewActorAdministrator(subject, ctx.RemoteIP().String())
 }
