@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -767,15 +768,52 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 		assert.Contains(t, response["error_description"], "The authentication level of the 'subject_token' is insufficient for the client's authorization policy.", response)
 	})
 
+	t.Run("ShouldPermitFederatedTwoFactorUserViaStoredAuthenticationLevel", func(t *testing.T) {
+		us := newTestOIDCUserSession(1)
+
+		// A federated identity is not represented in the 'amr' claim, so only the authentication level recorded on the
+		// stored grant shows this user authenticated with two factors.
+		us.AuthenticationMethodRefs = authorization.AuthenticationMethodsReferences{FederatedIdentity: true, TOTP: true}
+
+		require.Equal(t, authentication.TwoFactor, us.AuthenticationLevel(false))
+
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, us)
+		defer mock.Close()
+
+		setupTestOIDCTokenExchangeFlow(t, mock, impersonationMutator, func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+			exchange.AuthorizationPolicy = "two_factor"
+		})
+
+		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(mustGetTestOIDCSubjectAccessToken(t, mock), oidc.TokenTypeAccessToken))
+
+		assert.Equal(t, http.StatusOK, code, response)
+	})
+
+	t.Run("ShouldResolveTheSubjectUserOnce", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		user := setupTestOIDCTokenExchangeFlow(t, mock, impersonationMutator)
+
+		token := mustGetTestOIDCSubjectAccessToken(t, mock)
+
+		user.lookups = 0
+
+		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken))
+
+		require.Equal(t, http.StatusOK, code, response)
+		assert.Equal(t, 1, user.lookups)
+	})
+
 	t.Run("ShouldRejectWhenSubjectUserNoLongerExists", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
 
-		remove := setupTestOIDCTokenExchangeFlow(t, mock, impersonationMutator)
+		user := setupTestOIDCTokenExchangeFlow(t, mock, impersonationMutator)
 
 		token := mustGetTestOIDCSubjectAccessToken(t, mock)
 
-		remove()
+		user.remove()
 
 		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken))
 
@@ -923,6 +961,105 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, code, response)
 		assert.Equal(t, "server_error", response["error"], response)
+	})
+
+	sectorMutator := func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+		exchange.SectorIdentifierURI = &url.URL{Scheme: "https", Host: "sector.example.com"}
+	}
+
+	sectorLookups := func(mock *mocks.MockAutheliaCtx, err error) (lookups *int) {
+		lookups = new(int)
+
+		identifier := uuid.Must(uuid.NewRandom())
+
+		mock.StorageMock.EXPECT().
+			LoadUserOpaqueIdentifierBySignature(gomock.Any(), gomock.Any(), gomock.Eq("https://sector.example.com"), gomock.Any()).
+			AnyTimes().
+			DoAndReturn(func(_ context.Context, service, sectorID, username string) (*model.UserOpaqueIdentifier, error) {
+				*lookups++
+
+				if err != nil {
+					return nil, err
+				}
+
+				return &model.UserOpaqueIdentifier{Service: service, SectorID: sectorID, Username: username, Identifier: identifier}, nil
+			})
+
+		return lookups
+	}
+
+	t.Run("ShouldResolveTheClientSubjectOnceWithPreConfiguredConsent", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		lookups := sectorLookups(mock, nil)
+
+		setupTestOIDCTokenExchangeFlow(t, mock, preConfiguredMutator, sectorMutator)
+
+		token, ok := mustGetTestOIDCClientTokenResponseWithScope(t, mock, testOIDCAuthorizationCodeID, "openid profile")["access_token"].(string)
+
+		require.True(t, ok)
+
+		subject := mustGetTestOIDCSubject(t, mock, testOIDCTokenExchangeID)
+
+		rows, closer := mocks.NewConsentPreConfigRows(t, model.OAuth2ConsentPreConfig{ID: 1, ClientID: testOIDCTokenExchangeID, Subject: subject, CreatedAt: mock.Ctx.GetClock().Now(), Scopes: model.StringSlicePipeDelimited{oidc.ScopeOpenID, oidc.ScopeProfile}})
+		defer closer()
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentPreConfigurations(gomock.Any(), gomock.Eq(testOIDCTokenExchangeID), gomock.Eq(subject), gomock.Any()).
+			Return(rows, nil)
+
+		*lookups = 0
+
+		values := newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken)
+		values.Set(oidc.FormParameterScope, "openid profile")
+
+		code, response := doTestOIDCTokenExchange(t, mock, values)
+
+		require.Equal(t, http.StatusOK, code, response)
+		assert.Equal(t, 1, *lookups)
+	})
+
+	t.Run("ShouldReturnServerErrorWhenPreConfiguredConsentClientSubjectFails", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		sectorLookups(mock, errors.New("bad sector"))
+
+		setupTestOIDCTokenExchangeFlow(t, mock, preConfiguredMutator, sectorMutator)
+
+		token, ok := mustGetTestOIDCClientTokenResponseWithScope(t, mock, testOIDCAuthorizationCodeID, "openid profile")["access_token"].(string)
+
+		require.True(t, ok)
+
+		values := newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken)
+		values.Set(oidc.FormParameterScope, "openid profile")
+
+		code, response := doTestOIDCTokenExchange(t, mock, values)
+
+		assert.Equal(t, http.StatusInternalServerError, code, response)
+		assert.Equal(t, "server_error", response["error"], response)
+	})
+
+	t.Run("ShouldRejectPreConfiguredConsentWhenSubjectUserNoLongerExists", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		user := setupTestOIDCTokenExchangeFlow(t, mock, preConfiguredMutator)
+
+		token, ok := mustGetTestOIDCClientTokenResponseWithScope(t, mock, testOIDCAuthorizationCodeID, "openid profile")["access_token"].(string)
+
+		require.True(t, ok)
+
+		user.remove()
+
+		values := newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken)
+		values.Set(oidc.FormParameterScope, "openid profile")
+
+		code, response := doTestOIDCTokenExchange(t, mock, values)
+
+		assert.Equal(t, http.StatusBadRequest, code, response)
+		assert.Equal(t, "invalid_grant", response["error"], response)
 	})
 
 	t.Run("ShouldSkipConsentForOwnToken", func(t *testing.T) {
@@ -1103,6 +1240,49 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 
 		assert.Equal(t, true, introspection["active"], introspection)
 		assert.Equal(t, mustGetTestOIDCSubject(t, mock, testOIDCTokenExchangeID).String(), introspection[oidc.ClaimSubject], introspection)
+	})
+
+	t.Run("ShouldApplyAuthorizationPolicyLevelWhenRefreshingExchangedRefreshToken", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		user := setupTestOIDCTokenExchangeFlow(t, mock, ownMutator, refreshMutator, func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+			config.AuthorizationPolicies = map[string]schema.IdentityProvidersOpenIDConnectPolicy{
+				"admins-two-factor": {
+					DefaultPolicy: "one_factor",
+					Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{
+						{Policy: "two_factor", Subjects: schema.AccessControlRuleSubjects{{"group:admins"}}},
+					},
+				},
+			}
+
+			exchange.AuthorizationPolicy = "admins-two-factor"
+			exchange.TokenExchangeRefreshTokenAllowed = true
+		})
+
+		values := newTestOIDCTokenExchangeValues(mustGetTestOIDCOwnRefreshToken(t, mock), oidc.TokenTypeRefreshToken)
+		values.Set(testOIDCFormParameterRequestedTokenType, oidc.TokenTypeRefreshToken)
+		values.Set(oidc.FormParameterScope, strings.Join([]string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}, " "))
+
+		code, response := doTestOIDCTokenExchange(t, mock, values)
+
+		require.Equal(t, http.StatusOK, code, response)
+
+		issued, ok := response["access_token"].(string)
+
+		require.True(t, ok, response)
+
+		user.details.Groups = []string{"admins"}
+
+		code, response = doTestOIDCTokenExchange(t, mock, url.Values{
+			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeRefreshToken},
+			testOIDCFormParameterRefreshToken: []string{issued},
+			oidc.FormParameterClientID:        []string{testOIDCTokenExchangeID},
+			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
+		})
+
+		assert.Equal(t, http.StatusBadRequest, code, response)
+		assert.Equal(t, "invalid_grant", response["error"], response)
 	})
 
 	t.Run("ShouldRejectRefreshTokenRequestWithoutOfflineScope", func(t *testing.T) {
@@ -1342,7 +1522,7 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 // setupTestOIDCTokenExchangeFlow registers the Authorization Code Flow client whose tokens are exchanged and the
 // confidential client which performs the exchange, then wires up the storage mocks. Each mutator is applied to the
 // provider and client configurations before the provider is created.
-func setupTestOIDCTokenExchangeFlow(t *testing.T, mock *mocks.MockAutheliaCtx, mutators ...testOIDCTokenExchangeMutator) (remove func()) {
+func setupTestOIDCTokenExchangeFlow(t *testing.T, mock *mocks.MockAutheliaCtx, mutators ...testOIDCTokenExchangeMutator) (user *testOIDCTokenExchangeUser) {
 	t.Helper()
 
 	subject := newTestOIDCAuthorizationCodeClient(t)
@@ -1379,41 +1559,53 @@ func setupTestOIDCTokenExchangeFlow(t *testing.T, mock *mocks.MockAutheliaCtx, m
 	setupTestOIDCConsentStore(t, mock)
 	setupTestOIDCSubjectStore(t, mock)
 
-	return setupTestOIDCRemovableUserDetails(t, mock)
+	return setupTestOIDCTokenExchangeUser(t, mock)
 }
 
-func setupTestOIDCRemovableUserDetails(t *testing.T, mock *mocks.MockAutheliaCtx) (remove func()) {
+// testOIDCTokenExchangeUser is the user the Token Exchange tests authenticate as. Its details may be changed, or the
+// user removed, after a token is issued, and it counts how often the user backend is asked for them.
+type testOIDCTokenExchangeUser struct {
+	details *authentication.UserDetails
+	removed bool
+	lookups int
+}
+
+func (u *testOIDCTokenExchangeUser) remove() {
+	u.removed = true
+}
+
+func setupTestOIDCTokenExchangeUser(t *testing.T, mock *mocks.MockAutheliaCtx) (user *testOIDCTokenExchangeUser) {
 	t.Helper()
 
-	details := newTestOIDCUserDetails()
-
-	removed := false
+	user = &testOIDCTokenExchangeUser{details: newTestOIDCUserDetails()}
 
 	mock.UserProviderMock.EXPECT().
 		GetDetails(testUsername).
 		AnyTimes().
 		DoAndReturn(func(_ string) (*authentication.UserDetails, error) {
-			if removed {
+			user.lookups++
+
+			if user.removed {
 				return nil, authentication.ErrUserNotFound
 			}
 
-			return details, nil
+			return user.details, nil
 		})
 
 	mock.UserProviderMock.EXPECT().
 		GetDetailsExtended(testUsername).
 		AnyTimes().
 		DoAndReturn(func(_ string) (*authentication.UserDetailsExtended, error) {
-			if removed {
+			user.lookups++
+
+			if user.removed {
 				return nil, authentication.ErrUserNotFound
 			}
 
-			return &authentication.UserDetailsExtended{UserDetails: details}, nil
+			return &authentication.UserDetailsExtended{UserDetails: user.details}, nil
 		})
 
-	return func() {
-		removed = true
-	}
+	return user
 }
 
 func newTestOIDCTokenExchangeValues(subject, subjectType string) url.Values {
@@ -1879,11 +2071,11 @@ func TestOAuth2TokenPOSTTokenExchangeTxnToken(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
 
-		remove := setupTestOIDCTokenExchangeFlow(t, mock, txnMutator)
+		user := setupTestOIDCTokenExchangeFlow(t, mock, txnMutator)
 
 		token := mustIssueTxnToken(t, mock)
 
-		remove()
+		user.remove()
 
 		code, response := doTestOIDCTokenExchange(t, mock, newTxnValues(replacerID, token, oidc.TokenTypeTxnToken))
 
@@ -2237,26 +2429,6 @@ func TestOAuth2TokenPOSTTokenExchangeAudit(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()
 
-		var (
-			armed bool
-			calls int
-		)
-
-		mock.UserProviderMock.EXPECT().
-			GetDetailsExtended(testUsername).
-			AnyTimes().
-			DoAndReturn(func(_ string) (*authentication.UserDetailsExtended, error) {
-				if armed {
-					calls++
-
-					if calls > 1 {
-						return nil, errors.New("backend unavailable")
-					}
-				}
-
-				return &authentication.UserDetailsExtended{UserDetails: newTestOIDCUserDetails()}, nil
-			})
-
 		setupTestOIDCTokenExchangeFlow(t, mock, func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
 			config.Discovery.JWTResponseAccessTokens = true
 
@@ -2269,12 +2441,12 @@ func TestOAuth2TokenPOSTTokenExchangeAudit(t *testing.T) {
 
 		mock.Hook.Reset()
 
-		armed = true
+		// The claims strategy fails to hydrate the JWT Profile Access Token claims without an attribute resolver.
+		mock.Ctx.Providers.UserAttributeResolver = nil
 
 		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken))
 
-		require.NotEqual(t, http.StatusOK, code, response)
-		require.Equal(t, 2, calls)
+		require.Equal(t, http.StatusInternalServerError, code, response)
 
 		entries := getTestOIDCTokenExchangeAuditEntries(mock)
 
@@ -2391,6 +2563,51 @@ func TestHandleOAuth2TokenExchangeResolveSubject(t *testing.T) {
 			require.Error(t, err)
 			assert.Nil(t, details)
 			assert.Equal(t, tc.expected, oauthelia2.ErrorToRFC6749Error(err).ErrorField)
+		})
+	}
+}
+
+func TestHandleOAuth2TokenExchangeAuthenticationLevel(t *testing.T) {
+	withAMR := func(amr ...string) *oidc.Session {
+		session := oidc.NewSession()
+
+		session.Claims.AuthenticationMethodsReferences = amr
+
+		return session
+	}
+
+	withStoredLevel := func(level authentication.Level, amr ...string) *oidc.Session {
+		session := withAMR(amr...)
+
+		session.SetSubjectRequester(&oauthelia2.Request{Session: &oidc.Session{AuthenticationLevel: level}})
+
+		return session
+	}
+
+	testCases := []struct {
+		name     string
+		session  *oidc.Session
+		passkey  bool
+		expected authentication.Level
+	}{
+		{"ShouldPreferStoredTwoFactorOverOneFactorAMR", withStoredLevel(authentication.TwoFactor, authorization.AMRPasswordBasedAuthentication), false, authentication.TwoFactor},
+		{"ShouldPreferStoredOneFactorOverTwoFactorAMR", withStoredLevel(authentication.OneFactor, authorization.AMRPasswordBasedAuthentication, authorization.AMROneTimePassword), false, authentication.OneFactor},
+		{"ShouldFallBackToAMRWhenStoredLevelUnrecorded", withStoredLevel(authentication.NotAuthenticated, authorization.AMRPasswordBasedAuthentication, authorization.AMROneTimePassword), false, authentication.TwoFactor},
+		{"ShouldDeriveTwoFactorFromAMR", withAMR(authorization.AMRPasswordBasedAuthentication, authorization.AMROneTimePassword), false, authentication.TwoFactor},
+		{"ShouldDeriveOneFactorFromAMR", withAMR(authorization.AMRPasswordBasedAuthentication), false, authentication.OneFactor},
+		{"ShouldDeriveTwoFactorFromUserVerifiedPasskeyWhenEnabled", withAMR(authorization.AMRProofOfPossession, authorization.AMRHardwareSecuredKey, authorization.AMRPersonalIdentificationNumber), true, authentication.TwoFactor},
+		{"ShouldDeriveOneFactorFromUserVerifiedPasskeyWhenDisabled", withAMR(authorization.AMRProofOfPossession, authorization.AMRHardwareSecuredKey, authorization.AMRPersonalIdentificationNumber), false, authentication.OneFactor},
+		{"ShouldDefaultToOneFactorWithoutClaims", &oidc.Session{}, false, authentication.OneFactor},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA = tc.passkey
+
+			assert.Equal(t, tc.expected, handleOAuth2TokenExchangeAuthenticationLevel(mock.Ctx, tc.session))
 		})
 	}
 }

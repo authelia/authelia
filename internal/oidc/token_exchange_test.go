@@ -16,6 +16,7 @@ import (
 	"authelia.com/provider/oauth2/handler/openid"
 	"authelia.com/provider/oauth2/token/jwt"
 
+	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
@@ -164,6 +165,35 @@ func TestHydrateTokenExchangeSessionWithRequestingClient(t *testing.T) {
 		assert.Contains(t, session.Extra, oidc.ClaimActor)
 		assert.Contains(t, session.Claims.Extra, oidc.ClaimActor)
 	})
+}
+
+func TestTokenExchangeSubjectAuthenticationLevel(t *testing.T) {
+	withSubject := func(subject oauthelia2.Session) *oidc.Session {
+		session := &oidc.Session{}
+
+		session.SetSubjectRequester(&oauthelia2.Request{Session: subject})
+
+		return session
+	}
+
+	testCases := []struct {
+		name     string
+		session  *oidc.Session
+		expected authentication.Level
+	}{
+		{"ShouldHandleNilSession", nil, authentication.NotAuthenticated},
+		{"ShouldHandleSessionWithoutSubjectRequester", &oidc.Session{}, authentication.NotAuthenticated},
+		{"ShouldHandleSubjectRequesterWithForeignSession", withSubject(openid.NewDefaultSession()), authentication.NotAuthenticated},
+		{"ShouldReturnUnrecordedLevel", withSubject(&oidc.Session{}), authentication.NotAuthenticated},
+		{"ShouldReturnRecordedOneFactor", withSubject(&oidc.Session{AuthenticationLevel: authentication.OneFactor}), authentication.OneFactor},
+		{"ShouldReturnRecordedTwoFactor", withSubject(&oidc.Session{AuthenticationLevel: authentication.TwoFactor}), authentication.TwoFactor},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.TokenExchangeSubjectAuthenticationLevel(tc.session))
+		})
+	}
 }
 
 func TestIsTokenExchangeTxnTokenReplacement(t *testing.T) {

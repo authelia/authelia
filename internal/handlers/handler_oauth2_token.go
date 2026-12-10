@@ -29,6 +29,10 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 		err       error
 	)
 
+	defer func() {
+		logOAuth2TokenExchange(ctx, requester, responder, err)
+	}()
+
 	if issuer, err = ctx.IssuerURL(); err != nil {
 		rfc := oidc.ErrEffectiveIssuer.WithWrap(err)
 
@@ -44,10 +48,6 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 	if requester, err = ctx.Providers.OpenIDConnect.NewAccessRequest(ctx, req, session); err != nil {
 		ctx.GetLogger().Errorf("Access Request failed with error: %s", oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		if req.PostForm.Get(oidc.FormParameterGrantType) == oidc.GrantTypeTokenExchange {
-			logOAuth2TokenExchange(ctx, requester, nil, err)
-		}
-
 		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
 
 		return
@@ -57,8 +57,6 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 		err = oauthelia2.ErrInvalidRequest.WithDebug("The original request and the access request occurred at endpoints where the effective issuer did not match.")
 
 		ctx.GetLogger().WithError(err).Errorf("Access Request with id '%s' could not be processed: %s", requester.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
-
-		logOAuth2TokenExchange(ctx, requester, nil, err)
 
 		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
 
@@ -72,8 +70,6 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 		err = oauthelia2.ErrServerError.WithDebug("The requester contained an unknown client implementation")
 
 		ctx.GetLogger().Errorf("Access Response for Request with id '%s' failed with error: %s", requester.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
-
-		logOAuth2TokenExchange(ctx, requester, nil, err)
 
 		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
 
@@ -96,7 +92,9 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 
 	ctx.GetLogger().Debugf("Access Request with id '%s' on client with id '%s' is being processed", requester.GetID(), client.GetID())
 
-	if handled := handleOAuth2TokenHydration(ctx, rw, requester, client, requester.GetSession().(*oidc.Session)); handled {
+	if err = handleOAuth2TokenHydration(ctx, requester, client, requester.GetSession().(*oidc.Session)); err != nil {
+		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
+
 		return
 	}
 
@@ -105,14 +103,10 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 	if responder, err = ctx.Providers.OpenIDConnect.NewAccessResponse(ctx, requester); err != nil {
 		ctx.GetLogger().Errorf("Access Response for Request with id '%s' failed to be created with error: %s", requester.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
 
-		logOAuth2TokenExchange(ctx, requester, nil, err)
-
 		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
 
 		return
 	}
-
-	logOAuth2TokenExchange(ctx, requester, responder, nil)
 
 	ctx.GetLogger().Debugf("Access Request with id '%s' on client with id '%s' has successfully been processed", requester.GetID(), client.GetID())
 
@@ -121,9 +115,7 @@ func OAuth2TokenPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, req *
 	ctx.Providers.OpenIDConnect.WriteAccessResponse(ctx, rw, requester, responder)
 }
 
-func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (handled bool) {
-	var err error
-
+func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (err error) {
 	if requester.GetGrantTypes().ExactOne(oidc.GrantTypeClientCredentials) {
 		if err = oidc.HydrateClientCredentialsFlowSessionWithAccessRequest(ctx, client, session); err != nil {
 			ctx.GetLogger().
@@ -131,9 +123,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, rw http.ResponseWr
 				WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
 				Error("Access Request encountered an error while trying to hydrate the Client Credentials Flow claims")
 
-			ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-			return true
+			return err
 		}
 
 		if err = oidc.PopulateClientCredentialsFlowRequester(ctx, ctx.Providers.OpenIDConnect, client, requester); err != nil {
@@ -142,38 +132,38 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, rw http.ResponseWr
 				WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
 				Error("Access Request encountered an error while trying to populate the Client Credentials Flow requester")
 
-			ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-			return true
+			return err
 		}
 
-		return false
+		return nil
 	}
 
 	exchange := requester.GetGrantTypes().ExactOne(oidc.GrantTypeTokenExchange)
+
+	var detailer oidc.UserDetailer
 
 	if exchange {
 		// The RFC 8693 token type handlers load the subject token into a fresh session, so the identity of the client
 		// performing the exchange and of the subject have to be established before the token is issued.
 		oidc.HydrateTokenExchangeSessionWithRequestingClient(client, session)
 
-		if _, err = handleOAuth2TokenExchangePolicy(ctx, requester, client, session); err != nil {
-			logOAuth2TokenExchange(ctx, requester, nil, err)
+		var details *authentication.UserDetailsExtended
 
-			ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-			return true
+		// The exchange policy resolves the user and applies the client authorization policy, so the user is not resolved
+		// a second time.
+		if details, err = handleOAuth2TokenExchangePolicy(ctx, requester, client, session); err != nil {
+			return err
 		}
+
+		if details != nil {
+			detailer = details
+		}
+	} else if detailer, err = handleOAuth2TokenUser(ctx, requester, client, session); err != nil {
+		return err
 	}
 
-	var detailer oidc.UserDetailer
-
-	if detailer, handled = handleOAuth2TokenUser(ctx, rw, requester, client, session, exchange); handled {
-		return true
-	}
-
-	if handled = handleOAuth2TokenRefreshIDTokenClaims(ctx, rw, requester, client, session, detailer); handled {
-		return true
+	if err = handleOAuth2TokenRefreshIDTokenClaims(ctx, requester, client, session, detailer); err != nil {
+		return err
 	}
 
 	if client.GetEnableJWTProfileOAuthAccessTokens() {
@@ -186,7 +176,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, rw http.ResponseWr
 				WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
 				Trace("Access Request JWT Profile Claims Processing Skipped as no subject was provided")
 
-			return false
+			return nil
 		}
 
 		extra := map[string]any{}
@@ -197,13 +187,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, rw http.ResponseWr
 				WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
 				Error("Access Request encountered an error while trying to hydrate the JWT Profile Access Token claims")
 
-			if exchange {
-				logOAuth2TokenExchange(ctx, requester, nil, err)
-			}
-
-			ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-			return true
+			return err
 		}
 
 		ctx.GetLogger().WithFields(map[string]any{"extra": extra}).Debug("Access Request JWT Profile Claims Result")
@@ -220,7 +204,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, rw http.ResponseWr
 		}
 	}
 
-	return false
+	return nil
 }
 
 func handleOAuth2TokenGrantedScopes(requester oauthelia2.AccessRequester, session *oidc.Session) oauthelia2.Arguments {
@@ -235,36 +219,32 @@ func handleOAuth2TokenGrantedScopes(requester oauthelia2.AccessRequester, sessio
 	return requester.GetRequestedScopes()
 }
 
-func handleOAuth2TokenRefreshIDTokenClaims(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, detailer oidc.UserDetailer) (handled bool) {
+func handleOAuth2TokenRefreshIDTokenClaims(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, detailer oidc.UserDetailer) (err error) {
 	if detailer == nil || session.DefaultSession == nil || session.Claims == nil ||
 		!requester.GetGrantTypes().ExactOne(oidc.GrantTypeRefreshToken) || !requester.GetGrantedScopes().Has(oidc.ScopeOpenID) {
-		return false
+		return nil
 	}
 
 	extra := map[string]any{}
 
-	if err := client.GetClaimsStrategy().HydrateIDTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetIDTokenRequests(), detailer, session.GetRequestedAt(), ctx.GetClock().Now(), nil, extra, false); err != nil {
+	if err = client.GetClaimsStrategy().HydrateIDTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetIDTokenRequests(), detailer, session.GetRequestedAt(), ctx.GetClock().Now(), nil, extra, false); err != nil {
 		ctx.GetLogger().
 			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
 			WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
 			Error("Access Request encountered an error while trying to hydrate the refreshed ID Token claims")
 
-		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-		return true
+		return err
 	}
 
 	session.Claims.Extra = extra
 
-	return false
+	return nil
 }
 
-func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, exchange bool) (detailer oidc.UserDetailer, handled bool) {
+func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (detailer oidc.UserDetailer, err error) {
 	if len(session.Subject) == 0 {
-		return nil, false
+		return nil, nil
 	}
-
-	var err error
 
 	if detailer, err = oidc.UserDetailerFromSubjectString(ctx, session.Subject); err != nil {
 		ctx.GetLogger().
@@ -278,13 +258,7 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 			err = oauthelia2.ErrServerError.WithDebugf("Error occurred loading the user the grant was issued to: %v.", err)
 		}
 
-		if exchange {
-			logOAuth2TokenExchange(ctx, requester, nil, err)
-		}
-
-		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-		return nil, true
+		return nil, err
 	}
 
 	policy := client.GetAuthorizationPolicy()
@@ -297,13 +271,13 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID(), logging.FieldAuthorizationPolicy: policy.Name}).
 			Debug("Access Request client authorization policy check skipped as the policy depends on the network of the user")
 
-		return detailer, false
+		return detailer, nil
 	case required == authorization.Denied:
 		err = oauthelia2.ErrInvalidGrant.WithDebug("The client authorization policy does not permit the user the grant was issued to.")
 	case session.AuthenticationLevel != authentication.NotAuthenticated && !authorization.IsAuthLevelSufficient(session.AuthenticationLevel, required):
 		err = oauthelia2.ErrInvalidGrant.WithDebugf("The client authorization policy requires the '%s' authorization level but the grant was authorized at the '%s' authentication level.", required, session.AuthenticationLevel)
 	default:
-		return detailer, false
+		return detailer, nil
 	}
 
 	ctx.GetLogger().
@@ -311,11 +285,5 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 		WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
 		Error("Access Request was refused as the client authorization policy does not permit the user the grant was issued to")
 
-	if exchange {
-		logOAuth2TokenExchange(ctx, requester, nil, err)
-	}
-
-	ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, requester, err)
-
-	return nil, true
+	return nil, err
 }

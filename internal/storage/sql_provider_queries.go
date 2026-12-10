@@ -1101,21 +1101,21 @@ const (
 			DO UPDATE SET expires_at = $4
 			WHERE %[1]s.expires_at <= $5;`
 
-	queryFmtDeleteOAuth2BlacklistedJTIExpired = `
+	queryFmtDeleteExpiredOAuth2BlacklistedJTIs = `
 		DELETE FROM %s
-		WHERE expires_at < ?;`
+		WHERE expires_at <= ?;`
 
-	queryFmtDeleteOAuth2BlacklistedJTIExpiredSQLite = `
+	queryFmtDeleteExpiredOAuth2BlacklistedJTIsSQLite = `
 		DELETE FROM %s
-		WHERE julianday(expires_at) < julianday(?);`
+		WHERE julianday(expires_at) <= julianday(?);`
 
-	queryFmtDeleteOAuth2RequestReplayExpired = `
+	queryFmtDeleteExpiredOAuth2RequestReplays = `
 		DELETE FROM %s
-		WHERE expires_at < ?;`
+		WHERE expires_at <= ?;`
 
-	queryFmtDeleteOAuth2RequestReplayExpiredSQLite = `
+	queryFmtDeleteExpiredOAuth2RequestReplaysSQLite = `
 		DELETE FROM %s
-		WHERE julianday(expires_at) < julianday(?);`
+		WHERE julianday(expires_at) <= julianday(?);`
 
 	//nolint:gosec // Not a Credential.
 	queryFmtUpdateOAuth2RefreshTokenSessionRequest = `

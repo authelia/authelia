@@ -33,8 +33,10 @@ func handleOAuth2TokenExchangePolicy(ctx *middlewares.AutheliaCtx, requester oau
 		return nil, oauthelia2.ErrInvalidRequest.WithHint("The client is not permitted to perform impersonation; an 'actor_token' is required.")
 	}
 
+	var subject uuid.UUID
+
 	if !own {
-		if details, err = handleOAuth2TokenExchangeConsent(ctx, requester, client, session); err != nil {
+		if details, subject, err = handleOAuth2TokenExchangeConsent(ctx, requester, client, session); err != nil {
 			return nil, err
 		}
 	}
@@ -59,23 +61,18 @@ func handleOAuth2TokenExchangePolicy(ctx *middlewares.AutheliaCtx, requester oau
 		return details, nil
 	}
 
-	if err = handleOAuth2TokenExchangeClientSubject(ctx, requester, client, session, details); err != nil {
+	if err = handleOAuth2TokenExchangeClientSubject(ctx, requester, client, session, details, subject); err != nil {
 		return nil, err
 	}
 
 	return details, nil
 }
 
-func handleOAuth2TokenExchangeClientSubject(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, details *authentication.UserDetailsExtended) (err error) {
-	var subject uuid.UUID
-
-	if subject, err = ctx.Providers.OpenIDConnect.GetSubject(ctx, client.GetSectorIdentifierURI(), details.Username); err != nil {
-		ctx.GetLogger().
-			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID(), "client_id": client.GetID()}).
-			WithError(err).
-			Error("Access Request encountered an error resolving the subject of the client")
-
-		return oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred resolving the subject of the client: %+v", err)
+func handleOAuth2TokenExchangeClientSubject(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, details *authentication.UserDetailsExtended, subject uuid.UUID) (err error) {
+	if subject == uuid.Nil {
+		if subject, err = handleOAuth2TokenExchangeResolveClientSubject(ctx, requester, client, details); err != nil {
+			return err
+		}
 	}
 
 	session.Subject = subject.String()
@@ -85,6 +82,19 @@ func handleOAuth2TokenExchangeClientSubject(ctx *middlewares.AutheliaCtx, reques
 	}
 
 	return nil
+}
+
+func handleOAuth2TokenExchangeResolveClientSubject(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, details *authentication.UserDetailsExtended) (subject uuid.UUID, err error) {
+	if subject, err = ctx.Providers.OpenIDConnect.GetSubject(ctx, client.GetSectorIdentifierURI(), details.Username); err != nil {
+		ctx.GetLogger().
+			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID(), "client_id": client.GetID()}).
+			WithError(err).
+			Error("Access Request encountered an error resolving the subject of the client")
+
+		return uuid.Nil, oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred resolving the subject of the client: %+v", err)
+	}
+
+	return subject, nil
 }
 
 func logOAuth2TokenExchange(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, responder oauthelia2.AccessResponder, err error) {
@@ -183,38 +193,36 @@ func isOAuth2TokenExchangeOwnToken(requester oauthelia2.AccessRequester, client 
 	return requester.GetRequestForm().Get(oidc.FormParameterSubjectTokenType) == oidc.TokenTypeIDToken
 }
 
-func handleOAuth2TokenExchangeConsent(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (details *authentication.UserDetailsExtended, err error) {
+func handleOAuth2TokenExchangeConsent(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (details *authentication.UserDetailsExtended, subject uuid.UUID, err error) {
 	switch client.GetConsentPolicy().Mode {
 	case oidc.ClientConsentModeImplicit:
-		return nil, nil
+		return nil, uuid.Nil, nil
 	case oidc.ClientConsentModePreConfigured:
 		if details, err = handleOAuth2TokenExchangeResolveSubject(ctx, requester, client, session); err != nil {
-			return nil, err
+			return nil, uuid.Nil, err
+		}
+
+		if subject, err = handleOAuth2TokenExchangeResolveClientSubject(ctx, requester, client, details); err != nil {
+			return nil, uuid.Nil, err
 		}
 
 		var consented bool
 
-		if consented, err = handleOAuth2TokenExchangePreConfiguredConsent(ctx, requester, client, details); err != nil {
-			return nil, oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred looking up pre-configured consent: %+v", err)
+		if consented, err = handleOAuth2TokenExchangePreConfiguredConsent(ctx, requester, client, subject); err != nil {
+			return nil, uuid.Nil, oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred looking up pre-configured consent: %+v", err)
 		}
 
 		if !consented {
-			return nil, oauthelia2.ErrInvalidGrant.WithHint("The user has not consented to this client for the requested scopes.")
+			return nil, uuid.Nil, oauthelia2.ErrInvalidGrant.WithHint("The user has not consented to this client for the requested scopes.")
 		}
 
-		return details, nil
+		return details, subject, nil
 	default:
-		return nil, oauthelia2.ErrInvalidGrant.WithHint("The client requires explicit user consent which cannot be obtained during a token exchange.")
+		return nil, uuid.Nil, oauthelia2.ErrInvalidGrant.WithHint("The client requires explicit user consent which cannot be obtained during a token exchange.")
 	}
 }
 
-func handleOAuth2TokenExchangePreConfiguredConsent(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, details *authentication.UserDetailsExtended) (consented bool, err error) {
-	var subject uuid.UUID
-
-	if subject, err = ctx.Providers.OpenIDConnect.GetSubject(ctx, client.GetSectorIdentifierURI(), details.Username); err != nil {
-		return false, fmt.Errorf("error resolving the subject of the client: %w", err)
-	}
-
+func handleOAuth2TokenExchangePreConfiguredConsent(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, subject uuid.UUID) (consented bool, err error) {
 	var rows *storage.ConsentPreConfigRows
 
 	if rows, err = ctx.Providers.StorageProvider.LoadOAuth2ConsentPreConfigurations(ctx, client.GetID(), subject, ctx.GetClock().Now()); err != nil {
@@ -284,16 +292,28 @@ func handleOAuth2TokenExchangeResolveSubject(ctx *middlewares.AutheliaCtx, reque
 	return details, nil
 }
 
-func handleOAuth2TokenExchangeAuthorizationPolicy(ctx *middlewares.AutheliaCtx, client oidc.Client, session *oidc.Session, details *authentication.UserDetailsExtended) (err error) {
-	have := authentication.OneFactor
+func handleOAuth2TokenExchangeAuthenticationLevel(ctx *middlewares.AutheliaCtx, session *oidc.Session) (level authentication.Level) {
+	// The level recorded on a stored grant is authoritative: the 'amr' claim omits factors such as federated identity
+	// which the level of the user session accounts for.
+	if level = oidc.TokenExchangeSubjectAuthenticationLevel(session); level != authentication.NotAuthenticated {
+		return level
+	}
+
+	level = authentication.OneFactor
 
 	if session.DefaultSession != nil && session.Claims != nil {
 		amr := authorization.NewAuthenticationMethodsReferencesFromClaim(session.Claims.AuthenticationMethodsReferences)
 
 		if amr.MultiFactorAuthentication() || (ctx.Configuration.WebAuthn.EnablePasskey2FA && amr.WebAuthn && amr.WebAuthnUserVerified) {
-			have = authentication.TwoFactor
+			level = authentication.TwoFactor
 		}
 	}
+
+	return level
+}
+
+func handleOAuth2TokenExchangeAuthorizationPolicy(ctx *middlewares.AutheliaCtx, client oidc.Client, session *oidc.Session, details *authentication.UserDetailsExtended) (err error) {
+	have := handleOAuth2TokenExchangeAuthenticationLevel(ctx, session)
 
 	required := client.GetAuthorizationPolicyRequiredLevel(authorization.Subject{Username: details.Username, Groups: details.Groups, IP: ctx.RemoteIP()})
 
