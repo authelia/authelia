@@ -407,8 +407,8 @@ const (
 	errFmtOIDCClientTokenExchangeClientWithoutGrantType = errFmtOIDCClientOption + "'%s' must only reference clients " +
 		"which have the '" + oidc.GrantTypeTokenExchange + "' value in their 'grant_types' option but the client " +
 		"'%s' does not"
-	errFmtOIDCClientTokenExchangeClientNotInAudience = errFmtOIDCClientOption + "'%s' references client '%s' which " +
-		"is not in the 'audience' option, so tokens issued to this client can never be exchanged by it"
+	errFmtOIDCClientTokenExchangeClientNotInAudience = errFmtOIDCClientOption + "'%s' must only reference clients " +
+		"which can be granted by the 'audience' or 'resource' options but the client '%s' can not"
 	errFmtOIDCClientTokenExchangeMayActWithAllActorTokens = errFmtOIDCClientOption + "'%s' can only be enabled when the " +
 		"'%s' option is configured, as an empty value permits every supported token type to be presented as an " +
 		"'actor_token' with the RFC8693 Section 4.4 'may_act' check disabled"

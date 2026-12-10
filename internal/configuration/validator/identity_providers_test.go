@@ -8355,7 +8355,7 @@ func TestValidateOIDCClientTokenExchange(t *testing.T) {
 			nil,
 		},
 		{
-			"ShouldWarnSubjectTokenClientNotInAudience",
+			"ShouldRejectSubjectTokenClientNotInAudience",
 			[]schema.IdentityProvidersOpenIDConnectClient{
 				{ID: "other", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
 				{
@@ -8366,12 +8366,12 @@ func TestValidateOIDCClientTokenExchange(t *testing.T) {
 					},
 				},
 			},
+			[]string{"identity_providers: oidc: clients: client 'test': option 'subject_token_clients_supported' must only reference clients which can be granted by the 'audience' or 'resource' options but the client 'other' can not"},
 			nil,
-			[]string{"identity_providers: oidc: clients: client 'test': option 'subject_token_clients_supported' references client 'other' which is not in the 'audience' option, so tokens issued to this client can never be exchanged by it"},
 			nil,
 		},
 		{
-			"ShouldWarnActorTokenClientNotInAudience",
+			"ShouldRejectActorTokenClientNotInAudience",
 			[]schema.IdentityProvidersOpenIDConnectClient{
 				{ID: "other", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
 				{
@@ -8382,12 +8382,12 @@ func TestValidateOIDCClientTokenExchange(t *testing.T) {
 					},
 				},
 			},
+			[]string{"identity_providers: oidc: clients: client 'test': option 'actor_token_clients_supported' must only reference clients which can be granted by the 'audience' or 'resource' options but the client 'other' can not"},
 			nil,
-			[]string{"identity_providers: oidc: clients: client 'test': option 'actor_token_clients_supported' references client 'other' which is not in the 'audience' option, so tokens issued to this client can never be exchanged by it"},
 			nil,
 		},
 		{
-			"ShouldNotWarnTokenClientInAudience",
+			"ShouldNotRejectTokenClientInAudience",
 			[]schema.IdentityProvidersOpenIDConnectClient{
 				{ID: "other", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
 				{
@@ -8465,8 +8465,9 @@ func TestValidateOIDCClientTokenExchange(t *testing.T) {
 			nil,
 		},
 		{
-			"ShouldRejectSubjectTokenClientsWithoutGrantType",
+			"ShouldAllowTokenClientsWithoutGrantType",
 			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "other", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
 				{
 					ID:         "test",
 					Audience:   []string{"other"},
@@ -8474,9 +8475,117 @@ func TestValidateOIDCClientTokenExchange(t *testing.T) {
 					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
 						{ClientID: "other"},
 					},
+					ActorTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "other"},
+					},
 				},
 			},
-			[]string{"identity_providers: oidc: clients: client 'test': option 'subject_token_clients_supported' can only be configured when the 'grant_types' option contains 'urn:ietf:params:oauth:grant-type:token-exchange'"},
+			nil,
+			nil,
+			nil,
+		},
+		{
+			"ShouldAllowTokenClientsOfPublicClient",
+			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "other", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
+				{
+					ID:         "test",
+					GrantTypes: []string{oidc.GrantTypeAuthorizationCode},
+					Public:     true,
+					Audience:   []string{"other"},
+					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "other"},
+					},
+				},
+			},
+			nil,
+			nil,
+			nil,
+		},
+		{
+			"ShouldAllowTokenClientInResource",
+			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "https://app.example.com", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
+				{
+					ID:         "test",
+					GrantTypes: []string{oidc.GrantTypeAuthorizationCode},
+					Resource:   []string{"https://app.example.com"},
+					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "https://app.example.com"},
+					},
+				},
+			},
+			nil,
+			nil,
+			nil,
+		},
+		{
+			"ShouldAllowTokenClientInPrefixResource",
+			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "https://example.com/api/app", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
+				{
+					ID:               "test",
+					GrantTypes:       []string{oidc.GrantTypeAuthorizationCode},
+					ResourceStrategy: oidc.StrategyPrefix,
+					Resource:         []string{"https://example.com/api"},
+					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "https://example.com/api/app"},
+					},
+				},
+			},
+			nil,
+			nil,
+			nil,
+		},
+		{
+			"ShouldAllowTokenClientInWildcardAudience",
+			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "https://example.com/apps/app", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
+				{
+					ID:               "test",
+					GrantTypes:       []string{oidc.GrantTypeAuthorizationCode},
+					AudienceStrategy: oidc.StrategyWildcard,
+					Audience:         []string{"https://example.com/apps/*"},
+					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "https://example.com/apps/app"},
+					},
+				},
+			},
+			nil,
+			nil,
+			nil,
+		},
+		{
+			"ShouldRejectTokenClientNotMatchingExactAudience",
+			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "https://example.com/apps/app", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
+				{
+					ID:         "test",
+					GrantTypes: []string{oidc.GrantTypeAuthorizationCode},
+					Audience:   []string{"https://example.com/apps/*"},
+					Resource:   []string{"https://example.com/apps"},
+					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "https://example.com/apps/app"},
+					},
+				},
+			},
+			[]string{"identity_providers: oidc: clients: client 'test': option 'subject_token_clients_supported' must only reference clients which can be granted by the 'audience' or 'resource' options but the client 'https://example.com/apps/app' can not"},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRejectTokenClientsWithoutGrantTypeNotInAudience",
+			[]schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "other", GrantTypes: []string{oidc.GrantTypeTokenExchange}},
+				{
+					ID:         "test",
+					GrantTypes: []string{oidc.GrantTypeAuthorizationCode},
+					SubjectTokenClientsSupported: []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{
+						{ClientID: "other"},
+					},
+				},
+			},
+			[]string{"identity_providers: oidc: clients: client 'test': option 'subject_token_clients_supported' must only reference clients which can be granted by the 'audience' or 'resource' options but the client 'other' can not"},
 			nil,
 			nil,
 		},
@@ -8695,7 +8804,6 @@ func TestValidateOIDCClientTokenExchange(t *testing.T) {
 				"identity_providers: oidc: clients: client 'test': option 'own_refresh_token_exchange_allowed' can only be configured when the 'grant_types' option contains 'urn:ietf:params:oauth:grant-type:token-exchange'",
 				"identity_providers: oidc: clients: client 'test': option 'own_id_token_exchange_allowed' can only be configured when the 'grant_types' option contains 'urn:ietf:params:oauth:grant-type:token-exchange'",
 				"identity_providers: oidc: clients: client 'test': option 'impersonation_allowed' can only be configured when the 'grant_types' option contains 'urn:ietf:params:oauth:grant-type:token-exchange'",
-				"identity_providers: oidc: clients: client 'test': option 'actor_token_clients_supported' can only be configured when the 'grant_types' option contains 'urn:ietf:params:oauth:grant-type:token-exchange'",
 			},
 			nil,
 			nil,

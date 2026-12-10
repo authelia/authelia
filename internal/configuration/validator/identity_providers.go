@@ -5,6 +5,7 @@
 package validator
 
 import (
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rsa"
@@ -1862,8 +1863,8 @@ func validateOIDCClientTokenExchange(c int, config *schema.IdentityProvidersOpen
 	te := utils.IsStringInSlice(oidc.GrantTypeTokenExchange, config.Clients[c].GrantTypes)
 
 	validateOIDCClientTokenExchangeOptions(c, config, validator, te)
-	validateOIDCClientTokenExchangeClients(c, config, validator, te, attrOIDCSubjectTokenClientsSupported, config.Clients[c].SubjectTokenClientsSupported)
-	validateOIDCClientTokenExchangeClients(c, config, validator, te, attrOIDCActorTokenClientsSupported, config.Clients[c].ActorTokenClientsSupported)
+	validateOIDCClientTokenExchangeClients(c, config, validator, attrOIDCSubjectTokenClientsSupported, config.Clients[c].SubjectTokenClientsSupported)
+	validateOIDCClientTokenExchangeClients(c, config, validator, attrOIDCActorTokenClientsSupported, config.Clients[c].ActorTokenClientsSupported)
 
 	if config.Clients[c].ActorTokenWithoutMayActAllowed {
 		switch {
@@ -2117,14 +2118,30 @@ func validateOIDCClientTokenExchangeReferencedClient(c int, config *schema.Ident
 	validator.Push(fmt.Errorf(errFmtOIDCClientTokenExchangeUnknownClient, config.Clients[c].ID, attr, id))
 }
 
-func validateOIDCClientTokenExchangeClients(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, te bool, attr string, policies []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy) {
-	if len(policies) == 0 {
-		return
+func isOIDCClientTokenExchangeClientTarget(config *schema.IdentityProvidersOpenIDConnect, c int, id string) (target bool) {
+	client := config.Clients[c]
+
+	audience := oidc.NewAudienceStrategy(cmp.Or(client.AudienceStrategy, config.AudienceStrategy, schema.DefaultOpenIDConnectConfiguration.AudienceStrategy))
+	if audience == nil {
+		audience = oauthelia2.ExactAudienceStrategy
 	}
 
-	if !te {
-		validator.Push(fmt.Errorf(errFmtOIDCClientTokenExchangeWithoutGrantType, config.Clients[c].ID, attr))
+	if audience(client.Audience, []string{id}) == nil {
+		return true
+	}
 
+	resource := oidc.NewResourceStrategy(cmp.Or(client.ResourceStrategy, config.ResourceStrategy, schema.DefaultOpenIDConnectConfiguration.ResourceStrategy))
+	if resource == nil {
+		resource = oauthelia2.ExactResourceStrategy
+	}
+
+	return resource(client.Resource, []string{id}) == nil
+}
+
+func validateOIDCClientTokenExchangeClients(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, attr string, policies []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy) {
+	// These options are configured on the client the exchanged tokens were issued to, which does not itself perform a
+	// Token Exchange, so they are not gated on this client having the Token Exchange grant type.
+	if len(policies) == 0 {
 		return
 	}
 
@@ -2145,8 +2162,11 @@ func validateOIDCClientTokenExchangeClients(c int, config *schema.IdentityProvid
 
 		validateOIDCClientTokenExchangeReferencedClient(c, config, validator, attr, policy.ClientID)
 
-		if policy.ClientID != config.Clients[c].ID && !utils.IsStringInSlice(policy.ClientID, config.Clients[c].Audience) {
-			validator.PushWarning(fmt.Errorf(errFmtOIDCClientTokenExchangeClientNotInAudience, config.Clients[c].ID, attr, policy.ClientID))
+		// The provider only accepts a token issued to another client when its granted audience or resource includes the
+		// client performing the exchange, so a referenced client which this client can never be granted either for is
+		// permitted by this policy yet fails every exchange at runtime.
+		if policy.ClientID != config.Clients[c].ID && !isOIDCClientTokenExchangeClientTarget(config, c, policy.ClientID) {
+			validator.Push(fmt.Errorf(errFmtOIDCClientTokenExchangeClientNotInAudience, config.Clients[c].ID, attr, policy.ClientID))
 		}
 
 		invalid, duplicates := validateList(policy.RequestedTokenTypes, config.TokenExchange.TokenTypes, true)

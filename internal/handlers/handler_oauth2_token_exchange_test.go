@@ -771,8 +771,6 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 	t.Run("ShouldPermitFederatedTwoFactorUserViaStoredAuthenticationLevel", func(t *testing.T) {
 		us := newTestOIDCUserSession(1)
 
-		// A federated identity is not represented in the 'amr' claim, so only the authentication level recorded on the
-		// stored grant shows this user authenticated with two factors.
 		us.AuthenticationMethodRefs = authorization.AuthenticationMethodsReferences{FederatedIdentity: true, TOTP: true}
 
 		require.Equal(t, authentication.TwoFactor, us.AuthenticationLevel(false))
@@ -1562,8 +1560,6 @@ func setupTestOIDCTokenExchangeFlow(t *testing.T, mock *mocks.MockAutheliaCtx, m
 	return setupTestOIDCTokenExchangeUser(t, mock)
 }
 
-// testOIDCTokenExchangeUser is the user the Token Exchange tests authenticate as. Its details may be changed, or the
-// user removed, after a token is issued, and it counts how often the user backend is asked for them.
 type testOIDCTokenExchangeUser struct {
 	details *authentication.UserDetails
 	removed bool
@@ -2441,7 +2437,6 @@ func TestOAuth2TokenPOSTTokenExchangeAudit(t *testing.T) {
 
 		mock.Hook.Reset()
 
-		// The claims strategy fails to hydrate the JWT Profile Access Token claims without an attribute resolver.
 		mock.Ctx.Providers.UserAttributeResolver = nil
 
 		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(token, oidc.TokenTypeAccessToken))
