@@ -807,7 +807,9 @@ identity_providers:
 ### token_exchange
 
 Global [OAuth 2.0 Token Exchange](https://oauth.net/2/token-exchange/) configuration. Per-client options are documented
-in the [clients](clients.md#token-exchange-security) section.
+in the [clients](clients.md#subject_token_types_supported) section. See the
+[OAuth 2.0 Token Exchange](../../../integration/openid-connect/oauth-2.0-token-exchange.md) integration guide for how
+these options are used.
 
 #### max_actor_chain_depth
 
@@ -850,14 +852,8 @@ Configures the issuance of Transaction Tokens as per the
 [Transaction Tokens](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11) draft. This section
 may only be configured when [token_types](#token_types) includes `urn:ietf:params:oauth:token-type:txn_token`.
 
-A Transaction Token request must explicitly send `requested_token_type` as
-`urn:ietf:params:oauth:token-type:txn_token` and must send `audience` with exactly the [trust_domain](#trust_domain)
-value, and the client making the request must include the trust domain in its
-[audience](clients.md#audience). The `sub` claim of a Transaction Token is the pairwise subject of the requesting client
-(i.e. it is derived for the sector of the requesting client), so workloads which operate within one trust domain should
-share a [sector_identifier_uri](clients.md#sector_identifier_uri). Issuing an initial Transaction Token from a token
-which was issued to another client requires the requesting client to have
-[impersonation_allowed](clients.md#impersonation_allowed) enabled, or an `actor_token` to be presented.
+See [Transaction Tokens](../../../integration/openid-connect/oauth-2.0-token-exchange.md#transaction-tokens) in
+the integration guide for the requirements of a Transaction Token request.
 
 ##### trust_domain
 
@@ -903,12 +899,9 @@ When enabled the `request_context` and `request_details` parameters of the reque
 
 {{< confkey type="object" required="no" >}}
 
-Configures the replacement of an existing Transaction Token with a new Transaction Token. A replacement keeps the `sub`
-of the Transaction Token presented. Only clients which enable
-[token_exchange_txn_token_replacement](clients.md#token_exchange_txn_token_replacement) may perform a replacement, and
-an `actor_token` must not be presented with a replacement. As a replaced Transaction Token carries no authentication
-methods references, the replacing client's authorization policy must not require `two_factor` and its consent mode must
-be `implicit` or `pre-configured`.
+Configures the replacement of an existing Transaction Token with a new Transaction Token. Only clients which enable
+[token_exchange_txn_token_replacement](clients.md#token_exchange_txn_token_replacement) may perform a replacement. See
+[Replacement](../../../integration/openid-connect/oauth-2.0-token-exchange.md#replacement) in the integration guide.
 
 ###### enabled
 
