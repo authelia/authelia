@@ -610,26 +610,36 @@ permits any token type the requesting client is itself permitted to request.
 A client may reference its own client identifier in this list; exchanging a client's tokens for itself is a
 legitimate arrangement. Each client may only be referenced once in this list.
 
-The [grant_types](#grant_types) requirement applies to both sides of the exchange: the client whose tokens are being
-exchanged (`api` below) and every client referenced in this option (`app-b` and `app-c` below) must each have the
-`urn:ietf:params:oauth:grant-type:token-exchange` grant type configured. Both requirements are enforced at
-configuration load, so a misconfiguration prevents Authelia from starting rather than failing at the token endpoint.
+Every client referenced in this option (`app-b` and `app-c` below) performs the exchange, so it must have the
+`urn:ietf:params:oauth:grant-type:token-exchange` grant type configured. A client configured with that grant type must
+also be of the confidential client type, i.e. it must not have [public](#public) enabled. [RFC8693] leaves client
+authentication to the discretion of the authorization server; Authelia requires clients to authenticate at the token
+endpoint for this grant type, so a public client is rejected at configuration load.
 
-A client configured with the `urn:ietf:params:oauth:grant-type:token-exchange` grant type must also be of the
-confidential client type, i.e. it must not have [public](#public) enabled. [RFC8693] leaves client authentication
-to the discretion of the authorization server; Authelia requires clients to authenticate at the token endpoint for
-this grant type, so a public client is rejected at configuration load.
+The client whose tokens are being exchanged (`app` below) doesn't perform the exchange, so it doesn't need the
+`urn:ietf:params:oauth:grant-type:token-exchange` grant type and may be a [public](#public) client.
+
+A cross-client exchange also requires the audience of the token to include the client performing the exchange, so each
+referenced client must be one this client can be granted by its [audience](#audience) or [resource](#resource)
+options, matched with the [audience_strategy](#audience_strategy) and [resource_strategy](#resource_strategy) which
+apply to this client. A referenced client which can't be granted is a configuration error. The token must also actually
+be issued for that audience: with the default [requested_audience_mode](#requested_audience_mode) of `explicit` the
+application has to request it when the token is issued.
+
+These requirements are enforced at configuration load, so a misconfiguration prevents Authelia from starting rather
+than failing at the token endpoint.
 
 ```yaml {title="configuration.yml"}
 identity_providers:
   oidc:
     clients:
-      - client_id: 'api'
+      - client_id: 'app'
+        public: true
         audience:
           - 'app-b'
           - 'app-c'
         grant_types:
-          - 'urn:ietf:params:oauth:grant-type:token-exchange'
+          - 'authorization_code'
         subject_token_clients_supported:
           - 'app-b'
           - client_id: 'app-c'
@@ -643,11 +653,9 @@ identity_providers:
           - 'urn:ietf:params:oauth:grant-type:token-exchange'
 ```
 
-In the above example, `app-b` may exchange tokens issued to the `api` client for any token type it's otherwise
-permitted to request, and `app-c` may exchange tokens issued to the `api` client but only for an access token. The
-`api` client lists both clients in its [audience](#audience) as a cross-client exchange also requires the audience of
-the token to include the client performing the exchange; a referenced client which is missing from the
-[audience](#audience) produces a warning.
+In the above example, `app-b` may exchange tokens issued to the `app` client for any token type it's otherwise
+permitted to request, and `app-c` may exchange tokens issued to the `app` client but only for an access token. The
+`app` client lists both clients in its [audience](#audience) so the tokens issued to it can include them.
 
 A cross-client exchange also requires the [consent_mode](#consent_mode) of the client performing the exchange (`app-b`
 and `app-c` above) to be `implicit` or `pre-configured`, as explicit consent can't be obtained at the token endpoint;
@@ -660,7 +668,8 @@ see [Consent](#consent).
 The registered clients permitted to perform an [OAuth 2.0 Token Exchange] using tokens that were issued to this
 client as the `actor_token`. This option has exactly the same format and validation rules as
 [subject_token_clients_supported](#subject_token_clients_supported): each entry is either a bare client identifier
-string or a mapping with a required `client_id` and an optional `requested_token_types` list.
+string or a mapping with a required `client_id` and an optional `requested_token_types` list, and the client whose
+tokens are presented doesn't need the `urn:ietf:params:oauth:grant-type:token-exchange` grant type.
 
 This list is independent of [subject_token_clients_supported](#subject_token_clients_supported). An empty (or omitted)
 list means no other client may present tokens issued to this client as the `actor_token`. A client being permitted to
@@ -674,7 +683,7 @@ identity_providers:
         audience:
           - 'api'
         grant_types:
-          - 'urn:ietf:params:oauth:grant-type:token-exchange'
+          - 'client_credentials'
         actor_token_clients_supported:
           - 'api'
       - client_id: 'api'
