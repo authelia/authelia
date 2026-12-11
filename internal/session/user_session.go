@@ -70,9 +70,7 @@ func (s *UserSession) AuthenticationLevel(passkey2FA bool) authentication.Level 
 	switch {
 	case s.Username == "":
 		return authentication.NotAuthenticated
-	case s.AuthenticationMethodRefs.FactorPossession() && s.AuthenticationMethodRefs.FactorKnowledge():
-		return authentication.TwoFactor
-	case passkey2FA && s.AuthenticationMethodRefs.WebAuthn && s.AuthenticationMethodRefs.WebAuthnUserVerified:
+	case s.AuthenticationMethodRefs.SatisfiesTwoFactor(passkey2FA):
 		return authentication.TwoFactor
 	case s.AuthenticationMethodRefs.FederatedIdentity && s.AuthenticationMethodRefs.FactorPossession():
 		return authentication.TwoFactor

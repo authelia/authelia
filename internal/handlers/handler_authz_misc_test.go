@@ -693,13 +693,75 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionAudience(t *testing.T) {
 
 			require.NoError(t, authn.Header.Authorization.ParseBearer("abc123"))
 
-			_, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(context.Background(), provider, authn, &object)
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			_, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, provider, authn, &object)
 
 			if tc.expected == "" {
 				assert.NoError(t, err)
 				assert.Equal(t, "client", clientID)
 			} else {
 				assert.ErrorContains(t, err, tc.expected)
+			}
+		})
+	}
+}
+
+func TestHandleVerifyGETAuthorizationBearerIntrospectionPasskeyLevel(t *testing.T) {
+	target, err := url.ParseRequestURI("https://app.example.com/")
+	require.NoError(t, err)
+
+	object := authorization.NewObject(target, fasthttp.MethodGet)
+	audience := []string{target.String()}
+
+	for _, tc := range []struct {
+		name              string
+		amr               []string
+		passkey2FA        bool
+		clientCredentials bool
+		want              authentication.Level
+	}{
+		{"VerifiedPasskey", []string{"pop", "swk", "user", "pin"}, true, false, authentication.TwoFactor},
+		{"VerifiedHardwareKey", []string{"hwk", "pin"}, true, false, authentication.TwoFactor},
+		{"VerifiedPasskeyRoundTrip", authorization.AuthenticationMethodsReferences{WebAuthn: true, WebAuthnUserVerified: true}.MarshalRFC8176(), true, false, authentication.TwoFactor},
+		{"PasswordAndPin", []string{"pwd", "pin"}, true, false, authentication.OneFactor},
+		{"PasswordAndPossession", []string{"pwd", "pop"}, false, false, authentication.TwoFactor},
+		{"SettingDisabled", []string{"pop", "swk", "user", "pin"}, false, false, authentication.OneFactor},
+		{"PresenceOnly", []string{"pop", "hwk", "user"}, true, false, authentication.OneFactor},
+		{"PinOnly", []string{"pin"}, true, false, authentication.OneFactor},
+		{"PasswordAndOTP", []string{"pwd", "otp"}, false, false, authentication.TwoFactor},
+		{"ClientCredentials", []string{"pop", "pin"}, true, true, authentication.OneFactor},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Configuration.WebAuthn.EnablePasskey2FA = tc.passkey2FA
+
+			session := oidc.NewSession()
+			session.ClientID = "client"
+			session.Username = testUsername
+			session.ClientCredentials = tc.clientCredentials
+			session.Claims.AuthenticationMethodsReferences = tc.amr
+			provider := &testBearerIntrospectionProvider{
+				client:    &oidc.RegisteredClient{ID: "client", Scopes: []string{oidc.ScopeAutheliaBearerAuthz}, Audience: audience},
+				requester: &oauthelia2.AccessRequest{Request: oauthelia2.Request{Session: session, GrantedAudience: audience}},
+			}
+			authn := &Authn{Header: HeaderAuthorization{Authorization: &model.Authorization{}}}
+			require.NoError(t, authn.Header.Authorization.ParseBearer("example"))
+			username, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, provider, authn, &object)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, level)
+			assert.Equal(t, tc.clientCredentials, ccs)
+			assert.Nil(t, authn.Header.Error)
+
+			if ccs {
+				assert.Equal(t, session.ClientID, clientID)
+				assert.Empty(t, username)
+			} else {
+				assert.Empty(t, clientID)
+				assert.Equal(t, testUsername, username)
 			}
 		})
 	}
