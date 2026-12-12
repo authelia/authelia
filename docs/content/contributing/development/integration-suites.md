@@ -105,7 +105,7 @@ described above.
 | `SUITE_TMP_PATH`                      | `/tmp`          | Path the test process itself reads and writes that same content through. In CI this stays `/tmp` because `SUITE_TMP` is bound there inside the agent; locally it is set to `SUITE_TMP`, since the test process runs on the host.                                           |
 | `SUITE_IMAGE`                         | `authelia:dist` | Image the backend runs.                                                                                                                                                                                                                                                    |
 | `AGENT_CONTAINER`                     | _unset_         | Name of the container the tests run in. When set, that container is attached to the suite network on setup and detached on teardown, so Chrome can reach the portal.                                                                                                       |
-| `SUITE_OIDC_CONFORMANCE_MONGODB_HOST` | _unset_         | MongoDB host the OIDCConformance suite's conformance server uses. When set, the suite does not run its own MongoDB; the host has to be reachable from the suite network.                                                                                                   |
+| `SUITE_OIDC_CONFORMANCE_MONGODB_HOST` | _unset_         | MongoDB host the OIDCConformance and OIDCConformanceFAPI2 suites' conformance servers use. When set, the suites do not run their own MongoDB; the host has to be reachable from the suite network.                                                                         |
 
 ## Running Suites Concurrently
 
