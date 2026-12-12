@@ -115,6 +115,8 @@ webauthn:
 #   requests.
 #   dpop: 5.3.2.1, access tokens are sender-constrained with DPoP, and the server provided nonce of RFC9449 Section 8
 #   is used.
+#   lifespans pushed_authorization_request: 5.3.2.2, it must expire in less than 600 seconds. A module of each plan waits for a
+#   pushed authorization request to expire, so it's kept as short as the sign in of the other modules permits.
 #   jwks 'ps256': 5.4, ID Tokens are signed with PS256, since RS256 is not permitted.
 identity_providers:
   oidc:
@@ -123,6 +125,8 @@ identity_providers:
     enforce_pkce: 'always'
     require_pushed_authorization_requests: true
     require_pushed_authorization_requests_redirect_uri: true
+    lifespans:
+      pushed_authorization_request: '15 seconds'
     dpop:
       enabled: true
       enforced: true

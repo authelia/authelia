@@ -598,7 +598,7 @@ func TestConformanceOverrides_FAPI2Modules(t *testing.T) {
 		{"ShouldUseDefaultsWithoutAnOverride", "fapi2-security-profile-final-happy-flow", false, false, time.Minute, 5 * time.Minute},
 		{"ShouldRevisitTheReusedRequestURI", "fapi2-security-profile-final-par-attempt-reuse-request_uri", true, false, time.Minute, 5 * time.Minute},
 		{"ShouldDeferSignInForTheReusedRequestURIBeforeCompletion", "fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds", false, true, time.Minute, 5 * time.Minute},
-		{"ShouldOutlastTheExpiredRequestURI", "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri", false, false, 6 * time.Minute, 8 * time.Minute},
+		{"ShouldUseTheDefaultsForTheExpiredRequestURI", "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri", false, false, time.Minute, 5 * time.Minute},
 		{"ShouldOutlastTheExpiredAuthorizationCode", "fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code", false, false, 2 * time.Minute, 5 * time.Minute},
 	}
 
