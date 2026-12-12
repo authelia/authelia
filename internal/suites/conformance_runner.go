@@ -74,9 +74,9 @@ var (
 		// The request_uri was pushed by the other client, so Authelia must refuse it on its error page.
 		"fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client": {Screenshot: ConformanceScreenshotErrorPage},
 
-		// The module sleeps while WAITING until the request_uri expires, which is the five minute lifespan of a pushed
-		// authorization request, before sending the browser to it, so it outlasts both the patience and the timeout.
-		"fapi2-security-profile-final-par-attempt-to-use-expired-request_uri": {Screenshot: ConformanceScreenshotErrorPage, Patience: 6 * time.Minute, Timeout: 8 * time.Minute},
+		// The module sleeps while WAITING until the request_uri expires, which is the pushed_authorization_request lifespan
+		// the suite configures, before sending the browser to it. That lifespan must stay within the default patience.
+		"fapi2-security-profile-final-par-attempt-to-use-expired-request_uri": {Screenshot: ConformanceScreenshotErrorPage},
 
 		// The module sleeps for 62 seconds while WAITING after the callback, before redeeming the authorization code.
 		"fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code": {Patience: 2 * time.Minute},
