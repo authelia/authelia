@@ -369,6 +369,8 @@ func (s *Store) RotateRefreshTokenWithGracePeriod(ctx context.Context, requestID
 		return oauthelia2.ErrInactiveToken
 	}
 
+	logging.Logger().WithFields(map[string]any{"request_id": requestID, "grace_deadline": state.GraceDeadline.Time}).Debug("Refresh token redeemed again within its grace period")
+
 	return nil
 }
 
@@ -740,7 +742,7 @@ func (s *Store) loadRequesterBySignature(ctx context.Context, sessionType storag
 
 	restoreClaimsRequest(r)
 
-	if !sessionModel.Active || sessionModel.Revoked || (sessionModel.GraceDeadline.Valid && !storeNow(ctx).Before(sessionModel.GraceDeadline.Time)) {
+	if !sessionModel.Active || sessionModel.Revoked || sessionModel.IsGraceExpired(storeNow(ctx)) {
 		switch sessionType {
 		case storage.OAuth2SessionTypeAuthorizeCode:
 			return r, oauthelia2.ErrInvalidatedAuthorizeCode

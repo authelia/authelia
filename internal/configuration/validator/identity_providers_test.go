@@ -6608,7 +6608,7 @@ func TestValidateLifespans(t *testing.T) {
 			nil,
 		},
 		{
-			"ShouldRaiseErrorOnNegativeRefreshTokenGracePeriod",
+			"ShouldRaiseErrorOnNegativeGlobalRefreshTokenGracePeriodButAllowNegativeCustom",
 			&schema.Configuration{
 				IdentityProviders: schema.IdentityProviders{
 					OIDC: &schema.IdentityProvidersOpenIDConnect{
@@ -6624,7 +6624,6 @@ func TestValidateLifespans(t *testing.T) {
 			[]string{"custom"},
 			[]string{
 				"identity_providers: oidc: lifespans: option 'refresh_token_grace_period' must be between 0s and 10s but it's configured as '-1s'",
-				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_grace_period' must be between 0s and 10s but it's configured as '-1m0s'",
 			},
 		},
 		{
@@ -6644,7 +6643,7 @@ func TestValidateLifespans(t *testing.T) {
 			[]string{"custom"},
 			[]string{
 				"identity_providers: oidc: lifespans: option 'refresh_token_grace_period' must be between 0s and 10s but it's configured as '10.001s'",
-				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_grace_period' must be between 0s and 10s but it's configured as '1m0s'",
+				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_grace_period' must be less than or equal to 10s but it's configured as '1m0s'",
 			},
 		},
 	}

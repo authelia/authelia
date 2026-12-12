@@ -83,3 +83,20 @@ func TestDSNMySQLShouldNotReportFoundRows(t *testing.T) {
 
 	assert.False(t, config.ClientFoundRows)
 }
+
+func TestNewMySQLProviderLocksRefreshTokenSessionInTransaction(t *testing.T) {
+	address, err := schema.NewAddress("tcp://mysql:3306")
+	require.NoError(t, err)
+
+	provider, err := NewMySQLProvider(&schema.Configuration{
+		Storage: schema.Storage{
+			EncryptionKey: "authelia-test-key-not-a-secret-authelia-test-key-not-a-secret",
+			MySQL:         &schema.StorageMySQL{StorageSQL: schema.StorageSQL{Address: &schema.AddressTCP{Address: *address}}},
+		},
+	}, nil)
+	require.NoError(t, err)
+
+	assert.Contains(t, provider.sqlSelectOAuth2RefreshTokenSessionTX, "FOR UPDATE")
+	assert.Contains(t, provider.sqlSelectOAuth2RefreshTokenSessionState, "FOR UPDATE")
+	assert.NotContains(t, provider.sqlSelectOAuth2RefreshTokenSession, "FOR UPDATE")
+}

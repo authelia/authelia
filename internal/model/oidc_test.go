@@ -2022,3 +2022,28 @@ func TestNewOAuth2DPoPProof(t *testing.T) {
 	assert.Equal(t, model.NewOAuth2DPoPProofSignature("jti", "jkt", "POST", "https://auth.example.com/api/oidc/token"), proof.Signature)
 	assert.Equal(t, exp, proof.ExpiresAt)
 }
+
+func TestOAuth2SessionIsGraceExpired(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+
+	testCases := []struct {
+		name     string
+		deadline sql.NullTime
+		expected bool
+	}{
+		{"ShouldNotExpireWithoutDeadline", sql.NullTime{}, false},
+		{"ShouldNotExpireBeforeDeadline", sql.NullTime{Time: now.Add(time.Nanosecond), Valid: true}, false},
+		{"ShouldExpireAtDeadline", sql.NullTime{Time: now, Valid: true}, true},
+		{"ShouldExpireAfterDeadline", sql.NullTime{Time: now.Add(-time.Second), Valid: true}, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			session := &model.OAuth2Session{GraceDeadline: tc.deadline}
+			state := &model.OAuth2RefreshTokenSessionState{GraceDeadline: tc.deadline}
+
+			assert.Equal(t, tc.expected, session.IsGraceExpired(now))
+			assert.Equal(t, tc.expected, state.IsGraceExpired(now))
+		})
+	}
+}

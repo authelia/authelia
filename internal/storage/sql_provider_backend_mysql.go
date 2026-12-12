@@ -45,6 +45,11 @@ func NewMySQLProvider(config *schema.Configuration, caCertPool *x509.CertPool) (
 	// concurrent rotation of the refresh token committed.
 	provider.sqlSelectOAuth2RefreshTokenSessionState = fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionStateForUpdate, tableOAuth2RefreshTokenSession)
 
+	// The session is read before the state in the transaction which rotates the refresh token. MariaDB rejects a locking
+	// read of a row which changed since the transaction took its snapshot (innodb_snapshot_isolation, on by default since
+	// 11.6.2), so the first read must lock the row as well rather than take that snapshot before waiting for the lock.
+	provider.sqlSelectOAuth2RefreshTokenSessionTX = fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionForUpdate, tableOAuth2RefreshTokenSession)
+
 	return provider, nil
 }
 

@@ -12,7 +12,7 @@ BEGIN
             TABLE_NAME   = 'oauth2_refresh_token_session' AND
             COLUMN_NAME  = 'grace_deadline')
     THEN
-        ALTER TABLE oauth2_refresh_token_session ADD COLUMN grace_deadline TIMESTAMP NULL DEFAULT NULL;
+        ALTER TABLE oauth2_refresh_token_session ADD COLUMN grace_deadline TIMESTAMP(6) NULL DEFAULT NULL;
     END IF;
 END;
 

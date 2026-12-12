@@ -759,6 +759,13 @@ mutual TLS, as recommended by [RFC9700 Section 4.14.2](https://datatracker.ietf.
 It should be kept short, as a few seconds is generally sufficient to recover from a lost response. The maximum value
 is `10 seconds`.
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Each redemption within the grace period issues its own refresh token, and all of them remain valid after the period
+ends. If a refresh token is stolen and redeemed within the period this is not detected as a replay, and the stolen
+access lasts until a rotated refresh token is replayed, the grant is revoked, or the refresh tokens expire. Configuring
+a [refresh_token_maximum](#refresh_token_maximum) limits how long this is possible.
+{{< /callout >}}
+
 #### id_token
 
 {{< confkey type="string,integer" syntax="duration" default="1 hour" required="no" >}}
@@ -796,7 +803,8 @@ The key for the custom lifespan itself is the name of the lifespan, which is use
 The `refresh_token_maximum` and `refresh_token_grace_period` options apply to the whole authorization grant rather
 than an individual token, so they are only available directly in the custom lifespan and not per grant type. When they
 are omitted or `0` the global [refresh_token_maximum](#refresh_token_maximum) and
-[refresh_token_grace_period](#refresh_token_grace_period) values are used respectively.
+[refresh_token_grace_period](#refresh_token_grace_period) values are used respectively. A `refresh_token_grace_period`
+of `-1` disables the grace period for the clients using the custom lifespan regardless of the global value.
 
 ##### Example
 
