@@ -19,6 +19,7 @@ import { useFlow } from "@hooks/Flow";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRateLimit } from "@hooks/RateLimit";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postSecondFactor } from "@services/Password";
 import { RateLimitedError } from "@services/RateLimit";
@@ -44,6 +45,7 @@ const PasswordForm = function (props: Props) {
     const { limited: rateLimited, secondsRemaining, trigger: triggerRateLimit } = useRateLimit();
 
     const passwordRef = useRef<HTMLInputElement | null>(null);
+    const { captureFocus, restoreFocus } = useRestoreFocus(loading);
 
     const focusPassword = useCallback(() => {
         if (passwordRef.current === null) return;
@@ -93,6 +95,7 @@ const PasswordForm = function (props: Props) {
             return;
         }
 
+        captureFocus();
         setLoading(true);
 
         try {
@@ -110,16 +113,17 @@ const PasswordForm = function (props: Props) {
             createErrorNotification(translate("Incorrect password"));
             setPassword("");
             setLoading(false);
-            focusPassword();
+            restoreFocus(passwordRef);
         }
     }, [
+        captureFocus,
         createErrorNotification,
-        focusPassword,
         handleRateLimited,
         password,
         props,
         rateLimited,
         redirectionURL,
+        restoreFocus,
         translate,
         flowID,
         flow,

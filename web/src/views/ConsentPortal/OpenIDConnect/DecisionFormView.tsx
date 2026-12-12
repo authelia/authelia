@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { ReactNode, useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, startTransition, useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BroadcastChannel } from "broadcast-channel";
 import { useFormStatus } from "react-dom";
@@ -28,6 +28,7 @@ import { useNotifications } from "@contexts/NotificationsContext";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
 import { useRedirector } from "@hooks/Redirector";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import LoginLayout from "@layouts/LoginLayout";
 import { UserInfo } from "@models/UserInfo";
@@ -84,6 +85,7 @@ function DecisionFormView({ state, userInfo }: Props) {
     const loginChannel = useMemo(() => new BroadcastChannel<boolean>("login"), []);
 
     const passwordRef = useRef<HTMLInputElement | null>(null);
+    const { captureFocus, restoreFocus } = useRestoreFocus();
     const responseRef = useRef<ConsentGetResponseBody | undefined>(undefined);
 
     responseRef.current = response;
@@ -195,6 +197,10 @@ function DecisionFormView({ state, userInfo }: Props) {
         await submitAcceptance();
     }, [submitAcceptance]);
 
+    const restorePasswordFocus = useCallback(() => {
+        startTransition(() => restoreFocus(passwordRef));
+    }, [restoreFocus]);
+
     const handleAuthenticate = useCallback(async () => {
         const response = responseRef.current;
 
@@ -202,10 +208,12 @@ function DecisionFormView({ state, userInfo }: Props) {
             return;
         }
 
+        captureFocus();
+
         if (password.length === 0) {
             setErrorPassword(true);
 
-            focusPassword();
+            restorePasswordFocus();
 
             return;
         }
@@ -219,7 +227,7 @@ function DecisionFormView({ state, userInfo }: Props) {
                 }),
             );
 
-            focusPassword();
+            restorePasswordFocus();
 
             return;
         }
@@ -227,7 +235,7 @@ function DecisionFormView({ state, userInfo }: Props) {
         const fail = (message: string) => {
             setFailure(message);
             setPassword("");
-            focusPassword();
+            restorePasswordFocus();
         };
 
         try {
@@ -256,7 +264,18 @@ function DecisionFormView({ state, userInfo }: Props) {
         }
 
         await submitAcceptance();
-    }, [flow, flowID, focusPassword, loginChannel, password, subflow, submitAcceptance, translate, userCode]);
+    }, [
+        captureFocus,
+        flow,
+        flowID,
+        loginChannel,
+        password,
+        restorePasswordFocus,
+        subflow,
+        submitAcceptance,
+        translate,
+        userCode,
+    ]);
 
     const handleCancel = useCallback(() => {
         setStep("decision");

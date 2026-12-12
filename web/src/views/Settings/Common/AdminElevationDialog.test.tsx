@@ -480,3 +480,16 @@ it("ignores keys other than Enter", async () => {
 
     expect(verifyMock).not.toHaveBeenCalled();
 });
+
+it("refocuses the code once it is enabled again after a failure", async () => {
+    verifyMock.mockResolvedValue("invalid");
+
+    renderDialog();
+    await enterCode();
+
+    act(() => getVerify().focus());
+    fireEvent.click(getVerify());
+
+    await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalled());
+    await waitFor(() => expect(getCode()).toHaveFocus());
+});
