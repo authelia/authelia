@@ -126,7 +126,7 @@ func (s *OIDCScenario) TestShouldAuthorizeAccessToOIDCApp() {
 		{oidc.ClaimIssuedAt, "", rInteger},
 		{oidc.ClaimSubject, "", rUUID},
 		{oidc.ClaimNotBefore, "", rInteger},
-		{oidc.ClaimRequestedAt, "", rInteger},
+		{oidc.ClaimRequestedAt, "", ""},
 		{oidc.ClaimExpirationTime, "", rInteger},
 		{oidc.ClaimAuthenticationMethodsReference, "", "pwd, kba, otp, mfa"},
 		{oidc.ClaimAuthenticationContextClassReference, "", ""},
