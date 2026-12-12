@@ -111,6 +111,7 @@ identity_providers:
       refresh_token: '90m'
       refresh_token_maximum: 0
       refresh_token_grace_period: 0
+      pushed_authorization_request: '5m'
     token_exchange:
       max_actor_chain_depth: 8
       token_types:
@@ -792,6 +793,20 @@ The default maximum lifetime of an authorize code.
 {{< confkey type="string,integer" syntax="duration" default="10 minutes" required="no" >}}
 
 The default maximum lifetime of an device code.
+
+#### pushed_authorization_request
+
+{{< confkey type="string,integer" syntax="duration" default="5 minutes" required="no" >}}
+
+The maximum lifetime of a [Pushed Authorization Request](https://datatracker.ietf.org/doc/html/rfc9126), returned to the
+client as `expires_in`. It must be at least `5 seconds` and less than `10 minutes`, which is the limit set by the
+[FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2).
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The lifetime is measured from when the client pushes the request and is not extended while the user signs in. A user who
+takes longer than this to sign in, including any second factor, has to start again from the client. Lowering this value
+is not recommended.
+{{< /callout >}}
 
 #### custom
 

@@ -682,6 +682,27 @@ func TestConfig_LoadHandlersOrder(t *testing.T) {
 	}
 }
 
+func TestNewConfigPushedAuthorizationRequestLifespan(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected time.Duration
+	}{
+		{"ShouldDefaultToFiveMinutes", 0, time.Minute * 5},
+		{"ShouldUseConfigured", time.Second * 15, time.Second * 15},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := oidc.NewConfig(&schema.IdentityProvidersOpenIDConnect{
+				Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{PushedAuthorizationRequest: tc.have},
+			}, oidc.NewIssuer(nil), nil)
+
+			assert.Equal(t, tc.expected, config.GetPushedAuthorizeContextLifespan(t.Context()))
+		})
+	}
+}
+
 func TestNewConfigSecurityOptions(t *testing.T) {
 	_, loopback, err := net.ParseCIDR("127.0.0.0/8")
 

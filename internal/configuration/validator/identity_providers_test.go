@@ -6646,6 +6646,82 @@ func TestValidateLifespans(t *testing.T) {
 				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_grace_period' must be less than or equal to 10s but it's configured as '1m0s'",
 			},
 		},
+		{
+			"ShouldHandlePushedAuthorizationRequestMinimum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Second * 5,
+						},
+					},
+				},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldHandlePushedAuthorizationRequestJustBelowMaximum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Minute*10 - time.Second,
+						},
+					},
+				},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnPushedAuthorizationRequestNegative",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: -time.Second,
+						},
+					},
+				},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least 5s and less than 10m0s but it's configured as '-1s'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnPushedAuthorizationRequestBelowMinimum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Second * 4,
+						},
+					},
+				},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least 5s and less than 10m0s but it's configured as '4s'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnPushedAuthorizationRequestAtMaximum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Minute * 10,
+						},
+					},
+				},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least 5s and less than 10m0s but it's configured as '10m0s'",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -8287,6 +8363,33 @@ func TestValidateOIDCClientAssertionJWTValidationHeader(t *testing.T) {
 			for i, err := range tc.errors {
 				assert.EqualError(t, validator.Errors()[i], err)
 			}
+		})
+	}
+}
+
+func TestSetOIDCDefaultsPushedAuthorizationRequestLifespan(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected time.Duration
+	}{
+		{"ShouldSetDefault", 0, time.Minute * 5},
+		{"ShouldKeepConfigured", time.Second * 15, time.Second * 15},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{PushedAuthorizationRequest: tc.have},
+					},
+				},
+			}
+
+			setOIDCDefaults(config)
+
+			assert.Equal(t, tc.expected, config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest)
 		})
 	}
 }

@@ -21,7 +21,9 @@ const (
 )
 
 const (
-	oidcRefreshTokenGracePeriodMaximum = time.Second * 10
+	oidcRefreshTokenGracePeriodMaximum            = time.Second * 10
+	oidcPushedAuthorizationRequestLifespanMinimum = time.Second * 5
+	oidcPushedAuthorizationRequestLifespanLimit   = time.Minute * 10
 )
 
 const (
@@ -262,6 +264,7 @@ const (
 	errFmtOIDCProviderLifespansCustomRefreshTokenMaximumNegative    = "identity_providers: oidc: lifespans: custom: %s: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '%s'"
 	errFmtOIDCProviderLifespansRefreshTokenGracePeriodRange         = "identity_providers: oidc: lifespans: option 'refresh_token_grace_period' must be between 0s and %s but it's configured as '%s'"
 	errFmtOIDCProviderLifespansCustomRefreshTokenGracePeriodMaximum = "identity_providers: oidc: lifespans: custom: %s: option 'refresh_token_grace_period' must be less than or equal to %s but it's configured as '%s'"
+	errFmtOIDCProviderLifespansPushedAuthorizationRequestRange      = "identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least %s and less than %s but it's configured as '%s'"
 	errFmtOIDCProviderNoPrivateKey                                  = "identity_providers: oidc: option `jwks` is required"
 	errFmtOIDCProviderEnforcePKCEInvalidValue                       = "identity_providers: oidc: option 'enforce_pkce' must be 'never', " +
 		"'public_clients_only' or 'always', but it's configured as '%s'"

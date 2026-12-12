@@ -543,6 +543,10 @@ func validateOIDCLifespans(config *schema.Configuration, validator *schema.Struc
 		validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansRefreshTokenGracePeriodRange, oidcRefreshTokenGracePeriodMaximum, config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod))
 	}
 
+	if par := config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest; par != durationZero && (par < oidcPushedAuthorizationRequestLifespanMinimum || par >= oidcPushedAuthorizationRequestLifespanLimit) {
+		validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansPushedAuthorizationRequestRange, oidcPushedAuthorizationRequestLifespanMinimum, oidcPushedAuthorizationRequestLifespanLimit, par))
+	}
+
 	for name, lifespan := range config.IdentityProviders.OIDC.Lifespans.Custom {
 		config.IdentityProviders.OIDC.Discovery.Lifespans = append(config.IdentityProviders.OIDC.Discovery.Lifespans, name)
 
@@ -1056,6 +1060,10 @@ func setOIDCDefaults(config *schema.Configuration) {
 
 	if config.IdentityProviders.OIDC.Lifespans.AuthorizeCode == durationZero {
 		config.IdentityProviders.OIDC.Lifespans.AuthorizeCode = schema.DefaultOpenIDConnectConfiguration.Lifespans.AuthorizeCode
+	}
+
+	if config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest == durationZero {
+		config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest = schema.DefaultOpenIDConnectConfiguration.Lifespans.PushedAuthorizationRequest
 	}
 
 	if config.IdentityProviders.OIDC.Lifespans.DeviceCode == durationZero {

@@ -1889,6 +1889,10 @@ session:
       ## period. The maximum value is 10 seconds.
       # refresh_token_grace_period: 0
 
+      ## Configures how long a Pushed Authorization Request is valid for, which must be long enough for the user to
+      ## finish signing in. Must be at least 5 seconds and less than 10 minutes.
+      # pushed_authorization_request: '5 minutes'
+
     ## OAuth 2.0 Token Exchange settings.
     # token_exchange:
       ## The maximum depth of the nested 'act' claim chain permitted in a token exchange.

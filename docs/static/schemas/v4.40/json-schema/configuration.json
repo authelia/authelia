@@ -3430,6 +3430,21 @@
           "title": "Refresh Token Maximum Lifespan",
           "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."
         },
+        "pushed_authorization_request": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Pushed Authorization Request Lifespan",
+          "description": "The duration a Pushed Authorization Request is valid for, which includes the time the user takes to sign in.",
+          "default": "5 minutes"
+        },
         "jwt_secured_authorization": {
           "oneOf": [
             {

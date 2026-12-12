@@ -56,7 +56,7 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		PAR: PARConfig{
 			Require:            config.RequirePushedAuthorizationRequests,
 			RequireRedirectURI: config.RequirePushedAuthorizationRequestsRedirectURI,
-			ContextLifespan:    5 * time.Minute,
+			ContextLifespan:    config.Lifespans.PushedAuthorizationRequest,
 			URIPrefix:          RedirectURIPrefixPushedAuthorizationRequestURN,
 		},
 		RFC8693: RFC8693Config{

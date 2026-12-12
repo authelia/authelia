@@ -534,6 +534,7 @@ var Keys = []string{
 	"identity_providers.oidc.lifespans.device_code",
 	"identity_providers.oidc.lifespans.id_token",
 	"identity_providers.oidc.lifespans.jwt_secured_authorization",
+	"identity_providers.oidc.lifespans.pushed_authorization_request",
 	"identity_providers.oidc.lifespans.refresh_token",
 	"identity_providers.oidc.lifespans.refresh_token_grace_period",
 	"identity_providers.oidc.lifespans.refresh_token_maximum",
