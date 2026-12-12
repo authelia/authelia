@@ -526,6 +526,10 @@ const (
 		"'%s' is enabled which permits client assertions that omit the JWT 'typ' header, this is insecure as explicit " +
 		"typing guards an assertion against being confused with another JWT and should only be used when the client " +
 		"cannot be configured to send the 'typ' header"
+	errFmtOIDCClientRequestObjectInsecureEmptyType = errFmtOIDCClientOption +
+		"'%s' is enabled which permits signed request objects that omit the JWT 'typ' header, this is insecure as " +
+		"explicit typing guards a request object against being confused with another JWT and should only be used when " +
+		"the client cannot be configured to send the 'typ' header"
 	errFmtOIDCClientClientAssertionInsecureTypes = errFmtOIDCClientOption +
 		"'%s' includes the type %s which is insecure as it does not distinguish a client assertion from another JWT, " +
 		"the explicit type '%s' should be preferred and another type should only be permitted when the client cannot " +
@@ -966,6 +970,7 @@ const (
 	attrOIDCRequestedResourceMode          = "requested_resource_mode"
 	attrOIDCAudienceStrategy               = "audience_strategy"
 	attrOIDCResourceStrategy               = "resource_strategy"
+	attrOIDCRequestObjectAllowEmptyType    = "request_object_jwt_validation_header_allow_empty_type"
 	attrOIDCClientAssertionAllowEmptyType  = "client_assertion_jwt_validation_header_allow_empty_type"
 	attrOIDCClientAssertionAllowTypes      = "client_assertion_jwt_validation_header_allow_types"
 	attrOIDCSubjectTokenTypesSupported     = "subject_token_types_supported"

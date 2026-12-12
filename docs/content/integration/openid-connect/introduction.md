@@ -525,7 +525,9 @@ default:
 
 For JWT-Secured Authorization Requests the generic `JWT` type is also accepted, and the header may be absent entirely
 when the client is registered with a [request_object_signing_alg] of `none`, as [OpenID Connect 1.0] does not require
-the header on a Request Object and an unsigned object carries no signature to be confused with another JWT.
+the header on a Request Object and an unsigned object carries no signature to be confused with another JWT. Clients which
+cannot send the header on a signed Request Object can be individually granted an exception via the
+[request_object_jwt_validation_header_allow_empty_type] client option, which is insecure and logs a warning at startup.
 
 For Client Assertions the explicit type is required by default. Clients which cannot send it, most notably those using
 a JWT library which defaults to the generic `JWT` type, can be individually granted an exception via the
@@ -791,6 +793,7 @@ either implemented, have our eye on, or are refusing to implement.
 [RFC7592]: https://datatracker.ietf.org/doc/html/rfc7592
 [RFC8705]: https://datatracker.ietf.org/doc/html/rfc8705
 [request_object_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_signing_alg
+[request_object_jwt_validation_header_allow_empty_type]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_jwt_validation_header_allow_empty_type
 [client_assertion_jwt_validation_header_allow_types]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_types
 [client_assertion_jwt_validation_header_allow_empty_type]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_empty_type
 [RFC7515]: https://datatracker.ietf.org/doc/html/rfc7515

@@ -2287,6 +2287,53 @@ func TestGetAllowMultipleAuthenticationMethods(t *testing.T) {
 	}
 }
 
+func TestNewClientRequestObjectValidation(t *testing.T) {
+	testCases := []struct {
+		name           string
+		have           schema.IdentityProvidersOpenIDConnectClient
+		allowEmptyType bool
+		requireClaims  bool
+	}{
+		{
+			"ShouldDefaultToDisabled",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgRSAPSSUsingSHA256},
+			false,
+			false,
+		},
+		{
+			"ShouldAllowEmptyTypeWhenUnsigned",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgNone},
+			true,
+			false,
+		},
+		{
+			"ShouldAllowEmptyTypeWhenSigned",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgRSAPSSUsingSHA256, RequestObjectJWTValidationHeaderAllowEmptyType: true},
+			true,
+			false,
+		},
+		{
+			"ShouldRequireAudienceAndLifetime",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgRSAPSSUsingSHA256, RequireRequestObjectAudienceAndLifetime: true},
+			false,
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := oidc.NewClient(tc.have, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.allowEmptyType, registered.GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType())
+			assert.Equal(t, tc.requireClaims, registered.GetRequireRequestObjectAudienceAndLifetime())
+			assert.Equal(t, time.Duration(0), registered.GetRequestObjectMaximumLifetime())
+		})
+	}
+}
+
 func TestGetClientAssertionJWTValidationHeaderAllowEmptyType(t *testing.T) {
 	testCases := []struct {
 		name  string

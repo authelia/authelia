@@ -56,6 +56,9 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		ClientCredentialsFlowAllowImplicitScope: false,
 		AllowMultipleAuthenticationMethods:      config.AllowMultipleAuthenticationMethods,
 
+		RequireRequestObjectAudienceAndLifetime:        config.RequireRequestObjectAudienceAndLifetime,
+		RequestObjectJWTValidationHeaderAllowEmptyType: config.RequestObjectJWTValidationHeaderAllowEmptyType,
+
 		ClientAssertionJWTValidationHeaderAllowEmptyType: config.ClientAssertionJWTValidationHeaderAllowEmptyType,
 		ClientAssertionJWTValidationHeaderAllowTypes:     config.ClientAssertionJWTValidationHeaderAllowTypes,
 
@@ -798,12 +801,23 @@ func (c *RegisteredClient) GetRequestObjectSigningAlg() (alg string) {
 	return c.RequestObjectSigningAlg
 }
 
+// GetRequireRequestObjectAudienceAndLifetime returns true if the request objects of this client must contain the 'aud',
+// 'nbf', and 'exp' claims, with a bounded lifetime.
+func (c *RegisteredClient) GetRequireRequestObjectAudienceAndLifetime() (require bool) {
+	return c.RequireRequestObjectAudienceAndLifetime
+}
+
+// GetRequestObjectMaximumLifetime returns zero, which leaves the bound of the provider in place.
+func (c *RegisteredClient) GetRequestObjectMaximumLifetime() (lifetime time.Duration) {
+	return 0
+}
+
 // GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType returns true when the client is registered to send
-// unsigned request objects, allowing one without a 'typ' header. Explicit typing guards a signed request object against
-// being confused with another JWT, which an unsigned one carries no signature to be, and OpenID Connect 1.0 does not
-// require the header of a request object.
+// unsigned request objects or is explicitly permitted to omit the header, allowing one without a 'typ' header. Explicit
+// typing guards a signed request object against being confused with another JWT, which an unsigned one carries no
+// signature to be, and OpenID Connect 1.0 does not require the header of a request object.
 func (c *RegisteredClient) GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType() (allow bool) {
-	return c.RequestObjectSigningAlg == SigningAlgNone
+	return c.RequestObjectJWTValidationHeaderAllowEmptyType || c.RequestObjectSigningAlg == SigningAlgNone
 }
 
 // GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowTypes returns no types, which leaves the default 'typ'

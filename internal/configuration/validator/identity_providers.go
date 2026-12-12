@@ -1413,6 +1413,8 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	validateOIDCClientEncryptionKeys(c, config, validator)
 	validateOIDCClientRequireSignedRequestObject(c, config, validator)
 
+	validateOIDCClientRequestObjectJWTValidationHeader(c, config, validator)
+
 	validateOIDCClientAssertionJWTValidationHeader(c, config, validator)
 
 	var (
@@ -1479,6 +1481,12 @@ func validateOIDCClientEndpointAuthOrInherit(c int, config *schema.IdentityProvi
 
 func isOIDCClientImplicitFlowOnly(c int, config *schema.IdentityProvidersOpenIDConnect) bool {
 	return len(config.Clients[c].ResponseTypes) != 0 && utils.IsStringSliceContainsAll(config.Clients[c].ResponseTypes, validOIDCClientResponseTypesImplicitFlow)
+}
+
+func validateOIDCClientRequestObjectJWTValidationHeader(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
+	if config.Clients[c].RequestObjectJWTValidationHeaderAllowEmptyType && config.Clients[c].RequestObjectSigningAlg != oidc.SigningAlgNone {
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientRequestObjectInsecureEmptyType, config.Clients[c].ID, attrOIDCRequestObjectAllowEmptyType))
+	}
 }
 
 func validateOIDCClientAssertionJWTValidationHeader(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {

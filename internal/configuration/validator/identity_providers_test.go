@@ -8291,6 +8291,58 @@ func TestValidateOIDCClientAssertionJWTValidationHeader(t *testing.T) {
 	}
 }
 
+func TestValidateOIDCClientRequestObjectJWTValidationHeader(t *testing.T) {
+	testCases := []struct {
+		name     string
+		allow    bool
+		alg      string
+		warnings []string
+	}{
+		{
+			name: "ShouldNotWarnWhenUnconfigured",
+			alg:  oidc.SigningAlgRSAPSSUsingSHA256,
+		},
+		{
+			name:  "ShouldNotWarnWhenUnsigned",
+			allow: true,
+			alg:   oidc.SigningAlgNone,
+		},
+		{
+			name:  "ShouldWarnWhenEmptyTypeAllowed",
+			allow: true,
+			alg:   oidc.SigningAlgRSAPSSUsingSHA256,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'request_object_jwt_validation_header_allow_empty_type' is enabled which permits signed request objects that omit the JWT 'typ' header, this is insecure as explicit typing guards a request object against being confused with another JWT and should only be used when the client cannot be configured to send the 'typ' header",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                      "test",
+						RequestObjectSigningAlg: tc.alg,
+						RequestObjectJWTValidationHeaderAllowEmptyType: tc.allow,
+					},
+				},
+			}
+
+			validateOIDCClientRequestObjectJWTValidationHeader(0, config, validator)
+
+			assert.Empty(t, validator.Errors())
+			require.Len(t, validator.Warnings(), len(tc.warnings))
+
+			for i, warning := range tc.warnings {
+				assert.EqualError(t, validator.Warnings()[i], warning)
+			}
+		})
+	}
+}
+
 func TestValidateOIDCClientIntrospectionAudience(t *testing.T) {
 	testCases := []struct {
 		name     string

@@ -116,6 +116,7 @@ identity_providers:
         pre_configured_consent_duration: '1 week'
         require_pushed_authorization_requests: false
         require_signed_request_object: false
+        require_request_object_audience_and_lifetime: false
         require_pkce: false
         pkce_challenge_method: 'S256'
         disable_refresh_token_rotation: false
@@ -146,6 +147,7 @@ identity_providers:
         introspection_encrypted_response_alg: 'none'
         introspection_encrypted_response_enc: 'A128CBC-HS256'
         request_object_signing_alg: 'RS256'
+        request_object_jwt_validation_header_allow_empty_type: false
         request_object_encryption_alg: ''
         request_object_encryption_enc: ''
         token_endpoint_auth_method: 'client_secret_basic'
@@ -1036,6 +1038,18 @@ This applies to requests made to the [Pushed Authorization Requests] endpoint in
 To enforce it for all clients see the global [require_signed_request_object](provider.md#require_signed_request_object)
 provider configuration option.
 
+### require_request_object_audience_and_lifetime
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Requires every [Request Object](../../../integration/openid-connect/introduction.md#request-object) from this registered
+client to contain the `aud`, `nbf`, and `exp` claims. The `aud` claim must include the Issuer, the `nbf` claim must be no
+more than 60 minutes in the past, and the `exp` claim must be no more than 60 minutes after the `nbf` claim. This is
+required by [FAPI 2.0 Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.3.1).
+
+This option only affects the validation of a Request Object when the client uses one. To require the client to use one
+see the [require_signed_request_object](#require_signed_request_object) option.
+
 ### require_pkce
 
 {{< confkey type="boolean" default="false" required="no" >}}
@@ -1703,6 +1717,19 @@ the [jwks](#jwks) option is used it must contain a signing key with the same alg
 See the request object section of the
 [integration guide](../../../integration/openid-connect/introduction.md#request-object) for more information including
 the algorithm column for supported values.
+
+### request_object_jwt_validation_header_allow_empty_type
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+{{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
+Enabling this option is insecure and should only be used when a client cannot be configured to send the JWT `typ`
+header. Explicit typing guards a Request Object against being confused with another JWT issued for a different purpose.
+{{< /callout >}}
+
+Permits this client to send signed [Request Objects](../../../integration/openid-connect/introduction.md#request-object)
+which omit the JWT `typ` header entirely. By default Authelia requires the header to be present on a signed Request
+Object with a value of either `oauth-authz-req+jwt` or `JWT`.
 
 ### request_object_encryption_alg
 

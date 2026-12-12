@@ -82,6 +82,9 @@ type RegisteredClient struct {
 	DisableRefreshTokenRotation        bool
 	RequireSignedRequestObject         bool
 
+	RequireRequestObjectAudienceAndLifetime        bool
+	RequestObjectJWTValidationHeaderAllowEmptyType bool
+
 	DeviceCodeVerificationURIComplete bool
 
 	RequirePKCE                bool
@@ -399,6 +402,7 @@ var (
 	_ oauthelia2.ClientAuthenticationPolicyClient                         = (*RegisteredClient)(nil)
 	_ oauthelia2.JARClient                                                = (*RegisteredClient)(nil)
 	_ oauthelia2.JWTSecuredAuthorizationRequestJWTValidationOptionsClient = (*RegisteredClient)(nil)
+	_ oauthelia2.RequestObjectLifetimeClient                              = (*RegisteredClient)(nil)
 	_ oauthelia2.ClientAssertionJWTValidationOptionsClient                = (*RegisteredClient)(nil)
 	_ oauthelia2.AuthenticationMethodClient                               = (*RegisteredClient)(nil)
 	_ oauthelia2.RefreshFlowScopeClient                                   = (*RegisteredClient)(nil)

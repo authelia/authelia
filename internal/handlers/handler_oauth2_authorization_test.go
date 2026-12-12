@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -182,7 +183,7 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 
 		values := newTestOIDCAuthorizationValues()
-		values.Set("request", newTestSignedRequestObject(t, key, "client", values))
+		values.Set("request", newTestSignedRequestObject(t, key, "client", values, nil))
 
 		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
 
@@ -948,7 +949,7 @@ func newTestUnsignedRequestObject(t *testing.T, values url.Values) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + base64.RawURLEncoding.EncodeToString(data) + "."
 }
 
-func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, values url.Values) string {
+func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, values url.Values, extra map[string]any) string {
 	t.Helper()
 
 	claims := map[string]any{}
@@ -956,6 +957,8 @@ func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, v
 	for k := range values {
 		claims[k] = values.Get(k)
 	}
+
+	maps.Copy(claims, extra)
 
 	data, err := json.Marshal(claims)
 	require.NoError(t, err)
@@ -970,6 +973,75 @@ func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, v
 	require.NoError(t, err)
 
 	return object
+}
+
+func TestOAuth2AuthorizationGETRequestObjectAudienceAndLifetime(t *testing.T) {
+	const issuer = "https://login.example.com:8080"
+
+	now := time.Now()
+
+	testCases := []struct {
+		name     string
+		require  bool
+		claims   map[string]any
+		expected string
+	}{
+		{"ShouldAcceptAllClaims", true, map[string]any{"aud": issuer, "nbf": now.Unix(), "exp": now.Add(time.Minute * 5).Unix()}, ""},
+		{"ShouldAcceptMultipleAudiences", true, map[string]any{"aud": []string{"https://other.example.com", issuer}, "nbf": now.Unix(), "exp": now.Add(time.Minute * 5).Unix()}, ""},
+		{"ShouldAcceptNotBeforeWithinClockSkew", true, map[string]any{"aud": issuer, "nbf": now.Add(time.Second * 8).Unix(), "exp": now.Add(time.Minute * 5).Unix()}, ""},
+		{"ShouldAcceptMissingClaimsWhenNotRequired", false, nil, ""},
+		{"ShouldAcceptLongLifetimeWhenNotRequired", false, map[string]any{"aud": issuer, "nbf": now.Add(time.Minute * -70).Unix(), "exp": now.Add(time.Minute * 70).Unix()}, ""},
+		{"ShouldRejectMissingAudience", true, map[string]any{"nbf": now.Unix(), "exp": now.Add(time.Minute * 5).Unix()}, "invalid_request_object"},
+		{"ShouldRejectWrongAudience", true, map[string]any{"aud": "https://other.example.com", "nbf": now.Unix(), "exp": now.Add(time.Minute * 5).Unix()}, "invalid_request_object"},
+		{"ShouldRejectMissingExpiration", true, map[string]any{"aud": issuer, "nbf": now.Unix()}, "invalid_request_object"},
+		{"ShouldRejectMissingNotBefore", true, map[string]any{"aud": issuer, "exp": now.Add(time.Minute * 5).Unix()}, "invalid_request_object"},
+		{"ShouldRejectExpirationOverSixtyMinutes", true, map[string]any{"aud": issuer, "nbf": now.Unix(), "exp": now.Add(time.Minute * 70).Unix()}, "invalid_request_object"},
+		{"ShouldRejectNotBeforeOverSixtyMinutes", true, map[string]any{"aud": issuer, "nbf": now.Add(time.Minute * -70).Unix(), "exp": now.Add(time.Minute * 5).Unix()}, "invalid_request_object"},
+	}
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			client := newTestOIDCAuthorizationCodeClient(t)
+			client.RequestObjectSigningAlg = oidc.SigningAlgRSAUsingSHA256
+			client.RequireSignedRequestObject = true
+			client.RequireRequestObjectAudienceAndLifetime = tc.require
+			client.RequestObjectJWTValidationHeaderAllowEmptyType = true
+			client.JSONWebKeys = []schema.JWK{{KeyID: "client", Use: oidc.KeyUseSignature, Algorithm: oidc.SigningAlgRSAUsingSHA256, Key: &key.PublicKey}}
+
+			config := newTestOIDCConfig(t)
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+			setupTestOIDCProvider(t, mock, config)
+
+			if tc.expected == "" {
+				setupTestOIDCConsentStore(t, mock)
+			}
+
+			values := newTestOIDCAuthorizationValues()
+			values.Set("request", newTestSignedRequestObject(t, key, "client", values, tc.claims))
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+			require.Equal(t, http.StatusSeeOther, rw.Code)
+
+			location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expected, location.Query().Get("error"), location.Query().Get("error_debug"))
+
+			if tc.expected == "" {
+				assert.NotEmpty(t, location.Query().Get("flow_id"))
+			}
+		})
+	}
 }
 
 func TestOAuth2AuthorizationGETPromptNone(t *testing.T) {

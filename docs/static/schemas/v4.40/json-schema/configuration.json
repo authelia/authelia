@@ -2449,6 +2449,12 @@
           "description": "Requires all authorization requests for this client be provided as a signed Request Object.",
           "default": false
         },
+        "require_request_object_audience_and_lifetime": {
+          "type": "boolean",
+          "title": "Require Request Object Audience And Lifetime",
+          "description": "Requires every Request Object from this client to contain the 'aud', 'nbf', and 'exp' claims with a lifetime of at most 60 minutes.",
+          "default": false
+        },
         "require_pkce": {
           "type": "boolean",
           "title": "Require PKCE",
@@ -3056,6 +3062,12 @@
           "type": "boolean",
           "title": "Allow Multiple Authentication Methods",
           "description": "Permits this registered client to accept misbehaving clients which use a broad authentication approach. This is not standards complaint, use at your own security risk."
+        },
+        "request_object_jwt_validation_header_allow_empty_type": {
+          "type": "boolean",
+          "title": "Request Object JWT Validation Header Allow Empty Type",
+          "description": "Permits this registered client to send signed Request Objects which omit the JWT 'typ' header. Explicit typing guards a Request Object against being confused with another JWT, so this is not recommended, use at your own security risk.",
+          "default": false
         },
         "client_assertion_jwt_validation_header_allow_empty_type": {
           "type": "boolean",
