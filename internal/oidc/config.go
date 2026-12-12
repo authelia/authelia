@@ -1255,6 +1255,11 @@ func (c *Config) GetBackChannelLogoutLifespan(ctx context.Context) (lifespan tim
 	return c.BackChannelLogoutLifespan
 }
 
+// GetFrontChannelLogoutEnabled returns true as OpenID Connect Front-Channel Logout 1.0 is always advertised.
+func (c *Config) GetFrontChannelLogoutEnabled(ctx context.Context) (enabled bool) {
+	return true
+}
+
 // GetBackChannelLogoutConcurrency returns the number of Back-Channel Logout requests performed concurrently.
 func (c *Config) GetBackChannelLogoutConcurrency(ctx context.Context) (n int) {
 	if c.BackChannelLogoutConcurrency <= 0 {
@@ -1546,6 +1551,7 @@ func (c *Config) GetContext(ctx context.Context) (octx Context) {
 
 var (
 	_ oauthelia2.Configurator                           = (*Config)(nil)
+	_ oauthelia2.FrontChannelLogoutProvider             = (*Config)(nil)
 	_ oauthelia2.RFC8628VerificationURICompleteProvider = (*Config)(nil)
 	_ oauthelia2.RFC8628UserCodeSubjectBindingProvider  = (*Config)(nil)
 	_ jwt.EnableRSA15KeyManagementProvider              = (*Config)(nil)

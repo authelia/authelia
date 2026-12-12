@@ -487,10 +487,10 @@ type Provider interface {
 	// LoadOAuth2SessionIDLatest returns the highest id of the session id mappings, or 0 when there are none.
 	LoadOAuth2SessionIDLatest(ctx context.Context) (id int, err error)
 
-	// EndOAuth2Session ends every OpenID Connect session of the issuer and session public identifier, returning their
-	// session identifiers. Each ended session is recorded with a task of the kind model.OAuth2SessionLogoutTaskKindRevoke
-	// using the schedule, and its mappings are removed.
-	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (sids []string, err error)
+	// EndOAuth2Session ends every OpenID Connect session of the issuer and session public identifier, returning them
+	// with the identifiers of the clients which participated. Each ended session is recorded with a task of the kind
+	// model.OAuth2SessionLogoutTaskKindRevoke using the schedule, and its mappings are removed.
+	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (ended []model.OAuth2SessionEnded, err error)
 
 	// IsOAuth2SessionEnded returns true if the OpenID Connect session with the session identifier has ended, reading
 	// the record with a shared lock within a transaction.

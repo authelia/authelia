@@ -345,13 +345,16 @@ See also [Beta 10](#beta-10).
 
 #### OpenID Connect Front-Channel Logout 1.0
 
-{{< roadmap-status >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 For more information see the [OpenID Connect 1.0] website for the [OpenID Connect Front-Channel Logout 1.0]
 specification.
 
-Should be implemented at the same time, or just after
-[OpenID Connect Dynamic Client Registration 1.0](#openid-connect-dynamic-client-registration-10).
+The provider discovery metadata, the `frontchannel_logout_uri` and `frontchannel_logout_session_required` client
+metadata, and the notification of every participating client with a `frontchannel_logout_uri` configured via hidden
+iframes when the End-User signs out in the browser are implemented. Sessions which end by expiring, through inactivity,
+or by being revoked have no browser to load the iframes and are not notified by this mechanism, see
+[OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10).
 
 See also [Beta 10](#beta-10).
 

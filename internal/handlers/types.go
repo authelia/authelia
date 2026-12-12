@@ -230,8 +230,9 @@ type bodyLogout struct {
 }
 
 type bodyLogoutResponse struct {
-	SafeTargetURL bool   `json:"safeTargetURL"`
-	RedirectURL   string `json:"redirectURL,omitempty"`
+	SafeTargetURL          bool     `json:"safeTargetURL"`
+	RedirectURL            string   `json:"redirectURL,omitempty"`
+	FrontChannelLogoutURIs []string `json:"frontChannelLogoutURIs,omitempty"`
 }
 
 type bodyLogoutPendingResponse struct {

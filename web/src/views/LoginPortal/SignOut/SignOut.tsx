@@ -19,6 +19,12 @@ import { PortalSearch } from "@root/router/Search";
 import { queryClient } from "@services/QueryClient";
 import { cancelSignOut, getSignOutPending, signOut } from "@services/SignOut";
 
+const FrontChannelLogoutTimeout = 5000;
+
+const StandardRedirectDelay = 2000;
+
+type Frame = { id: number; uri: string };
+
 type Status = "checking" | "confirming" | "signing-out";
 
 const SignOut = function () {
@@ -36,6 +42,9 @@ const SignOut = function () {
     const [client, setClient] = useState<string>();
     const [redirect, setRedirect] = useState(false);
     const [target, setTarget] = useState<string>();
+    const [frames, setFrames] = useState<Frame[]>([]);
+    const [loaded, setLoaded] = useState<ReadonlySet<number>>(() => new Set());
+    const redirectedRef = useRef(false);
     const signOutErrorRef = useRef(() => createErrorNotification(translate("There was an issue signing out")));
 
     useEffect(() => {
@@ -112,9 +121,16 @@ const SignOut = function () {
                     setTarget(redirectionURL);
                 }
 
-                timeoutId = setTimeout(() => {
-                    setRedirect(true);
-                }, 2000);
+                const uris = res?.frontChannelLogoutURIs ?? [];
+
+                setFrames(uris.map((uri, id) => ({ id, uri })));
+
+                timeoutId = setTimeout(
+                    () => {
+                        setRedirect(true);
+                    },
+                    uris.length > 0 ? FrontChannelLogoutTimeout : StandardRedirectDelay,
+                );
             } catch (err) {
                 if (axios.isCancel(err)) return;
                 console.error(err);
@@ -130,11 +146,18 @@ const SignOut = function () {
         };
     }, [status, confirmed, flowID, redirectionURL]);
 
+    const allLoaded = frames.length > 0 && loaded.size >= frames.length;
+
     useEffect(() => {
-        if (redirect) {
+        if ((redirect || allLoaded) && !redirectedRef.current) {
+            redirectedRef.current = true;
             handleRedirection();
         }
-    }, [redirect, handleRedirection]);
+    }, [redirect, allLoaded, handleRedirection]);
+
+    const handleFrameLoad = useCallback((index: number) => {
+        setLoaded((previous) => (previous.has(index) ? previous : new Set(previous).add(index)));
+    }, []);
 
     const handleConfirm = useCallback(() => {
         setConfirmed(true);
@@ -180,6 +203,15 @@ const SignOut = function () {
     return (
         <MinimalLayout title={translate("Sign out")}>
             <p className="p-2">{translate("You're being signed out and redirected")}...</p>
+            {frames.map((frame) => (
+                <iframe
+                    key={frame.id}
+                    src={frame.uri}
+                    title={translate("Front-Channel Logout")}
+                    hidden
+                    onLoad={() => handleFrameLoad(frame.id)}
+                />
+            ))}
         </MinimalLayout>
     );
 };

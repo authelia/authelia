@@ -6,7 +6,8 @@ import { FlowID } from "@constants/SearchParams";
 import { LogoutPath } from "@services/Api";
 import { DeleteWithOptionalResponse, Get, PostWithOptionalResponse } from "@services/Client";
 
-export type SignOutResponse = { redirectURL?: string; safeTargetURL: boolean } | undefined;
+export type SignOutResponse =
+    { frontChannelLogoutURIs?: string[]; redirectURL?: string; safeTargetURL: boolean } | undefined;
 
 export type SignOutBody = {
     flowID?: string;

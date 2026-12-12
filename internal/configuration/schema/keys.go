@@ -355,6 +355,8 @@ var Keys = []string{
 	"identity_providers.oidc.clients[].consent_mode",
 	"identity_providers.oidc.clients[].device_code_verification_uri_complete",
 	"identity_providers.oidc.clients[].disable_refresh_token_rotation",
+	"identity_providers.oidc.clients[].frontchannel_logout_session_required",
+	"identity_providers.oidc.clients[].frontchannel_logout_uri",
 	"identity_providers.oidc.clients[].grant_types",
 	"identity_providers.oidc.clients[].id_token_encrypted_response_alg",
 	"identity_providers.oidc.clients[].id_token_encrypted_response_enc",

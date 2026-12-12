@@ -508,9 +508,9 @@ These endpoints implement OpenID Connect 1.0 Provider specifications.
 
 ## Logout
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0] and [OpenID Connect Back-Channel Logout 1.0].
-[OpenID Connect Front-Channel Logout 1.0] and [OpenID Connect Session Management 1.0], including the
-`check_session_iframe`, are not supported.
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0], and
+[OpenID Connect Front-Channel Logout 1.0]. [OpenID Connect Session Management 1.0], including the
+`check_session_iframe`, is not supported.
 
 ### End Session
 
@@ -610,6 +610,31 @@ component. A client such as a native or single page application which only runs 
 Authelia can reach, so it can't be logged out by this mechanism. The
 [special_use_address_guard](../../configuration/identity-providers/openid-connect/provider.md#special_use_address_guard)
 applies to the deliveries, so a client reachable at a loopback or private address must be permitted by it.
+
+### Front-Channel Logout
+
+When the End-User signs out in their browser, either via the Authelia portal, by switching user, or via the
+[End Session] endpoint, every participating client configured with a [frontchannel_logout_uri] is notified by the
+End-User's browser. A client participates in a session once it has been issued an ID Token for it. The sign out page
+loads the `frontchannel_logout_uri` of each of these clients in a hidden iframe, and redirects the End-User once every
+iframe has loaded or after 5 seconds, whichever comes first. When [frontchannel_logout_session_required] is `true` the
+`iss` and `sid` query parameters are added to the URI, where the `sid` is the same value as the `sid` claim of the ID
+Tokens issued to that client.
+
+Front-Channel Logout only occurs when the End-User signs out in the browser. Sessions which end by expiring, through
+inactivity, or by being revoked have no browser to load the iframes, and are not currently notified by either mechanism,
+see [Back-Channel Logout](#back-channel-logout) for which sessions send Logout Tokens.
+
+Browsers which block third-party cookies may prevent a client from clearing its session within the iframe as the
+request is made in a third-party context. Back-Channel Logout is recommended alongside Front-Channel Logout for this
+reason.
+
+As the `frontchannel_logout_uri` is loaded in an iframe on the sign out page, a custom
+[csp_template](../../configuration/miscellaneous/server.md#csp_template) must use the
+`${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}` placeholder as the entire value of the `frame-src` directive for it to
+function.
+
+The provider discovery metadata advertises `frontchannel_logout_supported` and `frontchannel_logout_session_supported`.
 
 ## Security
 
@@ -731,7 +756,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |   Complete    |                                              N/A                                              |
 |                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                              N/A                                              |
 |                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                              N/A                                              |
-|                                     [OpenID Connect Front-Channel Logout 1.0]                                      |     None      |                                              N/A                                              |
+|                                     [OpenID Connect Front-Channel Logout 1.0]                                      |   Complete    |                                              N/A                                              |
 |                                      [OpenID Connect Back-Channel Logout 1.0]                                      |   Complete    |                                              N/A                                              |
 |                                       [OpenID Connect 1.0 User Registration]                                       |     None      |                                              N/A                                              |
 |                [OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0] (CIBA)                 |     None      |                                              N/A                                              |
@@ -836,6 +861,8 @@ either implemented, have our eye on, or are refusing to implement.
 [End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
 [post_logout_redirect_uris]: ../../configuration/identity-providers/openid-connect/clients.md#post_logout_redirect_uris
 [backchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#backchannel_logout_uri
+[frontchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_uri
+[frontchannel_logout_session_required]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_session_required
 [Proof Key for Code Exchange]: https://www.rfc-editor.org/rfc/rfc7636.html
 [Client Authentication]: https://datatracker.ietf.org/doc/html/rfc6749#section-2.3
 [Client Type]: https://oauth.net/2/client-types/

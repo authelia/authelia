@@ -538,10 +538,10 @@ func (mr *MockStorageMockRecorder) DenyOAuth2DeviceCodeSession(ctx, signature, c
 }
 
 // EndOAuth2Session mocks base method.
-func (m *MockStorage) EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) ([]string, error) {
+func (m *MockStorage) EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) ([]model.OAuth2SessionEnded, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "EndOAuth2Session", ctx, issuer, publicID, schedule)
-	ret0, _ := ret[0].([]string)
+	ret0, _ := ret[0].([]model.OAuth2SessionEnded)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

@@ -43,6 +43,7 @@
 	"Failed to redirect you": "Failed to redirect you",
 	"Failed to revoke the One-Time Code": "Failed to revoke the One-Time Code",
 	"Failed to revoke the Token": "Failed to revoke the Token",
+	"Front-Channel Logout": "Front-Channel Logout",
 	"Group already exists": "Group already exists",
 	"Group name is required": "Group name is required",
 	"Group not found": "Group not found",

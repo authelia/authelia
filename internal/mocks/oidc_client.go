@@ -389,6 +389,34 @@ func (mr *MockOIDCClientMockRecorder) GetEnforcePKCEChallengeMethod() *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetEnforcePKCEChallengeMethod", reflect.TypeOf((*MockOIDCClient)(nil).GetEnforcePKCEChallengeMethod))
 }
 
+// GetFrontChannelLogoutSessionRequired mocks base method.
+func (m *MockOIDCClient) GetFrontChannelLogoutSessionRequired() bool {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetFrontChannelLogoutSessionRequired")
+	ret0, _ := ret[0].(bool)
+	return ret0
+}
+
+// GetFrontChannelLogoutSessionRequired indicates an expected call of GetFrontChannelLogoutSessionRequired.
+func (mr *MockOIDCClientMockRecorder) GetFrontChannelLogoutSessionRequired() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFrontChannelLogoutSessionRequired", reflect.TypeOf((*MockOIDCClient)(nil).GetFrontChannelLogoutSessionRequired))
+}
+
+// GetFrontChannelLogoutURI mocks base method.
+func (m *MockOIDCClient) GetFrontChannelLogoutURI() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetFrontChannelLogoutURI")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// GetFrontChannelLogoutURI indicates an expected call of GetFrontChannelLogoutURI.
+func (mr *MockOIDCClientMockRecorder) GetFrontChannelLogoutURI() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFrontChannelLogoutURI", reflect.TypeOf((*MockOIDCClient)(nil).GetFrontChannelLogoutURI))
+}
+
 // GetGrantTypes mocks base method.
 func (m *MockOIDCClient) GetGrantTypes() oauth2.Arguments {
 	m.ctrl.T.Helper()

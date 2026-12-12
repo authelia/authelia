@@ -175,7 +175,7 @@ func TestSessionIDCollector(t *testing.T) {
 			found: map[string][]bool{"pid1": {false}},
 			setup: func(storage *mocks.MockStorage) {
 				expectSessionIDsOldest(storage, 0, 100, r1, r1b)
-				storage.EXPECT().EndOAuth2Session(gomock.Any(), r1.Issuer, r1.PublicID, gomock.Any()).Return([]string{r1.SessionID.String(), r1b.SessionID.String()}, nil)
+				storage.EXPECT().EndOAuth2Session(gomock.Any(), r1.Issuer, r1.PublicID, gomock.Any()).Return([]model.OAuth2SessionEnded{{SessionID: r1.SessionID.String()}, {SessionID: r1b.SessionID.String()}}, nil)
 				storage.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), r1.SessionID.String()).Return(nil)
 				storage.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), r1b.SessionID.String()).Return(nil)
 			},
@@ -187,7 +187,7 @@ func TestSessionIDCollector(t *testing.T) {
 			setup: func(storage *mocks.MockStorage) {
 				expectSessionIDsOldest(storage, 0, 100, r1, r2, r3)
 				storage.EXPECT().EndOAuth2Session(gomock.Any(), r1.Issuer, r1.PublicID, gomock.Any()).Return(nil, errors.New("end failed"))
-				storage.EXPECT().EndOAuth2Session(gomock.Any(), r2.Issuer, r2.PublicID, gomock.Any()).Return([]string{r2.SessionID.String()}, nil)
+				storage.EXPECT().EndOAuth2Session(gomock.Any(), r2.Issuer, r2.PublicID, gomock.Any()).Return([]model.OAuth2SessionEnded{{SessionID: r2.SessionID.String()}}, nil)
 				storage.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), r2.SessionID.String()).Return(errors.New("revoke failed"))
 				expectEnd(storage, r3)
 			},
@@ -279,7 +279,7 @@ func expectSessionIDsOldest(storage *mocks.MockStorage, after, limit int, record
 }
 
 func expectEnd(storage *mocks.MockStorage, record model.OAuth2SessionID) {
-	storage.EXPECT().EndOAuth2Session(gomock.Any(), record.Issuer, record.PublicID, gomock.Any()).Return([]string{record.SessionID.String()}, nil)
+	storage.EXPECT().EndOAuth2Session(gomock.Any(), record.Issuer, record.PublicID, gomock.Any()).Return([]model.OAuth2SessionEnded{{SessionID: record.SessionID.String()}}, nil)
 	storage.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), record.SessionID.String()).Return(nil)
 }
 

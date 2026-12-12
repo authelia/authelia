@@ -1000,6 +1000,12 @@ const (
 		WHERE sid = ? AND kind = ?
 		ORDER BY id;`
 
+	queryFmtSelectOAuth2SessionIDClientIDsBySessionID = `
+		SELECT client_id
+		FROM %s
+		WHERE issuer = ? AND sid = ?
+		ORDER BY id;`
+
 	queryFmtDeleteOAuth2SessionIDClientsBySessionID = `
 		DELETE FROM %s
 		WHERE issuer = ? AND sid = ?;`

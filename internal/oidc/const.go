@@ -338,6 +338,7 @@ const (
 // Paths.
 const (
 	FrontendEndpointPathConsentCompletion = "/consent/completion"
+	FrontendEndpointPathLogout            = "/logout"
 
 	FrontendEndpointPathConsent                    = "/consent/openid"
 	FrontendEndpointPathConsentDecision            = FrontendEndpointPathConsent + "/decision"
