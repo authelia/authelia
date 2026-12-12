@@ -89,6 +89,11 @@ func TestFAPI2SuiteBuilder_Build(t *testing.T) {
 			assert.Equal(t, schema.IdentityProvidersOpenIDConnectClientURIs{tc.redirect}, tc.client.RedirectURIs)
 			assert.Equal(t, []string{"code"}, tc.client.ResponseTypes)
 			assert.Equal(t, []string{"query"}, tc.client.ResponseModes)
+			assert.False(t, tc.client.RequireSignedRequestObject)
+			assert.False(t, tc.client.RequireRequestObjectAudienceAndLifetime)
+			assert.False(t, tc.client.RequestObjectJWTValidationHeaderAllowEmptyType)
+			assert.Equal(t, "", tc.client.RequestObjectSigningAlg)
+			assert.Equal(t, "", tc.client.AuthorizationSignedResponseAlg)
 			assert.Equal(t, []string{"authorization_code", "refresh_token"}, tc.client.GrantTypes)
 			assert.Equal(t, []string{"openid", "offline_access", "profile", "email", "phone", "address"}, tc.client.Scopes)
 			assert.True(t, tc.client.DisableRefreshTokenRotation)
@@ -105,6 +110,65 @@ func TestFAPI2SuiteBuilder_Build(t *testing.T) {
 			assert.Equal(t, tc.kid, tc.client.JSONWebKeys[0].KeyID)
 			assert.Equal(t, tc.alg, tc.client.JSONWebKeys[0].Algorithm)
 			assert.Equal(t, "sig", tc.client.JSONWebKeys[0].Use)
+		})
+	}
+}
+
+func TestFAPI2SuiteBuilder_BuildMessageSigning(t *testing.T) {
+	b := &FAPI2SuiteBuilder{
+		Brand:          "authelia",
+		MessageSigning: true,
+		Version:        "4.40.0",
+		Consent:        "implicit",
+		Policy:         "one_factor",
+		SuiteURL:       &url.URL{Scheme: "https", Host: "conformance.example.com"},
+		AutheliaURL:    &url.URL{Scheme: "https", Host: "auth.example.com"},
+	}
+
+	suite, err := b.Build()
+	require.NoError(t, err)
+
+	alias := "fapi2-message-signing-authelia4400"
+
+	assert.Equal(t, "fapi2-message-signing", suite.Name)
+	assert.Equal(t, "fapi2-message-signing-final-test-plan", suite.Plan.Name)
+	assert.Equal(t, alias, suite.Plan.Alias)
+	assert.Equal(t, "Authelia 4.40.0 FAPI 2.0 Message Signing Test Profile", suite.Plan.Description)
+	assert.Equal(t, &PlanVariant{
+		ClientAuthType:           "private_key_jwt",
+		SenderConstrain:          "dpop",
+		FAPIProfile:              "plain_fapi",
+		FAPIAuthRequestMethod:    "signed_non_repudiation",
+		FAPIResponseMode:         "jarm",
+		OpenID:                   "openid_connect",
+		AuthorizationRequestType: "simple",
+		GrantManagement:          "disabled",
+	}, suite.Plan.Variant)
+
+	require.Len(t, suite.Clients, 2)
+
+	testCases := []struct {
+		name   string
+		client schema.IdentityProvidersOpenIDConnectClient
+		id     string
+		alg    string
+	}{
+		{"ShouldBuildPrimary", suite.Clients[0], "conformance-test-" + alias, "PS256"},
+		{"ShouldBuildAlternate", suite.Clients[1], "conformance-test-" + alias + "-alt", "ES256"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.id, tc.client.ID)
+			assert.Equal(t, []string{"jwt"}, tc.client.ResponseModes)
+			assert.True(t, tc.client.RequireSignedRequestObject)
+			assert.True(t, tc.client.RequireRequestObjectAudienceAndLifetime)
+			assert.True(t, tc.client.RequestObjectJWTValidationHeaderAllowEmptyType)
+			assert.Equal(t, tc.alg, tc.client.RequestObjectSigningAlg)
+			assert.Equal(t, "PS256", tc.client.AuthorizationSignedResponseAlg)
+			assert.Equal(t, "PS256", tc.client.IDTokenSignedResponseAlg)
+			assert.True(t, tc.client.RequirePushedAuthorizationRequests)
+			assert.True(t, tc.client.DPoPBoundAccessTokens)
 		})
 	}
 }
@@ -200,5 +264,9 @@ func TestFAPI2Builders(t *testing.T) {
 	suiteURL := &url.URL{Scheme: "https", Host: "conformance.example.com"}
 	autheliaURL := &url.URL{Scheme: "https", Host: "auth.example.com"}
 
-	assert.Len(t, FAPI2Builders("4.40.0", "implicit", "one_factor", "authelia", suiteURL, autheliaURL), 1)
+	builders := FAPI2Builders("4.40.0", "implicit", "one_factor", "authelia", suiteURL, autheliaURL)
+
+	require.Len(t, builders, 2)
+	assert.Equal(t, NameFAPI2SecurityProfile, builders[0].Name())
+	assert.Equal(t, NameFAPI2MessageSigning, builders[1].Name())
 }

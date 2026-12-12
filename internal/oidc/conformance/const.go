@@ -53,6 +53,9 @@ var (
 const (
 	// NameFAPI2SecurityProfile is the builder name of the FAPI 2.0 Security Profile.
 	NameFAPI2SecurityProfile = "fapi2-security-profile"
+
+	// NameFAPI2MessageSigning is the builder name of the FAPI 2.0 Message Signing profile.
+	NameFAPI2MessageSigning = "fapi2-message-signing"
 )
 
 // fapi2RedirectURIQuerySuffix is the query the FAPI 2.0 plans append to the second client's redirect_uri, which must be
