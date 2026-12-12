@@ -7,6 +7,7 @@ package suites
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -80,20 +81,16 @@ func (s *ConformanceSuite) SetupSuite() {
 
 		s.browsers = append(s.browsers, browser)
 
-		modules := created.Modules
-
-		if plan.Module != "" {
-			modules = ConformanceModulesNamed(created.Modules, plan.Module)
-
-			s.Require().NotEmptyf(modules, "the '%s' plan has no '%s' module", plan.Name, plan.Module)
+		for module := range plan.ModuleProviders {
+			s.Require().Truef(slices.ContainsFunc(created.Modules, func(m ConformancePlanModule) bool { return m.TestModule == module }), "the '%s' plan has no '%s' module", plan.Name, module)
 		}
 
 		var runner *ConformanceRunner
 
 		if plan.Provider != "" {
-			runner = NewConformanceRelyingPartyRunner(s.client, browser, created.ID, modules, plan.Provider)
+			runner = NewConformanceRelyingPartyRunner(s.client, browser, created.ID, created.Modules, plan.Provider, plan.ModuleProviders)
 		} else {
-			runner = NewConformanceRunner(s.client, browser, created.ID, modules)
+			runner = NewConformanceRunner(s.client, browser, created.ID, created.Modules)
 		}
 
 		runner.debug = suiteDebug()

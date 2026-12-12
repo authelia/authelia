@@ -110,11 +110,9 @@ func (s *OIDCConformanceSuite) TestRelyingPartyBasicFormPost() {
 	s.assertPlan(conformance.NameRelyingPartyBasicFormPost)
 }
 
-// TestRelyingPartyConfig runs the Config RP certification profile, each module of which is run in a plan of its own.
+// TestRelyingPartyConfig runs the Config RP certification profile.
 func (s *OIDCConformanceSuite) TestRelyingPartyConfig() {
-	for _, module := range conformance.RelyingPartyConfigModules {
-		s.assertPlan(module.BuilderName())
-	}
+	s.assertPlan(conformance.NameRelyingPartyConfig)
 }
 
 func TestOIDCConformanceSuite(t *testing.T) {
@@ -137,26 +135,18 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 		plan     string
 		variant  bool
 		provider string
-		module   string
+		modules  int
 	}{
-		conformance.NameConfig:                    {"oidcc-config-certification-test-plan", false, "", ""},
-		conformance.NameBasic:                     {"oidcc-basic-certification-test-plan", true, "", ""},
-		conformance.NameBasicFormPost:             {"oidcc-formpost-basic-certification-test-plan", true, "", ""},
-		conformance.NameHybrid:                    {"oidcc-hybrid-certification-test-plan", true, "", ""},
-		conformance.NameHybridFormPost:            {"oidcc-formpost-hybrid-certification-test-plan", true, "", ""},
-		conformance.NameImplicit:                  {"oidcc-implicit-certification-test-plan", true, "", ""},
-		conformance.NameImplicitFormPost:          {"oidcc-formpost-implicit-certification-test-plan", true, "", ""},
-		conformance.NameRelyingPartyBasic:         {"oidcc-client-basic-certification-test-plan", true, "conformance-rp-basic", ""},
-		conformance.NameRelyingPartyBasicFormPost: {"oidcc-client-formpost-basic-certification-test-plan", true, "conformance-rp-basic-form-post", ""},
-	}
-
-	for _, module := range conformance.RelyingPartyConfigModules {
-		expected[module.BuilderName()] = struct {
-			plan     string
-			variant  bool
-			provider string
-			module   string
-		}{"oidcc-client-config-certification-test-plan", true, "conformance-" + module.BuilderName(), module.Name}
+		conformance.NameConfig:                    {"oidcc-config-certification-test-plan", false, "", 0},
+		conformance.NameBasic:                     {"oidcc-basic-certification-test-plan", true, "", 0},
+		conformance.NameBasicFormPost:             {"oidcc-formpost-basic-certification-test-plan", true, "", 0},
+		conformance.NameHybrid:                    {"oidcc-hybrid-certification-test-plan", true, "", 0},
+		conformance.NameHybridFormPost:            {"oidcc-formpost-hybrid-certification-test-plan", true, "", 0},
+		conformance.NameImplicit:                  {"oidcc-implicit-certification-test-plan", true, "", 0},
+		conformance.NameImplicitFormPost:          {"oidcc-formpost-implicit-certification-test-plan", true, "", 0},
+		conformance.NameRelyingPartyBasic:         {"oidcc-client-basic-certification-test-plan", true, "conformance-rp-basic", 0},
+		conformance.NameRelyingPartyBasicFormPost: {"oidcc-client-formpost-basic-certification-test-plan", true, "conformance-rp-basic-form-post", 0},
+		conformance.NameRelyingPartyConfig:        {"oidcc-client-config-certification-test-plan", true, "conformance-rp-config", 3},
 	}
 
 	require.Len(t, plans, len(expected))
@@ -189,7 +179,7 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 		assert.Equalf(t, want.plan, plan.PlanName, "the '%s' profile lost its conformance plan name", plan.Name)
 		assert.NotEmptyf(t, plan.Plan.Alias, "the '%s' profile lost its alias", plan.Name)
 		assert.Equalf(t, want.provider, plan.Provider, "the '%s' profile lost its provider", plan.Name)
-		assert.Equalf(t, want.module, plan.Module, "the '%s' profile lost its module", plan.Name)
+		assert.Lenf(t, plan.ModuleProviders, want.modules, "the '%s' profile lost the providers of its modules", plan.Name)
 
 		if want.provider != "" {
 			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
@@ -205,6 +195,15 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 			assert.Equal(t, plan.Plan.Client.Secret, provider.ClientSecret)
 			assert.Equal(t, oidcConformanceBaseURL+"/test/a/"+plan.Plan.Alias+"/", provider.Issuer)
 			assert.Equal(t, oidcConformanceAutheliaURL+"/api/identity/"+plan.Provider+"/callback", plan.Plan.Client.RedirectURI)
+
+			for module, id := range plan.ModuleProviders {
+				own, ok := providers[id]
+				require.Truef(t, ok, "the '%s' module's provider '%s' is not in the generated configuration", module, id)
+
+				assert.Equal(t, provider.Issuer, own.Issuer)
+				assert.Equal(t, provider.ClientID, own.ClientID)
+				assert.Equal(t, provider.ClientSecret, own.ClientSecret)
+			}
 
 			continue
 		}

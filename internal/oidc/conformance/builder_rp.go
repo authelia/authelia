@@ -15,13 +15,14 @@ import (
 
 // RelyingPartyBuilder builds a Suite which asserts the conformance of Authelia as an OpenID Connect 1.0 Relying Party.
 // Its plan's client is the external provider registration Authelia uses, and its providers are what Authelia is
-// configured with to use the conformance suite as that external provider.
+// configured with to use the conformance suite as that external provider. Every provider shares the issuer and the
+// client of the plan, and only the first of them has its redirect URI registered with the plan.
 type RelyingPartyBuilder struct {
 	Brand       string
 	Name        string
 	Friendly    string
 	Version     string
-	Module      string
+	Modules     []RelyingPartyModule
 	SuiteURL    *url.URL
 	AutheliaURL *url.URL
 }
@@ -31,10 +32,27 @@ func (b *RelyingPartyBuilder) Description(release string) string {
 	return fmt.Sprintf("Authelia %s %s Relying Party Certification Profile", release, b.Friendly)
 }
 
-// ProviderID returns the id of the provider Authelia is configured with for this builder. It is independent of the
-// version so the sign in button the suite drives has a stable identifier.
+// ProviderID returns the id of the provider which runs every module without a provider of its own. It is independent
+// of the version so the sign in button the suite drives has a stable identifier.
 func (b *RelyingPartyBuilder) ProviderID() string {
 	return "conformance-" + b.Name
+}
+
+// ModuleProviders returns the ids of the providers of the modules which have one of their own, by the name of the module.
+func (b *RelyingPartyBuilder) ModuleProviders() (providers map[string]string) {
+	for _, module := range b.Modules {
+		if providers == nil {
+			providers = make(map[string]string, len(b.Modules))
+		}
+
+		providers[module.Name] = b.moduleProviderID(module)
+	}
+
+	return providers
+}
+
+func (b *RelyingPartyBuilder) moduleProviderID(module RelyingPartyModule) string {
+	return b.ProviderID() + "-" + module.Suffix
 }
 
 // Build returns the Suite for this builder.
@@ -46,13 +64,13 @@ func (b *RelyingPartyBuilder) Build() Suite {
 		RequestType:        "plain_http_request",
 	}
 
-	switch {
-	case b.Module != "":
+	switch b.Name {
+	case NameRelyingPartyConfig:
 		apiname, mode = "oidcc-client-config-certification-test-plan", "query"
 		variant.ClientAuthType, variant.ResponseMode = "client_secret_basic", "default"
-	case b.Name == NameRelyingPartyBasic:
+	case NameRelyingPartyBasic:
 		apiname, mode = "oidcc-client-basic-certification-test-plan", "query"
-	case b.Name == NameRelyingPartyBasicFormPost:
+	case NameRelyingPartyBasicFormPost:
 		apiname, mode = "oidcc-client-formpost-basic-certification-test-plan", "form_post"
 	}
 
@@ -91,30 +109,25 @@ func (b *RelyingPartyBuilder) Build() Suite {
 		},
 	}
 
+	for _, module := range b.Modules {
+		provider := suite.Providers[0]
+
+		provider.ID = b.moduleProviderID(module)
+		provider.Name = fmt.Sprintf("%s (%s)", b.Friendly, module.Suffix)
+		provider.Scopes = append([]string(nil), provider.Scopes...)
+
+		suite.Providers = append(suite.Providers, provider)
+	}
+
 	return suite
 }
 
 // RelyingPartyBuilders returns the conformance suite builders for every Relying Party profile Authelia is tested
 // against, in a fixed order.
-func RelyingPartyBuilders(version, brand string, suiteURL, autheliaURL *url.URL) (builders []*RelyingPartyBuilder) {
-	builders = make([]*RelyingPartyBuilder, 0, 2+len(RelyingPartyConfigModules))
-
-	builders = append(builders,
-		&RelyingPartyBuilder{Brand: brand, Name: NameRelyingPartyBasic, Friendly: "Basic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
-		&RelyingPartyBuilder{Brand: brand, Name: NameRelyingPartyBasicFormPost, Friendly: "Form Post Basic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
-	)
-
-	for _, module := range RelyingPartyConfigModules {
-		builders = append(builders, &RelyingPartyBuilder{
-			Brand:       brand,
-			Name:        module.BuilderName(),
-			Friendly:    fmt.Sprintf("Config RP (%s)", module.Suffix),
-			Version:     version,
-			SuiteURL:    suiteURL,
-			AutheliaURL: autheliaURL,
-			Module:      module.Name,
-		})
+func RelyingPartyBuilders(version, brand string, suiteURL, autheliaURL *url.URL) []*RelyingPartyBuilder {
+	return []*RelyingPartyBuilder{
+		{Brand: brand, Name: NameRelyingPartyBasic, Friendly: "Basic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
+		{Brand: brand, Name: NameRelyingPartyBasicFormPost, Friendly: "Form Post Basic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
+		{Brand: brand, Name: NameRelyingPartyConfig, Friendly: "Config RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, Modules: RelyingPartyDiscoveryModules},
 	}
-
-	return builders
 }

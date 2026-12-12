@@ -36,20 +36,17 @@ const (
 	// NameRelyingPartyBasicFormPost is the builder name of the Basic RP profile using the form post response mode.
 	NameRelyingPartyBasicFormPost = "rp-basic-form-post"
 
-	// NameRelyingPartyConfig is the prefix of the builder names of the Config RP profile, which has a builder for each
-	// of its modules.
+	// NameRelyingPartyConfig is the builder name of the Config RP profile.
 	NameRelyingPartyConfig = "rp-config"
 )
 
 var (
-	// RelyingPartyConfigModules are the modules of the Config RP profile in the order of its plan.
-	RelyingPartyConfigModules = []RelyingPartyModule{
+	// RelyingPartyDiscoveryModules are the modules of the Config RP profile which only finish once Authelia has requested
+	// the discovery document. Authelia resolves a provider once, so each of them needs a provider nothing else has used.
+	RelyingPartyDiscoveryModules = []RelyingPartyModule{
 		{Suffix: "discovery", Name: "oidcc-client-test-discovery-openid-config"},
 		{Suffix: "jwks", Name: "oidcc-client-test-discovery-jwks-uri-keys"},
 		{Suffix: "issuer", Name: "oidcc-client-test-discovery-issuer-mismatch"},
-		{Suffix: "sig-none", Name: "oidcc-client-test-idtoken-sig-none"},
-		{Suffix: "signing", Name: "oidcc-client-test-signing-key-rotation-just-before-signing"},
-		{Suffix: "rotation", Name: "oidcc-client-test-signing-key-rotation"},
 	}
 )
 

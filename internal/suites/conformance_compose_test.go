@@ -67,6 +67,22 @@ func TestOIDCConformanceComposeFiles(t *testing.T) {
 	}
 }
 
+func TestOIDCConformanceComposeAllowsProvidersToShareAnIssuer(t *testing.T) {
+	data, err := os.ReadFile("OIDCConformance/compose.yml")
+	require.NoError(t, err)
+
+	compose := struct {
+		Services map[string]struct {
+			Environment map[string]string `yaml:"environment"`
+		} `yaml:"services"`
+	}{}
+
+	require.NoError(t, yaml.Unmarshal(data, &compose))
+
+	assert.Equal(t, "true", compose.Services["authelia-backend"].Environment["X_AUTHELIA_DEV_EXTID_OPENID_CONNECT_ALLOW_DUPLICATE_ISSUER"],
+		"the providers of the Config RP plan share its issuer, which Authelia otherwise refuses to start with")
+}
+
 func TestOIDCConformanceServedByThePortal(t *testing.T) {
 	base, err := url.ParseRequestURI(oidcConformanceBaseURL)
 	require.NoError(t, err)
