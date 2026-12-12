@@ -669,12 +669,12 @@ IP address may change and there is no technical way to enforce this check after 
 have been issued. See [ADR1](../../../reference/architecture-decision-log/1.md) for more information.
 
 At the Token Endpoint the request comes from the client and not the user, so the IP address of the user is not known
-and these rules are never matched against the IP address of the client. When the grant was authorized by the user for
-the same client, such as the Authorization Code, Refresh Token, and Device Authorization grants, the rules were already
-evaluated against the IP address of the user and a rule with networks which matches the user skips the check. When it
-was not, such as for a Token Exchange, a rule with networks which matches the user is treated as possibly applying: the
-required level is the strictest of those rules and the rule that would otherwise decide (the first matching rule without
-networks, or the [default_policy](#default_policy)).
+and these rules are never matched against the IP address of the client. Instead, for every grant type including the
+Authorization Code, Refresh Token, Device Authorization, and Token Exchange grants, a rule with networks which matches
+the user is treated as possibly applying: the required level is the strictest of those rules and the rule that would
+otherwise decide (the first matching rule without networks, or the [default_policy](#default_policy)). This means a
+rule with networks can never lower the required level at the Token Endpoint, and a policy which only permits a user
+through a rule with networks never permits tokens to be issued to that user.
 {{< /callout >}}
 
 _**Situational Note:** Either this option or the [subject](#subject) must be configured or this rule is considered

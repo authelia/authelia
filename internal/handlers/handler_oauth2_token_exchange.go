@@ -315,7 +315,7 @@ func handleOAuth2TokenExchangeAuthenticationLevel(ctx *middlewares.AutheliaCtx, 
 func handleOAuth2TokenExchangeAuthorizationPolicy(ctx *middlewares.AutheliaCtx, client oidc.Client, session *oidc.Session, details *authentication.UserDetailsExtended) (err error) {
 	have := handleOAuth2TokenExchangeAuthenticationLevel(ctx, session)
 
-	_, required, _ := getOAuth2TokenEndpointRequiredLevel(client, details, false)
+	_, required := getOAuth2TokenEndpointRequiredLevel(client, details)
 
 	if required == authorization.Denied {
 		return oauthelia2.ErrInvalidGrant.WithHint("The client's authorization policy does not permit this user.")

@@ -261,15 +261,9 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, requester oauthelia2.Ac
 		return nil, err
 	}
 
-	policy, required, determined := getOAuth2TokenEndpointRequiredLevel(client, detailer, true)
+	policy, required := getOAuth2TokenEndpointRequiredLevel(client, detailer)
 
 	switch {
-	case !determined:
-		ctx.GetLogger().
-			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID(), logging.FieldAuthorizationPolicy: policy.Name}).
-			Debug("Access Request client authorization policy check skipped as the policy depends on the network of the user")
-
-		return detailer, nil
 	case required == authorization.Denied:
 		err = oauthelia2.ErrInvalidGrant.WithDebug("The client authorization policy does not permit the user the grant was issued to.")
 	case session.AuthenticationLevel != authentication.NotAuthenticated && !authorization.IsAuthLevelSufficient(session.AuthenticationLevel, required):
@@ -286,16 +280,8 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, requester oauthelia2.Ac
 	return nil, err
 }
 
-func getOAuth2TokenEndpointRequiredLevel(client oidc.Client, detailer oidc.UserDetailer, interactive bool) (policy oidc.ClientAuthorizationPolicy, required authorization.Level, determined bool) {
+func getOAuth2TokenEndpointRequiredLevel(client oidc.Client, detailer oidc.UserDetailer) (policy oidc.ClientAuthorizationPolicy, required authorization.Level) {
 	policy = client.GetAuthorizationPolicy()
 
-	subject := authorization.Subject{Username: detailer.GetUsername(), Groups: detailer.GetGroups()}
-
-	if interactive {
-		required, determined = policy.GetRequiredLevelWithoutNetwork(subject)
-
-		return policy, required, determined
-	}
-
-	return policy, policy.GetRequiredLevelStrictestNetwork(subject), true
+	return policy, policy.GetRequiredLevelStrictestNetwork(authorization.Subject{Username: detailer.GetUsername(), Groups: detailer.GetGroups()})
 }
