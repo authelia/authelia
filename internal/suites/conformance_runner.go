@@ -62,10 +62,33 @@ var (
 		"oidcc-login-hint":                {ClearCookies: true},
 		"oidcc-prompt-none-not-logged-in": {ClearCookies: true},
 		"oidcc-ui-locales":                {ClearCookies: true},
+
+		// Authelia requires pushed authorization requests, so it must show its own error page for an authorization
+		// request made without one. This is the page the module's screenshot placeholder asks for.
+		"fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails": {Assert: conformanceAssertErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+
+		// The module completes a flow with a request_uri and then sends the browser back to the same authorization URL,
+		// which Authelia must refuse on its error page as the request_uri is one-time use.
+		"fapi2-security-profile-final-par-attempt-reuse-request_uri": {Revisit: true, Screenshot: ConformanceScreenshotErrorPage},
+
+		// The request_uri was pushed by the other client, so Authelia must refuse it on its error page.
+		"fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client": {Screenshot: ConformanceScreenshotErrorPage},
+
+		// The module sleeps while WAITING until the request_uri expires, which is the five minute lifespan of a pushed
+		// authorization request, before sending the browser to it, so it outlasts both the patience and the timeout.
+		"fapi2-security-profile-final-par-attempt-to-use-expired-request_uri": {Screenshot: ConformanceScreenshotErrorPage, Patience: 6 * time.Minute, Timeout: 8 * time.Minute},
+
+		// The module sleeps for 62 seconds while WAITING after the callback, before redeeming the authorization code.
+		"fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code": {Patience: 2 * time.Minute},
+
+		// The module visits the authorization endpoint twice with the same request_uri and fails if the user signs in on
+		// the first visit, so the first leg stops at the sign in form and no session may carry over from earlier modules.
+		"fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds": {ClearCookies: true, DeferSignIn: true},
 	}
 
 	conformanceUnattended = map[string]string{
-		"oidcc-server-rotate-keys": "requires the provider's signing keys to be rotated by hand while the module waits",
+		"oidcc-server-rotate-keys":                                 "requires the provider's signing keys to be rotated by hand while the module waits",
+		"fapi2-security-profile-final-user-rejects-authentication": "requires the user to cancel the authentication or consent by hand, which the unattended runner cannot do",
 	}
 )
 
@@ -100,6 +123,40 @@ type ConformanceOverride struct {
 	// Screenshot is the page this module's screenshot placeholder asks for. A placeholder is only filled with a capture
 	// of that page, so one from a module without it is left unfilled and the module stalls.
 	Screenshot ConformanceScreenshot
+
+	// Revisit drives a URL again each time the module asks for it, rather than once. The suite forgets a URL once it is
+	// reported visited, so it only appears again when the module sends the browser back to it, as the modules which
+	// reuse a request_uri do.
+	Revisit bool
+
+	// DeferSignIn stops the first leg at Authelia's sign in form rather than signing in, for the module which checks
+	// that a request_uri is only consumed when the authorization completes. It visits the authorization endpoint twice
+	// with the same request_uri and fails if the user signs in on the first visit. It implies Revisit.
+	DeferSignIn bool
+
+	// Patience is how long the module may stay WAITING without the runner making progress, in place of
+	// conformancePlaceholderTimeout, for the modules which sleep while WAITING until a code or request_uri expires.
+	Patience time.Duration
+
+	// Timeout is how long the module may run, in place of conformanceModuleTimeout, for the modules which sleep for
+	// longer than it allows.
+	Timeout time.Duration
+}
+
+func (o ConformanceOverride) patience() time.Duration {
+	if o.Patience > 0 {
+		return o.Patience
+	}
+
+	return conformancePlaceholderTimeout
+}
+
+func (o ConformanceOverride) timeout() time.Duration {
+	if o.Timeout > 0 {
+		return o.Timeout
+	}
+
+	return conformanceModuleTimeout
 }
 
 // ConformanceScreenshot is a page a module's screenshot placeholder asks for.
@@ -224,10 +281,10 @@ func (r *ConformanceRunner) run(ctx context.Context, name string, module Conform
 
 	parent := ctx
 
-	ctx, cancel := context.WithTimeout(ctx, conformanceModuleTimeout)
-	defer cancel()
-
 	override := conformanceOverrides[module.TestModule]
+
+	ctx, cancel := context.WithTimeout(ctx, override.timeout())
+	defer cancel()
 
 	id, state, err := r.createAndAdvance(ctx, module, override)
 
@@ -343,7 +400,7 @@ func (r *ConformanceRunner) interact(ctx context.Context, id string, override Co
 		}
 
 		if deadline.IsZero() {
-			deadline = time.Now().Add(conformancePlaceholderTimeout)
+			deadline = time.Now().Add(override.patience())
 		}
 
 		progressed, err := r.visitURLs(ctx, id, override, legs, status.URLs)
@@ -368,7 +425,7 @@ func (r *ConformanceRunner) interact(ctx context.Context, id string, override Co
 		}
 
 		if progressed || filled || settled {
-			deadline = time.Now().Add(conformancePlaceholderTimeout)
+			deadline = time.Now().Add(override.patience())
 		} else if time.Now().After(deadline) {
 			return legs.stalled(id)
 		}
@@ -402,6 +459,7 @@ func (r *ConformanceRunner) advance(ctx context.Context, id string, filled bool)
 
 type conformanceLegs struct {
 	visited            map[string]bool
+	deferred           bool
 	count              int
 	errorURL           string
 	screenshot         string
@@ -467,15 +525,40 @@ func (r *ConformanceRunner) visitURLs(ctx context.Context, id string, override C
 			continue
 		}
 
-		legs.visited[uri] = true
+		if !override.Revisit && !override.DeferSignIn {
+			legs.visited[uri] = true
+		}
+
 		progressed = true
 
 		index := legs.count
 		legs.count++
 
-		r.trace.Logf("Driving leg %d at '%s'", index, uri)
+		// The suite's own browser reports a URL visited as soon as it loads it, before it signs in, and a module which
+		// counts the visits of the authorization endpoint when the callback arrives relies on it, so the visit is
+		// reported before the leg is driven for such a module.
+		early := override.DeferSignIn
 
-		leg, err := r.browser.Drive(ctx, index, uri)
+		if early {
+			if err = r.client.Visit(ctx, id, uri); err != nil {
+				return progressed, err
+			}
+		}
+
+		var leg ConformanceLeg
+
+		if override.DeferSignIn && !legs.deferred {
+			legs.deferred = true
+
+			r.trace.Logf("Loading leg %d at '%s' without signing in", index, uri)
+
+			leg, err = r.browser.Load(ctx, index, uri)
+		} else {
+			r.trace.Logf("Driving leg %d at '%s'", index, uri)
+
+			leg, err = r.browser.Drive(ctx, index, uri)
+		}
+
 		if err != nil {
 			return progressed, err
 		}
@@ -490,6 +573,10 @@ func (r *ConformanceRunner) visitURLs(ctx context.Context, id string, override C
 			if err = override.Assert(leg); err != nil {
 				return progressed, err
 			}
+		}
+
+		if early {
+			continue
 		}
 
 		if err = r.client.Visit(ctx, id, uri); err != nil {

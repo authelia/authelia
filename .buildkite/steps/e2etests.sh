@@ -16,10 +16,12 @@ declare -A SUITE_AGENTS=(
 declare -A SUITE_TIMEOUTS=(
   [Kubernetes]="30"
   [OIDCConformance]="120"
+  [OIDCConformanceFAPI2]="120"
 )
 
 declare -A SUITE_NO_FAILFAST=(
   [OIDCConformance]="true"
+  [OIDCConformanceFAPI2]="true"
 )
 
 declare -A SUITE_DEPENDS_ON=()
@@ -34,6 +36,7 @@ depends_on_integration ActiveDirectory "${BUILD_SAMBA:-false}" "integration-samb
 depends_on_integration DuoPush "${BUILD_DUO:-false}" "integration-duo"
 depends_on_integration HAProxy "${BUILD_HAPROXY:-false}" "integration-haproxy"
 depends_on_integration OIDCConformance "${BUILD_OIDCCONFORMANCE:-false}" "integration-oidcconformance"
+depends_on_integration OIDCConformanceFAPI2 "${BUILD_OIDCCONFORMANCE:-false}" "integration-oidcconformance"
 
 DEBUG_REGEX='\[(debug test|test debug)\]'
 SUITE_DEBUG="false"
