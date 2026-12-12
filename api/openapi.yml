@@ -4169,6 +4169,64 @@ paths:
           description: Internal Server Error
       security:
         - {}
+  /api/oidc/check-session:
+    get:
+      operationId: getOpenIDConnectCheckSession
+      tags:
+        - OpenID Connect 1.0
+      summary: OpenID Connect 1.0 Check Session IFrame
+      description: >
+        This endpoint serves the OpenID Connect Session Management 1.0 OP iframe, which a client loads in order to detect
+        that the login state of the End-User changed. It only exists when session management is enabled. See
+        https://openid.net/specs/openid-connect-session-1_0.html#OPiframe.
+      responses:
+        "200":
+          description: OK
+          content:
+            text/html:
+              schema:
+                type: string
+                description: The OP iframe.
+        "404":
+          description: >
+            Not Found. Session management is not enabled, or the host is not one which Authelia is configured for.
+      security:
+        - {}
+  /api/oidc/check-session/origin:
+    get:
+      operationId: getOpenIDConnectCheckSessionOrigin
+      tags:
+        - OpenID Connect 1.0
+      summary: OpenID Connect 1.0 Check Session Origin Validation
+      description: >
+        This endpoint is used by the OpenID Connect Session Management 1.0 OP iframe to determine if the origin of a
+        message is an origin of the client. It only exists when session management is enabled.
+      parameters:
+        - in: query
+          name: client_id
+          required: true
+          description: The identifier of the client.
+          schema:
+            type: string
+        - in: query
+          name: origin
+          required: true
+          description: The origin of the message.
+          schema:
+            type: string
+            examples:
+              - 'https://app.{{ .Domain | default "example.com" }}'
+      responses:
+        "204":
+          description: No Content. The origin is an origin of the client.
+        "400":
+          description: Bad Request. A required parameter is absent.
+        "403":
+          description: Forbidden. The client is unknown, or the origin is not an origin of the client.
+        "404":
+          description: Not Found. Session management is not enabled.
+      security:
+        - {}
   /api/oidc/consent:
     get:
       operationId: getOpenIDConnectConsent
@@ -7204,6 +7262,15 @@ components:
           type: boolean
           examples:
             - true
+        check_session_iframe:
+          description: >
+            URL of an OP iframe that supports cross-origin communications for session state information with the RP
+            Client, using the HTML5 postMessage API. Only present when session management is enabled. See Also: OpenID
+            Connect Session Management 1.0: https://openid.net/specs/openid-connect-session-1_0.html
+          type: string
+          format: uri
+          examples:
+            - '{{ .BaseURL | default "https://auth.example.com/" }}api/oidc/check-session'
         claims_parameter_supported:
           description: >
             Boolean value specifying whether the OP supports use of the claims parameter, with true indicating support.

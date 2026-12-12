@@ -500,6 +500,17 @@ func (ctx *AutheliaCtx) DestroySession() (err error) {
 	return provider.Destroy(ctx)
 }
 
+// GetUserAgentState returns the OP User Agent state of OpenID Connect Session Management 1.0 for the request, and false
+// when there is none.
+func (ctx *AutheliaCtx) GetUserAgentState() (state string, ok bool) {
+	provider, err := ctx.GetSessionProvider()
+	if err != nil {
+		return "", false
+	}
+
+	return provider.UserAgentState(ctx)
+}
+
 // GetDefaultRedirectionURL retrieves the default redirection URL for the request.
 func (ctx *AutheliaCtx) GetDefaultRedirectionURL() *url.URL {
 	if provider, err := ctx.GetSessionProvider(); err == nil {

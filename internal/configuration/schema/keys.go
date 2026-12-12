@@ -477,6 +477,7 @@ var Keys = []string{
 	"identity_providers.oidc.scopes",
 	"identity_providers.oidc.scopes.*",
 	"identity_providers.oidc.scopes.*.claims",
+	"identity_providers.oidc.session_management.enabled",
 	"identity_providers.oidc.special_use_address_guard.allowed_networks",
 	"identity_providers.oidc.special_use_address_guard.disable",
 	"identity_validation.elevated_session.characters",

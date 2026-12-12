@@ -50,6 +50,8 @@ type IdentityProvidersOpenIDConnect struct {
 
 	BackChannelLogout IdentityProvidersOpenIDConnectBackChannelLogout `koanf:"backchannel_logout" yaml:"backchannel_logout,omitempty" toml:"backchannel_logout,omitempty" json:"backchannel_logout,omitempty" jsonschema:"title=Back-Channel Logout" jsonschema_description:"Configuration options for OpenID Connect Back-Channel Logout 1.0."`
 
+	SessionManagement IdentityProvidersOpenIDConnectSessionManagement `koanf:"session_management" yaml:"session_management,omitempty" toml:"session_management,omitempty" json:"session_management,omitempty" jsonschema:"title=Session Management" jsonschema_description:"Configuration options for OpenID Connect Session Management 1.0."`
+
 	Clients []IdentityProvidersOpenIDConnectClient `koanf:"clients" yaml:"clients,omitempty" toml:"clients,omitempty" json:"clients,omitempty" jsonschema:"title=Clients" jsonschema_description:"OpenID Connect 1.0 clients registry."`
 
 	AuthorizationPolicies map[string]IdentityProvidersOpenIDConnectPolicy       `koanf:"authorization_policies" yaml:"authorization_policies,omitempty" toml:"authorization_policies,omitempty" json:"authorization_policies,omitempty" jsonschema:"title=Authorization Policies" jsonschema_description:"Custom client authorization policies."`
@@ -192,6 +194,12 @@ type IdentityProvidersOpenIDConnectSpecialUseAddressGuard struct {
 type IdentityProvidersOpenIDConnectBackChannelLogout struct {
 	Lifespan    time.Duration `koanf:"lifespan" yaml:"lifespan,omitempty" toml:"lifespan,omitempty" json:"lifespan,omitempty" jsonschema:"default=2 minutes,title=Lifespan" jsonschema_description:"The duration a Logout Token is valid for, which also bounds how long a single delivery waits for the client to respond."`
 	Concurrency int           `koanf:"concurrency" yaml:"concurrency,omitempty" toml:"concurrency,omitempty" json:"concurrency,omitempty" jsonschema:"default=10,minimum=1,title=Concurrency" jsonschema_description:"The maximum number of Logout Tokens delivered concurrently."`
+}
+
+// IdentityProvidersOpenIDConnectSessionManagement represents the OpenID Connect Session Management 1.0 configuration
+// for this provider.
+type IdentityProvidersOpenIDConnectSessionManagement struct {
+	Enabled bool `koanf:"enabled" yaml:"enabled" toml:"enabled" json:"enabled" jsonschema:"default=false,title=Enabled" jsonschema_description:"Enables OpenID Connect Session Management 1.0."`
 }
 
 // IdentityProvidersOpenIDConnectClient represents a configuration for an OpenID Connect 1.0 client.

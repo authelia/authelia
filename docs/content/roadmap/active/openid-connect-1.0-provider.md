@@ -323,9 +323,13 @@ See also [Beta 9](#beta-9).
 
 #### OpenID Connect Session Management 1.0
 
-{{< roadmap-status >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 For more information see the [OpenID Connect 1.0] website for the [OpenID Connect Session Management 1.0] specification.
+
+The `check_session_iframe` endpoint and provider discovery metadata, and the `session_state` authorization response
+parameter are implemented. They are not enabled by default as browsers which block third-party cookies prevent the
+mechanism from functioning for clients on a different site to Authelia.
 
 See also [Beta 10](#beta-10).
 

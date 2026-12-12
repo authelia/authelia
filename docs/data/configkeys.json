@@ -1205,6 +1205,11 @@
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_RESOURCE_STRATEGY"
   },
   {
+    "path": "identity_providers.oidc.session_management.enabled",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_SESSION_MANAGEMENT_ENABLED"
+  },
+  {
     "path": "identity_providers.oidc.special_use_address_guard.disable",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_SPECIAL_USE_ADDRESS_GUARD_DISABLE"

@@ -159,6 +159,12 @@ type Strategy interface {
 	// A request which carries no such cookie, or an empty digest, is never verified.
 	VerifyUserAgentBinding(ctx Context, digest string) (valid bool)
 
+	// UserAgentState returns the OP User Agent state of OpenID Connect Session Management 1.0 for the user agent of the
+	// request, which changes when the user signs in or out and is the value of the user agent state cookie. The cookie
+	// is issued when the request carries a different value. It returns false when the Strategy doesn't issue the cookie,
+	// on a request to an authorization endpoint, and when the session couldn't be retrieved.
+	UserAgentState(ctx Context) (state string, ok bool)
+
 	// Authz returns the restricted view of this Strategy which the authorization endpoints use. The view resolves the
 	// session from the authz cookie alone and can only update the activity of the session or destroy it.
 	Authz() (strategy AuthzStrategy)

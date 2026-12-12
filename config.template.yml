@@ -1809,6 +1809,11 @@ session:
     ## understanding it before enabling this option.
     # enable_jwt_access_token_stateless_introspection: false
 
+    ## Enables OpenID Connect Session Management 1.0 which advertises the check_session_iframe and includes the
+    ## session_state parameter in authorization responses.
+    # session_management:
+      # enabled: false
+
     ## The signing algorithm used for signing the discovery and metadata responses. An issuer JWK with a matching
     ## algorithm must be available when configured. Most clients completely ignore this and it has a performance cost.
     # discovery_signed_response_alg: 'none'

@@ -2059,6 +2059,11 @@
           "title": "CORS",
           "description": "Configuration options for Cross-Origin Request Sharing."
         },
+        "session_management": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectSessionManagement",
+          "title": "Session Management",
+          "description": "Configuration options for OpenID Connect Session Management 1.0."
+        },
         "clients": {
           "items": {
             "$ref": "#/$defs/IdentityProvidersOpenIDConnectClient"
@@ -3517,6 +3522,19 @@
       "additionalProperties": false,
       "type": "object",
       "description": "IdentityProvidersOpenIDConnectScope represents a single custom scope configuration."
+    },
+    "IdentityProvidersOpenIDConnectSessionManagement": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enables OpenID Connect Session Management 1.0.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectSessionManagement represents the OpenID Connect Session Management 1.0 configuration for this provider."
     },
     "IdentityProvidersOpenIDConnectSpecialUseAddressGuard": {
       "properties": {

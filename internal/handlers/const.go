@@ -300,6 +300,12 @@ const (
 	valueContentTypeTextHTML      = "text/html; charset=utf-8"
 )
 
+const (
+	fmtCSPCheckSessionIFrame = "default-src 'none'; script-src 'nonce-%s'; connect-src 'self'; base-uri 'none'; frame-ancestors *"
+
+	queryArgOrigin = "origin"
+)
+
 const tmplSourceOAuth2AuthorizationBounce = `<!DOCTYPE html>
 <html lang="en">
 <head>

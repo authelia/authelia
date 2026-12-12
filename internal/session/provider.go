@@ -28,8 +28,10 @@ func NewProvider(config *schema.Configuration, keys HMACKeys, clock clock.Provid
 
 	strategies := make(map[string]Strategy, len(config.Session.Cookies))
 
+	userAgentState := config.IdentityProviders.OIDC != nil && config.IdentityProviders.OIDC.SessionManagement.Enabled
+
 	for _, cookie := range config.Session.Cookies {
-		strategies[cookie.Domain] = NewStrategy(cookie, clock, codec, repository)
+		strategies[cookie.Domain] = NewStrategy(cookie, clock, codec, repository, WithUserAgentState(userAgentState))
 	}
 
 	return &DefaultProvider{strategies: strategies}, nil

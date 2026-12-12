@@ -92,6 +92,13 @@ const (
 	CookieNameSuffixUserAgentBinding = "_ua"
 
 	cookieMaxAgeUserAgentBinding = 3600
+
+	// CookieNameSuffixUserAgentState is appended to the session cookie name to derive the name of the user agent state
+	// cookie, which the OpenID Connect Session Management 1.0 check session iframe reads to detect that the user signed
+	// in or out.
+	CookieNameSuffixUserAgentState = "_ua_state"
+
+	cookieValuePrefixUserAgentState = "authelia:session:user-agent-state:v1:"
 )
 
 // The names of the HMAC keys the session codec requires, which are the names they are stored under.

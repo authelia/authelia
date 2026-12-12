@@ -333,6 +333,7 @@ const (
 	EndpointRevocation                 = "revocation"
 	EndpointPushedAuthorizationRequest = "pushed-authorization-request"
 	EndpointEndSession                 = "end-session"
+	EndpointCheckSession               = "check-session"
 )
 
 // Paths.
@@ -360,6 +361,8 @@ const (
 	EndpointPathDeviceAuthorization        = EndpointPathRoot + "/" + EndpointDeviceAuthorization
 	EndpointPathPushedAuthorizationRequest = EndpointPathRoot + "/" + EndpointPushedAuthorizationRequest
 	EndpointPathEndSession                 = EndpointPathRoot + "/" + EndpointEndSession
+	EndpointPathCheckSession               = EndpointPathRoot + "/" + EndpointCheckSession
+	EndpointPathCheckSessionOrigin         = EndpointPathCheckSession + "/origin"
 )
 
 // Authentication Method Reference Values https://datatracker.ietf.org/doc/html/rfc8176

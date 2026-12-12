@@ -111,7 +111,7 @@ func (b *SuiteBuilder) Build() Suite {
 	)
 
 	switch b.Name {
-	case NameRPInitiatedLogout:
+	case NameRPInitiatedLogout, NameSessionManagement:
 		postLogoutRedirectURIs = []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "post_logout_redirect").String()}
 	case NameBackChannelLogout:
 		postLogoutRedirectURIs = []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "post_logout_redirect").String()}
@@ -236,6 +236,11 @@ func (b *SuiteBuilder) plan() (name string, variant *PlanVariant) {
 			ClientRegistration: "static_client",
 			ResponseType:       oidc.ResponseTypeAuthorizationCodeFlow,
 		}
+	case NameSessionManagement:
+		return "oidcc-session-management-certification-test-plan", &PlanVariant{
+			ClientRegistration: "static_client",
+			ResponseType:       oidc.ResponseTypeAuthorizationCodeFlow,
+		}
 	default:
 		return "", nil
 	}
@@ -276,5 +281,6 @@ func Builders(version, consent, policy, brand string, suiteURL, autheliaURL *url
 		{brand, NameRPInitiatedLogout, "RP-Initiated Logout", true, version, consent, policy, suiteURL, autheliaURL},
 		{brand, NameBackChannelLogout, "Back-Channel Logout", true, version, consent, policy, suiteURL, autheliaURL},
 		{brand, NameFrontChannelLogout, "Front-Channel Logout", true, version, consent, policy, suiteURL, autheliaURL},
+		{brand, NameSessionManagement, "Session Management", true, version, consent, policy, suiteURL, autheliaURL},
 	}
 }

@@ -629,6 +629,15 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 	r.OPTIONS(oidc.EndpointPathEndSession, policyCORSEndSession.HandleOPTIONS)
 	r.GET(oidc.EndpointPathEndSession, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointEndSession), policyCORSEndSession.Middleware(bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectEndSession)))))
 	r.POST(oidc.EndpointPathEndSession, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointEndSession), policyCORSEndSession.Middleware(bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectEndSession)))))
+
+	if config.IdentityProviders.OIDC.SessionManagement.Enabled {
+		bridgeCheckSession := middlewares.NewBridgeBuilder(*config, providers).WithPreMiddlewares(
+			middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore,
+		).Build()
+
+		r.GET(oidc.EndpointPathCheckSession, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointCheckSession), bridgeCheckSession(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectCheckSessionGET))))
+		r.GET(oidc.EndpointPathCheckSessionOrigin, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointCheckSession), bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectCheckSessionOriginGET))))
+	}
 }
 
 func newPortalAPIBridgeBuilder(config *schema.Configuration, providers middlewares.Providers) *middlewares.BridgeBuilder {

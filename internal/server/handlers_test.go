@@ -1079,3 +1079,83 @@ func (e *timeoutError) Error() string { return "i/o timeout" }
 func (e *timeoutError) Timeout() bool { return true }
 
 func (e *timeoutError) Temporary() bool { return true }
+
+func TestHandlerMainCheckSessionRoutes(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	testCases := []struct {
+		name    string
+		enabled bool
+	}{
+		{"ShouldServeWhenEnabled", true},
+		{"ShouldNotServeWhenDisabled", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				Server: schema.Server{
+					Address:   schema.DefaultServerConfiguration.Address,
+					Endpoints: schema.DefaultServerConfiguration.Endpoints,
+				},
+				Session: schema.Session{
+					Cookies: []schema.SessionCookie{
+						{
+							SessionCookieCommon: schema.SessionCookieCommon{Name: "authelia_session"},
+							Domain:              "example.com",
+							AutheliaURL:         &url.URL{Scheme: "https", Host: "login.example.com"},
+						},
+					},
+				},
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:        "abcdefghijklmnopqrstuvwxyz1234567890",
+						SessionManagement: schema.IdentityProvidersOpenIDConnectSessionManagement{Enabled: tc.enabled},
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{
+							{ID: "app", RedirectURIs: []string{"https://app.example.org/callback"}},
+						},
+					},
+				},
+			}
+
+			providers := middlewares.NewProvidersBasic()
+			providers.Random = random.NewMathematical()
+			providers.Templates = provider
+			providers.Clock = clock.New()
+			providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+			providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+			require.NoError(t, err)
+
+			handler, err := handlerMain(config, providers)
+			require.NoError(t, err)
+
+			iframe := newAssetRequestCtx(fasthttp.MethodGet, oidc.EndpointPathCheckSession, "")
+			iframe.Request.Header.SetHost("login.example.com")
+			handler(iframe)
+
+			origin := newAssetRequestCtx(fasthttp.MethodGet, oidc.EndpointPathCheckSessionOrigin+"?client_id=app&origin=https%3A%2F%2Fapp.example.org", "")
+			origin.Request.Header.SetHost("login.example.com")
+			handler(origin)
+
+			if !tc.enabled {
+				assert.Equal(t, fasthttp.StatusNotFound, iframe.Response.StatusCode())
+				assert.Equal(t, fasthttp.StatusNotFound, origin.Response.StatusCode())
+
+				return
+			}
+
+			assert.Equal(t, fasthttp.StatusOK, iframe.Response.StatusCode())
+			assert.Contains(t, string(iframe.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)), "frame-ancestors *")
+			assert.Empty(t, iframe.Response.Header.Peek(fasthttp.HeaderXFrameOptions))
+			assert.Equal(t, "no-store", string(iframe.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+			assert.Contains(t, string(iframe.Response.Body()), "__Host-authelia_session_ua_state")
+
+			assert.Equal(t, fasthttp.StatusNoContent, origin.Response.StatusCode())
+			assert.Equal(t, "DENY", string(origin.Response.Header.Peek(fasthttp.HeaderXFrameOptions)))
+		})
+	}
+}

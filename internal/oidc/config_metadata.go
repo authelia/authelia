@@ -28,7 +28,7 @@ func (c *Config) GetEndpointURLs(ctx context.Context) (urls oauthelia2.EndpointU
 		return urls
 	}
 
-	return oauthelia2.EndpointURLs{
+	urls = oauthelia2.EndpointURLs{
 		Authorization:              fmt.Sprintf("%s%s", issuer, EndpointPathAuthorization),
 		Token:                      fmt.Sprintf("%s%s", issuer, EndpointPathToken),
 		UserInfo:                   fmt.Sprintf("%s%s", issuer, EndpointPathUserinfo),
@@ -39,6 +39,12 @@ func (c *Config) GetEndpointURLs(ctx context.Context) (urls oauthelia2.EndpointU
 		DeviceAuthorization:        fmt.Sprintf("%s%s", issuer, EndpointPathDeviceAuthorization),
 		EndSession:                 fmt.Sprintf("%s%s", issuer, EndpointPathEndSession),
 	}
+
+	if c.SessionManagementEnabled {
+		urls.CheckSessionIFrame = fmt.Sprintf("%s%s", issuer, EndpointPathCheckSession)
+	}
+
+	return urls
 }
 
 // GetScopesSupported returns the 'scopes_supported' values.

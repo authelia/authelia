@@ -270,6 +270,14 @@ type ClientContext interface {
 	context.Context
 }
 
+// UserAgentStateContext is a context which provides the OP User Agent state of OpenID Connect Session Management 1.0.
+type UserAgentStateContext interface {
+	// GetUserAgentState returns the state of the user agent of the request, and false when there is none.
+	GetUserAgentState() (state string, ok bool)
+
+	context.Context
+}
+
 // ClientRequesterResponder is a oauthelia2.Requster or fosite.Responder with a GetClient method.
 type ClientRequesterResponder interface {
 	GetClient() oauthelia2.Client

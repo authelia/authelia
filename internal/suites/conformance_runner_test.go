@@ -315,6 +315,24 @@ func TestConformanceOverrideAssertions(t *testing.T) {
 			"expected Authelia to return to the post_logout_redirect_uri after the logout but it stayed on the sign in form",
 		},
 		{
+			"ShouldIgnoreTheSessionCheckLegBeforeTheLogout",
+			conformanceOverrides["oidcc-session-management-rp-initiated-logout"].Assert,
+			ConformanceLeg{Index: 1},
+			"",
+		},
+		{
+			"ShouldPassWhenTheConfirmedLogoutAfterTheSessionCheckReturnedToTheClient",
+			conformanceOverrides["oidcc-session-management-rp-initiated-logout"].Assert,
+			ConformanceLeg{Index: 2, SignOutConfirmation: true},
+			"",
+		},
+		{
+			"ShouldFailWhenTheLogoutAfterTheSessionCheckWasNotConfirmed",
+			conformanceOverrides["oidcc-session-management-rp-initiated-logout"].Assert,
+			ConformanceLeg{Index: 2},
+			"expected Authelia to ask for the logout to be confirmed but it did not",
+		},
+		{
 			"ShouldIgnoreTheAuthorizationLegWhenASignOutIsExpected",
 			conformanceAssertSignedOut,
 			ConformanceLeg{Index: 0},
@@ -392,6 +410,8 @@ func TestConformanceOverrides_AreWiredToTheirAssertions(t *testing.T) {
 
 		"oidcc-backchannel-rp-initiated-logout":  {Index: conformanceLogoutLeg},
 		"oidcc-frontchannel-rp-initiated-logout": {Index: conformanceLogoutLeg},
+
+		"oidcc-session-management-rp-initiated-logout": {Index: conformanceSessionManagementLogoutLeg},
 	} {
 		override, ok := conformanceOverrides[module]
 

@@ -132,6 +132,8 @@ identity_providers:
     backchannel_logout:
       lifespan: '2 minutes'
       concurrency: 10
+    session_management:
+      enabled: false
 ```
 
 ## Options
@@ -953,6 +955,27 @@ The maximum number of Logout Tokens each instance of Authelia delivers at the sa
 deliveries of every logout combined. Raising this notifies a large number of clients sooner at the cost of more simultaneous outbound requests. A
 delivery waiting for one of these to become available doesn't spend its [lifespan](#lifespan) waiting.
 
+### session_management
+
+Configures [OpenID Connect Session Management 1.0], which is described in
+[Session Management](../../../integration/openid-connect/introduction.md#session-management) along with its limitations.
+
+#### enabled
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enables [OpenID Connect Session Management 1.0], which allows a client to detect that the login state of the End-User
+changed. Enabling this has the following effects:
+
+- The check session iframe is served and advertised in the provider discovery metadata. This is the only page of Authelia
+  which any site can load in an iframe, and it has no content the End-User can interact with.
+- An additional cookie which the script of this iframe reads, named with the suffix `_ua_state`, is issued beside the
+  [session cookies](../../session/introduction.md#same_site-1). The value is a keyed hash which changes when the End-User
+  signs in or out, and it can't be used to access the session.
+- Authorization responses include the `session_state` parameter when the `openid` scope is requested.
+
+Browsers which block third-party cookies prevent this from functioning for clients on a different site to Authelia.
+
 ### clients
 
 {{< confkey type="list(object)" required="yes" >}}
@@ -993,3 +1016,4 @@ To integrate Authelia's [OpenID Connect 1.0] implementation with a relying party
 [OpenID Certified™]: https://openid.net/certification/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/
 [OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
+[OpenID Connect Session Management 1.0]: https://openid.net/specs/openid-connect-session-1_0.html

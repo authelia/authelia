@@ -98,6 +98,8 @@ webauthn:
 identity_providers:
   oidc:
     enable_client_debug_messages: true
+    session_management:
+      enabled: true
     hmac_secret: 'IVPWBkAdJHje3uz7LtFTDU2pFUfh39Xm'
     jwks:
       - key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}

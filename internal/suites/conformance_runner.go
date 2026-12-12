@@ -14,19 +14,20 @@ import (
 )
 
 const (
-	conformanceReauthenticationLeg  = 1
-	conformanceLogoutLeg            = 1
-	conformanceStatusConfigured     = "CONFIGURED"
-	conformanceStatusWaiting        = "WAITING"
-	conformanceStatusFinished       = "FINISHED"
-	conformanceStatusInterrupted    = "INTERRUPTED"
-	conformanceModuleTimeout        = time.Minute * 5
-	conformancePlaceholderTimeout   = time.Second * 60
-	conformanceUploadSettleInterval = time.Second
-	conformanceUploadSettleTimeout  = time.Second * 10
-	conformancePlaceholderInterval  = time.Second
-	conformanceOutcomeInfoTimeout   = time.Second * 10
-	conformanceErrorSettleTimeout   = time.Second * 30
+	conformanceReauthenticationLeg        = 1
+	conformanceLogoutLeg                  = 1
+	conformanceSessionManagementLogoutLeg = 2
+	conformanceStatusConfigured           = "CONFIGURED"
+	conformanceStatusWaiting              = "WAITING"
+	conformanceStatusFinished             = "FINISHED"
+	conformanceStatusInterrupted          = "INTERRUPTED"
+	conformanceModuleTimeout              = time.Minute * 5
+	conformancePlaceholderTimeout         = time.Second * 60
+	conformanceUploadSettleInterval       = time.Second
+	conformanceUploadSettleTimeout        = time.Second * 10
+	conformancePlaceholderInterval        = time.Second
+	conformanceOutcomeInfoTimeout         = time.Second * 10
+	conformanceErrorSettleTimeout         = time.Second * 30
 )
 
 var (
@@ -93,6 +94,11 @@ var (
 		// The Front-Channel Logout module sends the browser to the end session endpoint on the second leg and waits for both
 		// the iframe request to the client's frontchannel_logout_uri and the return to the client, in either order.
 		"oidcc-frontchannel-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirect},
+
+		// The Session Management module checks the session_state in an iframe on a page of its own before and after the
+		// logout, so the browser is sent to the end session endpoint on the third leg rather than the second. The module
+		// validates the result of both checks itself.
+		"oidcc-session-management-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirectOn(conformanceSessionManagementLogoutLeg)},
 	}
 
 	conformanceUnattended = map[string]string{
@@ -198,20 +204,26 @@ func conformanceAssertErrorPage(leg ConformanceLeg) error {
 }
 
 func conformanceAssertPostLogoutRedirect(leg ConformanceLeg) error {
-	if leg.Index != conformanceLogoutLeg {
+	return conformanceAssertPostLogoutRedirectOn(conformanceLogoutLeg)(leg)
+}
+
+func conformanceAssertPostLogoutRedirectOn(index int) func(leg ConformanceLeg) error {
+	return func(leg ConformanceLeg) error {
+		if leg.Index != index {
+			return nil
+		}
+
+		switch {
+		case !leg.SignOutConfirmation:
+			return errors.New("expected Authelia to ask for the logout to be confirmed but it did not")
+		case leg.AutheliaError:
+			return errors.New("expected Authelia to return to the post_logout_redirect_uri after the logout but it showed an error page")
+		case leg.SignedOut:
+			return errors.New("expected Authelia to return to the post_logout_redirect_uri after the logout but it stayed on the sign in form")
+		}
+
 		return nil
 	}
-
-	switch {
-	case !leg.SignOutConfirmation:
-		return errors.New("expected Authelia to ask for the logout to be confirmed but it did not")
-	case leg.AutheliaError:
-		return errors.New("expected Authelia to return to the post_logout_redirect_uri after the logout but it showed an error page")
-	case leg.SignedOut:
-		return errors.New("expected Authelia to return to the post_logout_redirect_uri after the logout but it stayed on the sign in form")
-	}
-
-	return nil
 }
 
 func conformanceAssertSignedOut(leg ConformanceLeg) error {

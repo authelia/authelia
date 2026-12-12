@@ -78,7 +78,8 @@ implementation against normal use cases.
 </figure>
 
 The elements we support are Core, Discovery, and the Form Post Response Mode; as well as all the underpinnings except
-WebFinger. This leaves Dynamic Client Registration and Session Management as obvious goals which are both planned.
+WebFinger. Session Management is also supported but is not enabled by default, see
+[Session Management](#session-management). This leaves Dynamic Client Registration as an obvious goal which is planned.
 
 ## Request Subset Rules
 
@@ -505,12 +506,15 @@ These endpoints implement OpenID Connect 1.0 Provider specifications.
 |         [Introspection]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/introspection         |        introspection_endpoint         |
 |          [Revocation]           |          https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/revocation          |          revocation_endpoint          |
 |          [End Session]          |         https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/end-session          |         end_session_endpoint          |
+|         [Check Session]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/check-session         |         check_session_iframe          |
+
+The [Check Session] endpoint only exists when
+[session_management](../../configuration/identity-providers/openid-connect/provider.md#session_management) is enabled.
 
 ## Logout
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0], and
-[OpenID Connect Front-Channel Logout 1.0]. [OpenID Connect Session Management 1.0], including the
-`check_session_iframe`, is not supported.
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0],
+[OpenID Connect Front-Channel Logout 1.0], and [OpenID Connect Session Management 1.0].
 
 ### End Session
 
@@ -636,6 +640,41 @@ function.
 
 The provider discovery metadata advertises `frontchannel_logout_supported` and `frontchannel_logout_session_supported`.
 
+### Session Management
+
+When [session_management](../../configuration/identity-providers/openid-connect/provider.md#session_management) is
+enabled a client can detect that the login state of the End-User changed without redirecting them. Authorization
+responses to requests with the `openid` scope include the `session_state` parameter. The client loads the
+[Check Session] endpoint in a hidden iframe and periodically sends it a message containing the client identifier and the
+`session_state` separated by a space. The iframe responds with one of the following values:
+
+|   Value   |                                                      Meaning                                                       |
+| :-------: | :----------------------------------------------------------------------------------------------------------------: |
+| unchanged |                         The login state is the same as when the `session_state` was issued                         |
+|  changed  | The login state changed, and the client should make an Authorization Request with the `prompt` parameter of `none` |
+|   error   |                                      The login state could not be determined                                       |
+
+A client must treat `error` as the login state being unknown. It must not make another Authorization Request or sign the
+End-User out because of it, as the same response is likely to be received again which leads to a loop.
+
+The Authorization Request with the `prompt` parameter of `none` must be made by redirecting the browser when the client is
+on a different site to Authelia. The session cookie isn't sent when it's made in a hidden iframe on another site, so the
+response is always the `login_required` error even when the End-User is signed in.
+
+The iframe only responds about a client to the origins of the `redirect_uris` registered for that client.
+
+The following limitations apply:
+
+- A session which expires or is revoked reports `unchanged` until the browser next makes a request to Authelia, as the
+  iframe only reads a cookie in the browser.
+- Browsers which block third-party cookies report `error` for every client which is on a different site to Authelia.
+- A reverse proxy which adds its own framing headers, such as `X-Frame-Options`, to the responses of Authelia prevents
+  the iframe from loading.
+
+[Back-Channel Logout](#back-channel-logout) is recommended for clients which support it for these reasons.
+
+The provider discovery metadata advertises the `check_session_iframe`.
+
 ## Security
 
 The following information covers some security topics some users may wish to be familiar with. All of these elements
@@ -755,7 +794,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                  [OpenID Connect Dynamic Client Registration 1.0]                                  |     None      |                                              N/A                                              |
 |                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |   Complete    |                                              N/A                                              |
 |                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                              N/A                                              |
-|                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                              N/A                                              |
+|                                      [OpenID Connect Session Management 1.0]                                       |   Complete    |                                              N/A                                              |
 |                                     [OpenID Connect Front-Channel Logout 1.0]                                      |   Complete    |                                              N/A                                              |
 |                                      [OpenID Connect Back-Channel Logout 1.0]                                      |   Complete    |                                              N/A                                              |
 |                                       [OpenID Connect 1.0 User Registration]                                       |     None      |                                              N/A                                              |
@@ -859,6 +898,7 @@ either implemented, have our eye on, or are refusing to implement.
 [Introspection]: https://datatracker.ietf.org/doc/html/rfc7662
 [Revocation]: https://datatracker.ietf.org/doc/html/rfc7009
 [End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
+[Check Session]: https://openid.net/specs/openid-connect-session-1_0.html#OPiframe
 [post_logout_redirect_uris]: ../../configuration/identity-providers/openid-connect/clients.md#post_logout_redirect_uris
 [backchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#backchannel_logout_uri
 [frontchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_uri

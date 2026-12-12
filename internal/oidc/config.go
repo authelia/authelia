@@ -64,6 +64,7 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		},
 		BackChannelLogoutLifespan:    config.BackChannelLogout.Lifespan,
 		BackChannelLogoutConcurrency: config.BackChannelLogout.Concurrency,
+		SessionManagementEnabled:     config.SessionManagement.Enabled,
 		Strategy: StrategyConfig{
 			Audience: NewAudienceStrategy(config.AudienceStrategy),
 			Resource: NewResourceStrategy(config.ResourceStrategy),
@@ -168,6 +169,9 @@ type Config struct {
 
 	BackChannelLogoutLifespan    time.Duration
 	BackChannelLogoutConcurrency int
+
+	// SessionManagementEnabled enables OpenID Connect Session Management 1.0.
+	SessionManagementEnabled bool
 
 	backChannelLogoutSlots     chan struct{}
 	backChannelLogoutSlotsOnce sync.Once
@@ -506,6 +510,9 @@ func (c *Config) LoadHandlers(store *Store) {
 			Config: c,
 		},
 		&oauthelia2.RFC9207ResponseModeParameterHandler{
+			Config: c,
+		},
+		&oauthelia2.SessionStateResponseModeParameterHandler{
 			Config: c,
 		},
 	}
@@ -1258,6 +1265,15 @@ func (c *Config) GetBackChannelLogoutLifespan(ctx context.Context) (lifespan tim
 // GetFrontChannelLogoutEnabled returns true as OpenID Connect Front-Channel Logout 1.0 is always advertised.
 func (c *Config) GetFrontChannelLogoutEnabled(ctx context.Context) (enabled bool) {
 	return true
+}
+
+// GetSessionStateStrategy returns the OpenID Connect Session Management 1.0 strategy, which is nil when it isn't enabled.
+func (c *Config) GetSessionStateStrategy(ctx context.Context) (strategy oauthelia2.SessionStateStrategy) {
+	if !c.SessionManagementEnabled {
+		return nil
+	}
+
+	return &SessionStateStrategy{}
 }
 
 // GetBackChannelLogoutConcurrency returns the number of Back-Channel Logout requests performed concurrently.
