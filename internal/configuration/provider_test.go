@@ -2430,3 +2430,70 @@ func TestShouldLoadTrustedProxies(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadEmptyMappingKeys(t *testing.T) {
+	testCases := []struct {
+		name   string
+		have   string
+		errors []string
+	}{
+		{"ShouldAcceptEmptyTokenExchange", "identity_providers:\n  oidc:\n    token_exchange: {}\n", nil},
+		{"ShouldAcceptEmptyTransactionTokens", "identity_providers:\n  oidc:\n    token_exchange:\n      transaction_tokens: {}\n", nil},
+		{"ShouldAcceptEmptyReplacement", "identity_providers:\n  oidc:\n    token_exchange:\n      transaction_tokens:\n        replacement: {}\n", nil},
+		{"ShouldAcceptEmptyTOTP", "totp: {}\n", nil},
+		{"ShouldRejectEmptyUnknownSection", "identity_providers:\n  oidc:\n    token_exchanges: {}\n", []string{"configuration key not expected: identity_providers.oidc.token_exchanges"}},
+		{"ShouldRejectUnknownDescendant", "identity_providers:\n  oidc:\n    token_exchange:\n      transaction_tokens:\n        replacement:\n          unknown: true\n", []string{"configuration key not expected: identity_providers.oidc.token_exchange.transaction_tokens.replacement.unknown"}},
+	}
+
+	load := func(t *testing.T, content string) ([]string, *schema.Configuration, *schema.StructValidator) {
+		path := filepath.Join(t.TempDir(), "configuration.yml")
+
+		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+
+		val := schema.NewStructValidator()
+
+		keys, c, err := Load(val, NewDefaultSources([]string{path}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+
+		require.NoError(t, err)
+
+		return keys, c, val
+	}
+
+	_, omitted, _ := load(t, "identity_providers:\n  oidc:\n    hmac_secret: abc\n")
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			keys, c, val := load(t, tc.have)
+
+			validator.ValidateKeys(keys, GetMultiKeyMappedDeprecationKeys(), DefaultEnvPrefix, val)
+
+			require.Len(t, val.Errors(), len(tc.errors))
+
+			for i, expected := range tc.errors {
+				assert.EqualError(t, val.Errors()[i], expected)
+			}
+
+			if tc.errors == nil {
+				assert.Equal(t, omitted.TOTP, c.TOTP)
+
+				if c.IdentityProviders.OIDC != nil {
+					assert.Equal(t, omitted.IdentityProviders.OIDC.TokenExchange, c.IdentityProviders.OIDC.TokenExchange)
+				}
+			}
+		})
+	}
+}
+
+func TestLoadTokenExchangeMayActUnknownKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "configuration.yml")
+
+	require.NoError(t, os.WriteFile(path, []byte("identity_providers:\n  oidc:\n    clients:\n      - client_id: 'a'\n        token_exchange_may_act:\n          client_id: 'b'\n          subjects: 'x'\n"), 0600))
+
+	val := schema.NewStructValidator()
+
+	_, _, err := Load(val, NewDefaultSources([]string{path}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+
+	require.NoError(t, err)
+	require.Len(t, val.Errors(), 1)
+	assert.ErrorContains(t, val.Errors()[0], "the key 'subjects' is not a valid option, the valid options are 'client_id' and 'subject'")
+}

@@ -17,9 +17,16 @@ import (
 )
 
 func koanfGetKeys(ko *koanf.Koanf) (keys []string) {
-	keys = ko.Keys()
+	all := ko.All()
+	keys = make([]string, 0, len(all))
 
-	for key, value := range ko.All() {
+	for _, key := range ko.Keys() {
+		if !koanfIsEmptySection(key, all[key]) {
+			keys = append(keys, key)
+		}
+	}
+
+	for key, value := range all {
 		slc, ok := value.([]any)
 		if !ok {
 			continue
@@ -43,6 +50,22 @@ func koanfGetKeys(ko *koanf.Koanf) (keys []string) {
 	sort.Strings(keys)
 
 	return keys
+}
+
+func koanfIsEmptySection(key string, value any) bool {
+	if m, ok := value.(map[string]any); !ok || len(m) != 0 {
+		return false
+	}
+
+	prefix := key + constDelimiter
+
+	for _, k := range schema.Keys {
+		if strings.HasPrefix(k, prefix) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func koanfRemapKeys(val *schema.StructValidator, ko *koanf.Koanf, ds map[string]Deprecation, dms []MultiKeyMappedDeprecation) (final *koanf.Koanf, err error) {

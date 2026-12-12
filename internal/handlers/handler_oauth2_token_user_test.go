@@ -237,6 +237,18 @@ func TestOAuth2TokenPOSTGrantAuthorizationPolicy(t *testing.T) {
 
 	require.NoError(t, err)
 
+	_, test, err := net.ParseCIDR("192.0.2.0/24")
+
+	require.NoError(t, err)
+
+	_, all, err := net.ParseCIDR("0.0.0.0/0")
+
+	require.NoError(t, err)
+
+	_, all6, err := net.ParseCIDR("::/0")
+
+	require.NoError(t, err)
+
 	const policyName = "token_policy"
 
 	permissive := schema.IdentityProvidersOpenIDConnectPolicy{DefaultPolicy: "one_factor"}
@@ -275,10 +287,40 @@ func TestOAuth2TokenPOSTGrantAuthorizationPolicy(t *testing.T) {
 			"invalid_grant",
 		},
 		{
-			"ShouldIssueTokensWhenPolicyDependsOnNetwork",
+			"ShouldRejectWhenOnlyANetworkRulePermitsUser",
 			schema.IdentityProvidersOpenIDConnectPolicy{
 				DefaultPolicy: "deny",
 				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{lan}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldNotLowerTheLevelWhenTheClientIPMatchesANetworkRule",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "two_factor",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{all, all6}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldNotEvadeANetworkDenyRuleWhenTheClientIPDoesNotMatch",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "one_factor",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "deny", Networks: []*net.IPNet{test}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldIssueTokensWhenASubjectRuleDecidesBeforeANetworkRule",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "deny",
+				Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{
+					{Policy: "one_factor", Subjects: schema.AccessControlRuleSubjects{{"group:dev"}}},
+					{Policy: "deny", Networks: []*net.IPNet{all, all6}},
+				},
 			},
 			http.StatusOK,
 			"",

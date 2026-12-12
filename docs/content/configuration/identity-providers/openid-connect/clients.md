@@ -65,6 +65,31 @@ identity_providers:
         grant_types:
           - 'refresh_token'
           - 'authorization_code'
+        subject_token_types_supported:
+          - 'urn:ietf:params:oauth:token-type:access_token'
+          - 'urn:ietf:params:oauth:token-type:refresh_token'
+        subject_token_issuers_supported: []
+        actor_token_types_supported: []
+        actor_token_issuers_supported: []
+        actor_token_without_may_act_allowed: false
+        request_token_types_supported:
+          - 'urn:ietf:params:oauth:token-type:access_token'
+        subject_token_clients_supported:
+          - client_id: 'other-client'
+            requested_token_types: []
+        actor_token_clients_supported:
+          - client_id: 'other-client'
+            requested_token_types: []
+        token_exchange_refresh_token_allowed: false
+        token_exchange_txn_token_replacement: false
+        own_access_token_exchange_allowed: false
+        own_access_token_exchange_targets_restricted: true
+        own_refresh_token_exchange_allowed: false
+        own_id_token_exchange_allowed: false
+        impersonation_allowed: false
+        token_exchange_may_act:
+          client_id: ''
+          subject: ''
         response_types:
           - 'code'
         response_modes:
@@ -435,6 +460,259 @@ The `implicit` grant type is required when the [response_types](#response_types)
 returns an `id_token` or `token` from the Authorization Endpoint, which includes every hybrid flow response type, and
 the `authorization_code` grant type is also required for the hybrid flow response types. A configuration which does not
 meet these requirements is rejected at startup.
+
+### subject_token_types_supported
+
+{{< confkey type="list(string)" default="see below" required="no" >}}
+
+The [OAuth 2.0 Token Exchange] token types this client is permitted to present as the `subject_token`. The supported
+token types are `urn:ietf:params:oauth:token-type:access_token`, `urn:ietf:params:oauth:token-type:refresh_token`,
+`urn:ietf:params:oauth:token-type:id_token`, and `urn:ietf:params:oauth:token-type:txn_token`. Each value must also be
+enabled by the provider [token_exchange: token_types](provider.md#token_types) option. The `txn_token` type may only be
+listed when [token_exchange_txn_token_replacement](#token_exchange_txn_token_replacement) is enabled and
+[request_token_types_supported](#request_token_types_supported) also contains it.
+
+When the [grant_types](#grant_types) list for this client includes the
+`urn:ietf:params:oauth:grant-type:token-exchange` grant type and this option is not configured, it defaults to
+whichever of `urn:ietf:params:oauth:token-type:access_token` and `urn:ietf:params:oauth:token-type:refresh_token` are
+enabled by the provider [token_exchange: token_types](provider.md#token_types) option. If neither is enabled this
+option must be configured explicitly, otherwise the configuration is rejected at startup. The
+`urn:ietf:params:oauth:token-type:id_token` type is opt-in and must be explicitly listed.
+
+See the [Token Types] section of the integration guide for how each token type is validated.
+
+### subject_token_issuers_supported
+
+{{< confkey type="list(string)" required="no" >}}
+
+The JWT `iss` claim values this client is permitted to present as the `subject_token`. An empty list (the default)
+requires the `iss` claim to match the issuer of this provider. This option only applies to the
+`urn:ietf:params:oauth:token-type:id_token` subject token type; see [Token Types].
+
+### actor_token_types_supported
+
+{{< confkey type="list(string)" required="no" >}}
+
+The [OAuth 2.0 Token Exchange] token types this client is permitted to present as the `actor_token`. The token types
+documented for [subject_token_types_supported](#subject_token_types_supported) apply here, except that
+`urn:ietf:params:oauth:token-type:txn_token` is not accepted as an `actor_token`.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+An empty list is **unrestricted**, not disabled. It permits every token type enabled by the provider
+[token_exchange: token_types](provider.md#token_types) option, other than `urn:ietf:params:oauth:token-type:txn_token`,
+to be presented as an `actor_token`.
+{{< /callout >}}
+
+Enabling [actor_token_without_may_act_allowed](#actor_token_without_may_act_allowed) while this option is empty is a
+configuration error. See [Delegation] in the integration guide.
+
+### actor_token_issuers_supported
+
+{{< confkey type="list(string)" required="no" >}}
+
+The JWT `iss` claim values this client is permitted to present as the `actor_token`. An empty list (the default)
+requires the `iss` claim to match the issuer of this provider. This option only applies to the
+`urn:ietf:params:oauth:token-type:id_token` actor token type; see [Token Types].
+
+### actor_token_without_may_act_allowed
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+{{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
+Enabling this option disables an [RFC8693](https://datatracker.ietf.org/doc/html/rfc8693) Section 4.4 safety check. It should only be enabled when an out-of-band
+mechanism authorizes the actor to act on behalf of the subject.
+{{< /callout >}}
+
+When enabled, this client is permitted to perform delegation with an `actor_token` against subject tokens that do
+not include a `may_act` claim naming the actor. Prefer [token_exchange_may_act](#token_exchange_may_act). This option
+requires the [actor_token_types_supported](#actor_token_types_supported) option to be configured, and is a
+configuration error otherwise. See [Delegation Without May Act] in the integration guide for the consequences of
+enabling this option.
+
+### request_token_types_supported
+
+{{< confkey type="list(string)" default="see below" required="no" >}}
+
+The [OAuth 2.0 Token Exchange] token types this client is permitted to name in `requested_token_type`. The same
+token types documented for [subject_token_types_supported](#subject_token_types_supported) apply here, and each must
+be enabled by the provider [token_exchange: token_types](provider.md#token_types) option.
+
+When the [grant_types](#grant_types) list for this client includes the
+`urn:ietf:params:oauth:grant-type:token-exchange` grant type and this option is not configured, it defaults to a list
+containing only the provider [default_requested_token_type](provider.md#default_requested_token_type).
+
+The following restrictions apply, otherwise the configuration is rejected at startup:
+
+- The `urn:ietf:params:oauth:token-type:txn_token` type requires the client to include the provider
+  [trust_domain](provider.md#trust_domain) in its [audience](#audience).
+- The `urn:ietf:params:oauth:token-type:refresh_token` type requires
+  [token_exchange_refresh_token_allowed](#token_exchange_refresh_token_allowed) to be enabled and the `refresh_token`
+  [grant type](#grant_types) to be configured.
+- The `urn:ietf:params:oauth:token-type:id_token` type requires
+  [subject_token_types_supported](#subject_token_types_supported) to contain `urn:ietf:params:oauth:token-type:id_token`
+  or `urn:ietf:params:oauth:token-type:refresh_token`. This also applies when the option is not configured and the
+  provider [default_requested_token_type](provider.md#default_requested_token_type) is the ID Token type.
+
+### subject_token_clients_supported
+
+{{< confkey type="list" required="no" >}}
+
+The registered clients permitted to perform an [OAuth 2.0 Token Exchange] using tokens that were issued to this
+client as the `subject_token`. Each entry is either a bare client identifier string, or a mapping with a required
+`client_id` and an optional `requested_token_types` list which restricts the token types that client may request via
+`requested_token_type` when exchanging tokens issued to this client. An empty (or omitted) `requested_token_types`
+permits any token type the requesting client is itself permitted to request.
+
+A client may reference its own client identifier in this list. Each client may only be referenced once in this list.
+Every referenced client must have the `urn:ietf:params:oauth:grant-type:token-exchange` grant type configured, and
+must be one this client can be granted by its [audience](#audience) or [resource](#resource) options. This client
+doesn't itself need the grant type and may be a [public](#public) client. These requirements are enforced at
+configuration load.
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'app'
+        audience:
+          - 'app-b'
+          - 'app-c'
+        subject_token_clients_supported:
+          - 'app-b'
+          - client_id: 'app-c'
+            requested_token_types:
+              - 'urn:ietf:params:oauth:token-type:access_token'
+```
+
+See [Cross-Client Exchange] in the integration guide for the full requirements and a complete example.
+
+### actor_token_clients_supported
+
+{{< confkey type="list" required="no" >}}
+
+The registered clients permitted to perform an [OAuth 2.0 Token Exchange] using tokens that were issued to this
+client as the `actor_token`. This option has exactly the same format and validation rules as
+[subject_token_clients_supported](#subject_token_clients_supported), and is independent of it: a client being permitted
+to present this client's tokens as a `subject_token` does not permit it to present them as an `actor_token`. An empty
+(or omitted) list means no other client may present tokens issued to this client as the `actor_token`.
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'agent'
+        actor_token_clients_supported:
+          - 'api'
+```
+
+See [Delegation] in the integration guide.
+
+### token_exchange_refresh_token_allowed
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Permits this client to be issued a refresh token by an [OAuth 2.0 Token Exchange], either explicitly via
+`requested_token_type` or alongside an access token. A refresh token is only issued when the `subject_token` is a
+refresh token issued to this client, the client has the `refresh_token` [grant type](#grant_types), and the
+`offline_access` (or `offline`) scope is granted to the exchange. Issuing a refresh token rotates the `subject_token`
+unless [disable_refresh_token_rotation](#disable_refresh_token_rotation) is enabled. See [Refresh Tokens] in the
+integration guide.
+
+### token_exchange_txn_token_replacement
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Permits this client to present a Transaction Token as the `subject_token` in order to have it replaced with a new
+Transaction Token. This option can only be enabled when the provider
+[transaction_tokens: replacement: enabled](provider.md#replacement) option is enabled. The
+[authorization_policy](#authorization_policy) of the client must not require `two_factor` for the users it replaces
+Transaction Tokens for, and its [consent_mode](#consent_mode) must be `implicit` or `pre-configured`, otherwise the
+configuration is rejected at startup. See [Transaction Token Replacement] in the integration guide.
+
+### own_access_token_exchange_allowed
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Permits this client to exchange an access token that was issued to itself as the `subject_token`, including access
+tokens issued by the client credentials grant. This is not recommended: each exchange leaves another live token for the
+same grant with nothing linking it for revocation. See
+[own_access_token_exchange_targets_restricted](#own_access_token_exchange_targets_restricted) for how the targets of
+such an exchange are constrained, and [Own-Token Exchange] in the integration guide.
+
+### own_access_token_exchange_targets_restricted
+
+{{< confkey type="boolean" default="true" required="no" >}}
+
+When [own_access_token_exchange_allowed](#own_access_token_exchange_allowed) is enabled, this option restricts the
+audiences and resources which can be requested by the exchange of an own access token to those which were already
+granted to the token being exchanged. Setting this option to `false` removes that restriction and is discouraged.
+
+Setting this option while [own_access_token_exchange_allowed](#own_access_token_exchange_allowed) is not enabled has no
+effect and produces a warning.
+
+### own_refresh_token_exchange_allowed
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Permits this client to exchange a refresh token that was issued to itself as the `subject_token`. The token type must
+also be in [subject_token_types_supported](#subject_token_types_supported). The exchange may only request the audiences
+and resources the refresh token was granted. A refresh token is never accepted from a client other than the one it was
+issued to. See [Own-Token Exchange] in the integration guide.
+
+### own_id_token_exchange_allowed
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Permits this client to exchange an ID Token that was issued to itself as the `subject_token`. The token type must also
+be in [subject_token_types_supported](#subject_token_types_supported). This option does not govern the `actor_token`.
+See [ID Tokens] in the integration guide.
+
+### impersonation_allowed
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+{{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
+Impersonation gives this client all of the rights of the subject at every resource server that trusts the issued token,
+and the issued token does not identify this client as the actor.
+{{< /callout >}}
+
+Permits this client to perform a cross-client [OAuth 2.0 Token Exchange] without an `actor_token`. When not enabled
+such an exchange is rejected with `invalid_request`. An own-token exchange is exempt from this option. See
+[Impersonation] in the integration guide.
+
+### token_exchange_may_act
+
+{{< confkey type="object" required="no" >}}
+
+Configures a single actor which is issued as the [RFC8693 Section 4.4](https://datatracker.ietf.org/doc/html/rfc8693#section-4.4)
+`may_act` claim on every user token issued to this client, including its ID Tokens, authorizing that actor to perform
+delegation using those tokens as a `subject_token`. At least one of the `client_id` and `subject` members is required.
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'app'
+        token_exchange_may_act:
+          client_id: 'agent'
+```
+
+See [Static May Act] in the integration guide for the consequences of enabling this option.
+
+#### client_id
+
+{{< confkey type="string" required="no" >}}
+
+The identifier of the registered client permitted to act. It must reference a registered client which has the
+`urn:ietf:params:oauth:grant-type:token-exchange` grant type configured. This client is not itself required to have
+the grant type, as it is the actor which performs the exchange.
+
+#### subject
+
+{{< confkey type="string" required="no" >}}
+
+The subject of the actor, which must exactly match the `sub` claim of the `actor_token` as Authelia issued it (i.e. the
+opaque subject identifier of the actor, not a username).
 
 ### response_types
 
@@ -1692,3 +1970,15 @@ To integrate Authelia's [OpenID Connect 1.0] implementation with a relying party
 [Client Assertions]: https://datatracker.ietf.org/doc/html/rfc7523#section-2.2
 [jwks]: provider.md#jwks
 [JSON Web Key]: provider.md#jwks
+[OAuth 2.0 Token Exchange]: https://oauth.net/2/token-exchange/
+[RFC8693]: https://datatracker.ietf.org/doc/html/rfc8693
+[Token Types]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#token-types
+[ID Tokens]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#id-tokens
+[Own-Token Exchange]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#own-token-exchange
+[Cross-Client Exchange]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#cross-client-exchange
+[Impersonation]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#impersonation
+[Delegation]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#delegation
+[Delegation Without May Act]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#delegation-without-may-act
+[Static May Act]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#static-may-act
+[Refresh Tokens]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#refresh-tokens
+[Transaction Token Replacement]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#replacement

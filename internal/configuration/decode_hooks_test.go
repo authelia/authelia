@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -2731,4 +2732,156 @@ func init() {
 	x509CACertificateECDSAP521, x509CAPrivateKeyECDSAP521, x509CertificateECDSAP521, x509PrivateKeyECDSAP521 = MustLoadCryptoSet("ECDSA", false, "P521")
 
 	x509CACertificateEd25519, x509CAPrivateKeyEd25519, x509CertificateEd25519, x509PrivateKeyEd25519 = MustLoadCryptoSet("Ed25519", false)
+}
+
+func TestStringToTokenExchangePolicyHookFunc(t *testing.T) {
+	hook := configuration.StringToTokenExchangePolicyHookFunc()
+
+	expectedType := reflect.TypeOf(schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{})
+
+	testCases := []struct {
+		name     string
+		from     reflect.Type
+		to       reflect.Type
+		have     any
+		expected any
+	}{
+		{
+			"ShouldDecodeStringShorthand",
+			reflect.TypeOf(""),
+			expectedType,
+			"app-b",
+			schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{ClientID: "app-b"},
+		},
+		{
+			"ShouldSkipNonStringInput",
+			reflect.TypeOf(0),
+			expectedType,
+			5,
+			5,
+		},
+		{
+			"ShouldSkipUnrelatedTargetType",
+			reflect.TypeOf(""),
+			reflect.TypeOf(""),
+			"app-b",
+			"app-b",
+		},
+		{
+			"ShouldPassValidMapping",
+			reflect.TypeOf(map[string]any{}),
+			expectedType,
+			map[string]any{"client_id": "app-b", "requested_token_types": []any{"urn:ietf:params:oauth:token-type:access_token"}},
+			map[string]any{"client_id": "app-b", "requested_token_types": []any{"urn:ietf:params:oauth:token-type:access_token"}},
+		},
+		{
+			"ShouldPassMappingWithoutRequestedTokenTypes",
+			reflect.TypeOf(map[string]any{}),
+			expectedType,
+			map[string]any{"client_id": "app-b"},
+			map[string]any{"client_id": "app-b"},
+		},
+		{
+			"ShouldSkipMappingForUnrelatedTargetType",
+			reflect.TypeOf(map[string]any{}),
+			reflect.TypeOf(""),
+			map[string]any{"requested_token_type": "x"},
+			map[string]any{"requested_token_type": "x"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, err := hook(tc.from, tc.to, tc.have)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+func TestStringToTokenExchangePolicyHookFuncShouldRejectUnknownKey(t *testing.T) {
+	hook := configuration.StringToTokenExchangePolicyHookFunc()
+
+	actual, err := hook(reflect.TypeOf(map[string]any{}), reflect.TypeOf(schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{}), map[string]any{"client_id": "app-c", "requested_token_type": []any{"urn:ietf:params:oauth:token-type:access_token"}})
+
+	assert.Nil(t, actual)
+	assert.EqualError(t, err, "could not decode to a schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy: the key 'requested_token_type' is not a valid option, the valid options are 'client_id' and 'requested_token_types'")
+}
+
+func TestStringToTokenExchangePolicyHookFuncClientOptionsShouldRejectUnknownKey(t *testing.T) {
+	actual := schema.IdentityProvidersOpenIDConnectClient{}
+
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		DecodeHook: configuration.StringToTokenExchangePolicyHookFunc(),
+		Result:     &actual,
+		TagName:    "koanf",
+	})
+
+	require.NoError(t, err)
+
+	err = decoder.Decode(map[string]any{
+		"subject_token_clients_supported": []any{map[string]any{"client_id": "c", "requested_token_type": []any{"urn:ietf:params:oauth:token-type:access_token"}}},
+	})
+
+	assert.ErrorContains(t, err, "the key 'requested_token_type' is not a valid option")
+}
+
+func TestStringToTokenExchangePolicyHookFuncClientOptions(t *testing.T) {
+	actual := schema.IdentityProvidersOpenIDConnectClient{}
+
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		DecodeHook: configuration.StringToTokenExchangePolicyHookFunc(),
+		Result:     &actual,
+		TagName:    "koanf",
+	})
+
+	require.NoError(t, err)
+
+	require.NoError(t, decoder.Decode(map[string]any{
+		"subject_token_clients_supported": []any{"a"},
+		"actor_token_clients_supported":   []any{"b", map[string]any{"client_id": "c", "requested_token_types": []any{"urn:ietf:params:oauth:token-type:access_token"}}},
+	}))
+
+	assert.Equal(t, []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{{ClientID: "a"}}, actual.SubjectTokenClientsSupported)
+	assert.Equal(t, []schema.IdentityProvidersOpenIDConnectClientTokenExchangePolicy{{ClientID: "b"}, {ClientID: "c", RequestedTokenTypes: []string{"urn:ietf:params:oauth:token-type:access_token"}}}, actual.ActorTokenClientsSupported)
+}
+
+func TestTokenExchangeMayActHookFunc(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     map[string]any
+		expected *schema.IdentityProvidersOpenIDConnectClientMayAct
+		err      string
+	}{
+		{"ShouldDecodeClientOnly", map[string]any{"client_id": "a"}, &schema.IdentityProvidersOpenIDConnectClientMayAct{ClientID: "a"}, ""},
+		{"ShouldDecodeSubjectOnly", map[string]any{"subject": "s"}, &schema.IdentityProvidersOpenIDConnectClientMayAct{Subject: "s"}, ""},
+		{"ShouldDecodeClientAndSubject", map[string]any{"client_id": "a", "subject": "s"}, &schema.IdentityProvidersOpenIDConnectClientMayAct{ClientID: "a", Subject: "s"}, ""},
+		{"ShouldRejectUnknownKey", map[string]any{"client_id": "a", "subjects": "s"}, nil, "could not decode to a schema.IdentityProvidersOpenIDConnectClientMayAct: the key 'subjects' is not a valid option, the valid options are 'client_id' and 'subject'"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := schema.IdentityProvidersOpenIDConnectClient{}
+
+			decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+				DecodeHook: configuration.TokenExchangeMayActHookFunc(),
+				Result:     &actual,
+				TagName:    "koanf",
+			})
+
+			require.NoError(t, err)
+
+			err = decoder.Decode(map[string]any{"token_exchange_may_act": tc.have})
+
+			if tc.err != "" {
+				assert.ErrorContains(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual.TokenExchangeMayAct)
+		})
+	}
 }

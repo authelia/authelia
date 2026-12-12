@@ -83,24 +83,26 @@ func (p *ClientAuthorizationPolicy) GetRequiredLevel(subject authorization.Subje
 	return p.DefaultPolicy
 }
 
-// GetRequiredLevelWithoutNetwork returns the required authorization.Level given an authorization.Subject whose IP is
-// unknown, such as at the Token Endpoint where the request comes from the client rather than the user. The rules are
-// evaluated in order by their subjects alone. When a rule with networks matches the subject before any other rule
-// decides, the level depends on the IP of the user and determined is false.
-func (p *ClientAuthorizationPolicy) GetRequiredLevelWithoutNetwork(subject authorization.Subject) (level authorization.Level, determined bool) {
+// GetRequiredLevelStrictestNetwork returns the strictest authorization.Level the policy could require of an
+// authorization.Subject whose IP is unknown, such as at the Token Endpoint where the request comes from the client rather
+// than the user. A rule with networks which matches the subject is treated as possibly applying, so the result is never
+// weaker than any level the user could be held to from any network.
+func (p *ClientAuthorizationPolicy) GetRequiredLevelStrictestNetwork(subject authorization.Subject) (level authorization.Level) {
+	level = authorization.Bypass
+
 	for _, rule := range p.Rules {
 		if !rule.matchesSubjectsOnly(subject) {
 			continue
 		}
 
-		if len(rule.Networks) != 0 {
-			return p.DefaultPolicy, false
-		}
+		level = max(level, rule.Policy)
 
-		return rule.Policy, true
+		if len(rule.Networks) == 0 {
+			return level
+		}
 	}
 
-	return p.DefaultPolicy, true
+	return max(level, p.DefaultPolicy)
 }
 
 // ClientAuthorizationPolicyRule describes the authorization.Level for particular criteria relevant to OpenID Connect 1.0 Clients.
