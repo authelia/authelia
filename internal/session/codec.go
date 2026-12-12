@@ -101,6 +101,18 @@ func (c *SecureCodec) GenerateCSRFSecret() (secret []byte, err error) {
 	return secret, nil
 }
 
+// GenerateUserAgentStateNonce returns a new random nonce which distinguishes the signed out user agent state of one
+// user agent from that of every other user agent.
+func (c *SecureCodec) GenerateUserAgentStateNonce() (nonce []byte, err error) {
+	nonce = make([]byte, 16)
+
+	if _, err = io.ReadFull(c.random, nonce); err != nil {
+		return nil, err
+	}
+
+	return nonce, nil
+}
+
 // Verify returns true if the given signature is the signature of the given data, comparing them in constant time.
 func (c *SecureCodec) Verify(data []byte, signature string) bool {
 	return verify(c.hmacKey, data, signature)

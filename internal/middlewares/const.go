@@ -192,6 +192,8 @@ const (
 	headerValueSecFetchDestDocument = "document"
 )
 
+var headerValuesSecFetchDestNested = [][]byte{[]byte("iframe"), []byte("frame"), []byte("object"), []byte("embed")}
+
 var okMessageBytes = []byte("{\"status\":\"OK\"}")
 
 var (

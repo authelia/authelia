@@ -78,7 +78,8 @@ implementation against normal use cases.
 </figure>
 
 The elements we support are Core, Discovery, and the Form Post Response Mode; as well as all the underpinnings except
-WebFinger. This leaves Dynamic Client Registration and Session Management as obvious goals which are both planned.
+WebFinger. Session Management is also supported but is not enabled by default, see
+[Session Management](#session-management). This leaves Dynamic Client Registration as an obvious goal which is planned.
 
 ## Request Subset Rules
 
@@ -510,14 +511,205 @@ These endpoints implement OpenID Connect 1.0 Provider specifications.
 |         [Introspection]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/introspection         |        introspection_endpoint         |
 |          [Revocation]           |          https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/revocation          |          revocation_endpoint          |
 |          [End Session]          |         https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/end-session          |         end_session_endpoint          |
+|         [Check Session]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/check-session         |         check_session_iframe          |
+
+The [Check Session] endpoint only exists when
+[session_management](../../configuration/identity-providers/openid-connect/provider.md#session_management) is enabled.
 
 ## Logout
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0], and
-[OpenID Connect Front-Channel Logout 1.0]. [OpenID Connect Session Management 1.0], including the
-`check_session_iframe`, is not supported. See the
-[OpenID Connect 1.0 Sessions](openid-connect-1.0-sessions.md) guide for how Authelia tracks sessions and attempts to
-notify clients when they end.
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0],
+[OpenID Connect Front-Channel Logout 1.0], and [OpenID Connect Session Management 1.0].
+
+### End Session
+
+A Relying Party logs the End-User out by redirecting them to the [End Session] endpoint using either the `GET` or `POST`
+method with the following parameters:
+
+|         Parameter          |                                                    Description                                                    |
+| :------------------------: | :---------------------------------------------------------------------------------------------------------------: |
+|      `id_token_hint`       |              An ID Token previously issued to the Relying Party, which may have expired. See below.               |
+|        `client_id`         |      The client identifier, required with a `post_logout_redirect_uri` when `id_token_hint` is not provided.      |
+| `post_logout_redirect_uri` | Where the End-User is redirected after the logout, which must be one of the client's [post_logout_redirect_uris]. |
+|          `state`           |         An opaque value of at most 2048 characters returned to the `post_logout_redirect_uri` unchanged.          |
+|        `ui_locales`        |                                               Accepted and ignored.                                               |
+|       `logout_hint`        |                                               Accepted and ignored.                                               |
+
+The End-User is always asked to confirm the logout. The `post_logout_redirect_uri` is honored even without an
+`id_token_hint`, provided it exactly matches one registered for the `client_id`, and the logout page shows the host the
+End-User will be redirected to so they confirm the destination as well as the logout. The logout page only names the
+client which requested the logout when the request includes a trusted `id_token_hint`, as anyone can make a request with
+the `client_id` parameter.
+
+An `id_token_hint` is only trusted to identify the End-User and the session to end when it hasn't expired, or when it
+has expired but the session it identifies is still current or is recent, i.e. a refresh token issued alongside it may
+still be valid. An `id_token_hint` for a client which uses a client secret based `id_token_signed_response_alg` such as
+`HS256` is never trusted, as the client could have produced it rather than Authelia. A hint which isn't trusted is
+treated as if it wasn't provided.
+
+The [End Session] endpoint doesn't use the session of the End-User, as the browser doesn't send the session cookie with
+a cross-site `POST`, nor with any cross-site request when the session cookie has the
+[same_site](../../configuration/session/introduction.md#same_site) option set to `strict`. It stores the validated
+request and redirects the End-User to the logout page, which checks the request against their session when they confirm
+the logout. Both the `GET` and `POST` methods, and every `same_site` value, are supported.
+
+When the End-User is logged in, a request with an `id_token_hint` issued to another End-User, or identifying another
+logged in session, is declined: the End-User is asked to confirm an ordinary logout of their own session, after which
+they are not redirected to the `post_logout_redirect_uri`. When the End-User is not logged in, for example because their
+session already expired, confirming the logout only redirects them to the `post_logout_redirect_uri` and doesn't end any
+other session, as an ID Token alone does not prove the browser belongs to the End-User it was issued to.
+
+### Session Termination
+
+A refresh token is either offline or online. An offline refresh token is issued to a grant with the `offline_access` or
+`offline` scope and remains valid after the End-User logs out until it expires or is revoked by the client. An online
+refresh token is issued to a grant with the [online_access](openid-connect-1.0-claims.md#online_access) scope instead,
+including to OAuth 2.0 grants which weren't granted the `openid` scope, and a grant can't have both. It lets the client
+keep its access token fresh for the lifetime of the End-User's session. A refresh token obtained by refreshing a token issued for a session belongs
+to the same session and is of the same kind as the grant, even when the `scope` parameter of the refresh request omits
+the `offline_access`, `offline`, and `online_access` scopes.
+
+When the End-User logs out of Authelia, either directly or via the [End Session] endpoint, the OpenID Connect sessions
+they participated in are ended. Every client configured with a [backchannel_logout_uri] which was issued an ID Token
+for the session is sent a Logout Token as described by [Back-Channel Logout](#back-channel-logout), and the online
+refresh tokens issued for the session are revoked.
+
+Once a session has ended, its online refresh tokens can't be used, and the authorization codes and device codes issued
+for it can't be exchanged, including those of grants with the `offline_access` or `offline` scope. Access tokens and
+ID Tokens which were already issued are not revoked and remain valid until they expire. The ended session is recorded
+until every authorization code and device code which may have been issued for it has expired, and its online refresh
+tokens are revoked again shortly after it ended and once more when the record expires, so a refresh token issued by a
+request which was in progress when it ended is also revoked. A failed revocation is retried until it succeeds.
+
+When the `id_token_hint` identifies an OpenID Connect session of the same End-User which outlived the Authelia session it
+was issued for, that session is also ended, and the requesting client is sent a Logout Token for it when it's still
+registered and configured with a [backchannel_logout_uri].
+
+Sessions which end by expiring or through inactivity, rather than by the End-User logging out, are ended in the same
+way once Authelia determines that the session no longer exists, which it checks every 5 minutes, including sending the
+clients a Logout Token. The same applies to sessions which end in any other way, such as when they sign in again and
+their previous session is replaced. When the End-User changes their own password their other sessions are ended straight
+away instead.
+
+As the session is determined to no longer exist when it's absent from the
+[session provider](../../configuration/session/introduction.md#providers), a
+[cache](../../configuration/cache/introduction.md) used as the session provider should not be configured to evict keys
+or to discard them on restart, and every instance of Authelia must use the same stateless session provider, otherwise
+End-Users may be signed out of their clients while they're still using them.
+
+Tokens issued before upgrading to a version which supports this functionality are not linked to a session, so they
+remain valid until they expire.
+
+### Back-Channel Logout
+
+A client participates in an OpenID Connect session once it has been issued an ID Token for it, i.e. once it has been
+granted the `openid` scope during an authorization. When the session ends, every participating client configured with a
+[backchannel_logout_uri] is sent its own Logout Token, which includes the `sid` claim of the ID Tokens it was issued. The
+Logout Tokens are sent straight away when the End-User logs out, or changes their own password which ends their other
+sessions, and within a few minutes when the session ends in any other way, see
+[Session Termination](#session-termination).
+
+The Logout Tokens are delivered in the background, so they never delay or prevent the logout. They're recorded in the
+[storage](../../configuration/storage/introduction.md) in the same transaction that ends the session, so a client which
+participated in the session is never missed once the session has been ended, and their delivery survives Authelia
+restarting and is performed by any instance. If the session can't be ended during the logout because the storage is
+unavailable, it's later ended as if it had expired and its clients are sent a Logout Token then. A delivery which fails
+because the client can't be reached, is rate limiting, or responds with a server error is retried with an increasing
+delay, from one minute up to one hour, for up to 24 hours, and each attempt is sent a newly generated Logout Token so
+it's never expired when it's sent. A delivery which the client rejects with any other error is not retried. Failed
+deliveries are logged and never prevent the other clients being notified. A single client is sent at most a quarter of
+the deliveries which can be made at the same time, or one when that's less than one, so a client which doesn't respond
+doesn't hold up the others unless only one delivery can be made at a time. The
+[backchannel_logout](../../configuration/identity-providers/openid-connect/provider.md#backchannel_logout) options
+configure the lifespan of the Logout Tokens and how many are delivered at the same time.
+
+Only clients which Authelia can make a request to can be notified, which are usually web applications with a server side
+component. A client such as a native or single page application which only runs on the End-User's device has no URI
+Authelia can reach, so it can't be logged out by this mechanism. The
+[special_use_address_guard](../../configuration/identity-providers/openid-connect/provider.md#special_use_address_guard)
+applies to the deliveries, so a client reachable at a loopback or private address must be permitted by it.
+
+### Front-Channel Logout
+
+When the End-User signs out in their browser, either via the Authelia portal, by switching user, or via the
+[End Session] endpoint, every participating client configured with a [frontchannel_logout_uri] is notified by the
+End-User's browser. A client participates in a session once it has been issued an ID Token for it. The sign out page
+loads the `frontchannel_logout_uri` of each of these clients in a hidden iframe, and redirects the End-User once every
+iframe has loaded or after 5 seconds, whichever comes first. When [frontchannel_logout_session_required] is `true` the
+`iss` and `sid` query parameters are added to the URI, where the `sid` is the same value as the `sid` claim of the ID
+Tokens issued to that client.
+
+The [frontchannel_logout_uri] must respond without redirecting to a different origin, as the browser blocks the iframe
+at that redirect and the client isn't notified, see [frontchannel_logout_uri] for more information.
+
+The End-User can also choose to sign out everywhere when they change their password in the settings. In addition to ending
+their other sessions, this revokes all of their refresh tokens including those granted with the `offline_access` scope,
+and then signs them out in their browser which performs the Front-Channel Logout for the session they're using.
+
+Front-Channel Logout only occurs when the End-User signs out in the browser. Sessions which end by expiring, through
+inactivity, or by being revoked have no browser to load the iframes, so their clients are only notified by
+[Back-Channel Logout](#back-channel-logout).
+
+Browsers which block third-party cookies may prevent a client from clearing its session within the iframe as the request
+is made in a third-party context. The origin of every client configured with a [frontchannel_logout_uri] is also
+included in the Content-Security-Policy of the sign out page, which is visible to anyone who requests it, as the page is
+served before the session of the End-User is known. These origins are not secret, as each is the origin of one of the
+client's redirect URIs, but for these reasons [Back-Channel Logout](#back-channel-logout) is recommended instead of
+Front-Channel Logout where the client supports it, or alongside it otherwise.
+
+As the `frontchannel_logout_uri` is loaded in an iframe on the sign out page, a custom
+[csp_template](../../configuration/miscellaneous/server.md#csp_template) must use the
+`${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}` placeholder as the entire value of the `frame-src` directive for it to
+function.
+
+The provider discovery metadata advertises `frontchannel_logout_supported` and `frontchannel_logout_session_supported`.
+
+### Session Management
+
+When [session_management](../../configuration/identity-providers/openid-connect/provider.md#session_management) is
+enabled a client can detect that the login state of the End-User changed without redirecting them. Authorization
+responses to requests with the `openid` scope include the `session_state` parameter, unless the `redirect_uri` has no
+host, such as the private-use redirect URI `com.example.app:/callback` of a native application, as it has no origin the
+parameter can be calculated for. The client loads the [Check Session] endpoint in a hidden iframe and periodically sends
+it a message containing the client identifier and the `session_state` separated by a space. The iframe responds with one
+of the following values:
+
+|   Value   |                                                      Meaning                                                       |
+| :-------: | :----------------------------------------------------------------------------------------------------------------: |
+| unchanged |                         The login state is the same as when the `session_state` was issued                         |
+|  changed  | The login state changed, and the client should make an Authorization Request with the `prompt` parameter of `none` |
+|   error   |                                      The login state could not be determined                                       |
+
+A client must treat `error` as the login state being unknown. It must not make another Authorization Request or sign the
+End-User out because of it, as the same response is likely to be received again which leads to a loop.
+
+The Authorization Request with the `prompt` parameter of `none` must be made by redirecting the browser when the client is
+on a different site to Authelia. The session cookie isn't sent when it's made in a hidden iframe on another site, so the
+response is always the `login_required` error even when the End-User is signed in.
+
+The iframe only responds about a client to the origins of the `redirect_uris` registered for that client.
+
+The following limitations apply:
+
+- A session which expires or is revoked reports `unchanged` until the browser next makes a request which reads the
+  session, such as loading the Authelia portal, as the iframe only reads a cookie in the browser. Loading the iframe
+  doesn't read the session. A request which carries the session cookie updates it unless reading the session fails, for
+  example because the storage is unavailable. A request which doesn't carry the session cookie only updates it when the
+  browser indicates with the `Sec-Fetch-Site` and `Sec-Fetch-Dest` headers that the request was made by the End-User or
+  by Authelia itself and isn't for a frame, as the browser may otherwise have withheld the session cookie. Requests from
+  other sites never carry the session cookie.
+- The cookie read by the iframe expires with the session cookie when the End-User is signed in, or after 30 days when
+  they're signed out. Once it has expired, or been removed, the iframe reports `error` until the browser next makes a
+  request which updates it as described above, which issues it again.
+- Browsers which block third-party cookies report `error` for every client which is on a different site to Authelia.
+- A reverse proxy which adds its own framing headers, such as `X-Frame-Options`, to the responses of Authelia prevents
+  the iframe from loading.
+
+[Back-Channel Logout](#back-channel-logout) is recommended for clients which support it, as it doesn't depend on the
+browser or its cookies. It doesn't notify clients of sessions which expire or are revoked either, as those sessions
+don't send Logout Tokens.
+
+The provider discovery metadata advertises the `check_session_iframe`.
 
 ## Security
 
@@ -640,7 +832,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                  [OpenID Connect Dynamic Client Registration 1.0]                                  |     None      |                                                 N/A                                                 |
 |                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                                 N/A                                                 |
+|                                      [OpenID Connect Session Management 1.0]                                       |   Complete    |                                                 N/A                                                 |
 |                                     [OpenID Connect Front-Channel Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                      [OpenID Connect Back-Channel Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                       [OpenID Connect 1.0 User Registration]                                       |     None      |                                                 N/A                                                 |
@@ -770,6 +962,11 @@ either implemented, have our eye on, or are refusing to implement.
 [Introspection]: https://datatracker.ietf.org/doc/html/rfc7662
 [Revocation]: https://datatracker.ietf.org/doc/html/rfc7009
 [End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
+[Check Session]: https://openid.net/specs/openid-connect-session-1_0.html#OPiframe
+[post_logout_redirect_uris]: ../../configuration/identity-providers/openid-connect/clients.md#post_logout_redirect_uris
+[backchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#backchannel_logout_uri
+[frontchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_uri
+[frontchannel_logout_session_required]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_session_required
 [Proof Key for Code Exchange]: https://www.rfc-editor.org/rfc/rfc7636.html
 [Client Authentication]: https://datatracker.ietf.org/doc/html/rfc6749#section-2.3
 [Client Type]: https://oauth.net/2/client-types/
