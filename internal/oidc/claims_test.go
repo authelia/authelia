@@ -958,7 +958,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1012,7 +1012,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1066,7 +1066,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{"example-claim"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": 123},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1120,7 +1120,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{"example-claim"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": float64(1234)},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": float64(1234), oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": float64(1234), oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1174,7 +1174,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{"example-claim"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": int64(1234)},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": int64(1234), oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": int64(1234), oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1228,7 +1228,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1279,7 +1279,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{"example-claim"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimJWTID: "EXAMPLE", oidc.ClaimFullName: "Not John Smith"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": 123},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1330,7 +1330,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimJWTID: "EXAMPLE", oidc.ClaimFullName: "Not John Smith"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1388,7 +1388,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, "example-claim-alt": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, "example-claim-alt": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1439,7 +1439,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimJWTID: "EXAMPLE", oidc.ClaimFullName: "Not John Smith"},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1487,7 +1487,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": 123},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1538,7 +1538,106 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": 123, oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
+			"",
+			"",
+		},
+		{
+			"ShouldIncludeRequestedAtInUserInfoWhenExpresslyRequested",
+			schema.IdentityProvidersOpenIDConnect{
+				Scopes: map[string]schema.IdentityProvidersOpenIDConnectScope{
+					"example-scope": {
+						Claims: []string{"example-claim"},
+					},
+				},
+				ClaimsPolicies: map[string]schema.IdentityProvidersOpenIDConnectClaimsPolicy{
+					"example-policy": {
+						IDToken:     []string{"example-claim"},
+						AccessToken: []string{},
+						CustomClaims: map[string]schema.IdentityProvidersOpenIDConnectCustomClaim{
+							"example-claim": {
+								Name:      "example-claim",
+								Attribute: "example-claim",
+							},
+						},
+					},
+				},
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:           "example-client",
+						Scopes:       []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeGroups, oidc.ScopeEmail, "example-scope"},
+						ClaimsPolicy: "example-policy",
+					},
+				},
+			},
+			[]string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeGroups, oidc.ScopeEmail, "example-scope"},
+			&oidc.ClaimsRequests{
+				IDToken:  nil,
+				UserInfo: map[string]*oidc.ClaimRequest{oidc.ClaimRequestedAt: nil},
+			},
+			&testDetailer{
+				username: "john",
+				groups:   []string{"abc", "123"},
+				name:     "John Smith",
+				emails:   []string{"john.smith@authelia.com"},
+				extra: map[string]any{
+					"example-claim": 123,
+				},
+			},
+			false,
+			"",
+			[]string{},
+			map[string]any{oidc.ClaimAuthenticationTime: 123},
+			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": 123},
 			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			"",
+			"",
+		},
+		{
+			"ShouldIncludeRequestedAtInIDTokenWhenClaimsPolicyIncludesIt",
+			schema.IdentityProvidersOpenIDConnect{
+				Scopes: map[string]schema.IdentityProvidersOpenIDConnectScope{
+					"example-scope": {
+						Claims: []string{"example-claim"},
+					},
+				},
+				ClaimsPolicies: map[string]schema.IdentityProvidersOpenIDConnectClaimsPolicy{
+					"example-policy": {
+						IDToken:     []string{"example-claim", oidc.ClaimRequestedAt},
+						AccessToken: []string{},
+						CustomClaims: map[string]schema.IdentityProvidersOpenIDConnectCustomClaim{
+							"example-claim": {
+								Name:      "example-claim",
+								Attribute: "example-claim",
+							},
+						},
+					},
+				},
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:           "example-client",
+						Scopes:       []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeGroups, oidc.ScopeEmail, "example-scope"},
+						ClaimsPolicy: "example-policy",
+					},
+				},
+			},
+			[]string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeGroups, oidc.ScopeEmail, "example-scope"},
+			nil,
+			&testDetailer{
+				username: "john",
+				groups:   []string{"abc", "123"},
+				name:     "John Smith",
+				emails:   []string{"john.smith@authelia.com"},
+				extra: map[string]any{
+					"example-claim": 123,
+				},
+			},
+			false,
+			"",
+			[]string{},
+			map[string]any{oidc.ClaimAuthenticationTime: 123},
+			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, "example-claim": 123, oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1589,7 +1688,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 			[]string{},
 			map[string]any{oidc.ClaimAuthenticationTime: 123},
 			map[string]any{oidc.ClaimAuthenticationTime: 123, oidc.ClaimAudience: []string{"example-client"}, oidc.ClaimEmail: "john.smith@authelia.com", "email_verified": true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
-			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123), oidc.ClaimRequestedAt: int64(123123100)},
+			map[string]any{oidc.ClaimEmail: "john.smith@authelia.com", oidc.ClaimEmailVerified: true, "example-claim": 123, oidc.ClaimGroups: []string{"abc", "123"}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john", oidc.ClaimUpdatedAt: int64(123123123)},
 			"",
 			"",
 		},
@@ -1933,6 +2032,24 @@ func TestHydrateAccessTokenClaims(t *testing.T) {
 		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, nil, nil, detailer, now, now, nil, extra)
 
 		assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
+		assert.NotContains(t, extra, oidc.ClaimRequestedAt)
+	})
+
+	t.Run("ShouldIncludeRequestedAtWhenClaimsPolicyIncludesIt", func(t *testing.T) {
+		strategy := oidc.NewCustomClaimsStrategy("example-policy", []string{oidc.ScopeOpenID}, nil, map[string]schema.IdentityProvidersOpenIDConnectClaimsPolicy{
+			"example-policy": {AccessToken: []string{oidc.ClaimRequestedAt}},
+		})
+		ctx := &TestContext{}
+
+		client := &oidc.RegisteredClient{ID: "test-client"}
+		detailer := &testDetailer{username: "john", emails: []string{"john@example.com"}, extra: map[string]any{}}
+		extra := map[string]any{}
+		requested := time.Unix(123123100, 0)
+
+		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, oauthelia2.Arguments{oidc.ScopeOpenID}, nil, nil, detailer, requested, time.Now(), nil, extra)
+
+		assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
+		assert.Equal(t, int64(123123100), extra[oidc.ClaimRequestedAt])
 	})
 
 	t.Run("ShouldErrWithNilResolver", func(t *testing.T) {

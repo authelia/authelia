@@ -220,10 +220,15 @@ the [OpenID Connect 1.0](https://openid.net/connect/) specification.
 |   nonce   |    string     |       _N/A_        |    [ID Token]    |        The time the user authenticated with Authelia        |
 |    amr    | array[string] |       _N/A_        |    [ID Token]    | An [RFC8176] list of authentication method reference values |
 |    azp    |    string     |    id (client)     |    [ID Token]    |                    The authorized party                     |
-|    rat    |    number     |       _N/A_        |    [UserInfo]    |        The time when the authorization was requested        |
+|    rat    |    number     |       _N/A_        |      _None_      |        The time when the authorization was requested        |
 |   scope   |    string     |       scopes       |    [UserInfo]    |              Granted scopes (space delimited)               |
 |    scp    | array[string] |       scopes       |    [UserInfo]    |                       Granted scopes                        |
 | client_id |    string     |    id (client)     |    [UserInfo]    |                        The client id                        |
+
+The `rat` claim is only included when it is requested. A relying party may request it for the [ID Token] or the
+[UserInfo] response with the [Claims Parameter], and an administrator may include it in every [ID Token] or
+[Access Token] issued to a client by adding it to the `id_token` or `access_token` list of the client's
+[claims policy](../../configuration/identity-providers/openid-connect/provider.md#claims_policies).
 
 ### offline_access
 

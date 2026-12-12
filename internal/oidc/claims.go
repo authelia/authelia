@@ -711,6 +711,7 @@ func (s *CustomClaimsStrategy) HydrateIDTokenClaims(ctx ClaimsStrategyContext, s
 		s.hydrateClaimsScoped(ctx, strategy, client, scopes, resolve, s.claimsIDToken, extra)
 	}
 
+	s.hydrateClaimsPolicyRequestedAt(strategy, scopes, s.claimsIDToken, requested, extra)
 	s.hydrateClaimsRequested(ctx, strategy, client, requests, claims, resolve, requested, extra)
 
 	return nil
@@ -728,6 +729,7 @@ func (s *CustomClaimsStrategy) HydrateAccessTokenClaims(ctx ClaimsStrategyContex
 
 	s.hydrateClaimsOriginal(original, extra)
 	s.hydrateClaimsScoped(ctx, strategy, client, scopes, resolve, s.claimsAccessToken, extra)
+	s.hydrateClaimsPolicyRequestedAt(strategy, scopes, s.claimsAccessToken, requested, extra)
 
 	return nil
 }
@@ -745,7 +747,6 @@ func (s *CustomClaimsStrategy) HydrateUserInfoClaims(ctx ClaimsStrategyContext, 
 	resolve := newResolveFunc(resolver, detailer, updated)
 
 	s.hydrateClaimsScoped(ctx, strategy, client, scopes, resolve, nil, extra)
-	s.hydrateClaimsScopedUserInfo(ctx, strategy, client, scopes, resolve, requested, nil, extra)
 	s.hydrateClaimsRequested(ctx, strategy, client, requests, claims, resolve, requested, extra)
 
 	return nil
@@ -828,8 +829,8 @@ func (s *CustomClaimsStrategy) hydrateClaimsScoped(_ ClaimsStrategyContext, stra
 	}
 }
 
-func (s *CustomClaimsStrategy) hydrateClaimsScopedUserInfo(_ ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, _ Client, scopes oauthelia2.Arguments, _ ClaimResolver, requested time.Time, _ []string, extra map[string]any) {
-	if strategy(scopes, ScopeOpenID) {
+func (s *CustomClaimsStrategy) hydrateClaimsPolicyRequestedAt(strategy oauthelia2.ScopeStrategy, scopes oauthelia2.Arguments, allowed []string, requested time.Time, extra map[string]any) {
+	if utils.IsStringInSlice(ClaimRequestedAt, allowed) && strategy(scopes, ScopeOpenID) {
 		extra[ClaimRequestedAt] = requested.Unix()
 	}
 }
