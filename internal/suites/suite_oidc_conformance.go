@@ -53,8 +53,9 @@ type OIDCConformancePlanFile struct {
 	// OpenID Provider plan. It is what decides how the plan's modules are driven.
 	Provider string `json:"provider,omitempty"`
 
-	// Module is the only module of the plan which is run, and is empty when every module of the plan is run.
-	Module string `json:"module,omitempty"`
+	// ModuleProviders are the ids of the external providers of the modules which are run with one of their own rather than
+	// with Provider, by the name of the module.
+	ModuleProviders map[string]string `json:"module_providers,omitempty"`
 }
 
 type oidcConformanceClients struct {
@@ -111,7 +112,7 @@ func oidcConformanceGenerate() (err error) {
 		}
 
 		clients.AuthenticationBackend.ExternalIdentity.Providers = append(clients.AuthenticationBackend.ExternalIdentity.Providers, suite.Providers...)
-		plans = append(plans, OIDCConformancePlanFile{Name: builder.Name, PlanName: suite.Plan.Name, Variant: suite.Plan.Variant, Plan: suite.Plan, Provider: builder.ProviderID(), Module: builder.Module})
+		plans = append(plans, OIDCConformancePlanFile{Name: builder.Name, PlanName: suite.Plan.Name, Variant: suite.Plan.Variant, Plan: suite.Plan, Provider: builder.ProviderID(), ModuleProviders: builder.ModuleProviders()})
 	}
 
 	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceClientsFile), clients); err != nil {

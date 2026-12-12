@@ -8,6 +8,7 @@ services:
     environment:
       X_AUTHELIA_CONFIG_FILTERS: 'template'
       X_AUTHELIA_CONFIG: '/config/configuration.yml,/tmp/conformance-clients.yml'
+      X_AUTHELIA_DEV_EXTID_OPENID_CONNECT_ALLOW_DUPLICATE_ISSUER: 'true'
     volumes:
       - './OIDCConformance/configuration.yml:/config/configuration.yml'
       - './OIDCConformance/users.yml:/config/users.yml'
