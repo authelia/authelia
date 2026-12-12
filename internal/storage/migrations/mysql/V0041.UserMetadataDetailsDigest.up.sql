@@ -1,0 +1,2 @@
+ALTER TABLE user_metadata ADD COLUMN details_digest VARCHAR(64) NULL DEFAULT NULL;
+ALTER TABLE user_metadata ADD COLUMN details_updated_at TIMESTAMP NULL DEFAULT NULL;

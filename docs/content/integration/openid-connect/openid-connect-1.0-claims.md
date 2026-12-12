@@ -278,6 +278,13 @@ This scope allows the client to access the profile information the authenticatio
 |     birthdate      |  string  |     birthdate      |    [UserInfo]    |           The users birthdate            |
 |      zoneinfo      |  string  |      zoneinfo      |    [UserInfo]    |            The users zoneinfo            |
 |       locale       |  string  |       locale       |    [UserInfo]    |             The users locale             |
+|     updated_at     |  number  |     updated_at     |    [UserInfo]    | The time the users details last changed  |
+
+The `updated_at` claim is the time Authelia first observed the current details of the user. Authelia keeps a digest of
+the details used to populate claims, including the custom attributes, and records the time whenever the digest changes,
+so the value is the same in every token and response until the details change. As the details are only observed when a
+token or [UserInfo] response is issued, a change is dated to the first time it was observed rather than the time it was
+made in the authentication backend.
 
 ### email
 

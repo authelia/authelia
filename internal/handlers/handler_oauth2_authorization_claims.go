@@ -7,6 +7,7 @@ package handlers
 import (
 	"net/http"
 	"net/url"
+	"time"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
@@ -64,7 +65,17 @@ func handleOAuth2AuthorizationClaims(ctx *middlewares.AutheliaCtx, rw http.Respo
 			implicit = r.GetResponseTypes().ExactOne(oidc.ResponseTypeImplicitFlowIDToken)
 		}
 
-		if err = claimsStrategy.HydrateIDTokenClaims(ctx, scopeStrategy, client, requester.GetGrantedScopes(), oauthelia2.Arguments(consent.GrantedClaims), requests.GetIDTokenRequests(), details, consent.RequestedAt, ctx.GetClock().Now(), nil, extra, implicit); err != nil {
+		var updated time.Time
+
+		if updated, err = oidc.UserDetailsUpdatedAt(ctx, details); err != nil {
+			ctx.GetLogger().Errorf("%s Response for Request with id '%s' on client with id '%s' could not be created: error determining when the user details were last updated: %+v", flow, requester.GetID(), client.GetID(), err)
+
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oauthelia2.ErrServerError.WithDebugf("Error occurred determining when the user details were last updated: %v.", err))
+
+			return nil, true
+		}
+
+		if err = claimsStrategy.HydrateIDTokenClaims(ctx, scopeStrategy, client, requester.GetGrantedScopes(), oauthelia2.Arguments(consent.GrantedClaims), requests.GetIDTokenRequests(), details, consent.RequestedAt, updated, nil, extra, implicit); err != nil {
 			ctx.GetLogger().Errorf("%s Response for Request with id '%s' on client with id '%s' could not be created: %s", flow, requester.GetID(), client.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
 
 			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, err)

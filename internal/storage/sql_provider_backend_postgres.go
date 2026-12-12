@@ -56,6 +56,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlUpsertNewUserMetadata = fmt.Sprintf(queryFmtUpsertNewUserMetadataPostgreSQL, tableUserMetadata)
 	provider.sqlUpsertUserMetadataSignInByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsernamePostgreSQL, tableUserMetadata)
 	provider.sqlUpsertUserMetadataPasswordChangedByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsernamePostgreSQL, tableUserMetadata)
+	provider.sqlUpsertUserMetadataDetailsDigestByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataDetailsDigestByUsernamePostgreSQL, tableUserMetadata)
 	provider.sqlSelectOAuth2RefreshTokenSessionState = fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionStateForUpdate, tableOAuth2RefreshTokenSession)
 	provider.sqlLockRecoveryCodesByUsername = fmt.Sprintf(queryFmtLockRecoveryCodesByUsernamePostgreSQL, tableRecoveryCodesLock)
 
@@ -244,6 +245,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlSelectOAuth2BlacklistedIssuerJTI = provider.db.Rebind(provider.sqlSelectOAuth2BlacklistedIssuerJTI)
 
 	provider.sqlSelectUserMetadataByUsername = provider.db.Rebind(provider.sqlSelectUserMetadataByUsername)
+	provider.sqlSelectUserMetadataDetailsDigestByUsername = provider.db.Rebind(provider.sqlSelectUserMetadataDetailsDigestByUsername)
 	provider.sqlSelectAllUserInfoAndMetadata = provider.db.Rebind(provider.sqlSelectAllUserInfoAndMetadata)
 	provider.sqlSelectUserInfoAndMetadataByUsername = provider.db.Rebind(provider.sqlSelectUserInfoAndMetadataByUsername)
 	provider.sqlDeleteUserMetadataByUsername = provider.db.Rebind(provider.sqlDeleteUserMetadataByUsername)
