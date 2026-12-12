@@ -1206,6 +1206,21 @@ func (mr *MockStorageMockRecorder) LoadTOTPConfigurations(ctx, limit, page any) 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadTOTPConfigurations", reflect.TypeOf((*MockStorage)(nil).LoadTOTPConfigurations), ctx, limit, page)
 }
 
+// LoadUserDetailsDigest mocks base method.
+func (m *MockStorage) LoadUserDetailsDigest(ctx context.Context, username string) (*model.UserDetailsDigest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadUserDetailsDigest", ctx, username)
+	ret0, _ := ret[0].(*model.UserDetailsDigest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadUserDetailsDigest indicates an expected call of LoadUserDetailsDigest.
+func (mr *MockStorageMockRecorder) LoadUserDetailsDigest(ctx, username any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadUserDetailsDigest", reflect.TypeOf((*MockStorage)(nil).LoadUserDetailsDigest), ctx, username)
+}
+
 // LoadUserInfo mocks base method.
 func (m *MockStorage) LoadUserInfo(ctx context.Context, username string) (model.UserInfo, error) {
 	m.ctrl.T.Helper()
@@ -1891,6 +1906,20 @@ func (m *MockStorage) SaveTOTPHistory(ctx context.Context, username string, step
 func (mr *MockStorageMockRecorder) SaveTOTPHistory(ctx, username, step any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveTOTPHistory", reflect.TypeOf((*MockStorage)(nil).SaveTOTPHistory), ctx, username, step)
+}
+
+// SaveUserDetailsDigest mocks base method.
+func (m *MockStorage) SaveUserDetailsDigest(ctx context.Context, username string, digest model.UserDetailsDigest) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveUserDetailsDigest", ctx, username, digest)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveUserDetailsDigest indicates an expected call of SaveUserDetailsDigest.
+func (mr *MockStorageMockRecorder) SaveUserDetailsDigest(ctx, username, digest any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveUserDetailsDigest", reflect.TypeOf((*MockStorage)(nil).SaveUserDetailsDigest), ctx, username, digest)
 }
 
 // SaveUserOpaqueIdentifier mocks base method.

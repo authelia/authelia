@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -138,7 +139,15 @@ func openIDConnectUserinfoHydrateClaims(ctx *middlewares.AutheliaCtx, requestID 
 		return oauthelia2.ErrServerError.WithDebugf("Error occurred loading user information: %v.", err)
 	}
 
-	if err = client.GetClaimsStrategy().HydrateUserInfoClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetUserInfoRequests(), detailer, session.GetRequestedAt(), ctx.GetClock().Now(), original, claims); err != nil {
+	var updated time.Time
+
+	if updated, err = oidc.UserDetailsUpdatedAt(ctx, detailer); err != nil {
+		ctx.GetLogger().WithError(err).Errorf("User Info Request with id '%s' on client with id '%s' failed due to an error determining when the user details were last updated", requestID, client.GetID())
+
+		return oauthelia2.ErrServerError.WithDebugf("Error occurred determining when the user details were last updated: %v.", err)
+	}
+
+	if err = client.GetClaimsStrategy().HydrateUserInfoClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetUserInfoRequests(), detailer, session.GetRequestedAt(), updated, original, claims); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("User Info Request with id '%s' on client with id '%s' failed due to an error populating claims for the standard flow", requestID, client.GetID())
 
 		return oauthelia2.ErrServerError.WithDebugf("Error occurred populating claims for the standard flow: %v.", err)

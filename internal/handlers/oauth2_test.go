@@ -583,6 +583,28 @@ func setupTestOIDCUserDetails(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		GetDetailsExtended(testUsername).
 		AnyTimes().
 		Return(&authentication.UserDetailsExtended{UserDetails: details}, nil)
+
+	setupTestOIDCUserDetailsDigest(mock)
+}
+
+func setupTestOIDCUserDetailsDigest(mock *mocks.MockAutheliaCtx) {
+	var stored *model.UserDetailsDigest
+
+	mock.StorageMock.EXPECT().
+		LoadUserDetailsDigest(gomock.Any(), testUsername).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, _ string) (*model.UserDetailsDigest, error) {
+			return stored, nil
+		})
+
+	mock.StorageMock.EXPECT().
+		SaveUserDetailsDigest(gomock.Any(), testUsername, gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, _ string, digest model.UserDetailsDigest) error {
+			stored = &digest
+
+			return nil
+		})
 }
 
 func mustGetTestOIDCSubject(t *testing.T, mock *mocks.MockAutheliaCtx, clientID string) (subject uuid.UUID) {

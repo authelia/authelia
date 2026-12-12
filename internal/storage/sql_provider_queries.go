@@ -626,19 +626,19 @@ const (
 	queryFmtUpsertNewUserMetadata = `
 	INSERT INTO %s (username, user_created_at)
 	VALUES (?, ?)
-		ON DUPLICATE KEY UPDATE user_created_at = VALUES(user_created_at), last_logged_in = NULL, last_password_change = NULL;`
+		ON DUPLICATE KEY UPDATE user_created_at = VALUES(user_created_at), last_logged_in = NULL, last_password_change = NULL, details_digest = NULL, details_updated_at = NULL;`
 
 	queryFmtUpsertNewUserMetadataSQLite = `
 	INSERT INTO %s (username, user_created_at)
 	VALUES (?, ?)
 		ON CONFLICT (username)
-		DO UPDATE SET user_created_at = excluded.user_created_at, last_logged_in = NULL, last_password_change = NULL;`
+		DO UPDATE SET user_created_at = excluded.user_created_at, last_logged_in = NULL, last_password_change = NULL, details_digest = NULL, details_updated_at = NULL;`
 
 	queryFmtUpsertNewUserMetadataPostgreSQL = `
 	INSERT INTO %s (username, user_created_at)
 	VALUES ($1, $2)
 		ON CONFLICT (username)
-		DO UPDATE SET user_created_at = $2, last_logged_in = NULL, last_password_change = NULL;`
+		DO UPDATE SET user_created_at = $2, last_logged_in = NULL, last_password_change = NULL, details_digest = NULL, details_updated_at = NULL;`
 
 	queryFmtSelectUserByUsername = `
 	SELECT username, last_logged_in, last_password_change, user_created_at
@@ -712,6 +712,28 @@ const (
 	VALUES ($1, $2)
 		ON CONFLICT (username)
 		DO UPDATE SET last_password_change = $2;`
+
+	queryFmtSelectUserMetadataDetailsDigestByUsername = `
+	SELECT details_digest, details_updated_at
+	FROM %s
+	WHERE username = ?;`
+
+	queryFmtUpsertUserMetadataDetailsDigestByUsername = `
+	INSERT INTO %s (username, details_digest, details_updated_at)
+	VALUES (?, ?, ?)
+		ON DUPLICATE KEY UPDATE details_digest = VALUES(details_digest), details_updated_at = VALUES(details_updated_at);`
+
+	queryFmtUpsertUserMetadataDetailsDigestByUsernameSQLite = `
+	INSERT INTO %s (username, details_digest, details_updated_at)
+	VALUES (?, ?, ?)
+		ON CONFLICT (username)
+		DO UPDATE SET details_digest = excluded.details_digest, details_updated_at = excluded.details_updated_at;`
+
+	queryFmtUpsertUserMetadataDetailsDigestByUsernamePostgreSQL = `
+	INSERT INTO %s (username, details_digest, details_updated_at)
+	VALUES ($1, $2, $3)
+		ON CONFLICT (username)
+		DO UPDATE SET details_digest = $2, details_updated_at = $3;`
 )
 
 const (

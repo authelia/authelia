@@ -1685,6 +1685,8 @@ func setupTestOIDCTokenExchangeUser(t *testing.T, mock *mocks.MockAutheliaCtx) (
 			return &authentication.UserDetailsExtended{UserDetails: user.details}, nil
 		})
 
+	setupTestOIDCUserDetailsDigest(mock)
+
 	return user
 }
 

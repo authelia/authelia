@@ -143,6 +143,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -150,6 +151,29 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 			},
 			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, session *oidc.Session) {
 				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Access Request encountered an error while trying to hydrate the JWT Profile Access Token claims", regexpAnyError)
+			},
+		},
+		{
+			name:    "ShouldHandleUserDetailsUpdatedAtError",
+			session: newTestOIDCSessionWithSubject(subject.String()),
+			handled: true,
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, requester *mocks.MockAccessRequester, client *mocks.MockOIDCClient, strategy *mocks.MockClaimsStrategy) {
+				requester.EXPECT().GetGrantTypes().Return(oauthelia2.Arguments{oidc.GrantTypeAuthorizationCode}).AnyTimes()
+				requester.EXPECT().GetGrantedScopes().Return(oauthelia2.Arguments{}).AnyTimes()
+				requester.EXPECT().GetRequestedScopes().Return(oauthelia2.Arguments{oidc.ScopeOpenID}).AnyTimes()
+				requester.EXPECT().GetID().Return(testValue).AnyTimes()
+
+				client.EXPECT().GetEnableJWTProfileOAuthAccessTokens().Return(true).AnyTimes()
+
+				expectSubjectLookup(t, mock, subject)
+
+				mock.StorageMock.EXPECT().
+					LoadUserDetailsDigest(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).
+					Return(nil, fmt.Errorf("error in db"))
+			},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, session *oidc.Session) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Access Request encountered an error while trying to determine when the user details were last updated", "error in db")
+				assert.Nil(t, session.AccessToken)
 			},
 		},
 		{
@@ -167,6 +191,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -198,6 +223,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -230,6 +256,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -318,6 +345,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Eq(oauthelia2.Arguments{oidc.ScopeProfile}), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -339,6 +367,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Eq(oauthelia2.Arguments{}), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -360,6 +389,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Eq(oauthelia2.Arguments{oidc.ScopeProfile}), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -381,6 +411,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Eq(oauthelia2.Arguments{}), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -400,6 +431,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateIDTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Eq(oauthelia2.Arguments{oidc.ScopeOpenID, oidc.ScopeGroups}), gomock.Eq(oauthelia2.Arguments{oidc.ClaimGroups}), gomock.Any(), gomock.Any(), gomock.Eq(time.Unix(1000000, 0).UTC()), gomock.Any(), gomock.Nil(), gomock.Any(), gomock.Eq(false)).
@@ -444,6 +476,7 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
 
 				expectSubjectLookup(t, mock, subject)
+				expectTestOIDCUserDetailsDigest(mock)
 
 				strategy.EXPECT().
 					HydrateIDTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -493,6 +526,13 @@ func expectSubjectLookup(t *testing.T, mock *mocks.MockAutheliaCtx, subject uuid
 	mock.UserProviderMock.EXPECT().
 		GetDetailsExtended(gomock.Eq(testUsername)).
 		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}}, nil)
+}
+
+func expectTestOIDCUserDetailsDigest(mock *mocks.MockAutheliaCtx) {
+	gomock.InOrder(
+		mock.StorageMock.EXPECT().LoadUserDetailsDigest(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).Return(nil, nil),
+		mock.StorageMock.EXPECT().SaveUserDetailsDigest(gomock.Eq(mock.Ctx), gomock.Eq(testUsername), gomock.Any()).Return(nil),
+	)
 }
 
 func newTestOIDCSessionWithSubject(subject string) (session *oidc.Session) {

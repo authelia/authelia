@@ -100,6 +100,8 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpsertUserMetadataSignInByUsername:          fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsername, tableUserMetadata),
 		sqlDeleteUserMetadataByUsername:                fmt.Sprintf(queryFmtDeleteUserMetadataByUsername, tableUserMetadata),
 		sqlUpsertUserMetadataPasswordChangedByUsername: fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsername, tableUserMetadata),
+		sqlSelectUserMetadataDetailsDigestByUsername:   fmt.Sprintf(queryFmtSelectUserMetadataDetailsDigestByUsername, tableUserMetadata),
+		sqlUpsertUserMetadataDetailsDigestByUsername:   fmt.Sprintf(queryFmtUpsertUserMetadataDetailsDigestByUsername, tableUserMetadata),
 
 		sqlUpsertSession:                     fmt.Sprintf(queryFmtUpsertSession, tableSession),
 		sqlSelectSession:                     fmt.Sprintf(queryFmtSelectSession, tableSession),
@@ -352,6 +354,8 @@ type SQLProvider struct {
 	sqlDeleteUserMetadataByUsername                string
 	sqlUpsertUserMetadataPasswordChangedByUsername string
 	sqlUpsertUserMetadataSignInByUsername          string
+	sqlSelectUserMetadataDetailsDigestByUsername   string
+	sqlUpsertUserMetadataDetailsDigestByUsername   string
 
 	// Table: session.
 	sqlUpsertSession                     string
@@ -746,6 +750,40 @@ func (p *SQLProvider) LoadUserMetadataByUsername(ctx context.Context, username s
 func (p *SQLProvider) UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) (err error) {
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertUserMetadataSignInByUsername, username, signedInAt); err != nil {
 		return fmt.Errorf("error updating latest sign in time for user '%s': %w", username, err)
+	}
+
+	return nil
+}
+
+// LoadUserDetailsDigest loads the digest of the details of a specific user and the time the details last changed,
+// returning nil if neither has been saved.
+func (p *SQLProvider) LoadUserDetailsDigest(ctx context.Context, username string) (digest *model.UserDetailsDigest, err error) {
+	var (
+		value   sql.NullString
+		updated sql.NullTime
+	)
+
+	err = p.conn(ctx).QueryRowxContext(ctx, p.sqlSelectUserMetadataDetailsDigestByUsername, username).Scan(&value, &updated)
+
+	switch {
+	case err == nil:
+		if !value.Valid || !updated.Valid {
+			return nil, nil
+		}
+
+		return &model.UserDetailsDigest{Digest: value.String, UpdatedAt: updated.Time}, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	default:
+		return nil, fmt.Errorf("error retrieving the user details digest for user '%s': %w", username, err)
+	}
+}
+
+// SaveUserDetailsDigest saves the digest of the details of a specific user and the time the details last changed,
+// creating the user metadata record if it does not exist.
+func (p *SQLProvider) SaveUserDetailsDigest(ctx context.Context, username string, digest model.UserDetailsDigest) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlUpsertUserMetadataDetailsDigestByUsername, username, digest.Digest, digest.UpdatedAt); err != nil {
+		return fmt.Errorf("error saving the user details digest for user '%s': %w", username, err)
 	}
 
 	return nil

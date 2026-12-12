@@ -885,6 +885,142 @@ func TestSQLProviderUserMetadata(t *testing.T) {
 	}
 }
 
+func TestSQLProviderUserDetailsDigest(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Setup    func(t *testing.T, ctx context.Context, provider *SQLiteProvider)
+		Invoke   func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error)
+		Expected *model.UserDetailsDigest
+		Err      string
+	}{
+		{
+			Name: "ShouldReturnNilWithoutRecord",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				return provider.LoadUserDetailsDigest(ctx, "john")
+			},
+		},
+		{
+			Name: "ShouldReturnNilWithoutDigest",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				return provider.LoadUserDetailsDigest(ctx, "john")
+			},
+		},
+		{
+			Name: "ShouldSaveAndLoad",
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				if err := provider.SaveUserDetailsDigest(ctx, "john", model.UserDetailsDigest{Digest: "abc", UpdatedAt: testUserMetadataFirst}); err != nil {
+					return nil, err
+				}
+
+				return provider.LoadUserDetailsDigest(ctx, "john")
+			},
+			Expected: &model.UserDetailsDigest{Digest: "abc", UpdatedAt: testUserMetadataFirst},
+		},
+		{
+			Name: "ShouldReplaceAndKeepOtherMetadata",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.UpdateUserSignInDateByUsername(ctx, "john", testUserMetadataFirst))
+				require.NoError(t, provider.SaveUserDetailsDigest(ctx, "john", model.UserDetailsDigest{Digest: "abc", UpdatedAt: testUserMetadataFirst}))
+				require.NoError(t, provider.SaveUserDetailsDigest(ctx, "fred", model.UserDetailsDigest{Digest: "fred", UpdatedAt: testUserMetadataFirst}))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				if err := provider.SaveUserDetailsDigest(ctx, "john", model.UserDetailsDigest{Digest: "def", UpdatedAt: testUserMetadataSecond}); err != nil {
+					return nil, err
+				}
+
+				info, err := provider.LoadUserMetadataByUsername(ctx, "john")
+				if err != nil {
+					return nil, err
+				}
+
+				if info.LastLoggedIn == nil || !testUserMetadataFirst.Equal(*info.LastLoggedIn) {
+					return nil, errors.New("last logged in was not kept")
+				}
+
+				fred, err := provider.LoadUserDetailsDigest(ctx, "fred")
+				if err != nil {
+					return nil, err
+				}
+
+				if fred == nil || fred.Digest != "fred" {
+					return nil, errors.New("another user was changed")
+				}
+
+				return provider.LoadUserDetailsDigest(ctx, "john")
+			},
+			Expected: &model.UserDetailsDigest{Digest: "def", UpdatedAt: testUserMetadataSecond},
+		},
+		{
+			Name: "ShouldClearWhenNewUserMetadataCreated",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				require.NoError(t, provider.SaveUserDetailsDigest(ctx, "john", model.UserDetailsDigest{Digest: "abc", UpdatedAt: testUserMetadataFirst}))
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				if err := provider.CreateNewUserMetadata(ctx, "john"); err != nil {
+					return nil, err
+				}
+
+				return provider.LoadUserDetailsDigest(ctx, "john")
+			},
+		},
+		{
+			Name: "ShouldReturnErrorOnSaveFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				newTestUserMetadataFailingInsert(t, ctx, provider)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				return nil, provider.SaveUserDetailsDigest(ctx, "john", model.UserDetailsDigest{Digest: "abc", UpdatedAt: testUserMetadataFirst})
+			},
+			Err: "error saving the user details digest for user 'john': boom",
+		},
+		{
+			Name: "ShouldReturnErrorOnLoadFailure",
+			Setup: func(t *testing.T, ctx context.Context, provider *SQLiteProvider) {
+				_, err := provider.db.ExecContext(ctx, fmt.Sprintf("DROP TABLE %s;", tableUserMetadata))
+
+				require.NoError(t, err)
+			},
+			Invoke: func(ctx context.Context, provider *SQLiteProvider) (*model.UserDetailsDigest, error) {
+				return provider.LoadUserDetailsDigest(ctx, "john")
+			},
+			Err: "error retrieving the user details digest for user 'john': no such table: user_metadata",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			provider := newTestSQLiteProviderWithEncryption(t)
+
+			require.NoError(t, provider.StartupCheck())
+
+			ctx := context.Background()
+
+			if tc.Setup != nil {
+				tc.Setup(t, ctx, provider)
+			}
+
+			actual, err := tc.Invoke(ctx, provider)
+
+			if tc.Err == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.Err)
+			}
+
+			if tc.Expected == nil {
+				assert.Nil(t, actual)
+			} else {
+				require.NotNil(t, actual)
+				assert.Equal(t, tc.Expected.Digest, actual.Digest)
+				assert.True(t, tc.Expected.UpdatedAt.Equal(actual.UpdatedAt))
+			}
+		})
+	}
+}
+
 var (
 	testUserMetadataSubjectJohn = uuid.MustParse("6a8c1c2d-6f3e-4f4b-9b8e-1d2c3b4a5f60")
 	testUserMetadataSubjectFred = uuid.MustParse("0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f")

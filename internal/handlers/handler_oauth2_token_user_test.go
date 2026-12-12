@@ -143,6 +143,8 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 						return &authentication.UserDetailsExtended{UserDetails: details}, nil
 					})
 
+				setupTestOIDCUserDetailsDigest(mock)
+
 				values := newTestOIDCAuthorizationValues()
 				values.Set(oidc.FormParameterScope, strings.Join([]string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}, " "))
 

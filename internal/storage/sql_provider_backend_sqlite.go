@@ -38,6 +38,7 @@ func NewSQLiteProvider(config *schema.Configuration) (provider *SQLiteProvider, 
 	provider.sqlUpsertNewUserMetadata = fmt.Sprintf(queryFmtUpsertNewUserMetadataSQLite, tableUserMetadata)
 	provider.sqlUpsertUserMetadataSignInByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataSignInByUsernameSQLite, tableUserMetadata)
 	provider.sqlUpsertUserMetadataPasswordChangedByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataPasswordChangedByUsernameSQLite, tableUserMetadata)
+	provider.sqlUpsertUserMetadataDetailsDigestByUsername = fmt.Sprintf(queryFmtUpsertUserMetadataDetailsDigestByUsernameSQLite, tableUserMetadata)
 	provider.sqlInsertOAuth2BlacklistedJTI = fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTISQLite, tableOAuth2BlacklistedJTI)
 	provider.sqlInsertOAuth2BlacklistedIssuerJTI = fmt.Sprintf(queryFmtInsertOAuth2BlacklistedIssuerJTISQLite, tableOAuth2BlacklistedIssuerJTI)
 	provider.sqlDeleteExpiredOAuth2BlacklistedIssuerJTIs = fmt.Sprintf(queryFmtDeleteExpiredOAuth2BlacklistedIssuerJTIsSQLite, tableOAuth2BlacklistedIssuerJTI)
