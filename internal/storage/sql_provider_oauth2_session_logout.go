@@ -53,13 +53,13 @@ func (p *SQLProvider) DeleteOAuth2SessionLogout(ctx context.Context, flowID uuid
 	return p.updateSingle(ctx, fmt.Sprintf("deleting oauth2 session logout with flow id '%s'", flowID), p.sqlOAuth2Logout.deleteLogoutSession, flowID)
 }
 
-// EndOAuth2Session ends every OpenID Connect session of the session public identifier, returning their session
-// identifiers. In one transaction it locks their mappings, records each ended session with a task of the kind
-// model.OAuth2SessionLogoutTaskKindRevoke using the schedule, creates a task of the kind
+// EndOAuth2Session ends every OpenID Connect session of the session public identifier, returning them with the
+// identifiers of the clients which participated. In one transaction it locks their mappings, records each ended session
+// with a task of the kind model.OAuth2SessionLogoutTaskKindRevoke using the schedule, creates a task of the kind
 // model.OAuth2SessionLogoutTaskKindBackChannel for each participating client when the schedule has a back-channel
 // schedule, and removes the mappings and their participants. A concurrent call for the same sessions waits for the lock
 // and then finds no mappings, so each session is only ended once.
-func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (sids []string, err error) {
+func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (ended []model.OAuth2SessionEnded, err error) {
 	if err = p.transaction(ctx, func(ctx context.Context) (err error) {
 		var records []model.OAuth2SessionID
 
@@ -67,7 +67,7 @@ func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID str
 			return fmt.Errorf("error selecting oauth2 session ids by public id: %w", err)
 		}
 
-		sids = make([]string, 0, len(records))
+		ended = make([]model.OAuth2SessionEnded, 0, len(records))
 
 		for _, record := range records {
 			sid := record.SessionID.String()
@@ -83,6 +83,12 @@ func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID str
 				}
 			}
 
+			clientIDs := []string{}
+
+			if err = p.conn(ctx).SelectContext(ctx, &clientIDs, p.sqlOAuth2Logout.selectSessionIDClientIDsBySessionID, issuer, sid); err != nil {
+				return fmt.Errorf("error selecting oauth2 session id clients with session id '%s': %w", sid, err)
+			}
+
 			if _, err = p.conn(ctx).ExecContext(ctx, p.sqlOAuth2Logout.deleteSessionIDClientsBySessionID, issuer, sid); err != nil {
 				return fmt.Errorf("error deleting oauth2 session id clients with session id '%s': %w", sid, err)
 			}
@@ -91,7 +97,7 @@ func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID str
 				return fmt.Errorf("error deleting oauth2 session id with session id '%s': %w", sid, err)
 			}
 
-			sids = append(sids, sid)
+			ended = append(ended, model.OAuth2SessionEnded{SessionID: sid, ClientIDs: clientIDs})
 		}
 
 		return nil
@@ -99,7 +105,7 @@ func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID str
 		return nil, err
 	}
 
-	return sids, nil
+	return ended, nil
 }
 
 // SaveOAuth2SessionLogoutTask saves a logout task unless a task of the same kind for the same session and client exists.
@@ -282,10 +288,11 @@ func (p *SQLProvider) transaction(ctx context.Context, fn func(ctx context.Conte
 }
 
 type sqlOAuth2LogoutQueries struct {
-	revokeRefreshOnlineBySessionID    string
-	selectSessionIDsByPublicIDLocked  string
-	deleteSessionIDByID               string
-	deleteSessionIDClientsBySessionID string
+	revokeRefreshOnlineBySessionID      string
+	selectSessionIDsByPublicIDLocked    string
+	deleteSessionIDByID                 string
+	deleteSessionIDClientsBySessionID   string
+	selectSessionIDClientIDsBySessionID string
 
 	insertLogoutSession         string
 	selectLogoutSession         string
@@ -330,6 +337,7 @@ func newSQLOAuth2LogoutQueries(name string, rebind func(query string) string) (q
 	queries.revokeRefreshOnlineBySessionID = rebind(fmt.Sprintf(queryFmtRevokeOAuth2RefreshTokenSessionsOnlineBySessionID, tableOAuth2RefreshTokenSession))
 	queries.selectSessionIDsByPublicIDLocked = rebind(fmt.Sprintf(queryFmtSelectOAuth2SessionIDsByPublicIDLock, tableOAuth2SessionID, lockUpdate))
 	queries.deleteSessionIDByID = rebind(fmt.Sprintf(queryFmtDeleteOAuth2SessionIDByID, tableOAuth2SessionID))
+	queries.selectSessionIDClientIDsBySessionID = rebind(fmt.Sprintf(queryFmtSelectOAuth2SessionIDClientIDsBySessionID, tableOAuth2SessionIDClient))
 	queries.deleteSessionIDClientsBySessionID = rebind(fmt.Sprintf(queryFmtDeleteOAuth2SessionIDClientsBySessionID, tableOAuth2SessionIDClient))
 
 	queries.insertLogoutSession = rebind(fmt.Sprintf(queryFmtInsertOAuth2SessionLogout, tableOAuth2SessionLogout))

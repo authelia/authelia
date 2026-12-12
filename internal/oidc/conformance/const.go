@@ -45,6 +45,9 @@ const (
 
 	// NameBackChannelLogout is the builder name of the Back-Channel Logout OP profile.
 	NameBackChannelLogout = "backchannel-logout"
+
+	// NameFrontChannelLogout is the builder name of the Front-Channel Logout OP profile.
+	NameFrontChannelLogout = "frontchannel-logout"
 )
 
 var (

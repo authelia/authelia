@@ -2464,6 +2464,27 @@ func TestRegisteredClient_GetConsentResponseBody_LogoURI(t *testing.T) {
 	}
 }
 
+func TestRegisteredClient_FrontChannelLogout(t *testing.T) {
+	client := oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{}, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+	assert.Equal(t, "", client.GetFrontChannelLogoutURI())
+	assert.False(t, client.GetFrontChannelLogoutSessionRequired())
+
+	client = oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{
+		FrontChannelLogoutURI:             "https://app.example.com/frontchannel-logout",
+		FrontChannelLogoutSessionRequired: true,
+	}, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+	assert.Equal(t, "https://app.example.com/frontchannel-logout", client.GetFrontChannelLogoutURI())
+	assert.True(t, client.GetFrontChannelLogoutSessionRequired())
+
+	registered, ok := client.(*oidc.RegisteredClient)
+	require.True(t, ok)
+
+	assert.Equal(t, "https://app.example.com/frontchannel-logout", registered.FrontChannelLogoutURI)
+	assert.True(t, registered.FrontChannelLogoutSessionRequired)
+}
+
 func mustParseURLLocal(t *testing.T, raw string) *url.URL {
 	t.Helper()
 

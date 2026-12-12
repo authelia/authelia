@@ -360,18 +360,21 @@ func setupTestBackChannelLogoutStore(mock *mocks.MockAutheliaCtx, issuer, public
 
 	mock.StorageMock.EXPECT().
 		EndOAuth2Session(gomock.Any(), issuer, publicID, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _, _ string, schedule model.OAuth2SessionLogoutTaskSchedule) ([]string, error) {
+		DoAndReturn(func(_ context.Context, _, _ string, schedule model.OAuth2SessionLogoutTaskSchedule) ([]model.OAuth2SessionEnded, error) {
 			store.mu.Lock()
 			defer store.mu.Unlock()
 
 			store.schedule = schedule
 
-			var sids []string
+			var ended []model.OAuth2SessionEnded
 
 			for _, participant := range participants {
-				if !slices.Contains(sids, participant.sid) {
-					sids = append(sids, participant.sid)
+				if !slices.ContainsFunc(ended, func(e model.OAuth2SessionEnded) bool { return e.SessionID == participant.sid }) {
+					ended = append(ended, model.OAuth2SessionEnded{SessionID: participant.sid, ClientIDs: []string{}})
 				}
+
+				i := slices.IndexFunc(ended, func(e model.OAuth2SessionEnded) bool { return e.SessionID == participant.sid })
+				ended[i].ClientIDs = append(ended[i].ClientIDs, participant.clientID)
 
 				if bc := schedule.BackChannel; bc != nil {
 					store.add(model.OAuth2SessionLogoutTask{
@@ -387,7 +390,7 @@ func setupTestBackChannelLogoutStore(mock *mocks.MockAutheliaCtx, issuer, public
 				}
 			}
 
-			return sids, nil
+			return ended, nil
 		})
 
 	setupTestBackChannelLogoutTasks(mock, store)

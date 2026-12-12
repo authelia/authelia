@@ -11,8 +11,9 @@
 package server
 
 const (
-	placeholderCSPNonce              = "${NONCE}"
-	placeholderCSPOIDCClientLogoURIs = "${OIDC_CLIENT_LOGO_URIS}"
-	tmplCSPDefault                   = "default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
-	tmplCSPDevelopment               = "default-src 'self' 'unsafe-eval'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; style-src 'self' 'nonce-${NONCE}'"
+	placeholderCSPNonce                            = "${NONCE}"
+	placeholderCSPOIDCClientLogoURIs               = "${OIDC_CLIENT_LOGO_URIS}"
+	placeholderCSPOIDCClientFrontChannelLogoutURIs = "${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}"
+	tmplCSPDefault                                 = "default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
+	tmplCSPDevelopment                             = "default-src 'self' 'unsafe-eval'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; style-src 'self' 'nonce-${NONCE}'"
 )

@@ -130,7 +130,7 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 	// Ended only once the session is destroyed, so a session which survives keeps its OpenID Connect sessions, and a
 	// client can't join the session while its participants are being notified.
 	if errSession == nil {
-		oidcLogout(ctx, &userSession, logout)
+		responseBody.FrontChannelLogoutURIs = oidcFrontChannelLogoutURIs(ctx, oidcLogout(ctx, &userSession, logout))
 	}
 
 	var redirectionURL *url.URL

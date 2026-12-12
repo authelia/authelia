@@ -32,6 +32,7 @@ func TestExpandCSPTemplate(t *testing.T) {
 		tmpl               string
 		nonce              string
 		oidcClientLogoURIs string
+		frontChannelURIs   string
 		expected           string
 	}{
 		{
@@ -39,12 +40,30 @@ func TestExpandCSPTemplate(t *testing.T) {
 			"script-src 'nonce-${NONCE}'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}",
 			"abc",
 			" https://example.com",
+			"",
 			"script-src 'nonce-abc'; img-src 'self' data: https://example.com",
+		},
+		{
+			"ShouldSubstituteFrontChannelLogoutURIs",
+			"frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}",
+			"abc",
+			"",
+			"https://a.example.com https://b.example.com:8443",
+			"frame-src https://a.example.com https://b.example.com:8443",
+		},
+		{
+			"ShouldSubstituteFrontChannelLogoutNone",
+			"frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}",
+			"abc",
+			"",
+			"'none'",
+			"frame-src 'none'",
 		},
 		{
 			"ShouldStripOIDCClientLogoURIsWhenEmpty",
 			"img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}",
 			"abc",
+			"",
 			"",
 			"img-src 'self' data:",
 		},
@@ -53,13 +72,14 @@ func TestExpandCSPTemplate(t *testing.T) {
 			"default-src 'self'",
 			"abc",
 			" https://example.com",
+			"https://a.example.com",
 			"default-src 'self'",
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, expandCSPTemplate(tc.tmpl, tc.nonce, tc.oidcClientLogoURIs))
+			assert.Equal(t, tc.expected, expandCSPTemplate(tc.tmpl, tc.nonce, tc.oidcClientLogoURIs, tc.frontChannelURIs))
 		})
 	}
 }
@@ -162,6 +182,40 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 		assert.Equal(t, " https://logo.example.com", resolveOIDCConsentLogoURI(mock.Ctx))
 	})
 
+	t.Run("ShouldReturnPunycodeLogoHostForFlowID", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestCSPOIDCProvider(t, mock)
+
+		flowID := uuid.New()
+
+		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
+			Return(&model.OAuth2ConsentSession{ClientID: testCSPClientIDLogoIDN}, nil)
+
+		assert.Equal(t, " https://xn--bcher-kva.example.com", resolveOIDCConsentLogoURI(mock.Ctx))
+	})
+
+	t.Run("ShouldReturnEmptyForFlowIDWhenLogoHostIsAnIPAddress", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestCSPOIDCProvider(t, mock)
+
+		flowID := uuid.New()
+
+		mock.Ctx.Request.SetRequestURI(oidc.FrontendEndpointPathConsentDecision + "?flow_id=" + flowID.String())
+
+		mock.StorageMock.EXPECT().
+			LoadOAuth2ConsentSessionByChallengeID(gomock.Any(), flowID).
+			Return(&model.OAuth2ConsentSession{ClientID: testCSPClientIDLogoIP}, nil)
+
+		assert.Equal(t, "", resolveOIDCConsentLogoURI(mock.Ctx))
+	})
+
 	t.Run("ShouldReturnEmptyForFlowIDWhenClientNotRegistered", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
@@ -258,6 +312,57 @@ func TestResolveOIDCConsentLogoURI(t *testing.T) {
 	})
 }
 
+func TestResolveOIDCFrontChannelLogoutFrameSources(t *testing.T) {
+	clients := []schema.IdentityProvidersOpenIDConnectClient{
+		{ID: "a", FrontChannelLogoutURI: "https://b.example.com:8443/x"},
+		{ID: "b", FrontChannelLogoutURI: "https://A.example.com/y"},
+		{ID: "c", FrontChannelLogoutURI: "https://a.example.com/z"},
+		{ID: "d", FrontChannelLogoutURI: "https://c.example.com:443/z"},
+		{ID: "e"},
+	}
+
+	hosts := []schema.IdentityProvidersOpenIDConnectClient{
+		{ID: "a", FrontChannelLogoutURI: "https://[::1]:8443/x"},
+		{ID: "b", FrontChannelLogoutURI: "https://192.0.2.1/y"},
+		{ID: "c", FrontChannelLogoutURI: "https://Bücher.example.com:443/z"},
+		{ID: "d", FrontChannelLogoutURI: "https://app_1.example.com/z"},
+	}
+
+	testCases := []struct {
+		name     string
+		uri      string
+		oidc     bool
+		clients  []schema.IdentityProvidersOpenIDConnectClient
+		expected string
+	}{
+		{"ShouldReturnNoneOnNonLogoutPath", "/", true, clients, "'none'"},
+		{"ShouldReturnNoneWithoutOIDC", oidc.FrontendEndpointPathLogout, false, nil, "'none'"},
+		{"ShouldReturnNoneWithoutFrontChannelClients", oidc.FrontendEndpointPathLogout, true, []schema.IdentityProvidersOpenIDConnectClient{{ID: "e"}}, "'none'"},
+		{"ShouldReturnSortedDeduplicatedOrigins", oidc.FrontendEndpointPathLogout + "?x=y", true, clients, "https://a.example.com https://b.example.com:8443 https://c.example.com"},
+		{"ShouldConvertInternationalizedDomainNamesAndSkipInvalidHosts", oidc.FrontendEndpointPathLogout, true, hosts, "https://xn--bcher-kva.example.com"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			if tc.oidc {
+				mock.Ctx.Configuration.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{Clients: tc.clients}
+			}
+
+			mock.Ctx.Request.SetRequestURI(tc.uri)
+
+			assert.Equal(t, tc.expected, resolveOIDCFrontChannelLogoutFrameSources(mock.Ctx))
+		})
+	}
+}
+
+func TestDefaultCSPTemplateFrameSrc(t *testing.T) {
+	assert.Contains(t, expandCSPTemplate(tmplCSPDefault, "abc", "", "'none'"), "frame-src 'none';")
+	assert.Contains(t, expandCSPTemplate(tmplCSPDevelopment, "abc", "", "'none'"), "frame-src 'none';")
+}
+
 type testCSPErrUserCodeStrategy struct {
 	oauth2.CoreStrategy
 }
@@ -267,8 +372,10 @@ func (s *testCSPErrUserCodeStrategy) RFC8628UserCodeSignature(_ context.Context,
 }
 
 const (
-	testCSPClientIDLogo   = "logo"
-	testCSPClientIDNoLogo = "no-logo"
+	testCSPClientIDLogo    = "logo"
+	testCSPClientIDNoLogo  = "no-logo"
+	testCSPClientIDLogoIDN = "logo-idn"
+	testCSPClientIDLogoIP  = "logo-ip"
 )
 
 func setupTestCSPOIDCProvider(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -289,6 +396,8 @@ func setupTestCSPOIDCProvider(t *testing.T, mock *mocks.MockAutheliaCtx) {
 		},
 		Clients: []schema.IdentityProvidersOpenIDConnectClient{
 			{ID: testCSPClientIDLogo, LogoURI: &url.URL{Scheme: "https", Host: "logo.example.com", Path: "/logo.png"}},
+			{ID: testCSPClientIDLogoIDN, LogoURI: &url.URL{Scheme: "https", Host: "Bücher.example.com:443", Path: "/logo.png"}},
+			{ID: testCSPClientIDLogoIP, LogoURI: &url.URL{Scheme: "https", Host: "192.0.2.1", Path: "/logo.png"}},
 			{ID: testCSPClientIDNoLogo},
 		},
 	}

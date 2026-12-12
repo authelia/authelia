@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -573,6 +574,120 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 			assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
 			assert.Empty(t, cleared)
 			assert.Empty(t, mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
+		})
+	}
+}
+
+func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
+	const uri = "https://app.example.com/logout"
+
+	t.Run("ShouldReturnTheURIsOfTheEndedSessions", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestOIDCLogoutProvider(t, mock,
+			newTestOIDCFrontChannelLogoutClient("app", uri, true),
+			newTestOIDCFrontChannelLogoutClient("plain", "", false),
+		)
+
+		userSession, issuer := mustSaveTestUserSession(t, mock, testUsername)
+
+		sid := uuid.Must(uuid.NewRandom()).String()
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID,
+			testBackChannelLogoutParticipant{sid: sid, clientID: "app"},
+			testBackChannelLogoutParticipant{sid: sid, clientID: "plain"},
+		)
+
+		issuerURL, err := mock.Ctx.IssuerURL()
+		require.NoError(t, err)
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, fmt.Sprintf(`{"status":"OK","data":{"safeTargetURL":false,"frontChannelLogoutURIs":["%s?iss=%s\u0026sid=%s"]}}`, uri, url.QueryEscape(issuerURL.String()), sid), string(mock.Ctx.Response.Body()))
+	})
+
+	t.Run("ShouldIncludeHintedSessionOfTheUser", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestOIDCLogoutProvider(t, mock, newTestOIDCFrontChannelLogoutClient("app", uri, false))
+
+		subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", testUsername)
+		require.NoError(t, err)
+
+		sid := uuid.Must(uuid.NewRandom()).String()
+
+		userSession, issuer := setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "app", Subject: subject.String(), SessionID: sid})
+
+		mock.StorageMock.EXPECT().LoadOAuth2SessionIDBySessionID(gomock.Any(), issuer, sid).AnyTimes().Return(nil, nil)
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false,"frontChannelLogoutURIs":["`+uri+`"]}}`, string(mock.Ctx.Response.Body()))
+	})
+
+	t.Run("ShouldNotIncludeHintedSessionOfAnotherUser", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestOIDCLogoutProvider(t, mock, newTestOIDCFrontChannelLogoutClient("app", uri, false))
+
+		subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", "another-user")
+		require.NoError(t, err)
+
+		sid := uuid.Must(uuid.NewRandom()).String()
+
+		userSession, issuer := setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "app", Subject: subject.String(), SessionID: sid})
+
+		mock.StorageMock.EXPECT().LoadOAuth2SessionIDBySessionID(gomock.Any(), issuer, sid).AnyTimes().Return(nil, nil)
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
+	})
+}
+
+func TestOIDCLogoutEndedSession(t *testing.T) {
+	sid := uuid.Must(uuid.NewRandom()).String()
+
+	testCases := []struct {
+		name     string
+		username string
+		clientID string
+		expected bool
+	}{
+		{"ShouldReturnTheHintedSessionOfTheUser", testUsername, "app", true},
+		{"ShouldNotReturnTheHintedSessionOfAnotherUser", "another-user", "app", false},
+		{"ShouldNotReturnTheHintedSessionWithoutClient", testUsername, "", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			setupTestOIDCLogoutProvider(t, mock, newTestOIDCFrontChannelLogoutClient("app", "https://app.example.com/logout", false))
+
+			subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", tc.username)
+			require.NoError(t, err)
+
+			setupTestBackChannelLogoutTasks(mock, &testBackChannelLogoutStore{tasks: map[int]model.OAuth2SessionLogoutTask{}})
+
+			ended := oidcLogoutEndedSession(mock.Ctx, testUsername, &model.OAuth2SessionLogout{ClientID: tc.clientID, Subject: subject.String(), SessionID: sid})
+
+			if tc.expected {
+				assert.Equal(t, &model.OAuth2SessionEnded{SessionID: sid, ClientIDs: []string{tc.clientID}}, ended)
+			} else {
+				assert.Nil(t, ended)
+			}
 		})
 	}
 }

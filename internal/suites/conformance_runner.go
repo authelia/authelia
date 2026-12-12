@@ -89,6 +89,10 @@ var (
 		// id_token_hint and post_logout_redirect_uri on the second leg. The confirmed logout must deliver the Logout Token
 		// to the client's backchannel_logout_uri, which the module validates itself, and return to the client.
 		"oidcc-backchannel-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirect},
+
+		// The Front-Channel Logout module sends the browser to the end session endpoint on the second leg and waits for both
+		// the iframe request to the client's frontchannel_logout_uri and the return to the client, in either order.
+		"oidcc-frontchannel-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirect},
 	}
 
 	conformanceUnattended = map[string]string{

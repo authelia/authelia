@@ -89,40 +89,43 @@ func TestSQLProviderOAuth2SessionID(t *testing.T) {
 		unrelated, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer", "https://a.example.com", "end-unrelated-public-id")
 		require.NoError(t, err)
 
-		sids, err := provider.EndOAuth2Session(ctx, "issuer", "end-public-id", testLogoutSchedule())
+		ended, err := provider.EndOAuth2Session(ctx, "issuer", "end-public-id", testLogoutSchedule())
 		require.NoError(t, err)
-		assert.Equal(t, []string{a.SessionID.String(), b.SessionID.String()}, sids)
+		assert.Equal(t, []model.OAuth2SessionEnded{
+			{SessionID: a.SessionID.String(), ClientIDs: []string{}},
+			{SessionID: b.SessionID.String(), ClientIDs: []string{}},
+		}, ended)
 
 		for _, record := range []*model.OAuth2SessionID{a, b} {
 			loaded, err := provider.LoadOAuth2SessionIDBySessionID(ctx, "issuer", record.SessionID.String())
 			require.NoError(t, err)
 			assert.Nil(t, loaded)
 
-			ended, err := provider.IsOAuth2SessionEnded(ctx, record.SessionID.String())
+			isEnded, err := provider.IsOAuth2SessionEnded(ctx, record.SessionID.String())
 			require.NoError(t, err)
-			assert.True(t, ended)
+			assert.True(t, isEnded)
 		}
 
 		loaded, err := provider.LoadOAuth2SessionIDBySessionID(ctx, "issuer", unrelated.SessionID.String())
 		require.NoError(t, err)
 		assert.NotNil(t, loaded)
 
-		ended, err := provider.IsOAuth2SessionEnded(ctx, unrelated.SessionID.String())
+		isEnded, err := provider.IsOAuth2SessionEnded(ctx, unrelated.SessionID.String())
 		require.NoError(t, err)
-		assert.False(t, ended)
+		assert.False(t, isEnded)
 
-		sids, err = provider.EndOAuth2Session(ctx, "issuer", "end-public-id", testLogoutSchedule())
+		ended, err = provider.EndOAuth2Session(ctx, "issuer", "end-public-id", testLogoutSchedule())
 		require.NoError(t, err)
-		assert.Empty(t, sids)
+		assert.Empty(t, ended)
 	})
 
 	t.Run("ShouldEndOnlyMatchingIssuer", func(t *testing.T) {
 		created, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer-end-single", "", "end-single-public-id")
 		require.NoError(t, err)
 
-		sids, err := provider.EndOAuth2Session(ctx, "issuer-end-single-other", "end-single-public-id", testLogoutSchedule())
+		ended, err := provider.EndOAuth2Session(ctx, "issuer-end-single-other", "end-single-public-id", testLogoutSchedule())
 		require.NoError(t, err)
-		assert.Empty(t, sids)
+		assert.Empty(t, ended)
 
 		loaded, err := provider.LoadOAuth2SessionIDBySessionID(ctx, "issuer-end-single", created.SessionID.String())
 		require.NoError(t, err)
@@ -220,9 +223,12 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 
 		schedule := backChannel("https://auth.example.com")
 
-		sids, err := provider.EndOAuth2Session(ctx, "issuer", "clients-public-id", schedule)
+		ended, err := provider.EndOAuth2Session(ctx, "issuer", "clients-public-id", schedule)
 		require.NoError(t, err)
-		assert.Equal(t, []string{a.SessionID.String(), b.SessionID.String()}, sids)
+		assert.Equal(t, []model.OAuth2SessionEnded{
+			{SessionID: a.SessionID.String(), ClientIDs: []string{"client-a", "client-b"}},
+			{SessionID: b.SessionID.String(), ClientIDs: []string{"client-c"}},
+		}, ended)
 
 		assert.Equal(t, 0, participants(t, "clients-public-id"))
 

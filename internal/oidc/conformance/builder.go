@@ -107,6 +107,7 @@ func (b *SuiteBuilder) Build() Suite {
 		responseModes          []string
 		postLogoutRedirectURIs []string
 		backChannelLogoutURI   string
+		frontChannelLogoutURI  string
 	)
 
 	switch b.Name {
@@ -115,6 +116,9 @@ func (b *SuiteBuilder) Build() Suite {
 	case NameBackChannelLogout:
 		postLogoutRedirectURIs = []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "post_logout_redirect").String()}
 		backChannelLogoutURI = b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "backchannel_logout").String()
+	case NameFrontChannelLogout:
+		postLogoutRedirectURIs = []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "post_logout_redirect").String()}
+		frontChannelLogoutURI = b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "frontchannel_logout").String()
 	}
 
 	switch b.Name {
@@ -140,55 +144,61 @@ func (b *SuiteBuilder) Build() Suite {
 
 	suite.Clients = []schema.IdentityProvidersOpenIDConnectClient{
 		{
-			ID:                      suite.Plan.Client.ID,
-			Name:                    description,
-			Secret:                  MustHash(suite.Plan.Client.Secret),
-			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
-			PostLogoutRedirectURIs:  postLogoutRedirectURIs,
-			BackChannelLogoutURI:    backChannelLogoutURI,
-			AuthorizationPolicy:     b.Policy,
-			ConsentMode:             b.Consent,
-			Public:                  false,
-			Scopes:                  []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress, "all"},
-			ResponseTypes:           responseTypes,
-			GrantTypes:              grantTypes,
-			ResponseModes:           responseModes,
-			TokenEndpointAuthMethod: oidc.ClientAuthMethodClientSecretBasic,
-			RequestObjectSigningAlg: oidc.SigningAlgNone,
+			ID:                                suite.Plan.Client.ID,
+			Name:                              description,
+			Secret:                            MustHash(suite.Plan.Client.Secret),
+			RedirectURIs:                      []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
+			PostLogoutRedirectURIs:            postLogoutRedirectURIs,
+			BackChannelLogoutURI:              backChannelLogoutURI,
+			FrontChannelLogoutURI:             frontChannelLogoutURI,
+			FrontChannelLogoutSessionRequired: frontChannelLogoutURI != "",
+			AuthorizationPolicy:               b.Policy,
+			ConsentMode:                       b.Consent,
+			Public:                            false,
+			Scopes:                            []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress, "all"},
+			ResponseTypes:                     responseTypes,
+			GrantTypes:                        grantTypes,
+			ResponseModes:                     responseModes,
+			TokenEndpointAuthMethod:           oidc.ClientAuthMethodClientSecretBasic,
+			RequestObjectSigningAlg:           oidc.SigningAlgNone,
 		},
 		{
-			ID:                      suite.Plan.ClientAlternate.ID,
-			Name:                    fmt.Sprintf("%s (Alternate)", description),
-			Secret:                  MustHash(suite.Plan.ClientAlternate.Secret),
-			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
-			PostLogoutRedirectURIs:  postLogoutRedirectURIs,
-			BackChannelLogoutURI:    backChannelLogoutURI,
-			AuthorizationPolicy:     b.Policy,
-			ConsentMode:             b.Consent,
-			Public:                  false,
-			Scopes:                  []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress, "all"},
-			ResponseTypes:           responseTypes,
-			GrantTypes:              grantTypes,
-			ResponseModes:           responseModes,
-			TokenEndpointAuthMethod: oidc.ClientAuthMethodClientSecretBasic,
-			RequestObjectSigningAlg: oidc.SigningAlgNone,
+			ID:                                suite.Plan.ClientAlternate.ID,
+			Name:                              fmt.Sprintf("%s (Alternate)", description),
+			Secret:                            MustHash(suite.Plan.ClientAlternate.Secret),
+			RedirectURIs:                      []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
+			PostLogoutRedirectURIs:            postLogoutRedirectURIs,
+			BackChannelLogoutURI:              backChannelLogoutURI,
+			FrontChannelLogoutURI:             frontChannelLogoutURI,
+			FrontChannelLogoutSessionRequired: frontChannelLogoutURI != "",
+			AuthorizationPolicy:               b.Policy,
+			ConsentMode:                       b.Consent,
+			Public:                            false,
+			Scopes:                            []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress, "all"},
+			ResponseTypes:                     responseTypes,
+			GrantTypes:                        grantTypes,
+			ResponseModes:                     responseModes,
+			TokenEndpointAuthMethod:           oidc.ClientAuthMethodClientSecretBasic,
+			RequestObjectSigningAlg:           oidc.SigningAlgNone,
 		},
 		{
-			ID:                      suite.Plan.ClientSecretPost.ID,
-			Name:                    fmt.Sprintf("%s (Secret Post)", description),
-			Secret:                  MustHash(suite.Plan.ClientSecretPost.Secret),
-			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
-			PostLogoutRedirectURIs:  postLogoutRedirectURIs,
-			BackChannelLogoutURI:    backChannelLogoutURI,
-			AuthorizationPolicy:     b.Policy,
-			ConsentMode:             b.Consent,
-			Public:                  false,
-			Scopes:                  []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress, "all"},
-			ResponseTypes:           responseTypes,
-			GrantTypes:              grantTypes,
-			ResponseModes:           responseModes,
-			TokenEndpointAuthMethod: oidc.ClientAuthMethodClientSecretPost,
-			RequestObjectSigningAlg: oidc.SigningAlgNone,
+			ID:                                suite.Plan.ClientSecretPost.ID,
+			Name:                              fmt.Sprintf("%s (Secret Post)", description),
+			Secret:                            MustHash(suite.Plan.ClientSecretPost.Secret),
+			RedirectURIs:                      []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
+			PostLogoutRedirectURIs:            postLogoutRedirectURIs,
+			BackChannelLogoutURI:              backChannelLogoutURI,
+			FrontChannelLogoutURI:             frontChannelLogoutURI,
+			FrontChannelLogoutSessionRequired: frontChannelLogoutURI != "",
+			AuthorizationPolicy:               b.Policy,
+			ConsentMode:                       b.Consent,
+			Public:                            false,
+			Scopes:                            []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress, "all"},
+			ResponseTypes:                     responseTypes,
+			GrantTypes:                        grantTypes,
+			ResponseModes:                     responseModes,
+			TokenEndpointAuthMethod:           oidc.ClientAuthMethodClientSecretPost,
+			RequestObjectSigningAlg:           oidc.SigningAlgNone,
 		},
 	}
 
@@ -218,6 +228,11 @@ func (b *SuiteBuilder) plan() (name string, variant *PlanVariant) {
 		}
 	case NameBackChannelLogout:
 		return "oidcc-backchannel-rp-initiated-logout-certification-test-plan", &PlanVariant{
+			ClientRegistration: "static_client",
+			ResponseType:       oidc.ResponseTypeAuthorizationCodeFlow,
+		}
+	case NameFrontChannelLogout:
+		return "oidcc-frontchannel-rp-initiated-logout-certification-test-plan", &PlanVariant{
 			ClientRegistration: "static_client",
 			ResponseType:       oidc.ResponseTypeAuthorizationCodeFlow,
 		}
@@ -260,5 +275,6 @@ func Builders(version, consent, policy, brand string, suiteURL, autheliaURL *url
 		{brand, NameImplicitFormPost, "Implicit (Form Post)", true, version, consent, policy, suiteURL, autheliaURL},
 		{brand, NameRPInitiatedLogout, "RP-Initiated Logout", true, version, consent, policy, suiteURL, autheliaURL},
 		{brand, NameBackChannelLogout, "Back-Channel Logout", true, version, consent, policy, suiteURL, autheliaURL},
+		{brand, NameFrontChannelLogout, "Front-Channel Logout", true, version, consent, policy, suiteURL, autheliaURL},
 	}
 }

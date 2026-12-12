@@ -77,6 +77,58 @@ func TestShouldRaiseErrorWhenInvalidOIDCServerConfigurationBothKeyTypesSpecified
 }
 
 //nolint:gosec // Test Credentials.
+func TestShouldWarnWhenCSPTemplateBlocksFrontChannelLogout(t *testing.T) {
+	testCases := []struct {
+		name     string
+		template string
+		uri      string
+		expected bool
+	}{
+		{"ShouldWarnWhenPlaceholderAbsent", "default-src 'self'; frame-src 'none'", "https://app.example.com/logout", true},
+		{"ShouldNotWarnWhenPlaceholderPresent", "default-src 'self'; frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}", "https://app.example.com/logout", false},
+		{"ShouldNotWarnWhenNoTemplate", "", "https://app.example.com/logout", false},
+		{"ShouldNotWarnWhenNoFrontChannelClients", "default-src 'self'; frame-src 'none'", "", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{
+				Server: schema.Server{Headers: schema.ServerHeaders{CSPTemplate: schema.CSPTemplate(tc.template)}},
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+						IssuerPrivateKey: keyRSA2048,
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{
+							{
+								ID:                    "example",
+								Secret:                tOpenIDConnectPlainTextClientSecret,
+								FrontChannelLogoutURI: tc.uri,
+								RedirectURIs:          []string{"https://app.example.com/callback"},
+							},
+						},
+					},
+				},
+			}
+
+			ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+			assert.Len(t, validator.Errors(), 0)
+
+			var found bool
+
+			for _, warning := range validator.Warnings() {
+				if warning.Error() == "identity_providers: oidc: clients: at least one client has the 'frontchannel_logout_uri' option configured but the 'server: headers: csp_template' option does not contain the placeholder '${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}' so the browser will block the front-channel logout iframes, the 'frame-src' directive should be configured as 'frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}'" {
+					found = true
+				}
+			}
+
+			assert.Equal(t, tc.expected, found)
+		})
+	}
+}
+
+//nolint:gosec // Test Credentials.
 func TestShouldNotRaiseErrorWhenCORSEndpointsValid(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := &schema.Configuration{
@@ -278,6 +330,39 @@ func TestShouldRaiseErrorWhenOIDCCORSOriginsHasInvalidValues(t *testing.T) {
 	require.Len(t, config.IdentityProviders.OIDC.CORS.AllowedOrigins, 6)
 	assert.Equal(t, "*", config.IdentityProviders.OIDC.CORS.AllowedOrigins[3].String())
 	assert.Equal(t, "https://example.com", config.IdentityProviders.OIDC.CORS.AllowedOrigins[4].String())
+}
+
+//nolint:gosec // Test Credentials.
+func TestShouldNormalizeOIDCCORSOrigins(t *testing.T) {
+	validator := schema.NewStructValidator()
+
+	config := &schema.Configuration{
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+				IssuerPrivateKey: keyRSA2048,
+				CORS: schema.IdentityProvidersOpenIDConnectCORS{
+					AllowedOrigins:                       utils.URLsFromStringSlice([]string{"https://Bücher.example.com:443", "http://APP.example.com:80", "https://[2001:DB8::1]:8443", "https://[2001:DB8::2]", "https://app_1.example.com:8443", "https://xn--a.example.com"}),
+					AllowedOriginsFromClientRedirectURIs: true,
+				},
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                  "myclient",
+						Secret:              tOpenIDConnectPlainTextClientSecret,
+						AuthorizationPolicy: "two_factor",
+						RedirectURIs:        []string{"https://xn--bcher-kva.example.com/callback", "https://Other.example.com:443/callback"},
+					},
+				},
+			},
+		},
+	}
+
+	ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+	require.Len(t, validator.Errors(), 1)
+	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: cors: option 'allowed_origins' contains an invalid value 'https://xn--a.example.com' as it has an invalid host: idna: invalid label \"\\u0080\"")
+
+	assert.Equal(t, []string{"https://xn--bcher-kva.example.com", "http://app.example.com", "https://[2001:db8::1]:8443", "https://[2001:db8::2]", "https://app_1.example.com:8443", "https://xn--a.example.com", "https://other.example.com"}, utils.StringSliceFromURLs(config.IdentityProviders.OIDC.CORS.AllowedOrigins))
 }
 
 //nolint:gosec // Test Credentials.
@@ -8038,6 +8123,70 @@ func TestValidateOIDCClientSectorIdentifierURI(t *testing.T) {
 					assert.Contains(t, val.Errors()[0].Error(), s)
 				}
 			}
+		})
+	}
+}
+
+func TestValidateOIDCClientFrontChannelLogoutURI(t *testing.T) {
+	const prefix = "identity_providers: oidc: clients: client 'abc': option 'frontchannel_logout_uri' has an invalid value: frontchannel logout uri '%s' "
+
+	testCases := []struct {
+		name     string
+		uri      string
+		redirect string
+		errs     []string
+	}{
+		{"ShouldNotErrorOnEmpty", "", "https://app.example.com/cb", nil},
+		{"ShouldNotErrorOnValid", "https://app.example.com/logout", "https://app.example.com/cb", nil},
+		{"ShouldNotErrorOnValidWithQuery", "https://app.example.com/logout?a=b", "https://app.example.com/cb", nil},
+		{"ShouldNotErrorOnDefaultPortMatch", "https://app.example.com:443/logout", "https://APP.example.com/cb", nil},
+		{"ShouldErrorOnNotAbsolute", "/logout", "https://app.example.com/cb", []string{"must have a scheme but it's absent"}},
+		{"ShouldErrorOnHTTP", "http://app.example.com/logout", "http://app.example.com/cb", []string{"must use the 'https' scheme but it uses the 'http' scheme"}},
+		{"ShouldErrorOnNoHost", "https:///logout", "https://app.example.com/cb", []string{"must have a host but it's absent"}},
+		{"ShouldErrorOnEmptyFragment", "https://app.example.com/logout#", "https://app.example.com/cb", []string{"must not have a fragment component"}},
+		{"ShouldErrorOnFragment", "https://app.example.com/logout#x", "https://app.example.com/cb", []string{"must not have a fragment component"}},
+		{"ShouldErrorOnBadQuery", "https://app.example.com/logout?%zz", "https://app.example.com/cb", []string{"must have an 'application/x-www-form-urlencoded' formatted query component: invalid URL escape \"%zz\""}},
+		{"ShouldErrorOnIss", "https://app.example.com/logout?iss=x", "https://app.example.com/cb", []string{"must not have an 'iss' or 'sid' query parameter"}},
+		{"ShouldErrorOnSid", "https://app.example.com/logout?sid=x", "https://app.example.com/cb", []string{"must not have an 'iss' or 'sid' query parameter"}},
+		{"ShouldErrorOnDifferentHost", "https://other.example.com/logout", "https://app.example.com/cb", []string{"must have the same scheme, host, and port as one of the 'redirect_uris'"}},
+		{"ShouldErrorOnDifferentPort", "https://app.example.com:8443/logout", "https://app.example.com/cb", []string{"must have the same scheme, host, and port as one of the 'redirect_uris'"}},
+		{"ShouldNotErrorOnInternationalizedDomainName", "https://bücher.example.com/logout", "https://bücher.example.com/cb", nil},
+		{"ShouldNotErrorOnUnicodeLogoutPunycodeRedirect", "https://bücher.example.com/logout", "https://xn--bcher-kva.example.com/cb", nil},
+		{"ShouldNotErrorOnPunycodeLogoutUnicodeRedirect", "https://xn--bcher-kva.example.com/logout", "https://BÜCHER.example.com/cb", nil},
+		{"ShouldErrorOnIPv4", "https://192.0.2.1/logout", "https://192.0.2.1/cb", []string{"must have a domain name host but it has the IP address '192.0.2.1' which a Content Security Policy 'frame-src' directive can't allow"}},
+		{"ShouldErrorOnIPv6", "https://[2001:db8::1]:8443/logout", "https://[2001:db8::1]:8443/cb", []string{"must have a domain name host but it has the IP address '2001:db8::1' which a Content Security Policy 'frame-src' directive can't allow"}},
+		{"ShouldErrorOnFullwidthIPv4", "https://１９２.０.２.１/logout", "https://１９２.０.２.１/cb", []string{"must have a domain name host but it has the IP address '192.0.2.1' which a Content Security Policy 'frame-src' directive can't allow"}},
+		{"ShouldErrorOnHostMappedToEmpty", "https://%C2%AD/logout", "https://%C2%AD/cb", []string{"must have a host but it's absent"}},
+		{"ShouldErrorOnInvalidDomainName", "https://app_1.example.com/logout", "https://app_1.example.com/cb", []string{"must have a valid domain name host but 'app_1.example.com' is not valid: idna: disallowed rune U+005F"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{ID: "abc", RedirectURIs: []string{tc.redirect}, FrontChannelLogoutURI: tc.uri},
+				},
+			}
+
+			v := schema.NewStructValidator()
+
+			validateOIDCClientFrontChannelLogoutURI(0, config, v)
+
+			assert.Empty(t, v.Warnings())
+
+			have := make([]string, 0, len(v.Errors()))
+
+			for _, err := range v.Errors() {
+				have = append(have, err.Error())
+			}
+
+			want := make([]string, 0, len(tc.errs))
+
+			for _, e := range tc.errs {
+				want = append(want, fmt.Sprintf(prefix, tc.uri)+e)
+			}
+
+			assert.Equal(t, want, have)
 		})
 	}
 }

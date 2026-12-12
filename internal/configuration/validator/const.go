@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
+	"golang.org/x/net/idna"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/logging"
@@ -18,6 +19,8 @@ import (
 
 const (
 	loopback = "127.0.0.1"
+
+	placeholderCSPOIDCClientFrontChannelLogoutURIs = "${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}"
 )
 
 const (
@@ -281,6 +284,7 @@ const (
 		errFmtMustBeOneOf
 
 	errFmtOIDCCORSInvalidOrigin                    = "identity_providers: oidc: cors: option 'allowed_origins' contains an invalid value '%s' as it has a %s: origins must only be scheme, hostname, and an optional port"
+	errFmtOIDCCORSInvalidOriginHost                = "identity_providers: oidc: cors: option 'allowed_origins' contains an invalid value '%s' as it has an invalid host: %v"
 	errFmtOIDCCORSInvalidOriginWildcard            = "identity_providers: oidc: cors: option 'allowed_origins' contains the wildcard origin '*' with more than one origin but the wildcard origin must be defined by itself"
 	errFmtOIDCCORSInvalidOriginWildcardWithClients = "identity_providers: oidc: cors: option 'allowed_origins' contains the wildcard origin '*' cannot be specified with option 'allowed_origins_from_client_redirect_uris' enabled"
 	errFmtOIDCCORSAuthorizationEndpoint            = "identity_providers: oidc: cors: option 'endpoints' contains the value 'authorization' which is ignored as Cross-Origin Resource Sharing must not be supported by the Authorization Endpoint as per RFC9700 Section 2.6"
@@ -375,6 +379,29 @@ const (
 		"an invalid value: backchannel logout uri '%s' must have a host but it's absent"
 	errFmtOIDCClientBackChannelLogoutURIQuery = errFmtOIDCClientBackChannelLogoutURIHas +
 		"an invalid value: backchannel logout uri '%s' must have an 'application/x-www-form-urlencoded' formatted query component: %v"
+
+	errFmtOIDCFrontChannelLogoutCSPTemplateWarn       = "identity_providers: oidc: clients: at least one client has the 'frontchannel_logout_uri' option configured but the 'server: headers: csp_template' option does not contain the placeholder '%s' so the browser will block the front-channel logout iframes, the 'frame-src' directive should be configured as 'frame-src %s'"
+	errFmtOIDCClientFrontChannelLogoutURIHas          = errFmtOIDCClientOption + "'frontchannel_logout_uri' has "
+	errFmtOIDCClientFrontChannelLogoutURICantBeParsed = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' could not be parsed: %v"
+	errFmtOIDCClientFrontChannelLogoutURIAbsolute = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must have a scheme but it's absent"
+	errFmtOIDCClientFrontChannelLogoutURIFragment = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must not have a fragment component"
+	errFmtOIDCClientFrontChannelLogoutURIScheme = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must use the 'https' scheme but it uses the '%s' scheme"
+	errFmtOIDCClientFrontChannelLogoutURIHost = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must have a host but it's absent"
+	errFmtOIDCClientFrontChannelLogoutURIIPAddress = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must have a domain name host but it has the IP address '%s' which a Content Security Policy 'frame-src' directive can't allow"
+	errFmtOIDCClientFrontChannelLogoutURIHostInvalid = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must have a valid domain name host but '%s' is not valid: %v"
+	errFmtOIDCClientFrontChannelLogoutURIQuery = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must have an 'application/x-www-form-urlencoded' formatted query component: %v"
+	errFmtOIDCClientFrontChannelLogoutURIReservedParameters = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must not have an 'iss' or 'sid' query parameter"
+	errFmtOIDCClientFrontChannelLogoutURIOrigin = errFmtOIDCClientFrontChannelLogoutURIHas +
+		"an invalid value: frontchannel logout uri '%s' must have the same scheme, host, and port as one of the 'redirect_uris'"
 
 	errFmtOIDCClientRequestURIHas          = errFmtOIDCClientOption + "'request_uris' has "
 	errFmtOIDCClientRequestURICantBeParsed = errFmtOIDCClientRequestURIHas +
@@ -756,6 +783,10 @@ const (
 
 const (
 	auto = "auto"
+)
+
+var (
+	idnaProfileOrigin = idna.New(idna.MapForLookup(), idna.StrictDomainName(false))
 )
 
 var (

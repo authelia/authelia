@@ -309,11 +309,7 @@ const LoginPortal = function (props: Props) {
     );
 
     const passwordChangeRequiredForm = passwordChangeRequired ? (
-        <PasswordChangeRequiredForm
-            username={state!.username}
-            onPasswordChanged={fetchState}
-            onSignedOut={fetchState}
-        />
+        <PasswordChangeRequiredForm username={state!.username} onPasswordChanged={fetchState} />
     ) : undefined;
 
     const views: LoginPortalViews = {

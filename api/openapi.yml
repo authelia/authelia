@@ -4888,6 +4888,17 @@ components:
               format: uri
               examples:
                 - 'https://app.{{ .Domain | default "example.com" }}/logged-out?state=oV84Vsy7wyCgRk2h4aZBmXZq4q3g2f'
+            frontChannelLogoutURIs:
+              description: >
+                The OpenID Connect Front-Channel Logout 1.0 URIs of the clients which participated in the ended
+                sessions. Each must be loaded in a hidden iframe before the user is redirected so each client can log
+                the user out. Omitted when there are none.
+              type: array
+              items:
+                type: string
+                format: uri
+              examples:
+                - - 'https://app.{{ .Domain | default "example.com" }}/logout?iss=https%3A%2F%2Fauth.{{ .Domain | default "example.com" }}&sid=4c8d0f3e-2a1b-4c5d-9e6f-7a8b9c0d1e2f'
     handlers.logoutPendingResponseBody:
       type: object
       properties:

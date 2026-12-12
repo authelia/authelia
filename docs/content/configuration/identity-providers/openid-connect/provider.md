@@ -900,6 +900,8 @@ you must configure this option manually if you want http endpoints to be permitt
 [OpenID Connect 1.0] endpoints, however this is not recommended.
 
 Origins must only have the scheme, hostname and port, they may not have a trailing slash or path.
+Origins are compared in the same form browsers send them: the scheme and hostname are lowercased, internationalized
+domain names are converted to Punycode, and the default port for the scheme is removed.
 
 In addition to an Origin URI, you may specify the wildcard origin in the allowed_origins. It MUST be specified by itself
 and the [allowed_origins_from_client_redirect_uris](#allowed_origins_from_client_redirect_uris) MUST NOT be enabled. The
