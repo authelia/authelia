@@ -21,6 +21,7 @@ import {
 import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useRateLimit } from "@hooks/RateLimit";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import { RateLimitedError } from "@services/RateLimit";
 import {
     UserSessionElevation,
@@ -64,6 +65,7 @@ const IdentityVerificationDialog = function (props: Props) {
     }, []);
 
     const open = useMemo(() => ready && !closing && opening && !!elevation, [ready, closing, opening, elevation]);
+    const { captureFocus, restoreFocus } = useRestoreFocus(loading || !open);
 
     const wasRateLimitedRef = useRef(rateLimited);
 
@@ -124,8 +126,8 @@ const IdentityVerificationDialog = function (props: Props) {
             translate("The One-Time Code either doesn't match the one generated or an unknown error occurred"),
         );
 
-        codeRef.current?.focus();
-    }, [createErrorNotification, translate]);
+        restoreFocus(codeRef);
+    }, [createErrorNotification, restoreFocus, translate]);
 
     const handleRateLimited = useCallback(
         (retryAfter: number) => {
@@ -141,6 +143,7 @@ const IdentityVerificationDialog = function (props: Props) {
     const handleSubmit = useCallback(async () => {
         if (codeInput === "" || rateLimited) return;
 
+        captureFocus();
         setLoading(true);
         const attempt = ++attemptRef.current;
         const result = await verifyUserSessionElevation(codeInput).catch((err: unknown) => err);
@@ -156,7 +159,7 @@ const IdentityVerificationDialog = function (props: Props) {
 
             handleFailure();
         }
-    }, [codeInput, handleFailure, handleRateLimited, handleSuccess, rateLimited]);
+    }, [captureFocus, codeInput, handleFailure, handleRateLimited, handleSuccess, rateLimited]);
 
     const handleSubmitKeyDown = useCallback(
         async (event: KeyboardEvent<HTMLDivElement>) => {

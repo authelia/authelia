@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { useState } from "react";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { postFirstFactor } from "@services/Password";
@@ -397,6 +399,82 @@ describe("sign in", () => {
         expect(getPassword()).toHaveFocus();
 
         consoleError.mockRestore();
+    });
+
+    describe("focus after a failure when the parent disables the form during sign in", () => {
+        const Portal = () => {
+            const [disabled, setDisabled] = useState(false);
+
+            return (
+                <FirstFactorForm
+                    {...defaultProps}
+                    resetPassword
+                    disabled={disabled}
+                    onAuthenticationStart={() => setDisabled(true)}
+                    onAuthenticationStop={() => setDisabled(false)}
+                />
+            );
+        };
+
+        const startSignIn = async () => {
+            let reject: (reason: Error) => void = () => {};
+            postFirstFactorMock.mockReturnValue(new Promise((_, r) => (reject = r)) as any);
+
+            render(<Portal />);
+
+            await waitFor(() => expect(getUsername()).toHaveFocus());
+
+            fillCredentials();
+            fireEvent.click(screen.getByRole("button", { name: /Sign in/ }));
+
+            await waitFor(() => expect(getPassword()).toBeDisabled());
+
+            return async () => {
+                reject(new Error("bad credentials"));
+
+                await waitFor(() => expect(getPassword()).toBeEnabled());
+            };
+        };
+
+        beforeEach(() => {
+            vi.spyOn(console, "error").mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("refocuses the password", async () => {
+            const fail = await startSignIn();
+            await fail();
+
+            expect(getPassword()).toHaveValue("");
+            expect(getPassword()).toHaveFocus();
+        });
+
+        it("leaves focus alone when it moved to another element", async () => {
+            const fail = await startSignIn();
+            const reset = screen.getByText("Reset password?");
+
+            reset.focus();
+            await fail();
+
+            expect(reset).toHaveFocus();
+        });
+
+        it("waits for the window to regain focus when the user left the page", async () => {
+            const fail = await startSignIn();
+            const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+
+            await fail();
+
+            expect(getPassword()).not.toHaveFocus();
+
+            hasFocus.mockReturnValue(true);
+            fireEvent.focus(window);
+
+            expect(getPassword()).toHaveFocus();
+        });
     });
 
     it("ignores repeated submissions while a sign in is in flight", async () => {

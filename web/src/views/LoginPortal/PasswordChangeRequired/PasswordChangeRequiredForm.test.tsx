@@ -216,3 +216,36 @@ it("refuses to submit when the new password is too long", async () => {
     await waitFor(() => expect(createErrorNotification).toHaveBeenCalledWith(expect.stringContaining("256 bytes")));
     expect(postPasswordChange).not.toHaveBeenCalled();
 });
+
+it.each([
+    { expected: "old-password", moveTo: undefined, name: "focuses the current password when incorrect", status: 401 },
+    { expected: "new-password", moveTo: undefined, name: "focuses the new password when rejected", status: 400 },
+    {
+        expected: "repeat-new-password",
+        moveTo: "repeat-new-password",
+        name: "leaves focus on the element the user moved to",
+        status: 401,
+    },
+])("$name", async ({ expected, moveTo, status }) => {
+    let reject: (reason: Error) => void = () => {};
+    postPasswordChange.mockReturnValue(new Promise((_, r) => (reject = r)));
+
+    renderForm();
+
+    type("old-password", "wrong");
+    type("new-password", "not-a-secret");
+    type("repeat-new-password", "not-a-secret");
+
+    const button = document.getElementById("password-change-button") as HTMLElement;
+
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+
+    if (moveTo) document.getElementById(moveTo)!.focus();
+
+    reject(axiosError(status));
+
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(document.getElementById(expected)).toHaveFocus();
+});

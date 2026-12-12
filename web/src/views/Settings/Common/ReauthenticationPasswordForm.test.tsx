@@ -177,3 +177,22 @@ it("posts a password of exactly the maximum bytes", async () => {
 
     expect(postMock).toHaveBeenCalledWith("é".repeat(128));
 });
+
+it("refocuses the password once it is enabled again after a failure", async () => {
+    postMock.mockRejectedValue(new Error("bad"));
+    render(<ReauthenticationPasswordForm onAuthenticationSuccess={vi.fn()} />);
+
+    const password = document.getElementById("reauthenticate-password-textfield") as HTMLInputElement;
+    const button = document.getElementById("reauthenticate-button") as HTMLButtonElement;
+
+    await waitFor(() => expect(password).toHaveFocus());
+
+    typePassword("wrong");
+    button.focus();
+
+    await act(async () => {
+        fireEvent.click(button);
+    });
+
+    expect(password).toHaveFocus();
+});
