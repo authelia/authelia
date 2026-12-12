@@ -1260,6 +1260,11 @@
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_REQUIRE_PUSHED_AUTHORIZATION_REQUESTS"
   },
   {
+    "path": "identity_providers.oidc.require_pushed_authorization_requests_redirect_uri",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_REQUIRE_PUSHED_AUTHORIZATION_REQUESTS_REDIRECT_URI"
+  },
+  {
     "path": "identity_providers.oidc.require_signed_request_object",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_REQUIRE_SIGNED_REQUEST_OBJECT"

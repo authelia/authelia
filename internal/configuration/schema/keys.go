@@ -537,6 +537,7 @@ var Keys = []string{
 	"identity_providers.oidc.lifespans.refresh_token_maximum",
 	"identity_providers.oidc.minimum_parameter_entropy",
 	"identity_providers.oidc.require_pushed_authorization_requests",
+	"identity_providers.oidc.require_pushed_authorization_requests_redirect_uri",
 	"identity_providers.oidc.require_signed_request_object",
 	"identity_providers.oidc.resource_strategy",
 	"identity_providers.oidc.scopes",

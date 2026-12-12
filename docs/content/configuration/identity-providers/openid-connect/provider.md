@@ -83,6 +83,7 @@ identity_providers:
     discovery_signed_response_alg: 'none'
     discovery_signed_response_key_id: ''
     require_pushed_authorization_requests: false
+    require_pushed_authorization_requests_redirect_uri: false
     require_signed_request_object: false
     audience_strategy: 'exact'
     resource_strategy: 'exact'
@@ -475,6 +476,14 @@ Web Token is stored in the `signed_metadata` value using the compact encoding.
 {{< confkey type="boolean" default="false" required="no" >}}
 
 When enabled all authorization requests must use the [Pushed Authorization Requests] flow.
+
+### require_pushed_authorization_requests_redirect_uri
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+When enabled every [Pushed Authorization Requests] request must include the `redirect_uri` parameter, even when the
+client has only a single registered redirect URI. This is required by the FAPI 2.0 Security Profile. This applies to
+every client of the Issuer.
 
 ### require_signed_request_object
 

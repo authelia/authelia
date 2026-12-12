@@ -2048,6 +2048,12 @@
           "title": "Require Pushed Authorization Requests",
           "description": "Requires Pushed Authorization Requests for all clients for this Issuer."
         },
+        "require_pushed_authorization_requests_redirect_uri": {
+          "type": "boolean",
+          "title": "Require Pushed Authorization Requests Redirect URI",
+          "description": "Requires the redirect_uri parameter in every Pushed Authorization Request for this Issuer, even when the client has only one registered redirect URI.",
+          "default": false
+        },
         "require_signed_request_object": {
           "type": "boolean",
           "title": "Require Signed Request Object",

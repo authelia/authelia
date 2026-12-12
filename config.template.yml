@@ -1820,6 +1820,10 @@ session:
     ## Requires the use of Pushed Authorization Requests for all clients when set to true.
     # require_pushed_authorization_requests: false
 
+    ## Requires the redirect_uri parameter in every Pushed Authorization Request when set to true, even when the client
+    ## has only one registered redirect URI.
+    # require_pushed_authorization_requests_redirect_uri: false
+
     ## Requires all authorization requests for all clients be provided as a signed Request Object when set to true.
     # require_signed_request_object: false
 
