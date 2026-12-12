@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -713,6 +714,55 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code, response)
 		assert.Equal(t, "invalid_grant", response["error"], response)
 		assert.Contains(t, response["error_description"], "The authentication level of the 'subject_token' is insufficient for the client's authorization policy.", response)
+	})
+
+	networkPolicyMutator := func(defaultPolicy, networkPolicy string, cidrs ...string) testOIDCTokenExchangeMutator {
+		return func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+			networks := make([]*net.IPNet, len(cidrs))
+
+			for i, cidr := range cidrs {
+				_, network, err := net.ParseCIDR(cidr)
+
+				require.NoError(t, err)
+
+				networks[i] = network
+			}
+
+			config.AuthorizationPolicies = map[string]schema.IdentityProvidersOpenIDConnectPolicy{
+				"network": {
+					DefaultPolicy: defaultPolicy,
+					Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: networkPolicy, Networks: networks}},
+				},
+			}
+
+			exchange.AuthorizationPolicy = "network"
+		}
+	}
+
+	t.Run("ShouldNotLowerTheLevelWhenTheClientIPMatchesANetworkRule", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		setupTestOIDCTokenExchangeFlow(t, mock, impersonationMutator, networkPolicyMutator("two_factor", "one_factor", "0.0.0.0/0", "::/0"))
+
+		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(mustGetTestOIDCSubjectAccessToken(t, mock), oidc.TokenTypeAccessToken))
+
+		assert.Equal(t, http.StatusBadRequest, code, response)
+		assert.Equal(t, "invalid_grant", response["error"], response)
+		assert.Contains(t, response["error_description"], "The authentication level of the 'subject_token' is insufficient for the client's authorization policy.", response)
+	})
+
+	t.Run("ShouldNotEvadeANetworkDenyRuleWhenTheClientIPDoesNotMatch", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		setupTestOIDCTokenExchangeFlow(t, mock, impersonationMutator, networkPolicyMutator("one_factor", "deny", "192.0.2.0/24"))
+
+		code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCTokenExchangeValues(mustGetTestOIDCSubjectAccessToken(t, mock), oidc.TokenTypeAccessToken))
+
+		assert.Equal(t, http.StatusBadRequest, code, response)
+		assert.Equal(t, "invalid_grant", response["error"], response)
+		assert.Contains(t, response["error_description"], "The client's authorization policy does not permit this user.", response)
 	})
 
 	t.Run("ShouldPermitWhenPolicyLevelSufficient", func(t *testing.T) {

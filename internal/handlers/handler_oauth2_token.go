@@ -261,9 +261,7 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, requester oauthelia2.Ac
 		return nil, err
 	}
 
-	policy := client.GetAuthorizationPolicy()
-
-	required, determined := policy.GetRequiredLevelWithoutNetwork(authorization.Subject{Username: detailer.GetUsername(), Groups: detailer.GetGroups()})
+	policy, required, determined := getOAuth2TokenEndpointRequiredLevel(client, detailer, true)
 
 	switch {
 	case !determined:
@@ -286,4 +284,18 @@ func handleOAuth2TokenUser(ctx *middlewares.AutheliaCtx, requester oauthelia2.Ac
 		Error("Access Request was refused as the client authorization policy does not permit the user the grant was issued to")
 
 	return nil, err
+}
+
+func getOAuth2TokenEndpointRequiredLevel(client oidc.Client, detailer oidc.UserDetailer, interactive bool) (policy oidc.ClientAuthorizationPolicy, required authorization.Level, determined bool) {
+	policy = client.GetAuthorizationPolicy()
+
+	subject := authorization.Subject{Username: detailer.GetUsername(), Groups: detailer.GetGroups()}
+
+	if interactive {
+		required, determined = policy.GetRequiredLevelWithoutNetwork(subject)
+
+		return policy, required, determined
+	}
+
+	return policy, policy.GetRequiredLevelStrictestNetwork(subject), true
 }

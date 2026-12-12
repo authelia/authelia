@@ -247,7 +247,7 @@ func handleOAuth2TokenExchangePreConfiguredConsent(ctx *middlewares.AutheliaCtx,
 			return false, fmt.Errorf("error iterating rows: %w", err)
 		}
 
-		if config.CanConsentAt(now) && config.HasGrantsCovering(requester.GetRequestedScopes(), requester.GetRequestedAudience(), requester.GetRequestedResource()) {
+		if config.CanConsentAt(now) && config.HasGrantsCovering(requester.GetGrantedScopes(), requester.GetGrantedAudience(), requester.GetGrantedResource()) {
 			return true, nil
 		}
 	}
@@ -315,7 +315,7 @@ func handleOAuth2TokenExchangeAuthenticationLevel(ctx *middlewares.AutheliaCtx, 
 func handleOAuth2TokenExchangeAuthorizationPolicy(ctx *middlewares.AutheliaCtx, client oidc.Client, session *oidc.Session, details *authentication.UserDetailsExtended) (err error) {
 	have := handleOAuth2TokenExchangeAuthenticationLevel(ctx, session)
 
-	required := client.GetAuthorizationPolicyRequiredLevel(authorization.Subject{Username: details.Username, Groups: details.Groups, IP: ctx.RemoteIP()})
+	_, required, _ := getOAuth2TokenEndpointRequiredLevel(client, details, false)
 
 	if required == authorization.Denied {
 		return oauthelia2.ErrInvalidGrant.WithHint("The client's authorization policy does not permit this user.")
