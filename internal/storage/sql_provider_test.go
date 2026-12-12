@@ -2630,3 +2630,60 @@ func TestSQLProviderOAuth2BlacklistedIssuerJTIClosedDatabase(t *testing.T) {
 
 	assert.ErrorContains(t, provider.DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx, time.Now()), "error deleting expired oauth2 blacklisted issuer jtis")
 }
+
+func TestSQLProviderOAuth2RefreshTokenSessionGraceDeadline(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	session := model.OAuth2Session{
+		ChallengeID: model.MustNullUUID(model.NewRandomNullUUID()),
+		RequestID:   "req",
+		Subject:     sql.NullString{String: uuid.NewString(), Valid: true},
+		ClientID:    "app",
+		Signature:   "rt",
+		RequestedAt: time.Now(),
+		Active:      true,
+		Session:     []byte("{}"),
+	}
+
+	require.NoError(t, provider.SaveOAuth2Session(ctx, OAuth2SessionTypeRefreshToken, session))
+
+	deadline := time.Date(2030, time.January, 2, 3, 4, 5, 678901000, time.UTC)
+
+	require.NoError(t, provider.UpdateOAuth2RefreshTokenSessionGraceDeadline(ctx, "rt", deadline))
+	assert.ErrorIs(t, provider.UpdateOAuth2RefreshTokenSessionGraceDeadline(ctx, "rt", deadline.Add(time.Second)), ErrNoRowsAffected)
+	assert.ErrorIs(t, provider.UpdateOAuth2RefreshTokenSessionGraceDeadline(ctx, "missing", deadline), ErrNoRowsAffected)
+
+	tx, err := provider.BeginTX(ctx)
+	require.NoError(t, err)
+
+	defer func() {
+		assert.NoError(t, provider.Rollback(tx))
+	}()
+
+	actual, err := provider.LoadOAuth2Session(tx, OAuth2SessionTypeRefreshToken, "rt")
+	require.NoError(t, err)
+
+	assert.True(t, actual.Active)
+	assert.True(t, deadline.Equal(actual.GraceDeadline.Time))
+}
+
+func TestSQLProviderOAuth2RefreshTokenSessionGraceDeadlineClosedDatabase(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+	require.NoError(t, provider.db.Close())
+
+	ctx := context.Background()
+
+	state, err := provider.LoadOAuth2RefreshTokenSessionState(ctx, "rt")
+
+	assert.ErrorContains(t, err, "error selecting oauth2 refresh token session state with signature 'rt'")
+	assert.Nil(t, state)
+
+	err = provider.UpdateOAuth2RefreshTokenSessionGraceDeadline(ctx, "rt", time.Now())
+
+	assert.ErrorContains(t, err, "error updating oauth2 refresh_token session grace deadline with signature 'rt'")
+	assert.NotErrorIs(t, err, ErrNoRowsAffected)
+}
