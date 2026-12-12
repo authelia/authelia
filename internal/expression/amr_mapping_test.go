@@ -89,3 +89,20 @@ func TestAMRMappingDynamicClaimsCannotProduceNonStrings(t *testing.T) {
 	assert.Error(t, err)
 	assert.Nil(t, amr)
 }
+
+func TestAMRMappingCostLimit(t *testing.T) {
+	mapping, err := NewAuthenticationMethodsReferencesMapping("claims.amr.map(x, claims.amr.map(y, x + y)).size() > 0 ? ['pwd'] : []")
+
+	require.NoError(t, err)
+
+	values := make([]any, 2000)
+
+	for i := range values {
+		values[i] = "pwd"
+	}
+
+	amr, err := mapping.Evaluate(map[string]any{"amr": values})
+
+	assert.ErrorContains(t, err, "actual cost limit exceeded")
+	assert.Nil(t, amr)
+}

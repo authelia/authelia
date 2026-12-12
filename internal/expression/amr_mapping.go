@@ -45,7 +45,7 @@ func NewAuthenticationMethodsReferencesMapping(expression string) (mapping *Auth
 
 	var program cel.Program
 
-	if program, err = env.Program(ast); err != nil {
+	if program, err = env.Program(ast, withBaseCELProgramOpts()...); err != nil {
 		return nil, fmt.Errorf("error creating the expression program: %w", err)
 	}
 

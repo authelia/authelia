@@ -107,7 +107,7 @@ func newClaimsMappingProgram(env *cel.Env, expression string, expected *cel.Type
 		return nil, fmt.Errorf("the result type must be '%s' but it is '%s'", expected.String(), output.String())
 	}
 
-	return env.Program(ast)
+	return env.Program(ast, withBaseCELProgramOpts()...)
 }
 
 // MapsAMR returns true when the mapping includes the Authentication Method Reference claim.

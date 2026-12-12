@@ -222,6 +222,8 @@ func validateOIDCIDJAGTrustedIssuers(config *schema.IdentityProvidersOpenIDConne
 			switch {
 			case isOIDCIDJAGAutheliaIssuer(value, autheliaURLs):
 				validator.Push(fmt.Errorf(errFmtOIDCIDJAGTrustedIssuerIssuerAutheliaIssuer, n, value))
+			case len(value) > oidcIDJAGTrustedIssuerMaxLength:
+				validator.Push(fmt.Errorf(errFmtOIDCIDJAGTrustedIssuerIssuerTooLong, n, oidcIDJAGTrustedIssuerMaxLength, len(value)))
 			case utils.IsStringInSlice(value, seen):
 				validator.Push(fmt.Errorf(errFmtOIDCIDJAGTrustedIssuerIssuerDuplicate, n, value))
 			}
@@ -363,7 +365,7 @@ func isOIDCAuthorizationPolicyOneFactorPermitted(config *schema.IdentityProvider
 	}
 
 	for _, rule := range policy.Rules {
-		if rule.Policy == policyOneFactor {
+		if rule.Policy == policyOneFactor && len(rule.Networks) == 0 {
 			return true
 		}
 	}

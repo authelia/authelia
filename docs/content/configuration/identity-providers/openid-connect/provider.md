@@ -1122,7 +1122,8 @@ identity_providers:
 {{< confkey type="string" syntax="uri" required="yes" >}}
 
 The issuer identifier matched with an exact string comparison against the `iss` claim of the presented grant. It must be
-unique across all trusted issuers and must not be the same as the issuer of this provider.
+unique across all trusted issuers, must not be the same as the issuer of this provider, and must not be longer than 512
+characters.
 
 ##### jwks_uri
 

@@ -32,6 +32,10 @@ func (s *OIDCSuite) TestOIDCClientCredentialsScenario() {
 	suite.Run(s.T(), NewOIDCClientCredentialsScenario())
 }
 
+func (s *OIDCSuite) TestOIDCIdentityAssertionScenario() {
+	suite.Run(s.T(), NewOIDCIdentityAssertionScenario())
+}
+
 func TestOIDCSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

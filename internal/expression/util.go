@@ -268,3 +268,7 @@ func getStandardCELEnvOpts() []cel.EnvOption {
 		newAttributeOAuth2AuthorizationRequestClaimValues(),
 	)
 }
+
+func withBaseCELProgramOpts() (opts []cel.ProgramOption) {
+	return []cel.ProgramOption{cel.CostLimit(celProgramCostLimit)}
+}

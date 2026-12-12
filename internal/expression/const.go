@@ -38,3 +38,7 @@ const (
 	AttributeOpenIDAuthorizationRequestClaimValue  = "openid_authreq_claim_value"
 	AttributeOpenIDAuthorizationRequestClaimValues = "openid_authreq_claim_values"
 )
+
+const (
+	celProgramCostLimit uint64 = 1000000
+)

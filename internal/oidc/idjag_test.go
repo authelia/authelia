@@ -940,3 +940,174 @@ func TestStoreMarkIDJAGUsedDuplicate(t *testing.T) {
 	assert.EqualError(t, err, "bad conn")
 	assert.False(t, errors.Is(err, oauthelia2.ErrJTIKnown))
 }
+
+func TestIDJAGConfigLookupNilAndDanglingAlias(t *testing.T) {
+	var config *oidc.IDJAGConfig
+
+	ras, ok := config.LookupResourceAuthorizationServer("https://ras.example.com")
+	assert.False(t, ok)
+	assert.Nil(t, ras)
+
+	trusted, ok := config.LookupTrustedIssuer("https://idp.example.com")
+	assert.False(t, ok)
+	assert.Nil(t, trusted)
+
+	config = &oidc.IDJAGConfig{Aliases: map[string]string{"dangling": "https://missing.example.com"}}
+
+	ras, ok = config.LookupResourceAuthorizationServer("dangling")
+	assert.False(t, ok)
+	assert.Nil(t, ras)
+}
+
+func TestNewIDJAGConfigDefaults(t *testing.T) {
+	config, err := oidc.NewIDJAGConfig(&schema.IdentityProvidersOpenIDConnect{
+		IdentityAssertionAuthorizationGrant: schema.IdentityProvidersOpenIDConnectIDJAG{
+			ResourceAuthorizationServers: []schema.IdentityProvidersOpenIDConnectIDJAGResourceAuthorizationServer{
+				{Issuer: nil, SubjectClientID: "skipped"},
+				{Issuer: MustParseRequestURI("https://ras.example.com"), SubjectClientID: "ras-sso"},
+			},
+			TrustedIssuers: []schema.IdentityProvidersOpenIDConnectIDJAGTrustedIssuer{
+				{Issuer: nil, UsernameClaim: "skipped"},
+				{Issuer: MustParseRequestURI("https://idp.example.com"), UsernameClaim: oidc.ClaimSubject},
+			},
+		},
+	})
+
+	require.NoError(t, err)
+
+	assert.Equal(t, time.Minute*5, config.Lifespan)
+	assert.True(t, config.SingleUse)
+
+	require.Len(t, config.ResourceAuthorizationServers, 1)
+	assert.Equal(t, oidc.SigningAlgRSAUsingSHA256, config.ResourceAuthorizationServers["https://ras.example.com"].SigningAlg)
+
+	require.Len(t, config.TrustedIssuers, 1)
+	assert.Equal(t, []string{oidc.SigningAlgRSAUsingSHA256}, config.TrustedIssuers["https://idp.example.com"].SigningAlgs)
+	assert.Empty(t, config.TrustedIssuers["https://idp.example.com"].JSONWebKeysURI)
+}
+
+func TestStoreGetIDJAGSubjectErrors(t *testing.T) {
+	relationship := &oauthelia2.IDJAGRelationship{Issuer: "https://ras.example.com"}
+
+	t.Run("ShouldErrorWithoutRelationship", func(t *testing.T) {
+		store := newIDJAGTestStore(t, nil)
+
+		subject, err := store.GetIDJAGSubject(context.Background(), newIDJAGTestRequest(t, store, "app-a", "john"), nil)
+
+		assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+		assert.Empty(t, subject)
+	})
+
+	t.Run("ShouldErrorWithoutConfiguration", func(t *testing.T) {
+		store := oidc.NewStore(newIDJAGTestConfiguration(), nil, nil)
+
+		subject, err := store.GetIDJAGSubject(context.Background(), newIDJAGTestRequest(t, store, "app-a", "john"), relationship)
+
+		assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+		assert.Empty(t, subject)
+	})
+
+	t.Run("ShouldErrorUnknownServer", func(t *testing.T) {
+		store := newIDJAGTestStore(t, nil)
+
+		subject, err := store.GetIDJAGSubject(context.Background(), newIDJAGTestRequest(t, store, "app-a", "john"), &oauthelia2.IDJAGRelationship{Issuer: "https://unknown.example.com"})
+
+		assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+		assert.Empty(t, subject)
+	})
+
+	t.Run("ShouldErrorUnknownSubjectClient", func(t *testing.T) {
+		config := newIDJAGTestConfiguration()
+		config.IdentityProviders.OIDC.IdentityAssertionAuthorizationGrant.ResourceAuthorizationServers[0].SubjectClientID = "missing"
+
+		store := oidc.NewStore(config, nil, newIDJAGTestConfig(t, config.IdentityProviders.OIDC))
+
+		subject, err := store.GetIDJAGSubject(context.Background(), newIDJAGTestRequest(t, store, "app-a", "john"), relationship)
+
+		assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+		assert.Empty(t, subject)
+	})
+
+	t.Run("ShouldErrorSubjectLookup", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+
+		provider := mocks.NewMockStorage(ctrl)
+
+		store := newIDJAGTestStore(t, provider)
+
+		ctx := &TestContext{Context: context.Background(), Storage: provider}
+
+		provider.EXPECT().LoadUserOpaqueIdentifierBySignature(ctx, "openid", "https://ras.example.com", "john").Return(nil, errors.New("bad conn"))
+
+		subject, err := store.GetIDJAGSubject(ctx, newIDJAGTestRequest(t, store, "app-a", "john"), relationship)
+
+		assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+		assert.Empty(t, subject)
+	})
+}
+
+func TestStoreGetIDJAGClaimsNilResolver(t *testing.T) {
+	store := newIDJAGTestStore(t, nil)
+
+	ctx := &TestContext{Context: context.Background(), NilResolver: true}
+
+	claims, err := store.GetIDJAGClaims(ctx, newIDJAGTestRequest(t, store, "app-a", "john"), &oauthelia2.IDJAGRelationship{Issuer: "https://ras.example.com"})
+
+	assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+	assert.Nil(t, claims)
+}
+
+func TestStoreResolveIDJAGSubjectErrors(t *testing.T) {
+	claims := map[string]any{oidc.ClaimIssuer: "https://idp.example.com", oidc.ClaimPreferredUsername: "john"}
+
+	t.Run("ShouldErrorWithoutUserProvider", func(t *testing.T) {
+		store := newIDJAGTestStore(t, nil)
+
+		subject, err := store.ResolveIDJAGSubject(&TestContext{Context: context.Background()}, newIDJAGTestRedeemClient(t, store), claims)
+
+		assert.ErrorIs(t, err, oauthelia2.ErrServerError)
+		assert.Empty(t, subject)
+	})
+
+	t.Run("ShouldReturnSubjectLookupError", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+
+		provider := mocks.NewMockStorage(ctrl)
+		users := mocks.NewMockUserProvider(ctrl)
+
+		store := newIDJAGTestStore(t, provider)
+
+		ctx := &TestContext{Context: context.Background(), Storage: provider, UserProvider: users}
+
+		users.EXPECT().GetDetailsExtended("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+		provider.EXPECT().LoadUserOpaqueIdentifierBySignature(ctx, "openid", "https://a.example.com", "john").Return(nil, errors.New("bad conn"))
+
+		subject, err := store.ResolveIDJAGSubject(ctx, newIDJAGTestRedeemClient(t, store), claims)
+
+		assert.EqualError(t, err, "bad conn")
+		assert.Empty(t, subject)
+	})
+}
+
+func TestStoreIDJAGUserDetailsLookupErrorNotMemoized(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	users := mocks.NewMockUserProvider(ctrl)
+
+	store := newIDJAGTestStore(t, nil)
+
+	ctx := &idjagUserValueContext{TestContext: &TestContext{Context: context.Background(), UserProvider: users}, values: map[any]any{}}
+
+	lookup := errors.New("ldap connection refused")
+
+	users.EXPECT().GetDetailsExtended("john").Return(nil, lookup).Times(2)
+
+	claims := map[string]any{oidc.ClaimIssuer: "https://idp.example.com", oidc.ClaimPreferredUsername: "john"}
+
+	for range 2 {
+		subject, err := store.ResolveIDJAGSubject(ctx, newIDJAGTestRedeemClient(t, store), claims)
+
+		assert.ErrorIs(t, err, lookup)
+		assert.Empty(t, subject)
+	}
+}
