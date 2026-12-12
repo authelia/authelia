@@ -28,6 +28,10 @@ func (s *MariaDBSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
 }
 
+func (s *MariaDBSuite) TestOIDCRefreshTokenGracePeriodScenario() {
+	suite.Run(s.T(), NewOIDCRefreshTokenGracePeriodScenario())
+}
+
 func TestMariaDBSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

@@ -2010,6 +2010,12 @@ func TestRegisteredClient_GetRefreshTokenGracePeriod(t *testing.T) {
 			fallback: time.Second * 10,
 			expected: time.Second * 30,
 		},
+		{
+			name:     "ShouldReturnZeroWhenDisabled",
+			have:     &oidc.RegisteredClient{Lifespans: schema.IdentityProvidersOpenIDConnectLifespan{RefreshTokenGracePeriod: -time.Second}},
+			fallback: time.Second * 10,
+			expected: time.Duration(0),
+		},
 	}
 
 	for _, tc := range testCases {

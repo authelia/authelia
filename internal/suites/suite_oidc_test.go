@@ -36,6 +36,10 @@ func (s *OIDCSuite) TestOIDCIdentityAssertionScenario() {
 	suite.Run(s.T(), NewOIDCIdentityAssertionScenario())
 }
 
+func (s *OIDCSuite) TestOIDCRefreshTokenGracePeriodScenario() {
+	suite.Run(s.T(), NewOIDCRefreshTokenGracePeriodScenario())
+}
+
 func TestOIDCSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

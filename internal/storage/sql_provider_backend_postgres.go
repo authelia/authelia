@@ -235,6 +235,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlDeactivateOAuth2RefreshTokenSession = provider.db.Rebind(provider.sqlDeactivateOAuth2RefreshTokenSession)
 	provider.sqlDeactivateOAuth2RefreshTokenSessionByRequestID = provider.db.Rebind(provider.sqlDeactivateOAuth2RefreshTokenSessionByRequestID)
 	provider.sqlSelectOAuth2RefreshTokenSession = provider.db.Rebind(provider.sqlSelectOAuth2RefreshTokenSession)
+	provider.sqlSelectOAuth2RefreshTokenSessionTX = provider.db.Rebind(provider.sqlSelectOAuth2RefreshTokenSessionTX)
 	provider.sqlSelectOAuth2RefreshTokenSessionState = provider.db.Rebind(provider.sqlSelectOAuth2RefreshTokenSessionState)
 	provider.sqlUpdateOAuth2RefreshTokenSessionGraceDeadline = provider.db.Rebind(provider.sqlUpdateOAuth2RefreshTokenSessionGraceDeadline)
 	provider.sqlUpdateOAuth2RefreshTokenSessionRequest = provider.db.Rebind(provider.sqlUpdateOAuth2RefreshTokenSessionRequest)

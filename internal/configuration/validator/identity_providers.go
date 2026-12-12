@@ -550,8 +550,8 @@ func validateOIDCLifespans(config *schema.Configuration, validator *schema.Struc
 			validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansCustomRefreshTokenMaximumNegative, name, lifespan.RefreshTokenMaximum))
 		}
 
-		if lifespan.RefreshTokenGracePeriod < 0 || lifespan.RefreshTokenGracePeriod > oidcRefreshTokenGracePeriodMaximum {
-			validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansCustomRefreshTokenGracePeriodRange, name, oidcRefreshTokenGracePeriodMaximum, lifespan.RefreshTokenGracePeriod))
+		if lifespan.RefreshTokenGracePeriod > oidcRefreshTokenGracePeriodMaximum {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansCustomRefreshTokenGracePeriodMaximum, name, oidcRefreshTokenGracePeriodMaximum, lifespan.RefreshTokenGracePeriod))
 		}
 	}
 }

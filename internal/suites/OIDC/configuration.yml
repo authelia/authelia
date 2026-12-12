@@ -82,6 +82,10 @@ identity_providers:
     jwks:
       - key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
         certificate_chain: {{ secret "/pki/public.oidc.chain.pem" | mindent 10 "|" | msquote }}
+    lifespans:
+      custom:
+        refresh_grace:
+          refresh_token_grace_period: '10 seconds'
     authorization_policies:
       network_one_factor:
         default_policy: 'two_factor'
@@ -155,6 +159,20 @@ identity_providers:
           - 'profile'
         token_endpoint_auth_method: 'client_secret_post'
         introspection_endpoint_auth_method: 'client_secret_post'
+      - client_id: 'refresh-token-grace'
+        client_secret: '$pbkdf2-sha512$310000$EniFUo2z8Yjw3op3lrtuyA$xhopyOyffx2TqsQvEhoMSo1sxywIvJV8HZw/zdf62xtyryY/nkNkdcUV82r.xtd5NuyvZo7DPkOlcffM/Wvsmw'  # yamllint disable-line rule:line-length
+        authorization_policy: 'one_factor'
+        consent_mode: 'explicit'
+        lifespan: 'refresh_grace'
+        redirect_uris:
+          - 'https://oidc.example.com:8080/oauth2/callback'
+        grant_types:
+          - 'authorization_code'
+          - 'refresh_token'
+        scopes:
+          - 'openid'
+          - 'offline_access'
+        token_endpoint_auth_method: 'client_secret_post'
 access_control:
   default_policy: 'deny'
   rules:

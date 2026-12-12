@@ -667,7 +667,16 @@ type OAuth2RefreshTokenSessionState struct {
 
 // IsGraceExpired returns true if a grace period deadline is recorded and has passed at the given time.
 func (s *OAuth2RefreshTokenSessionState) IsGraceExpired(now time.Time) bool {
-	return s.GraceDeadline.Valid && !now.Before(s.GraceDeadline.Time)
+	return isGraceExpired(s.GraceDeadline, now)
+}
+
+// IsGraceExpired returns true if a grace period deadline is recorded and has passed at the given time.
+func (s *OAuth2Session) IsGraceExpired(now time.Time) bool {
+	return isGraceExpired(s.GraceDeadline, now)
+}
+
+func isGraceExpired(deadline sql.NullTime, now time.Time) bool {
+	return deadline.Valid && !now.Before(deadline.Time)
 }
 
 // SetSubject implements an interface required for RFC7523.

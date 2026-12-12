@@ -902,6 +902,16 @@ const (
 		FROM %s
 		WHERE signature = ?;`
 
+	//nolint:gosec // Not a Credential.
+	queryFmtSelectOAuth2RefreshTokenSessionForUpdate = `
+		SELECT id, challenge_id, request_id, client_id, signature, subject, requested_at,
+		requested_scopes, granted_scopes, requested_audience, granted_audience,
+		requested_resource, granted_resource,
+		active, revoked, grace_deadline, form_data, session_data
+		FROM %s
+		WHERE signature = ?
+		FOR UPDATE;`
+
 	queryFmtSelectOAuth2RefreshTokenSessionState = `
 		SELECT access_signature, active, revoked, grace_deadline
 		FROM %s

@@ -5,6 +5,8 @@
 ---
 services:
   authelia-backend:
+    environment:
+      X_AUTHELIA_CONFIG_FILTERS: 'template'
     volumes:
       - './MariaDB/configuration.yml:/config/configuration.yml'
       - './MariaDB/users.yml:/config/users.yml'

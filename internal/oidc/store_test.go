@@ -16,6 +16,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/mattn/go-sqlite3"
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -27,6 +29,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -342,7 +345,30 @@ func TestOAuth2RefreshTokenGracePeriodRotationThroughStore(t *testing.T) {
 
 	deadline := now.Add(10 * time.Second)
 
+	logger := logging.Logger()
+	level, hooks := logger.GetLevel(), logger.ReplaceHooks(make(logrus.LevelHooks))
+	hook := test.NewLocal(logger)
+
+	logger.SetLevel(logrus.DebugLevel)
+
+	t.Cleanup(func() {
+		logger.SetLevel(level)
+		logger.ReplaceHooks(hooks)
+	})
+
+	graceEntries := func() (entries []*logrus.Entry) {
+		for _, entry := range hook.AllEntries() {
+			if entry.Message == "Refresh token redeemed again within its grace period" {
+				entries = append(entries, entry)
+			}
+		}
+
+		return entries
+	}
+
 	require.NoError(t, s.RotateRefreshTokenWithGracePeriod(ctx, "req-grace", "rt-1", deadline))
+
+	assert.Empty(t, graceEntries())
 
 	_, err = s.GetAccessTokenSession(ctx, "at-1", oidc.NewSession())
 	assert.ErrorIs(t, err, oauthelia2.ErrNotFound)
@@ -356,6 +382,12 @@ func TestOAuth2RefreshTokenGracePeriodRotationThroughStore(t *testing.T) {
 	fixed.Set(now.Add(5 * time.Second))
 
 	require.NoError(t, s.RotateRefreshTokenWithGracePeriod(ctx, "req-grace", "rt-1", now.Add(15*time.Second)))
+
+	entries := graceEntries()
+	require.Len(t, entries, 1)
+	assert.Equal(t, logrus.DebugLevel, entries[0].Level)
+	assert.Equal(t, "req-grace", entries[0].Data["request_id"])
+	assert.True(t, deadline.Equal(entries[0].Data["grace_deadline"].(time.Time)))
 
 	state, err := provider.LoadOAuth2RefreshTokenSessionState(ctx, "rt-1")
 	require.NoError(t, err)

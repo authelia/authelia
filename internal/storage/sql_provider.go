@@ -278,6 +278,7 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlInsertOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtInsertOAuth2RefreshTokenSession, tableOAuth2RefreshTokenSession),
 		sqlSelectOAuth2RefreshTokenSessionState:           fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSessionState, tableOAuth2RefreshTokenSession),
 		sqlSelectOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSession, tableOAuth2RefreshTokenSession),
+		sqlSelectOAuth2RefreshTokenSessionTX:              fmt.Sprintf(queryFmtSelectOAuth2RefreshTokenSession, tableOAuth2RefreshTokenSession),
 		sqlUpdateOAuth2RefreshTokenSessionGraceDeadline:   fmt.Sprintf(queryFmtUpdateOAuth2RefreshTokenSessionGraceDeadline, tableOAuth2RefreshTokenSession),
 		sqlRevokeOAuth2RefreshTokenSession:                fmt.Sprintf(queryFmtRevokeOAuth2Session, tableOAuth2RefreshTokenSession),
 		sqlRevokeOAuth2RefreshTokenSessionByRequestID:     fmt.Sprintf(queryFmtRevokeOAuth2SessionByRequestID, tableOAuth2RefreshTokenSession),
@@ -540,6 +541,7 @@ type SQLProvider struct {
 	sqlInsertOAuth2RefreshTokenSession                string
 	sqlSelectOAuth2RefreshTokenSessionState           string
 	sqlSelectOAuth2RefreshTokenSession                string
+	sqlSelectOAuth2RefreshTokenSessionTX              string
 	sqlUpdateOAuth2RefreshTokenSessionGraceDeadline   string
 	sqlRevokeOAuth2RefreshTokenSession                string
 	sqlRevokeOAuth2RefreshTokenSessionByRequestID     string
@@ -2069,6 +2071,10 @@ func (p *SQLProvider) LoadOAuth2Session(ctx context.Context, sessionType OAuth2S
 		query = p.sqlSelectOAuth2PKCERequestSession
 	case OAuth2SessionTypeRefreshToken:
 		query = p.sqlSelectOAuth2RefreshTokenSession
+
+		if _, ok := ctx.Value(ctxKeyTransaction).(SQLXTx); ok {
+			query = p.sqlSelectOAuth2RefreshTokenSessionTX
+		}
 	default:
 		return nil, fmt.Errorf("error selecting oauth2 session: unknown oauth2 session type '%s'", sessionType)
 	}
