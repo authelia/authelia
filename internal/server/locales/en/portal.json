@@ -17,6 +17,7 @@
 	"An unknown error occurred": "An unknown error occurred",
 	"An unknown security error occurred": "An unknown security error occurred",
 	"Another one of your security keys is already registered with that display name": "Another one of your security keys is already registered with that display name",
+	"Are you sure you want to sign out?": "Are you sure you want to sign out?",
 	"Authenticated": "Authenticated",
 	"Authentication failed, check your credentials": "Authentication failed, check your credentials",
 	"Authentication failed, please retry later": "Authentication failed, please retry later",
@@ -135,6 +136,7 @@
 	"The user has no email address, change their password directly instead": "The user has no email address, change their password directly instead",
 	"The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address": "The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address",
 	"There is no external account awaiting a decision": "There is no external account awaiting a decision",
+	"There was an issue cancelling the sign out": "There was an issue cancelling the sign out",
 	"There was an issue changing the password": "There was an issue changing the password",
 	"There was an issue completing sign in process": "There was an issue completing sign in process",
 	"There was an issue completing the process the verification token might have expired": "There was an issue completing the process the verification token might have expired",
@@ -189,5 +191,6 @@
 	"Your browser does not support the WebAuthn protocol": "Your browser does not support the WebAuthn protocol",
 	"Your password must be changed before you can continue": "Your password must be changed before you can continue",
 	"Your supplied password does not meet the password policy requirements": "Your supplied password does not meet the password policy requirements",
-	"or": "or"
+	"or": "or",
+	"{{client}} has requested that you sign out": "{{client}} has requested that you sign out"
 }
