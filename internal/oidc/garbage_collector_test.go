@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -47,7 +48,7 @@ func TestOpenIDConnectProviderGarbageCollectionFrequency(t *testing.T) {
 }
 
 func TestOpenIDConnectProviderGarbageCollectionFrequencyShouldReturnZeroWhenNotConfigured(t *testing.T) {
-	provider := oidc.NewOpenIDConnectProvider(nil, nil, nil)
+	provider, _ := oidc.NewOpenIDConnectProvider(nil, nil, nil)
 
 	assert.Equal(t, time.Duration(0), provider.GarbageCollectionFrequency(context.TODO()))
 }
@@ -64,6 +65,7 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(nil)
 			},
 			"",
@@ -93,11 +95,22 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 			"jti error",
 		},
 		{
+			"ShouldReturnBlacklistedIssuerJTIError",
+			func(store *mocks.MockStorage) {
+				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(errors.New("issuer jti error"))
+			},
+			"issuer jti error",
+		},
+		{
 			"ShouldReturnRequestReplayError",
 			func(store *mocks.MockStorage) {
 				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(errors.New("replay error"))
 			},
 			"replay error",
@@ -132,7 +145,7 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 }
 
 func TestOpenIDConnectProviderGarbageCollectionShouldNotCollectWhenNotConfigured(t *testing.T) {
-	provider := oidc.NewOpenIDConnectProvider(nil, nil, nil)
+	provider, _ := oidc.NewOpenIDConnectProvider(nil, nil, nil)
 
 	assert.NoError(t, provider.GarbageCollection(context.TODO()))
 }
@@ -140,7 +153,9 @@ func TestOpenIDConnectProviderGarbageCollectionShouldNotCollectWhenNotConfigured
 func newTestGarbageCollectorProvider(t *testing.T, enabled bool, store storage.Provider) (provider *oidc.OpenIDConnectProvider) {
 	t.Helper()
 
-	provider = oidc.NewOpenIDConnectProvider(&schema.Configuration{
+	var err error
+
+	provider, err = oidc.NewOpenIDConnectProvider(&schema.Configuration{
 		IdentityProviders: schema.IdentityProviders{
 			OIDC: &schema.IdentityProvidersOpenIDConnect{
 				HMACSecret:       badhmac,
@@ -150,6 +165,7 @@ func newTestGarbageCollectorProvider(t *testing.T, enabled bool, store storage.P
 		},
 	}, store, nil)
 
+	require.NoError(t, err)
 	assert.NotNil(t, provider)
 
 	return provider

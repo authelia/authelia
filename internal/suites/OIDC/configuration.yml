@@ -82,6 +82,34 @@ identity_providers:
     jwks:
       - key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
         certificate_chain: {{ secret "/pki/public.oidc.chain.pem" | mindent 10 "|" | msquote }}
+    authorization_policies:
+      network_one_factor:
+        default_policy: 'two_factor'
+        rules:
+          - policy: 'one_factor'
+            networks:
+              - '0.0.0.0/0'
+    identity_assertion_authorization_grant:
+      trusted_issuers:
+        - issuer: 'https://idp.example.com'
+          jwks:
+            - key_id: 'idp'
+              algorithm: 'RS256'
+              use: 'sig'
+              key: |
+                -----BEGIN PUBLIC KEY-----
+                MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9sWvS9YsIUlm4w3ikVUj
+                sCg1hbwyb/BSEGpRsVG8Oox0t62RMEIG70lPfMg2IeJZDDdFreLru3WXjHgo4ovp
+                6bcyDtSkE7sRMhw8sATmmHNI0/MzImDS4r87LP5JqYY4iS6c24j41HaKBMhTEk2o
+                Q0fXGOP4/q6Pzu4JClaF0ZGrQbdpdL+5aPL/0UX2Y3Ybq08vRQ8X5LUrKdEnrBeC
+                hrbfybjhOyNtllt49CmUsRYQVro5A2VTfroWSU7UfVUBPlI9UrATNvBmX+5fbctM
+                6Go30dWsRXnlk4IcZHoUaA+6satKHoWqzY9T4cQuNDSCTMe3TVT8VgYjrGWe9tQY
+                RQIDAQAB
+                -----END PUBLIC KEY-----
+          clients:
+            - 'idjag-redeem'
+          username_claim: 'sub'
+          authentication_methods_references: "has(claims.amr) && 'mfa' in claims.amr ? ['pwd', 'otp'] : ['pwd']"
     clients:
       - client_id: 'oidc-tester-app'
         client_secret: '$pbkdf2-sha512$310000$EniFUo2z8Yjw3op3lrtuyA$xhopyOyffx2TqsQvEhoMSo1sxywIvJV8HZw/zdf62xtyryY/nkNkdcUV82r.xtd5NuyvZo7DPkOlcffM/Wvsmw'  # yamllint disable-line rule:line-length
@@ -117,6 +145,16 @@ identity_providers:
         requested_audience_mode: 'implicit'
         audience:
           - 'https://app.example.com'
+      - client_id: 'idjag-redeem'
+        client_secret: '$pbkdf2-sha512$310000$EniFUo2z8Yjw3op3lrtuyA$xhopyOyffx2TqsQvEhoMSo1sxywIvJV8HZw/zdf62xtyryY/nkNkdcUV82r.xtd5NuyvZo7DPkOlcffM/Wvsmw'  # yamllint disable-line rule:line-length
+        authorization_policy: 'network_one_factor'
+        consent_mode: 'implicit'
+        grant_types:
+          - 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+        scopes:
+          - 'profile'
+        token_endpoint_auth_method: 'client_secret_post'
+        introspection_endpoint_auth_method: 'client_secret_post'
 access_control:
   default_policy: 'deny'
   rules:

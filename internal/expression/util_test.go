@@ -146,3 +146,38 @@ func TestOptExtraDefaultType(t *testing.T) {
 		})
 	}
 }
+
+func TestWithBaseCELProgramOptsCostLimit(t *testing.T) {
+	env, err := cel.NewEnv(withBaseCELEnvOpts()...)
+
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name       string
+		expression string
+		err        string
+	}{
+		{"ShouldEvaluateWithinLimit", "lists.range(10).map(x, lists.range(10).map(y, x * y)).size()", ""},
+		{"ShouldErrorOverLimit", "lists.range(2000).map(x, lists.range(2000).map(y, x * y)).size()", "actual cost limit exceeded"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ast, issues := env.Compile(tc.expression)
+
+			require.NoError(t, issues.Err())
+
+			program, err := env.Program(ast, withBaseCELProgramOpts()...)
+
+			require.NoError(t, err)
+
+			_, _, err = program.Eval(map[string]any{})
+
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.err)
+			}
+		})
+	}
+}

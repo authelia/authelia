@@ -194,7 +194,7 @@ func (e *UserAttributesExpressions) setup(opts ...cel.EnvOption) (err error) {
 			return fmt.Errorf("failed to create common expression language environment: failed to parse expression '%s' with value '%s': %w", name, properties.Expression, issues.Err())
 		}
 
-		if program, err = e.env.Program(ast); err != nil {
+		if program, err = e.env.Program(ast, withBaseCELProgramOpts()...); err != nil {
 			return fmt.Errorf("failed to create common expression language environment: failed to create expression program for '%s': %w", name, err)
 		} else {
 			e.programs[name] = program

@@ -352,6 +352,20 @@ func (mr *MockStorageMockRecorder) DeleteCachedData(ctx, name any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCachedData", reflect.TypeOf((*MockStorage)(nil).DeleteCachedData), ctx, name)
 }
 
+// DeleteExpiredOAuth2BlacklistedIssuerJTIs mocks base method.
+func (m *MockStorage) DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx context.Context, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredOAuth2BlacklistedIssuerJTIs", ctx, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredOAuth2BlacklistedIssuerJTIs indicates an expected call of DeleteExpiredOAuth2BlacklistedIssuerJTIs.
+func (mr *MockStorageMockRecorder) DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredOAuth2BlacklistedIssuerJTIs", reflect.TypeOf((*MockStorage)(nil).DeleteExpiredOAuth2BlacklistedIssuerJTIs), ctx, now)
+}
+
 // DeleteExpiredOAuth2BlacklistedJTIs mocks base method.
 func (m *MockStorage) DeleteExpiredOAuth2BlacklistedJTIs(ctx context.Context, now time.Time) error {
 	m.ctrl.T.Helper()
@@ -816,6 +830,21 @@ func (m *MockStorage) LoadIdentityVerification(ctx context.Context, jti string) 
 func (mr *MockStorageMockRecorder) LoadIdentityVerification(ctx, jti any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadIdentityVerification", reflect.TypeOf((*MockStorage)(nil).LoadIdentityVerification), ctx, jti)
+}
+
+// LoadOAuth2BlacklistedIssuerJTI mocks base method.
+func (m *MockStorage) LoadOAuth2BlacklistedIssuerJTI(ctx context.Context, issuer, signature string) (*model.OAuth2BlacklistedIssuerJTI, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadOAuth2BlacklistedIssuerJTI", ctx, issuer, signature)
+	ret0, _ := ret[0].(*model.OAuth2BlacklistedIssuerJTI)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadOAuth2BlacklistedIssuerJTI indicates an expected call of LoadOAuth2BlacklistedIssuerJTI.
+func (mr *MockStorageMockRecorder) LoadOAuth2BlacklistedIssuerJTI(ctx, issuer, signature any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2BlacklistedIssuerJTI", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2BlacklistedIssuerJTI), ctx, issuer, signature)
 }
 
 // LoadOAuth2BlacklistedJTI mocks base method.
@@ -1608,6 +1637,20 @@ func (m *MockStorage) SaveIdentityVerification(ctx context.Context, verification
 func (mr *MockStorageMockRecorder) SaveIdentityVerification(ctx, verification any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveIdentityVerification", reflect.TypeOf((*MockStorage)(nil).SaveIdentityVerification), ctx, verification)
+}
+
+// SaveOAuth2BlacklistedIssuerJTI mocks base method.
+func (m *MockStorage) SaveOAuth2BlacklistedIssuerJTI(ctx context.Context, blacklistedJTI model.OAuth2BlacklistedIssuerJTI) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveOAuth2BlacklistedIssuerJTI", ctx, blacklistedJTI)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveOAuth2BlacklistedIssuerJTI indicates an expected call of SaveOAuth2BlacklistedIssuerJTI.
+func (mr *MockStorageMockRecorder) SaveOAuth2BlacklistedIssuerJTI(ctx, blacklistedJTI any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2BlacklistedIssuerJTI", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2BlacklistedIssuerJTI), ctx, blacklistedJTI)
 }
 
 // SaveOAuth2BlacklistedJTI mocks base method.
