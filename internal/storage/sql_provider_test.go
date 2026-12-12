@@ -2615,3 +2615,18 @@ func TestSQLProviderLoadOAuth2ConsentSessionLatestGranted(t *testing.T) {
 		assert.Equal(t, model.StringSlicePipeDelimited{"openid", "phone"}, consent.GrantedScopes)
 	})
 }
+
+func TestSQLProviderOAuth2BlacklistedIssuerJTIClosedDatabase(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+	require.NoError(t, provider.db.Close())
+
+	ctx := context.Background()
+
+	err := provider.SaveOAuth2BlacklistedIssuerJTI(ctx, model.NewOAuth2BlacklistedIssuerJTI("https://idp.example.com", "abc", time.Now().Add(time.Hour)))
+
+	assert.ErrorContains(t, err, "error inserting oauth2 blacklisted JTI")
+	assert.NotErrorIs(t, err, ErrNoRowsAffected)
+
+	assert.ErrorContains(t, provider.DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx, time.Now()), "error deleting expired oauth2 blacklisted issuer jtis")
+}

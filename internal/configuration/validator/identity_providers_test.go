@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9905,6 +9906,12 @@ func TestValidateIDJAGTrustedIssuers(t *testing.T) {
 		{"ShouldRejectAutheliaIssuer", valid(func(i *schema.IdentityProvidersOpenIDConnectIDJAGTrustedIssuer) {
 			i.Issuer = idjagTestURL(t, "https://auth.example.com")
 		}), []string{prefix + "'issuer' must not be the same as the issuer of this provider but the value 'https://auth.example.com' is"}, []string{"RS256"}},
+		{"ShouldAcceptMaximumLengthIssuer", valid(func(i *schema.IdentityProvidersOpenIDConnectIDJAGTrustedIssuer) {
+			i.Issuer = idjagTestURL(t, "https://idp.example.com/"+strings.Repeat("a", 488))
+		}), nil, []string{"RS256"}},
+		{"ShouldRejectTooLongIssuer", valid(func(i *schema.IdentityProvidersOpenIDConnectIDJAGTrustedIssuer) {
+			i.Issuer = idjagTestURL(t, "https://idp.example.com/"+strings.Repeat("a", 489))
+		}), []string{prefix + "'issuer' must not be longer than 512 characters but it is 513 characters long"}, []string{"RS256"}},
 		{"ShouldRejectBothJWKSAndURI", valid(func(i *schema.IdentityProvidersOpenIDConnectIDJAGTrustedIssuer) {
 			i.JSONWebKeys = []schema.JWK{{KeyID: "k", Use: "sig", Algorithm: "ES256", Key: &key.PublicKey}}
 		}), []string{prefix + "'jwks' and 'jwks_uri' are mutually exclusive but both are configured"}, []string{"RS256"}},
@@ -10054,6 +10061,7 @@ func TestValidateIDJAGTrustedIssuersPolicyUnsatisfiable(t *testing.T) {
 		"strict":  {DefaultPolicy: policyTwoFactor, Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: policyDeny}}},
 		"mixed":   {DefaultPolicy: policyTwoFactor, Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: policyOneFactor}}},
 		"lenient": {DefaultPolicy: policyOneFactor},
+		"network": {DefaultPolicy: policyTwoFactor, Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: policyOneFactor, Networks: []*net.IPNet{{IP: net.IPv4zero, Mask: net.CIDRMask(0, 32)}}}}},
 	}
 
 	testCases := []struct {
@@ -10068,6 +10076,7 @@ func TestValidateIDJAGTrustedIssuersPolicyUnsatisfiable(t *testing.T) {
 		{"ShouldNotWarnOneFactor", policyOneFactor, "", nil},
 		{"ShouldNotWarnCustomPolicyRuleOneFactor", "mixed", "", nil},
 		{"ShouldNotWarnCustomPolicyDefaultOneFactor", "lenient", "", nil},
+		{"ShouldWarnCustomPolicyNetworkRuleOneFactor", "network", "", []string{prefix + "'clients' references the client 'bearer' which has an 'authorization_policy' of 'network' that never permits one factor authentication but 'authentication_methods_references' is not configured, so grants from this issuer will always be rejected for this client"}},
 	}
 
 	for _, tc := range testCases {

@@ -470,6 +470,7 @@ const (
 	errFmtOIDCIDJAGTrustedIssuerIssuerMissing              = errFmtOIDCIDJAGTrustedIssuerOption + "'issuer' is required"
 	errFmtOIDCIDJAGTrustedIssuerIssuerDuplicate            = errFmtOIDCIDJAGTrustedIssuerOption + "'issuer' must be unique but the value '%s' is configured multiple times"
 	errFmtOIDCIDJAGTrustedIssuerIssuerAutheliaIssuer       = errFmtOIDCIDJAGTrustedIssuerOption + "'issuer' must not be the same as the issuer of this provider but the value '%s' is"
+	errFmtOIDCIDJAGTrustedIssuerIssuerTooLong              = errFmtOIDCIDJAGTrustedIssuerOption + "'issuer' must not be longer than %d characters but it is %d characters long"
 	errFmtOIDCIDJAGTrustedIssuerKeysBoth                   = errFmtOIDCIDJAGTrustedIssuerOption + "'jwks' and 'jwks_uri' are mutually exclusive but both are configured"
 	errFmtOIDCIDJAGTrustedIssuerKeysNeither                = errFmtOIDCIDJAGTrustedIssuerOption + "one of 'jwks' or 'jwks_uri' is required"
 	errFmtOIDCIDJAGTrustedIssuerKeysURIHost                = errFmtOIDCIDJAGTrustedIssuerOption + "'jwks_uri' must have a host"
@@ -1202,3 +1203,7 @@ var specificErrorKeys = map[string]string{
 	"authentication_backend.file.hashing.memory":               errFileHashing,
 	"authentication_backend.file.hashing.parallelism":          errFileHashing,
 }
+
+const (
+	oidcIDJAGTrustedIssuerMaxLength = 512
+)

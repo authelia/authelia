@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/google/uuid"
+
 	oauthelia2 "authelia.com/provider/oauth2"
 	fjwt "authelia.com/provider/oauth2/token/jwt"
 
@@ -71,11 +73,13 @@ func addOAuth2IDJAGLogFields(ctx *middlewares.AutheliaCtx, fields map[string]any
 }
 
 func handleOAuth2IDJAGRedeemPolicy(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (details *authentication.UserDetailsExtended, err error) {
+	var subject uuid.UUID
+
 	if session.DefaultSession == nil || session.Claims == nil {
 		return nil, oauthelia2.ErrServerError.WithDebug("The session of the Identity Assertion JWT Authorization Grant is missing required values.")
 	}
 
-	if details, err = handleOAuth2ResolveSessionSubject(ctx, requester, client, session,
+	if details, subject, err = handleOAuth2ResolveSessionSubject(ctx, requester, client, session,
 		"Access Request encountered an error resolving the user of the Identity Assertion JWT Authorization Grant",
 		"The subject of the Identity Assertion JWT Authorization Grant could not be resolved.",
 	); err != nil {
@@ -93,7 +97,7 @@ func handleOAuth2IDJAGRedeemPolicy(ctx *middlewares.AutheliaCtx, requester oauth
 		return nil, err
 	}
 
-	if _, err = handleOAuth2ClientConsentModePolicy(ctx, requester, client, details, "The client requires explicit user consent which cannot be obtained when redeeming an Identity Assertion JWT Authorization Grant."); err != nil {
+	if _, err = handleOAuth2ClientConsentModePolicy(ctx, requester, client, details, subject, "The client requires explicit user consent which cannot be obtained when redeeming an Identity Assertion JWT Authorization Grant."); err != nil {
 		return nil, err
 	}
 

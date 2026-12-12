@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -1195,6 +1196,56 @@ func TestOAuth2IDJAGRedeemConsentModes(t *testing.T) {
 	}
 }
 
+func TestOAuth2IDJAGRedeemPreConfiguredConsentReusesSubject(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	identifier := uuid.Must(uuid.NewRandom())
+
+	lookups := 0
+
+	mock.StorageMock.EXPECT().
+		LoadUserOpaqueIdentifierBySignature(gomock.Any(), gomock.Any(), gomock.Eq("https://sector.example.com"), gomock.Any()).
+		AnyTimes().
+		DoAndReturn(func(_ context.Context, service, sectorID, username string) (*model.UserOpaqueIdentifier, error) {
+			lookups++
+
+			return &model.UserOpaqueIdentifier{Service: service, SectorID: sectorID, Username: username, Identifier: identifier}, nil
+		})
+
+	mock.StorageMock.EXPECT().
+		LoadUserOpaqueIdentifier(gomock.Any(), gomock.Eq(identifier)).
+		AnyTimes().
+		Return(&model.UserOpaqueIdentifier{Service: oidc.ScopeOpenID, SectorID: "https://sector.example.com", Username: testUsername, Identifier: identifier}, nil)
+
+	setupTestOIDCIDJAGRedeemFlow(t, mock, func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+		duration := time.Hour
+
+		exchange.ConsentMode = "pre-configured"
+		exchange.ConsentPreConfiguredDuration = &duration
+		exchange.SectorIdentifierURI = &url.URL{Scheme: "https", Host: "sector.example.com"}
+	})
+
+	rows, closer := mocks.NewConsentPreConfigRows(t, model.OAuth2ConsentPreConfig{
+		ID:        1,
+		ClientID:  testOIDCTokenExchangeID,
+		Subject:   identifier,
+		CreatedAt: mock.Ctx.GetClock().Now(),
+		Scopes:    model.StringSlicePipeDelimited{oidc.ScopeProfile, testOIDCScopeBearerAuthz},
+		Resource:  model.StringSlicePipeDelimited{testIDJAGGovernedResource},
+	})
+	defer closer()
+
+	mock.StorageMock.EXPECT().
+		LoadOAuth2ConsentPreConfigurations(gomock.Any(), gomock.Eq(testOIDCTokenExchangeID), gomock.Eq(identifier), gomock.Any()).
+		Return(rows, nil)
+
+	code, response := doTestOIDCIDJAGRedeem(t, mock, newTestOIDCIDJAGRedeemClaims(t, mock))
+
+	require.Equal(t, http.StatusOK, code, response)
+	assert.Equal(t, 1, lookups)
+}
+
 func TestOAuth2IDJAGRedeemJWTDPoP(t *testing.T) {
 	newBoundClaims := func(t *testing.T, mock *mocks.MockAutheliaCtx, jkt string) map[string]any {
 		claims := newTestOIDCIDJAGRedeemClaims(t, mock)
@@ -1424,4 +1475,185 @@ func TestOAuth2IDJAGRedeemDeniedDoesNotConsume(t *testing.T) {
 	code, response = doTestOIDCTokenExchange(t, mock, values)
 
 	assert.Equal(t, http.StatusOK, code, response)
+}
+
+func setupTestOIDCIDJAGNetworkPolicyMutator(name, defaultPolicy, networkPolicy, cidr string) testOIDCTokenExchangeMutator {
+	return func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+		_, network, err := net.ParseCIDR(cidr)
+		if err != nil {
+			panic(err)
+		}
+
+		if config.AuthorizationPolicies == nil {
+			config.AuthorizationPolicies = map[string]schema.IdentityProvidersOpenIDConnectPolicy{}
+		}
+
+		config.AuthorizationPolicies[name] = schema.IdentityProvidersOpenIDConnectPolicy{
+			DefaultPolicy: defaultPolicy,
+			Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{
+				{Policy: networkPolicy, Networks: []*net.IPNet{network}},
+			},
+		}
+	}
+}
+
+func TestOAuth2IDJAGIssueRASPolicyNetworkRuleDoesNotMatchClientIP(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	setupTestOIDCIDJAGFlow(t, mock, setupTestOIDCIDJAGSubjectClientMutator,
+		setupTestOIDCIDJAGNetworkPolicyMutator("network-one-factor", "two_factor", "one_factor", "0.0.0.0/0"),
+		func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+			subject.AuthorizationPolicy = "network-one-factor"
+		},
+	)
+
+	code, response := doTestOIDCTokenExchange(t, mock, newTestOIDCIDJAGValues(mustGetTestOIDCIDJAGOwnIDToken(t, mock), oidc.TokenTypeIDToken, testIDJAGIssuer))
+
+	assert.Equal(t, http.StatusBadRequest, code, response)
+	assert.Equal(t, "invalid_grant", response["error"], response)
+	assert.Contains(t, response["error_description"], "The authentication level of the 'subject_token' is insufficient for the authorization policy of the requested audience.", response)
+}
+
+func TestOAuth2IDJAGRedeemNetworkRuleDoesNotMatchClientIP(t *testing.T) {
+	testCases := []struct {
+		name          string
+		defaultPolicy string
+		networkPolicy string
+		cidr          string
+		hint          string
+	}{
+		{
+			"ShouldNotLowerTheLevelWhenTheClientIPMatches",
+			"two_factor", "one_factor", "0.0.0.0/0",
+			testIDJAGHintInsufficient,
+		},
+		{
+			"ShouldNotEvadeADenyWhenTheClientIPDoesNotMatch",
+			"one_factor", "deny", "192.0.2.0/24",
+			"The client's authorization policy does not permit this user.",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+			defer mock.Close()
+
+			setupTestOIDCIDJAGRedeemFlow(t, mock,
+				setupTestOIDCIDJAGNetworkPolicyMutator("network", tc.defaultPolicy, tc.networkPolicy, tc.cidr),
+				func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+					exchange.AuthorizationPolicy = "network"
+				},
+			)
+
+			code, response := doTestOIDCIDJAGRedeem(t, mock, newTestOIDCIDJAGRedeemClaims(t, mock))
+
+			assertTestOIDCIDJAGRedeemError(t, code, response, "invalid_grant", tc.hint)
+		})
+	}
+}
+
+func TestGetOAuth2IDJAGNumericDate(t *testing.T) {
+	expected := time.Unix(1700000000, 0).UTC()
+
+	testCases := []struct {
+		name     string
+		value    any
+		expected time.Time
+		ok       bool
+	}{
+		{"ShouldParseFloat64", float64(1700000000), expected, true},
+		{"ShouldParseInt64", int64(1700000000), expected, true},
+		{"ShouldParseJSONNumber", json.Number("1700000000"), expected, true},
+		{"ShouldRejectInvalidJSONNumber", json.Number("1.7e9"), time.Time{}, false},
+		{"ShouldRejectString", "1700000000", time.Time{}, false},
+		{"ShouldRejectNil", nil, time.Time{}, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, ok := getOAuth2IDJAGNumericDate(tc.value)
+
+			assert.Equal(t, tc.ok, ok)
+
+			if tc.ok {
+				assert.Equal(t, tc.expected, actual)
+			}
+		})
+	}
+}
+
+func TestLookupOAuth2IDJAGResourceAuthorizationServerRequiresSingleAudience(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	setupTestOIDCIDJAGFlow(t, mock, setupTestOIDCIDJAGSubjectClientMutator)
+
+	for _, audience := range []oauthelia2.Arguments{nil, {testIDJAGIssuer, testIDJAGAlias}} {
+		ras, ok := lookupOAuth2IDJAGResourceAuthorizationServer(mock.Ctx, &oauthelia2.AccessRequest{Request: oauthelia2.Request{GrantedAudience: audience}})
+
+		assert.False(t, ok)
+		assert.Nil(t, ras)
+	}
+}
+
+func TestAddOAuth2IDJAGLogFieldsPartial(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	setupTestOIDCIDJAGFlow(t, mock, setupTestOIDCIDJAGSubjectClientMutator)
+
+	fields := map[string]any{}
+
+	addOAuth2IDJAGLogFields(mock.Ctx, fields, &oauthelia2.AccessRequest{Request: oauthelia2.Request{GrantedAudience: oauthelia2.Arguments{"https://unknown.example.com"}}})
+
+	assert.Empty(t, fields)
+
+	addOAuth2IDJAGLogFields(mock.Ctx, fields, &oauthelia2.AccessRequest{Request: oauthelia2.Request{GrantedAudience: oauthelia2.Arguments{testIDJAGIssuer}, Client: &oauthelia2.DefaultClient{ID: "other"}}})
+
+	assert.Equal(t, map[string]any{"id_jag_audience": testIDJAGIssuer}, fields)
+}
+
+func TestHandleOAuth2IDJAGRedeemPolicyErrors(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	setupTestOIDCIDJAGRedeemFlow(t, mock)
+
+	client, err := mock.Ctx.Providers.OpenIDConnect.GetRegisteredClient(mock.Ctx, testOIDCTokenExchangeID)
+
+	require.NoError(t, err)
+
+	requester := &oauthelia2.AccessRequest{Request: oauthelia2.Request{ID: "req", Client: client}}
+
+	details, err := handleOAuth2IDJAGRedeemPolicy(mock.Ctx, requester, client, &oidc.Session{})
+
+	assert.Nil(t, details)
+	assert.Equal(t, "server_error", oauthelia2.ErrorToRFC6749Error(err).ErrorField)
+
+	session := oidc.NewSession()
+
+	details, err = handleOAuth2IDJAGRedeemPolicy(mock.Ctx, requester, client, session)
+
+	assert.Nil(t, details)
+	assert.Equal(t, "invalid_grant", oauthelia2.ErrorToRFC6749Error(err).ErrorField)
+
+	session.SetIDJAGClaims(map[string]any{oidc.ClaimIssuer: "https://untrusted.example.com"})
+
+	err = handleOAuth2IDJAGRedeemAuthentication(mock.Ctx, requester, client, session)
+
+	assert.Equal(t, "server_error", oauthelia2.ErrorToRFC6749Error(err).ErrorField)
+}
+
+func TestLogOAuth2IDJAGRedeemIgnoresOtherGrants(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	mock.Hook.Reset()
+
+	logOAuth2IDJAGRedeem(mock.Ctx, &oauthelia2.AccessRequest{Request: oauthelia2.Request{Client: &oauthelia2.DefaultClient{ID: "app"}}}, nil, nil)
+	logOAuth2IDJAGRedeem(mock.Ctx, &oauthelia2.AccessRequest{Request: oauthelia2.Request{Client: &oauthelia2.DefaultClient{ID: "app"}, Form: url.Values{oidc.FormParameterGrantType: {oidc.GrantTypeClientCredentials}}}}, nil, nil)
+
+	assert.Empty(t, mock.Hook.AllEntries())
 }

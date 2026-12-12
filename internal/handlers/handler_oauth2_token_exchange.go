@@ -204,20 +204,24 @@ func handleOAuth2TokenExchangeConsent(ctx *middlewares.AutheliaCtx, requester oa
 		}
 	}
 
-	if subject, err = handleOAuth2ClientConsentModePolicy(ctx, requester, client, details, "The client requires explicit user consent which cannot be obtained during a token exchange."); err != nil {
+	if subject, err = handleOAuth2ClientConsentModePolicy(ctx, requester, client, details, uuid.Nil, "The client requires explicit user consent which cannot be obtained during a token exchange."); err != nil {
 		return nil, uuid.Nil, err
 	}
 
 	return details, subject, nil
 }
 
-func handleOAuth2ClientConsentModePolicy(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, details *authentication.UserDetailsExtended, hintExplicit string) (subject uuid.UUID, err error) {
+func handleOAuth2ClientConsentModePolicy(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, details *authentication.UserDetailsExtended, subject uuid.UUID, hintExplicit string) (uuid.UUID, error) {
+	var err error
+
 	switch client.GetConsentPolicy().Mode {
 	case oidc.ClientConsentModeImplicit:
 		return uuid.Nil, nil
 	case oidc.ClientConsentModePreConfigured:
-		if subject, err = handleOAuth2TokenExchangeResolveClientSubject(ctx, requester, client, details); err != nil {
-			return uuid.Nil, err
+		if subject == uuid.Nil {
+			if subject, err = handleOAuth2TokenExchangeResolveClientSubject(ctx, requester, client, details); err != nil {
+				return uuid.Nil, err
+			}
 		}
 
 		var consented bool
@@ -274,15 +278,16 @@ func handleOAuth2TokenExchangePreConfiguredConsent(ctx *middlewares.AutheliaCtx,
 }
 
 func handleOAuth2TokenExchangeResolveSubject(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session) (details *authentication.UserDetailsExtended, err error) {
-	return handleOAuth2ResolveSessionSubject(ctx, requester, client, session,
+	details, _, err = handleOAuth2ResolveSessionSubject(ctx, requester, client, session,
 		"Access Request encountered an error resolving the user of the 'subject_token'",
 		"The subject of the 'subject_token' could not be resolved.",
 	)
+
+	return details, err
 }
 
-func handleOAuth2ResolveSessionSubject(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, message, hint string) (details *authentication.UserDetailsExtended, err error) {
+func handleOAuth2ResolveSessionSubject(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, message, hint string) (details *authentication.UserDetailsExtended, subject uuid.UUID, err error) {
 	var (
-		subject  uuid.UUID
 		detailer oidc.UserDetailer
 		ok       bool
 		failure  bool
@@ -304,13 +309,13 @@ func handleOAuth2ResolveSessionSubject(ctx *middlewares.AutheliaCtx, requester o
 			Error(message)
 
 		if failure {
-			return nil, oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred loading the user: %v.", err)
+			return nil, uuid.Nil, oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred loading the user: %v.", err)
 		}
 
-		return nil, oauthelia2.ErrInvalidGrant.WithHint(hint)
+		return nil, uuid.Nil, oauthelia2.ErrInvalidGrant.WithHint(hint)
 	}
 
-	return details, nil
+	return details, subject, nil
 }
 
 func handleOAuth2TokenExchangeAuthenticationLevel(ctx *middlewares.AutheliaCtx, session *oidc.Session) (level authentication.Level) {
