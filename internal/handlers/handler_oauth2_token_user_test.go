@@ -21,6 +21,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -237,6 +238,18 @@ func TestOAuth2TokenPOSTGrantAuthorizationPolicy(t *testing.T) {
 
 	require.NoError(t, err)
 
+	_, test, err := net.ParseCIDR("192.0.2.0/24")
+
+	require.NoError(t, err)
+
+	_, all, err := net.ParseCIDR("0.0.0.0/0")
+
+	require.NoError(t, err)
+
+	_, all6, err := net.ParseCIDR("::/0")
+
+	require.NoError(t, err)
+
 	const policyName = "token_policy"
 
 	permissive := schema.IdentityProvidersOpenIDConnectPolicy{DefaultPolicy: "one_factor"}
@@ -275,10 +288,67 @@ func TestOAuth2TokenPOSTGrantAuthorizationPolicy(t *testing.T) {
 			"invalid_grant",
 		},
 		{
-			"ShouldIssueTokensWhenPolicyDependsOnNetwork",
+			"ShouldIssueTokensWhenANetworkRulePermitsTheUserAtAuthorization",
 			schema.IdentityProvidersOpenIDConnectPolicy{
 				DefaultPolicy: "deny",
 				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{lan}}},
+			},
+			http.StatusOK,
+			"",
+		},
+		{
+			"ShouldRejectWhenANetworkRuleOnlyPermitsTheClient",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "deny",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{test}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldNotLowerTheLevelWhenOnlyTheClientMatchesANetworkRule",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "two_factor",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{test}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldRejectWhenANetworkDenyRuleMatchesTheUserAtAuthorization",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "one_factor",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "deny", Networks: []*net.IPNet{lan}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldIssueTokensWhenANetworkDenyRuleOnlyMatchesTheClient",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "one_factor",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "deny", Networks: []*net.IPNet{test}}},
+			},
+			http.StatusOK,
+			"",
+		},
+		{
+			"ShouldRejectWhenANetworkDenyRuleMatchesAllNetworks",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "one_factor",
+				Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "deny", Networks: []*net.IPNet{all, all6}}},
+			},
+			http.StatusBadRequest,
+			"invalid_grant",
+		},
+		{
+			"ShouldIssueTokensWhenASubjectRuleDecidesBeforeANetworkRule",
+			schema.IdentityProvidersOpenIDConnectPolicy{
+				DefaultPolicy: "deny",
+				Rules: []schema.IdentityProvidersOpenIDConnectPolicyRule{
+					{Policy: "one_factor", Subjects: schema.AccessControlRuleSubjects{{"group:dev"}}},
+					{Policy: "deny", Networks: []*net.IPNet{all, all6}},
+				},
 			},
 			http.StatusOK,
 			"",
@@ -307,7 +377,11 @@ func TestOAuth2TokenPOSTGrantAuthorizationPolicy(t *testing.T) {
 					return c
 				}
 
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "192.168.2.10")
+
 				exchange := grant.setup(t, mock, config)
+
+				mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "192.0.2.10")
 
 				setupTestOIDCProvider(t, mock, withTestOIDCClients(config(tc.policy), mock.Ctx.Configuration.IdentityProviders.OIDC.Clients))
 
@@ -324,6 +398,131 @@ func TestOAuth2TokenPOSTGrantAuthorizationPolicy(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestOAuth2TokenPOSTRefreshTokenRotationKeepsAuthorizationIP(t *testing.T) {
+	_, lan, err := net.ParseCIDR("192.168.2.0/24")
+
+	require.NoError(t, err)
+
+	_, test, err := net.ParseCIDR("192.0.2.0/24")
+
+	require.NoError(t, err)
+
+	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+	defer mock.Close()
+
+	config := func(policy schema.IdentityProvidersOpenIDConnectPolicy) *schema.IdentityProvidersOpenIDConnect {
+		c := newTestOIDCConfig(t)
+		c.AuthorizationPolicies = map[string]schema.IdentityProvidersOpenIDConnectPolicy{"token_policy": policy}
+
+		return c
+	}
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "192.168.2.10")
+
+	refresh := setupTestOAuth2TokenUserRefreshToken(t, mock, config)
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "192.0.2.10")
+
+	setupTestOIDCProvider(t, mock, withTestOIDCClients(config(schema.IdentityProvidersOpenIDConnectPolicy{
+		DefaultPolicy: "deny",
+		Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{lan}}},
+	}), mock.Ctx.Configuration.IdentityProviders.OIDC.Clients))
+
+	rw := refresh()
+	response := getTestOAuth2ErrorResponse(t, rw)
+
+	require.Equal(t, http.StatusOK, rw.Code, response)
+
+	refreshToken, ok := response["refresh_token"].(string)
+
+	require.True(t, ok)
+
+	setupTestOIDCProvider(t, mock, withTestOIDCClients(config(schema.IdentityProvidersOpenIDConnectPolicy{
+		DefaultPolicy: "deny",
+		Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{test}}},
+	}), mock.Ctx.Configuration.IdentityProviders.OIDC.Clients))
+
+	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+		testOIDCFormParameterGrantType:    []string{oidc.GrantTypeRefreshToken},
+		oidc.FormParameterClientID:        []string{testOIDCAuthorizationCodeID},
+		testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
+		"refresh_token":                   []string{refreshToken},
+	})
+
+	OAuth2TokenPOST(mock.Ctx, rw, r)
+
+	response = getTestOAuth2ErrorResponse(t, rw)
+
+	assert.Equal(t, http.StatusBadRequest, rw.Code, response)
+	assert.Equal(t, "invalid_grant", response["error"])
+	assert.NotContains(t, response, "access_token")
+}
+
+func TestGetOAuth2TokenEndpointRequiredLevelForGrant(t *testing.T) {
+	_, lan, err := net.ParseCIDR("192.168.2.0/24")
+
+	require.NoError(t, err)
+
+	client := &oidc.RegisteredClient{
+		AuthorizationPolicy: oidc.ClientAuthorizationPolicy{
+			DefaultPolicy: authorization.TwoFactor,
+			Rules: []oidc.ClientAuthorizationPolicyRule{
+				{Networks: []*net.IPNet{lan}, Policy: authorization.OneFactor},
+				{Subjects: []authorization.AccessControlSubjects{{Subjects: []authorization.SubjectMatcher{authorization.AccessControlGroup{Name: "blocked"}}}}, Policy: authorization.Denied},
+			},
+		},
+	}
+
+	user := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", Groups: []string{"dev"}}}
+	blocked := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "fred", Groups: []string{"blocked"}}}
+
+	testCases := []struct {
+		name     string
+		session  *oidc.Session
+		detailer oidc.UserDetailer
+		expected authorization.Level
+	}{
+		{
+			"ShouldEvaluateTheAuthorizationIPWithinANetwork",
+			&oidc.Session{AuthorizationIP: net.ParseIP("192.168.2.10")},
+			user,
+			authorization.OneFactor,
+		},
+		{
+			"ShouldEvaluateTheAuthorizationIPOutsideANetwork",
+			&oidc.Session{AuthorizationIP: net.ParseIP("192.0.2.10")},
+			user,
+			authorization.TwoFactor,
+		},
+		{
+			"ShouldEvaluateTheAuthorizationIPForADeniedSubject",
+			&oidc.Session{AuthorizationIP: net.ParseIP("192.0.2.10")},
+			blocked,
+			authorization.Denied,
+		},
+		{
+			"ShouldFallBackToTheLenientLevelWithoutAnAuthorizationIP",
+			&oidc.Session{},
+			user,
+			authorization.OneFactor,
+		},
+		{
+			"ShouldFallBackToTheLenientLevelWhenANetworkRulePrecedesADeny",
+			&oidc.Session{},
+			blocked,
+			authorization.OneFactor,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, required := getOAuth2TokenEndpointRequiredLevelForGrant(client, tc.detailer, tc.session)
+
+			assert.Equal(t, tc.expected, required)
+		})
 	}
 }
 

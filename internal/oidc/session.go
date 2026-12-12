@@ -6,6 +6,7 @@ package oidc
 
 import (
 	"maps"
+	"net"
 	"net/url"
 	"slices"
 	"time"
@@ -88,6 +89,11 @@ type Session struct {
 	// AuthenticationLevel is the authentication level of the user when the grant was authorized. It is
 	// authentication.NotAuthenticated for a grant without a user and for a grant stored before it was recorded.
 	AuthenticationLevel authentication.Level `json:"authentication_level,omitempty"`
+
+	// AuthorizationIP is the IP address of the user when the grant was authorized by the user, which the client
+	// authorization policy is evaluated against at the Token Endpoint. It is nil for a grant the user did not authorize
+	// directly and for a grant stored before it was recorded.
+	AuthorizationIP net.IP `json:"authorization_ip,omitempty"`
 
 	subjectRequester oauthelia2.Requester
 }
@@ -313,6 +319,7 @@ func (s *Session) Clone() oauthelia2.Session {
 		GrantedScopes:         slices.Clone(s.GrantedScopes),
 		Extra:                 maps.Clone(s.Extra),
 		AuthenticationLevel:   s.AuthenticationLevel,
+		AuthorizationIP:       slices.Clone(s.AuthorizationIP),
 	}
 
 	if s.DefaultSession != nil {

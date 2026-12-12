@@ -5,6 +5,7 @@
 package oidc_test
 
 import (
+	"net"
 	"net/url"
 	"testing"
 	"time"
@@ -69,6 +70,7 @@ func TestSession_Clone(t *testing.T) {
 		GrantedScopes:       []string{"openid"},
 		Extra:               map[string]any{"x": "y"},
 		AuthenticationLevel: authentication.TwoFactor,
+		AuthorizationIP:     net.ParseIP("192.168.2.10"),
 	}
 
 	clone, ok := session.Clone().(*oidc.Session)
@@ -86,6 +88,7 @@ func TestSession_Clone(t *testing.T) {
 	clone.GrantedClaims[0] = "changed"
 	clone.GrantedScopes[0] = "changed"
 	clone.Extra["x"] = "changed"
+	clone.AuthorizationIP[len(clone.AuthorizationIP)-1] = 99
 
 	assert.Equal(t, "b", session.Claims.Extra["a"])
 	assert.Equal(t, "123", session.Headers.Extra["kid"])
@@ -96,6 +99,7 @@ func TestSession_Clone(t *testing.T) {
 	assert.Equal(t, "john", session.ClaimRequests.UserInfo["name"].Value)
 	assert.Equal(t, "email", session.GrantedClaims[0])
 	assert.Equal(t, "openid", session.GrantedScopes[0])
+	assert.Equal(t, "192.168.2.10", session.AuthorizationIP.String())
 	assert.Equal(t, "y", session.Extra["x"])
 
 	assert.Equal(t, "the-jkt", clone.GetDPoPJWKThumbprint())

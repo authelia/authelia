@@ -1425,6 +1425,55 @@ func TestOAuth2TokenPOSTTokenExchange(t *testing.T) {
 		assert.Equal(t, mustGetTestOIDCSubject(t, mock, testOIDCTokenExchangeID).String(), introspection[oidc.ClaimSubject], introspection)
 	})
 
+	t.Run("ShouldKeepTheAuthorizationIPWhenRedeemingAnExchangedRefreshToken", func(t *testing.T) {
+		_, test, err := net.ParseCIDR("192.0.2.0/24")
+
+		require.NoError(t, err)
+
+		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+		defer mock.Close()
+
+		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "192.168.2.10")
+
+		setupTestOIDCTokenExchangeFlow(t, mock, ownMutator, func(config *schema.IdentityProvidersOpenIDConnect, subject, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+			config.AuthorizationPolicies = map[string]schema.IdentityProvidersOpenIDConnectPolicy{"token_policy": {DefaultPolicy: "one_factor"}}
+			exchange.AuthorizationPolicy = "token_policy"
+			exchange.TokenExchangeRefreshTokenAllowed = true
+		})
+
+		values := newTestOIDCTokenExchangeValues(mustGetTestOIDCOwnRefreshToken(t, mock), oidc.TokenTypeRefreshToken)
+		values.Set(oidc.FormParameterScope, strings.Join([]string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}, " "))
+
+		code, response := doTestOIDCTokenExchange(t, mock, values)
+
+		require.Equal(t, http.StatusOK, code, response)
+
+		issued, ok := response["refresh_token"].(string)
+
+		require.True(t, ok, response)
+
+		config := mock.Ctx.Configuration.IdentityProviders.OIDC
+		config.AuthorizationPolicies = map[string]schema.IdentityProvidersOpenIDConnectPolicy{"token_policy": {
+			DefaultPolicy: "deny",
+			Rules:         []schema.IdentityProvidersOpenIDConnectPolicyRule{{Policy: "one_factor", Networks: []*net.IPNet{test}}},
+		}}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "192.0.2.10")
+
+		code, response = doTestOIDCTokenExchange(t, mock, url.Values{
+			testOIDCFormParameterGrantType:    []string{oidc.GrantTypeRefreshToken},
+			testOIDCFormParameterRefreshToken: []string{issued},
+			oidc.FormParameterClientID:        []string{testOIDCTokenExchangeID},
+			testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
+		})
+
+		assert.Equal(t, http.StatusBadRequest, code, response)
+		assert.Equal(t, "invalid_grant", response["error"], response)
+		assert.NotContains(t, response, "access_token", response)
+	})
+
 	t.Run("ShouldRejectOwnAccessTokenExchangeByDefault", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 		defer mock.Close()

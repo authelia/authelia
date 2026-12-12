@@ -668,13 +668,15 @@ consent to the Authorization Request. While this is not a major issue for the [s
 IP address may change and there is no technical way to enforce this check after consent has been granted and the tokens
 have been issued. See [ADR1](../../../reference/architecture-decision-log/1.md) for more information.
 
-At the Token Endpoint the request comes from the client and not the user, so the IP address of the user is not known
-and these rules are never matched against the IP address of the client. When the grant was authorized by the user for
-the same client, such as the Authorization Code, Refresh Token, and Device Authorization grants, the rules were already
-evaluated against the IP address of the user and a rule with networks which matches the user skips the check. When it
-was not, such as for a Token Exchange, a rule with networks which matches the user is treated as possibly applying: the
-required level is the strictest of those rules and the rule that would otherwise decide (the first matching rule without
-networks, or the [default_policy](#default_policy)).
+At the Token Endpoint the request comes from the client and not the user, so these rules are never matched against the
+IP address of the client. When the grant was authorized by the user, such as the Authorization Code and Device
+Authorization grants and the Refresh Token grant which continues them, the rules are evaluated against the IP address
+the user authorized the grant from, so a change to the policy or to the user is enforced when tokens are issued or
+refreshed. A grant authorized before the IP address of the user was recorded is only refused when no rule could permit
+the user from any network. For a Token Exchange the rules are evaluated against the user the token was issued for and a
+rule with networks which matches the user is treated as possibly applying: the required level is the strictest of those
+rules and the rule that would otherwise decide (the first matching rule without networks, or the
+[default_policy](#default_policy)).
 {{< /callout >}}
 
 _**Situational Note:** Either this option or the [subject](#subject) must be configured or this rule is considered
