@@ -117,9 +117,9 @@ func init() {
 		SetUpTimeout:    3 * time.Minute,
 		OnSetupTimeout:  displayLogs,
 		OnError:         displayLogs,
-		TestTimeout:     20 * time.Minute,
+		TestTimeout:     30 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
-		Description:     "This suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile plan against Authelia configured to that profile, using private_key_jwt client authentication and DPoP sender-constrained tokens.",
+		Description:     "This suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and Message Signing plans against Authelia configured to those profiles, using private_key_jwt client authentication and DPoP sender-constrained tokens, with signed authorization requests (JAR) and responses (JARM) for the latter.",
 	})
 }

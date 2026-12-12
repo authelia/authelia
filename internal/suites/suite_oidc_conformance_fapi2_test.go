@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.yaml.in/yaml/v4"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/oidc/conformance"
 )
 
@@ -32,16 +33,7 @@ func TestOIDCConformanceFAPI2GenerateRoundTrip(t *testing.T) {
 	plans, err := oidcConformanceReadPlans(oidcConformanceFAPI2PlansFile)
 	require.NoError(t, err)
 
-	require.Len(t, plans, 1)
-
-	plan := plans[0]
-
-	assert.Equal(t, conformance.NameFAPI2SecurityProfile, plan.Name)
-	assert.Equal(t, "fapi2-security-profile-final-test-plan", plan.PlanName)
-	require.NotNil(t, plan.Variant)
-	assert.Equal(t, "dpop", plan.Variant.SenderConstrain)
-	require.NotNil(t, plan.Plan.Client)
-	require.NotNil(t, plan.Plan.ClientAlternate)
+	require.Len(t, plans, 2)
 
 	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPI2ClientsFile))
 	require.NoError(t, err)
@@ -49,11 +41,39 @@ func TestOIDCConformanceFAPI2GenerateRoundTrip(t *testing.T) {
 	clients := &oidcConformanceClients{}
 	require.NoError(t, yaml.Unmarshal(data, clients))
 
-	require.Len(t, clients.IdentityProviders.OIDC.Clients, 2)
+	require.Len(t, clients.IdentityProviders.OIDC.Clients, 4)
 
-	ids := []string{clients.IdentityProviders.OIDC.Clients[0].ID, clients.IdentityProviders.OIDC.Clients[1].ID}
+	testCases := []struct {
+		name     string
+		plan     OIDCConformancePlanFile
+		clients  []schema.IdentityProvidersOpenIDConnectClient
+		expected string
+		planName string
+		signed   bool
+	}{
+		{"ShouldGenerateSecurityProfile", plans[0], clients.IdentityProviders.OIDC.Clients[:2], conformance.NameFAPI2SecurityProfile, "fapi2-security-profile-final-test-plan", false},
+		{"ShouldGenerateMessageSigning", plans[1], clients.IdentityProviders.OIDC.Clients[2:], conformance.NameFAPI2MessageSigning, "fapi2-message-signing-final-test-plan", true},
+	}
 
-	assert.ElementsMatch(t, []string{plan.Plan.Client.ID, plan.Plan.ClientAlternate.ID}, ids)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, tc.plan.Name)
+			assert.Equal(t, tc.planName, tc.plan.PlanName)
+			require.NotNil(t, tc.plan.Variant)
+			assert.Equal(t, "dpop", tc.plan.Variant.SenderConstrain)
+			require.NotNil(t, tc.plan.Plan.Client)
+			require.NotNil(t, tc.plan.Plan.ClientAlternate)
+
+			assert.Equal(t, tc.plan.Plan.Client.ID, tc.clients[0].ID)
+			assert.Equal(t, tc.plan.Plan.ClientAlternate.ID, tc.clients[1].ID)
+
+			for _, client := range tc.clients {
+				assert.Equal(t, tc.signed, client.RequireSignedRequestObject)
+				assert.Equal(t, tc.signed, client.RequireRequestObjectAudienceAndLifetime)
+				assert.Equal(t, tc.signed, client.RequestObjectJWTValidationHeaderAllowEmptyType)
+			}
+		})
+	}
 
 	raw := map[string]any{}
 	require.NoError(t, yaml.Unmarshal(data, &raw))
@@ -111,8 +131,8 @@ func TestOIDCConformanceFAPI2ComposeFiles(t *testing.T) {
 
 var conformanceFAPI2AcceptedWarnings = map[string]string{}
 
-// OIDCConformanceFAPI2Suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile plan against
-// Authelia.
+// OIDCConformanceFAPI2Suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and
+// Message Signing plans against Authelia.
 type OIDCConformanceFAPI2Suite struct {
 	*ConformanceSuite
 }
@@ -127,4 +147,9 @@ func NewOIDCConformanceFAPI2Suite() *OIDCConformanceFAPI2Suite {
 // TestFAPI2SecurityProfile runs the FAPI 2.0 Security Profile plan.
 func (s *OIDCConformanceFAPI2Suite) TestFAPI2SecurityProfile() {
 	s.assertPlan(conformance.NameFAPI2SecurityProfile)
+}
+
+// TestFAPI2MessageSigning runs the FAPI 2.0 Message Signing plan.
+func (s *OIDCConformanceFAPI2Suite) TestFAPI2MessageSigning() {
+	s.assertPlan(conformance.NameFAPI2MessageSigning)
 }

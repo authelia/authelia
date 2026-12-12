@@ -23,28 +23,43 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
 
-// FAPI2SuiteBuilder builds a Suite for the FAPI 2.0 Security Profile.
+// FAPI2SuiteBuilder builds a Suite for the FAPI 2.0 Security Profile, or for FAPI 2.0 Message Signing which extends it
+// with signed authorization requests and responses.
 type FAPI2SuiteBuilder struct {
-	Brand       string
-	Version     string
-	Consent     string
-	Policy      string
-	SuiteURL    *url.URL
-	AutheliaURL *url.URL
+	Brand          string
+	MessageSigning bool
+	Version        string
+	Consent        string
+	Policy         string
+	SuiteURL       *url.URL
+	AutheliaURL    *url.URL
+}
+
+// Name returns the name of the profile the builder builds a Suite for.
+func (b *FAPI2SuiteBuilder) Name() string {
+	if b.MessageSigning {
+		return NameFAPI2MessageSigning
+	}
+
+	return NameFAPI2SecurityProfile
 }
 
 // Description returns the plan description naming release as the version of Authelia under test.
 func (b *FAPI2SuiteBuilder) Description(release string) string {
+	if b.MessageSigning {
+		return fmt.Sprintf("Authelia %s FAPI 2.0 Message Signing Test Profile", release)
+	}
+
 	return fmt.Sprintf("Authelia %s FAPI 2.0 Security Profile Test Profile", release)
 }
 
 // Build returns the Suite for this builder.
 func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
-	aliasSuffix := fmt.Sprintf("%s-%s", NameFAPI2SecurityProfile, b.Brand+strings.ReplaceAll(strings.ToLower(b.Version), ".", ""))
+	aliasSuffix := fmt.Sprintf("%s-%s", b.Name(), b.Brand+strings.ReplaceAll(strings.ToLower(b.Version), ".", ""))
 	description := b.Description(b.Version)
 
 	suite = Suite{
-		Name: NameFAPI2SecurityProfile,
+		Name: b.Name(),
 		Plan: Plan{
 			Name: "fapi2-security-profile-final-test-plan",
 			Variant: &PlanVariant{
@@ -66,6 +81,12 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 				ResourceURL: b.AutheliaURL.JoinPath("api", "oidc", "userinfo").String(),
 			},
 		},
+	}
+
+	if b.MessageSigning {
+		suite.Plan.Name = "fapi2-message-signing-final-test-plan"
+		suite.Plan.Variant.FAPIAuthRequestMethod = "signed_non_repudiation"
+		suite.Plan.Variant.FAPIResponseMode = "jarm"
 	}
 
 	if b.SuiteURL == nil {
@@ -140,7 +161,7 @@ func (b *FAPI2SuiteBuilder) schemaJWK(kid, alg string, public crypto.PublicKey) 
 }
 
 func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, alias, suffix string) schema.IdentityProvidersOpenIDConnectClient {
-	return schema.IdentityProvidersOpenIDConnectClient{
+	client := schema.IdentityProvidersOpenIDConnectClient{
 		ID:                                 id,
 		Name:                               name,
 		RedirectURIs:                       []string{b.SuiteURL.JoinPath("test", "a", alias, "callback").String() + suffix},
@@ -164,11 +185,23 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 		ClientAssertionJWTValidationHeaderAllowEmptyType: true,
 		ClientAssertionJWTValidationHeaderAllowTypes:     []string{jwt.JSONWebTokenTypeClientAuthentication, jwt.JSONWebTokenTypeJWT},
 	}
+
+	if b.MessageSigning {
+		client.ResponseModes = []string{oidc.ResponseModeJWT}
+		client.AuthorizationSignedResponseAlg = oidc.SigningAlgRSAPSSUsingSHA256
+		client.RequestObjectSigningAlg = alg
+		client.RequireSignedRequestObject = true
+		client.RequireRequestObjectAudienceAndLifetime = true
+		client.RequestObjectJWTValidationHeaderAllowEmptyType = true
+	}
+
+	return client
 }
 
 // FAPI2Builders returns the FAPI 2.0 conformance suite builders.
 func FAPI2Builders(version, consent, policy, brand string, suiteURL, autheliaURL *url.URL) []*FAPI2SuiteBuilder {
 	return []*FAPI2SuiteBuilder{
-		{brand, version, consent, policy, suiteURL, autheliaURL},
+		{brand, false, version, consent, policy, suiteURL, autheliaURL},
+		{brand, true, version, consent, policy, suiteURL, autheliaURL},
 	}
 }

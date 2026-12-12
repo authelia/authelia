@@ -23,12 +23,12 @@ which places additional requirements on the authorization server, the client, an
 settings which make up a deployment of Authelia that meets it.
 
 The configuration on this page is exercised by the `OIDCConformanceFAPI2` integration suite, which runs the OpenID
-Foundation conformance suite `fapi2-security-profile-final-test-plan` against Authelia. This is testing of the profile
-and is not a claim of certification.
+Foundation conformance suite `fapi2-security-profile-final-test-plan` and `fapi2-message-signing-final-test-plan` against
+Authelia. This is testing of the profiles and is not a claim of certification.
 
 ## Supported Variants
 
-The suite tests the following variant of the plan:
+The suite tests the following variant of both plans:
 
 | Variant                    | Value             |
 | -------------------------- | ----------------- |
@@ -38,12 +38,13 @@ The suite tests the following variant of the plan:
 | Authorization Request Type | `simple`          |
 | OpenID                     | `openid_connect`  |
 
-The plan itself fixes the FAPI Authorization Request Method as `unsigned` and the FAPI Response Mode as
-`plain_response`. These are set by the plan and not by Authelia's configuration.
+The Security Profile plan itself fixes the FAPI Authorization Request Method as `unsigned` and the FAPI Response Mode as
+`plain_response`. The Message Signing plan is run with `signed_non_repudiation` and `jarm` respectively, see
+[Message Signing](#message-signing).
 
 The following are not supported:
 
-- FAPI 2.0 Message Signing.
+- HTTP message signatures.
 - Mutual TLS, both for sender constraining and for client authentication. Sender constrained tokens are supported with
   DPoP only.
 - The `plain_oauth` variant, as the userinfo endpoint requires the `openid` scope and Authelia has no other protected
@@ -170,6 +171,41 @@ set to `true`. An assertion without the header is treated as having the `JWT` ty
 [client_assertion_jwt_validation_header_allow_types](../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_types)
 must also include `JWT`, alongside `client-authentication+jwt`. Only enable these for clients which cannot be configured
 to send the header.
+
+## Message Signing
+
+[FAPI 2.0 Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html) extends the Security Profile with
+signed authorization requests (JAR) and signed authorization responses (JARM). It requires the same provider
+configuration, and the following options in addition to the [Client Configuration](#client-configuration) above:
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'fapi2-example'
+        response_modes:
+          - 'jwt'
+        require_signed_request_object: true
+        require_request_object_audience_and_lifetime: true
+        request_object_signing_alg: 'PS256'
+        authorization_signed_response_alg: 'PS256'
+```
+
+| Option                                                                                                                                                        | Purpose                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [require_signed_request_object](../../configuration/identity-providers/openid-connect/clients.md#require_signed_request_object)                               | Requires this client to send signed authorization requests.                           |
+| [request_object_signing_alg](../../configuration/identity-providers/openid-connect/clients.md#request_object_signing_alg)                                     | The algorithm the client signs its Request Objects with, such as `PS256` or `ES256`.  |
+| [require_request_object_audience_and_lifetime](../../configuration/identity-providers/openid-connect/clients.md#require_request_object_audience_and_lifetime) | Requires the `aud`, `nbf`, and `exp` claims, with a lifetime of at most 60 minutes.   |
+| [response_modes](../../configuration/identity-providers/openid-connect/clients.md#response_modes)                                                             | Must only include JWT response modes, so that every authorization response is signed. |
+| [authorization_signed_response_alg](../../configuration/identity-providers/openid-connect/clients.md#authorization_signed_response_alg)                       | Must be `PS256`, as `RS256` is not permitted.                                         |
+
+The client signs its Request Objects with a key registered in its
+[jwks](../../configuration/identity-providers/openid-connect/clients.md#jwks), and must request the `jwt` response mode.
+
+By default Authelia requires the JWT `typ` header of a signed Request Object. Clients which omit it, including the OpenID
+Foundation conformance suite, are rejected unless the client is configured with
+[request_object_jwt_validation_header_allow_empty_type](../../configuration/identity-providers/openid-connect/clients.md#request_object_jwt_validation_header_allow_empty_type)
+set to `true`. Only enable this for clients which cannot be configured to send the header.
 
 ## Transport Layer Security
 
