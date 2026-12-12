@@ -1444,7 +1444,7 @@ func TestOAuth2IDJAGRedeemAuditLog(t *testing.T) {
 
 		code, _ := doTestOIDCTokenExchange(t, mock, values)
 
-		require.Equal(t, http.StatusUnauthorized, code)
+		require.Equal(t, http.StatusBadRequest, code)
 
 		assert.Empty(t, getTestOIDCIDJAGRedeemAuditEntries(mock))
 	})

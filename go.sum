@@ -1,7 +1,7 @@
 authelia.com/provider/jose v0.2.1 h1:qL9ySHYQbxUwxzur0ISuNzzdWoCzhHi8NqCyE2YpxM4=
 authelia.com/provider/jose v0.2.1/go.mod h1:xDYHQF6hQu15fpyl2BoPpOtjiBOoVJSwErjd5Rdqi1g=
-authelia.com/provider/oauth2 v0.4.8-0.20261212102531-5f12577883e0 h1:PEche4+b511PJeWUzY3lANxgNp8CE/0euB8Tye8zYuI=
-authelia.com/provider/oauth2 v0.4.8-0.20261212102531-5f12577883e0/go.mod h1:zYdYagGlfxxcS/+msLPFIF0fPiX9oNjgZzwghlvCl2w=
+authelia.com/provider/oauth2 v0.4.8-0.20261212111718-0d1a16eaea54 h1:e/EdXUyY5KR1DeRlwSli3JLEt5pOAdtIvrTU/IV4bbM=
+authelia.com/provider/oauth2 v0.4.8-0.20261212111718-0d1a16eaea54/go.mod h1:zYdYagGlfxxcS/+msLPFIF0fPiX9oNjgZzwghlvCl2w=
 cel.dev/cel-go v0.33.4 h1:9hd5BRPQZwj81qOddEXh0WhE1N3shkG3ad89pSqk+iU=
 cel.dev/cel-go v0.33.4/go.mod h1:DnVip7tpJSsgZymwfT+m1tnEVy3ivAjSMXPx12YrMkU=
 cel.dev/expr v0.25.1 h1:1KrZg61W6TWSxuNZ37Xy49ps13NUovb66QLprthtwi4=

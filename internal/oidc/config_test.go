@@ -225,6 +225,9 @@ func TestConfig_Misc(t *testing.T) {
 	assert.False(t, config.IncludeRedirectScopeParameter)
 	assert.False(t, config.GetIncludeRedirectScopeParam(ctx))
 
+	assert.False(t, config.ProofKeyCodeExchange.MissingVerifierInvalidRequest)
+	assert.False(t, config.GetPKCEMissingVerifierInvalidRequest(ctx))
+
 	assert.Nil(t, config.GetRedirectSecureChecker(ctx))
 	assert.NotNil(t, config.GetHTTPClient(ctx))
 

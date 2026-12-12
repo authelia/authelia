@@ -2562,7 +2562,7 @@ func TestOAuth2TokenPOSTTokenExchangeAudit(t *testing.T) {
 
 		code, _ := doTestOIDCTokenExchange(t, mock, values)
 
-		require.Equal(t, http.StatusUnauthorized, code)
+		require.Equal(t, http.StatusBadRequest, code)
 		assert.Empty(t, getTestOIDCTokenExchangeAuditEntries(mock))
 	})
 }

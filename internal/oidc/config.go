@@ -344,9 +344,10 @@ type GrantTypeJWTBearerConfig struct {
 
 // ProofKeyCodeExchangeConfig holds specific oauthelia2.Configurator information for PKCE.
 type ProofKeyCodeExchangeConfig struct {
-	Enforce                   bool
-	EnforcePublicClients      bool
-	AllowPlainChallengeMethod bool
+	Enforce                       bool
+	EnforcePublicClients          bool
+	AllowPlainChallengeMethod     bool
+	MissingVerifierInvalidRequest bool
 }
 
 // StatelessJWTStrategy is a strategy which handles stateless JWT profile access tokens.
@@ -722,6 +723,12 @@ func (c *Config) GetAllowPublicClientsWithoutPKCE(ctx context.Context) (allow bo
 // GetEnablePKCEPlainChallengeMethod returns the enable PKCE plain challenge method.
 func (c *Config) GetEnablePKCEPlainChallengeMethod(ctx context.Context) (enable bool) {
 	return c.ProofKeyCodeExchange.AllowPlainChallengeMethod
+}
+
+// GetPKCEMissingVerifierInvalidRequest returns true if a token request which omits the 'code_verifier' for an
+// authorization code issued with a 'code_challenge' fails as 'invalid_request' rather than 'invalid_grant'.
+func (c *Config) GetPKCEMissingVerifierInvalidRequest(ctx context.Context) (enable bool) {
+	return c.ProofKeyCodeExchange.MissingVerifierInvalidRequest
 }
 
 // GetGrantTypeJWTBearerCanSkipClientAuth returns the grant type JWT bearer can skip client auth.
