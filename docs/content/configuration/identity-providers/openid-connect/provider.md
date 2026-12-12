@@ -209,6 +209,8 @@ identity_providers:
     backchannel_logout:
       lifespan: '2 minutes'
       concurrency: 10
+    session_management:
+      enabled: false
 ```
 
 ## Options
@@ -1770,6 +1772,28 @@ delivered at most a quarter of this many at the same time, rounded down but at l
 respond can't delay the deliveries to the others. The exception is a value of 1, as the deliveries are then made one at
 a time and each waits for the one before it. This must be at least 1.
 
+### session_management
+
+Configures [OpenID Connect Session Management 1.0], which is described in
+[Session Management](../../../integration/openid-connect/introduction.md#session-management) along with its limitations.
+
+#### enabled
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enables [OpenID Connect Session Management 1.0], which allows a client to detect that the login state of the End-User
+changed. Enabling this has the following effects:
+
+- The check session iframe is served and advertised in the provider discovery metadata. This is the only page of Authelia
+  which any site can load in an iframe, and it has no content the End-User can interact with.
+- An additional cookie which the script of this iframe reads, named with the suffix `_ua_state`, is issued beside the
+  [session cookies](../../session/introduction.md#same_site-1). The value is a keyed hash which changes when the End-User
+  signs in or out, and it can't be used to access the session.
+- Authorization responses include the `session_state` parameter when the `openid` scope is requested, unless the
+  `redirect_uri` has no host, such as the private-use redirect URI `com.example.app:/callback`.
+
+Browsers which block third-party cookies prevent this from functioning for clients on a different site to Authelia.
+
 ### clients
 
 {{< confkey type="list(object)" required="yes" >}}
@@ -1812,3 +1836,4 @@ To integrate Authelia's [OpenID Connect 1.0] implementation with a relying party
 [OpenID Connect Key Binding 1.0]: https://openid.net/specs/openid-connect-key-binding-1_0.html
 [ID-JAG]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant
 [OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
+[OpenID Connect Session Management 1.0]: https://openid.net/specs/openid-connect-session-1_0.html

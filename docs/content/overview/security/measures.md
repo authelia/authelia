@@ -440,7 +440,9 @@ database. The value of this option should be long and as random as possible. See
 [documentation](../../configuration/session/introduction.md#secret) for this option.
 
 Every session is represented by two cookies, alongside the CSRF token cookie and the user agent binding cookie
-described below. The session cookie, named with the `__Host-Http-` prefix such as
+described below, and the user agent state cookie described in the
+[session configuration](../../configuration/session/introduction.md#same_site-1) which is only issued when OpenID Connect
+1.0 Session Management is enabled. The session cookie, named with the `__Host-Http-` prefix such as
 `__Host-Http-authelia_session`, is always issued with a SameSite value of Strict and is the only cookie accepted by the
 portal and the API, which means a request initiated by another site never carries it. It is host only, so it is only
 sent to the Authelia host and never to the protected applications, and the prefix instructs the browser to reject it

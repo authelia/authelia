@@ -47,6 +47,9 @@ const (
 
 	// NameFrontChannelLogout is the builder name of the Front-Channel Logout OP profile.
 	NameFrontChannelLogout = "frontchannel-logout"
+
+	// NameSessionManagement is the builder name of the Session Management OP profile.
+	NameSessionManagement = "session-management"
 )
 
 var (

@@ -275,6 +275,8 @@ following cookies are issued:
 - `__Secure-authelia_session_authz`: the authorization cookie.
 - `__Host-authelia_session_csrf`: the CSRF token cookie.
 - `__Host-Http-authelia_session_ua`: the user agent binding cookie.
+- `__Host-authelia_session_ua_state`: the user agent state cookie, which is only issued when [OpenID Connect 1.0 Session
+  Management](../identity-providers/openid-connect/provider.md#session_management) is enabled.
 
 The prefixes are added automatically, so this value must not start with `__Host-`, `__Secure-`, or `__Http-`. See
 [same_site](#same_site-1) for what each cookie is used for.
@@ -323,6 +325,14 @@ authorization requests in progress at once, for example in different tabs. It is
 so it's sent when the client returns the browser to Authelia, to the Authelia host alone, and expires an hour after the
 most recent record was bound to it. It isn't used to identify the session or the user, and it isn't removed when the
 user signs out.
+
+A fifth cookie, the user agent state cookie, uses the configured name with the prefix `__Host-` and the suffix
+`_ua_state`, for example `__Host-authelia_session_ua_state`. It is only issued when
+[OpenID Connect 1.0 Session Management](../identity-providers/openid-connect/provider.md#session_management) is enabled.
+It holds a keyed hash which changes when the user signs in or out, which the check session iframe compares to determine
+if the login state changed. It is always issued with a SameSite value of None and is readable by scripts of the Authelia
+host, as the iframe is loaded by other sites. It can't be used to identify the session or the user, or to access the
+session, and it's replaced rather than removed when the user signs out.
 
 The session cookie is replaced whenever the authentication level of the session changes, such as after each
 authentication step. The previous session cookie stops working as soon as it's replaced, so a browser which never
