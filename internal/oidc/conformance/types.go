@@ -5,6 +5,8 @@
 package conformance
 
 import (
+	"authelia.com/provider/jose"
+
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
@@ -60,11 +62,12 @@ type PlanVariant struct {
 	CIBAMode                 string `json:"ciba_mode,omitempty"`
 	FAPIProfile              string `json:"fapi_profile,omitempty"`
 	FAPIResponseMode         string `json:"fapi_response_mode,omitempty"`
-	FAPIAuthRequestMethod    string `json:"fapi_auth_request_method,omitempty"`
+	FAPIAuthRequestMethod    string `json:"fapi_request_method,omitempty"`
 	SenderConstrain          string `json:"sender_constrain,omitempty"`
 	AuthorizationRequestType string `json:"authorization_request_type,omitempty"`
 	OpenID                   string `json:"openid,omitempty"`
 	RequestType              string `json:"request_type,omitempty"`
+	GrantManagement          string `json:"grant_management,omitempty"`
 }
 
 // PlanServer represents the server details of a Plan.
@@ -83,17 +86,17 @@ type PlanServer struct {
 
 // PlanClient represents a client registered with a Plan.
 type PlanClient struct {
-	ID                   string `json:"client_id,omitempty"`
-	Secret               string `json:"client_secret,omitempty"`
-	RedirectURI          string `json:"redirect_uri,omitempty"`
-	Name                 string `json:"client_name,omitempty"`
-	Scope                string `json:"scope,omitempty"`
-	SecretJWTAlgorithm   string `json:"client_secret_jwt_alg,omitempty"`
-	DPOPSigningAlgorithm string `json:"dpop_signing_alg,omitempty"`
-	InitialAccessToken   string `json:"initial_access_token,omitempty"`
-	HintType             string `json:"hint_type,omitempty"`
-	HintValue            string `json:"hint_value,omitempty"`
-	JWKS                 string `json:"jwks,omitempty"`
+	ID                   string              `json:"client_id,omitempty"`
+	Secret               string              `json:"client_secret,omitempty"`
+	RedirectURI          string              `json:"redirect_uri,omitempty"`
+	Name                 string              `json:"client_name,omitempty"`
+	Scope                string              `json:"scope,omitempty"`
+	SecretJWTAlgorithm   string              `json:"client_secret_jwt_alg,omitempty"`
+	DPOPSigningAlgorithm string              `json:"dpop_signing_alg,omitempty"`
+	InitialAccessToken   string              `json:"initial_access_token,omitempty"`
+	HintType             string              `json:"hint_type,omitempty"`
+	HintValue            string              `json:"hint_value,omitempty"`
+	JWKS                 *jose.JSONWebKeySet `json:"jwks,omitempty"`
 }
 
 // PlanMutualTLS represents the Mutual TLS details of a Plan.

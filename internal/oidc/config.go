@@ -140,7 +140,7 @@ type Config struct {
 	SendDebugMessagesToClients    bool
 	DisableRefreshTokenValidation bool
 	DisableRefreshTokenRotation   bool
-	OmitRedirectScopeParameter    bool
+	IncludeRedirectScopeParameter bool
 
 	EnforceClientAssertionIssuerAudience bool
 
@@ -768,10 +768,10 @@ func (c *Config) GetRedirectSecureChecker(ctx context.Context) func(context.Cont
 	return nil
 }
 
-// GetOmitRedirectScopeParam must be set to true if the scope query param is to be omitted
-// in the authorization's redirect URI.
-func (c *Config) GetOmitRedirectScopeParam(ctx context.Context) (omit bool) {
-	return c.OmitRedirectScopeParameter
+// GetIncludeRedirectScopeParam returns true if the granted scopes are returned as the 'scope' parameter of an
+// authorization response of the authorization code flow, which RFC6749 Section 4.1.2 does not define.
+func (c *Config) GetIncludeRedirectScopeParam(ctx context.Context) (include bool) {
+	return c.IncludeRedirectScopeParameter
 }
 
 // GetSanitationWhiteList is a whitelist of form values that are required by the token endpoint. These values

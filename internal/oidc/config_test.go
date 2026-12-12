@@ -222,8 +222,8 @@ func TestConfig_Misc(t *testing.T) {
 	assert.Equal(t, []string(nil), config.GetSanitationWhiteList(ctx))
 	assert.Equal(t, []string(nil), config.SanitationWhiteList)
 
-	assert.False(t, config.OmitRedirectScopeParameter)
-	assert.False(t, config.GetOmitRedirectScopeParam(ctx))
+	assert.False(t, config.IncludeRedirectScopeParameter)
+	assert.False(t, config.GetIncludeRedirectScopeParam(ctx))
 
 	assert.Nil(t, config.GetRedirectSecureChecker(ctx))
 	assert.NotNil(t, config.GetHTTPClient(ctx))

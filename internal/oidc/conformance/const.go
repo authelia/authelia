@@ -52,3 +52,12 @@ var (
 		{Suffix: "rotation", Name: "oidcc-client-test-signing-key-rotation"},
 	}
 )
+
+const (
+	// NameFAPI2SecurityProfile is the builder name of the FAPI 2.0 Security Profile.
+	NameFAPI2SecurityProfile = "fapi2-security-profile"
+)
+
+// fapi2RedirectURIQuerySuffix is the query the FAPI 2.0 plans append to the second client's redirect_uri, which must be
+// part of its registered redirect_uri to test that a query in a registered redirect_uri is handled correctly.
+const fapi2RedirectURIQuerySuffix = "?dummy1=lorem&dummy2=ipsum"

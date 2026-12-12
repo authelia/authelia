@@ -332,8 +332,25 @@ func TestConformanceRunner_VisitURLsDoesNotRedriveOrRecountAVisitedURL(t *testin
 	assert.Equal(t, 1, legs.count)
 }
 
+func TestConformanceRunner_VisitURLsReportsTheVisitBeforeDrivingWhenSignInIsDeferred(t *testing.T) {
+	client := newConformanceFakeClient(t, map[string]http.HandlerFunc{"/api/runner/browser/m1/visit": func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}})
+
+	runner := NewConformanceRunner(client, nil, "plan1", nil)
+	legs := &conformanceLegs{visited: map[string]bool{}}
+
+	progressed, err := runner.visitURLs(context.Background(), "m1", ConformanceOverride{DeferSignIn: true}, legs, []string{"https://conformance.example.com/first"})
+
+	assert.EqualError(t, err, fmt.Sprintf("POST %s/api/runner/browser/m1/visit?url=https%%3A%%2F%%2Fconformance.example.com%%2Ffirst: expected status 204 but got 500: ", client.base))
+	assert.True(t, progressed)
+	assert.False(t, legs.deferred)
+	assert.Equal(t, 1, legs.count)
+}
+
 func TestConformanceOverrides_ClearCookiesMatchesTheModulesThatRequireIt(t *testing.T) {
 	expected := []string{
+		"fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds",
 		"oidcc-display-page",
 		"oidcc-display-popup",
 		"oidcc-login-hint",
@@ -551,6 +568,11 @@ func TestConformanceOverrides_ScreenshotEachPlaceholderModule(t *testing.T) {
 
 		"oidcc-ensure-registered-redirect-uri":          ConformanceScreenshotErrorPage,
 		"oidcc-ensure-request-object-with-redirect-uri": ConformanceScreenshotErrorPage,
+
+		"fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails": ConformanceScreenshotErrorPage,
+		"fapi2-security-profile-final-par-attempt-reuse-request_uri":                                 ConformanceScreenshotErrorPage,
+		"fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client":           ConformanceScreenshotErrorPage,
+		"fapi2-security-profile-final-par-attempt-to-use-expired-request_uri":                        ConformanceScreenshotErrorPage,
 	}
 
 	actual := map[string]ConformanceScreenshot{}
@@ -562,6 +584,34 @@ func TestConformanceOverrides_ScreenshotEachPlaceholderModule(t *testing.T) {
 	}
 
 	assert.Equal(t, expected, actual)
+}
+
+func TestConformanceOverrides_FAPI2Modules(t *testing.T) {
+	testCases := []struct {
+		name        string
+		module      string
+		revisit     bool
+		deferSignIn bool
+		patience    time.Duration
+		timeout     time.Duration
+	}{
+		{"ShouldUseDefaultsWithoutAnOverride", "fapi2-security-profile-final-happy-flow", false, false, time.Minute, 5 * time.Minute},
+		{"ShouldRevisitTheReusedRequestURI", "fapi2-security-profile-final-par-attempt-reuse-request_uri", true, false, time.Minute, 5 * time.Minute},
+		{"ShouldDeferSignInForTheReusedRequestURIBeforeCompletion", "fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds", false, true, time.Minute, 5 * time.Minute},
+		{"ShouldOutlastTheExpiredRequestURI", "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri", false, false, 6 * time.Minute, 8 * time.Minute},
+		{"ShouldOutlastTheExpiredAuthorizationCode", "fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code", false, false, 2 * time.Minute, 5 * time.Minute},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			override := conformanceOverrides[tc.module]
+
+			assert.Equal(t, tc.revisit, override.Revisit)
+			assert.Equal(t, tc.deferSignIn, override.DeferSignIn)
+			assert.Equal(t, tc.patience, override.patience())
+			assert.Equal(t, tc.timeout, override.timeout())
+		})
+	}
 }
 
 func TestConformanceOverrides_RequestObjectModules(t *testing.T) {

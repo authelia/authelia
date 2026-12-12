@@ -324,6 +324,55 @@ func (b *ConformanceBrowser) Drive(ctx context.Context, index int, uri string) (
 	}
 }
 
+// Load navigates to uri and waits for the first page the driver recognizes without acting on it, so a leg which must
+// stop at Authelia's sign in form does not sign in. It returns once the sign in form, the consent decision form, an
+// Authelia error, or the conformance suite's callback is showing.
+func (b *ConformanceBrowser) Load(ctx context.Context, index int, uri string) (leg ConformanceLeg, err error) {
+	leg = ConformanceLeg{Index: index}
+
+	loaded := b.page.Timeout(conformancePageTimeout).WaitNavigation(proto.PageLifecycleEventNameDOMContentLoaded)
+
+	if err = b.session.doNavigate(b.page.Timeout(conformancePageTimeout), uri); err != nil {
+		return leg, fmt.Errorf("error navigating to '%s': %w", uri, err)
+	}
+
+	loaded()
+
+	progress := newConformanceProgress(conformanceLegPatience, time.Now())
+
+	for {
+		if ctx.Err() != nil {
+			return leg, fmt.Errorf("the page loaded from '%s' was not recognized, the last page was '%s': %w", uri, b.url(), ctx.Err())
+		}
+
+		pageURL := b.url()
+
+		switch ConformanceClassifyPage(pageURL, b.has(conformanceSelectorFirstFactor), b.has(conformanceSelectorConsent), b.hasAutheliaError()) {
+		case ConformancePageFirstFactor:
+			leg.FirstFactor = true
+
+			return leg, nil
+		case ConformancePageConsent:
+			leg.Consent = true
+
+			return leg, nil
+		case ConformancePageCallback:
+			return leg, nil
+		case ConformancePageAutheliaError:
+			leg.AutheliaError, leg.ErrorURL, leg.ErrorScreenshot = true, pageURL, b.screenshot()
+
+			return leg, nil
+		case ConformancePageUnknown:
+			if progress.observe(time.Now(), pageURL, false) {
+				return leg, fmt.Errorf("the page loaded from '%s' stopped at '%s' (%q), a page the driver has no action for, and it did not change for %s",
+					uri, pageURL, b.title(), conformanceLegPatience)
+			}
+
+			time.Sleep(conformanceDriveInterval)
+		}
+	}
+}
+
 func (b *ConformanceBrowser) signIn() (screenshot string, err error) {
 	if err = b.session.doInput(b.page, conformanceSelectorUsername, b.username); err != nil {
 		return "", err

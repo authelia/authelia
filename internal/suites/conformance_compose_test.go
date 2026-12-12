@@ -98,6 +98,8 @@ func TestOIDCConformanceServedByThePortal(t *testing.T) {
 			"the mutual TLS listeners ask for a client certificate but leave verifying it to the suite")
 		assert.Contains(t, nginx, "ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384;",
 			"8445 narrows the ciphers to the FAPI 2.0 Final set")
+		assert.Contains(t, nginx, "ssl_ciphers         ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384;",
+			"the login portal listener narrows the ciphers to the FAPI 2.0 Final set")
 	})
 
 	t.Run("ShouldReproduceWhatThePublishedImageSet", func(t *testing.T) {

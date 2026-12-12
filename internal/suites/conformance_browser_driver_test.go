@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -153,6 +154,56 @@ func TestConformanceRunner_VisitURLsDrivesEachLeg(t *testing.T) {
 		assert.True(t, strings.HasPrefix(legs.screenshot, "data:image/png;base64,"))
 		assert.Equal(t, []string{portal.URL + "/error"}, visited)
 		assert.Len(t, runner.trace.Lines(), 2, "the leg is traced as it starts and as it ends")
+	})
+
+	t.Run("ShouldVisitBeforeDrivingWhenSignInIsDeferred", func(t *testing.T) {
+		var events []string
+
+		deferred := conformanceFakePortal(t)
+		handler := deferred.Config.Handler
+
+		deferred.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+
+			events = append(events, r.URL.Path)
+			mu.Unlock()
+
+			handler.ServeHTTP(w, r)
+		})
+
+		client := newConformanceFakeClient(t, map[string]http.HandlerFunc{"/api/runner/browser/m1/visit": func(w http.ResponseWriter, _ *http.Request) {
+			mu.Lock()
+
+			events = append(events, "visit")
+			mu.Unlock()
+
+			w.WriteHeader(http.StatusNoContent)
+		}})
+
+		runner := NewConformanceRunner(client, driver, "plan1", nil)
+		legs := &conformanceLegs{visited: map[string]bool{}}
+		override := ConformanceOverride{DeferSignIn: true}
+
+		_, err := runner.visitURLs(context.Background(), "m1", override, legs, []string{deferred.URL + "/authorize"})
+		require.NoError(t, err)
+
+		mu.Lock()
+		first := slices.Clone(events)
+		events = nil
+		mu.Unlock()
+
+		_, err = runner.visitURLs(context.Background(), "m1", override, legs, []string{deferred.URL + "/authorize"})
+		require.NoError(t, err)
+
+		require.NotEmpty(t, first)
+		assert.Equal(t, "visit", first[0])
+		assert.NotContains(t, first, "/consent")
+
+		require.NotEmpty(t, events)
+		assert.Equal(t, "visit", events[0])
+		assert.Contains(t, events, "/consent")
+		assert.Equal(t, 1, slices.Index(events, "/authorize"))
+		assert.Equal(t, 2, legs.count)
 	})
 
 	t.Run("ShouldNotVisitALegWhoseAssertionFailed", func(t *testing.T) {

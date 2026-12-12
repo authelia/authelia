@@ -24,7 +24,7 @@ func TestOIDCConformanceReadPlans(t *testing.T) {
 	t.Run("ShouldReportPlansWhichWereNeverGenerated", func(t *testing.T) {
 		t.Setenv("SUITE_TMP_PATH", t.TempDir())
 
-		_, err := oidcConformanceReadPlans()
+		_, err := oidcConformanceReadPlans(oidcConformancePlansFile)
 
 		assert.ErrorContains(t, err, "error reading the generated conformance plans, was the suite set up?")
 	})
@@ -36,7 +36,7 @@ func TestOIDCConformanceReadPlans(t *testing.T) {
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, oidcConformancePlansFile), []byte("{"), 0600))
 
-		_, err := oidcConformanceReadPlans()
+		_, err := oidcConformanceReadPlans(oidcConformancePlansFile)
 
 		assert.Error(t, err)
 	})
