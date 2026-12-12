@@ -1235,6 +1235,11 @@
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_LIFESPANS_JWT_SECURED_AUTHORIZATION"
   },
   {
+    "path": "identity_providers.oidc.lifespans.pushed_authorization_request",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_LIFESPANS_PUSHED_AUTHORIZATION_REQUEST"
+  },
+  {
     "path": "identity_providers.oidc.lifespans.refresh_token",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_LIFESPANS_REFRESH_TOKEN"
