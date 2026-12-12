@@ -72,14 +72,15 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 
 		nonce := ctx.Providers.Random.StringCustom(32, random.CharSetAlphaNumeric)
 		oidcClientLogoURIs := resolveOIDCConsentLogoURI(ctx)
+		oidcFrontChannelLogoutURIs := resolveOIDCFrontChannelLogoutFrameSources(ctx)
 
 		switch {
 		case ctx.Configuration.Server.Headers.CSPTemplate != "":
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs))
+			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(string(ctx.Configuration.Server.Headers.CSPTemplate), nonce, oidcClientLogoURIs, oidcFrontChannelLogoutURIs))
 		case utils.Dev:
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs))
+			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDevelopment, nonce, oidcClientLogoURIs, oidcFrontChannelLogoutURIs))
 		default:
-			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs))
+			ctx.Response.Header.Add(fasthttp.HeaderContentSecurityPolicy, expandCSPTemplate(tmplCSPDefault, nonce, oidcClientLogoURIs, oidcFrontChannelLogoutURIs))
 		}
 
 		var (
