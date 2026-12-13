@@ -247,6 +247,7 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 		PKCEChallengeMethod:                oidc.PKCEChallengeMethodSHA256,
 		DPoPBoundAccessTokens:              true,
 		DisableRefreshTokenRotation:        true,
+		SecurityProfile:                    oidc.SecurityProfileFAPI2,
 
 		ClientAssertionJWTValidationHeaderAllowEmptyType: true,
 		ClientAssertionJWTValidationHeaderAllowTypes:     []string{jwt.JSONWebTokenTypeClientAuthentication, jwt.JSONWebTokenTypeJWT},

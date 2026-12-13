@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/oidc"
 )
 
 func TestFAPI2SuiteBuilder_Build(t *testing.T) {
@@ -103,6 +104,7 @@ func TestFAPI2SuiteBuilder_Build(t *testing.T) {
 			assert.Equal(t, []string{"openid", "offline_access", "profile", "email", "phone", "address"}, tc.client.Scopes)
 			assert.True(t, tc.client.DisableRefreshTokenRotation)
 			assert.True(t, tc.client.RequirePushedAuthorizationRequests)
+			assert.Equal(t, oidc.SecurityProfileFAPI2, tc.client.SecurityProfile)
 			assert.True(t, tc.client.RequirePKCE)
 			assert.Equal(t, "S256", tc.client.PKCEChallengeMethod)
 			assert.True(t, tc.client.DPoPBoundAccessTokens)

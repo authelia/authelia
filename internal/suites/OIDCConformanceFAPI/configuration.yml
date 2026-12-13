@@ -114,12 +114,12 @@ webauthn:
     validate_status_permitted: []
     validate_status_prohibited: []
 
-# FAPI 2.0 Security Profile (Final) settings. Each of these is provider-wide, so it applies to every client on this
-# Issuer and not only to the clients of the plan.
-#   enforce_pkce 'always': 5.3.2.2, PKCE with the S256 code challenge method is required.
-#   require_pushed_authorization_requests: 5.3.2.2, pushed authorization requests are required.
-#   require_pushed_authorization_requests_redirect_uri: 5.3.2.2, the redirect_uri is required in pushed authorization
-#   requests.
+# FAPI 2.0 Security Profile (Final) settings. The clients of the plans are held to the profile through
+# security_profile 'fapi2', which requires per client what 5.3.2.2 asks of them:
+#   pushed authorization requests, with the redirect_uri required in them.
+#   PKCE with the S256 code challenge method.
+# The settings below are provider-wide, so they apply to every client on this Issuer and not only to the clients of
+# the plan.
 #   dpop: 5.3.2.1, access tokens are sender-constrained with DPoP, and the server provided nonce of RFC9449 Section 8
 #   is used. It is not enforced, as the mutual TLS plans sender-constrain with certificates instead and enforcing both
 #   is not permitted. The clients of the DPoP plans require it with dpop_bound_access_tokens.
@@ -135,9 +135,6 @@ identity_providers:
   oidc:
     enable_client_debug_messages: true
     hmac_secret: 'IVPWBkAdJHje3uz7LtFTDU2pFUfh39Xm'
-    enforce_pkce: 'always'
-    require_pushed_authorization_requests: true
-    require_pushed_authorization_requests_redirect_uri: true
     lifespans:
       pushed_authorization_request: '15 seconds'
     dpop:
