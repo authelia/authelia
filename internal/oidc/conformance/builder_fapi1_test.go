@@ -24,40 +24,52 @@ func TestFAPI1Builders(t *testing.T) {
 
 	require.Len(t, builders, 4)
 
+	byValueGrants := []string{"authorization_code", "implicit", "refresh_token"}
+	jarmGrants := []string{"authorization_code", "refresh_token"}
+	jwtAssertionTypes := []string{"client-authentication+jwt", "JWT"}
+
 	testCases := []struct {
-		name     string
-		builder  *FAPI1SuiteBuilder
-		expected string
-		auth     string
-		response string
-		method   string
-		pushed   bool
-		jarm     bool
-		mtls     bool
+		Name                    string
+		Builder                 *FAPI1SuiteBuilder
+		Expected                string
+		Auth                    string
+		Response                string
+		Method                  string
+		Pushed                  bool
+		JARM                    bool
+		MTLS                    bool
+		PKCEChallengeMethod     string
+		GrantTypes              []string
+		ResponseTypes           []string
+		ResponseModes           []string
+		AuthorizationSignedAlg  string
+		SubjectDN               bool
+		AssertionAllowEmptyType bool
+		AssertionAllowTypes     []string
 	}{
-		{"ShouldBuildMTLSByValue", builders[0], NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value", false, false, true},
-		{"ShouldBuildMTLSPushedJARM", builders[1], NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed", true, true, true},
-		{"ShouldBuildPrivateKeyJWTByValueJARM", builders[2], NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value", false, true, false},
-		{"ShouldBuildPrivateKeyJWTPushed", builders[3], NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed", true, false, false},
+		{"ShouldBuildMTLSByValue", builders[0], NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value", false, false, true, "", byValueGrants, []string{"code id_token"}, []string{"fragment"}, "", true, false, nil},
+		{"ShouldBuildMTLSPushedJARM", builders[1], NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed", true, true, true, "S256", jarmGrants, []string{"code"}, []string{"jwt"}, "PS256", true, false, nil},
+		{"ShouldBuildPrivateKeyJWTByValueJARM", builders[2], NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value", false, true, false, "", jarmGrants, []string{"code"}, []string{"jwt"}, "PS256", false, true, jwtAssertionTypes},
+		{"ShouldBuildPrivateKeyJWTPushed", builders[3], NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed", true, false, false, "S256", byValueGrants, []string{"code id_token"}, []string{"fragment"}, "", false, true, jwtAssertionTypes},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, tc.builder.Name())
-			assert.Equal(t, tc.mtls, tc.builder.MutualTLS)
-			assert.Equal(t, tc.pushed, tc.builder.Pushed)
-			assert.Equal(t, tc.jarm, tc.builder.JARM)
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, tc.Builder.Name())
+			assert.Equal(t, tc.MTLS, tc.Builder.MutualTLS)
+			assert.Equal(t, tc.Pushed, tc.Builder.Pushed)
+			assert.Equal(t, tc.JARM, tc.Builder.JARM)
 
-			suite, err := tc.builder.Build()
+			suite, err := tc.Builder.Build()
 			require.NoError(t, err)
 
-			assert.Equal(t, tc.expected, suite.Name)
+			assert.Equal(t, tc.Expected, suite.Name)
 			assert.Equal(t, "fapi1-advanced-final-test-plan", suite.Plan.Name)
 			assert.Equal(t, &PlanVariant{
-				ClientAuthType:         tc.auth,
+				ClientAuthType:         tc.Auth,
 				FAPIProfile:            "plain_fapi",
-				FAPIResponseMode:       tc.response,
-				FAPI1AuthRequestMethod: tc.method,
+				FAPIResponseMode:       tc.Response,
+				FAPI1AuthRequestMethod: tc.Method,
 			}, suite.Plan.Variant)
 
 			assert.Equal(t, "https://mtls.example.com/api/oidc/userinfo", suite.Plan.Resource.ResourceURL)
@@ -84,49 +96,26 @@ func TestFAPI1Builders(t *testing.T) {
 				assert.True(t, client.RequireRequestObjectAudienceAndLifetime)
 				assert.True(t, client.RequestObjectJWTValidationHeaderAllowEmptyType)
 				assert.Equal(t, "PS256", client.IDTokenSignedResponseAlg)
-				assert.Equal(t, tc.pushed, client.RequirePushedAuthorizationRequests)
-				assert.Equal(t, tc.pushed, client.RequirePKCE)
+				assert.Equal(t, tc.Pushed, client.RequirePushedAuthorizationRequests)
+				assert.Equal(t, tc.Pushed, client.RequirePKCE)
+				assert.Equal(t, tc.PKCEChallengeMethod, client.PKCEChallengeMethod)
+				assert.Equal(t, tc.GrantTypes, client.GrantTypes)
+				assert.Equal(t, tc.ResponseTypes, client.ResponseTypes)
+				assert.Equal(t, tc.ResponseModes, client.ResponseModes)
+				assert.Equal(t, tc.AuthorizationSignedAlg, client.AuthorizationSignedResponseAlg)
+				assert.Equal(t, tc.Auth == "mtls", client.TokenEndpointAuthMethod == "tls_client_auth")
+				assert.Equal(t, tc.Auth == "private_key_jwt", client.TokenEndpointAuthMethod == "private_key_jwt")
+				assert.Equal(t, tc.SubjectDN, client.TLSClientAuthSubjectDN != "")
+				assert.Equal(t, tc.AssertionAllowEmptyType, client.ClientAssertionJWTValidationHeaderAllowEmptyType)
+				assert.Equal(t, tc.AssertionAllowTypes, client.ClientAssertionJWTValidationHeaderAllowTypes)
 
-				if tc.pushed {
-					assert.Equal(t, "S256", client.PKCEChallengeMethod)
-				} else {
-					assert.Equal(t, "", client.PKCEChallengeMethod)
-				}
-
-				if tc.jarm {
-					assert.Equal(t, []string{"authorization_code", "refresh_token"}, client.GrantTypes)
-					assert.Equal(t, []string{"code"}, client.ResponseTypes)
-					assert.Equal(t, []string{"jwt"}, client.ResponseModes)
-					assert.Equal(t, "PS256", client.AuthorizationSignedResponseAlg)
-				} else {
-					assert.Equal(t, []string{"authorization_code", "implicit", "refresh_token"}, client.GrantTypes)
-					assert.Equal(t, []string{"code id_token"}, client.ResponseTypes)
-					assert.Equal(t, []string{"fragment"}, client.ResponseModes)
-					assert.Equal(t, "", client.AuthorizationSignedResponseAlg)
-				}
-
-				if tc.mtls {
-					assert.Equal(t, "tls_client_auth", client.TokenEndpointAuthMethod)
-					assert.NotEqual(t, "", client.TLSClientAuthSubjectDN)
-					assert.False(t, client.ClientAssertionJWTValidationHeaderAllowEmptyType)
-				} else {
-					assert.Equal(t, "private_key_jwt", client.TokenEndpointAuthMethod)
-					assert.Equal(t, "", client.TLSClientAuthSubjectDN)
-					assert.True(t, client.ClientAssertionJWTValidationHeaderAllowEmptyType)
-					assert.Equal(t, []string{"client-authentication+jwt", "JWT"}, client.ClientAssertionJWTValidationHeaderAllowTypes)
-				}
-
-				if i == 0 {
-					assert.Equal(t, "PS256", client.RequestObjectSigningAlg)
-				} else {
-					assert.Equal(t, "ES256", client.RequestObjectSigningAlg)
-				}
+				assert.Equal(t, []string{"PS256", "ES256"}[i], client.RequestObjectSigningAlg)
 			}
 
 			data, err := json.Marshal(suite.Plan.Variant)
 			require.NoError(t, err)
 
-			assert.Contains(t, string(data), `"fapi_auth_request_method":"`+tc.method+`"`)
+			assert.Contains(t, string(data), `"fapi_auth_request_method":"`+tc.Method+`"`)
 			assert.NotContains(t, string(data), "sender_constrain")
 			assert.NotContains(t, string(data), "fapi_request_method")
 			assert.NotContains(t, string(data), "authorization_request_type")
