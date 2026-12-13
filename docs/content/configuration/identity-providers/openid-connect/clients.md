@@ -112,6 +112,7 @@ identity_providers:
         requested_resource_mode: 'explicit'
         audience_strategy: ''
         resource_strategy: ''
+        security_profile: ''
         consent_mode: 'explicit'
         pre_configured_consent_duration: '1 week'
         require_pushed_authorization_requests: false
@@ -970,6 +971,16 @@ URL of a request using [Bearer Authorization](../../../integration/openid-connec
 against the [resource](#resource) option. When not configured the provider
 [resource_strategy](provider.md#resource_strategy) is used. See the provider option for the possible values and their
 behavior.
+
+### security_profile
+
+{{< confkey type="string" required="no" >}}
+
+The security profile this client is held to. When not configured the provider
+[security_profile](provider.md#security_profile) is used, and the value `none` opts this client out of it. The possible
+values are `none`, `fapi1_baseline`, `fapi1_advanced`, and `fapi2`, and the registration of a client held to a profile is
+checked at startup. See the [Security Profiles](../../../integration/openid-connect/security-profiles.md) integration
+guide for details.
 
 ### consent_mode
 

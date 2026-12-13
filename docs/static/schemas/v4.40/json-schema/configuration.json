@@ -2043,6 +2043,18 @@
           "title": "Special Use Address Guard",
           "description": "Configuration options for the guard which refuses connections to special-use addresses such as loopback and private addresses when fetching client supplied locations."
         },
+        "security_profile": {
+          "type": "string",
+          "enum": [
+            "none",
+            "fapi1_baseline",
+            "fapi1_advanced",
+            "fapi2"
+          ],
+          "title": "Security Profile",
+          "description": "The security profile clients are held to by default, which a client may override.",
+          "default": "none"
+        },
         "require_pushed_authorization_requests": {
           "type": "boolean",
           "title": "Require Pushed Authorization Requests",
@@ -2460,6 +2472,18 @@
           ],
           "title": "Pre-Configured Consent Duration",
           "description": "The Pre-Configured Consent Duration when using Consent Modes pre-configured for this client."
+        },
+        "security_profile": {
+          "type": "string",
+          "enum": [
+            "",
+            "none",
+            "fapi1_baseline",
+            "fapi1_advanced",
+            "fapi2"
+          ],
+          "title": "Security Profile",
+          "description": "The security profile this client is held to. Defaults to the provider security profile."
         },
         "require_pushed_authorization_requests": {
           "type": "boolean",

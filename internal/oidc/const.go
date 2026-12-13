@@ -537,3 +537,14 @@ var (
 		CodeField:        http.StatusBadRequest,
 	}
 )
+
+// Security profile names.
+const (
+	SecurityProfileNone          = "none"
+	SecurityProfileFAPI1Baseline = "fapi1_baseline"
+	SecurityProfileFAPI1Advanced = "fapi1_advanced"
+	SecurityProfileFAPI2         = "fapi2"
+)
+
+// SecurityProfileNames is the list of valid security profile names.
+var SecurityProfileNames = []string{SecurityProfileNone, SecurityProfileFAPI1Baseline, SecurityProfileFAPI1Advanced, SecurityProfileFAPI2}

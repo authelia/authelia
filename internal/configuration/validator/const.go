@@ -997,6 +997,7 @@ const (
 	attrOIDCRequestedResourceMode          = "requested_resource_mode"
 	attrOIDCAudienceStrategy               = "audience_strategy"
 	attrOIDCResourceStrategy               = "resource_strategy"
+	attrOIDCSecurityProfile                = "security_profile"
 	attrOIDCRequestObjectAllowEmptyType    = "request_object_jwt_validation_header_allow_empty_type"
 	attrOIDCClientAssertionAllowEmptyType  = "client_assertion_jwt_validation_header_allow_empty_type"
 	attrOIDCClientAssertionAllowTypes      = "client_assertion_jwt_validation_header_allow_types"

@@ -2895,3 +2895,32 @@ func TestNewClientTokenExchangeTxnTokenReplacement(t *testing.T) {
 	require.True(t, ok)
 	assert.True(t, client.GetAllowTxnTokenReplacement())
 }
+
+func TestNewClient_SecurityProfile(t *testing.T) {
+	testCases := []struct {
+		Name          string
+		Provider      string
+		Client        string
+		ExpectedFAPI1 oauthelia2.FAPI1SecurityProfile
+		ExpectedFAPI2 bool
+	}{
+		{"ShouldDefaultToNone", "", "", oauthelia2.FAPI1SecurityProfileNone, false},
+		{"ShouldInheritProviderFAPI2", "fapi2", "", oauthelia2.FAPI1SecurityProfileNone, true},
+		{"ShouldInheritProviderFAPI1Advanced", "fapi1_advanced", "", oauthelia2.FAPI1SecurityProfileAdvanced, false},
+		{"ShouldOverrideProvider", "fapi2", "fapi1_baseline", oauthelia2.FAPI1SecurityProfileBaseline, false},
+		{"ShouldOptOutWithNone", "fapi2", "none", oauthelia2.FAPI1SecurityProfileNone, false},
+		{"ShouldUseClientWithoutProvider", "", "fapi1_advanced", oauthelia2.FAPI1SecurityProfileAdvanced, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			client := oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{SecurityProfile: tc.Client}, &schema.IdentityProvidersOpenIDConnect{SecurityProfile: tc.Provider}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.ExpectedFAPI1, registered.GetFAPI1SecurityProfile())
+			assert.Equal(t, tc.ExpectedFAPI2, registered.GetFAPI2SecurityProfile())
+		})
+	}
+}

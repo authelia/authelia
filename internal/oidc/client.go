@@ -103,6 +103,8 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		IntrospectionEndpointAuthMethod:     config.IntrospectionEndpointAuthMethod,
 		IntrospectionEndpointAuthSigningAlg: config.IntrospectionEndpointAuthSigningAlg,
 
+		SecurityProfile: NewSecurityProfile(config.SecurityProfile, c.SecurityProfile),
+
 		DPoPBoundAccessTokens:         config.DPoPBoundAccessTokens,
 		DPoPStrictRefreshTokenBinding: config.DPoPStrictRefreshTokenBinding,
 
@@ -886,6 +888,23 @@ func (c *RegisteredClient) GetRequestedAudienceImplicit() (implicit bool) {
 // Authorization Flow, or the Client Credentials Flow.
 func (c *RegisteredClient) GetRequestedResourceImplicit() (implicit bool) {
 	return c.RequestedResourceMode == ClientRequestedResourceModeImplicit
+}
+
+// GetFAPI1SecurityProfile returns the FAPI 1.0 profile this client is held to.
+func (c *RegisteredClient) GetFAPI1SecurityProfile() (profile oauthelia2.FAPI1SecurityProfile) {
+	switch c.SecurityProfile {
+	case SecurityProfileFAPI1Baseline:
+		return oauthelia2.FAPI1SecurityProfileBaseline
+	case SecurityProfileFAPI1Advanced:
+		return oauthelia2.FAPI1SecurityProfileAdvanced
+	default:
+		return oauthelia2.FAPI1SecurityProfileNone
+	}
+}
+
+// GetFAPI2SecurityProfile returns true if this client is held to the FAPI 2.0 Security Profile.
+func (c *RegisteredClient) GetFAPI2SecurityProfile() (enabled bool) {
+	return c.SecurityProfile == SecurityProfileFAPI2
 }
 
 // GetEnableDPoPBoundAccessTokens returns true if this client has DPoP bound access tokens enabled.

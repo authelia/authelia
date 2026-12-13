@@ -147,6 +147,8 @@ type RegisteredClient struct {
 	IntrospectionEndpointAuthMethod     string
 	IntrospectionEndpointAuthSigningAlg string
 
+	SecurityProfile string
+
 	RefreshFlowIgnoreOriginalGrantedScopes  bool
 	AllowMultipleAuthenticationMethods      bool
 	ClientCredentialsFlowAllowImplicitScope bool
@@ -437,6 +439,8 @@ var (
 	_ rfc8693.OwnAccessTokenExchangeClient                                = (*RegisteredClient)(nil)
 	_ rfc8693.OwnAccessTokenExchangeTargetClient                          = (*RegisteredClient)(nil)
 	_ oauthelia2.DPoPClient                                               = (*RegisteredClient)(nil)
+	_ oauthelia2.FAPI1SecurityProfileClient                               = (*RegisteredClient)(nil)
+	_ oauthelia2.FAPI2SecurityProfileClient                               = (*RegisteredClient)(nil)
 	_ oauthelia2.DPoPStrictRefreshTokenBindingClient                      = (*RegisteredClient)(nil)
 	_ oauthelia2.TLSClientAuthClient                                      = (*RegisteredClient)(nil)
 	_ oauthelia2.MTLSClient                                               = (*RegisteredClient)(nil)

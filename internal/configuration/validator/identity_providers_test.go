@@ -195,6 +195,61 @@ func TestShouldRaiseErrorWhenOIDCPKCEEnforceValueInvalid(t *testing.T) {
 }
 
 //nolint:gosec // Test Credentials.
+func TestShouldValidateOIDCSecurityProfile(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Provider string
+		Client   string
+		Errors   []string
+	}{
+		{"ShouldAllowEmpty", "", "", nil},
+		{"ShouldAllowValid", "fapi2", "fapi1_advanced", nil},
+		{"ShouldAllowNone", "none", "none", nil},
+		{"ShouldErrorInvalidProvider", "fapi3", "", []string{
+			"identity_providers: oidc: option 'security_profile' must be one of 'none', 'fapi1_baseline', 'fapi1_advanced', or 'fapi2' but it's configured as 'fapi3'",
+		}},
+		{"ShouldErrorInvalidClient", "", "fapi3", []string{
+			"identity_providers: oidc: clients: client 'example': option 'security_profile' must be one of 'none', 'fapi1_baseline', 'fapi1_advanced', or 'fapi2' but it's configured as 'fapi3'",
+		}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+						IssuerPrivateKey: keyRSA2048,
+						SecurityProfile:  tc.Provider,
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{
+							{
+								ID:                  "example",
+								Secret:              tOpenIDConnectPlainTextClientSecret,
+								AuthorizationPolicy: policyTwoFactor,
+								RedirectURIs:        []string{"https://google.com"},
+								SecurityProfile:     tc.Client,
+							},
+						},
+					},
+				},
+			}
+
+			ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+			errs := validator.Errors()
+
+			require.Len(t, errs, len(tc.Errors))
+
+			for i, expected := range tc.Errors {
+				assert.EqualError(t, errs[i], expected)
+			}
+		})
+	}
+}
+
+//nolint:gosec // Test Credentials.
 func TestShouldValidateOIDCProviderStrategies(t *testing.T) {
 	testCases := []struct {
 		Name             string

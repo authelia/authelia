@@ -83,6 +83,13 @@ func validateOIDC(ctx *ValidateCtx, config *schema.Configuration, validator *sch
 		validator.Push(fmt.Errorf(errFmtOIDCProviderInvalidValue, attrOIDCResourceStrategy, utils.StringJoinOr(oidc.ResourceStrategyNames), config.IdentityProviders.OIDC.ResourceStrategy))
 	}
 
+	switch config.IdentityProviders.OIDC.SecurityProfile {
+	case "", oidc.SecurityProfileNone, oidc.SecurityProfileFAPI1Baseline, oidc.SecurityProfileFAPI1Advanced, oidc.SecurityProfileFAPI2:
+		break
+	default:
+		validator.Push(fmt.Errorf(errFmtOIDCProviderInvalidValue, attrOIDCSecurityProfile, utils.StringJoinOr(oidc.SecurityProfileNames), config.IdentityProviders.OIDC.SecurityProfile))
+	}
+
 	validateOIDCTokenExchange(config, validator)
 
 	validateOIDCOptionsCORS(config.IdentityProviders.OIDC, validator)
@@ -1386,6 +1393,13 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 		break
 	default:
 		validator.Push(fmt.Errorf(errFmtOIDCClientInvalidValue, config.Clients[c].ID, attrOIDCResourceStrategy, utils.StringJoinOr(oidc.ResourceStrategyNames), config.Clients[c].ResourceStrategy))
+	}
+
+	switch config.Clients[c].SecurityProfile {
+	case "", oidc.SecurityProfileNone, oidc.SecurityProfileFAPI1Baseline, oidc.SecurityProfileFAPI1Advanced, oidc.SecurityProfileFAPI2:
+		break
+	default:
+		validator.Push(fmt.Errorf(errFmtOIDCClientInvalidValue, config.Clients[c].ID, attrOIDCSecurityProfile, utils.StringJoinOr(oidc.SecurityProfileNames), config.Clients[c].SecurityProfile))
 	}
 
 	validateOIDCClientDPoP(c, config, validator)

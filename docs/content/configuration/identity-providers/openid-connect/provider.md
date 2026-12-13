@@ -87,6 +87,7 @@ identity_providers:
     require_signed_request_object: false
     audience_strategy: 'exact'
     resource_strategy: 'exact'
+    security_profile: 'none'
     enable_client_assertion_legacy_audience: false
     enable_rsa1_5_key_management: false
     enable_access_token_uri_query_parameter: false
@@ -546,6 +547,23 @@ against the client [resource](clients.md#resource). This can be overridden for i
 Neither the `prefix` nor the `wildcard` strategy matches a requested resource which contains a dot segment, an encoded
 slash, or a fragment. The `prefix` strategy additionally requires the scheme, host, and query to be identical and never
 matches a requested resource which contains userinfo.
+
+### security_profile
+
+{{< confkey type="string" default="none" required="no" >}}
+
+The security profile clients are held to by default. A client may override it with the client
+[security_profile](clients.md#security_profile) option, and the value `none` opts a client out.
+
+|      Value       | Description                                        |
+| :--------------: | :------------------------------------------------- |
+|      `none`      | Clients are not held to a security profile.        |
+| `fapi1_baseline` | Clients are held to FAPI 1.0 Baseline.             |
+| `fapi1_advanced` | Clients are held to FAPI 1.0 Advanced.             |
+|     `fapi2`      | Clients are held to the FAPI 2.0 Security Profile. |
+
+The registrations of the clients held to a profile are checked at startup. See the
+[Security Profiles](../../../integration/openid-connect/security-profiles.md) integration guide for details.
 
 ### enable_client_assertion_legacy_audience
 
