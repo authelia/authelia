@@ -340,6 +340,14 @@ FAPI 1.0 is made up of [FAPI 1.0 Baseline] and [FAPI 1.0 Advanced], which are he
 `fapi1_advanced` values of the `security_profile` option respectively. The Advanced configuration in this section is
 exercised by the `OIDCConformanceFAPI` integration suite, which runs the `fapi1-advanced-final-test-plan` plan.
 
+The FAPI 1.0 specification does not permit access tokens in the URI query. Authelia does not check this for you, so
+leave
+[enable_access_token_uri_query_parameter](../../configuration/identity-providers/openid-connect/provider.md#enable_access_token_uri_query_parameter)
+at its default `false`.
+
+Unlike FAPI 2.0, FAPI 1.0 does not prohibit refresh token rotation, so the examples omit
+`disable_refresh_token_rotation`.
+
 ### Baseline {#fapi1-baseline}
 
 There is no OpenID Foundation conformance suite test plan for FAPI 1.0 Baseline. It is enforced by the provider and is
@@ -354,9 +362,6 @@ The `fapi1_baseline` value of the `security_profile` option holds the client to 
 - A `nonce` is required when the `openid` scope is requested, and a `state` is required otherwise.
 - Confidential clients authenticate with `tls_client_auth`, `self_signed_tls_client_auth`, `client_secret_jwt`, or
   `private_key_jwt`, and public clients may use `none`.
-- Access tokens are not accepted in the URI query, so
-  [enable_access_token_uri_query_parameter](../../configuration/identity-providers/openid-connect/provider.md#enable_access_token_uri_query_parameter)
-  must remain `false`, which is the default.
 
 ```yaml {title="configuration.yml"}
 identity_providers:
