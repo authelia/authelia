@@ -28,15 +28,19 @@ Authelia. This is testing of the profiles and is not a claim of certification.
 
 ## Supported Variants
 
-The suite tests the following variant of both plans:
+The suite tests the following two variants of both plans:
 
-| Variant                    | Value             |
-| -------------------------- | ----------------- |
-| Client Authentication Type | `private_key_jwt` |
-| Sender Constraining        | `dpop`            |
-| FAPI Profile               | `plain_fapi`      |
-| Authorization Request Type | `simple`          |
-| OpenID                     | `openid_connect`  |
+| Variant                    | DPoP              | Mutual TLS       |
+| -------------------------- | ----------------- | ---------------- |
+| Client Authentication Type | `private_key_jwt` | `mtls`           |
+| Sender Constraining        | `dpop`            | `mtls`           |
+| FAPI Profile               | `plain_fapi`      | `plain_fapi`     |
+| Authorization Request Type | `simple`          | `simple`         |
+| OpenID                     | `openid_connect`  | `openid_connect` |
+
+The `mtls` client authentication type is the `tls_client_auth` method, and the `mtls` sender constraining is certificate
+bound access tokens, both of [RFC8705]. See [Mutual TLS](#mutual-tls). Other combinations of these variants, such as
+`private_key_jwt` client authentication with `mtls` sender constraining, are not tested.
 
 The Security Profile plan itself fixes the FAPI Authorization Request Method as `unsigned` and the FAPI Response Mode as
 `plain_response`. The Message Signing plan is run with `signed_non_repudiation` and `jarm` respectively, see
@@ -45,17 +49,15 @@ The Security Profile plan itself fixes the FAPI Authorization Request Method as 
 The following are not supported:
 
 - HTTP message signatures.
-- Mutual TLS, both for sender constraining and for client authentication. Sender constrained tokens are supported with
-  DPoP only.
 - The `plain_oauth` variant, as the userinfo endpoint requires the `openid` scope and Authelia has no other protected
   resource to call.
 
 ## Provider Configuration
 
 {{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
-The `enforce_pkce`, `require_pushed_authorization_requests`, `require_pushed_authorization_requests_redirect_uri`, and
-`dpop` options are Issuer-wide. They apply to every client registered with the provider and not only to the clients
-which are intended to meet the profile. Clients which do not support these requirements will stop working.
+The `enforce_pkce`, `require_pushed_authorization_requests`, `require_pushed_authorization_requests_redirect_uri`,
+`dpop`, and `mtls` options are Issuer-wide. They apply to every client registered with the provider and not only to the
+clients which are intended to meet the profile. Clients which do not support these requirements will stop working.
 {{< /callout >}}
 
 ```yaml {title="configuration.yml"}
@@ -99,6 +101,9 @@ identity_providers:
 | [require_pushed_authorization_requests_redirect_uri](../../configuration/identity-providers/openid-connect/provider.md#require_pushed_authorization_requests_redirect_uri) | Section 5.3.2.2 requires the `redirect_uri` parameter in pushed authorization requests.                                                   |
 | [dpop](../../configuration/identity-providers/openid-connect/provider.md#dpop)                                                                                             | Section 5.3.2.1 requires sender constrained access tokens. Enabling and enforcing DPoP, along with the server provided nonce, does this.  |
 | [jwks](../../configuration/identity-providers/openid-connect/provider.md#jwks)                                                                                             | Section 5.4 does not permit `RS256` for FAPI clients, so a separate `PS256` key is needed for their ID Tokens, alongside the `RS256` key. |
+
+When the [Mutual TLS](#mutual-tls) variant is used alongside DPoP the `enforced` option of `dpop` must be `false`, as it
+would require a DPoP proof from the Mutual TLS clients, and each DPoP client must set `dpop_bound_access_tokens` instead.
 
 The `RS256` key remains mandatory as it is required by OpenID Connect 1.0, while FAPI clients pin
 `id_token_signed_response_alg` to `PS256` so that their ID Tokens are signed with the separate `PS256` key.
@@ -207,11 +212,80 @@ Foundation conformance suite, are rejected unless the client is configured with
 [request_object_jwt_validation_header_allow_empty_type](../../configuration/identity-providers/openid-connect/clients.md#request_object_jwt_validation_header_allow_empty_type)
 set to `true`. Only enable this for clients which cannot be configured to send the header.
 
+## Mutual TLS
+
+The Mutual TLS variant authenticates clients with the `tls_client_auth` method and binds their access tokens to the
+client certificate, as described by [RFC8705]. The TLS connection is terminated by the proxy in front of Authelia, which
+forwards the client certificate to Authelia in a header. The suite uses NGINX, which is configured as described in the
+[NGINX](oauth-2.0-mutual-tls-client-authentication-and-binding.md#nginx) section of the
+[OAuth 2.0 Mutual-TLS Client Authentication and Binding](oauth-2.0-mutual-tls-client-authentication-and-binding.md)
+guide.
+
+The proxy only requests a client certificate on a dedicated hostname, so browsers are never asked for one. This
+hostname is advertised to clients in the `mtls_endpoint_aliases` metadata, which clients use for every endpoint they
+call directly, such as the token, pushed authorization request, userinfo, and revocation endpoints. The authorization
+endpoint is never included as it's called by the browser. The suite uses `https://mtls.example.com:8080` for this, and
+its plans use the userinfo endpoint of this hostname as the protected resource, so the access token is presented with
+the certificate it's bound to.
+
+```yaml {title="configuration.yml"}
+server:
+  headers:
+    trusted_proxies:
+      enable: true
+      networks:
+        - '10.0.0.5/32'
+identity_providers:
+  oidc:
+    mtls:
+      enabled: true
+      implementation: 'nginx'
+      trust_anchors: |
+        -----BEGIN CERTIFICATE-----
+        MIIBkTCCATegAwIBAgIQ... (the certificate authority of the client certificates)
+        -----END CERTIFICATE-----
+      endpoint_aliases:
+        - issuer: 'https://auth.example.com'
+          url: 'https://mtls.auth.example.com'
+```
+
+| Option                                                                                                 | Purpose                                                                                                        |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| [trusted_proxies](../../configuration/miscellaneous/server.md#trusted_proxies)                         | Authelia only accepts the certificate header from a trusted proxy, so only the address of the proxy is listed. |
+| [implementation](../../configuration/identity-providers/openid-connect/provider.md#implementation)     | The proxy which forwards the client certificate, which determines the header it's read from.                   |
+| [trust_anchors](../../configuration/identity-providers/openid-connect/provider.md#trust_anchors)       | The certificate authorities which issue the client certificates for the `tls_client_auth` method.              |
+| [endpoint_aliases](../../configuration/identity-providers/openid-connect/provider.md#endpoint_aliases) | The base URL of the hostname which requests the client certificate, advertised in `mtls_endpoint_aliases`.     |
+
+The clients use the following options in place of the `private_key_jwt` and DPoP options of the
+[Client Configuration](#client-configuration) above. The `jwks` are still required for the
+[Message Signing](#message-signing) plan, as the client signs its Request Objects with them.
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'fapi2-example'
+        token_endpoint_auth_method: 'tls_client_auth'
+        tls_client_auth_subject_dn: 'CN=fapi2-example,O=Example'
+        tls_client_certificate_bound_access_tokens: true
+```
+
+| Option                                                                                                                                                    | Purpose                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [token_endpoint_auth_method](../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_method)                                 | Must be `tls_client_auth`.                                                                        |
+| [tls_client_auth_subject_dn](../../configuration/identity-providers/openid-connect/clients.md#tls_client_auth_subject_dn)                                 | The subject distinguished name of the client certificate, which must be issued by a trust anchor. |
+| [tls_client_certificate_bound_access_tokens](../../configuration/identity-providers/openid-connect/clients.md#tls_client_certificate_bound_access_tokens) | Binds access tokens issued to this client to its client certificate.                              |
+
+The certificate header must be removed by the proxy on every other hostname and location which reaches Authelia,
+including the authorization subrequests of protected applications, as a request through any of them also comes from the
+trusted proxy.
+
 ## Transport Layer Security
 
 Section 5.2.2 only permits the [BCP 195] recommended cipher suites when TLS 1.2 is used. The TLS connection is
 terminated by the proxy in front of Authelia, so the proxy must be configured to only offer TLS 1.2 and TLS 1.3 and,
-for TLS 1.2, only the recommended cipher suites. For example with an RSA certificate in NGINX:
+for TLS 1.2, only the recommended cipher suites. This includes the hostname of the Mutual TLS endpoint aliases. For
+example with an RSA certificate in NGINX:
 
 ```nginx
 ssl_protocols TLSv1.2 TLSv1.3;
@@ -230,3 +304,4 @@ is not a substitute: its maximum of `10 seconds` is shorter than the OpenID Foun
 it reuses a rotated refresh token.
 
 [BCP 195]: https://www.rfc-editor.org/info/bcp195
+[RFC8705]: https://datatracker.ietf.org/doc/html/rfc8705

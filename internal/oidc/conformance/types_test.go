@@ -93,3 +93,35 @@ func TestPlanVariantMarshalJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanMutualTLSMarshalJSON(t *testing.T) {
+	testCases := []struct {
+		Name   string
+		Plan   Plan
+		Expect string
+	}{
+		{
+			"ShouldOmitWhenNil",
+			Plan{Alias: "a"},
+			`{"alias":"a","description":"","publish":"","server":{}}`,
+		},
+		{
+			"ShouldMarshalConformanceKeys",
+			Plan{
+				Alias:              "a",
+				MutualTLS:          &PlanMutualTLS{Certificate: "c1", Key: "k1", CertificateAuthority: "ca1"},
+				MutualTLSAlternate: &PlanMutualTLS{Certificate: "c2", Key: "k2"},
+			},
+			`{"alias":"a","description":"","publish":"","server":{},"mtls":{"cert":"c1","key":"k1","ca":"ca1"},"mtls2":{"cert":"c2","key":"k2"}}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			data, err := json.Marshal(tc.Plan)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.Expect, string(data))
+		})
+	}
+}

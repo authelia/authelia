@@ -157,6 +157,9 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 	clients := &oidcConformanceClients{}
 	require.NoError(t, yaml.Unmarshal(data, clients))
 
+	assert.Nil(t, clients.IdentityProviders.OIDC.MTLS)
+	assert.NotContains(t, string(data), "mtls")
+
 	ids := map[string]bool{}
 
 	for _, client := range clients.IdentityProviders.OIDC.Clients {

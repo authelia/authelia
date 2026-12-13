@@ -12,6 +12,13 @@ server:
   tls:
     certificate: '/pki/public.backend.crt'
     key: '/pki/private.backend.pem'
+  # The client certificate of the mutual TLS plans is forwarded by nginx-portal in the SSL-Client-Cert header, which
+  # Authelia only keeps on requests from a trusted proxy. Only the pinned address of nginx-portal is trusted.
+  headers:
+    trusted_proxies:
+      enable: true
+      networks:
+        - '{{ env "SUITE_SUBNET" }}.100/32'
   endpoints:
     rate_limits:
       external_identity_start:
@@ -114,7 +121,13 @@ webauthn:
 #   require_pushed_authorization_requests_redirect_uri: 5.3.2.2, the redirect_uri is required in pushed authorization
 #   requests.
 #   dpop: 5.3.2.1, access tokens are sender-constrained with DPoP, and the server provided nonce of RFC9449 Section 8
-#   is used.
+#   is used. It is not enforced, as the mutual TLS plans sender-constrain with certificates instead and enforcing both
+#   is not permitted. The clients of the DPoP plans require it with dpop_bound_access_tokens.
+#   mtls: 5.3.2.1, the mutual TLS plans sender-constrain access tokens with the client certificate, and authenticate the
+#   clients with tls_client_auth (RFC8705). nginx-portal terminates TLS, requests the certificate only on the
+#   mtls.example.com alias host, and forwards it in the SSL-Client-Cert header of the 'nginx' implementation. The
+#   endpoint_aliases advertise that host in mtls_endpoint_aliases, and the trust_anchors are the certificate
+#   authorities the suite generates, which are merged in from the generated clients file.
 #   lifespans pushed_authorization_request: 5.3.2.2, it must expire in less than 600 seconds. A module of each plan waits for a
 #   pushed authorization request to expire, so it's kept as short as the sign in of the other modules permits.
 #   jwks 'ps256': 5.4, ID Tokens are signed with PS256, since RS256 is not permitted.
@@ -129,8 +142,14 @@ identity_providers:
       pushed_authorization_request: '15 seconds'
     dpop:
       enabled: true
-      enforced: true
+      enforced: false
       nonce_enforced: true
+    mtls:
+      enabled: true
+      implementation: 'nginx'
+      endpoint_aliases:
+        - issuer: 'https://login.example.com:8080'
+          url: 'https://mtls.example.com:8080'
     jwks:
       - key_id: 'rs256'
         key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}

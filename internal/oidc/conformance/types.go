@@ -16,6 +16,10 @@ type Suite struct {
 	Plan      Plan
 	Clients   []schema.IdentityProvidersOpenIDConnectClient
 	Providers []schema.AuthenticationBackendExternalIdentityProvider
+
+	// TrustAnchors are the PEM encoded certificate authorities which issued the client certificates of the Plan, which
+	// Authelia must trust for the tls_client_auth client authentication method.
+	TrustAnchors []string
 }
 
 // RelyingPartyModule represents a module of a Relying Party profile which is run with a provider of its own.
@@ -35,13 +39,14 @@ type Plan struct {
 	Description string `json:"description"`
 	Publish     string `json:"publish"`
 
-	Variant          *PlanVariant   `json:"-"`
-	Server           PlanServer     `json:"server"`
-	Client           *PlanClient    `json:"client,omitempty"`
-	ClientAlternate  *PlanClient    `json:"client2,omitempty"`
-	ClientSecretPost *PlanClient    `json:"client_secret_post,omitempty"`
-	MutualTLS        *PlanMutualTLS `json:"mtls,omitempty"`
-	Resource         *PlanResource  `json:"resource,omitempty"`
+	Variant            *PlanVariant   `json:"-"`
+	Server             PlanServer     `json:"server"`
+	Client             *PlanClient    `json:"client,omitempty"`
+	ClientAlternate    *PlanClient    `json:"client2,omitempty"`
+	ClientSecretPost   *PlanClient    `json:"client_secret_post,omitempty"`
+	MutualTLS          *PlanMutualTLS `json:"mtls,omitempty"`
+	MutualTLSAlternate *PlanMutualTLS `json:"mtls2,omitempty"`
+	Resource           *PlanResource  `json:"resource,omitempty"`
 
 	EKYCVerifiedClaimsRequest string `json:"ekyc_verified_claims_request,omitempty"`
 	EKYCUserinfo              string `json:"ekyc_userinfo,omitempty"`
@@ -94,9 +99,10 @@ type PlanClient struct {
 	JWKS                 *jose.JSONWebKeySet `json:"jwks,omitempty"`
 }
 
-// PlanMutualTLS represents the Mutual TLS details of a Plan.
+// PlanMutualTLS represents the Mutual TLS details of a Plan. Each value is PEM encoded, and the certificate authority is
+// the chain the client sends after its certificate.
 type PlanMutualTLS struct {
-	Certificate          string `json:"certificate,omitempty"`
+	Certificate          string `json:"cert,omitempty"`
 	Key                  string `json:"key,omitempty"`
 	CertificateAuthority string `json:"ca,omitempty"`
 }

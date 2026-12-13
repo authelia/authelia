@@ -11,10 +11,13 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net/url"
 	"strings"
+	"time"
 
 	"authelia.com/provider/jose"
 	"authelia.com/provider/oauth2/token/jwt"
@@ -24,33 +27,48 @@ import (
 )
 
 // FAPI2SuiteBuilder builds a Suite for the FAPI 2.0 Security Profile, or for FAPI 2.0 Message Signing which extends it
-// with signed authorization requests and responses.
+// with signed authorization requests and responses. The clients either authenticate with private_key_jwt and use DPoP
+// sender-constrained tokens, or when MutualTLS is true authenticate with tls_client_auth and use certificate-bound
+// tokens via the mutual TLS endpoint aliases served at MutualTLSURL.
 type FAPI2SuiteBuilder struct {
 	Brand          string
 	MessageSigning bool
+	MutualTLS      bool
 	Version        string
 	Consent        string
 	Policy         string
 	SuiteURL       *url.URL
 	AutheliaURL    *url.URL
+	MutualTLSURL   *url.URL
 }
 
 // Name returns the name of the profile the builder builds a Suite for.
 func (b *FAPI2SuiteBuilder) Name() string {
-	if b.MessageSigning {
+	switch {
+	case b.MessageSigning && b.MutualTLS:
+		return NameFAPI2MessageSigningMTLS
+	case b.MessageSigning:
 		return NameFAPI2MessageSigning
+	case b.MutualTLS:
+		return NameFAPI2SecurityProfileMTLS
+	default:
+		return NameFAPI2SecurityProfile
 	}
-
-	return NameFAPI2SecurityProfile
 }
 
 // Description returns the plan description naming release as the version of Authelia under test.
 func (b *FAPI2SuiteBuilder) Description(release string) string {
+	profile := "Security Profile"
+
 	if b.MessageSigning {
-		return fmt.Sprintf("Authelia %s FAPI 2.0 Message Signing Test Profile", release)
+		profile = "Message Signing"
 	}
 
-	return fmt.Sprintf("Authelia %s FAPI 2.0 Security Profile Test Profile", release)
+	if b.MutualTLS {
+		return fmt.Sprintf("Authelia %s FAPI 2.0 %s Mutual TLS Test Profile", release, profile)
+	}
+
+	return fmt.Sprintf("Authelia %s FAPI 2.0 %s Test Profile", release, profile)
 }
 
 // Build returns the Suite for this builder.
@@ -87,6 +105,15 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 		suite.Plan.Name = "fapi2-message-signing-final-test-plan"
 		suite.Plan.Variant.FAPIAuthRequestMethod = "signed_non_repudiation"
 		suite.Plan.Variant.FAPIResponseMode = "jarm"
+	}
+
+	if b.MutualTLS {
+		suite.Plan.Variant.ClientAuthType = fapi2VariantMutualTLS
+		suite.Plan.Variant.SenderConstrain = fapi2VariantMutualTLS
+
+		if b.MutualTLSURL != nil {
+			suite.Plan.Resource.ResourceURL = b.MutualTLSURL.JoinPath("api", "oidc", "userinfo").String()
+		}
 	}
 
 	if b.SuiteURL == nil {
@@ -129,20 +156,59 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 		b.schemaClient(idAlt, fmt.Sprintf("%s (Alternate)", description), oidc.SigningAlgECDSAUsingP256AndSHA256, jwkAlt, suite.Plan.Alias, fapi2RedirectURIQuerySuffix),
 	}
 
+	if b.MutualTLS {
+		if err = b.mutualTLS(&suite); err != nil {
+			return Suite{}, err
+		}
+	}
+
 	return suite, nil
 }
 
+// mutualTLS generates the certificate authority of the suite and a client certificate it issues to each client, and
+// configures the clients of the suite to authenticate with them.
+func (b *FAPI2SuiteBuilder) mutualTLS(suite *Suite) (err error) {
+	var ca *fapi2Certificate
+
+	if ca, err = newFAPI2Certificate(pkix.Name{CommonName: fmt.Sprintf("ca-%s", suite.Plan.Alias), Organization: []string{fapi2CertificateOrganization}}, nil); err != nil {
+		return fmt.Errorf("error generating the mutual TLS certificate authority: %w", err)
+	}
+
+	suite.TrustAnchors = []string{ca.certificate}
+
+	for i, target := range []**PlanMutualTLS{&suite.Plan.MutualTLS, &suite.Plan.MutualTLSAlternate} {
+		var leaf *fapi2Certificate
+
+		subject := pkix.Name{CommonName: fmt.Sprintf("%s-%s", fapi2CertificateRoles[i], suite.Plan.Alias), Organization: []string{fapi2CertificateOrganization}}
+
+		if leaf, err = newFAPI2Certificate(subject, ca); err != nil {
+			return fmt.Errorf("error generating the mutual TLS certificate for '%s': %w", suite.Clients[i].ID, err)
+		}
+
+		*target = &PlanMutualTLS{Certificate: leaf.certificate, Key: leaf.key, CertificateAuthority: ca.certificate}
+
+		suite.Clients[i].TLSClientAuthSubjectDN = leaf.subject
+	}
+
+	return nil
+}
+
 func (b *FAPI2SuiteBuilder) planClient(id, kid, alg string, key crypto.PrivateKey) *PlanClient {
-	return &PlanClient{
-		ID:                   id,
-		Scope:                fmt.Sprintf("%s %s %s %s", oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail),
-		DPOPSigningAlgorithm: oidc.SigningAlgECDSAUsingP256AndSHA256,
+	client := &PlanClient{
+		ID:    id,
+		Scope: fmt.Sprintf("%s %s %s %s", oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail),
 		JWKS: &jose.JSONWebKeySet{
 			Keys: []jose.JSONWebKey{
 				{Key: key, KeyID: kid, Algorithm: alg, Use: "sig"},
 			},
 		},
 	}
+
+	if !b.MutualTLS {
+		client.DPOPSigningAlgorithm = oidc.SigningAlgECDSAUsingP256AndSHA256
+	}
+
+	return client
 }
 
 func (b *FAPI2SuiteBuilder) schemaJWK(kid, alg string, public crypto.PublicKey) (jwk schema.JWK, err error) {
@@ -186,6 +252,15 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 		ClientAssertionJWTValidationHeaderAllowTypes:     []string{jwt.JSONWebTokenTypeClientAuthentication, jwt.JSONWebTokenTypeJWT},
 	}
 
+	if b.MutualTLS {
+		client.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+		client.TokenEndpointAuthSigningAlg = ""
+		client.DPoPBoundAccessTokens = false
+		client.TLSClientCertificateBoundAccessTokens = true
+		client.ClientAssertionJWTValidationHeaderAllowEmptyType = false
+		client.ClientAssertionJWTValidationHeaderAllowTypes = nil
+	}
+
 	if b.MessageSigning {
 		client.ResponseModes = []string{oidc.ResponseModeJWT}
 		client.AuthorizationSignedResponseAlg = oidc.SigningAlgRSAPSSUsingSHA256
@@ -198,10 +273,89 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 	return client
 }
 
-// FAPI2Builders returns the FAPI 2.0 conformance suite builders.
-func FAPI2Builders(version, consent, policy, brand string, suiteURL, autheliaURL *url.URL) []*FAPI2SuiteBuilder {
+// FAPI2Builders returns the FAPI 2.0 conformance suite builders. The mutual TLS builders serve their endpoint aliases at
+// mutualTLSURL.
+func FAPI2Builders(version, consent, policy, brand string, suiteURL, autheliaURL, mutualTLSURL *url.URL) []*FAPI2SuiteBuilder {
 	return []*FAPI2SuiteBuilder{
-		{brand, false, version, consent, policy, suiteURL, autheliaURL},
-		{brand, true, version, consent, policy, suiteURL, autheliaURL},
+		{brand, false, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, true, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, false, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, true, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
 	}
+}
+
+const fapi2CertificateOrganization = "Authelia"
+
+// fapi2CertificateRoles distinguishes the subjects of the client certificates of the clients of a Suite, in the order of
+// the clients. The common name is kept within the 64 characters X.520 permits by using these rather than the client id.
+var fapi2CertificateRoles = []string{"client", "client2"}
+
+// fapi2Certificate is a PEM encoded certificate, its PEM encoded PKCS #8 private key, and its subject in RFC 4514 form.
+type fapi2Certificate struct {
+	certificate string
+	key         string
+	subject     string
+
+	parsed  *x509.Certificate
+	private *ecdsa.PrivateKey
+}
+
+// newFAPI2Certificate returns a certificate authority for subject when issuer is nil, otherwise a client certificate for
+// subject issued by issuer.
+func newFAPI2Certificate(subject pkix.Name, issuer *fapi2Certificate) (certificate *fapi2Certificate, err error) {
+	var key *ecdsa.PrivateKey
+
+	if key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		return nil, fmt.Errorf("error generating the key: %w", err)
+	}
+
+	var serial *big.Int
+
+	if serial, err = rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128)); err != nil {
+		return nil, fmt.Errorf("error generating the serial number: %w", err)
+	}
+
+	now := time.Now()
+
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               subject,
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(time.Hour * 24 * 30),
+		BasicConstraintsValid: true,
+	}
+
+	parent, signer := template, key
+
+	if issuer == nil {
+		template.IsCA = true
+		template.MaxPathLenZero = true
+		template.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign
+	} else {
+		template.KeyUsage = x509.KeyUsageDigitalSignature
+		template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+		parent, signer = issuer.parsed, issuer.private
+	}
+
+	var der, pkcs8 []byte
+
+	if der, err = x509.CreateCertificate(rand.Reader, template, parent, &key.PublicKey, signer); err != nil {
+		return nil, fmt.Errorf("error creating the certificate: %w", err)
+	}
+
+	certificate = &fapi2Certificate{private: key}
+
+	if certificate.parsed, err = x509.ParseCertificate(der); err != nil {
+		return nil, fmt.Errorf("error parsing the certificate: %w", err)
+	}
+
+	if pkcs8, err = x509.MarshalPKCS8PrivateKey(key); err != nil {
+		return nil, fmt.Errorf("error marshaling the key: %w", err)
+	}
+
+	certificate.certificate = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	certificate.key = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}))
+	certificate.subject = certificate.parsed.Subject.String()
+
+	return certificate, nil
 }

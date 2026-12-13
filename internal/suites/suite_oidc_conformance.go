@@ -62,6 +62,7 @@ type oidcConformanceClients struct {
 	IdentityProviders struct {
 		OIDC struct {
 			Clients []schema.IdentityProvidersOpenIDConnectClient `yaml:"clients"`
+			MTLS    *oidcConformanceMTLS                          `yaml:"mtls,omitempty"`
 		} `yaml:"oidc"`
 	} `yaml:"identity_providers"`
 
@@ -70,6 +71,12 @@ type oidcConformanceClients struct {
 			Providers []schema.AuthenticationBackendExternalIdentityProvider `yaml:"providers"`
 		} `yaml:"external_identity,omitempty"`
 	} `yaml:"authentication_backend,omitempty"`
+}
+
+// oidcConformanceMTLS is the part of the mutual TLS configuration the plans generate, which is merged with the rest of it
+// in the configuration of the suite.
+type oidcConformanceMTLS struct {
+	TrustAnchors string `yaml:"trust_anchors"`
 }
 
 func oidcConformanceGenerate() (err error) {

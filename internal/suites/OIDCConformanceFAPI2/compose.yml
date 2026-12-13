@@ -7,6 +7,7 @@ services:
   authelia-backend:
     environment:
       X_AUTHELIA_CONFIG_FILTERS: 'template'
+      SUITE_SUBNET: '${SUITE_SUBNET:-192.168.240}'
       X_AUTHELIA_CONFIG: '/config/configuration.yml,/tmp/conformance-fapi2-clients.yml'
     volumes:
       - './OIDCConformanceFAPI2/configuration.yml:/config/configuration.yml'

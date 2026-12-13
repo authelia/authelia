@@ -56,7 +56,19 @@ const (
 
 	// NameFAPI2MessageSigning is the builder name of the FAPI 2.0 Message Signing profile.
 	NameFAPI2MessageSigning = "fapi2-message-signing"
+
+	// NameFAPI2SecurityProfileMTLS is the builder name of the FAPI 2.0 Security Profile using mutual TLS client
+	// authentication and certificate-bound tokens.
+	NameFAPI2SecurityProfileMTLS = "fapi2-security-profile-mtls"
+
+	// NameFAPI2MessageSigningMTLS is the builder name of the FAPI 2.0 Message Signing profile using mutual TLS client
+	// authentication and certificate-bound tokens.
+	NameFAPI2MessageSigningMTLS = "fapi2-message-signing-mtls"
 )
+
+// fapi2VariantMutualTLS is the value of the client_auth_type and sender_constrain variants of the FAPI 2.0 plans for
+// mutual TLS.
+const fapi2VariantMutualTLS = "mtls"
 
 // fapi2RedirectURIQuerySuffix is the query the FAPI 2.0 plans append to the second client's redirect_uri, which must be
 // part of its registered redirect_uri to test that a query in a registered redirect_uri is handled correctly.
