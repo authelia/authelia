@@ -352,3 +352,19 @@ describe("password length", () => {
         );
     });
 });
+
+describe("focus after a failure", () => {
+    it("refocuses the password once it is enabled again", async () => {
+        postSecondFactorMock.mockRejectedValue(new Error("bad password"));
+
+        renderForm();
+        await waitFor(() => expect(getPassword()).toHaveFocus());
+
+        fireEvent.change(getPassword(), { target: { value: "wrong" } });
+        getSubmit().focus();
+        fireEvent.click(getSubmit());
+
+        await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalledWith("Incorrect password"));
+        await waitFor(() => expect(getPassword()).toHaveFocus());
+    });
+});

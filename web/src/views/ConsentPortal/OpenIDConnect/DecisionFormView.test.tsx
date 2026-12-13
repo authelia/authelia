@@ -959,3 +959,28 @@ it("reports inline and does not reauthenticate when the password is longer than 
     expect(postFirstFactorReauthenticate).not.toHaveBeenCalled();
     expect(postConsentResponseAccept).not.toHaveBeenCalled();
 });
+
+it("refocuses the password once it is enabled again after a failure", async () => {
+    vi.mocked(postFirstFactorReauthenticate).mockRejectedValue(new Error("bad password"));
+
+    await renderLoaded(response({ require_login: true }));
+
+    await acceptToReauthentication();
+
+    await waitFor(() => expect(screen.getByLabelText("Password")).toHaveFocus());
+
+    await act(async () => {
+        fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+    });
+
+    const submit = screen.getByRole("button", { name: /Submit/ });
+
+    act(() => submit.focus());
+
+    await act(async () => {
+        fireEvent.click(submit);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Incorrect password");
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+});

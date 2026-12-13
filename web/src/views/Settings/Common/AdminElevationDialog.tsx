@@ -21,6 +21,7 @@ import {
 import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useRateLimit } from "@hooks/RateLimit";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import {
     generateAdminSessionElevation,
     getAdminElevationForbidden,
@@ -69,6 +70,7 @@ const AdminElevationDialog = function (props: Props) {
     }, []);
 
     const open = useMemo(() => opening && codeDelete !== "", [opening, codeDelete]);
+    const { captureFocus, restoreFocus } = useRestoreFocus(loading || !open);
 
     const handleClose = useCallback(
         (result: AdminElevationDialogResult) => {
@@ -123,8 +125,8 @@ const AdminElevationDialog = function (props: Props) {
             translate("The One-Time Code either doesn't match the one generated or an unknown error occurred"),
         );
 
-        codeRef.current?.focus();
-    }, [createErrorNotification, translate]);
+        restoreFocus(codeRef);
+    }, [createErrorNotification, restoreFocus, translate]);
 
     const handleRateLimited = useCallback(
         (retryAfter: number) => {
@@ -138,6 +140,7 @@ const AdminElevationDialog = function (props: Props) {
     );
 
     const handleSubmit = useCallback(async () => {
+        captureFocus();
         setLoading(true);
         const attempt = ++attemptRef.current;
         const result = await verifyAdminSessionElevation(codeInput).catch((err: unknown) => err);
@@ -155,7 +158,7 @@ const AdminElevationDialog = function (props: Props) {
 
             handleFailure();
         }
-    }, [codeInput, handleFailure, handleRateLimited, handleRevoke, handleSuccess]);
+    }, [captureFocus, codeInput, handleFailure, handleRateLimited, handleRevoke, handleSuccess]);
 
     const handleSubmitKeyDown = useCallback(
         async (event: KeyboardEvent<HTMLDivElement>) => {

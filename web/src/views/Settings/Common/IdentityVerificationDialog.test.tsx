@@ -521,3 +521,17 @@ describe("cleanup", () => {
         expect(clearTimeoutSpy).toHaveBeenCalledWith(timerID);
     });
 });
+
+it("refocuses the code once it is enabled again after a failure", async () => {
+    verifyMock.mockResolvedValue(false);
+
+    renderDialog();
+    await screen.findByText("Verify");
+
+    fireEvent.change(getCode(), { target: { value: "123456" } });
+    act(() => document.getElementById("dialog-verify")!.focus());
+    clickVerify();
+
+    await waitFor(() => expect(mocks.createErrorNotification).toHaveBeenCalled());
+    await waitFor(() => expect(getCode()).toHaveFocus());
+});

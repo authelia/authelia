@@ -13,6 +13,7 @@ import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggl
 import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import { postFirstFactorReauthenticate } from "@services/Password";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
@@ -31,6 +32,7 @@ const ReauthenticationPasswordForm = function (props: Props) {
     const [passwordError, setPasswordError] = useState(false);
 
     const passwordRef = useRef<HTMLInputElement | null>(null);
+    const { captureFocus, restoreFocus } = useRestoreFocus(loading);
 
     useEffect(() => {
         const timeout = setTimeout(() => passwordRef.current?.focus(), 10);
@@ -54,6 +56,7 @@ const ReauthenticationPasswordForm = function (props: Props) {
             return;
         }
 
+        captureFocus();
         setLoading(true);
 
         try {
@@ -64,9 +67,9 @@ const ReauthenticationPasswordForm = function (props: Props) {
             createErrorNotification(translate("Incorrect password"));
             setPassword("");
             setLoading(false);
-            passwordRef.current?.focus();
+            restoreFocus(passwordRef);
         }
-    }, [createErrorNotification, onAuthenticationSuccess, password, translate]);
+    }, [captureFocus, createErrorNotification, onAuthenticationSuccess, password, restoreFocus, translate]);
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent<HTMLInputElement>) => {

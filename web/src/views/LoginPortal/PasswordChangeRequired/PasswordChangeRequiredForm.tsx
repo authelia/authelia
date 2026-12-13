@@ -14,6 +14,7 @@ import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggl
 import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import LoginLayout from "@layouts/LoginLayout";
 import { postPasswordChange } from "@services/ChangePassword";
 import { signOut } from "@services/SignOut";
@@ -44,6 +45,7 @@ const PasswordChangeRequiredForm = function (props: Props) {
     const newRef = useRef<HTMLInputElement | null>(null);
     const repeatRef = useRef<HTMLInputElement | null>(null);
 
+    const { captureFocus, restoreFocus } = useRestoreFocus(changed);
     const { showPassword, toggleProps } = usePasswordVisibility();
 
     const handleSubmit = useCallback(async () => {
@@ -103,6 +105,7 @@ const PasswordChangeRequiredForm = function (props: Props) {
             return;
         }
 
+        captureFocus();
         setLoading(true);
 
         try {
@@ -116,12 +119,12 @@ const PasswordChangeRequiredForm = function (props: Props) {
 
             if (status === 401) {
                 setOldError(true);
-                oldRef.current?.focus();
+                restoreFocus(oldRef);
                 createErrorNotification(translate("Incorrect password"));
             } else if (status === 400) {
                 setNewError(true);
                 setRepeatError(true);
-                newRef.current?.focus();
+                restoreFocus(newRef);
                 createErrorNotification(
                     translate("Your supplied password does not meet the password policy requirements"),
                 );
@@ -131,7 +134,18 @@ const PasswordChangeRequiredForm = function (props: Props) {
 
             setLoading(false);
         }
-    }, [changed, createErrorNotification, loading, newPassword, oldPassword, props, repeatPassword, translate]);
+    }, [
+        captureFocus,
+        changed,
+        createErrorNotification,
+        loading,
+        newPassword,
+        oldPassword,
+        props,
+        repeatPassword,
+        restoreFocus,
+        translate,
+    ]);
 
     const handleSignOut = useCallback(async () => {
         setLoading(true);

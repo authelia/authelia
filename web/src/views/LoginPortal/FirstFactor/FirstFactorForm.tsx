@@ -22,6 +22,7 @@ import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { useQueryParam } from "@hooks/QueryParam";
+import { useRestoreFocus } from "@hooks/RestoreFocus";
 import LoginLayout from "@layouts/LoginLayout";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postFirstFactor } from "@services/Password";
@@ -71,6 +72,7 @@ const FirstFactorForm = function (props: Props) {
 
     const usernameRef = useRef<HTMLInputElement | null>(null);
     const passwordRef = useRef<HTMLInputElement | null>(null);
+    const { captureFocus, restoreFocus } = useRestoreFocus(props.disabled);
 
     const focusUsername = useCallback(() => {
         if (usernameRef.current === null) return;
@@ -134,6 +136,7 @@ const FirstFactorForm = function (props: Props) {
             return;
         }
 
+        captureFocus();
         setLoading(true);
 
         props.onAuthenticationStart();
@@ -161,7 +164,7 @@ const FirstFactorForm = function (props: Props) {
             setLoading(false);
             props.onAuthenticationStop();
             setPassword("");
-            focusPassword();
+            restoreFocus(passwordRef);
         }
     }, [
         loading,
@@ -179,7 +182,8 @@ const FirstFactorForm = function (props: Props) {
         loginChannel,
         createErrorNotification,
         translate,
-        focusPassword,
+        captureFocus,
+        restoreFocus,
     ]);
 
     const handleResetPasswordClick = () => {
