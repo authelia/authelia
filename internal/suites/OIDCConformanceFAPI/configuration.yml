@@ -114,24 +114,25 @@ webauthn:
     validate_status_permitted: []
     validate_status_prohibited: []
 
-# FAPI 2.0 Security Profile (Final) settings, which the FAPI 1.0 Advanced plans share as their clients always use
-# certificate-bound tokens and are held to security_profile 'fapi1_advanced' individually. The clients of the plans are held to the profile through
-# security_profile 'fapi2', which requires per client what 5.3.2.2 asks of them:
-#   pushed authorization requests, with the redirect_uri required in them.
-#   PKCE with the S256 code challenge method.
-# The settings below are provider-wide, so they apply to every client on this Issuer and not only to the clients of
-# the plan.
-#   dpop: 5.3.2.1, access tokens are sender-constrained with DPoP, and the server provided nonce of RFC9449 Section 8
-#   is used. It is not enforced, as the mutual TLS plans sender-constrain with certificates instead and enforcing both
-#   is not permitted. The clients of the DPoP plans require it with dpop_bound_access_tokens.
-#   mtls: 5.3.2.1, the mutual TLS plans sender-constrain access tokens with the client certificate, and authenticate the
-#   clients with tls_client_auth (RFC8705). nginx-portal terminates TLS, requests the certificate only on the
-#   mtls.example.com alias host, and forwards it in the SSL-Client-Cert header of the 'nginx' implementation. The
-#   endpoint_aliases advertise that host in mtls_endpoint_aliases, and the trust_anchors are the certificate
+# Provider-wide settings for the FAPI conformance plans. They apply to every client on this Issuer, not only to the
+# clients of one plan, so the FAPI 1.0 Advanced plans and the FAPI 2.0 Security Profile plans share them.
+#
+# Each client is held to its own profile through the security_profile option the generated clients file sets, either
+# 'fapi1_advanced' or 'fapi2'. The 'fapi2' clients require, per client, what Section 5.3.2.2 asks of them: pushed
+# authorization requests with the redirect_uri required in them, and PKCE with the S256 code challenge method.
+#   dpop: Section 5.3.2.1, access tokens are sender-constrained with DPoP and the server provided nonce of RFC9449
+#   Section 8 is used. It is not enforced for the Issuer, as the mutual TLS plans sender-constrain with certificates
+#   instead and enforcing both is not permitted. The clients of the DPoP plans require it with
+#   dpop_bound_access_tokens.
+#   mtls: Section 5.3.2.1, the mutual TLS plans sender-constrain access tokens with the client certificate, and
+#   authenticate the clients with tls_client_auth (RFC8705). nginx-portal terminates TLS, requests the certificate only
+#   on the mtls.example.com alias host, and forwards it in the SSL-Client-Cert header of the 'nginx' implementation.
+#   The endpoint_aliases advertise that host in mtls_endpoint_aliases, and the trust_anchors are the certificate
 #   authorities the suite generates, which are merged in from the generated clients file.
-#   lifespans pushed_authorization_request: 5.3.2.2, it must expire in less than 600 seconds. A module of each plan waits for a
-#   pushed authorization request to expire, so it's kept as short as the sign in of the other modules permits.
-#   jwks 'ps256': 5.4, ID Tokens are signed with PS256, since RS256 is not permitted.
+#   lifespans pushed_authorization_request: Section 5.3.2.2, it must expire in less than 600 seconds. A module of each
+#   plan waits for a pushed authorization request to expire, so it's kept as short as the sign in of the other modules
+#   permits.
+#   jwks 'ps256': Section 5.4, ID Tokens are signed with PS256, since RS256 is not permitted.
 identity_providers:
   oidc:
     enable_client_debug_messages: true
