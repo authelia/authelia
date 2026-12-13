@@ -305,7 +305,8 @@ func TestConformanceOverrides_AreWiredToTheirAssertions(t *testing.T) {
 		"oidcc-max-age-1":     {Index: conformanceReauthenticationLeg, FirstFactor: false},
 		"oidcc-max-age-10000": {Index: conformanceReauthenticationLeg, FirstFactor: true},
 
-		"oidcc-ensure-registered-redirect-uri": {Index: 0},
+		"oidcc-ensure-registered-redirect-uri":                {Index: 0},
+		"fapi1-advanced-final-ensure-registered-redirect-uri": {Index: 0},
 	} {
 		override, ok := conformanceOverrides[module]
 
@@ -350,6 +351,7 @@ func TestConformanceRunner_VisitURLsReportsTheVisitBeforeDrivingWhenSignInIsDefe
 
 func TestConformanceOverrides_ClearCookiesMatchesTheModulesThatRequireIt(t *testing.T) {
 	expected := []string{
+		"fapi1-advanced-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds",
 		"fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds",
 		"oidcc-display-page",
 		"oidcc-display-popup",
@@ -573,6 +575,25 @@ func TestConformanceOverrides_ScreenshotEachPlaceholderModule(t *testing.T) {
 		"fapi2-security-profile-final-par-attempt-reuse-request_uri":                                 ConformanceScreenshotErrorPage,
 		"fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client":           ConformanceScreenshotErrorPage,
 		"fapi2-security-profile-final-par-attempt-to-use-expired-request_uri":                        ConformanceScreenshotErrorPage,
+
+		"fapi1-advanced-final-ensure-registered-redirect-uri":                            ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-long-nonce":                     ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-long-state":                     ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-exp-fails":                   ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-nbf-fails":                   ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-redirect-uri-fails":          ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-expired-request-object-fails":                       ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-bad-aud-fails":                  ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-exp-over-60-fails":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-nbf-over-60-fails":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-signed-request-object-with-RS256-fails":             ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-signature-algorithm-is-not-none":     ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-invalid-signature-fails":        ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-matching-key-in-authorization-request":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-authorization-request-without-request-object-fails": ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-redirect-uri-in-authorization-request":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-par-attempt-reuse-request_uri":                             ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-par-attempt-to-use-request_uri-for-different-client":       ConformanceScreenshotErrorPage,
 	}
 
 	actual := map[string]ConformanceScreenshot{}
@@ -600,6 +621,8 @@ func TestConformanceOverrides_FAPI2Modules(t *testing.T) {
 		{"ShouldDeferSignInForTheReusedRequestURIBeforeCompletion", "fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds", false, true, time.Minute, 5 * time.Minute},
 		{"ShouldUseTheDefaultsForTheExpiredRequestURI", "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri", false, false, time.Minute, 5 * time.Minute},
 		{"ShouldOutlastTheExpiredAuthorizationCode", "fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code", false, false, 2 * time.Minute, 5 * time.Minute},
+		{"ShouldRevisitTheFAPI1ReusedRequestURI", "fapi1-advanced-final-par-attempt-reuse-request_uri", true, false, time.Minute, 5 * time.Minute},
+		{"ShouldDeferSignInForTheFAPI1ReusedRequestURIBeforeCompletion", "fapi1-advanced-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds", false, true, time.Minute, 5 * time.Minute},
 	}
 
 	for _, tc := range testCases {

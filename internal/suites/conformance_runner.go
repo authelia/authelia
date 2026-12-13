@@ -84,11 +84,38 @@ var (
 		// The module visits the authorization endpoint twice with the same request_uri and fails if the user signs in on
 		// the first visit, so the first leg stops at the sign in form and no session may carry over from earlier modules.
 		"fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds": {ClearCookies: true, DeferSignIn: true},
+
+		// The redirect_uri is not registered, so Authelia must show its own error page rather than send the browser to it.
+		"fapi1-advanced-final-ensure-registered-redirect-uri": {Assert: conformanceAssertErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+
+		// The modules which send an authorization request Authelia must refuse, and which accept either an error returned
+		// to the client or Authelia's own error page, asking for a screenshot of the latter.
+		"fapi1-advanced-final-ensure-request-object-with-long-nonce":                     {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-with-long-state":                     {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-without-exp-fails":                   {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-without-nbf-fails":                   {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-without-redirect-uri-fails":          {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-expired-request-object-fails":                       {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-with-bad-aud-fails":                  {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-with-exp-over-60-fails":              {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-with-nbf-over-60-fails":              {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-signed-request-object-with-RS256-fails":             {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-signature-algorithm-is-not-none":     {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-with-invalid-signature-fails":        {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-matching-key-in-authorization-request":              {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-authorization-request-without-request-object-fails": {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-redirect-uri-in-authorization-request":              {Screenshot: ConformanceScreenshotErrorPage},
+
+		// The pushed authorization request modules, which behave as their FAPI 2.0 counterparts do.
+		"fapi1-advanced-final-par-attempt-reuse-request_uri":                                   {Revisit: true, Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-par-attempt-to-use-request_uri-for-different-client":             {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds": {ClearCookies: true, DeferSignIn: true},
 	}
 
 	conformanceUnattended = map[string]string{
 		"oidcc-server-rotate-keys":                                 "requires the provider's signing keys to be rotated by hand while the module waits",
 		"fapi2-security-profile-final-user-rejects-authentication": "requires the user to cancel the authentication or consent by hand, which the unattended runner cannot do",
+		"fapi1-advanced-final-user-rejects-authentication":         "requires the user to cancel the authentication or consent by hand, which the unattended runner cannot do",
 	}
 )
 

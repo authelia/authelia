@@ -9,6 +9,10 @@ server:
   address: 'tcp://:9091'
   timeouts:
     read: '30s'
+  # The FAPI 1.0 plans which pass the request object by value put it, signed with a large key, in the authorization
+  # request URI, which with the session cookies exceeds the default read buffer.
+  buffers:
+    read: 16384
   tls:
     certificate: '/pki/public.backend.crt'
     key: '/pki/private.backend.pem'
