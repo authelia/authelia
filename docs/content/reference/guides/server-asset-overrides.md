@@ -25,6 +25,7 @@ This guide effectively documents the usage of the
 
 ```console
 /config/assets/
+├── custom.css
 ├── favicon.ico
 ├── logo.png
 └── locales/<lang>[-[variant]]/<namespace>.json
@@ -34,6 +35,7 @@ This guide effectively documents the usage of the
 
 |        Asset        |  File Name  | Directory |          Notes          |
 | :-----------------: | :---------: | :-------: | :---------------------: |
+|     Custom CSS      | custom.css  |    No     | loaded on every page    |
 |       Favicon       | favicon.ico |    No     |           N/A           |
 |        Logo         |  logo.png   |    No     |           N/A           |
 | Translation Locales |   locales   |    Yes    | see [locales](#locales) |

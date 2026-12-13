@@ -37,5 +37,7 @@ SPDX-License-Identifier: Apache-2.0
         <noscript>You need to enable JavaScript to run this app.</noscript>
         <div id="root"></div>
         <script type="module" src="/src/index.tsx"></script>
+        <!-- last, so it overrides the bundled styles -->
+        <link rel="stylesheet" href="custom.css" />
     </body>
 </html>
