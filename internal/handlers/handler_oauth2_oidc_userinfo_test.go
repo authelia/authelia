@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -682,4 +683,106 @@ func newTestDPoPProofMatcher(t *testing.T, proof, jkt, htm, htu string) gomock.M
 
 		return ok && value.Signature == signature && !value.ExpiresAt.IsZero()
 	})
+}
+
+func TestOpenIDConnectUserinfoFAPIInteractionID(t *testing.T) {
+	const interactionID = "c770aef3-6784-41f7-8e0e-ff5f97bddb3a"
+
+	testCases := []struct {
+		Name     string
+		Profile  string
+		Header   string
+		Expected string
+		Generate bool
+	}{
+		{"ShouldEchoHeaderForClientWithoutProfile", "", interactionID, interactionID, false},
+		{"ShouldEchoHeaderForClientWithProfile", oidc.SecurityProfileFAPI1Baseline, interactionID, interactionID, false},
+		{"ShouldNotSetHeaderForClientWithoutProfile", "", "", "", false},
+		{"ShouldGenerateHeaderForFAPI1BaselineClient", oidc.SecurityProfileFAPI1Baseline, "", "", true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			client := newTestOIDCClientCredentialsClient(t)
+			client.Scopes = []string{oidc.ScopeOpenID}
+
+			config := newTestOIDCConfig(t)
+			config.Clients = []schema.IdentityProvidersOpenIDConnectClient{client}
+
+			setupTestOIDCProvider(t, mock, config)
+			setupTestOIDCSessionStore(t, mock)
+
+			rwt, rt := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, url.Values{
+				testOIDCFormParameterGrantType:    []string{oidc.GrantTypeClientCredentials},
+				oidc.FormParameterClientID:        []string{testOIDCClientCredentialsID},
+				testOIDCFormParameterClientSecret: []string{testOIDCClientSecretValue},
+				oidc.FormParameterScope:           []string{oidc.ScopeOpenID},
+			})
+
+			OAuth2TokenPOST(mock.Ctx, rwt, rt)
+
+			require.Equal(t, http.StatusOK, rwt.Code)
+
+			token, ok := getTestOAuth2ErrorResponse(t, rwt)["access_token"].(string)
+
+			require.True(t, ok)
+
+			store, ok := mock.Ctx.Providers.OpenIDConnect.ClientStore.(*oidc.MemoryClientStore)
+			require.True(t, ok)
+
+			stored, err := store.GetRegisteredClient(mock.Ctx, testOIDCClientCredentialsID)
+			require.NoError(t, err)
+
+			registered, ok := stored.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			registered.SecurityProfile = tc.Profile
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCUserinfoEndpoint, nil)
+
+			r.Header.Set(fasthttp.HeaderAuthorization, "Bearer "+token)
+
+			if tc.Header != "" {
+				r.Header.Set("x-fapi-interaction-id", tc.Header)
+			}
+
+			OpenIDConnectUserinfo(mock.Ctx, rw, r)
+
+			actual := rw.Header().Get("x-fapi-interaction-id")
+
+			if tc.Generate {
+				parsed, err := uuid.Parse(actual)
+
+				require.NoError(t, err)
+				assert.Equal(t, uuid.Version(4), parsed.Version())
+
+				return
+			}
+
+			assert.Equal(t, tc.Expected, actual)
+		})
+	}
+}
+
+func TestIsUserinfoClientHeldToSecurityProfile(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Profile  string
+		Expected bool
+	}{
+		{"ShouldNotHoldClientWithoutProfile", "", false},
+		{"ShouldNotHoldClientWithNone", oidc.SecurityProfileNone, false},
+		{"ShouldHoldFAPI1BaselineClient", oidc.SecurityProfileFAPI1Baseline, true},
+		{"ShouldHoldFAPI1AdvancedClient", oidc.SecurityProfileFAPI1Advanced, true},
+		{"ShouldHoldFAPI2Client", oidc.SecurityProfileFAPI2, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Expected, isUserinfoClientHeldToSecurityProfile(context.Background(), &oidc.RegisteredClient{SecurityProfile: tc.Profile}))
+		})
+	}
 }
