@@ -276,3 +276,11 @@ type failingReader struct{}
 func (r *failingReader) Read(_ []byte) (n int, err error) {
 	return 0, errTestFailure
 }
+
+func TestSecureCodec_GenerateCSRFSecretShouldReturnRandomFailure(t *testing.T) {
+	codec, err := NewCodec(testSecret, newTestHMACKeys(), &failingRandom{})
+	require.NoError(t, err)
+
+	_, err = codec.GenerateCSRFSecret()
+	assert.ErrorIs(t, err, errTestFailure)
+}
