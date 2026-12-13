@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRealClock(t *testing.T) {
@@ -52,4 +54,38 @@ func TestRealClock(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 		t.Fatal("AfterFunc didn't execute within expected time")
 	}
+}
+
+func TestRealClockGetJWTWithTimeFuncOption(t *testing.T) {
+	const secret = "real-clock-test-secret"
+
+	keyFunc := func(*jwt.Token) (any, error) { return []byte(secret), nil }
+
+	sign := func(t *testing.T, exp time.Time) string {
+		t.Helper()
+
+		tokenString, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"exp": jwt.NewNumericDate(exp),
+		}).SignedString([]byte(secret))
+		require.NoError(t, err)
+
+		return tokenString
+	}
+
+	c := New()
+
+	t.Run("ValidWhenNotExpired", func(t *testing.T) {
+		tokenString := sign(t, time.Now().Add(time.Hour))
+
+		token, err := jwt.Parse(tokenString, keyFunc, c.GetJWTWithTimeFuncOption())
+		require.NoError(t, err)
+		assert.True(t, token.Valid)
+	})
+
+	t.Run("ExpiredWhenPastExpiry", func(t *testing.T) {
+		tokenString := sign(t, time.Now().Add(-time.Hour))
+
+		_, err := jwt.Parse(tokenString, keyFunc, c.GetJWTWithTimeFuncOption())
+		assert.ErrorIs(t, err, jwt.ErrTokenExpired)
+	})
 }
