@@ -672,9 +672,9 @@ either implemented, have our eye on, or are refusing to implement.
 |                                OAuth 2.0 Authorization Server Issuer Identification                                |   Complete    |                                              [RFC9207]                                              |
 |                                       OAuth 2.0 Protected Resource Metadata                                        |     None      |                                              [RFC9728]                                              |
 |                                 OAuth 2.0 JWT Secured Authorization Response Mode                                  |   Complete    |                                          [OpenID 1.0 JARM]                                          |
-|                                            [FAPI 2.0] Security Profile                                             |    Partial    |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
-|                                             [FAPI 2.0] Message Signing                                             |    Partial    |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
-|                                             [FAPI 2.0] Attacker Model                                              |    Partial    |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
+|                                            [FAPI 2.0] Security Profile                                             | Complete[^6]  |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
+|                                             [FAPI 2.0] Message Signing                                             | Complete[^6]  |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
+|                                             [FAPI 2.0] Attacker Model                                              | Complete[^7]  |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
 |                                       Authentication Method Reference Values                                       |   Complete    |                                              [RFC8176]                                              |
 | Security Assertion Markup Language (SAML) 2.0 Profile for OAuth 2.0 Client Authentication and Authorization Grants |     None      |                                              [RFC7522]                                              |
 |                                                JSON Web Token (JWT)                                                |   Complete    |                                              [RFC7519]                                              |
@@ -712,6 +712,16 @@ either implemented, have our eye on, or are refusing to implement.
     has consequently deprecated it in the IANA registry in favor of the fully specified `Ed25519` identifier. Authelia
     accepts and advertises both identifiers for compatibility, and a key configured with either identifier satisfies a
     request for the other, however we recommend configuring `Ed25519`.
+
+[^6]:
+    The Security Profile and Message Signing test plans of the OpenID Foundation conformance suite pass in full against
+    Authelia, both with `private_key_jwt` client authentication and DPoP sender-constrained tokens, and with
+    `tls_client_auth` client authentication and certificate-bound tokens. See the
+    [FAPI 2.0 Security Profile](fapi-2.0-security-profile.md) guide for the configuration these plans are run against.
+
+[^7]:
+    The Attacker Model is not implemented directly. It defines the threats the Security Profile is designed to protect
+    against, which Authelia meets by implementing the Security Profile.
 
 [ID Token]: https://openid.net/specs/openid-connect-core-1_0.html#IDToken
 [Access Token]: https://datatracker.ietf.org/doc/html/rfc6749#section-1.4
