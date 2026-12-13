@@ -11,8 +11,11 @@ import (
 	"io/fs"
 	"mime"
 	"net"
+	"os"
 	"path"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -818,4 +821,35 @@ func decompressAsset(t *testing.T, encoding, data []byte) (decompressed []byte) 
 	require.NoError(t, err)
 
 	return decompressed
+}
+
+func TestNewCustomCSSHandler(t *testing.T) {
+	dir := t.TempDir()
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "custom.css"), []byte("body{color:red}"), 0600))
+
+	empty := t.TempDir()
+
+	testCases := []struct {
+		name      string
+		assetPath string
+		expected  string
+	}{
+		{"ShouldServeEmptyStylesheetWhenNoAssetPath", "", ""},
+		{"ShouldServeEmptyStylesheetWhenFileMissing", empty, ""},
+		{"ShouldServeCustomStylesheet", dir, "body{color:red}"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := &fasthttp.RequestCtx{}
+			ctx.Request.SetRequestURI("/custom.css")
+
+			newCustomCSSHandler(tc.assetPath)(ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+			assert.True(t, strings.HasPrefix(string(ctx.Response.Header.ContentType()), "text/css"))
+			assert.Equal(t, tc.expected, string(ctx.Response.Body()))
+		})
+	}
 }

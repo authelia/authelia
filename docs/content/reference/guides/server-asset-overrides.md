@@ -33,12 +33,37 @@ This guide effectively documents the usage of the
 
 ## Assets
 
-|        Asset        |  File Name  | Directory |          Notes          |
-| :-----------------: | :---------: | :-------: | :---------------------: |
-|     Custom CSS      | custom.css  |    No     | loaded on every page    |
-|       Favicon       | favicon.ico |    No     |           N/A           |
-|        Logo         |  logo.png   |    No     |           N/A           |
-| Translation Locales |   locales   |    Yes    | see [locales](#locales) |
+|        Asset        |  File Name  | Directory |            Notes             |
+| :-----------------: | :---------: | :-------: | :--------------------------: |
+|     Custom CSS      | custom.css  |    No     | see [custom.css](#customcss) |
+|       Favicon       | favicon.ico |    No     |             N/A              |
+|        Logo         |  logo.png   |    No     |             N/A              |
+| Translation Locales |   locales   |    Yes    |   see [locales](#locales)    |
+
+## custom.css
+
+The `custom.css` file is loaded on every page of the web portal after the portal's own stylesheet, so rules with the
+same specificity override the defaults. If the file does not exist nothing is changed. It can be used to restyle the
+portal, for example:
+
+```css
+body {
+  background: #101530;
+}
+
+button[data-variant="default"] {
+  border-radius: 999px;
+}
+```
+
+The portal sets its colors with CSS custom properties which can also be overridden, the light, dark, grey and oled
+themes are defined in
+[tailwind-themes.css](https://github.com/authelia/authelia/blob/master/web/src/themes/tailwind-themes.css).
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The markup and the class names of the web portal are not part of a stable interface and may change between releases as
+per our [Versioning Policy](../../policies/versioning.md). Users should check their styling after upgrading.
+{{< /callout >}}
 
 ## locales
 

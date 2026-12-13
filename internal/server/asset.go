@@ -36,6 +36,15 @@ var (
 	locales embed.FS
 )
 
+// newCustomCSSHandler serves <assetPath>/custom.css, or an empty stylesheet when it does not exist so the link in the
+// page never produces a 404.
+func newCustomCSSHandler(assetPath string) fasthttp.RequestHandler {
+	return middlewares.AssetOverride(assetPath, 0, func(ctx *fasthttp.RequestCtx) {
+		ctx.SetContentType("text/css; charset=utf-8")
+		ctx.SetStatusCode(fasthttp.StatusOK)
+	})
+}
+
 func newPublicHTMLEmbeddedHandler() fasthttp.RequestHandler {
 	return newEmbeddedHandler(assets, assetsRoot)
 }

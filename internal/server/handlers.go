@@ -173,11 +173,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 	r.HEAD("/favicon.ico", middlewares.AssetOverride(config.Server.AssetPath, 0, handlerPublicHTML))
 	r.GET("/favicon.ico", middlewares.AssetOverride(config.Server.AssetPath, 0, handlerPublicHTML))
 
-	// Serves <asset_path>/custom.css, or an empty stylesheet when absent so the page link never 404s.
-	handlerCustomCSS := middlewares.AssetOverride(config.Server.AssetPath, 0, func(ctx *fasthttp.RequestCtx) {
-		ctx.SetContentType("text/css; charset=utf-8")
-		ctx.SetStatusCode(fasthttp.StatusOK)
-	})
+	handlerCustomCSS := newCustomCSSHandler(config.Server.AssetPath)
 
 	r.HEAD("/custom.css", handlerCustomCSS)
 	r.GET("/custom.css", handlerCustomCSS)

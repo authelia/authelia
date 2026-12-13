@@ -62,7 +62,7 @@ func TestServeTemplatedFileProductionIndexShouldEscapeConfiguredURLs(t *testing.
 
 	elements := parseHTMLElements(t, mock.Ctx.Response.Body())
 
-	assert.ElementsMatch(t, []string{"html", "head", "base", "meta", "meta", "meta", "meta", "link", "link", "title", "body", "noscript", "div", "script"}, elementNames(elements))
+	assert.ElementsMatch(t, []string{"html", "head", "base", "meta", "meta", "meta", "meta", "link", "link", "title", "body", "noscript", "div", "script", "link"}, elementNames(elements))
 
 	body := findElement(elements, "body")
 	require.NotNil(t, body)
