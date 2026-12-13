@@ -34,9 +34,12 @@ A client is held to a profile with the
 every client is held to one by default with the
 [security_profile](../../configuration/identity-providers/openid-connect/provider.md#security_profile) provider option.
 A client value overrides the provider value, and the client value `none` opts the client out of the provider value.
-When neither is configured the client is not held to a profile. The registration of every client held to a profile is
-checked at startup, as is whether the provider is configured so that the profile can be met, and Authelia refuses to
-start with an error describing each problem found.
+When neither is configured the client is not held to a profile. At startup Authelia checks the registration of every
+client held to a profile, including its `token_endpoint_auth_method` and the signing algorithms it is configured with,
+and checks for each `authelia_url` of the
+[session cookies](../../configuration/session/introduction.md#authelia_url) whether the provider is configured so that
+the profile can be met. Authelia refuses to start with an error describing each problem found, and an `authelia_url` is
+required to determine the issuer.
 
 The option holds each client to what the profile requires of that client, so clients held to different profiles, and
 clients which are not held to one, can share an Authelia instance. The provider wide options which the profiles rely on,
@@ -340,10 +343,10 @@ FAPI 1.0 is made up of [FAPI 1.0 Baseline] and [FAPI 1.0 Advanced], which are he
 `fapi1_advanced` values of the `security_profile` option respectively. The Advanced configuration in this section is
 exercised by the `OIDCConformanceFAPI` integration suite, which runs the `fapi1-advanced-final-test-plan` plan.
 
-The FAPI 1.0 specification does not permit access tokens in the URI query. Authelia does not check this for you, so
-leave
+The FAPI 1.0 specification does not permit access tokens in the URI query. Authelia refuses an access token in the URI
+query at runtime for the clients held to a profile, even when
 [enable_access_token_uri_query_parameter](../../configuration/identity-providers/openid-connect/provider.md#enable_access_token_uri_query_parameter)
-at its default `false`.
+is enabled, but it is recommended to leave that option at its default `false` anyway.
 
 Unlike FAPI 2.0, FAPI 1.0 does not prohibit refresh token rotation, so the examples omit
 `disable_refresh_token_rotation`.
@@ -375,6 +378,16 @@ identity_providers:
           - 'https://app.example.com/callback'
         response_types:
           - 'code'
+        token_endpoint_auth_method: 'private_key_jwt'
+        token_endpoint_auth_signing_alg: 'PS256'
+        jwks:
+          - key_id: 'example-ps256'
+            use: 'sig'
+            algorithm: 'PS256'
+            key: |
+              -----BEGIN PUBLIC KEY-----
+              MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...
+              -----END PUBLIC KEY-----
 ```
 
 ### Advanced {#fapi1-advanced}
@@ -468,6 +481,11 @@ Clients which push their authorization requests also set `require_pushed_authori
 `pkce_challenge_method` to `true`, `true`, and `S256` respectively. Clients which authenticate with mutual TLS use the
 `tls_client_auth` method in place of `private_key_jwt`, as shown in [Mutual TLS](#fapi1-mutual-tls). See
 [Message Signing](#fapi2-message-signing) for the options which sign request objects and responses.
+
+When [mtls](../../configuration/identity-providers/openid-connect/provider.md#mtls) is enabled and an endpoint alias is
+configured for the issuer, a `private_key_jwt` client assertion may also use the token endpoint or the pushed
+authorization request endpoint of that alias as its audience, in addition to the issuer and those endpoints of the
+issuer.
 
 The OpenID Foundation conformance suite sends request objects and client assertions without the JWT `typ` header, so the
 suite clients also enable the

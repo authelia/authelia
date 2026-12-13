@@ -1436,7 +1436,9 @@ deployments which expect a high request rate with `DPoP` bound Access Tokens sho
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables Demonstrating Proof of Possession functionality.
+Enables Demonstrating Proof of Possession functionality. Disabling it causes tokens and grants which are already bound
+by it to be rejected, with `invalid_grant` at the token endpoint, `invalid_token` when used as a bearer credential, and
+as inactive at the introspection endpoint.
 
 #### enforced
 
@@ -1572,7 +1574,9 @@ configured, and in [connection mode](../../../integration/openid-connect/oauth-2
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables Mutual-TLS functionality.
+Enables Mutual-TLS functionality. Disabling it causes tokens and grants which are already bound by it to be rejected,
+with `invalid_grant` at the token endpoint, `invalid_token` when used as a bearer credential, and as inactive at the
+introspection endpoint.
 
 #### enforced
 
