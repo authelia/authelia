@@ -94,6 +94,7 @@ var (
 		"fapi1-advanced-final-ensure-request-object-with-long-state":                     {Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-ensure-request-object-without-exp-fails":                   {Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-ensure-request-object-without-nbf-fails":                   {Screenshot: ConformanceScreenshotErrorPage},
+		"fapi1-advanced-final-ensure-request-object-without-scope-fails":                 {Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-ensure-request-object-without-redirect-uri-fails":          {Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-ensure-expired-request-object-fails":                       {Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-ensure-request-object-with-bad-aud-fails":                  {Screenshot: ConformanceScreenshotErrorPage},

@@ -581,6 +581,7 @@ func TestConformanceOverrides_ScreenshotEachPlaceholderModule(t *testing.T) {
 		"fapi1-advanced-final-ensure-request-object-with-long-state":                     ConformanceScreenshotErrorPage,
 		"fapi1-advanced-final-ensure-request-object-without-exp-fails":                   ConformanceScreenshotErrorPage,
 		"fapi1-advanced-final-ensure-request-object-without-nbf-fails":                   ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-scope-fails":                 ConformanceScreenshotErrorPage,
 		"fapi1-advanced-final-ensure-request-object-without-redirect-uri-fails":          ConformanceScreenshotErrorPage,
 		"fapi1-advanced-final-ensure-expired-request-object-fails":                       ConformanceScreenshotErrorPage,
 		"fapi1-advanced-final-ensure-request-object-with-bad-aud-fails":                  ConformanceScreenshotErrorPage,
