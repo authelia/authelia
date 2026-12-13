@@ -22,10 +22,26 @@ The OpenID Foundation [FAPI] working group publishes security profiles of OAuth 
 additional requirements on the authorization server, the client, and how they interact. This page lists the settings
 which make up a deployment of Authelia that meets each of the supported profiles.
 
-| Profile                   | Specification                     | Conformance Test Plan                    | Section            |
-| ------------------------- | --------------------------------- | ---------------------------------------- | ------------------ |
-| FAPI 2.0 Security Profile | [FAPI 2.0 Security Profile Final] | `fapi2-security-profile-final-test-plan` | [FAPI 2.0](#fapi2) |
-| FAPI 2.0 Message Signing  | [FAPI 2.0 Message Signing Final]  | `fapi2-message-signing-final-test-plan`  | [FAPI 2.0](#fapi2) |
+| Profile                   | Specification                     | Conformance Test Plan                    | `security_profile` | Section            |
+| ------------------------- | --------------------------------- | ---------------------------------------- | ------------------ | ------------------ |
+| FAPI 1.0 Baseline         | [FAPI 1.0 Baseline]               | None                                     | `fapi1_baseline`   | [FAPI 1.0](#fapi1) |
+| FAPI 1.0 Advanced         | [FAPI 1.0 Advanced]               | `fapi1-advanced-final-test-plan`         | `fapi1_advanced`   | [FAPI 1.0](#fapi1) |
+| FAPI 2.0 Security Profile | [FAPI 2.0 Security Profile Final] | `fapi2-security-profile-final-test-plan` | `fapi2`            | [FAPI 2.0](#fapi2) |
+| FAPI 2.0 Message Signing  | [FAPI 2.0 Message Signing Final]  | `fapi2-message-signing-final-test-plan`  | `fapi2`            | [FAPI 2.0](#fapi2) |
+
+A client is held to a profile with the
+[security_profile](../../configuration/identity-providers/openid-connect/clients.md#security_profile) client option, or
+every client is held to one by default with the
+[security_profile](../../configuration/identity-providers/openid-connect/provider.md#security_profile) provider option.
+A client value overrides the provider value, and the client value `none` opts the client out of the provider value.
+When neither is configured the client is not held to a profile. The registration of every client held to a profile is
+checked at startup, as is whether the provider is configured so that the profile can be met, and Authelia refuses to
+start with an error describing each problem found.
+
+The option holds each client to what the profile requires of that client, so clients held to different profiles, and
+clients which are not held to one, can share an Authelia instance. The provider wide options which the profiles rely on,
+such as [dpop](#fapi2-provider-configuration) and [mtls](#fapi2-mutual-tls), still apply to every client registered
+with the provider.
 
 The configuration on this page is exercised by integration suites which run the OpenID Foundation conformance suite test
 plans against Authelia. This is testing of the profiles and is not a claim of certification.
@@ -62,18 +78,14 @@ other protected resource to call.
 ### Provider Configuration {#fapi2-provider-configuration}
 
 {{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
-The `enforce_pkce`, `require_pushed_authorization_requests`, `require_pushed_authorization_requests_redirect_uri`,
-`dpop`, and `mtls` options are Issuer-wide. They apply to every client registered with the provider and not only to the
-clients which are intended to meet the profile. Clients which do not support these requirements will stop working.
+The `dpop` and `mtls` options are Issuer-wide. They apply to every client registered with the provider and not only to
+the clients which are held to the profile. Clients which do not support these requirements will stop working.
 {{< /callout >}}
 
 ```yaml {title="configuration.yml"}
 identity_providers:
   oidc:
     hmac_secret: 'insecure_secret_replace_me'
-    enforce_pkce: 'always'
-    require_pushed_authorization_requests: true
-    require_pushed_authorization_requests_redirect_uri: true
     dpop:
       enabled: true
       enforced: true
@@ -101,13 +113,15 @@ identity_providers:
           -----END CERTIFICATE-----
 ```
 
-| Option                                                                                                                                                                     | Requirement                                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| [enforce_pkce](../../configuration/identity-providers/openid-connect/provider.md#enforce_pkce)                                                                             | Section 5.3.2.2 requires PKCE with the `S256` code challenge method. `always` enforces it for every client.                               |
-| [require_pushed_authorization_requests](../../configuration/identity-providers/openid-connect/provider.md#require_pushed_authorization_requests)                           | Section 5.3.2.2 requires pushed authorization requests.                                                                                   |
-| [require_pushed_authorization_requests_redirect_uri](../../configuration/identity-providers/openid-connect/provider.md#require_pushed_authorization_requests_redirect_uri) | Section 5.3.2.2 requires the `redirect_uri` parameter in pushed authorization requests.                                                   |
-| [dpop](../../configuration/identity-providers/openid-connect/provider.md#dpop)                                                                                             | Section 5.3.2.1 requires sender constrained access tokens. Enabling and enforcing DPoP, along with the server provided nonce, does this.  |
-| [jwks](../../configuration/identity-providers/openid-connect/provider.md#jwks)                                                                                             | Section 5.4 does not permit `RS256` for FAPI clients, so a separate `PS256` key is needed for their ID Tokens, alongside the `RS256` key. |
+| Option                                                                         | Requirement                                                                                                                               |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [dpop](../../configuration/identity-providers/openid-connect/provider.md#dpop) | Section 5.3.2.1 requires sender constrained access tokens. Enabling and enforcing DPoP, along with the server provided nonce, does this.  |
+| [jwks](../../configuration/identity-providers/openid-connect/provider.md#jwks) | Section 5.4 does not permit `RS256` for FAPI clients, so a separate `PS256` key is needed for their ID Tokens, alongside the `RS256` key. |
+
+Pushed authorization requests with the `redirect_uri` parameter and PKCE with the `S256` code challenge method are
+required of each client by the `fapi2` security profile itself, see
+[Client Configuration](#fapi2-client-configuration), so the provider wide options for them are not needed. Authelia
+refuses to start when a client is held to the profile and neither DPoP nor mutual TLS is enabled.
 
 When the [Mutual TLS](#fapi2-mutual-tls) variant is used alongside DPoP the `enforced` option of `dpop` must be `false`, as it
 would require a DPoP proof from the Mutual TLS clients, and each DPoP client must set `dpop_bound_access_tokens` instead.
@@ -121,6 +135,20 @@ audience.
 
 ### Client Configuration {#fapi2-client-configuration}
 
+The `security_profile` option with the value `fapi2` holds the client to the FAPI 2.0 Security Profile. The client must
+be confidential and may only register the `code` response type, and the registration is checked at startup. For the
+requests the client makes the profile enforces that:
+
+- Authorization requests are pushed, include the `redirect_uri` parameter, use the `code` response type, and use PKCE
+  with the `S256` code challenge method.
+- The client authenticates with `private_key_jwt` or mutual TLS.
+- Access tokens are sender constrained, and are refused when presented unbound or in the URI query.
+- Refresh tokens are not rotated.
+- The JWTs the client sends and is issued are signed with a permitted algorithm, which are `PS256`, `ES256`, and
+  `EdDSA` using Ed25519.
+- Authorization responses include the `iss` parameter when an issuer is configured.
+- Authorization codes last at most 60 seconds.
+
 ```yaml {title="configuration.yml"}
 identity_providers:
   oidc:
@@ -128,6 +156,7 @@ identity_providers:
       - client_id: 'fapi2-example'
         client_name: 'FAPI 2.0 Example'
         public: false
+        security_profile: 'fapi2'
         redirect_uris:
           - 'https://app.example.com/callback'
         scopes:
@@ -142,9 +171,6 @@ identity_providers:
           - 'refresh_token'
         response_modes:
           - 'query'
-        require_pushed_authorization_requests: true
-        require_pkce: true
-        pkce_challenge_method: 'S256'
         dpop_bound_access_tokens: true
         disable_refresh_token_rotation: true
         token_endpoint_auth_method: 'private_key_jwt'
@@ -160,17 +186,15 @@ identity_providers:
               -----END PUBLIC KEY-----
 ```
 
-| Option                                                                                                                                          | Purpose                                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| [require_pushed_authorization_requests](../../configuration/identity-providers/openid-connect/clients.md#require_pushed_authorization_requests) | Requires this client to use pushed authorization requests.              |
-| [require_pkce](../../configuration/identity-providers/openid-connect/clients.md#require_pkce)                                                   | Requires PKCE for this client.                                          |
-| [pkce_challenge_method](../../configuration/identity-providers/openid-connect/clients.md#pkce_challenge_method)                                 | Requires the `S256` code challenge method.                              |
-| [token_endpoint_auth_method](../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_method)                       | Must be `private_key_jwt`.                                              |
-| [token_endpoint_auth_signing_alg](../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_signing_alg)             | The algorithm the client signs its assertions with.                     |
-| [id_token_signed_response_alg](../../configuration/identity-providers/openid-connect/clients.md#id_token_signed_response_alg)                   | Must be `PS256`, as `RS256` is not permitted.                           |
-| [dpop_bound_access_tokens](../../configuration/identity-providers/openid-connect/clients.md#dpop_bound_access_tokens)                           | Binds access tokens issued to this client to its DPoP key.              |
-| [disable_refresh_token_rotation](../../configuration/identity-providers/openid-connect/clients.md#disable_refresh_token_rotation)               | Keeps the refresh token rather than rotating it.                        |
-| [jwks](../../configuration/identity-providers/openid-connect/clients.md#jwks)                                                                   | The public keys used to verify the `private_key_jwt` client assertions. |
+| Option                                                                                                                              | Purpose                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [security_profile](../../configuration/identity-providers/openid-connect/clients.md#security_profile)                               | Must be `fapi2`, which requires PAR with `redirect_uri` and PKCE with `S256`. |
+| [token_endpoint_auth_method](../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_method)           | Must be `private_key_jwt`.                                                    |
+| [token_endpoint_auth_signing_alg](../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_signing_alg) | The algorithm the client signs its assertions with.                           |
+| [id_token_signed_response_alg](../../configuration/identity-providers/openid-connect/clients.md#id_token_signed_response_alg)       | Must be `PS256`, as `RS256` is not permitted.                                 |
+| [dpop_bound_access_tokens](../../configuration/identity-providers/openid-connect/clients.md#dpop_bound_access_tokens)               | Binds access tokens issued to this client to its DPoP key.                    |
+| [disable_refresh_token_rotation](../../configuration/identity-providers/openid-connect/clients.md#disable_refresh_token_rotation)   | Keeps the refresh token rather than rotating it.                              |
+| [jwks](../../configuration/identity-providers/openid-connect/clients.md#jwks)                                                       | The public keys used to verify the `private_key_jwt` client assertions.       |
 
 The client must authenticate using `private_key_jwt` with an algorithm permitted by section 5.4, such as `PS256` or
 `ES256`.
@@ -310,8 +334,156 @@ to `true`, which keeps the refresh token rather than issuing a new one with each
 is not a substitute: its maximum of `10 seconds` is shorter than the OpenID Foundation conformance suite waits before
 it reuses a rotated refresh token.
 
+## FAPI 1.0 {#fapi1}
+
+FAPI 1.0 is made up of [FAPI 1.0 Baseline] and [FAPI 1.0 Advanced], which are held to with the `fapi1_baseline` and
+`fapi1_advanced` values of the `security_profile` option respectively. The Advanced configuration in this section is
+exercised by the `OIDCConformanceFAPI` integration suite, which runs the `fapi1-advanced-final-test-plan` plan.
+
+### Baseline {#fapi1-baseline}
+
+There is no OpenID Foundation conformance suite test plan for FAPI 1.0 Baseline. It is enforced by the provider and is
+covered by unit tests.
+
+The `fapi1_baseline` value of the `security_profile` option holds the client to the following:
+
+- Authorization requests carry a `redirect_uri` using the `https` scheme, and the client must only register `https`
+  redirect URIs.
+- The `code` or `code id_token` response types are used.
+- PKCE is used with the `S256` code challenge method.
+- A `nonce` is required when the `openid` scope is requested, and a `state` is required otherwise.
+- Confidential clients authenticate with `tls_client_auth`, `self_signed_tls_client_auth`, `client_secret_jwt`, or
+  `private_key_jwt`, and public clients may use `none`.
+- Access tokens are not accepted in the URI query, so
+  [enable_access_token_uri_query_parameter](../../configuration/identity-providers/openid-connect/provider.md#enable_access_token_uri_query_parameter)
+  must remain `false`, which is the default.
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'fapi1-baseline-example'
+        client_name: 'FAPI 1.0 Baseline Example'
+        public: false
+        security_profile: 'fapi1_baseline'
+        redirect_uris:
+          - 'https://app.example.com/callback'
+        response_types:
+          - 'code'
+```
+
+### Advanced {#fapi1-advanced}
+
+The `fapi1_advanced` value of the `security_profile` option holds the client to everything in
+[Baseline](#fapi1-baseline) which applies to it, and the following:
+
+- The client is confidential and authenticates with `tls_client_auth`, `self_signed_tls_client_auth`, or
+  `private_key_jwt`.
+- Every authorization request, including those which are pushed, carries a signed request object which holds every
+  parameter, with the `aud` claim containing the issuer and the `nbf` and `exp` claims at most 60 minutes apart.
+- The `code id_token` response type is used, or the `code` response type with the `jwt` response mode.
+- Pushed authorization requests use PKCE with the `S256` code challenge method.
+- Access tokens are sender constrained using certificate bound access tokens.
+- The JWTs the client sends and is issued are signed with `PS256` or `ES256` only.
+
+The provider must have [mtls](#fapi1-mutual-tls) enabled, an issuer, and a signing key with a permitted algorithm in its
+[jwks](../../configuration/identity-providers/openid-connect/provider.md#jwks), which are checked at startup alongside
+the registration of each client held to the profile.
+
+The suite tests the four combinations of the following variants, with certificate bound access tokens in every one:
+
+| Client Authentication Type | Authorization Request Method | Response Mode    | Response Type   |
+| -------------------------- | ---------------------------- | ---------------- | --------------- |
+| `mtls`                     | `by_value`                   | `plain_response` | `code id_token` |
+| `mtls`                     | `pushed`                     | `jarm`           | `code`          |
+| `private_key_jwt`          | `by_value`                   | `jarm`           | `code`          |
+| `private_key_jwt`          | `pushed`                     | `plain_response` | `code id_token` |
+
+The client for a plain response, which sends `code id_token` in the fragment:
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'fapi1-advanced-example'
+        client_name: 'FAPI 1.0 Advanced Example'
+        public: false
+        security_profile: 'fapi1_advanced'
+        redirect_uris:
+          - 'https://app.example.com/callback'
+        scopes:
+          - 'openid'
+          - 'offline_access'
+          - 'profile'
+          - 'email'
+        response_types:
+          - 'code id_token'
+        grant_types:
+          - 'authorization_code'
+          - 'implicit'
+          - 'refresh_token'
+        response_modes:
+          - 'fragment'
+        token_endpoint_auth_method: 'private_key_jwt'
+        token_endpoint_auth_signing_alg: 'PS256'
+        id_token_signed_response_alg: 'PS256'
+        request_object_signing_alg: 'PS256'
+        require_signed_request_object: true
+        require_request_object_audience_and_lifetime: true
+        tls_client_certificate_bound_access_tokens: true
+        jwks:
+          - key_id: 'example-ps256'
+            use: 'sig'
+            algorithm: 'PS256'
+            key: |
+              -----BEGIN PUBLIC KEY-----
+              MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...
+              -----END PUBLIC KEY-----
+```
+
+The client for a signed JWT secured authorization response (JARM) uses the following in place of the response options
+above:
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'fapi1-advanced-example'
+        response_types:
+          - 'code'
+        grant_types:
+          - 'authorization_code'
+          - 'refresh_token'
+        response_modes:
+          - 'jwt'
+        authorization_signed_response_alg: 'PS256'
+```
+
+Clients which push their authorization requests also set `require_pushed_authorization_requests`, `require_pkce`, and
+`pkce_challenge_method` to `true`, `true`, and `S256` respectively. Clients which authenticate with mutual TLS use the
+`tls_client_auth` method in place of `private_key_jwt`, as shown in [Mutual TLS](#fapi1-mutual-tls). See
+[Message Signing](#fapi2-message-signing) for the options which sign request objects and responses.
+
+The OpenID Foundation conformance suite sends request objects and client assertions without the JWT `typ` header, so the
+suite clients also enable the
+[request_object_jwt_validation_header_allow_empty_type](../../configuration/identity-providers/openid-connect/clients.md#request_object_jwt_validation_header_allow_empty_type)
+and
+[client_assertion_jwt_validation_header_allow_empty_type](../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_empty_type)
+options, which are described in the [FAPI 2.0](#fapi2-client-configuration) section.
+
+### Mutual TLS {#fapi1-mutual-tls}
+
+FAPI 1.0 Advanced requires certificate bound access tokens, so the provider must have `mtls` enabled whichever client
+authentication method is used, and the clients must set `tls_client_certificate_bound_access_tokens` to `true`. The
+provider configuration, the proxy, and the client options for `tls_client_auth` are the same as those described in the
+FAPI 2.0 [Mutual TLS](#fapi2-mutual-tls) section, and in the
+[OAuth 2.0 Mutual-TLS Client Authentication and Binding](oauth-2.0-mutual-tls-client-authentication-and-binding.md)
+guide.
+
 [BCP 195]: https://www.rfc-editor.org/info/bcp195
 [FAPI]: https://openid.net/wg/fapi/
+[FAPI 1.0 Baseline]: https://openid.net/specs/openid-financial-api-part-1-1_0.html
+[FAPI 1.0 Advanced]: https://openid.net/specs/openid-financial-api-part-2-1_0.html
 [FAPI 2.0 Security Profile Final]: https://openid.net/specs/fapi-security-profile-2_0-final.html
 [FAPI 2.0 Message Signing Final]: https://openid.net/specs/fapi-message-signing-2_0-final.html
 [RFC8705]: https://datatracker.ietf.org/doc/html/rfc8705

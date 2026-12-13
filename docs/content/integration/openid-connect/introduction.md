@@ -672,6 +672,8 @@ either implemented, have our eye on, or are refusing to implement.
 |                                OAuth 2.0 Authorization Server Issuer Identification                                |   Complete    |                                              [RFC9207]                                              |
 |                                       OAuth 2.0 Protected Resource Metadata                                        |     None      |                                              [RFC9728]                                              |
 |                                 OAuth 2.0 JWT Secured Authorization Response Mode                                  |   Complete    |                                          [OpenID 1.0 JARM]                                          |
+|                                                [FAPI 1.0] Baseline                                                 | Complete[^9]  |                                   [OpenID 1.0 FAPI 1.0 Baseline]                                    |
+|                                                [FAPI 1.0] Advanced                                                 | Complete[^8]  |                                   [OpenID 1.0 FAPI 1.0 Advanced]                                    |
 |                                            [FAPI 2.0] Security Profile                                             | Complete[^6]  |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
 |                                             [FAPI 2.0] Message Signing                                             | Complete[^6]  |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
 |                                             [FAPI 2.0] Attacker Model                                              | Complete[^7]  |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
@@ -724,6 +726,16 @@ either implemented, have our eye on, or are refusing to implement.
     The Attacker Model is not implemented directly. It defines the threats the Security Profile is designed to protect
     against, which Authelia meets by implementing the Security Profile.
 
+[^8]:
+    The FAPI 1.0 Advanced test plan of the OpenID Foundation conformance suite passes in full against Authelia with the
+    four variants of client authentication type, authorization request method, and response mode listed in the
+    [FAPI 1.0](security-profiles.md#fapi1) section of the [Security Profiles](security-profiles.md) guide.
+
+[^9]:
+    FAPI 1.0 Baseline is enforced by the provider and covered by unit tests, as the OpenID Foundation has not published
+    a conformance suite test plan for it. See the [FAPI 1.0](security-profiles.md#fapi1) section of the
+    [Security Profiles](security-profiles.md) guide.
+
 [ID Token]: https://openid.net/specs/openid-connect-core-1_0.html#IDToken
 [Access Token]: https://datatracker.ietf.org/doc/html/rfc6749#section-1.4
 [Refresh Token]: https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokens
@@ -761,7 +773,10 @@ either implemented, have our eye on, or are refusing to implement.
 [JWT Secured Authorization Response Mode for OAuth 2.0 (JARM)]: https://openid.net/specs/oauth-v2-jarm.html
 [RFC9207: OAuth 2.0 Authorization Server Issuer Identification]: https://datatracker.ietf.org/doc/html/rfc9207
 [OpenID Connect 1.0 User Registration]: https://openid.net/specs/openid-connect-prompt-create-1_0.html
+[FAPI 1.0]: https://oauth.net/fapi/
 [FAPI 2.0]: https://oauth.net/fapi/
+[OpenID 1.0 FAPI 1.0 Baseline]: https://openid.net/specs/openid-financial-api-part-1-1_0.html
+[OpenID 1.0 FAPI 1.0 Advanced]: https://openid.net/specs/openid-financial-api-part-2-1_0.html
 [OpenID 1.0 FAPI 2.0 Security Profile]: https://openid.bitbucket.io/fapi/fapi-2_0-security-profile.html
 [OpenID 1.0 FAPI 2.0 Message Signing]: https://openid.bitbucket.io/fapi/fapi-2_0-message-signing.html
 [OpenID 1.0 FAPI 2.0 Attacker Model]: https://openid.bitbucket.io/fapi/fapi-2_0-attacker-model.html
