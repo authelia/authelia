@@ -17,16 +17,16 @@ import (
 )
 
 const (
-	oidcConformanceFAPI2SuiteName   = "OIDCConformanceFAPI2"
-	oidcConformanceFAPI2PlansFile   = "conformance-fapi2-plans.json"
-	oidcConformanceFAPI2ClientsFile = "conformance-fapi2-clients.yml"
+	oidcConformanceFAPISuiteName   = "OIDCConformanceFAPI"
+	oidcConformanceFAPIPlansFile   = "conformance-fapi-plans.json"
+	oidcConformanceFAPIClientsFile = "conformance-fapi-clients.yml"
 
-	// oidcConformanceFAPI2MutualTLSURL is the base URL of the mutual TLS endpoint aliases, which is served by a listener
+	// oidcConformanceFAPIMutualTLSURL is the base URL of the mutual TLS endpoint aliases, which is served by a listener
 	// requesting the client certificate.
-	oidcConformanceFAPI2MutualTLSURL = "https://mtls.example.com:8080"
+	oidcConformanceFAPIMutualTLSURL = "https://mtls.example.com:8080"
 )
 
-func oidcConformanceFAPI2Generate() (err error) {
+func oidcConformanceFAPIGenerate() (err error) {
 	suiteURL, err := url.ParseRequestURI(oidcConformanceBaseURL)
 	if err != nil {
 		return err
@@ -37,7 +37,7 @@ func oidcConformanceFAPI2Generate() (err error) {
 		return err
 	}
 
-	mutualTLSURL, err := url.ParseRequestURI(oidcConformanceFAPI2MutualTLSURL)
+	mutualTLSURL, err := url.ParseRequestURI(oidcConformanceFAPIMutualTLSURL)
 	if err != nil {
 		return err
 	}
@@ -74,24 +74,24 @@ func oidcConformanceFAPI2Generate() (err error) {
 		clients.IdentityProviders.OIDC.MTLS = &oidcConformanceMTLS{TrustAnchors: strings.Join(trustAnchors, "")}
 	}
 
-	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceFAPI2ClientsFile), clients); err != nil {
+	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceFAPIClientsFile), clients); err != nil {
 		return err
 	}
 
-	return oidcConformanceWriteJSON(SuiteTmpPath(oidcConformanceFAPI2PlansFile), plans)
+	return oidcConformanceWriteJSON(SuiteTmpPath(oidcConformanceFAPIPlansFile), plans)
 }
 
-func oidcConformanceFAPI2ComposeFiles(mongodbHost string) []string {
-	return oidcConformanceComposeFilesWith("internal/suites/OIDCConformanceFAPI2/compose.yml", mongodbHost)
+func oidcConformanceFAPIComposeFiles(mongodbHost string) []string {
+	return oidcConformanceComposeFilesWith("internal/suites/OIDCConformanceFAPI/compose.yml", mongodbHost)
 }
 
 func init() {
 	mongodbHost := os.Getenv(oidcConformanceMongoDBHostEnv)
 
-	dockerEnvironment := NewDockerEnvironment(oidcConformanceFAPI2ComposeFiles(mongodbHost))
+	dockerEnvironment := NewDockerEnvironment(oidcConformanceFAPIComposeFiles(mongodbHost))
 
 	setup := func(suitePath string) (err error) {
-		if err = oidcConformanceFAPI2Generate(); err != nil {
+		if err = oidcConformanceFAPIGenerate(); err != nil {
 			return err
 		}
 
@@ -99,7 +99,7 @@ func init() {
 			return err
 		}
 
-		if err = waitUntilAutheliaIsReady(dockerEnvironment, oidcConformanceFAPI2SuiteName); err != nil {
+		if err = waitUntilAutheliaIsReady(dockerEnvironment, oidcConformanceFAPISuiteName); err != nil {
 			return err
 		}
 
@@ -130,7 +130,7 @@ func init() {
 		return dockerEnvironment.Down()
 	}
 
-	GlobalRegistry.Register(oidcConformanceFAPI2SuiteName, Suite{
+	GlobalRegistry.Register(oidcConformanceFAPISuiteName, Suite{
 		SetUp:           setup,
 		SetUpTimeout:    3 * time.Minute,
 		OnSetupTimeout:  displayLogs,

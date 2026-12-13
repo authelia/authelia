@@ -22,25 +22,25 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc/conformance"
 )
 
-func TestOIDCConformanceFAPI2Suite(t *testing.T) {
+func TestOIDCConformanceFAPISuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")
 	}
 
-	suite.Run(t, NewOIDCConformanceFAPI2Suite())
+	suite.Run(t, NewOIDCConformanceFAPISuite())
 }
 
-func TestOIDCConformanceFAPI2GenerateRoundTrip(t *testing.T) {
+func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 	t.Setenv("SUITE_TMP_PATH", t.TempDir())
 
-	require.NoError(t, oidcConformanceFAPI2Generate())
+	require.NoError(t, oidcConformanceFAPIGenerate())
 
-	plans, err := oidcConformanceReadPlans(oidcConformanceFAPI2PlansFile)
+	plans, err := oidcConformanceReadPlans(oidcConformanceFAPIPlansFile)
 	require.NoError(t, err)
 
 	require.Len(t, plans, 4)
 
-	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPI2ClientsFile))
+	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPIClientsFile))
 	require.NoError(t, err)
 
 	clients := &oidcConformanceClients{}
@@ -138,7 +138,7 @@ func TestOIDCConformanceFAPI2GenerateRoundTrip(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
-func TestOIDCConformanceFAPI2PortalMutualTLS(t *testing.T) {
+func TestOIDCConformanceFAPIPortalMutualTLS(t *testing.T) {
 	data, err := os.ReadFile("example/compose/nginx/portal/nginx.conf")
 	require.NoError(t, err)
 
@@ -195,7 +195,7 @@ func TestOIDCConformanceFAPI2PortalMutualTLS(t *testing.T) {
 	assert.Contains(t, string(compose), "- mtls.example.com\n")
 }
 
-func TestOIDCConformanceFAPI2ComposeFiles(t *testing.T) {
+func TestOIDCConformanceFAPIComposeFiles(t *testing.T) {
 	testCases := []struct {
 		name     string
 		host     string
@@ -206,7 +206,7 @@ func TestOIDCConformanceFAPI2ComposeFiles(t *testing.T) {
 			"",
 			[]string{
 				"internal/suites/compose.yml",
-				"internal/suites/OIDCConformanceFAPI2/compose.yml",
+				"internal/suites/OIDCConformanceFAPI/compose.yml",
 				"internal/suites/example/compose/authelia/compose.backend.{}.yml",
 				"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 				"internal/suites/example/compose/nginx/backend/compose.yml",
@@ -222,7 +222,7 @@ func TestOIDCConformanceFAPI2ComposeFiles(t *testing.T) {
 			"mongodb.example.com",
 			[]string{
 				"internal/suites/compose.yml",
-				"internal/suites/OIDCConformanceFAPI2/compose.yml",
+				"internal/suites/OIDCConformanceFAPI/compose.yml",
 				"internal/suites/example/compose/authelia/compose.backend.{}.yml",
 				"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 				"internal/suites/example/compose/nginx/backend/compose.yml",
@@ -236,45 +236,45 @@ func TestOIDCConformanceFAPI2ComposeFiles(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, oidcConformanceFAPI2ComposeFiles(tc.host))
+			assert.Equal(t, tc.expected, oidcConformanceFAPIComposeFiles(tc.host))
 		})
 	}
 }
 
-var conformanceFAPI2AcceptedWarnings = map[string]string{}
+var conformanceFAPIAcceptedWarnings = map[string]string{}
 
-// OIDCConformanceFAPI2Suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and
+// OIDCConformanceFAPISuite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and
 // Message Signing plans against Authelia.
-type OIDCConformanceFAPI2Suite struct {
+type OIDCConformanceFAPISuite struct {
 	*ConformanceSuite
 }
 
-// NewOIDCConformanceFAPI2Suite returns a new *OIDCConformanceFAPI2Suite.
-func NewOIDCConformanceFAPI2Suite() *OIDCConformanceFAPI2Suite {
-	return &OIDCConformanceFAPI2Suite{
-		ConformanceSuite: NewConformanceSuite(oidcConformanceFAPI2SuiteName, oidcConformanceFAPI2PlansFile, conformanceFAPI2AcceptedWarnings),
+// NewOIDCConformanceFAPISuite returns a new *OIDCConformanceFAPISuite.
+func NewOIDCConformanceFAPISuite() *OIDCConformanceFAPISuite {
+	return &OIDCConformanceFAPISuite{
+		ConformanceSuite: NewConformanceSuite(oidcConformanceFAPISuiteName, oidcConformanceFAPIPlansFile, conformanceFAPIAcceptedWarnings),
 	}
 }
 
 // TestFAPI2SecurityProfile runs the FAPI 2.0 Security Profile plan.
-func (s *OIDCConformanceFAPI2Suite) TestFAPI2SecurityProfile() {
+func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfile() {
 	s.assertPlan(conformance.NameFAPI2SecurityProfile)
 }
 
 // TestFAPI2MessageSigning runs the FAPI 2.0 Message Signing plan.
-func (s *OIDCConformanceFAPI2Suite) TestFAPI2MessageSigning() {
+func (s *OIDCConformanceFAPISuite) TestFAPI2MessageSigning() {
 	s.assertPlan(conformance.NameFAPI2MessageSigning)
 }
 
 // TestFAPI2SecurityProfileMutualTLS runs the FAPI 2.0 Security Profile plan with mutual TLS client authentication and
 // certificate-bound tokens.
-func (s *OIDCConformanceFAPI2Suite) TestFAPI2SecurityProfileMutualTLS() {
+func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfileMutualTLS() {
 	s.assertPlan(conformance.NameFAPI2SecurityProfileMTLS)
 }
 
 // TestFAPI2MessageSigningMutualTLS runs the FAPI 2.0 Message Signing plan with mutual TLS client authentication and
 // certificate-bound tokens.
-func (s *OIDCConformanceFAPI2Suite) TestFAPI2MessageSigningMutualTLS() {
+func (s *OIDCConformanceFAPISuite) TestFAPI2MessageSigningMutualTLS() {
 	s.assertPlan(conformance.NameFAPI2MessageSigningMTLS)
 }
 

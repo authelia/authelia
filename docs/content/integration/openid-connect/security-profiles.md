@@ -34,7 +34,7 @@ plans against Authelia. This is testing of the profiles and is not a claim of ce
 
 FAPI 2.0 is made up of the [FAPI 2.0 Security Profile Final], and [FAPI 2.0 Message Signing Final] which extends it with
 signed authorization requests and responses. The configuration in this section is exercised by the
-`OIDCConformanceFAPI2` integration suite.
+`OIDCConformanceFAPI` integration suite.
 
 ### Supported Variants {#fapi2-supported-variants}
 

@@ -104,10 +104,10 @@ if [[ "${BUILDKITE_LABEL}" =~ :chrome: ]]; then
       CONTAINER="integration-oidcconformance"
       FILE="internal/suites/OIDCConformance/compose.yml"
       ;;
-    OIDCConformanceFAPI2)
+    OIDCConformanceFAPI)
       BUILD_FLAG="${BUILD_OIDCCONFORMANCE}"
       CONTAINER="integration-oidcconformance"
-      FILE="internal/suites/OIDCConformanceFAPI2/compose.yml"
+      FILE="internal/suites/OIDCConformanceFAPI/compose.yml"
       ;;
   esac
   [[ "${BUILD_FLAG}" == "true" ]] && INTEGRATION
