@@ -192,5 +192,3 @@ func TestOpenIDConnectUserinfoAccessTokenURIQueryParameter(t *testing.T) {
 		})
 	}
 }
-
-const testOIDCUserinfoEndpoint = "https://login.example.com:8080/api/oidc/userinfo"

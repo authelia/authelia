@@ -11,8 +11,6 @@ import (
 
 var pamSuiteName = "PAM"
 
-const pamTOTPSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" //nolint:gosec // Test fixture TOTP secret, not a real credential.
-
 var pamDockerEnvironment = NewDockerEnvironment([]string{
 	"internal/suites/compose.yml",
 	"internal/suites/PAM/compose.yml",

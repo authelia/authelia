@@ -409,13 +409,6 @@ func TestIsTrustedPeer(t *testing.T) {
 	}
 }
 
-type testAddr struct {
-	network, address string
-}
-
-func (a *testAddr) Network() string { return a.network }
-func (a *testAddr) String() string  { return a.address }
-
 func TestNewTrustedProxiesAuthz(t *testing.T) {
 	_, network, err := net.ParseCIDR("10.0.0.0/8")
 	require.NoError(t, err)
@@ -470,3 +463,11 @@ func TestNewTrustedProxiesAuthz(t *testing.T) {
 	assert.Nil(t, NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{Enable: true}, schema.AuthzImplementationExtAuthz))
 	assert.Nil(t, NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{}, schema.AuthzImplementationForwardAuth))
 }
+
+type testAddr struct {
+	network, address string
+}
+
+func (a *testAddr) Network() string { return a.network }
+
+func (a *testAddr) String() string { return a.address }

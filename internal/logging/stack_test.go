@@ -77,47 +77,6 @@ func TestStackHookLevels(t *testing.T) {
 	assert.Equal(t, logrus.AllLevels, stackHook{}.Levels())
 }
 
-func fireStackHook(t *testing.T, hook stackHook, fields logrus.Fields) logrus.Fields {
-	t.Helper()
-
-	logger := logrus.New()
-	logger.SetOutput(&bytes.Buffer{})
-	logger.SetLevel(logrus.TraceLevel)
-	logger.AddHook(hook)
-
-	var captured logrus.Fields
-
-	logger.AddHook(&stackCaptureHook{fields: &captured})
-
-	if fields == nil {
-		logger.Error("example")
-	} else {
-		logger.WithFields(fields).Error("example")
-	}
-
-	return captured
-}
-
-type stackCaptureHook struct {
-	fields *logrus.Fields
-}
-
-func (h *stackCaptureHook) Levels() []logrus.Level {
-	return logrus.AllLevels
-}
-
-func (h *stackCaptureHook) Fire(entry *logrus.Entry) error {
-	fields := logrus.Fields{}
-
-	for k, v := range entry.Data {
-		fields[k] = v
-	}
-
-	*h.fields = fields
-
-	return nil
-}
-
 func TestStackHookFire(t *testing.T) {
 	testCases := []struct {
 		name      string
@@ -221,4 +180,45 @@ func TestStackHookJSONShape(t *testing.T) {
 	assert.Contains(t, trace[0], "File")
 	assert.Contains(t, trace[0], "Line")
 	assert.Contains(t, trace[0], "Name")
+}
+
+func fireStackHook(t *testing.T, hook stackHook, fields logrus.Fields) logrus.Fields {
+	t.Helper()
+
+	logger := logrus.New()
+	logger.SetOutput(&bytes.Buffer{})
+	logger.SetLevel(logrus.TraceLevel)
+	logger.AddHook(hook)
+
+	var captured logrus.Fields
+
+	logger.AddHook(&stackCaptureHook{fields: &captured})
+
+	if fields == nil {
+		logger.Error("example")
+	} else {
+		logger.WithFields(fields).Error("example")
+	}
+
+	return captured
+}
+
+type stackCaptureHook struct {
+	fields *logrus.Fields
+}
+
+func (h *stackCaptureHook) Levels() []logrus.Level {
+	return logrus.AllLevels
+}
+
+func (h *stackCaptureHook) Fire(entry *logrus.Entry) error {
+	fields := logrus.Fields{}
+
+	for k, v := range entry.Data {
+		fields[k] = v
+	}
+
+	*h.fields = fields
+
+	return nil
 }

@@ -673,18 +673,6 @@ func TestHandleOAuth2AuthorizationConsentModePreConfiguredMisc(t *testing.T) {
 	})
 }
 
-var (
-	preConfClient = &oidc.RegisteredClient{
-		ID:            testValue,
-		ConsentPolicy: oidc.ClientConsentPolicy{Mode: oidc.ClientConsentModePreConfigured},
-	}
-
-	preConfChallenge = uuid.MustParse("11303e1f-f8af-436a-9a72-c7361bfc9f37")
-	preConfSubject   = uuid.MustParse("e79b6494-8852-4439-860c-159f2cba83dc")
-
-	preConfIssuer = &url.URL{Scheme: "https", Host: "auth.example.com"}
-)
-
 func expectPreConfigRows(t *testing.T, mock *mocks.MockAutheliaCtx, configs ...model.OAuth2ConsentPreConfig) {
 	t.Helper()
 

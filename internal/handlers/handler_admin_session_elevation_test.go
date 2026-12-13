@@ -1786,11 +1786,6 @@ func TestAdminSessionElevationDELETE(t *testing.T) {
 	}
 }
 
-const (
-	testBodyAdminElevationReauthentication = `{"status":"KO","data":{"admin_elevation":false,"first_factor":false,"second_factor":false,"reauthentication":true}}`
-	testBodyAdminElevationSecondFactor     = `{"status":"KO","data":{"admin_elevation":false,"first_factor":false,"second_factor":true,"reauthentication":false}}`
-)
-
 func newTestAdminElevatedSession(requireSecondFactor bool, mode string) schema.AdministrationElevatedSession {
 	return schema.AdministrationElevatedSession{
 		CodeLifespan:             5 * time.Minute,

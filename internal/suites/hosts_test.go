@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build !externalsuites
-// +build !externalsuites
 
 package suites
 
@@ -50,7 +49,6 @@ func TestHostResolverRulesShouldMapEveryEntry(t *testing.T) {
 	assert.Contains(t, rules, "MAP ssh.example.com 10.240.2.130")
 	assert.Contains(t, rules, "MAP local.example.com 127.0.0.1")
 
-	// One rule per entry, so no ordering rule of Chrome's has to be relied on.
 	require.Len(t, strings.Split(rules, ","), len(HostEntries()))
 }
 

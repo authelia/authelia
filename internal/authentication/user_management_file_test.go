@@ -1687,9 +1687,3 @@ type lookupErrorDatabase struct {
 func (d *lookupErrorDatabase) GetUserDetails(username string) (details FileUserDatabaseUserDetails, err error) {
 	return details, errors.New("lookup failed")
 }
-
-var UserDatabaseContentExternalUser = append(append([]byte{}, UserDatabaseContent...), []byte(`
-  external:
-    displayname: "External"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-`)...)

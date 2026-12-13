@@ -1332,30 +1332,6 @@ func TestLoadXEnvCLIConfigValues(t *testing.T) {
 	})
 }
 
-type TestX509SystemCertPoolFactory struct {
-	pool *x509.CertPool
-	err  error
-}
-
-func (f *TestX509SystemCertPoolFactory) SystemCertPool() (*x509.CertPool, error) {
-	return f.pool, f.err
-}
-
-type failingStringWriter struct {
-	failAt int
-	calls  int
-}
-
-func (w *failingStringWriter) WriteString(s string) (int, error) {
-	defer func() { w.calls++ }()
-
-	if w.calls == w.failAt {
-		return 0, fmt.Errorf("write failed")
-	}
-
-	return len(s), nil
-}
-
 func TestExportJSONSchemaNamesArePublished(t *testing.T) {
 	for _, name := range []string{jsonSchemaNameExportsTOTP, jsonSchemaNameExportsWebAuthn, jsonSchemaNameExportsIdentifiers} {
 		t.Run(name, func(t *testing.T) {
@@ -1545,4 +1521,28 @@ func TestRootCmdDeprecatedFiltersFlagIsHidden(t *testing.T) {
 
 	assert.NotContains(t, buf.String(), cmdFlagNameConfigExpFilters)
 	assert.Contains(t, buf.String(), cmdFlagNameConfigFilters)
+}
+
+type TestX509SystemCertPoolFactory struct {
+	pool *x509.CertPool
+	err  error
+}
+
+func (f *TestX509SystemCertPoolFactory) SystemCertPool() (*x509.CertPool, error) {
+	return f.pool, f.err
+}
+
+type failingStringWriter struct {
+	failAt int
+	calls  int
+}
+
+func (w *failingStringWriter) WriteString(s string) (int, error) {
+	defer func() { w.calls++ }()
+
+	if w.calls == w.failAt {
+		return 0, fmt.Errorf("write failed")
+	}
+
+	return len(s), nil
 }

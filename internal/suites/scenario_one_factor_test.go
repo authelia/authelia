@@ -16,6 +16,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunOneFactor(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, New1FAScenario())
+}
+
 type OneFactorScenario struct {
 	*RodSuite
 }
@@ -134,12 +142,4 @@ func (s *OneFactorScenario) TestShouldDenyAccessOnForbidden() {
 	s.doVisit(s.T(), s.Context(ctx), targetURL)
 
 	s.verifyIsDeny(s.T(), s.Context(ctx))
-}
-
-func TestRunOneFactor(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, New1FAScenario())
 }

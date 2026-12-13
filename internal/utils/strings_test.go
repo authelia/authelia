@@ -254,7 +254,6 @@ func TestStringJoinDelimitedEscaped(t *testing.T) {
 
 			assert.Equal(t, tc.want, actual)
 
-			// Ensure splitting again also works fine.
 			split := StringSplitDelimitedEscaped(actual, tc.delimiter)
 
 			assert.Equal(t, tc.have, split)

@@ -771,42 +771,6 @@ func TestNewUser(t *testing.T) {
 	}
 }
 
-const userDetailsExtendedJSONFixture = `{
-	"username": "john",
-	"display_name": "John Smith",
-	"mail": ["john@example.com", "john.smith@example.com"],
-	"groups": ["admins", "dev"],
-	"given_name": "John",
-	"family_name": "Smith",
-	"middle_name": "Jacob",
-	"common_name": "John Jacob Smith",
-	"nickname": "Johnny",
-	"profile": "https://example.com/profile",
-	"picture": "https://example.com/picture.png",
-	"website": "https://example.com",
-	"gender": "male",
-	"birthdate": "1990-01-02",
-	"zoneinfo": "Australia/Melbourne",
-	"locale": "en-AU",
-	"phone_number": "+61 400 000 000",
-	"phone_extension": "1234",
-	"address": {
-		"street_address": "1 Example St",
-		"locality": "Melbourne",
-		"region": "VIC",
-		"postal_code": "3000",
-		"country": "AU"
-	},
-	"extra": {"example": "value"},
-	"last_logged_in": "2026-01-02T03:04:05Z",
-	"last_password_change": "2026-01-03T03:04:05Z",
-	"user_created_at": "2026-01-01T03:04:05Z",
-	"method": "webauthn",
-	"has_totp": true,
-	"has_webauthn": true,
-	"has_duo": true
-}`
-
 func newUserDetailsExtendedJSONFixture(t *testing.T) *UserDetailsExtended {
 	t.Helper()
 

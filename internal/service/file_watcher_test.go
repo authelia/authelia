@@ -433,28 +433,6 @@ func TestFileWatcherRunShouldRecoverFromPanics(t *testing.T) {
 	service.Shutdown()
 }
 
-func testLogHasEntry(hook *test.Hook, level logrus.Level, message string) bool {
-	for _, entry := range hook.AllEntries() {
-		if entry.Level == level && entry.Message == message {
-			return true
-		}
-	}
-
-	return false
-}
-
-type testErrWatcher struct {
-	critical bool
-}
-
-func (e *testErrWatcher) Error() string {
-	return "failed to reload"
-}
-
-func (e *testErrWatcher) WatcherReloadErrorCritical() bool {
-	return e.critical
-}
-
 func TestNewFileWatcherShouldNotLeakTheWatcherOnFailureToAddPath(t *testing.T) {
 	dir := t.TempDir()
 
@@ -639,16 +617,43 @@ func TestFileWatcherPathsIsMatch(t *testing.T) {
 	}
 }
 
+func testLogHasEntry(hook *test.Hook, level logrus.Level, message string) bool {
+	for _, entry := range hook.AllEntries() {
+		if entry.Level == level && entry.Message == message {
+			return true
+		}
+	}
+
+	return false
+}
+
+type testErrWatcher struct {
+	critical bool
+}
+
+func (e *testErrWatcher) Error() string {
+	return "failed to reload"
+}
+
+func (e *testErrWatcher) WatcherReloadErrorCritical() bool {
+	return e.critical
+}
+
 type testFileInfo struct {
 	dir bool
 }
 
-func (i testFileInfo) Name() string       { return "" }
-func (i testFileInfo) Size() int64        { return 0 }
-func (i testFileInfo) Mode() os.FileMode  { return 0 }
+func (i testFileInfo) Name() string { return "" }
+
+func (i testFileInfo) Size() int64 { return 0 }
+
+func (i testFileInfo) Mode() os.FileMode { return 0 }
+
 func (i testFileInfo) ModTime() time.Time { return time.Time{} }
-func (i testFileInfo) IsDir() bool        { return i.dir }
-func (i testFileInfo) Sys() any           { return nil }
+
+func (i testFileInfo) IsDir() bool { return i.dir }
+
+func (i testFileInfo) Sys() any { return nil }
 
 type testReloader struct {
 	count      atomic.Int32

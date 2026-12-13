@@ -912,14 +912,6 @@ func assertTestAdminResetRateLimiters(t *testing.T, config *schema.Configuration
 	}
 }
 
-const (
-	testResetRouteStart  = "POST /api/reset-password/identity/start"
-	testResetRouteFinish = "POST /api/reset-password/identity/finish"
-	testResetRoutePOST   = "POST /api/reset-password"
-	testResetRouteDELETE = "DELETE /api/reset-password"
-	testResetRouteAdmin  = "POST /api/admin/users/{username}/password/reset"
-)
-
 func newTestResetRoutesAssertion(expected ...string) func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
 	return func(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
 		r, err := newRouterMain(config, providers)

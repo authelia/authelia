@@ -23,6 +23,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
+func TestPAMSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewPAMSuite())
+}
+
 type PAMSuite struct {
 	*RodSuite
 }
@@ -52,6 +60,175 @@ func (s *PAMSuite) TearDownSuite() {
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+func (s *PAMSuite) seedUserTOTP(username string) {
+	output, err := pamDockerEnvironment.Exec("authelia-backend", []string{
+		"authelia", "storage", "user", "totp", "generate", username,
+		"--force",
+		"--secret", pamTOTPSecret,
+		"--config=/config/configuration.yml",
+	})
+	s.Require().NoError(err, "failed to seed TOTP for %s: %s", username, output)
+
+	ctx := context.Background()
+
+	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
+	s.Require().NoError(err)
+	s.Require().NoError(provider.SavePreferred2FAMethod(ctx, username, "totp"))
+
+	s.SetOneTimePassword(username, RodSuiteCredentialOneTimePassword{
+		Secret: pamTOTPSecret,
+		ValidationOptions: totp.ValidateOpts{
+			Period:    30,
+			Skew:      1,
+			Digits:    otp.DigitsSix,
+			Algorithm: otp.AlgorithmSHA1,
+		},
+	})
+}
+
+func (s *PAMSuite) setPAMAuthLevel(authLevel string) {
+	var source string
+
+	switch authLevel {
+	case "1FA":
+		source = "authelia-1fa"
+	case "2FA":
+		source = "authelia-2fa"
+	case "1FA+2FA":
+		source = "authelia-1fa2fa"
+	case "device-auth":
+		source = "authelia-device-auth"
+	case "device-auth-bind":
+		source = "authelia-device-auth-bind"
+	default:
+		s.T().Fatalf("unknown auth level: %s", authLevel)
+	}
+
+	out, err := pamDockerEnvironment.Exec("pam", []string{"cp", "/etc/pam.d/" + source, "/etc/pam.d/sshd"})
+	s.Require().NoError(err, "failed to set PAM auth-level=%s: %s", authLevel, out)
+}
+
+func (s *PAMSuite) pamLogsSince(since time.Time) string {
+	logs, err := pamDockerEnvironment.Logs("pam", []string{"--since", since.UTC().Format(time.RFC3339Nano)})
+	s.Require().NoError(err, "failed to fetch pam container logs")
+
+	return logs
+}
+
+//nolint:unparam // user is part of the helper's interface, reserved for future tests.
+func (s *PAMSuite) sshLogin(ctx context.Context, user string, responses []string) (string, error) {
+	next := 0
+
+	cfg := &ssh.ClientConfig{
+		User: user,
+		Auth: []ssh.AuthMethod{
+			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
+				answers := make([]string, len(questions))
+
+				for i := range questions {
+					if next >= len(responses) {
+						return nil, errors.New("ran out of responses for prompts")
+					}
+
+					answers[i] = responses[next]
+					next++
+				}
+
+				return answers, nil
+			}),
+		},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // Test environment only.
+		Timeout:         contextDialTimeout(ctx, 10*time.Second),
+	}
+
+	client, err := dialSSHContext(ctx, "ssh.example.com:22", cfg)
+	if err != nil {
+		return err.Error(), err
+	}
+
+	defer client.Close()
+
+	session, err := client.NewSession()
+	if err != nil {
+		return err.Error(), err
+	}
+
+	defer session.Close()
+
+	out, err := session.CombinedOutput(`echo "AUTHELIA_PAM_LOGIN_SUCCESS"`)
+
+	return string(out), err
+}
+
+func (s *PAMSuite) driveDeviceAuthConsent(ctx context.Context, t *testing.T, verificationURL, username, password string) {
+	s.doVisit(t, s.Context(ctx), verificationURL)
+	s.verifyIsFirstFactorPage(t, s.Context(ctx))
+	s.doFillLoginPageAndClick(t, s.Context(ctx), username, password, false)
+	s.verifyIsSecondFactorPage(t, s.Context(ctx))
+	s.doValidateTOTP(t, s.Context(ctx), username)
+	s.verifyIsOpenIDConsentDecisionStage(t, s.Context(ctx))
+
+	s.ClickElementLocatedByID(t, s.Context(ctx), "openid-consent-accept")
+
+	s.verifyBodyContains(t, s.Context(ctx), "Consent has been accepted and processed")
+}
+
+func (s *PAMSuite) doDeviceAuthSSHLogin(ctx context.Context, linuxUser string, approveFn func(verificationURL string)) error {
+	var qrSeen bool
+
+	cfg := &ssh.ClientConfig{
+		User: linuxUser,
+		Auth: []ssh.AuthMethod{
+			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
+				answers := make([]string, len(questions))
+
+				for i, q := range questions {
+					if !strings.Contains(q, "Scan the QR code") {
+						continue
+					}
+
+					qrSeen = true
+
+					verificationURL := extractVerificationURL(q)
+					if verificationURL == "" {
+						return nil, fmt.Errorf("could not extract verification URL from prompt")
+					}
+
+					approveFn(verificationURL)
+
+					answers[i] = ""
+				}
+
+				return answers, nil
+			}),
+		},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // Test environment only.
+		Timeout:         contextDialTimeout(ctx, 30*time.Second),
+	}
+
+	client, dialErr := dialSSHContext(ctx, "ssh.example.com:22", cfg)
+	if client != nil {
+		defer client.Close()
+	}
+
+	s.Require().True(qrSeen, "did not observe QR code prompt from device flow")
+
+	if dialErr != nil {
+		return dialErr
+	}
+
+	session, err := client.NewSession()
+	if err != nil {
+		return err
+	}
+
+	defer session.Close()
+
+	_, err = session.CombinedOutput(`echo "AUTHELIA_PAM_LOGIN_SUCCESS"`)
+
+	return err
 }
 
 func (s *PAMSuite) TestShouldAuthenticateWith1FA() {
@@ -271,106 +448,6 @@ func (s *PAMSuite) TestShouldRejectDeviceAuthorizationWithMismatchedUser() {
 	s.NotContains(logs, `device identity verified: claim "authelia.pam.username" == pam username "john"`)
 }
 
-func (s *PAMSuite) seedUserTOTP(username string) {
-	output, err := pamDockerEnvironment.Exec("authelia-backend", []string{
-		"authelia", "storage", "user", "totp", "generate", username,
-		"--force",
-		"--secret", pamTOTPSecret,
-		"--config=/config/configuration.yml",
-	})
-	s.Require().NoError(err, "failed to seed TOTP for %s: %s", username, output)
-
-	ctx := context.Background()
-
-	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
-	s.Require().NoError(err)
-	s.Require().NoError(provider.SavePreferred2FAMethod(ctx, username, "totp"))
-
-	s.SetOneTimePassword(username, RodSuiteCredentialOneTimePassword{
-		Secret: pamTOTPSecret,
-		ValidationOptions: totp.ValidateOpts{
-			Period:    30,
-			Skew:      1,
-			Digits:    otp.DigitsSix,
-			Algorithm: otp.AlgorithmSHA1,
-		},
-	})
-}
-
-func (s *PAMSuite) setPAMAuthLevel(authLevel string) {
-	var source string
-
-	switch authLevel {
-	case "1FA":
-		source = "authelia-1fa"
-	case "2FA":
-		source = "authelia-2fa"
-	case "1FA+2FA":
-		source = "authelia-1fa2fa"
-	case "device-auth":
-		source = "authelia-device-auth"
-	case "device-auth-bind":
-		source = "authelia-device-auth-bind"
-	default:
-		s.T().Fatalf("unknown auth level: %s", authLevel)
-	}
-
-	out, err := pamDockerEnvironment.Exec("pam", []string{"cp", "/etc/pam.d/" + source, "/etc/pam.d/sshd"})
-	s.Require().NoError(err, "failed to set PAM auth-level=%s: %s", authLevel, out)
-}
-
-func (s *PAMSuite) pamLogsSince(since time.Time) string {
-	logs, err := pamDockerEnvironment.Logs("pam", []string{"--since", since.UTC().Format(time.RFC3339Nano)})
-	s.Require().NoError(err, "failed to fetch pam container logs")
-
-	return logs
-}
-
-//nolint:unparam // user is part of the helper's interface, reserved for future tests.
-func (s *PAMSuite) sshLogin(ctx context.Context, user string, responses []string) (string, error) {
-	next := 0
-
-	cfg := &ssh.ClientConfig{
-		User: user,
-		Auth: []ssh.AuthMethod{
-			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-
-				for i := range questions {
-					if next >= len(responses) {
-						return nil, errors.New("ran out of responses for prompts")
-					}
-
-					answers[i] = responses[next]
-					next++
-				}
-
-				return answers, nil
-			}),
-		},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // Test environment only.
-		Timeout:         contextDialTimeout(ctx, 10*time.Second),
-	}
-
-	client, err := dialSSHContext(ctx, "ssh.example.com:22", cfg)
-	if err != nil {
-		return err.Error(), err
-	}
-
-	defer client.Close()
-
-	session, err := client.NewSession()
-	if err != nil {
-		return err.Error(), err
-	}
-
-	defer session.Close()
-
-	out, err := session.CombinedOutput(`echo "AUTHELIA_PAM_LOGIN_SUCCESS"`)
-
-	return string(out), err
-}
-
 func contextDialTimeout(ctx context.Context, fallback time.Duration) time.Duration {
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -406,81 +483,4 @@ func extractVerificationURL(prompt string) string {
 	}
 
 	return ""
-}
-
-func (s *PAMSuite) driveDeviceAuthConsent(ctx context.Context, t *testing.T, verificationURL, username, password string) {
-	s.doVisit(t, s.Context(ctx), verificationURL)
-	s.verifyIsFirstFactorPage(t, s.Context(ctx))
-	s.doFillLoginPageAndClick(t, s.Context(ctx), username, password, false)
-	s.verifyIsSecondFactorPage(t, s.Context(ctx))
-	s.doValidateTOTP(t, s.Context(ctx), username)
-	s.verifyIsOpenIDConsentDecisionStage(t, s.Context(ctx))
-
-	s.ClickElementLocatedByID(t, s.Context(ctx), "openid-consent-accept")
-
-	s.verifyBodyContains(t, s.Context(ctx), "Consent has been accepted and processed")
-}
-
-func (s *PAMSuite) doDeviceAuthSSHLogin(ctx context.Context, linuxUser string, approveFn func(verificationURL string)) error {
-	var qrSeen bool
-
-	cfg := &ssh.ClientConfig{
-		User: linuxUser,
-		Auth: []ssh.AuthMethod{
-			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-
-				for i, q := range questions {
-					if !strings.Contains(q, "Scan the QR code") {
-						continue
-					}
-
-					qrSeen = true
-
-					verificationURL := extractVerificationURL(q)
-					if verificationURL == "" {
-						return nil, fmt.Errorf("could not extract verification URL from prompt")
-					}
-
-					approveFn(verificationURL)
-
-					answers[i] = ""
-				}
-
-				return answers, nil
-			}),
-		},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // Test environment only.
-		Timeout:         contextDialTimeout(ctx, 30*time.Second),
-	}
-
-	client, dialErr := dialSSHContext(ctx, "ssh.example.com:22", cfg)
-	if client != nil {
-		defer client.Close()
-	}
-
-	s.Require().True(qrSeen, "did not observe QR code prompt from device flow")
-
-	if dialErr != nil {
-		return dialErr
-	}
-
-	session, err := client.NewSession()
-	if err != nil {
-		return err
-	}
-
-	defer session.Close()
-
-	_, err = session.CombinedOutput(`echo "AUTHELIA_PAM_LOGIN_SUCCESS"`)
-
-	return err
-}
-
-func TestPAMSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewPAMSuite())
 }

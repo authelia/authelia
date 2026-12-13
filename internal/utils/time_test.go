@@ -427,7 +427,6 @@ func TestStandardizeDurationString_AtoiErrors(t *testing.T) {
 	}
 }
 
-// Test edge cases that should work (don't trigger Atoi errors).
 func TestStandardizeDurationString_LargeButValidNumbers(t *testing.T) {
 	testCases := []struct {
 		name     string

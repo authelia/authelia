@@ -27,10 +27,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
-func TestRunHandlerSignTOTPSuite(t *testing.T) {
-	suite.Run(t, new(HandlerSignTOTPSuite))
-}
-
 func TestSignTOTPHandleGetSessionError(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -71,6 +67,10 @@ func TestSignTOTPHandleGetSessionError(t *testing.T) {
 			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), tc.expected, "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com/'")
 		})
 	}
+}
+
+func TestRunHandlerSignTOTPSuite(t *testing.T) {
+	suite.Run(t, new(HandlerSignTOTPSuite))
 }
 
 type HandlerSignTOTPSuite struct {

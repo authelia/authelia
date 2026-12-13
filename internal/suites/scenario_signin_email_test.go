@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestSigninEmailScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewSigninEmailScenario())
+}
+
 type SigninEmailScenario struct {
 	*RodSuite
 }
@@ -60,12 +68,4 @@ func (s *SigninEmailScenario) TestShouldSignInWithUserEmail() {
 	targetURL := fmt.Sprintf("%s/secret.html", SingleFactorBaseURL)
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john.doe@authelia.com", "password", false, BaseDomain, targetURL)
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
-}
-
-func TestSigninEmailScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewSigninEmailScenario())
 }

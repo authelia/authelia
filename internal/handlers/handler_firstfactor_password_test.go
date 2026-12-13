@@ -35,13 +35,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-func TestFirstFactorSuite(t *testing.T) {
-	suite.Run(t, new(FirstFactorSuite))
-	suite.Run(t, new(FirstFactorRedirectionSuite))
-	suite.Run(t, new(FirstFactorReauthenticateSuite))
-	suite.Run(t, new(FirstFactorReauthenticateRedirectionSuite))
-}
-
 func TestFirstFactorPasswordPOSTPasswordLength(t *testing.T) {
 	testCases := []struct {
 		Name     string
@@ -249,6 +242,10 @@ func TestFirstFactorReauthenticatePOSTPasswordLength(t *testing.T) {
 	}
 }
 
+func TestFirstFactorSuite(t *testing.T) {
+	suite.Run(t, new(FirstFactorSuite))
+}
+
 type FirstFactorSuite struct {
 	suite.Suite
 
@@ -261,6 +258,42 @@ func (s *FirstFactorSuite) SetupTest() {
 
 func (s *FirstFactorSuite) TearDownTest() {
 	s.mock.Close()
+}
+
+func (s *FirstFactorSuite) expectFirstFactorMetadataSuccess(metadataErr error, enabled bool) {
+	s.mock.Ctx.Configuration.Administration.Enabled = enabled
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
+		Return(true, nil)
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		GetDetails(gomock.Eq(testValue)).
+		Return(&authentication.UserDetails{Username: testValue, Emails: []string{"test@example.com"}}, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		LoadBannedIP(gomock.Eq(s.mock.Ctx), gomock.Eq(model.NewIP(s.mock.Ctx.RemoteIP()))).Return(nil, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	if enabled {
+		s.mock.StorageMock.
+			EXPECT().
+			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
+			Return(metadataErr)
+	}
+
+	s.mock.Ctx.Request.SetBodyString(`{"username":"test","password":"hello","keepMeLoggedIn":false}`)
 }
 
 func (s *FirstFactorSuite) TestShouldFailIfBodyIsNil() {
@@ -1020,6 +1053,10 @@ func (s *FirstFactorSuite) TestShouldFailIfSessionProviderUnavailableWithDelayer
 	s.mock.Assert401KO(s.T(), messageAuthenticationFailed)
 }
 
+func TestFirstFactorRedirectionSuite(t *testing.T) {
+	suite.Run(t, new(FirstFactorRedirectionSuite))
+}
+
 type FirstFactorRedirectionSuite struct {
 	suite.Suite
 
@@ -1726,6 +1763,10 @@ func (s *FirstFactorRedirectionSuite) TestShouldReplyOpenIDConnectNeeds1FA() {
 	s.mock.Assert200OK(s.T(), &redirectResponse{Redirect: "https://login.example.com:8080/api/oidc/authorization?client_id=abc&consent_id=d1ba0ad8-9107-4067-8d31-407ca59eb69c"})
 }
 
+func TestFirstFactorReauthenticateSuite(t *testing.T) {
+	suite.Run(t, new(FirstFactorReauthenticateSuite))
+}
+
 type FirstFactorReauthenticateSuite struct {
 	suite.Suite
 
@@ -1760,6 +1801,36 @@ func (s *FirstFactorReauthenticateSuite) ExpectNoBans() {
 		EXPECT().
 		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).
 		Return(nil, nil)
+}
+
+func (s *FirstFactorReauthenticateSuite) expectReauthenticateMetadataSuccess(metadataErr error, enabled bool) {
+	s.mock.Ctx.Configuration.Administration.Enabled = enabled
+
+	s.ExpectNoBans()
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
+		Return(true, nil)
+
+	s.mock.UserProviderMock.
+		EXPECT().
+		GetDetails(gomock.Eq(testValue)).
+		Return(&authentication.UserDetails{Username: testValue, Emails: []string{"test@example.com"}}, nil)
+
+	s.mock.StorageMock.
+		EXPECT().
+		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	if enabled {
+		s.mock.StorageMock.
+			EXPECT().
+			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
+			Return(metadataErr)
+	}
+
+	s.mock.Ctx.Request.SetBodyString(`{"password":"hello"}`)
 }
 
 func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBodyIsNil() {
@@ -2108,6 +2179,10 @@ func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBanCheckFails() {
 	s.mock.Assert401KO(s.T(), messageAuthenticationFailed)
 }
 
+func TestFirstFactorReauthenticateRedirectionSuite(t *testing.T) {
+	suite.Run(t, new(FirstFactorReauthenticateRedirectionSuite))
+}
+
 type FirstFactorReauthenticateRedirectionSuite struct {
 	suite.Suite
 
@@ -2228,72 +2303,6 @@ func (s *FirstFactorReauthenticateRedirectionSuite) TestShouldReply200WhenUnsafe
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
 
 	s.mock.Assert200OK(s.T(), nil)
-}
-
-func (s *FirstFactorSuite) expectFirstFactorMetadataSuccess(metadataErr error, enabled bool) {
-	s.mock.Ctx.Configuration.Administration.Enabled = enabled
-
-	s.mock.UserProviderMock.
-		EXPECT().
-		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
-		Return(true, nil)
-
-	s.mock.UserProviderMock.
-		EXPECT().
-		GetDetails(gomock.Eq(testValue)).
-		Return(&authentication.UserDetails{Username: testValue, Emails: []string{"test@example.com"}}, nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		LoadBannedIP(gomock.Eq(s.mock.Ctx), gomock.Eq(model.NewIP(s.mock.Ctx.RemoteIP()))).Return(nil, nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		LoadBannedUser(gomock.Eq(s.mock.Ctx), gomock.Eq(testValue)).Return(nil, nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
-		Return(nil)
-
-	if enabled {
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
-			Return(metadataErr)
-	}
-
-	s.mock.Ctx.Request.SetBodyString(`{"username":"test","password":"hello","keepMeLoggedIn":false}`)
-}
-
-func (s *FirstFactorReauthenticateSuite) expectReauthenticateMetadataSuccess(metadataErr error, enabled bool) {
-	s.mock.Ctx.Configuration.Administration.Enabled = enabled
-
-	s.ExpectNoBans()
-
-	s.mock.UserProviderMock.
-		EXPECT().
-		CheckUserPassword(gomock.Eq(testValue), gomock.Eq("hello")).
-		Return(true, nil)
-
-	s.mock.UserProviderMock.
-		EXPECT().
-		GetDetails(gomock.Eq(testValue)).
-		Return(&authentication.UserDetails{Username: testValue, Emails: []string{"test@example.com"}}, nil)
-
-	s.mock.StorageMock.
-		EXPECT().
-		AppendAuthenticationLog(s.mock.Ctx, gomock.Any()).
-		Return(nil)
-
-	if enabled {
-		s.mock.StorageMock.
-			EXPECT().
-			UpdateUserSignInDateByUsername(s.mock.Ctx, gomock.Eq(testValue), gomock.Any()).
-			Return(metadataErr)
-	}
-
-	s.mock.Ctx.Request.SetBodyString(`{"password":"hello"}`)
 }
 
 func expectFirstFactorLengthDetailsAndBans(mock *mocks.MockAutheliaCtx) {

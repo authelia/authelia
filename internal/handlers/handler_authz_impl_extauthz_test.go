@@ -21,10 +21,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
-func TestRunExtAuthzAuthzSuite(t *testing.T) {
-	suite.Run(t, NewExtAuthzAuthzSuite())
-}
-
 func TestHandleAuthzGetObjectExtAuthz(t *testing.T) {
 	testCases := []struct {
 		name          string
@@ -77,6 +73,14 @@ func TestHandleAuthzGetObjectExtAuthz(t *testing.T) {
 	}
 }
 
+func TestRunExtAuthzAuthzSuite(t *testing.T) {
+	suite.Run(t, NewExtAuthzAuthzSuite())
+}
+
+type ExtAuthzAuthzSuite struct {
+	*AuthzSuite
+}
+
 func NewExtAuthzAuthzSuite() *ExtAuthzAuthzSuite {
 	return &ExtAuthzAuthzSuite{
 		AuthzSuite: &AuthzSuite{
@@ -84,10 +88,6 @@ func NewExtAuthzAuthzSuite() *ExtAuthzAuthzSuite {
 			setRequest:     setRequestExtAuthz,
 		},
 	}
-}
-
-type ExtAuthzAuthzSuite struct {
-	*AuthzSuite
 }
 
 func (s *ExtAuthzAuthzSuite) TestShouldHandleAllMethodsDeny() {

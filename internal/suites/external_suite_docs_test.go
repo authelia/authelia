@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build externalsuites
-// +build externalsuites
 
 package suites
 
@@ -27,6 +26,14 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+func TestDocsSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping external suite in short mode")
+	}
+
+	suite.Run(t, NewDocsSuite())
+}
+
 type DocsSuite struct {
 	*RodSuite
 
@@ -39,14 +46,6 @@ func NewDocsSuite() *DocsSuite {
 	return &DocsSuite{
 		RodSuite: NewRodSuite(externalSuiteNameDocs),
 	}
-}
-
-func TestDocsSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping external suite in short mode")
-	}
-
-	suite.Run(t, NewDocsSuite())
 }
 
 func (s *DocsSuite) SetupSuite() {
@@ -229,8 +228,6 @@ func (s *DocsSuite) TestOpenIDConnectIntroductionImages() {
 
 	page = page.Context(ctx)
 
-	// {{< figure >}} content-hashes the JPG through Hugo's asset pipeline, so match by
-	// substring rather than literal path.
 	for _, img := range []struct {
 		selector    string
 		contentType string
@@ -339,37 +336,6 @@ func (s *DocsSuite) TestOpenIDConnectProviderShortcodes() {
 	require.Contains(s.T(), text, "example.com", "expected example.com nojs default in span.site-variable-domain, got %q", text)
 }
 
-const tableScrollWrapperClass = "table-responsive"
-
-const tableOverflowJS = `() => {
-	const doc = document.documentElement;
-
-	const scroller = (el) => {
-		for (let node = el.parentElement; node; node = node.parentElement) {
-			const overflowX = getComputedStyle(node).overflowX;
-
-			if (overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'hidden') {
-				return node;
-			}
-		}
-
-		return null;
-	};
-
-	return {
-		clientWidth: doc.clientWidth,
-		tables: [...document.querySelectorAll('table')].map((table) => {
-			const box = scroller(table);
-
-			return {
-				scrolls: box !== null,
-				right: Math.round((box || table).getBoundingClientRect().right),
-				width: Math.round(table.getBoundingClientRect().width),
-			};
-		}),
-	};
-}`
-
 func (s *DocsSuite) TestTablesAreWrappedInScrollContainers() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -432,12 +398,10 @@ func (s *DocsSuite) TestTablesAreWrappedInScrollContainers() {
 
 func (s *DocsSuite) TestWideTablesDoNotOverflowViewport() {
 	for _, path := range []string{
-		// The page from https://github.com/authelia/authelia/discussions/12831.
 		"/overview/security/measures/",
 		"/configuration/methods/environment/",
 		"/configuration/prologue/common/",
 		"/integration/openid-connect/introduction/",
-		// Renders its table as raw HTML rather than Markdown.
 		"/reference/integrations/time-based-one-time-password-apps/",
 	} {
 		for _, viewport := range []struct {
@@ -477,6 +441,67 @@ func (s *DocsSuite) TestWideTablesDoNotOverflowViewport() {
 				}
 			})
 		}
+	}
+}
+
+func (s *DocsSuite) TestNavbarDoesNotOverflowViewport() {
+	for _, width := range []int{1440, 1280, 1200, 1100, 1024, 992, 768, 390} {
+		s.Run(fmt.Sprintf("%dx800", width), func() {
+			page := s.doCreateTab(s.T(), s.docsURL("/"))
+			defer page.MustClose()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+
+			defer func() {
+				cancel()
+				s.collectScreenshot(ctx.Err(), page)
+			}()
+
+			page = page.Context(ctx)
+
+			page.MustSetViewport(width, 800, 1, false)
+
+			s.WaitElementLocatedByClassName(s.T(), page, "navbar")
+
+			result, err := page.Eval(documentOverflowJS)
+			require.NoError(s.T(), err)
+
+			require.Zero(s.T(), result.Value.Int(), "expected the homepage not to scroll horizontally at %dpx wide", width)
+		})
+	}
+}
+
+func (s *DocsSuite) TestContentDoesNotOverflowViewport() {
+	for _, path := range []string{
+		"/configuration/identity-providers/openid-connect/clients/",
+		"/configuration/identity-providers/openid-connect/provider/",
+		"/configuration/methods/secrets/",
+		"/configuration/miscellaneous/server-endpoint-rate-limits/",
+		"/configuration/second-factor/webauthn/",
+		"/blog/technical-openid-connect-1.0-nuances/",
+	} {
+		s.Run(strings.Trim(path, "/"), func() {
+			page := s.doCreateTab(s.T(), s.docsURL(path))
+			defer page.MustClose()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+
+			defer func() {
+				cancel()
+				s.collectScreenshot(ctx.Err(), page)
+			}()
+
+			page = page.Context(ctx)
+
+			page.MustSetViewport(390, 844, 1, false)
+
+			s.WaitElementLocatedByClassName(s.T(), page, "content")
+
+			result, err := page.Eval(documentOverflowJS)
+			require.NoError(s.T(), err)
+
+			require.Zero(s.T(), result.Value.Int(), "expected %s not to scroll horizontally at 390px wide", path)
+		})
 	}
 }
 
@@ -531,73 +556,4 @@ func countTablesWithoutScrollWrapper(node *html.Node) (tables, bare int) {
 	walk(node, false)
 
 	return tables, bare
-}
-
-const documentOverflowJS = `() => {
-	const doc = document.documentElement;
-
-	return doc.scrollWidth - doc.clientWidth;
-}`
-
-func (s *DocsSuite) TestNavbarDoesNotOverflowViewport() {
-	for _, width := range []int{1440, 1280, 1200, 1100, 1024, 992, 768, 390} {
-		s.Run(fmt.Sprintf("%dx800", width), func() {
-			page := s.doCreateTab(s.T(), s.docsURL("/"))
-			defer page.MustClose()
-
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-
-			defer func() {
-				cancel()
-				s.collectScreenshot(ctx.Err(), page)
-			}()
-
-			page = page.Context(ctx)
-
-			page.MustSetViewport(width, 800, 1, false)
-
-			s.WaitElementLocatedByClassName(s.T(), page, "navbar")
-
-			result, err := page.Eval(documentOverflowJS)
-			require.NoError(s.T(), err)
-
-			require.Zero(s.T(), result.Value.Int(), "expected the homepage not to scroll horizontally at %dpx wide", width)
-		})
-	}
-}
-
-func (s *DocsSuite) TestContentDoesNotOverflowViewport() {
-	for _, path := range []string{
-		// Long configuration keys and environment variable names in headings and prose.
-		"/configuration/identity-providers/openid-connect/clients/",
-		"/configuration/identity-providers/openid-connect/provider/",
-		"/configuration/methods/secrets/",
-		"/configuration/miscellaneous/server-endpoint-rate-limits/",
-		"/configuration/second-factor/webauthn/",
-		// Runs of footnote back references joined by non-breaking spaces.
-		"/blog/technical-openid-connect-1.0-nuances/",
-	} {
-		s.Run(strings.Trim(path, "/"), func() {
-			page := s.doCreateTab(s.T(), s.docsURL(path))
-			defer page.MustClose()
-
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-
-			defer func() {
-				cancel()
-				s.collectScreenshot(ctx.Err(), page)
-			}()
-
-			page = page.Context(ctx)
-
-			page.MustSetViewport(390, 844, 1, false)
-
-			s.WaitElementLocatedByClassName(s.T(), page, "content")
-
-			result, err := page.Eval(documentOverflowJS)
-			require.NoError(s.T(), err)
-
-			require.Zero(s.T(), result.Value.Int(), "expected %s not to scroll horizontally at 390px wide", path)
-		})
-	}
 }

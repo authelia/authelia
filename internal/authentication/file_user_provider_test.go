@@ -6,7 +6,6 @@ package authentication
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -209,7 +208,6 @@ func TestShouldChangePassword(t *testing.T) {
 				if tc.err == "" {
 					assert.NoError(t, err)
 
-					// Verify the new password works by resetting the provider.
 					provider = NewFileUserProvider(&config)
 
 					assert.NoError(t, provider.StartupCheck())
@@ -955,7 +953,6 @@ func TestShouldUpdatePassword(t *testing.T) {
 		err := provider.UpdatePassword("harry", "newpassword")
 		assert.NoError(t, err)
 
-		// Reset the provider to force a read from disk.
 		provider = NewFileUserProvider(&config)
 
 		assert.NoError(t, provider.StartupCheck())
@@ -966,7 +963,6 @@ func TestShouldUpdatePassword(t *testing.T) {
 	})
 }
 
-// Checks both that the hashing algo changes and that it removes {CRYPT} from the start.
 func TestShouldUpdatePasswordHashingAlgorithmToArgon2id(t *testing.T) {
 	WithDatabase(t, UserDatabaseContent, func(path string) {
 		config := DefaultFileAuthenticationBackendConfiguration
@@ -984,7 +980,6 @@ func TestShouldUpdatePasswordHashingAlgorithmToArgon2id(t *testing.T) {
 		err := provider.UpdatePassword("harry", "newpassword")
 		assert.NoError(t, err)
 
-		// Reset the provider to force a read from disk.
 		provider = NewFileUserProvider(&config)
 
 		assert.NoError(t, provider.StartupCheck())
@@ -1015,7 +1010,6 @@ func TestShouldUpdatePasswordHashingAlgorithmToSHA512(t *testing.T) {
 		err := provider.UpdatePassword("john", "newpassword")
 		assert.NoError(t, err)
 
-		// Reset the provider to force a read from disk.
 		provider = NewFileUserProvider(&config)
 
 		assert.NoError(t, provider.StartupCheck())
@@ -1416,50 +1410,6 @@ func TestFileUserProviderChangePassword(t *testing.T) {
 			})
 		})
 	}
-}
-
-type concurrentSaveDetectingDatabase struct {
-	FileUserProviderDatabase
-
-	mu         sync.Mutex
-	busy       bool
-	overlapped bool
-	saves      int
-}
-
-func (d *concurrentSaveDetectingDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
-	d.mu.Lock()
-	if d.busy {
-		d.overlapped = true
-	}
-
-	d.busy = true
-	d.saves++
-	d.mu.Unlock()
-
-	time.Sleep(5 * time.Millisecond)
-
-	err = d.FileUserProviderDatabase.Replace(users)
-
-	d.mu.Lock()
-	d.busy = false
-	d.mu.Unlock()
-
-	return err
-}
-
-type failingSaveFileUserDatabase struct {
-	FileUserProviderDatabase
-
-	fail bool
-}
-
-func (d *failingSaveFileUserDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
-	if d.fail {
-		return fmt.Errorf("failed to mock the save")
-	}
-
-	return d.FileUserProviderDatabase.Replace(users)
 }
 
 func TestFileUserProviderClearExtraAttributeShouldRestoreTheAttributeWhenTheSaveFails(t *testing.T) {
@@ -1952,256 +1902,97 @@ func TestDatabaseErrorExtended(t *testing.T) {
 	})
 }
 
-var (
-	DefaultFileAuthenticationBackendConfiguration = schema.AuthenticationBackendFile{
-		Path:     "",
-		Password: schema.DefaultCIPasswordConfig,
+func TestShouldReloadOnlyChangedContent(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "users.yml")
+
+	require.NoError(t, os.WriteFile(path, UserDatabaseContent, 0600))
+
+	provider := NewFileUserProvider(&schema.AuthenticationBackendFile{Path: path, Password: schema.DefaultPasswordConfig})
+
+	require.NoError(t, provider.StartupCheck())
+
+	reloaded, err := provider.Reload()
+
+	assert.False(t, reloaded)
+	assert.NoError(t, err)
+
+	_, err = provider.GetDetails("harry")
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harold:"), 1), 0600))
+
+	reloaded, err = provider.Reload()
+
+	assert.True(t, reloaded)
+	assert.NoError(t, err)
+
+	_, err = provider.GetDetails("harold")
+	assert.NoError(t, err)
+
+	require.NoError(t, provider.UpdatePassword("john", "apple123"))
+
+	reloaded, err = provider.Reload()
+
+	assert.False(t, reloaded)
+	assert.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harriet:"), 1), 0600))
+
+	reloaded, err = provider.Reload()
+
+	assert.True(t, reloaded)
+	assert.NoError(t, err)
+
+	_, err = provider.GetDetails("harriet")
+	assert.NoError(t, err)
+
+	assertTestFileUserProviderPassword(t, provider, "john", "password")
+}
+
+type concurrentSaveDetectingDatabase struct {
+	FileUserProviderDatabase
+
+	mu         sync.Mutex
+	busy       bool
+	overlapped bool
+	saves      int
+}
+
+func (d *concurrentSaveDetectingDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
+	d.mu.Lock()
+	if d.busy {
+		d.overlapped = true
 	}
-)
 
-var UserDatabaseContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
+	d.busy = true
+	d.saves++
+	d.mu.Unlock()
 
-  harry:
-    displayname: "Harry Potter"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: harry.potter@authelia.com
-    groups: []
+	time.Sleep(5 * time.Millisecond)
 
-  bob:
-    displayname: "Bob Dylan"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: bob.dylan@authelia.com
-    groups:
-      - dev
+	err = d.FileUserProviderDatabase.Replace(users)
 
-  james:
-    displayname: "James Dean"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: james.dean@authelia.com
+	d.mu.Lock()
+	d.busy = false
+	d.mu.Unlock()
 
+	return err
+}
 
-  enumeration:
-    displayname: "Enumeration"
-    password: "$argon2id$v=19$m=131072,p=8$BpLnfgDsc2WD8F2q$O126GHPeZ5fwj7OLSs7PndXsTbje76R+QW9/EGfhkJg"
-    email: enumeration@authelia.com
+type failingSaveFileUserDatabase struct {
+	FileUserProviderDatabase
 
+	fail bool
+}
 
-  dis:
-    displayname: "Enumeration"
-    password: "$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    disabled: true
-    email: disabled@authelia.com
-`)
+func (d *failingSaveFileUserDatabase) Replace(users map[string]FileUserDatabaseUserDetails) (err error) {
+	if d.fail {
+		return fmt.Errorf("failed to mock the save")
+	}
 
-var UserDatabaseContentSingleUser = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-`)
-
-var UserDatabaseContentExtra = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-    extra:
-      example: '123'
-`)
-
-var UserDatabaseContentInvalidSearchCaseInsensitive = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-
-  JOHN:
-    displayname: "Harry Potter"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: harry.potter@authelia.com
-    groups: []
-`)
-
-var UserDatabaseContentInvalidSearchEmail = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-
-  harry:
-    displayname: "Harry Potter"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: john.doe@authelia.com
-    groups: []
-`)
-
-var UserDatabaseContentSearchEmailAsUsername = []byte(`
-users:
-  john.doe@authelia.com:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-
-  harry:
-    displayname: "Harry Potter"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: harry.potter@authelia.com
-    groups: []
-`)
-
-var UserDatabaseContentInvalidSearchEmailAsUsername = []byte(`
-users:
-  john.doe@authelia.com:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john@authelia.com
-    groups:
-      - admins
-      - dev
-
-  harry:
-    displayname: "Harry Potter"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: john.doe@authelia.com
-    groups: []
-`)
-
-var UserDatabaseContentInvalidSearchEmailAsUsernameCase = []byte(`
-users:
-  john.doe@authelia.com:
-    displayname: "John Doe"
-    password: "{CRYPT}$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: JOHN@authelia.com
-    groups:
-      - admins
-      - dev
-
-  john:
-    displayname: "John Potter"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: john.doe@authelia.com
-    groups: []
-`)
-
-var MalformedUserDatabaseContent = []byte(`
-users
-john
-email: john.doe@authelia.com
-groups:
-- admins
-- dev
-`)
-
-// The YAML is valid but the root key is user instead of users.
-var BadSchemaUserDatabaseContent = []byte(`
-user:
-  john:
-    displayname: "John Doe"
-    password: "{CRYPT}$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-`)
-
-var UserDatabaseWithoutCryptContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-  james:
-    displayname: "James Dean"
-    password: "$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: james.dean@authelia.com
-`)
-
-var BadSHA512HashContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "$6$rounds00000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-  james:
-    displayname: "James Dean"
-    password: "$6$rounds=500000$jgiCMRyGXzoqpxS3$w2pJeZnnH8bwW3zzvoMWtTRfQYsHbWbD/hquuQ5vUeIyl9gdwBIt6RWk2S6afBA0DPakbeWgD/4SZPiS0hYtU/"
-    email: james.dean@authelia.com
-`)
-
-var BadArgon2idHashSettingsContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "$argon2id$v=19$m65536,t3,p2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-  james:
-    displayname: "James Dean"
-    password: "$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: james.dean@authelia.com
-`)
-
-var BadArgon2idHashKeyContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$^^vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-`)
-
-var BadArgon2idHashSaltContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "$argon2id$v=19$m=65536,t=3,p=2$^^LnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-`)
-
-var (
-	errTestManagementNotConfigured = errors.New("user management is not configured for this provider")
-	errTestManagementStub          = errors.New("stub")
-)
+	return d.FileUserProviderDatabase.Replace(users)
+}
 
 type stubFileUserManagement struct{}
 
@@ -2259,54 +2050,6 @@ func WithDatabase(t *testing.T, content []byte, f func(path string)) {
 	f(db.Name())
 
 	require.NoError(t, db.Close())
-}
-
-func TestShouldReloadOnlyChangedContent(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "users.yml")
-
-	require.NoError(t, os.WriteFile(path, UserDatabaseContent, 0600))
-
-	provider := NewFileUserProvider(&schema.AuthenticationBackendFile{Path: path, Password: schema.DefaultPasswordConfig})
-
-	require.NoError(t, provider.StartupCheck())
-
-	reloaded, err := provider.Reload()
-
-	assert.False(t, reloaded)
-	assert.NoError(t, err)
-
-	_, err = provider.GetDetails("harry")
-	require.NoError(t, err)
-
-	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harold:"), 1), 0600))
-
-	reloaded, err = provider.Reload()
-
-	assert.True(t, reloaded)
-	assert.NoError(t, err)
-
-	_, err = provider.GetDetails("harold")
-	assert.NoError(t, err)
-
-	require.NoError(t, provider.UpdatePassword("john", "apple123"))
-
-	reloaded, err = provider.Reload()
-
-	assert.False(t, reloaded)
-	assert.NoError(t, err)
-
-	require.NoError(t, os.WriteFile(path, bytes.Replace(UserDatabaseContent, []byte("harry:"), []byte("harriet:"), 1), 0600))
-
-	reloaded, err = provider.Reload()
-
-	assert.True(t, reloaded)
-	assert.NoError(t, err)
-
-	_, err = provider.GetDetails("harriet")
-	assert.NoError(t, err)
-
-	assertTestFileUserProviderPassword(t, provider, "john", "password")
 }
 
 func newTestFileUserProviderWithHashHook(t *testing.T, path string, hook func(t *testing.T, provider *FileUserProvider, path string)) *FileUserProvider {
@@ -2413,9 +2156,3 @@ type matchErrorDigest struct {
 func (d *matchErrorDigest) MatchAdvanced(password string) (match bool, err error) {
 	return false, fmt.Errorf("match failed")
 }
-
-var (
-	UserDatabaseContentExternallyModified = bytes.Replace(UserDatabaseContent, []byte(`displayname: "Harry Potter"`), []byte(`displayname: "Harry External"`), 1)
-	UserDatabaseContentExternallyDisabled = bytes.Replace(UserDatabaseContent, []byte("  john:\n"), []byte("  john:\n    disabled: true\n"), 1)
-	UserDatabaseContentMalformed          = []byte("users: [")
-)

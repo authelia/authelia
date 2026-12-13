@@ -13,12 +13,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func newDefaultNTPConfig() schema.Configuration {
-	return schema.Configuration{
-		NTP: schema.NTP{},
-	}
-}
-
 func TestShouldSetDefaultNTPValues(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := newDefaultNTPConfig()
@@ -66,4 +60,10 @@ func TestShouldRaiseErrorOnInvalidNTPScheme(t *testing.T) {
 	require.Len(t, validator.Errors(), 1)
 
 	assert.EqualError(t, validator.Errors()[0], "ntp: option 'address' with value 'tcp://abc:123' is invalid: scheme must be one of 'udp', 'udp4', or 'udp6' but is configured as 'tcp'")
+}
+
+func newDefaultNTPConfig() schema.Configuration {
+	return schema.Configuration{
+		NTP: schema.NTP{},
+	}
 }

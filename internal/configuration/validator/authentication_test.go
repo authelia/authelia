@@ -817,6 +817,231 @@ func TestShouldRaiseErrorWhenNoBackendProvided(t *testing.T) {
 	assert.EqualError(t, validator.Errors()[0], "authentication_backend: you must ensure either the 'file' or 'ldap' authentication backend is configured")
 }
 
+func TestValidateAuthenticationBackendPasswordChange(t *testing.T) {
+	testCases := []struct {
+		name string
+		have *schema.Configuration
+		errs []string
+	}{
+		{
+			"ShouldAllowAnUnsetAttribute",
+			&schema.Configuration{},
+			nil,
+		},
+		{
+			"ShouldAllowAnAttributeFromTheDefinitions",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "must_change_password"},
+				},
+			},
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnAnUndefinedAttribute",
+			&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "nonexistent"},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'nonexistent' but that attribute is not defined"},
+		},
+		{
+			"ShouldAllowABooleanExtraAttribute",
+			&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File: &schema.AuthenticationBackendFile{
+						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean"}},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "pwd_reset"},
+				},
+			},
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnAStringExtraAttribute",
+			&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Attributes: schema.AuthenticationBackendLDAPAttributes{
+							Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+								"pwdReset": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
+							},
+						},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "pwdReset"},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'pwdReset' but that attribute is not a single valued boolean extra attribute or a user attribute definition"},
+		},
+		{
+			"ShouldRaiseErrorOnAMultiValuedBooleanExtraAttribute",
+			&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File: &schema.AuthenticationBackendFile{
+						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean", MultiValued: true}},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "pwd_reset"},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'pwd_reset' but that attribute is not a single valued boolean extra attribute or a user attribute definition"},
+		},
+		{
+			"ShouldRaiseErrorOnAStandardAttribute",
+			&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File:           &schema.AuthenticationBackendFile{},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "username"},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'username' but that attribute is not a single valued boolean extra attribute or a user attribute definition"},
+		},
+		{
+			"ShouldRaiseErrorWhenPasswordChangeIsDisabled",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					PasswordChange: schema.AuthenticationBackendPasswordChange{
+						Disable:           true,
+						RequiredAttribute: "must_change_password",
+					},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'required_attribute' can't be configured when option 'disable' is true"},
+		},
+		{
+			"ShouldAllowAClearAttributeFromTheFileBackend",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File: &schema.AuthenticationBackendFile{
+						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean"}},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{
+						RequiredAttribute: "must_change_password",
+						ClearAttribute:    "pwd_reset",
+					},
+				},
+			},
+			nil,
+		},
+		{
+			"ShouldAllowAClearAttributeFromTheLDAPBackend",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Attributes: schema.AuthenticationBackendLDAPAttributes{
+							Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+								"pwdReset": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
+							},
+						},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{
+						RequiredAttribute: "must_change_password",
+						ClearAttribute:    "pwdReset",
+					},
+				},
+			},
+			nil,
+		},
+		{
+			"ShouldAllowAClearAttributeUsingTheLDAPAttributeName",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					LDAP: &schema.AuthenticationBackendLDAP{
+						Attributes: schema.AuthenticationBackendLDAPAttributes{
+							Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+								"pwdReset": {Name: "pwd_reset", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
+							},
+						},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{
+						RequiredAttribute: "must_change_password",
+						ClearAttribute:    "pwd_reset",
+					},
+				},
+			},
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnAClearAttributeWhichIsNotAnExtraAttribute",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File: &schema.AuthenticationBackendFile{},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{
+						RequiredAttribute: "must_change_password",
+						ClearAttribute:    "pwd_reset",
+					},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'clear_attribute' is configured as 'pwd_reset' but that attribute is not a configured extra attribute"},
+		},
+		{
+			"ShouldRaiseErrorOnAClearAttributeWhichIsOnlyADefinition",
+			&schema.Configuration{
+				Definitions: schema.Definitions{
+					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}, "pwd_reset": {}},
+				},
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File: &schema.AuthenticationBackendFile{},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{
+						RequiredAttribute: "must_change_password",
+						ClearAttribute:    "pwd_reset",
+					},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'clear_attribute' is configured as 'pwd_reset' but that attribute is not a configured extra attribute"},
+		},
+		{
+			"ShouldRaiseErrorOnAClearAttributeWithoutARequiredAttribute",
+			&schema.Configuration{
+				AuthenticationBackend: schema.AuthenticationBackend{
+					File: &schema.AuthenticationBackendFile{
+						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean"}},
+					},
+					PasswordChange: schema.AuthenticationBackendPasswordChange{ClearAttribute: "pwd_reset"},
+				},
+			},
+			[]string{"authentication_backend: password_change: option 'clear_attribute' can't be configured without option 'required_attribute'"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			validateAuthenticationBackendPasswordChange(tc.have, validator)
+
+			errs := validator.Errors()
+			require.Len(t, errs, len(tc.errs))
+
+			for i, expected := range tc.errs {
+				assert.EqualError(t, errs[i], expected)
+			}
+		})
+	}
+}
+
+func TestFileBasedAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(FileBasedAuthenticationBackend))
+}
+
 type FileBasedAuthenticationBackend struct {
 	suite.Suite
 	config    schema.Configuration
@@ -1506,8 +1731,8 @@ func (suite *FileBasedAuthenticationBackend) TestShouldRaiseErrorWhenScryptYescr
 	suite.True(found)
 }
 
-func TestFileBasedAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(FileBasedAuthenticationBackend))
+func TestLDAPAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(LDAPAuthenticationBackendSuite))
 }
 
 type LDAPAuthenticationBackendSuite struct {
@@ -2003,8 +2228,8 @@ func (suite *LDAPAuthenticationBackendSuite) TestShouldValidateExtraAttributeWit
 	suite.Len(suite.validator.Errors(), 0)
 }
 
-func TestLDAPAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(LDAPAuthenticationBackendSuite))
+func TestActiveDirectoryAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(ActiveDirectoryAuthenticationBackendSuite))
 }
 
 type ActiveDirectoryAuthenticationBackendSuite struct {
@@ -2095,8 +2320,8 @@ func (suite *ActiveDirectoryAuthenticationBackendSuite) TestShouldRaiseErrorOnIn
 	suite.EqualError(suite.validator.Errors()[0], "authentication_backend: ldap: option 'address' with value 'http://dc1:389' is invalid: scheme must be one of 'ldap', 'ldaps', or 'ldapi' but is configured as 'http'")
 }
 
-func TestActiveDirectoryAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(ActiveDirectoryAuthenticationBackendSuite))
+func TestRFC2307bisAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(RFC2307bisAuthenticationBackendSuite))
 }
 
 type RFC2307bisAuthenticationBackendSuite struct {
@@ -2146,8 +2371,8 @@ func (suite *RFC2307bisAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNo
 	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
-func TestRFC2307bisAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(RFC2307bisAuthenticationBackendSuite))
+func TestFreeIPAAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(FreeIPAAuthenticationBackendSuite))
 }
 
 type FreeIPAAuthenticationBackendSuite struct {
@@ -2197,8 +2422,8 @@ func (suite *FreeIPAAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotMa
 	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
-func TestFreeIPAAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(FreeIPAAuthenticationBackendSuite))
+func TestLLDAPAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(LLDAPAuthenticationBackendSuite))
 }
 
 type LLDAPAuthenticationBackendSuite struct {
@@ -2248,8 +2473,8 @@ func (suite *LLDAPAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotManu
 	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
 }
 
-func TestLLDAPAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(LLDAPAuthenticationBackendSuite))
+func TestGLAuthAuthenticationBackend(t *testing.T) {
+	suite.Run(t, new(GLAuthAuthenticationBackendSuite))
 }
 
 type GLAuthAuthenticationBackendSuite struct {
@@ -2297,10 +2522,6 @@ func (suite *GLAuthAuthenticationBackendSuite) TestShouldOnlySetDefaultsIfNotMan
 	suite.Equal(member, suite.config.AuthenticationBackend.LDAP.Attributes.MemberOf)
 	suite.Equal("", suite.config.AuthenticationBackend.LDAP.Attributes.DistinguishedName)
 	suite.Equal(schema.LDAPGroupSearchModeMemberOf, suite.config.AuthenticationBackend.LDAP.GroupSearchMode)
-}
-
-func TestGLAuthAuthenticationBackend(t *testing.T) {
-	suite.Run(t, new(GLAuthAuthenticationBackendSuite))
 }
 
 type LDAPImplementationSuite struct {
@@ -2419,226 +2640,5 @@ func newRDNTemplateTestAttributes() schema.AuthenticationBackendLDAPAttributes {
 		Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
 			"employeeNumber": {Name: "employee_number", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "integer"}},
 		},
-	}
-}
-
-func TestValidateAuthenticationBackendPasswordChange(t *testing.T) {
-	testCases := []struct {
-		name string
-		have *schema.Configuration
-		errs []string
-	}{
-		{
-			"ShouldAllowAnUnsetAttribute",
-			&schema.Configuration{},
-			nil,
-		},
-		{
-			"ShouldAllowAnAttributeFromTheDefinitions",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "must_change_password"},
-				},
-			},
-			nil,
-		},
-		{
-			"ShouldRaiseErrorOnAnUndefinedAttribute",
-			&schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "nonexistent"},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'nonexistent' but that attribute is not defined"},
-		},
-		{
-			"ShouldAllowABooleanExtraAttribute",
-			&schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File: &schema.AuthenticationBackendFile{
-						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean"}},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "pwd_reset"},
-				},
-			},
-			nil,
-		},
-		{
-			"ShouldRaiseErrorOnAStringExtraAttribute",
-			&schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Attributes: schema.AuthenticationBackendLDAPAttributes{
-							Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
-								"pwdReset": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
-							},
-						},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "pwdReset"},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'pwdReset' but that attribute is not a single valued boolean extra attribute or a user attribute definition"},
-		},
-		{
-			"ShouldRaiseErrorOnAMultiValuedBooleanExtraAttribute",
-			&schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File: &schema.AuthenticationBackendFile{
-						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean", MultiValued: true}},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "pwd_reset"},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'pwd_reset' but that attribute is not a single valued boolean extra attribute or a user attribute definition"},
-		},
-		{
-			"ShouldRaiseErrorOnAStandardAttribute",
-			&schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File:           &schema.AuthenticationBackendFile{},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{RequiredAttribute: "username"},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'required_attribute' is configured as 'username' but that attribute is not a single valued boolean extra attribute or a user attribute definition"},
-		},
-		{
-			"ShouldRaiseErrorWhenPasswordChangeIsDisabled",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					PasswordChange: schema.AuthenticationBackendPasswordChange{
-						Disable:           true,
-						RequiredAttribute: "must_change_password",
-					},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'required_attribute' can't be configured when option 'disable' is true"},
-		},
-		{
-			"ShouldAllowAClearAttributeFromTheFileBackend",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File: &schema.AuthenticationBackendFile{
-						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean"}},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{
-						RequiredAttribute: "must_change_password",
-						ClearAttribute:    "pwd_reset",
-					},
-				},
-			},
-			nil,
-		},
-		{
-			"ShouldAllowAClearAttributeFromTheLDAPBackend",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Attributes: schema.AuthenticationBackendLDAPAttributes{
-							Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
-								"pwdReset": {AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
-							},
-						},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{
-						RequiredAttribute: "must_change_password",
-						ClearAttribute:    "pwdReset",
-					},
-				},
-			},
-			nil,
-		},
-		{
-			"ShouldAllowAClearAttributeUsingTheLDAPAttributeName",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					LDAP: &schema.AuthenticationBackendLDAP{
-						Attributes: schema.AuthenticationBackendLDAPAttributes{
-							Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
-								"pwdReset": {Name: "pwd_reset", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
-							},
-						},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{
-						RequiredAttribute: "must_change_password",
-						ClearAttribute:    "pwd_reset",
-					},
-				},
-			},
-			nil,
-		},
-		{
-			"ShouldRaiseErrorOnAClearAttributeWhichIsNotAnExtraAttribute",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File: &schema.AuthenticationBackendFile{},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{
-						RequiredAttribute: "must_change_password",
-						ClearAttribute:    "pwd_reset",
-					},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'clear_attribute' is configured as 'pwd_reset' but that attribute is not a configured extra attribute"},
-		},
-		{
-			"ShouldRaiseErrorOnAClearAttributeWhichIsOnlyADefinition",
-			&schema.Configuration{
-				Definitions: schema.Definitions{
-					UserAttributes: map[string]schema.UserAttribute{"must_change_password": {}, "pwd_reset": {}},
-				},
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File: &schema.AuthenticationBackendFile{},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{
-						RequiredAttribute: "must_change_password",
-						ClearAttribute:    "pwd_reset",
-					},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'clear_attribute' is configured as 'pwd_reset' but that attribute is not a configured extra attribute"},
-		},
-		{
-			"ShouldRaiseErrorOnAClearAttributeWithoutARequiredAttribute",
-			&schema.Configuration{
-				AuthenticationBackend: schema.AuthenticationBackend{
-					File: &schema.AuthenticationBackendFile{
-						ExtraAttributes: map[string]schema.AuthenticationBackendExtraAttribute{"pwd_reset": {ValueType: "boolean"}},
-					},
-					PasswordChange: schema.AuthenticationBackendPasswordChange{ClearAttribute: "pwd_reset"},
-				},
-			},
-			[]string{"authentication_backend: password_change: option 'clear_attribute' can't be configured without option 'required_attribute'"},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			validator := schema.NewStructValidator()
-
-			validateAuthenticationBackendPasswordChange(tc.have, validator)
-
-			errs := validator.Errors()
-			require.Len(t, errs, len(tc.errs))
-
-			for i, expected := range tc.errs {
-				assert.EqualError(t, errs[i], expected)
-			}
-		})
 	}
 }

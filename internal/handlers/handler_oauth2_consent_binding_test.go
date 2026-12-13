@@ -625,5 +625,3 @@ func TestHandleOAuth2AuthorizationConsentPending(t *testing.T) {
 		})
 	}
 }
-
-var regexpConsentPendingRestart = regexp.MustCompile(`^Authorization Request with id '[^']*' on client with id 'test' is being restarted as the referenced consent session with id '[^']+' can't be used by this user agent$`)

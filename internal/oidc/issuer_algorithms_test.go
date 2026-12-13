@@ -269,7 +269,6 @@ func TestIssuerAlgValues(t *testing.T) {
 				return
 			}
 
-			// Reported and resolvable must be the same set.
 			for _, alg := range candidates {
 				_, err := issuer.GetIssuerJWK(context.Background(), "", alg, oidc.KeyUseSignature)
 

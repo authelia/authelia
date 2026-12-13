@@ -19,3 +19,9 @@ const (
 	pemMaterialPlaceholder = "...\n"
 	pemEnd                 = "-----\n"
 )
+
+const (
+	pathCrypto = "./test_resources/crypto/%s.%s"
+)
+
+const constWindows = "windows"

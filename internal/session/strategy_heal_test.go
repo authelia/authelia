@@ -359,50 +359,6 @@ func TestDefaultStrategy_GetShouldHealWhenTheSessionIsCached(t *testing.T) {
 	}
 }
 
-func newTestAuthenticatedContext(t *testing.T, strategy Strategy) (ctx *testContext) {
-	t.Helper()
-
-	ctx = newTestContext()
-
-	userSession := strategy.New(testUsername)
-
-	userSession.SetOneFactorPassword(time.Now(), false)
-
-	require.NoError(t, strategy.Save(ctx, &userSession))
-
-	return ctx
-}
-
-type failingIndexSaveRepository struct {
-	*testRepository
-
-	err  error
-	fail bool
-}
-
-func (r *failingIndexSaveRepository) Save(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) (err error) {
-	if r.fail {
-		return r.err
-	}
-
-	return r.testRepository.Save(ctx, issuer, id, pid, username, expiration, data)
-}
-
-type failingAuthzIndexSaveRepository struct {
-	*testRepository
-
-	issuer string
-	fail   bool
-}
-
-func (r *failingAuthzIndexSaveRepository) Save(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) (err error) {
-	if r.fail && issuer == r.issuer {
-		return errTestFailure
-	}
-
-	return r.testRepository.Save(ctx, issuer, id, pid, username, expiration, data)
-}
-
 func TestDefaultStrategy_GetShouldNotResolveTheCookieOfARegeneratedSession(t *testing.T) {
 	repository := newTestRepository()
 	strategy := newTestStrategyWithRepository(t, repository, nil)
@@ -582,4 +538,48 @@ func TestDefaultStrategy_GetShouldClearAMalformedAuthzCookie(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stale.cleared, 1)
 	assert.Equal(t, testNameAuthz, stale.cleared[0].Name)
+}
+
+func newTestAuthenticatedContext(t *testing.T, strategy Strategy) (ctx *testContext) {
+	t.Helper()
+
+	ctx = newTestContext()
+
+	userSession := strategy.New(testUsername)
+
+	userSession.SetOneFactorPassword(time.Now(), false)
+
+	require.NoError(t, strategy.Save(ctx, &userSession))
+
+	return ctx
+}
+
+type failingIndexSaveRepository struct {
+	*testRepository
+
+	err  error
+	fail bool
+}
+
+func (r *failingIndexSaveRepository) Save(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) (err error) {
+	if r.fail {
+		return r.err
+	}
+
+	return r.testRepository.Save(ctx, issuer, id, pid, username, expiration, data)
+}
+
+type failingAuthzIndexSaveRepository struct {
+	*testRepository
+
+	issuer string
+	fail   bool
+}
+
+func (r *failingAuthzIndexSaveRepository) Save(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) (err error) {
+	if r.fail && issuer == r.issuer {
+		return errTestFailure
+	}
+
+	return r.testRepository.Save(ctx, issuer, id, pid, username, expiration, data)
 }

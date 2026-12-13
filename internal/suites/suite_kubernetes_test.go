@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestKubernetesSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewKubernetesSuite())
+}
+
 type KubernetesSuite struct {
 	*RodSuite
 }
@@ -34,12 +42,4 @@ func (s *KubernetesSuite) TestChangePasswordScenario() {
 
 func (s *KubernetesSuite) TestRedirectionURLScenario() {
 	suite.Run(s.T(), NewRedirectionURLScenario())
-}
-
-func TestKubernetesSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewKubernetesSuite())
 }

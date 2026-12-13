@@ -36,14 +36,6 @@ func TestProvidersHealthChecksShouldProbeTheCacheRatherThanTheSessionRepository(
 	assert.EqualError(t, checks[0].Err, errBroken.Error())
 }
 
-type fakeDuo struct {
-	duo.Provider
-
-	err error
-}
-
-func (f *fakeDuo) StartupCheck() (err error) { return f.err }
-
 func TestProvidersHealthChecksDuo(t *testing.T) {
 	errBroken := errors.New("could not reach the server")
 
@@ -171,6 +163,14 @@ func TestProvidersHealthChecks(t *testing.T) {
 		})
 	}
 }
+
+type fakeDuo struct {
+	duo.Provider
+
+	err error
+}
+
+func (f *fakeDuo) StartupCheck() (err error) { return f.err }
 
 type fakeStorage struct {
 	storage.Provider

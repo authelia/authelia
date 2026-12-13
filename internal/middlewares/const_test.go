@@ -7,3 +7,10 @@ package middlewares_test
 const (
 	john = "john"
 )
+
+const testJWTSecret = "abc"
+
+const (
+	testAdminGroup       = "admins"
+	testAdminElevationIP = "127.0.0.1"
+)

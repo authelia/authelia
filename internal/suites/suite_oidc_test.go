@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestOIDCSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOIDCSuite())
+}
+
 type OIDCSuite struct {
 	*RodSuite
 }
@@ -30,12 +38,4 @@ func (s *OIDCSuite) TestForwardedHeadersScenario() {
 
 func (s *OIDCSuite) TestOIDCClientCredentialsScenario() {
 	suite.Run(s.T(), NewOIDCClientCredentialsScenario())
-}
-
-func TestOIDCSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewOIDCSuite())
 }

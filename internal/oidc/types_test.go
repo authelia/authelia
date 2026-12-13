@@ -147,7 +147,6 @@ func TestNewSessionWithAuthorizeRequest(t *testing.T) {
 	assert.Nil(t, session.Claims.AuthenticationMethodsReferences)
 }
 
-// TestContext is a minimal implementation of Context for the purpose of testing.
 type TestContext struct {
 	context.Context
 
@@ -186,7 +185,6 @@ func (m *TestContext) GetProviderUserAttributeResolver() expression.UserAttribut
 	return &expression.UserAttributes{}
 }
 
-// IssuerURL returns the MockIssuerURL.
 func (m *TestContext) IssuerURL() (issuerURL *url.URL, err error) {
 	if m.IssuerURLFunc != nil {
 		return m.IssuerURLFunc()

@@ -476,38 +476,6 @@ func TestAuthzShouldNotHonorTheSessionCookieAlone(t *testing.T) {
 	assert.Equal(t, testUsername, actual.Username)
 }
 
-type testDelayer struct {
-	cached     bool
-	delayed    bool
-	successful bool
-}
-
-func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, successful *bool) {
-	d.delayed = true
-
-	if successful != nil {
-		d.successful = *successful
-	}
-}
-
-func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, successful *bool) {
-	d.cached = true
-
-	if successful != nil {
-		d.successful = *successful
-	}
-}
-
-type mismatchedCookieDomainManager struct {
-	session.AuthzManager
-
-	userSession session.UserSession
-}
-
-func (m *mismatchedCookieDomainManager) GetSession() (userSession session.UserSession, err error) {
-	return m.userSession, nil
-}
-
 func TestHandleGetUserDetailsShouldOnlyRetrieveExtendedDetailsWhenRequired(t *testing.T) {
 	basic := &authentication.UserDetails{Username: testUsername, Groups: []string{"basic"}}
 	extended := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: testUsername, Groups: []string{"extended"}}}
@@ -612,27 +580,6 @@ func TestHandleGetSessionUserDetailsShouldHonorExtendedFlag(t *testing.T) {
 	details, err = handleGetSessionUserDetails(mock.Ctx, testUsername, true)
 	require.NoError(t, err)
 	assert.Equal(t, testUsername, details.GetUsername())
-}
-
-type testBearerIntrospectionProvider struct {
-	client    oidc.Client
-	requester oauthelia2.AccessRequester
-}
-
-func (p *testBearerIntrospectionProvider) GetAudienceStrategy(_ context.Context) oauthelia2.AudienceStrategy {
-	return nil
-}
-
-func (p *testBearerIntrospectionProvider) GetResourceStrategy(_ context.Context) oauthelia2.ResourceStrategy {
-	return nil
-}
-
-func (p *testBearerIntrospectionProvider) GetRegisteredClient(_ context.Context, _ string) (oidc.Client, error) {
-	return p.client, nil
-}
-
-func (p *testBearerIntrospectionProvider) IntrospectToken(_ context.Context, _ string, _ oauthelia2.TokenUse, _ oauthelia2.Session, _ ...string) (oauthelia2.TokenUse, oauthelia2.AccessRequester, error) {
-	return oauthelia2.AccessToken, p.requester, nil
 }
 
 func TestHandleVerifyGETAuthorizationBearerIntrospectionAudience(t *testing.T) {
@@ -766,4 +713,57 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 			assert.Equal(t, authentication.OneFactor, level)
 		})
 	}
+}
+
+type testDelayer struct {
+	cached     bool
+	delayed    bool
+	successful bool
+}
+
+func (d *testDelayer) Delay(_ middlewares.TimingContext, _ time.Time, successful *bool) {
+	d.delayed = true
+
+	if successful != nil {
+		d.successful = *successful
+	}
+}
+
+func (d *testDelayer) CachedDelay(_ middlewares.TimingContext, _ time.Time, _, successful *bool) {
+	d.cached = true
+
+	if successful != nil {
+		d.successful = *successful
+	}
+}
+
+type mismatchedCookieDomainManager struct {
+	session.AuthzManager
+
+	userSession session.UserSession
+}
+
+func (m *mismatchedCookieDomainManager) GetSession() (userSession session.UserSession, err error) {
+	return m.userSession, nil
+}
+
+type testBearerIntrospectionProvider struct {
+	client    oidc.Client
+	requester oauthelia2.AccessRequester
+}
+
+func (p *testBearerIntrospectionProvider) GetAudienceStrategy(_ context.Context) oauthelia2.AudienceStrategy {
+	return nil
+}
+
+func (p *testBearerIntrospectionProvider) GetResourceStrategy(_ context.Context) oauthelia2.ResourceStrategy {
+	return nil
+}
+
+func (p *testBearerIntrospectionProvider) GetRegisteredClient(_ context.Context, _ string) (oidc.Client, error) {
+	return p.client, nil
+}
+
+func (p *testBearerIntrospectionProvider) IntrospectToken(_ context.Context, _ string, _ oauthelia2.TokenUse, _ oauthelia2.Session, _ ...string) (oauthelia2.TokenUse, oauthelia2.AccessRequester, error) {
+	return oauthelia2.AccessToken, p.requester, nil
 }

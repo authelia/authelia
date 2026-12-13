@@ -78,7 +78,6 @@ const (
 )
 
 var (
-	headerValueFalse           = []byte("false")
 	headerValueTrue            = []byte("true")
 	headerValueOff             = []byte("off")
 	headerValueMaxAge          = []byte("100")

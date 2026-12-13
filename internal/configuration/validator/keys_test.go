@@ -71,10 +71,8 @@ func TestAllSpecificErrorKeys(t *testing.T) {
 
 	errs := validator.Errors()
 
-	// Check only unique errors are shown. Require because if we don't the next test panics.
 	require.Len(t, errs, len(uniqueValues))
 
-	// Dynamically check all specific errors.
 	for i, value := range uniqueValues {
 		assert.EqualError(t, errs[i], value)
 	}
@@ -85,7 +83,7 @@ func TestSpecificErrorKeys(t *testing.T) {
 		"notifier.smtp.trusted_cert",
 		"google_analytics",
 		"authentication_backend.file.password_options.algorithm",
-		"authentication_backend.file.password_options.iterations", // This should not show another error since our target for the specific error is password_options.
+		"authentication_backend.file.password_options.iterations",
 		"authentication_backend.file.password_hashing.algorithm",
 		"authentication_backend.file.hashing.algorithm",
 	}

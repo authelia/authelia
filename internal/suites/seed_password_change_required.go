@@ -23,8 +23,6 @@ import (
 const (
 	passwordChangeRequiredAttribute = "pwd_reset"
 
-	passwordChangeRequiredReplaced = "new-password"
-
 	passwordChangeRequiredLDAPAdminDN = "cn=admin,dc=example,dc=com"          //nolint:gosec // A suite fixture distinguished name, not a credential.
 	passwordChangeRequiredLDAPUserDN  = "uid=john,ou=users,dc=example,dc=com" //nolint:gosec // A suite fixture distinguished name, not a credential.
 

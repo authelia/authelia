@@ -10318,23 +10318,6 @@ func umNewUserWithGroups(groups ...string) *UserDetailsExtended {
 	return user
 }
 
-const (
-	umUserDN            = "cn=John Doe (IT),ou=users,dc=example,dc=com"
-	umUserDNFilter      = "cn=John Doe \\28IT\\29,ou=users,dc=example,dc=com"
-	umRFCNewUserDN      = "uid=john,ou=users,dc=example,dc=com"
-	umADNewUserDN       = "cn=john,ou=users,dc=example,dc=com"
-	umGroupsBaseDN      = "ou=groups,dc=example,dc=com"
-	umUsersBaseDN       = "ou=users,dc=example,dc=com"
-	umOtherMemberDN     = "uid=jane,ou=users,dc=example,dc=com"
-	umReferralAddress   = "ldap://192.168.0.1"
-	umUnicodeValue      = "\"\x00p\x00a\x00s\x00s\x00w\x00o\x00r\x00d\x00\"\x00"
-	umRFCGroupFilter    = "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
-	umADGroupFilter     = "(objectClass=group)"
-	umCustomGroupFilter = "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup)(objectClass=customGroup))"
-	umOIDPolicyHints    = "1.2.840.113556.1.4.2239"
-	umOIDPolicyHintsV1  = "1.2.840.113556.1.4.2066"
-)
-
 type umMocks struct {
 	implementation string
 	factory        *MockLDAPClientFactory
@@ -11008,8 +10991,6 @@ func (m *umSameMatcher) Matches(x any) bool {
 func (m *umSameMatcher) String() string {
 	return fmt.Sprintf("is the client %p", m.expected)
 }
-
-const umListUserJaneDN = "cn=Jane Doe,ou=users,dc=example,dc=com"
 
 func (m *umMocks) ListUsersSearch(client *MockLDAPClient, filter string, result *ldap.SearchResult, err error) *gomock.Call {
 	return client.EXPECT().SearchWithPaging(umEqualUnorderedTail(m.ListUsersRequest(filter), 3), uint32(500)).Return(result, err)

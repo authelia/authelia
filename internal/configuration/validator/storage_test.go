@@ -13,6 +13,10 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestShouldRunStorageSuite(t *testing.T) {
+	suite.Run(t, new(StorageSuite))
+}
+
 type StorageSuite struct {
 	suite.Suite
 	config schema.Storage
@@ -673,8 +677,4 @@ func (suite *StorageSuite) TestShouldRaiseErrorOnShortEncryptionKey() {
 	suite.Require().Len(suite.val.Warnings(), 0)
 	suite.Require().Len(suite.val.Errors(), 1)
 	suite.EqualError(suite.val.Errors()[0], "storage: option 'encryption_key' must be 20 characters or longer")
-}
-
-func TestShouldRunStorageSuite(t *testing.T) {
-	suite.Run(t, new(StorageSuite))
 }

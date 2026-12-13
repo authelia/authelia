@@ -13,6 +13,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRedirectionCheckScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewRedirectionCheckScenario())
+}
+
 type RedirectionCheckScenario struct {
 	*RodSuite
 }
@@ -48,17 +56,6 @@ func (s *RedirectionCheckScenario) TearDownTest() {
 	s.MustClose()
 }
 
-var redirectionAuthorizations = map[string]bool{
-	// external website.
-	"https://www.google.fr": false,
-	// Not the right domain.
-	"https://public.example.com.a:8080/secret.html": false,
-	// Not https.
-	"http://secure.example.com:8080/secret.html": false,
-	// Domain handled by Authelia.
-	"https://secure.example.com:8080/secret.html": true,
-}
-
 func (s *RedirectionCheckScenario) TestShouldRedirectOnLoginOnlyWhenDomainIsSafe() {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 
@@ -84,17 +81,6 @@ func (s *RedirectionCheckScenario) TestShouldRedirectOnLoginOnlyWhenDomainIsSafe
 	}
 }
 
-var logoutRedirectionURLs = map[string]bool{
-	// external website.
-	"https://www.google.fr": false,
-	// Not the right domain.
-	"https://public.example-not-right.com:8080/index.html": false,
-	// Not https.
-	"http://public.example.com:8080/index.html": false,
-	// Domain handled by Authelia.
-	"https://public.example.com:8080/index.html": true,
-}
-
 func (s *RedirectionCheckScenario) TestShouldRedirectOnLogoutOnlyWhenDomainIsSafe() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 
@@ -108,12 +94,4 @@ func (s *RedirectionCheckScenario) TestShouldRedirectOnLogoutOnlyWhenDomainIsSaf
 			s.doLogoutWithRedirect(t, s.Context(ctx), url, !success)
 		})
 	}
-}
-
-func TestRedirectionCheckScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewRedirectionCheckScenario())
 }

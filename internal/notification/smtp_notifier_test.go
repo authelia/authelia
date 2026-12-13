@@ -243,39 +243,6 @@ func TestStandardSMTPClientFactory_GetClient(t *testing.T) {
 	}
 }
 
-func SetupMockTest(t *testing.T) (ctrl *gomock.Controller, factory *MockSMTPClientFactory, client *MockSMTPClient, et *templates.EmailTemplate) {
-	t.Helper()
-
-	var err error
-
-	et = &templates.EmailTemplate{}
-
-	et.HTML, err = th.New("example").Parse("Example")
-	require.NoError(t, err)
-
-	et.Text, err = tt.New("example").Parse("Hello World")
-	require.NoError(t, err)
-
-	ctrl = gomock.NewController(t)
-
-	factory = NewMockSMTPClientFactory(ctrl)
-
-	client = NewMockSMTPClient(ctrl)
-
-	return
-}
-
-func SetupNotifier(factory SMTPClientFactory, log *logrus.Logger) (notifier *SMTPNotifier) {
-	return &SMTPNotifier{
-		config: &schema.NotifierSMTP{
-			Address: schema.NewSMTPAddress("submission", "example.com", 587),
-		},
-		random:  random.NewMathematical(),
-		factory: factory,
-		log:     log.WithField("notifier", "smtp"),
-	}
-}
-
 func TestSMTPNotifier_StartupCheck_AllGreen(t *testing.T) {
 	ctrl, factory, client, _ := SetupMockTest(t)
 
@@ -587,6 +554,39 @@ func TestSMTPNotifier_Send_ErrorGetClient(t *testing.T) {
 	assert.EqualError(t, notifier.Send(context.Background(), mail.Address{Name: "Example One", Address: "admin@example.cm"}, "example subject", et, nil), "notifier: smtp: failed to establish client: no client for you, 1 year")
 }
 
+func SetupMockTest(t *testing.T) (ctrl *gomock.Controller, factory *MockSMTPClientFactory, client *MockSMTPClient, et *templates.EmailTemplate) {
+	t.Helper()
+
+	var err error
+
+	et = &templates.EmailTemplate{}
+
+	et.HTML, err = th.New("example").Parse("Example")
+	require.NoError(t, err)
+
+	et.Text, err = tt.New("example").Parse("Hello World")
+	require.NoError(t, err)
+
+	ctrl = gomock.NewController(t)
+
+	factory = NewMockSMTPClientFactory(ctrl)
+
+	client = NewMockSMTPClient(ctrl)
+
+	return
+}
+
+func SetupNotifier(factory SMTPClientFactory, log *logrus.Logger) (notifier *SMTPNotifier) {
+	return &SMTPNotifier{
+		config: &schema.NotifierSMTP{
+			Address: schema.NewSMTPAddress("submission", "example.com", 587),
+		},
+		random:  random.NewMathematical(),
+		factory: factory,
+		log:     log.WithField("notifier", "smtp"),
+	}
+}
+
 type testSOCKS5Proxy struct {
 	listener net.Listener
 
@@ -653,12 +653,6 @@ func (p *testSOCKS5Proxy) forwarded(target, remote string) bool {
 
 	return p.routes[remote] == target
 }
-
-var (
-	testSOCKS5ProxyOnce     sync.Once
-	testSOCKS5ProxyInstance *testSOCKS5Proxy
-	testSOCKS5ProxyErr      error
-)
 
 func getTestSOCKS5Proxy(t *testing.T) *testSOCKS5Proxy {
 	t.Helper()
@@ -746,12 +740,6 @@ func readTestSOCKS5Connect(conn net.Conn) (target string, err error) {
 }
 
 type testSMTPServerMode int
-
-const (
-	testSMTPServerModePlain testSMTPServerMode = iota
-	testSMTPServerModeStartTLS
-	testSMTPServerModeImplicitTLS
-)
 
 type testSMTPServer struct {
 	listener    net.Listener

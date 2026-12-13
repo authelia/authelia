@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestOneFactorOnlySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOneFactorOnlySuite())
+}
+
 type OneFactorOnlySuite struct {
 	*RodSuite
 }
@@ -51,7 +59,6 @@ func (s *OneFactorOnlySuite) TearDownTest() {
 	s.MustClose()
 }
 
-// No target url is provided, then the user should be redirect to the default url.
 func (s *OneFactorOnlySuite) TestShouldRedirectUserToDefaultURL() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 
@@ -64,7 +71,6 @@ func (s *OneFactorOnlySuite) TestShouldRedirectUserToDefaultURL() {
 	s.verifyIsHome(s.T(), s.Context(ctx))
 }
 
-// Unsafe URL is provided, then the user should be redirect to the default url.
 func (s *OneFactorOnlySuite) TestShouldRedirectUserToDefaultURLWhenURLIsUnsafe() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 
@@ -77,7 +83,6 @@ func (s *OneFactorOnlySuite) TestShouldRedirectUserToDefaultURLWhenURLIsUnsafe()
 	s.verifyIsHome(s.T(), s.Context(ctx))
 }
 
-// When use logged in and visit the portal again, she gets redirect to the authenticated view.
 func (s *OneFactorOnlySuite) TestShouldDisplayAuthenticatedView() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 
@@ -121,12 +126,4 @@ func (s *OneFactorOnlySuite) TestShouldNotRedirectAlreadyAuthenticatedUserToUnsa
 
 	s.doVisit(s.T(), s.Context(ctx), fmt.Sprintf("%s?rd=https://secure.example.local:8080", GetLoginBaseURL(BaseDomain)))
 	s.verifyNotificationDisplayed(s.T(), s.Context(ctx), "Redirection was determined to be unsafe and aborted ensure the redirection URL is correct")
-}
-
-func TestOneFactorOnlySuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewOneFactorOnlySuite())
 }

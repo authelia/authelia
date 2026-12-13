@@ -369,15 +369,6 @@ func TestGetRelatedOriginConfigByOrigin(t *testing.T) {
 	}
 }
 
-func MustParseURL(rawURL string) *url.URL {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		panic(err)
-	}
-
-	return u
-}
-
 func TestOriginKey(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -479,4 +470,13 @@ func TestIsOriginAvailable(t *testing.T) {
 			assert.Equal(t, tc.expected, webauthn.IsOriginAvailable(tc.config, tc.origin))
 		})
 	}
+}
+
+func MustParseURL(rawURL string) *url.URL {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		panic(err)
+	}
+
+	return u
 }

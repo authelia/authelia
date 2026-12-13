@@ -3361,6 +3361,52 @@ func TestStorageBansFullLifecycle(t *testing.T) {
 	}
 }
 
+func TestRunStorageUserRecoveryCodesGenerateShouldBeRedeemable(t *testing.T) {
+	dir := t.TempDir()
+
+	config := &schema.Configuration{
+		Storage: schema.Storage{
+			EncryptionKey: "authelia-test-key-not-a-secret-authelia-test-key-not-a-secret",
+			Local: &schema.StorageLocal{
+				Path: filepath.Join(dir, "db.sqlite3"),
+			},
+		},
+	}
+
+	ctx := NewCmdCtx()
+	ctx.config = config
+
+	var err error
+
+	ctx.providers.StorageProvider, err = storage.NewProvider(config, nil)
+	require.NoError(t, err)
+
+	require.NoError(t, ctx.providers.StorageProvider.SchemaMigrate(ctx, true, storage.SchemaLatest))
+
+	cmd, buf := newTestCmdWithBuf()
+
+	require.NoError(t, ctx.StorageUserRecoveryCodesGenerateRunE(cmd, []string{"john"}))
+
+	_, list, found := strings.Cut(buf.String(), "\n\n")
+	require.True(t, found)
+
+	codes := strings.Fields(list)
+	require.Len(t, codes, model.RecoveryCodeBatchSize)
+
+	store, err := storage.NewProvider(config, nil)
+	require.NoError(t, err)
+
+	defer store.Close()
+
+	require.NoError(t, store.LoadRecoveryCodeHMACKey(ctx))
+
+	code, err := store.LoadRecoveryCode(ctx, "john", codes[0])
+	require.NoError(t, err)
+	require.NotNil(t, code)
+
+	assert.NoError(t, store.ConsumeRecoveryCode(ctx, code.ID, model.NullIP{}))
+}
+
 func newTestSQLiteStore(t *testing.T) storage.Provider {
 	t.Helper()
 
@@ -3484,50 +3530,4 @@ func newFlagSetWithInt(name string, value int) *pflag.FlagSet {
 	flags.Int(name, value, "")
 
 	return flags
-}
-
-func TestRunStorageUserRecoveryCodesGenerateShouldBeRedeemable(t *testing.T) {
-	dir := t.TempDir()
-
-	config := &schema.Configuration{
-		Storage: schema.Storage{
-			EncryptionKey: "authelia-test-key-not-a-secret-authelia-test-key-not-a-secret",
-			Local: &schema.StorageLocal{
-				Path: filepath.Join(dir, "db.sqlite3"),
-			},
-		},
-	}
-
-	ctx := NewCmdCtx()
-	ctx.config = config
-
-	var err error
-
-	ctx.providers.StorageProvider, err = storage.NewProvider(config, nil)
-	require.NoError(t, err)
-
-	require.NoError(t, ctx.providers.StorageProvider.SchemaMigrate(ctx, true, storage.SchemaLatest))
-
-	cmd, buf := newTestCmdWithBuf()
-
-	require.NoError(t, ctx.StorageUserRecoveryCodesGenerateRunE(cmd, []string{"john"}))
-
-	_, list, found := strings.Cut(buf.String(), "\n\n")
-	require.True(t, found)
-
-	codes := strings.Fields(list)
-	require.Len(t, codes, model.RecoveryCodeBatchSize)
-
-	store, err := storage.NewProvider(config, nil)
-	require.NoError(t, err)
-
-	defer store.Close()
-
-	require.NoError(t, store.LoadRecoveryCodeHMACKey(ctx))
-
-	code, err := store.LoadRecoveryCode(ctx, "john", codes[0])
-	require.NoError(t, err)
-	require.NotNil(t, code)
-
-	assert.NoError(t, store.ConsumeRecoveryCode(ctx, code.ID, model.NullIP{}))
 }

@@ -36,12 +36,10 @@ func TestTimingAttackDelayAverages(t *testing.T) {
 
 	current := float64(1000)
 
-	// Execute at 500ms for 12 requests.
 	for _, execDuration = range execDurations {
 		_, avgExecDuration = d.movingAverageIteration(time.Now().Add(-execDuration), false, true)
 		assert.InDelta(t, current, avgExecDuration, 1)
 
-		// Should not dip below 500, and should decrease in value by 50 each iteration.
 		if current > 500 {
 			current -= 50
 		}

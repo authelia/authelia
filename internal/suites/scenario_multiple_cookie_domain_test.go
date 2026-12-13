@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// MultiCookieDomainScenario represents a set of tests for multi cookie domain suite.
 type MultiCookieDomainScenario struct {
 	*RodSuite
 
@@ -22,7 +21,6 @@ type MultiCookieDomainScenario struct {
 	remember bool
 }
 
-// NewMultiCookieDomainScenario returns a new Multi Cookie Domain Test Scenario.
 func NewMultiCookieDomainScenario(domain, nextDomain string, cookieNames []string, remember bool) *MultiCookieDomainScenario {
 	return &MultiCookieDomainScenario{
 		RodSuite:    NewRodSuite(""),

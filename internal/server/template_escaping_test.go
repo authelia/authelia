@@ -313,7 +313,6 @@ func newProductionIndexMock(t *testing.T) *mocks.MockAutheliaCtx {
 }
 
 func loadProductionIndex(t *testing.T) *templates.Provider {
-	// Produce the index the way the Vite build does: each %VITE_*% placeholder takes its value from the env file.
 	index, err := os.ReadFile("../../web/index.html")
 	require.NoError(t, err)
 

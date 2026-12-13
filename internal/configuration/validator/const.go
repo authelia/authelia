@@ -17,10 +17,6 @@ import (
 )
 
 const (
-	loopback = "127.0.0.1"
-)
-
-const (
 	envExternalIdentityOpenIDConnectAllowDuplicateIssuer = "X_AUTHELIA_DEV_EXTID_OPENID_CONNECT_ALLOW_DUPLICATE_ISSUER"
 )
 
@@ -50,8 +46,6 @@ const (
 	hashPBKDF2    = "pbkdf2"
 	hashScrypt    = "scrypt"
 	hashBcrypt    = "bcrypt"
-
-	hashScryptVariantYesCrypt = "yescrypt"
 )
 
 // Scheme constants.

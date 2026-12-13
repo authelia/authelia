@@ -266,11 +266,6 @@ func (s *testCSPErrUserCodeStrategy) RFC8628UserCodeSignature(_ context.Context,
 	return "", errors.New("signature failure")
 }
 
-const (
-	testCSPClientIDLogo   = "logo"
-	testCSPClientIDNoLogo = "no-logo"
-)
-
 func setupTestCSPOIDCProvider(t *testing.T, mock *mocks.MockAutheliaCtx) {
 	t.Helper()
 

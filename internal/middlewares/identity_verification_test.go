@@ -490,8 +490,6 @@ func TestRunIdentityVerificationFinish(t *testing.T) {
 	suite.Run(t, s)
 }
 
-const testJWTSecret = "abc"
-
 type IdentityVerificationFinishProcess struct {
 	suite.Suite
 

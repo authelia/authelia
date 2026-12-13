@@ -238,8 +238,6 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 
 				setupTestOIDCProvider(t, mock, nil)
 
-				// A single cookie without an authelia_url makes the issuer any host within the cookie domain, which leaves
-				// only the host validation to reject a malformed one.
 				mock.Ctx.Configuration.Session.Cookies = mock.Ctx.Configuration.Session.Cookies[:1]
 				mock.Ctx.Configuration.Session.Cookies[0].AutheliaURL = nil
 

@@ -36,172 +36,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-const (
-	tRelyingPartyID        = "login.example.com"
-	tRelyingPartyHost      = "login.example.com:8080"
-	tRelyingPartyOrigin    = "https://login.example.com:8080"
-	tRelatedOriginHost     = "auth.example2.com"
-	tRelatedOrigin         = "https://auth.example2.com"
-	tRelyingPartyChallenge = "in1cL-oWfSjSd7uuwUvv2ndOAmRXb0cOAbUoTtAqvGE"
-	tRelyingPartyUserID    = "example"
-	tWebAuthnKIDLength     = 32
-)
-
-var tRelyingPartyAAGUID = uuid.Must(uuid.Parse("01020304-0506-0708-0102-030405060708"))
-
-type tWebAuthnAuthenticator struct {
-	key *ecdsa.PrivateKey
-	kid []byte
-}
-
-func newTWebAuthnAuthenticator(t *testing.T) *tWebAuthnAuthenticator {
-	t.Helper()
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-
-	kid := make([]byte, tWebAuthnKIDLength)
-
-	_, err = rand.Read(kid)
-	require.NoError(t, err)
-
-	return &tWebAuthnAuthenticator{key: key, kid: kid}
-}
-
-func (a *tWebAuthnAuthenticator) PublicKey(t *testing.T) []byte {
-	t.Helper()
-
-	public, err := a.key.PublicKey.ECDH()
-	require.NoError(t, err)
-
-	raw := public.Bytes()
-
-	data, err := webauthncbor.Marshal(webauthncose.EC2PublicKeyData{
-		PublicKeyData: webauthncose.PublicKeyData{
-			KeyType:   int64(webauthncose.EllipticKey),
-			Algorithm: int64(webauthncose.AlgES256),
-		},
-		Curve:  int64(webauthncose.P256),
-		XCoord: raw[1:33],
-		YCoord: raw[33:],
-	})
-	require.NoError(t, err)
-
-	return data
-}
-
-func (a *tWebAuthnAuthenticator) Credential(t *testing.T, rpid string, attestationType string) model.WebAuthnCredential {
-	t.Helper()
-
-	return model.WebAuthnCredential{
-		ID:              1,
-		CreatedAt:       time.Now(),
-		RPID:            rpid,
-		Username:        testUsername,
-		Description:     "test",
-		KID:             model.NewBase64(a.kid),
-		AAGUID:          uuid.NullUUID{UUID: tRelyingPartyAAGUID, Valid: true},
-		AttestationType: attestationType,
-		Attachment:      "cross-platform",
-		Transport:       "usb",
-		Present:         true,
-		Verified:        true,
-		PublicKey:       a.PublicKey(t),
-	}
-}
-
-func (a *tWebAuthnAuthenticator) Attestation(t *testing.T, rpid, origin, challenge string) string {
-	t.Helper()
-
-	hash := sha256.Sum256([]byte(rpid))
-
-	authData := append([]byte{}, hash[:]...)
-	authData = append(authData, 0x45)
-	authData = binary.BigEndian.AppendUint32(authData, 0)
-	authData = append(authData, tRelyingPartyAAGUID[:]...)
-	authData = binary.BigEndian.AppendUint16(authData, tWebAuthnKIDLength)
-	authData = append(authData, a.kid...)
-	authData = append(authData, a.PublicKey(t)...)
-
-	attestation, err := webauthncbor.Marshal(struct {
-		Format       string         `cbor:"fmt"`
-		AttStatement map[string]any `cbor:"attStmt"`
-		AuthData     []byte         `cbor:"authData"`
-	}{Format: "none", AttStatement: map[string]any{}, AuthData: authData})
-	require.NoError(t, err)
-
-	clientData := fmt.Sprintf(`{"type":"webauthn.create","challenge":"%s","origin":"%s","crossOrigin":false}`, challenge, origin)
-
-	id := base64.RawURLEncoding.EncodeToString(a.kid)
-
-	return fmt.Sprintf(`{"id":"%s","rawId":"%s","response":{"attestationObject":"%s","clientDataJSON":"%s","transports":["usb"]},"type":"public-key","clientExtensionResults":{"credProps":{"rk":false}},"authenticatorAttachment":"cross-platform"}`,
-		id, id, base64.RawURLEncoding.EncodeToString(attestation), base64.RawURLEncoding.EncodeToString([]byte(clientData)))
-}
-
-func (a *tWebAuthnAuthenticator) Assertion(t *testing.T, rpid, origin, challenge string, userHandle []byte) string {
-	t.Helper()
-
-	hash := sha256.Sum256([]byte(rpid))
-
-	authData := append([]byte{}, hash[:]...)
-	authData = append(authData, 0x05)
-	authData = binary.BigEndian.AppendUint32(authData, 1)
-
-	clientData := fmt.Appendf(nil, `{"type":"webauthn.get","challenge":"%s","origin":"%s","crossOrigin":false}`, challenge, origin)
-	clientDataHash := sha256.Sum256(clientData)
-
-	digest := sha256.Sum256(append(append([]byte{}, authData...), clientDataHash[:]...))
-
-	signature, err := ecdsa.SignASN1(rand.Reader, a.key, digest[:])
-	require.NoError(t, err)
-
-	handle := ""
-
-	if userHandle != nil {
-		handle = fmt.Sprintf(`,"userHandle":"%s"`, base64.RawURLEncoding.EncodeToString(userHandle))
-	}
-
-	id := base64.RawURLEncoding.EncodeToString(a.kid)
-
-	return fmt.Sprintf(`{"response":{"id":"%s","rawId":"%s","response":{"authenticatorData":"%s","clientDataJSON":"%s","signature":"%s"%s},"type":"public-key","clientExtensionResults":{},"authenticatorAttachment":"cross-platform"},"targetURL":null}`,
-		id, id, base64.RawURLEncoding.EncodeToString(authData), base64.RawURLEncoding.EncodeToString(clientData), base64.RawURLEncoding.EncodeToString(signature), handle)
-}
-
-func tWebAuthnRelyingPartyConfig(modify func(party *schema.WebAuthnRelyingParty), origins ...string) *schema.WebAuthn {
-	config := schema.DefaultWebAuthnConfiguration
-
-	party := schema.WebAuthnRelyingParty{WebAuthnBase: config.WebAuthnBase}
-
-	for _, origin := range origins {
-		party.Origins = append(party.Origins, &url.URL{Scheme: "https", Host: origin})
-	}
-
-	if modify != nil {
-		modify(&party)
-	}
-
-	config.RelyingParties = map[string]schema.WebAuthnRelyingParty{tRelyingPartyID: party}
-
-	return &config
-}
-
-func tSetupWebAuthnRelyingPartyUser(t *testing.T, mock *mocks.MockAutheliaCtx, data *session.WebAuthn) {
-	t.Helper()
-
-	us, err := mock.Ctx.GetSession()
-	require.NoError(t, err)
-
-	us.Username = testUsername
-	us.AuthenticationMethodRefs.UsernameAndPassword = true
-	us.WebAuthn = data
-
-	require.NoError(t, mock.Ctx.SaveSession(&us))
-}
-
-func tWebAuthnRelyingPartyUser() *model.WebAuthnUser {
-	return &model.WebAuthnUser{ID: 1, RPID: tRelyingPartyID, Username: testUsername, UserID: tRelyingPartyUserID}
-}
-
 func TestWebAuthnRelyingPartyRegistrationPUT(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -1065,4 +899,157 @@ func TestWebAuthnRelyingPartyConfigurationGET(t *testing.T) {
 			mock.Assert200OK(t, configurationBody{AvailableMethods: tc.expected})
 		})
 	}
+}
+
+type tWebAuthnAuthenticator struct {
+	key *ecdsa.PrivateKey
+	kid []byte
+}
+
+func newTWebAuthnAuthenticator(t *testing.T) *tWebAuthnAuthenticator {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	kid := make([]byte, tWebAuthnKIDLength)
+
+	_, err = rand.Read(kid)
+	require.NoError(t, err)
+
+	return &tWebAuthnAuthenticator{key: key, kid: kid}
+}
+
+func (a *tWebAuthnAuthenticator) PublicKey(t *testing.T) []byte {
+	t.Helper()
+
+	public, err := a.key.PublicKey.ECDH()
+	require.NoError(t, err)
+
+	raw := public.Bytes()
+
+	data, err := webauthncbor.Marshal(webauthncose.EC2PublicKeyData{
+		PublicKeyData: webauthncose.PublicKeyData{
+			KeyType:   int64(webauthncose.EllipticKey),
+			Algorithm: int64(webauthncose.AlgES256),
+		},
+		Curve:  int64(webauthncose.P256),
+		XCoord: raw[1:33],
+		YCoord: raw[33:],
+	})
+	require.NoError(t, err)
+
+	return data
+}
+
+func (a *tWebAuthnAuthenticator) Credential(t *testing.T, rpid string, attestationType string) model.WebAuthnCredential {
+	t.Helper()
+
+	return model.WebAuthnCredential{
+		ID:              1,
+		CreatedAt:       time.Now(),
+		RPID:            rpid,
+		Username:        testUsername,
+		Description:     "test",
+		KID:             model.NewBase64(a.kid),
+		AAGUID:          uuid.NullUUID{UUID: tRelyingPartyAAGUID, Valid: true},
+		AttestationType: attestationType,
+		Attachment:      "cross-platform",
+		Transport:       "usb",
+		Present:         true,
+		Verified:        true,
+		PublicKey:       a.PublicKey(t),
+	}
+}
+
+func (a *tWebAuthnAuthenticator) Attestation(t *testing.T, rpid, origin, challenge string) string {
+	t.Helper()
+
+	hash := sha256.Sum256([]byte(rpid))
+
+	authData := append([]byte{}, hash[:]...)
+	authData = append(authData, 0x45)
+	authData = binary.BigEndian.AppendUint32(authData, 0)
+	authData = append(authData, tRelyingPartyAAGUID[:]...)
+	authData = binary.BigEndian.AppendUint16(authData, tWebAuthnKIDLength)
+	authData = append(authData, a.kid...)
+	authData = append(authData, a.PublicKey(t)...)
+
+	attestation, err := webauthncbor.Marshal(struct {
+		Format       string         `cbor:"fmt"`
+		AttStatement map[string]any `cbor:"attStmt"`
+		AuthData     []byte         `cbor:"authData"`
+	}{Format: "none", AttStatement: map[string]any{}, AuthData: authData})
+	require.NoError(t, err)
+
+	clientData := fmt.Sprintf(`{"type":"webauthn.create","challenge":"%s","origin":"%s","crossOrigin":false}`, challenge, origin)
+
+	id := base64.RawURLEncoding.EncodeToString(a.kid)
+
+	return fmt.Sprintf(`{"id":"%s","rawId":"%s","response":{"attestationObject":"%s","clientDataJSON":"%s","transports":["usb"]},"type":"public-key","clientExtensionResults":{"credProps":{"rk":false}},"authenticatorAttachment":"cross-platform"}`,
+		id, id, base64.RawURLEncoding.EncodeToString(attestation), base64.RawURLEncoding.EncodeToString([]byte(clientData)))
+}
+
+func (a *tWebAuthnAuthenticator) Assertion(t *testing.T, rpid, origin, challenge string, userHandle []byte) string {
+	t.Helper()
+
+	hash := sha256.Sum256([]byte(rpid))
+
+	authData := append([]byte{}, hash[:]...)
+	authData = append(authData, 0x05)
+	authData = binary.BigEndian.AppendUint32(authData, 1)
+
+	clientData := fmt.Appendf(nil, `{"type":"webauthn.get","challenge":"%s","origin":"%s","crossOrigin":false}`, challenge, origin)
+	clientDataHash := sha256.Sum256(clientData)
+
+	digest := sha256.Sum256(append(append([]byte{}, authData...), clientDataHash[:]...))
+
+	signature, err := ecdsa.SignASN1(rand.Reader, a.key, digest[:])
+	require.NoError(t, err)
+
+	handle := ""
+
+	if userHandle != nil {
+		handle = fmt.Sprintf(`,"userHandle":"%s"`, base64.RawURLEncoding.EncodeToString(userHandle))
+	}
+
+	id := base64.RawURLEncoding.EncodeToString(a.kid)
+
+	return fmt.Sprintf(`{"response":{"id":"%s","rawId":"%s","response":{"authenticatorData":"%s","clientDataJSON":"%s","signature":"%s"%s},"type":"public-key","clientExtensionResults":{},"authenticatorAttachment":"cross-platform"},"targetURL":null}`,
+		id, id, base64.RawURLEncoding.EncodeToString(authData), base64.RawURLEncoding.EncodeToString(clientData), base64.RawURLEncoding.EncodeToString(signature), handle)
+}
+
+func tWebAuthnRelyingPartyConfig(modify func(party *schema.WebAuthnRelyingParty), origins ...string) *schema.WebAuthn {
+	config := schema.DefaultWebAuthnConfiguration
+
+	party := schema.WebAuthnRelyingParty{WebAuthnBase: config.WebAuthnBase}
+
+	for _, origin := range origins {
+		party.Origins = append(party.Origins, &url.URL{Scheme: "https", Host: origin})
+	}
+
+	if modify != nil {
+		modify(&party)
+	}
+
+	config.RelyingParties = map[string]schema.WebAuthnRelyingParty{tRelyingPartyID: party}
+
+	return &config
+}
+
+func tSetupWebAuthnRelyingPartyUser(t *testing.T, mock *mocks.MockAutheliaCtx, data *session.WebAuthn) {
+	t.Helper()
+
+	us, err := mock.Ctx.GetSession()
+	require.NoError(t, err)
+
+	us.Username = testUsername
+	us.AuthenticationMethodRefs.UsernameAndPassword = true
+	us.WebAuthn = data
+
+	require.NoError(t, mock.Ctx.SaveSession(&us))
+}
+
+func tWebAuthnRelyingPartyUser() *model.WebAuthnUser {
+	return &model.WebAuthnUser{ID: 1, RPID: tRelyingPartyID, Username: testUsername, UserID: tRelyingPartyUserID}
 }

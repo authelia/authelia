@@ -216,5 +216,3 @@ func TestOAuth2IntrospectionPOSTIntrospectionAudience(t *testing.T) {
 		})
 	}
 }
-
-const testOIDCIntrospectionEndpoint = "https://login.example.com:8080/api/oidc/introspection"

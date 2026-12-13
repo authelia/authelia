@@ -450,7 +450,3 @@ func TestSQLProviderMigrationV0037(t *testing.T) {
 		})
 	}
 }
-
-const (
-	LatestVersion = 37
-)

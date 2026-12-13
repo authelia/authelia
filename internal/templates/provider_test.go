@@ -133,14 +133,6 @@ func TestLoadTemplatedAssets(t *testing.T) {
 	}
 }
 
-type testrffs struct {
-	fs.FS
-}
-
-func (t *testrffs) ReadFile(name string) ([]byte, error) {
-	return fs.ReadFile(t.FS, name)
-}
-
 func TestLoadTemplatedAssetsShouldEscapeHTMLDocumentsOnly(t *testing.T) {
 	provider, err := New(Config{})
 	require.NoError(t, err)
@@ -182,4 +174,12 @@ func TestLoadTemplatedAssetsShouldFailBadHTMLTemplate(t *testing.T) {
 	})
 
 	assert.EqualError(t, err, "error occurred loading template 'assets/public_html/index.html': template: assets/public_html/index.html:1: function \"bad\" not defined")
+}
+
+type testrffs struct {
+	fs.FS
+}
+
+func (t *testrffs) ReadFile(name string) ([]byte, error) {
+	return fs.ReadFile(t.FS, name)
 }

@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build !externalsuites
-// +build !externalsuites
 
 package suites
 
@@ -20,13 +19,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-const testNetworkDocument = `<!doctype html>
-<html><body><script>
-fetch('/ok').then((response) => response.text()).then(() => fetch('/drop', {method: 'PUT'})).catch(() => {}).then(() => {
-	document.body.insertAdjacentHTML('beforeend', '<div id="reported"></div>');
-});
-</script></body></html>`
 
 func TestNetworkFailures(t *testing.T) {
 	if testing.Short() {

@@ -19,8 +19,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-const unexistingFilePath = "/tmp/unexisting_file"
-
 func TestShouldSetDefaultServerValues(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := &schema.Configuration{}

@@ -16,43 +16,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func setTestLDAPStartupCheckRetryDelay(t *testing.T) {
-	original := ldapStartupCheckRetryDelay
-
-	ldapStartupCheckRetryDelay = 0
-
-	t.Cleanup(func() {
-		ldapStartupCheckRetryDelay = original
-	})
-}
-
-func newTestLDAPStartupCheckConfig(pooling int) *schema.AuthenticationBackendLDAP {
-	config := &schema.AuthenticationBackendLDAP{
-		Address:  testLDAPAddress,
-		User:     "cn=admin,dc=example,dc=com",
-		Password: "password",
-		BaseDN:   "dc=example,dc=com",
-	}
-
-	if pooling != 0 {
-		config.Pooling = schema.AuthenticationBackendLDAPPooling{Enable: true, Count: pooling}
-	}
-
-	return config
-}
-
-func newTestLDAPStartupCheckClient(ctrl *gomock.Controller) *MockLDAPClient {
-	client := NewMockLDAPClient(ctrl)
-
-	client.EXPECT().SetTimeout(gomock.Any()).AnyTimes()
-	client.EXPECT().Search(gomock.Any()).Return(testLDAPRootDSESearchResult(), nil).AnyTimes()
-	client.EXPECT().Bind(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	client.EXPECT().IsClosing().Return(false).AnyTimes()
-	client.EXPECT().Close().Return(nil).AnyTimes()
-
-	return client
-}
-
 func TestLDAPUserProviderStartupCheckShouldRetryNetworkErrors(t *testing.T) {
 	setTestLDAPStartupCheckRetryDelay(t)
 
@@ -213,4 +176,41 @@ func TestLDAPUserProviderStartupCheckShouldNotRetryPooledInitializeMixedErrors(t
 			assert.Contains(t, err.Error(), "invalid credentials")
 		})
 	}
+}
+
+func setTestLDAPStartupCheckRetryDelay(t *testing.T) {
+	original := ldapStartupCheckRetryDelay
+
+	ldapStartupCheckRetryDelay = 0
+
+	t.Cleanup(func() {
+		ldapStartupCheckRetryDelay = original
+	})
+}
+
+func newTestLDAPStartupCheckConfig(pooling int) *schema.AuthenticationBackendLDAP {
+	config := &schema.AuthenticationBackendLDAP{
+		Address:  testLDAPAddress,
+		User:     "cn=admin,dc=example,dc=com",
+		Password: "password",
+		BaseDN:   "dc=example,dc=com",
+	}
+
+	if pooling != 0 {
+		config.Pooling = schema.AuthenticationBackendLDAPPooling{Enable: true, Count: pooling}
+	}
+
+	return config
+}
+
+func newTestLDAPStartupCheckClient(ctrl *gomock.Controller) *MockLDAPClient {
+	client := NewMockLDAPClient(ctrl)
+
+	client.EXPECT().SetTimeout(gomock.Any()).AnyTimes()
+	client.EXPECT().Search(gomock.Any()).Return(testLDAPRootDSESearchResult(), nil).AnyTimes()
+	client.EXPECT().Bind(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	client.EXPECT().IsClosing().Return(false).AnyTimes()
+	client.EXPECT().Close().Return(nil).AnyTimes()
+
+	return client
 }

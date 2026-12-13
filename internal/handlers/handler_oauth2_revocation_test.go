@@ -127,5 +127,3 @@ func TestOAuth2RevocationPOST(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rw.Code)
 	})
 }
-
-const testOIDCRevocationEndpoint = "https://login.example.com:8080/api/oidc/revocation"

@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestMySQLSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewMySQLSuite())
+}
+
 type MySQLSuite struct {
 	*RodSuite
 }
@@ -26,12 +34,4 @@ func (s *MySQLSuite) Test1FAScenario() {
 
 func (s *MySQLSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
-}
-
-func TestMySQLSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewMySQLSuite())
 }

@@ -105,8 +105,6 @@ func TestOIDCConformanceServedByThePortal(t *testing.T) {
 	})
 
 	t.Run("ShouldExposeTheMutualTLSAndFAPIListeners", func(t *testing.T) {
-		// 8444 and 8445 carry no traffic yet, but a profile that reaches for them should find them rather than
-		// fail part way through a plan, and they are the reason the published image existed at all.
 		assert.Contains(t, nginx, "listen 8444 ssl;")
 		assert.Contains(t, nginx, "listen 8445 ssl;")
 
@@ -117,8 +115,6 @@ func TestOIDCConformanceServedByThePortal(t *testing.T) {
 	})
 
 	t.Run("ShouldReproduceWhatThePublishedImageSet", func(t *testing.T) {
-		// The suite depends on each of these: large headers carry its request objects, the long timeouts outlast
-		// requests that block up to 60s on a callback, and it rebuilds its own base URL from the forwarded headers.
 		for _, directive := range []string{
 			"client_header_buffer_size 32k;",
 			"large_client_header_buffers 4 32k;",
@@ -132,7 +128,6 @@ func TestOIDCConformanceServedByThePortal(t *testing.T) {
 				"the published nginx image set %s on every listener and the suite relies on it", directive)
 		}
 
-		// Only the listener that does not ask for a client certificate tells the suite so.
 		assert.Equal(t, 1, strings.Count(nginx, "proxy_set_header  X-Test-Mtls-Called-On-Wrong-Host $mtls_wrong_host;"))
 		assert.Equal(t, 1, strings.Count(nginx, "ssl_verify_client off;"))
 	})

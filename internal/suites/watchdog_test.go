@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build !externalsuites
-// +build !externalsuites
 
 package suites
 
@@ -19,13 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The watchdog collects speculatively, while the tests may still be about to finish, so a run that does
-// finish has to take back what it wrote. Without this a suite that merely ran close to its budget uploads
-// a set of timeout artifacts and is annotated as though it had failed.
-//
-// Run under both path layouts because they are different directories: under CI the artifacts are written
-// where the pipeline collects them from, and a discard that only cleaned the local one would leave
-// exactly the files this exists to remove.
 func TestDiscardWatchdogArtifacts(t *testing.T) {
 	for _, tc := range []struct{ name, ci string }{
 		{"Local", ""},
@@ -90,8 +82,6 @@ func TestDiscardWatchdogArtifacts(t *testing.T) {
 
 			close(started)
 
-			// Stands for the interval between the callback being scheduled and it taking the lock, which
-			// is the window the completion signal exists to cover.
 			time.Sleep(time.Millisecond * 200)
 
 			watchdogMutex.Lock()
@@ -106,8 +96,6 @@ func TestDiscardWatchdogArtifacts(t *testing.T) {
 
 		discardWatchdogArtifacts()
 
-		// Waited on so the assertion cannot pass merely by running before the collection wrote anything:
-		// a discard that returned early leaves the file behind, and by here it exists.
 		<-done
 
 		assert.NoFileExists(t, path, "the discard waits for the collection rather than passing it")
@@ -116,9 +104,6 @@ func TestDiscardWatchdogArtifacts(t *testing.T) {
 	})
 }
 
-// The external suites ask for a browser of their own rather than a shared one, which is a different path
-// out of NewRodSession and used to leave that browser out of what the watchdog could reach: a run that
-// expired reported no pages and wrote nothing at all, which is the state the suites it covers were in.
 func TestCollectWatchdogArtifactsCapturesAnUnsharedBrowser(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping browser test in short mode")

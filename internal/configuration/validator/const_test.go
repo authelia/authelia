@@ -5,10 +5,13 @@
 package validator
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rsa"
+
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-// Test constants.
 const (
 	id = "id"
 
@@ -53,3 +56,27 @@ func MustParseAddress(input string) schema.Address {
 
 	return *address
 }
+
+const unexistingFilePath = "/tmp/unexisting_file"
+
+const (
+	pathCrypto = "../test_resources/crypto/%s.%s"
+)
+
+var (
+	tOpenIDConnectPBKDF2ClientSecret, tOpenIDConnectPlainTextClientSecret *schema.PasswordDigest
+
+	keyRSA1024, keyRSA2048, keyRSA2048Legacy, keyRSA4096 *rsa.PrivateKey
+	certRSA1024, certRSA2048, certRSA4096                schema.X509CertificateChain
+
+	keyECDSAP224, keyECDSAP256, keyECDSAP384, keyECDSAP521     *ecdsa.PrivateKey
+	certECDSAP224, certECDSAP256, certECDSAP384, certECDSAP521 schema.X509CertificateChain
+
+	keyEd25519  ed25519.PrivateKey
+	certEd25519 schema.X509CertificateChain
+)
+
+const (
+	loopback                  = "127.0.0.1"
+	hashScryptVariantYesCrypt = "yescrypt"
+)

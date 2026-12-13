@@ -23,17 +23,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func newTestAutheliaCtx(remoteIP string) *AutheliaCtx {
-	var (
-		reqCtx fasthttp.RequestCtx
-		req    fasthttp.Request
-	)
-
-	reqCtx.Init(&req, &net.TCPAddr{IP: net.ParseIP(remoteIP), Port: 12345}, nil)
-
-	return NewAutheliaCtx(&reqCtx, schema.Configuration{}, NewProvidersBasic())
-}
-
 func TestNewRateLimitBucketsConfig(t *testing.T) {
 	testCases := []struct {
 		name             string
@@ -1360,4 +1349,15 @@ func TestRateLimiterGarbageCollectionDoesNotResetLimits(t *testing.T) {
 	handler(ctx)
 
 	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+}
+
+func newTestAutheliaCtx(remoteIP string) *AutheliaCtx {
+	var (
+		reqCtx fasthttp.RequestCtx
+		req    fasthttp.Request
+	)
+
+	reqCtx.Init(&req, &net.TCPAddr{IP: net.ParseIP(remoteIP), Port: 12345}, nil)
+
+	return NewAutheliaCtx(&reqCtx, schema.Configuration{}, NewProvidersBasic())
 }

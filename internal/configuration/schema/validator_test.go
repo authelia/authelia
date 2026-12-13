@@ -14,6 +14,35 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestStructValidator(t *testing.T) {
+	validator := schema.NewStructValidator()
+	s := TestStruct{
+		MustBe10:       5,
+		ShouldBeAbove5: 2,
+		NotEmpty:       "",
+		NestedPtr:      &TestNestedStruct{},
+	}
+	s.Validate(validator)
+
+	assert.True(t, validator.HasWarnings())
+	assert.True(t, validator.HasErrors())
+
+	require.Len(t, validator.Warnings(), 1)
+	require.Len(t, validator.Errors(), 2)
+
+	assert.EqualError(t, validator.Warnings()[0], "ShouldBeAbove5 should be above 5")
+	assert.EqualError(t, validator.Errors()[0], "MustBe10 must be 10")
+	assert.EqualError(t, validator.Errors()[1], "NotEmpty must not be empty")
+
+	validator.Clear()
+
+	assert.False(t, validator.HasWarnings())
+	assert.False(t, validator.HasErrors())
+
+	assert.Len(t, validator.Warnings(), 0)
+	assert.Len(t, validator.Errors(), 0)
+}
+
 type TestNestedStruct struct {
 	MustBe5 int
 }
@@ -51,33 +80,4 @@ func (ts *TestStruct) Validate(validator *schema.StructValidator) {
 	if ts.SetDefault == "" {
 		ts.SetDefault = "xyz"
 	}
-}
-
-func TestStructValidator(t *testing.T) {
-	validator := schema.NewStructValidator()
-	s := TestStruct{
-		MustBe10:       5,
-		ShouldBeAbove5: 2,
-		NotEmpty:       "",
-		NestedPtr:      &TestNestedStruct{},
-	}
-	s.Validate(validator)
-
-	assert.True(t, validator.HasWarnings())
-	assert.True(t, validator.HasErrors())
-
-	require.Len(t, validator.Warnings(), 1)
-	require.Len(t, validator.Errors(), 2)
-
-	assert.EqualError(t, validator.Warnings()[0], "ShouldBeAbove5 should be above 5")
-	assert.EqualError(t, validator.Errors()[0], "MustBe10 must be 10")
-	assert.EqualError(t, validator.Errors()[1], "NotEmpty must not be empty")
-
-	validator.Clear()
-
-	assert.False(t, validator.HasWarnings())
-	assert.False(t, validator.HasErrors())
-
-	assert.Len(t, validator.Warnings(), 0)
-	assert.Len(t, validator.Errors(), 0)
 }

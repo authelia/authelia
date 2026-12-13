@@ -77,7 +77,6 @@ func (s *StandaloneWebDriverSuite) TestShouldLetUserKnowHeIsAlreadyAuthenticated
 
 	s.doRegisterTOTPAndLogin2FA(s.T(), s.Context(ctx), "john", "password", false, "")
 
-	// Visit home page to change context.
 	s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
 	s.verifyIsHome(s.T(), s.Context(ctx))
 
@@ -97,9 +96,6 @@ func (s *StandaloneWebDriverSuite) TestShouldRedirectAfterOneFactorOnAnotherTab(
 		page2.MustClose()
 	}()
 
-	// The second tab has to have arrived at the portal before the first one logs in, since what this test
-	// asserts is that the login on the first tab redirects it. Waiting for the page it is expected to be
-	// showing says that; waiting for it to stop changing does not distinguish it from one still in flight.
 	s.verifyIsFirstFactorPage(s.T(), page2.Context(ctx))
 
 	s.MustActivate()
@@ -121,7 +117,6 @@ func (s *StandaloneWebDriverSuite) TestShouldRedirectAlreadyAuthenticatedUser() 
 
 	s.doRegisterTOTPAndLogin2FA(s.T(), s.Context(ctx), "john", "password", false, "")
 
-	// Visit home page to change context.
 	s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
 	s.verifyIsHome(s.T(), s.Context(ctx))
 
@@ -142,7 +137,6 @@ func (s *StandaloneWebDriverSuite) TestShouldNotRedirectAlreadyAuthenticatedUser
 
 	s.doRegisterTOTPAndLogin2FA(s.T(), s.Context(ctx), "john", "password", false, "")
 
-	// Visit home page to change context.
 	s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
 	s.verifyIsHome(s.T(), s.Context(ctx))
 
@@ -161,7 +155,6 @@ func (s *StandaloneWebDriverSuite) TestShouldCheckUserIsAskedToRegisterDevice() 
 	username := "john"
 	password := "password"
 
-	// Clean up any TOTP secret already in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 
@@ -249,6 +242,14 @@ func (s *StandaloneWebDriverSuite) TestShouldPromptToRedirectAfterFirstMFAEnroll
 	s.verifyURLIs(s.T(), s.Context(ctx), targetURL)
 }
 
+func TestStandaloneSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewStandaloneSuite())
+}
+
 type StandaloneSuite struct {
 	*BaseSuite
 }
@@ -259,6 +260,30 @@ func NewStandaloneSuite() *StandaloneSuite {
 			Name: standaloneSuiteName,
 		},
 	}
+}
+
+func (s *StandaloneSuite) doAuthzBasicRequest(endpoint, username, password string) *http.Response {
+	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s", AutheliaBaseURL, endpoint), nil)
+	s.Require().NoError(err)
+
+	req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
+	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+	req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("singlefactor.%s", BaseDomain))
+	req.Header.Set("X-Forwarded-URI", "/")
+	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
+
+	if username != "" {
+		req.SetBasicAuth(username, password)
+	}
+
+	res, err := NewHTTPClient().Do(req)
+	s.Require().NoError(err)
+
+	s.T().Cleanup(func() {
+		_ = res.Body.Close()
+	})
+
+	return res
 }
 
 func (s *StandaloneSuite) TestShouldRespectMethodsACL() {
@@ -355,7 +380,6 @@ func (s *StandaloneSuite) TestShouldRespondWithCorrectStatusCode() {
 	s.Assert().Equal(fmt.Sprintf("<a href=\"%s\">303 See Other</a>", utils.StringHTMLEscape(fmt.Sprintf("%s/?rd=%s&rm=POST", GetLoginBaseURL(BaseDomain), urlEncodedAdminURL))), string(body))
 }
 
-// Standard case using nginx.
 func (s *StandaloneSuite) TestShouldVerifyAPIVerifyUnauthorized() {
 	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify", AutheliaBaseURL), nil)
 	s.Assert().NoError(err)
@@ -372,7 +396,6 @@ func (s *StandaloneSuite) TestShouldVerifyAPIVerifyUnauthorized() {
 	s.Assert().Equal("401 Unauthorized", string(body))
 }
 
-// Standard case using Kubernetes.
 func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalURL() {
 	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/verify?rd=%s", AutheliaBaseURL, GetLoginBaseURL(BaseDomain)), nil)
 	s.Assert().NoError(err)
@@ -408,30 +431,6 @@ func (s *StandaloneSuite) TestShouldVerifyAPIVerifyRedirectFromXOriginalHostURI(
 
 	urlEncodedAdminURL := url.QueryEscape(SecureBaseURL + "/")
 	s.Assert().Equal(fmt.Sprintf("<a href=\"%s\">302 Found</a>", utils.StringHTMLEscape(fmt.Sprintf("%s/?rd=%s&rm=GET", GetLoginBaseURL(BaseDomain), urlEncodedAdminURL))), string(body))
-}
-
-func (s *StandaloneSuite) doAuthzBasicRequest(endpoint, username, password string) *http.Response {
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/api/authz/%s", AutheliaBaseURL, endpoint), nil)
-	s.Require().NoError(err)
-
-	req.Header.Set("X-Forwarded-Method", fasthttp.MethodGet)
-	req.Header.Set(fasthttp.HeaderXForwardedProto, "https")
-	req.Header.Set(fasthttp.HeaderXForwardedHost, fmt.Sprintf("singlefactor.%s", BaseDomain))
-	req.Header.Set("X-Forwarded-URI", "/")
-	req.Header.Set(fasthttp.HeaderAccept, "text/html; charset=utf8")
-
-	if username != "" {
-		req.SetBasicAuth(username, password)
-	}
-
-	res, err := NewHTTPClient().Do(req)
-	s.Require().NoError(err)
-
-	s.T().Cleanup(func() {
-		_ = res.Body.Close()
-	})
-
-	return res
 }
 
 func (s *StandaloneSuite) TestShouldRespondWithDefaultAuthzHeaders() {
@@ -516,13 +515,11 @@ func (s *StandaloneSuite) TestShouldServeVerboseHealthCheck() {
 
 	s.Assert().Equal("ok", health.Status)
 
-	// the suite configures these three, and each must have genuinely been probed.
 	for _, name := range []string{"storage", "cache", "user"} {
 		s.Require().Contains(health.Providers, name)
 		s.Assert().Equal("ok", health.Providers[name].Status)
 		s.Assert().NotEmpty(health.Providers[name].Took)
 
-		// detailed is not enabled, so no provider message may be disclosed.
 		s.Assert().Empty(health.Providers[name].Error)
 	}
 }
@@ -610,12 +607,4 @@ func (s *StandaloneSuite) TestLanguageMenuScenario() {
 
 func (s *StandaloneSuite) TestUserManagementFileScenario() {
 	suite.Run(s.T(), NewUserManagementFileScenario())
-}
-
-func TestStandaloneSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewStandaloneSuite())
 }

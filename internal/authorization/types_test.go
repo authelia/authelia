@@ -214,8 +214,6 @@ func TestNewObjectMethodURL(t *testing.T) {
 	}
 }
 
-const errAmbiguous = "ambiguous"
-
 func TestNewObjectMethodSchemeHostPath(t *testing.T) {
 	testCases := []struct {
 		name          string

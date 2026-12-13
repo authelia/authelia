@@ -25,39 +25,126 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
-var (
-	conformanceAcceptedResults  = []string{"PASSED", "REVIEW", "SKIPPED"}
-	conformanceAcceptedWarnings = map[string]string{
-		// ValidateIdTokenACRClaimAgainstAcrValuesRequest (OIDCC-3.1.2.1, OIDCC-15.1).
-		"oidcc-ensure-request-with-acr-values-succeeds": "Authelia does not select an acr from acr_values, which is a voluntary request, so the ID Token carries the fallback acr '0' rather than one of the requested values",
+func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
+	t.Setenv("SUITE_TMP_PATH", t.TempDir())
+
+	require.NoError(t, oidcConformanceGenerate())
+
+	plans, err := oidcConformanceReadPlans()
+	require.NoError(t, err)
+
+	expected := map[string]struct {
+		plan     string
+		variant  bool
+		provider string
+		modules  int
+	}{
+		conformance.NameConfig:                    {"oidcc-config-certification-test-plan", false, "", 0},
+		conformance.NameBasic:                     {"oidcc-basic-certification-test-plan", true, "", 0},
+		conformance.NameBasicFormPost:             {"oidcc-formpost-basic-certification-test-plan", true, "", 0},
+		conformance.NameHybrid:                    {"oidcc-hybrid-certification-test-plan", true, "", 0},
+		conformance.NameHybridFormPost:            {"oidcc-formpost-hybrid-certification-test-plan", true, "", 0},
+		conformance.NameImplicit:                  {"oidcc-implicit-certification-test-plan", true, "", 0},
+		conformance.NameImplicitFormPost:          {"oidcc-formpost-implicit-certification-test-plan", true, "", 0},
+		conformance.NameRelyingPartyBasic:         {"oidcc-client-basic-certification-test-plan", true, "conformance-rp-basic", 0},
+		conformance.NameRelyingPartyBasicFormPost: {"oidcc-client-formpost-basic-certification-test-plan", true, "conformance-rp-basic-form-post", 0},
+		conformance.NameRelyingPartyConfig:        {"oidcc-client-config-certification-test-plan", true, "conformance-rp-config", 3},
 	}
-)
 
-func conformanceResultAccepted(module, result string) bool {
-	if utils.IsStringInSlice(result, conformanceAcceptedResults) {
-		return true
+	require.Len(t, plans, len(expected))
+
+	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceClientsFile))
+	require.NoError(t, err)
+
+	clients := &oidcConformanceClients{}
+	require.NoError(t, yaml.Unmarshal(data, clients))
+
+	ids := map[string]bool{}
+
+	for _, client := range clients.IdentityProviders.OIDC.Clients {
+		ids[client.ID] = true
 	}
 
-	_, ok := conformanceAcceptedWarnings[module]
+	require.NotEmpty(t, ids)
 
-	return ok && result == "WARNING"
+	providers := map[string]schema.AuthenticationBackendExternalIdentityProvider{}
+
+	for _, provider := range clients.AuthenticationBackend.ExternalIdentity.Providers {
+		providers[provider.ID] = provider
+	}
+
+	for _, plan := range plans {
+		want, ok := expected[plan.Name]
+
+		require.Truef(t, ok, "unexpected profile '%s'", plan.Name)
+
+		assert.Equalf(t, want.plan, plan.PlanName, "the '%s' profile lost its conformance plan name", plan.Name)
+		assert.NotEmptyf(t, plan.Plan.Alias, "the '%s' profile lost its alias", plan.Name)
+		assert.Equalf(t, want.provider, plan.Provider, "the '%s' profile lost its provider", plan.Name)
+		assert.Lenf(t, plan.ModuleProviders, want.modules, "the '%s' profile lost the providers of its modules", plan.Name)
+
+		if want.provider != "" {
+			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
+			assert.Equal(t, "static_client", plan.Variant.ClientRegistration)
+			assert.Equal(t, "plain_http_request", plan.Variant.RequestType)
+
+			require.NotNilf(t, plan.Plan.Client, "the '%s' profile lost its client", plan.Name)
+
+			provider, ok := providers[plan.Provider]
+			require.Truef(t, ok, "the '%s' profile's provider '%s' is not in the generated configuration", plan.Name, plan.Provider)
+
+			assert.Equal(t, plan.Plan.Client.ID, provider.ClientID)
+			assert.Equal(t, plan.Plan.Client.Secret, provider.ClientSecret)
+			assert.Equal(t, oidcConformanceBaseURL+"/test/a/"+plan.Plan.Alias+"/", provider.Issuer)
+			assert.Equal(t, oidcConformanceAutheliaURL+"/api/identity/"+plan.Provider+"/callback", plan.Plan.Client.RedirectURI)
+
+			for module, id := range plan.ModuleProviders {
+				own, ok := providers[id]
+				require.Truef(t, ok, "the '%s' module's provider '%s' is not in the generated configuration", module, id)
+
+				assert.Equal(t, provider.Issuer, own.Issuer)
+				assert.Equal(t, provider.ClientID, own.ClientID)
+				assert.Equal(t, provider.ClientSecret, own.ClientSecret)
+			}
+
+			continue
+		}
+
+		assert.NotEmptyf(t, plan.Plan.Server.DiscoveryURL, "the '%s' profile lost its discovery url", plan.Name)
+
+		if want.variant {
+			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
+			assert.Equal(t, "discovery", plan.Variant.ServerMetadata)
+			assert.Equal(t, "static_client", plan.Variant.ClientRegistration)
+		} else {
+			assert.Nilf(t, plan.Variant, "the '%s' profile gained a variant", plan.Name)
+		}
+
+		if plan.Name == conformance.NameConfig {
+			assert.Nil(t, plan.Plan.Client)
+
+			continue
+		}
+
+		require.NotNilf(t, plan.Plan.Client, "the '%s' profile lost its client", plan.Name)
+		assert.NotEmpty(t, plan.Plan.Client.Secret)
+		assert.Truef(t, ids[plan.Plan.Client.ID], "the '%s' profile's client '%s' is not in the generated configuration", plan.Name, plan.Plan.Client.ID)
+		require.NotNilf(t, plan.Plan.ClientAlternate, "the '%s' profile lost its alternate client", plan.Name)
+		require.NotNilf(t, plan.Plan.ClientSecretPost, "the '%s' profile lost its secret post client", plan.Name)
+
+		assert.Truef(t, ids[plan.Plan.ClientAlternate.ID], "the '%s' profile's alternate client '%s' is not in the generated configuration", plan.Name, plan.Plan.ClientAlternate.ID)
+		assert.Truef(t, ids[plan.Plan.ClientSecretPost.ID], "the '%s' profile's secret post client '%s' is not in the generated configuration", plan.Name, plan.Plan.ClientSecretPost.ID)
+	}
 }
 
-// conformanceOutcomeAccepted reports whether a module passes: the suite drove it without error, it was not interrupted,
-// and its result is accepted. A module is interrupted when it stops before running to completion, so its result says
-// nothing about the conformance of what it did not get to check.
-func conformanceOutcomeAccepted(outcome ConformanceOutcome) bool {
-	return outcome.Err == nil && outcome.Status != conformanceStatusInterrupted && conformanceResultAccepted(outcome.Module, outcome.Result)
+func TestOIDCConformanceSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOIDCConformanceSuite())
 }
 
-const (
-	conformanceDiagnosticTimeout = time.Second * 30
-	conformancePlanTimeout       = time.Minute * 75
-	conformanceDrainTimeout      = time.Second * 45
-	conformanceArchiveDir        = "oidc-conformance-plans"
-)
-
-// OIDCConformanceSuite runs the OpenID Foundation conformance suite against Authelia, one test per certified profile.
 type OIDCConformanceSuite struct {
 	*RodSuite
 
@@ -68,7 +155,6 @@ type OIDCConformanceSuite struct {
 	planIDs  map[string]string
 }
 
-// NewOIDCConformanceSuite returns a new *OIDCConformanceSuite.
 func NewOIDCConformanceSuite() *OIDCConformanceSuite {
 	return &OIDCConformanceSuite{
 		RodSuite: NewRodSuite(oidcConformanceSuiteName),
@@ -77,7 +163,6 @@ func NewOIDCConformanceSuite() *OIDCConformanceSuite {
 	}
 }
 
-// SetupSuite creates every plan and starts a runner per plan.
 func (s *OIDCConformanceSuite) SetupSuite() {
 	s.BaseSuite.SetupSuite()
 
@@ -137,6 +222,29 @@ func (s *OIDCConformanceSuite) SetupSuite() {
 	complete = true
 }
 
+func (s *OIDCConformanceSuite) TearDownSuite() {
+	emitBuildkiteMarker(buildkiteGroup("OIDC Conformance Finalization: teardown"))
+
+	if s.client != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute*2)
+		defer cancel()
+
+		for name, id := range s.planIDs {
+			path := conformanceArchivePath(name)
+
+			if err := s.client.ExportPlanHTML(ctx, id, path); err != nil {
+				s.T().Logf("Error exporting the '%s' plan log: %v", name, err)
+
+				continue
+			}
+
+			s.T().Logf("Exported the '%s' plan log to '%s'", name, path)
+		}
+	}
+
+	s.release()
+}
+
 func (s *OIDCConformanceSuite) release() {
 	if s.cancel != nil {
 		s.cancel()
@@ -174,31 +282,6 @@ func (s *OIDCConformanceSuite) drainRunners() {
 
 		timer.Stop()
 	}
-}
-
-// TearDownSuite exports each plan's log for the CI artifacts, then releases the runners, browser contexts and rod
-// session via release.
-func (s *OIDCConformanceSuite) TearDownSuite() {
-	emitBuildkiteMarker(buildkiteGroup("OIDC Conformance Finalization: teardown"))
-
-	if s.client != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute*2)
-		defer cancel()
-
-		for name, id := range s.planIDs {
-			path := conformanceArchivePath(name)
-
-			if err := s.client.ExportPlanHTML(ctx, id, path); err != nil {
-				s.T().Logf("Error exporting the '%s' plan log: %v", name, err)
-
-				continue
-			}
-
-			s.T().Logf("Exported the '%s' plan log to '%s'", name, path)
-		}
-	}
-
-	s.release()
 }
 
 func (s *OIDCConformanceSuite) assertPlan(name string) {
@@ -322,174 +405,58 @@ func (s *OIDCConformanceSuite) reportFailure(t *testing.T, plan string, outcome 
 	}
 }
 
-// TestConfig runs the Config OP certification profile.
 func (s *OIDCConformanceSuite) TestConfig() {
 	s.assertPlan(conformance.NameConfig)
 }
 
-// TestBasic runs the Basic OP certification profile.
 func (s *OIDCConformanceSuite) TestBasic() {
 	s.assertPlan(conformance.NameBasic)
 }
 
-// TestBasicFormPost runs the Basic OP certification profile with the form post response mode.
 func (s *OIDCConformanceSuite) TestBasicFormPost() {
 	s.assertPlan(conformance.NameBasicFormPost)
 }
 
-// TestHybrid runs the Hybrid OP certification profile.
 func (s *OIDCConformanceSuite) TestHybrid() {
 	s.assertPlan(conformance.NameHybrid)
 }
 
-// TestHybridFormPost runs the Hybrid OP certification profile with the form post response mode.
 func (s *OIDCConformanceSuite) TestHybridFormPost() {
 	s.assertPlan(conformance.NameHybridFormPost)
 }
 
-// TestImplicit runs the Implicit OP certification profile.
 func (s *OIDCConformanceSuite) TestImplicit() {
 	s.assertPlan(conformance.NameImplicit)
 }
 
-// TestImplicitFormPost runs the Implicit OP certification profile with the form post response mode.
 func (s *OIDCConformanceSuite) TestImplicitFormPost() {
 	s.assertPlan(conformance.NameImplicitFormPost)
 }
 
-// TestRelyingPartyBasic runs the Basic RP certification profile.
 func (s *OIDCConformanceSuite) TestRelyingPartyBasic() {
 	s.assertPlan(conformance.NameRelyingPartyBasic)
 }
 
-// TestRelyingPartyBasicFormPost runs the Basic RP certification profile with the form post response mode.
 func (s *OIDCConformanceSuite) TestRelyingPartyBasicFormPost() {
 	s.assertPlan(conformance.NameRelyingPartyBasicFormPost)
 }
 
-// TestRelyingPartyConfig runs the Config RP certification profile.
 func (s *OIDCConformanceSuite) TestRelyingPartyConfig() {
 	s.assertPlan(conformance.NameRelyingPartyConfig)
 }
 
-func TestOIDCConformanceSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
+func conformanceResultAccepted(module, result string) bool {
+	if utils.IsStringInSlice(result, conformanceAcceptedResults) {
+		return true
 	}
 
-	suite.Run(t, NewOIDCConformanceSuite())
+	_, ok := conformanceAcceptedWarnings[module]
+
+	return ok && result == "WARNING"
 }
 
-func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
-	t.Setenv("SUITE_TMP_PATH", t.TempDir())
-
-	require.NoError(t, oidcConformanceGenerate())
-
-	plans, err := oidcConformanceReadPlans()
-	require.NoError(t, err)
-
-	expected := map[string]struct {
-		plan     string
-		variant  bool
-		provider string
-		modules  int
-	}{
-		conformance.NameConfig:                    {"oidcc-config-certification-test-plan", false, "", 0},
-		conformance.NameBasic:                     {"oidcc-basic-certification-test-plan", true, "", 0},
-		conformance.NameBasicFormPost:             {"oidcc-formpost-basic-certification-test-plan", true, "", 0},
-		conformance.NameHybrid:                    {"oidcc-hybrid-certification-test-plan", true, "", 0},
-		conformance.NameHybridFormPost:            {"oidcc-formpost-hybrid-certification-test-plan", true, "", 0},
-		conformance.NameImplicit:                  {"oidcc-implicit-certification-test-plan", true, "", 0},
-		conformance.NameImplicitFormPost:          {"oidcc-formpost-implicit-certification-test-plan", true, "", 0},
-		conformance.NameRelyingPartyBasic:         {"oidcc-client-basic-certification-test-plan", true, "conformance-rp-basic", 0},
-		conformance.NameRelyingPartyBasicFormPost: {"oidcc-client-formpost-basic-certification-test-plan", true, "conformance-rp-basic-form-post", 0},
-		conformance.NameRelyingPartyConfig:        {"oidcc-client-config-certification-test-plan", true, "conformance-rp-config", 3},
-	}
-
-	require.Len(t, plans, len(expected))
-
-	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceClientsFile))
-	require.NoError(t, err)
-
-	clients := &oidcConformanceClients{}
-	require.NoError(t, yaml.Unmarshal(data, clients))
-
-	ids := map[string]bool{}
-
-	for _, client := range clients.IdentityProviders.OIDC.Clients {
-		ids[client.ID] = true
-	}
-
-	require.NotEmpty(t, ids)
-
-	providers := map[string]schema.AuthenticationBackendExternalIdentityProvider{}
-
-	for _, provider := range clients.AuthenticationBackend.ExternalIdentity.Providers {
-		providers[provider.ID] = provider
-	}
-
-	for _, plan := range plans {
-		want, ok := expected[plan.Name]
-
-		require.Truef(t, ok, "unexpected profile '%s'", plan.Name)
-
-		assert.Equalf(t, want.plan, plan.PlanName, "the '%s' profile lost its conformance plan name", plan.Name)
-		assert.NotEmptyf(t, plan.Plan.Alias, "the '%s' profile lost its alias", plan.Name)
-		assert.Equalf(t, want.provider, plan.Provider, "the '%s' profile lost its provider", plan.Name)
-		assert.Lenf(t, plan.ModuleProviders, want.modules, "the '%s' profile lost the providers of its modules", plan.Name)
-
-		if want.provider != "" {
-			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
-			assert.Equal(t, "static_client", plan.Variant.ClientRegistration)
-			assert.Equal(t, "plain_http_request", plan.Variant.RequestType)
-
-			require.NotNilf(t, plan.Plan.Client, "the '%s' profile lost its client", plan.Name)
-
-			provider, ok := providers[plan.Provider]
-			require.Truef(t, ok, "the '%s' profile's provider '%s' is not in the generated configuration", plan.Name, plan.Provider)
-
-			assert.Equal(t, plan.Plan.Client.ID, provider.ClientID)
-			assert.Equal(t, plan.Plan.Client.Secret, provider.ClientSecret)
-			assert.Equal(t, oidcConformanceBaseURL+"/test/a/"+plan.Plan.Alias+"/", provider.Issuer)
-			assert.Equal(t, oidcConformanceAutheliaURL+"/api/identity/"+plan.Provider+"/callback", plan.Plan.Client.RedirectURI)
-
-			for module, id := range plan.ModuleProviders {
-				own, ok := providers[id]
-				require.Truef(t, ok, "the '%s' module's provider '%s' is not in the generated configuration", module, id)
-
-				assert.Equal(t, provider.Issuer, own.Issuer)
-				assert.Equal(t, provider.ClientID, own.ClientID)
-				assert.Equal(t, provider.ClientSecret, own.ClientSecret)
-			}
-
-			continue
-		}
-
-		assert.NotEmptyf(t, plan.Plan.Server.DiscoveryURL, "the '%s' profile lost its discovery url", plan.Name)
-
-		if want.variant {
-			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
-			assert.Equal(t, "discovery", plan.Variant.ServerMetadata)
-			assert.Equal(t, "static_client", plan.Variant.ClientRegistration)
-		} else {
-			assert.Nilf(t, plan.Variant, "the '%s' profile gained a variant", plan.Name)
-		}
-
-		if plan.Name == conformance.NameConfig {
-			assert.Nil(t, plan.Plan.Client)
-
-			continue
-		}
-
-		require.NotNilf(t, plan.Plan.Client, "the '%s' profile lost its client", plan.Name)
-		assert.NotEmpty(t, plan.Plan.Client.Secret)
-		assert.Truef(t, ids[plan.Plan.Client.ID], "the '%s' profile's client '%s' is not in the generated configuration", plan.Name, plan.Plan.Client.ID)
-		require.NotNilf(t, plan.Plan.ClientAlternate, "the '%s' profile lost its alternate client", plan.Name)
-		require.NotNilf(t, plan.Plan.ClientSecretPost, "the '%s' profile lost its secret post client", plan.Name)
-
-		assert.Truef(t, ids[plan.Plan.ClientAlternate.ID], "the '%s' profile's alternate client '%s' is not in the generated configuration", plan.Name, plan.Plan.ClientAlternate.ID)
-		assert.Truef(t, ids[plan.Plan.ClientSecretPost.ID], "the '%s' profile's secret post client '%s' is not in the generated configuration", plan.Name, plan.Plan.ClientSecretPost.ID)
-	}
+func conformanceOutcomeAccepted(outcome ConformanceOutcome) bool {
+	return outcome.Err == nil && outcome.Status != conformanceStatusInterrupted && conformanceResultAccepted(outcome.Module, outcome.Result)
 }
 
 func conformanceArchiveReference(plan, liveURL string) string {

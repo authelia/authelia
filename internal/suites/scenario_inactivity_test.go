@@ -15,7 +15,13 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-const shortTimeoutsCookieExpiration = 10 * time.Second
+func TestInactivityScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewInactivityScenario())
+}
 
 type InactivityScenario struct {
 	*RodSuite
@@ -137,12 +143,4 @@ func (s *InactivityScenario) TestShouldDisableCookieExpirationAndInactivity() {
 
 	s.doVisit(s.T(), s.Context(ctx), targetURL)
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
-}
-
-func TestInactivityScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewInactivityScenario())
 }

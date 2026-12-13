@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestPostgresSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewPostgresSuite())
+}
+
 type PostgresSuite struct {
 	*RodSuite
 }
@@ -26,12 +34,4 @@ func (s *PostgresSuite) Test1FAScenario() {
 
 func (s *PostgresSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
-}
-
-func TestPostgresSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewPostgresSuite())
 }

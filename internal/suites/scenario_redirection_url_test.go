@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRedirectionURLScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewRedirectionURLScenario())
+}
+
 type RedirectionURLScenario struct {
 	*RodSuite
 }
@@ -61,12 +69,4 @@ func (s *RedirectionURLScenario) TestShouldVerifyCustomURLParametersArePropagate
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, targetURL)
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
 	s.verifyURLIs(s.T(), s.Context(ctx), targetURL)
-}
-
-func TestRedirectionURLScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewRedirectionURLScenario())
 }

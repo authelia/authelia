@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestLDAPSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewLDAPSuite())
+}
+
 type LDAPSuite struct {
 	*RodSuite
 }
@@ -54,12 +62,4 @@ func (s *LDAPSuite) TestGroupManagementScenario() {
 
 func (s *LDAPSuite) TestUserManagementUIScenario() {
 	suite.Run(s.T(), NewUserManagementUIScenario())
-}
-
-func TestLDAPSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewLDAPSuite())
 }

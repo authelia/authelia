@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestDockerSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewDockerSuite())
+}
+
 type DockerSuite struct {
 	*RodSuite
 }
@@ -26,12 +34,4 @@ func (s *DockerSuite) Test1FAScenario() {
 
 func (s *DockerSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
-}
-
-func TestDockerSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewDockerSuite())
 }

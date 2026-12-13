@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build !externalsuites
-// +build !externalsuites
 
 package suites
 

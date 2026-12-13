@@ -5,6 +5,8 @@
 package utils
 
 import (
+	"regexp"
+
 	"github.com/authelia/authelia/v4/internal/random"
 )
 
@@ -13,3 +15,5 @@ const (
 )
 
 var r = random.New()
+
+var reNumeric = regexp.MustCompile(`\d+`)

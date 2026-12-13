@@ -13,6 +13,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestNetworkACLSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewNetworkACLSuite())
+}
+
 type NetworkACLSuite struct {
 	*BaseSuite
 }
@@ -44,7 +52,6 @@ func (s *NetworkACLSuite) TestShouldAccessSecretUpon2FA() {
 	browser.verifySecretAuthorized(s.T(), page)
 }
 
-// from the proxy-client1 network.
 func (s *NetworkACLSuite) TestShouldAccessSecretUpon1FA() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -65,7 +72,6 @@ func (s *NetworkACLSuite) TestShouldAccessSecretUpon1FA() {
 	browser.verifySecretAuthorized(s.T(), page)
 }
 
-// from the proxy-client2 network.
 func (s *NetworkACLSuite) TestShouldAccessSecretUpon0FA() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -80,12 +86,4 @@ func (s *NetworkACLSuite) TestShouldAccessSecretUpon0FA() {
 	page := browser.doCreateTab(s.T(), fmt.Sprintf("%s/secret.html", SecureBaseURL)).Context(ctx)
 
 	browser.verifySecretAuthorized(s.T(), page)
-}
-
-func TestNetworkACLSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewNetworkACLSuite())
 }

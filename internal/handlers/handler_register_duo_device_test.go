@@ -22,11 +22,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-func TestRunRegisterDuoDeviceSuite(t *testing.T) {
-	s := new(RegisterDuoDeviceSuite)
-	suite.Run(t, s)
-}
-
 func TestDuoDeviceDELETE(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -138,6 +133,11 @@ func TestDuoDevicesRegistrationSessionErrors(t *testing.T) {
 			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), errStrUserSessionData, "unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 		})
 	}
+}
+
+func TestRunRegisterDuoDeviceSuite(t *testing.T) {
+	s := new(RegisterDuoDeviceSuite)
+	suite.Run(t, s)
 }
 
 type RegisterDuoDeviceSuite struct {

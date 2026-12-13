@@ -26,11 +26,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-func TestRunSecondFactorDuoPostSuite(t *testing.T) {
-	s := new(SecondFactorDuoPostSuite)
-	suite.Run(t, s)
-}
-
 func TestDuoGET(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -96,6 +91,11 @@ func TestDuoGET(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunSecondFactorDuoPostSuite(t *testing.T) {
+	s := new(SecondFactorDuoPostSuite)
+	suite.Run(t, s)
 }
 
 type SecondFactorDuoPostSuite struct {

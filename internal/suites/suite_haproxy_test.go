@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestHAProxySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewHAProxySuite())
+}
+
 type HAProxySuite struct {
 	*RodSuite
 }
@@ -34,12 +42,4 @@ func (s *HAProxySuite) Test2FATOTPScenario() {
 
 func (s *HAProxySuite) TestCustomHeaders() {
 	suite.Run(s.T(), NewCustomHeadersScenario())
-}
-
-func TestHAProxySuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewHAProxySuite())
 }

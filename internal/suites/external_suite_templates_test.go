@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build externalsuites
-// +build externalsuites
 
 package suites
 
@@ -23,6 +22,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestTemplatesSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping external suite in short mode")
+	}
+
+	suite.Run(t, NewTemplatesSuite())
+}
+
 type TemplatesSuite struct {
 	*RodSuite
 
@@ -35,14 +42,6 @@ func NewTemplatesSuite() *TemplatesSuite {
 	return &TemplatesSuite{
 		RodSuite: NewRodSuite(externalSuiteNameTemplates),
 	}
-}
-
-func TestTemplatesSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping external suite in short mode")
-	}
-
-	suite.Run(t, NewTemplatesSuite())
 }
 
 func (s *TemplatesSuite) SetupSuite() {
@@ -91,16 +90,7 @@ func (s *TemplatesSuite) templatesURL(path string) string {
 	return s.baseURL + path
 }
 
-func isStaleDocumentError(err error) bool {
-	var cdpErr *cdp.Error
-
-	return errors.As(err, &cdpErr) && strings.Contains(cdpErr.Message, "does not belong to the document")
-}
-
 func (s *TemplatesSuite) previewText(outer *rod.Page, readySelector, selector string) string {
-	// react-email swaps the iframe document when it finishes bundling, so there is no moment at which
-	// descending is guaranteed safe. Rather than trying to pick one, the frame is resolved again
-	// whenever a node turns out to belong to a replaced document.
 	var (
 		text string
 		err  error
@@ -134,8 +124,6 @@ func (s *TemplatesSuite) previewText(outer *rod.Page, readySelector, selector st
 func (s *TemplatesSuite) openPreviewFrame(outer *rod.Page, readySelector string) *rod.Page {
 	s.WaitElementLocatedBySelector(s.T(), outer, "iframe")
 
-	// readySelector is only present once react-email has finished populating the preview iframe, so
-	// waiting on it is what stops a partial or empty srcdoc being captured.
 	outer.MustWait(`(sel) => {
 		const f = document.querySelector('iframe');
 		return !!(f && f.contentDocument && f.contentDocument.querySelector(sel));
@@ -147,6 +135,76 @@ func (s *TemplatesSuite) openPreviewFrame(outer *rod.Page, readySelector string)
 	require.NoError(s.T(), err, "failed to descend into preview iframe")
 
 	return frame
+}
+
+func (s *TemplatesSuite) injectEmbeddedFont(repoRoot, srcdoc string) string {
+	fontPath := filepath.Join(repoRoot, "internal", "suites", "testdata", "fonts", "LiberationSans-Regular.ttf")
+
+	fontBytes, err := os.ReadFile(fontPath)
+	require.NoError(s.T(), err)
+
+	fontB64 := base64.StdEncoding.EncodeToString(fontBytes)
+
+	style := `<style>
+@font-face {
+	font-family: 'SnapshotSans';
+	src: url(data:font/ttf;base64,` + fontB64 + `) format('truetype');
+	font-weight: normal;
+	font-style: normal;
+}
+html, body, * {
+	font-family: 'SnapshotSans', sans-serif !important;
+}
+</style>`
+
+	if i := strings.Index(srcdoc, "</head>"); i != -1 {
+		return srcdoc[:i] + style + srcdoc[i:]
+	}
+
+	return style + srcdoc
+}
+
+func (s *TemplatesSuite) runTemplateSnapshot(slug, readySelector, snapshotName string) {
+	outer := s.doCreateTab(s.T(), s.templatesURL("/preview/"+slug))
+	defer outer.MustClose()
+
+	clean := s.doCreateTab(s.T(), "about:blank")
+	defer clean.MustClose()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), clean)
+	}()
+
+	outer = outer.Context(ctx)
+	clean = clean.Context(ctx)
+
+	s.WaitElementLocatedBySelector(s.T(), outer, "iframe")
+
+	outer.MustWait(`(sel) => {
+		const f = document.querySelector('iframe');
+		return !!(f && f.contentDocument && f.contentDocument.querySelector(sel));
+	}`, readySelector)
+
+	iframeEl := s.WaitElementLocatedBySelector(s.T(), outer, "iframe")
+
+	srcdocAttr := iframeEl.MustAttribute("srcdoc")
+	require.NotNil(s.T(), srcdocAttr, "expected preview iframe to have a srcdoc attribute")
+
+	repoRoot, err := findRepoRoot()
+	require.NoError(s.T(), err)
+
+	clean.MustSetViewport(800, 1200, 1, false)
+
+	require.NoError(s.T(), clean.SetDocumentContent(s.injectEmbeddedFont(repoRoot, *srcdocAttr)))
+
+	s.WaitForVisualStable(s.T(), clean)
+
+	screenshot := s.FullPageScreenshot(s.T(), clean)
+
+	AssertVisualSnapshot(s.T(), repoRoot, snapshotName, screenshot, VisualSnapshotTolerance(0))
 }
 
 func (s *TemplatesSuite) TestPreviewIndexListsTemplates() {
@@ -232,78 +290,6 @@ func (s *TemplatesSuite) TestEventRenders() {
 	}
 }
 
-func (s *TemplatesSuite) injectEmbeddedFont(repoRoot, srcdoc string) string {
-	// Forcing one font through the document means visual snapshots rasterize from the same outlines
-	// on every host.
-	fontPath := filepath.Join(repoRoot, "internal", "suites", "testdata", "fonts", "LiberationSans-Regular.ttf")
-
-	fontBytes, err := os.ReadFile(fontPath)
-	require.NoError(s.T(), err)
-
-	fontB64 := base64.StdEncoding.EncodeToString(fontBytes)
-
-	style := `<style>
-@font-face {
-	font-family: 'SnapshotSans';
-	src: url(data:font/ttf;base64,` + fontB64 + `) format('truetype');
-	font-weight: normal;
-	font-style: normal;
-}
-html, body, * {
-	font-family: 'SnapshotSans', sans-serif !important;
-}
-</style>`
-
-	if i := strings.Index(srcdoc, "</head>"); i != -1 {
-		return srcdoc[:i] + style + srcdoc[i:]
-	}
-
-	return style + srcdoc
-}
-
-func (s *TemplatesSuite) runTemplateSnapshot(slug, readySelector, snapshotName string) {
-	outer := s.doCreateTab(s.T(), s.templatesURL("/preview/"+slug))
-	defer outer.MustClose()
-
-	clean := s.doCreateTab(s.T(), "about:blank")
-	defer clean.MustClose()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-
-	defer func() {
-		cancel()
-		s.collectScreenshot(ctx.Err(), clean)
-	}()
-
-	outer = outer.Context(ctx)
-	clean = clean.Context(ctx)
-
-	s.WaitElementLocatedBySelector(s.T(), outer, "iframe")
-
-	outer.MustWait(`(sel) => {
-		const f = document.querySelector('iframe');
-		return !!(f && f.contentDocument && f.contentDocument.querySelector(sel));
-	}`, readySelector)
-
-	iframeEl := s.WaitElementLocatedBySelector(s.T(), outer, "iframe")
-
-	srcdocAttr := iframeEl.MustAttribute("srcdoc")
-	require.NotNil(s.T(), srcdocAttr, "expected preview iframe to have a srcdoc attribute")
-
-	repoRoot, err := findRepoRoot()
-	require.NoError(s.T(), err)
-
-	clean.MustSetViewport(800, 1200, 1, false)
-
-	require.NoError(s.T(), clean.SetDocumentContent(s.injectEmbeddedFont(repoRoot, *srcdocAttr)))
-
-	s.WaitForVisualStable(s.T(), clean)
-
-	screenshot := s.FullPageScreenshot(s.T(), clean)
-
-	AssertVisualSnapshot(s.T(), repoRoot, snapshotName, screenshot, VisualSnapshotTolerance(0))
-}
-
 func (s *TemplatesSuite) TestIdentityVerificationOTCVisualSnapshot() {
 	s.runTemplateSnapshot("IdentityVerificationOTC", "#one-time-code", "templates_identity_verification_otc_snapshot.png")
 }
@@ -314,4 +300,10 @@ func (s *TemplatesSuite) TestIdentityVerificationJWTVisualSnapshot() {
 
 func (s *TemplatesSuite) TestEventVisualSnapshot() {
 	s.runTemplateSnapshot("Event", "strong", "templates_event_snapshot.png")
+}
+
+func isStaleDocumentError(err error) bool {
+	var cdpErr *cdp.Error
+
+	return errors.As(err, &cdpErr) && strings.Contains(cdpErr.Message, "does not belong to the document")
 }

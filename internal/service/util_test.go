@@ -322,102 +322,6 @@ func TestRecoverErrShouldWrapErrors(t *testing.T) {
 	assert.ErrorIs(t, recoverErr(err), err)
 }
 
-func testWithProviderMocks(t *testing.T, ctx *testCtx, errUser, errStorage error) {
-	t.Helper()
-
-	ctrl := gomock.NewController(t)
-
-	user := mocks.NewMockUserProvider(ctrl)
-	user.EXPECT().Close().Return(errUser)
-
-	storage := mocks.NewMockStorage(ctrl)
-	storage.EXPECT().Close().Return(errStorage)
-
-	ctx.Providers.UserProvider = user
-	ctx.Providers.StorageProvider = storage
-}
-
-func testProvisionerNil() Provisioner {
-	return func(ctx Context) (Provider, error) {
-		return nil, nil
-	}
-}
-
-func newTestServiceCtx() (ctx *testCtx, cancel context.CancelFunc) {
-	cctx, cancel := context.WithCancel(context.Background())
-
-	return &testCtx{
-		Context:       cctx,
-		Configuration: nil,
-		Providers:     middlewares.NewProvidersBasic(),
-		Logger:        logrus.NewEntry(logging.Logger()),
-	}, cancel
-}
-
-func testProvisionerOf(service Provider) Provisioner {
-	return func(ctx Context) (Provider, error) {
-		return service, nil
-	}
-}
-
-func testProvisionerError(err error) Provisioner {
-	return func(ctx Context) (Provider, error) {
-		return nil, err
-	}
-}
-
-func newTestServiceProvider(name string) *testServiceProvider {
-	return &testServiceProvider{
-		name: name,
-		log:  logrus.NewEntry(logging.Logger()).WithField(logFieldService, "test"),
-		quit: make(chan struct{}),
-		runs: make(chan struct{}, 1),
-	}
-}
-
-type testServiceProvider struct {
-	name string
-	log  *logrus.Entry
-	err  error
-
-	quit      chan struct{}
-	runs      chan struct{}
-	stop      sync.Once
-	shutdowns atomic.Int32
-}
-
-func (s *testServiceProvider) ServiceType() string {
-	return "test"
-}
-
-func (s *testServiceProvider) ServiceName() string {
-	return s.name
-}
-
-func (s *testServiceProvider) Log() *logrus.Entry {
-	return s.log
-}
-
-func (s *testServiceProvider) Run() (err error) {
-	s.runs <- struct{}{}
-
-	if s.err != nil {
-		return s.err
-	}
-
-	<-s.quit
-
-	return nil
-}
-
-func (s *testServiceProvider) Shutdown() {
-	s.shutdowns.Add(1)
-
-	s.stop.Do(func() {
-		close(s.quit)
-	})
-}
-
 func TestIsConfigFileWatcherEnabled(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -539,4 +443,100 @@ func TestRunShouldReturnApplicationReloadWhenAServiceRequestsIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+func testWithProviderMocks(t *testing.T, ctx *testCtx, errUser, errStorage error) {
+	t.Helper()
+
+	ctrl := gomock.NewController(t)
+
+	user := mocks.NewMockUserProvider(ctrl)
+	user.EXPECT().Close().Return(errUser)
+
+	storage := mocks.NewMockStorage(ctrl)
+	storage.EXPECT().Close().Return(errStorage)
+
+	ctx.Providers.UserProvider = user
+	ctx.Providers.StorageProvider = storage
+}
+
+func testProvisionerNil() Provisioner {
+	return func(ctx Context) (Provider, error) {
+		return nil, nil
+	}
+}
+
+func newTestServiceCtx() (ctx *testCtx, cancel context.CancelFunc) {
+	cctx, cancel := context.WithCancel(context.Background())
+
+	return &testCtx{
+		Context:       cctx,
+		Configuration: nil,
+		Providers:     middlewares.NewProvidersBasic(),
+		Logger:        logrus.NewEntry(logging.Logger()),
+	}, cancel
+}
+
+func testProvisionerOf(service Provider) Provisioner {
+	return func(ctx Context) (Provider, error) {
+		return service, nil
+	}
+}
+
+func testProvisionerError(err error) Provisioner {
+	return func(ctx Context) (Provider, error) {
+		return nil, err
+	}
+}
+
+func newTestServiceProvider(name string) *testServiceProvider {
+	return &testServiceProvider{
+		name: name,
+		log:  logrus.NewEntry(logging.Logger()).WithField(logFieldService, "test"),
+		quit: make(chan struct{}),
+		runs: make(chan struct{}, 1),
+	}
+}
+
+type testServiceProvider struct {
+	name string
+	log  *logrus.Entry
+	err  error
+
+	quit      chan struct{}
+	runs      chan struct{}
+	stop      sync.Once
+	shutdowns atomic.Int32
+}
+
+func (s *testServiceProvider) ServiceType() string {
+	return "test"
+}
+
+func (s *testServiceProvider) ServiceName() string {
+	return s.name
+}
+
+func (s *testServiceProvider) Log() *logrus.Entry {
+	return s.log
+}
+
+func (s *testServiceProvider) Run() (err error) {
+	s.runs <- struct{}{}
+
+	if s.err != nil {
+		return s.err
+	}
+
+	<-s.quit
+
+	return nil
+}
+
+func (s *testServiceProvider) Shutdown() {
+	s.shutdowns.Add(1)
+
+	s.stop.Do(func() {
+		close(s.quit)
+	})
 }

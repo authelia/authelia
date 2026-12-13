@@ -156,15 +156,6 @@ func TestConformanceRunner_RelyingPartyDrivesWaitingModulesWithTheBrowser(t *tes
 		"a waiting Relying Party module is driven by signing in with the provider, not by visiting the suite's urls")
 }
 
-func readTestFile(t *testing.T, name string) string {
-	t.Helper()
-
-	data, err := os.ReadFile(name)
-	require.NoError(t, err)
-
-	return string(data)
-}
-
 func TestConformanceRelyingPartyRejected(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -242,4 +233,13 @@ func TestConformanceRelyingPartyProviderOf(t *testing.T) {
 	assert.Empty(t, runner.relyingParty.user)
 	assert.Equal(t, "conformance-rp-config-jwks", runner.relyingParty.providerOf("oidcc-client-test-discovery-jwks-uri-keys"))
 	assert.Equal(t, "conformance-rp-config", runner.relyingParty.providerOf("oidcc-client-test-signing-key-rotation"))
+}
+
+func readTestFile(t *testing.T, name string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(name)
+	require.NoError(t, err)
+
+	return string(data)
 }

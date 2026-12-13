@@ -235,7 +235,6 @@ func TestSlotShouldRefuseARegistryItCannotRead(t *testing.T) {
 	}
 }
 
-// newSlotRegistry points the registry at a temporary directory and returns n working tree paths that exist on disk.
 func newSlotRegistry(t *testing.T, n int) (trees []string) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 

@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestShortTimeoutsSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewShortTimeoutsSuite())
+}
+
 type ShortTimeoutsSuite struct {
 	*RodSuite
 }
@@ -30,12 +38,4 @@ func (s *ShortTimeoutsSuite) TestInactivityScenario() {
 
 func (s *ShortTimeoutsSuite) TestRegulationScenario() {
 	suite.Run(s.T(), NewRegulationScenario())
-}
-
-func TestShortTimeoutsSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewShortTimeoutsSuite())
 }

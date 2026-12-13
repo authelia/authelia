@@ -13,6 +13,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunResetPasswordScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewResetPasswordScenario())
+}
+
 type ResetPasswordScenario struct {
 	*RodSuite
 }
@@ -64,8 +72,6 @@ func (s *ResetPasswordScenario) TestShouldResetPassword() {
 
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "abc", false, BaseDomain, "")
 
-	// The sign in response, and the session cookie it sets, is held back by the timing attack delay. Logging out before
-	// it arrives destroys the session the browser had before signing in, and the cookie then signs it back in.
 	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 
 	s.doLogout(s.T(), s.Context(ctx))
@@ -86,7 +92,6 @@ func (s *ResetPasswordScenario) TestShouldMakeAttackerThinkPasswordResetIsInitia
 
 	s.doInitiatePasswordReset(s.T(), s.Context(ctx), "i_dont_exist")
 
-	// Check that the notification make the attacker thinks the process is initiated.
 	s.verifyMailNotificationDisplayed(s.T(), s.Context(ctx))
 }
 
@@ -124,12 +129,4 @@ func (s *ResetPasswordScenario) TestShouldNotifyUserThereIsAPasswordMismatch() {
 
 	s.doCompletePasswordReset(s.T(), s.Context(ctx), "password", "another_password")
 	s.verifyNotificationDisplayed(s.T(), s.Context(ctx), "Passwords do not match")
-}
-
-func TestRunResetPasswordScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewResetPasswordScenario())
 }

@@ -20,6 +20,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+func TestHighAvailabilityWebDriverSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewHighAvailabilityWebDriverSuite())
+}
+
 type HighAvailabilityWebDriverSuite struct {
 	*RodSuite
 }
@@ -57,16 +65,7 @@ func (s *HighAvailabilityWebDriverSuite) TearDownTest() {
 	s.MustClose()
 }
 
-var redisNodeServices = map[string]string{
-	"redis-node-0": SuiteAddress(110),
-	"redis-node-1": SuiteAddress(111),
-	"redis-node-2": SuiteAddress(112),
-}
-
 func (s *HighAvailabilityWebDriverSuite) redisMaster(sentinel string) (master string) {
-	// Which node holds the master role depends on whichever failovers earlier tests provoked, so it
-	// cannot be assumed from the initial configuration. The node is also polled until it answers,
-	// because sentinel reports an address before the node behind it is accepting connections again.
 	err := utils.CheckUntil(time.Second, redisMasterTimeout, func() (bool, error) {
 		output, err := haDockerEnvironment.Exec(sentinel, []string{
 			"redis-cli", "-p", "26379", "-a", "sentinel-server-password", "--no-auth-warning",
@@ -81,9 +80,6 @@ func (s *HighAvailabilityWebDriverSuite) redisMaster(sentinel string) (master st
 				continue
 			}
 
-			// Ask the node itself rather than trusting the address alone. A single sentinel can still be
-			// serving its pre-failover view, and a former master restarted by an earlier test answers PING
-			// perfectly well while it is a replica, so accepting either would hand back the wrong node.
 			role, rerr := haDockerEnvironment.Exec(service, []string{"redis-cli", "role"})
 			if rerr != nil || !strings.HasPrefix(strings.TrimSpace(role), "master") {
 				return false, nil
@@ -121,11 +117,8 @@ func (s *HighAvailabilityWebDriverSuite) doStartAndSettle(service, observer stri
 
 	s.Require().NoError(haDockerEnvironment.Start(service))
 
-	// Reported for anything the sentinel had marked down, so it covers a returning node and a returning
-	// sentinel alike.
 	s.Require().NoError(waitUntilServiceLog(haDockerEnvironment, observer, "-sdown", since))
 
-	// Resolving the master confirms the sentinels agree on one and that the node behind it answers as one.
 	s.redisMaster(observer)
 }
 
@@ -142,8 +135,6 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActive() {
 	err := haDockerEnvironment.Restart(s.redisMaster("redis-sentinel-0"))
 	s.Require().NoError(err)
 
-	// Restarting the master takes the session backend away with it, and a login attempted before it
-	// returns fails at the first factor.
 	s.redisMaster("redis-sentinel-0")
 
 	doWithDisruptedDatastore(func() {
@@ -182,7 +173,6 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActiveWithPrim
 		s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
 		s.verifyIsHome(s.T(), s.Context(ctx))
 
-		// Verify the user is still authenticated.
 		s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
 		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 
@@ -232,7 +222,6 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepUserSessionActiveWithPrim
 		s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
 		s.verifyIsHome(s.T(), s.Context(ctx))
 
-		// Verify the user is still authenticated.
 		s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
 		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 	})
@@ -284,7 +273,6 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepSessionAfterAutheliaResta
 		s.doVisit(s.T(), s.Context(ctx), HomeBaseURL)
 		s.verifyIsHome(s.T(), s.Context(ctx))
 
-		// Verify the user is still authenticated.
 		s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
 		s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 
@@ -294,51 +282,6 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldKeepSessionAfterAutheliaResta
 		s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, fmt.Sprintf("%s/secret.html", SecureBaseURL))
 		s.verifySecretAuthorized(s.T(), s.Context(ctx))
 	})
-}
-
-var UserJohn = "john"
-
-var UserBob = "bob"
-
-var UserHarry = "harry"
-
-var Users = []string{UserJohn, UserBob, UserHarry}
-
-var expectedAuthorizations = map[string](map[string]bool){
-	fmt.Sprintf("%s/secret.html", PublicBaseURL): {
-		UserJohn: true, UserBob: true, UserHarry: true,
-	},
-	fmt.Sprintf("%s/secret.html", SecureBaseURL): {
-		UserJohn: true, UserBob: true, UserHarry: true,
-	},
-	fmt.Sprintf("%s/secret.html", AdminBaseURL): {
-		UserJohn: true, UserBob: false, UserHarry: false,
-	},
-	fmt.Sprintf("%s/secret.html", SingleFactorBaseURL): {
-		UserJohn: true, UserBob: true, UserHarry: true,
-	},
-	fmt.Sprintf("%s/secret.html", MX1MailBaseURL): {
-		UserJohn: true, UserBob: true, UserHarry: false,
-	},
-	fmt.Sprintf("%s/secret.html", MX2MailBaseURL): {
-		UserJohn: false, UserBob: true, UserHarry: false,
-	},
-
-	fmt.Sprintf("%s/groups/admin/secret.html", DevBaseURL): {
-		UserJohn: true, UserBob: false, UserHarry: false,
-	},
-	fmt.Sprintf("%s/groups/dev/secret.html", DevBaseURL): {
-		UserJohn: true, UserBob: true, UserHarry: false,
-	},
-	fmt.Sprintf("%s/users/john/secret.html", DevBaseURL): {
-		UserJohn: true, UserBob: false, UserHarry: false,
-	},
-	fmt.Sprintf("%s/users/harry/secret.html", DevBaseURL): {
-		UserJohn: true, UserBob: false, UserHarry: true,
-	},
-	fmt.Sprintf("%s/users/bob/secret.html", DevBaseURL): {
-		UserJohn: true, UserBob: true, UserHarry: false,
-	},
 }
 
 func (s *HighAvailabilityWebDriverSuite) TestShouldVerifyAccessControl() {
@@ -379,6 +322,14 @@ func (s *HighAvailabilityWebDriverSuite) TestShouldVerifyAccessControl() {
 	}
 }
 
+func TestHighAvailabilitySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewHighAvailabilitySuite())
+}
+
 type HighAvailabilitySuite struct {
 	*BaseSuite
 }
@@ -389,20 +340,6 @@ func NewHighAvailabilitySuite() *HighAvailabilitySuite {
 			Name: highAvailabilitySuiteName,
 		},
 	}
-}
-
-func DoGetWithAuth(t *testing.T, username, password string) int {
-	t.Helper()
-
-	client := NewHTTPClient()
-	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/secret.html", SingleFactorBaseURL), nil)
-	assert.NoError(t, err)
-	req.SetBasicAuth(username, password)
-
-	res, err := client.Do(req)
-	assert.NoError(t, err)
-
-	return res.StatusCode
 }
 
 func (s *HighAvailabilitySuite) TestBasicAuth() {
@@ -435,18 +372,16 @@ func (s *HighAvailabilitySuite) TestHighAvailabilityWebDriverSuite() {
 	suite.Run(s.T(), NewHighAvailabilityWebDriverSuite())
 }
 
-func TestHighAvailabilityWebDriverSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
+func DoGetWithAuth(t *testing.T, username, password string) int {
+	t.Helper()
 
-	suite.Run(t, NewHighAvailabilityWebDriverSuite())
-}
+	client := NewHTTPClient()
+	req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("%s/secret.html", SingleFactorBaseURL), nil)
+	assert.NoError(t, err)
+	req.SetBasicAuth(username, password)
 
-func TestHighAvailabilitySuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
+	res, err := client.Do(req)
+	assert.NoError(t, err)
 
-	suite.Run(t, NewHighAvailabilitySuite())
+	return res.StatusCode
 }

@@ -26,6 +26,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
 
+func TestRunOIDCScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOIDCScenario())
+}
+
 type OIDCScenario struct {
 	*RodSuite
 }
@@ -83,6 +91,201 @@ func (s *OIDCScenario) TearDownTest() {
 	s.MustClose()
 }
 
+func (s *OIDCScenario) getOIDCEndpoints(t *testing.T, c *http.Client) (endpoints oidcEndpoints) {
+	resp, err := c.Get(fmt.Sprintf("%s/.well-known/openid-configuration", LoginBaseURL))
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var metadata struct {
+		DeviceAuthorization string `json:"device_authorization_endpoint"`
+		Token               string `json:"token_endpoint"`
+	}
+
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&metadata))
+	require.NotEmpty(t, metadata.DeviceAuthorization)
+	require.NotEmpty(t, metadata.Token)
+
+	return oidcEndpoints{DeviceAuthorization: metadata.DeviceAuthorization, Token: metadata.Token}
+}
+
+func (s *OIDCScenario) doRequestDeviceAuthorization(t *testing.T, c *http.Client, endpoints oidcEndpoints) (device oidcDeviceAuthorization) {
+	data := url.Values{}
+	data.Set("client_id", oidcDeviceCodeClientID)
+	data.Set("client_secret", oidcDeviceCodeClientSecret)
+	data.Set("scope", oidcDeviceCodeScope)
+
+	resp, err := c.PostForm(endpoints.DeviceAuthorization, data)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&device))
+
+	require.NotEmpty(t, device.DeviceCode)
+	require.NotEmpty(t, device.UserCode)
+	require.NotEmpty(t, device.VerificationURI)
+	require.NotEmpty(t, device.VerificationURIComplete)
+
+	return device
+}
+
+func (s *OIDCScenario) doRequestDeviceAuthorizationToken(t *testing.T, c *http.Client, endpoints oidcEndpoints, device oidcDeviceAuthorization) (status int, body map[string]any) {
+	data := url.Values{}
+	data.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+	data.Set("device_code", device.DeviceCode)
+	data.Set("client_id", oidcDeviceCodeClientID)
+	data.Set("client_secret", oidcDeviceCodeClientSecret)
+
+	resp, err := c.PostForm(endpoints.Token, data)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	require.NoError(t, json.Unmarshal(raw, &body))
+
+	return resp.StatusCode, body
+}
+
+func (s *OIDCScenario) doPollDeviceAuthorizationToken(t *testing.T, c *http.Client, endpoints oidcEndpoints, device oidcDeviceAuthorization) (token map[string]any) {
+	interval := time.Duration(device.Interval) * time.Second
+
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+
+	deadline := time.Now().Add(oidcDeviceCodePollTimeout)
+
+	for {
+		status, body := s.doRequestDeviceAuthorizationToken(t, c, endpoints, device)
+		if status == http.StatusOK {
+			return body
+		}
+
+		switch body["error"] {
+		case "authorization_pending":
+		case "slow_down":
+			interval += 5 * time.Second
+		default:
+			require.Failf(t, "Failed to obtain token after polling device authorization endpoint.", "status %d with body %v", status, body)
+		}
+
+		if time.Now().Add(interval).After(deadline) {
+			require.Failf(t, "Failed to obtain token after polling device authorization endpoint.", "timed out with the last status %d and body %v", status, body)
+		}
+
+		time.Sleep(interval)
+	}
+}
+
+func (s *OIDCScenario) doEnterDeviceAuthorizationUserCode(t *testing.T, page *rod.Page, userCode string) {
+	s.WaitElementLocatedByID(t, page, "openid-consent-device-auth-stage")
+	s.doFillFieldUntilSet(t, s.WaitElementLocatedByID(t, page, "user-code"), userCode)
+	s.ClickElementLocatedByID(t, page, "confirm-button")
+	s.verifyIsOpenIDConsentDecisionStage(t, page)
+}
+
+func (s *OIDCScenario) verifyDeviceAuthorizationBearerToken(t *testing.T, token map[string]any) {
+	require.NotEmpty(t, token)
+	assert.Equal(t, "bearer", token["token_type"])
+
+	accessToken, ok := token["access_token"].(string)
+	require.True(t, ok)
+
+	assert.True(t, strings.HasPrefix(accessToken, "authelia_at_"))
+	assert.Equal(t, oidcDeviceCodeScope, token["scope"])
+	assert.NotEmpty(t, token["id_token"])
+}
+
+func (s *OIDCScenario) verifyOIDCAppAuthorized(t *testing.T, page *rod.Page) (authCodeURL string) {
+	welcome, err := s.WaitElementLocatedByID(t, page, "welcome").Text()
+	require.NoError(t, err)
+	assert.Equal(t, "Logged in as john!", welcome)
+
+	authCodeURL, err = s.WaitElementLocatedByID(t, page, "auth-code-url").Text()
+	require.NoError(t, err)
+	assert.Regexp(t, regexp.MustCompile(`/oauth2/callback\?code=authelia_ac_([^&=]+)&`), authCodeURL)
+
+	return authCodeURL
+}
+
+func (s *OIDCScenario) verifyOpenIDConsentClientLogo(tt *testing.T, page *rod.Page) {
+	const src = "https://www.authelia.com/images/branding/logo.png"
+
+	logo := s.WaitElementLocatedByID(tt, page, "openid-consent-client-logo")
+
+	actual, err := logo.Attribute("src")
+	require.NoError(tt, err)
+	require.NotNil(tt, actual)
+	assert.Equal(tt, src, *actual)
+
+	assert.NoError(tt, logo.Timeout(10*time.Second).Wait(rod.Eval(`() => this.complete && this.naturalWidth > 0`)), "the client logo did not load")
+
+	if os.Getenv("CI") != t {
+		return
+	}
+
+	assert.Contains(tt, s.getEnforcedContentSecurityPolicy(tt, page), "img-src 'self' data: https://www.authelia.com;", "the consent screen does not enforce a policy allowing the logo host")
+
+	info, err := page.Info()
+	require.NoError(tt, err)
+
+	consent, err := url.Parse(info.URL)
+	require.NoError(tt, err)
+
+	other := *consent
+	other.Path = "/"
+
+	c := NewHTTPClient()
+
+	for _, u := range []*url.URL{consent, &other} {
+		resp, err := c.Get(u.String())
+		require.NoError(tt, err)
+
+		_ = resp.Body.Close()
+
+		policy := resp.Header.Get("Content-Security-Policy")
+
+		require.NotEmpty(tt, policy, "no Content-Security-Policy for %s", u)
+
+		if u == consent {
+			assert.Contains(tt, policy, "img-src 'self' data: https://www.authelia.com;", "the logo host is not allowed for %s", u)
+		} else {
+			assert.NotContains(tt, policy, "https://www.authelia.com", "the logo host is allowed for %s", u)
+		}
+	}
+}
+
+func (s *OIDCScenario) getEnforcedContentSecurityPolicy(tt *testing.T, page *rod.Page) string {
+	result, err := page.Eval(`() => new Promise((resolve) => {
+		const timer = setTimeout(() => resolve(''), 5000);
+
+		document.addEventListener('securitypolicyviolation', (event) => {
+			if (event.effectiveDirective !== 'img-src') {
+				return;
+			}
+
+			clearTimeout(timer);
+			resolve(event.originalPolicy);
+		});
+
+		new Image().src = 'https://csp-probe.invalid/probe.png';
+	})`)
+	require.NoError(tt, err)
+
+	policy := result.Value.Str()
+
+	require.NotEmpty(tt, policy, "the page does not enforce a Content-Security-Policy for images")
+
+	return policy
+}
+
 func (s *OIDCScenario) TestShouldAuthorizeAccessToOIDCApp() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 
@@ -106,8 +309,6 @@ func (s *OIDCScenario) TestShouldAuthorizeAccessToOIDCApp() {
 	s.verifyOpenIDConsentClientLogo(s.T(), s.Context(ctx))
 
 	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "openid-consent-accept")
-
-	// Verify that the app is showing the info related to the user stored in the JWT token.
 
 	rAuthCodeURL := regexp.MustCompile(`/oauth2/callback\?code=authelia_ac_([^&=]+)&iss=https%3A%2F%2Flogin\.example\.com%3A8080&scope=openid\+profile\+email\+groups&state=random-string-here$`)
 	rUUID := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -330,150 +531,6 @@ func (s *OIDCScenario) TestShouldAuthorizeConcurrentAuthorizationRequestsInSepar
 	assert.NotEqual(s.T(), first, second)
 }
 
-type oidcEndpoints struct {
-	DeviceAuthorization string
-	Token               string
-}
-
-type oidcDeviceAuthorization struct {
-	DeviceCode              string `json:"device_code"`
-	UserCode                string `json:"user_code"`
-	VerificationURI         string `json:"verification_uri"`
-	VerificationURIComplete string `json:"verification_uri_complete"`
-	Interval                int    `json:"interval"`
-}
-
-const (
-	oidcDeviceCodeClientID     = "device-code"
-	oidcDeviceCodeClientSecret = "foobar"
-	oidcDeviceCodeScope        = "openid profile email groups"
-	oidcDeviceCodePollTimeout  = 45 * time.Second
-)
-
-func (s *OIDCScenario) getOIDCEndpoints(t *testing.T, c *http.Client) (endpoints oidcEndpoints) {
-	resp, err := c.Get(fmt.Sprintf("%s/.well-known/openid-configuration", LoginBaseURL))
-	require.NoError(t, err)
-
-	defer resp.Body.Close()
-
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-
-	var metadata struct {
-		DeviceAuthorization string `json:"device_authorization_endpoint"`
-		Token               string `json:"token_endpoint"`
-	}
-
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&metadata))
-	require.NotEmpty(t, metadata.DeviceAuthorization)
-	require.NotEmpty(t, metadata.Token)
-
-	return oidcEndpoints{DeviceAuthorization: metadata.DeviceAuthorization, Token: metadata.Token}
-}
-
-func (s *OIDCScenario) doRequestDeviceAuthorization(t *testing.T, c *http.Client, endpoints oidcEndpoints) (device oidcDeviceAuthorization) {
-	data := url.Values{}
-	data.Set("client_id", oidcDeviceCodeClientID)
-	data.Set("client_secret", oidcDeviceCodeClientSecret)
-	data.Set("scope", oidcDeviceCodeScope)
-
-	resp, err := c.PostForm(endpoints.DeviceAuthorization, data)
-	require.NoError(t, err)
-
-	defer resp.Body.Close()
-
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&device))
-
-	require.NotEmpty(t, device.DeviceCode)
-	require.NotEmpty(t, device.UserCode)
-	require.NotEmpty(t, device.VerificationURI)
-	require.NotEmpty(t, device.VerificationURIComplete)
-
-	return device
-}
-
-func (s *OIDCScenario) doRequestDeviceAuthorizationToken(t *testing.T, c *http.Client, endpoints oidcEndpoints, device oidcDeviceAuthorization) (status int, body map[string]any) {
-	data := url.Values{}
-	data.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
-	data.Set("device_code", device.DeviceCode)
-	data.Set("client_id", oidcDeviceCodeClientID)
-	data.Set("client_secret", oidcDeviceCodeClientSecret)
-
-	resp, err := c.PostForm(endpoints.Token, data)
-	require.NoError(t, err)
-
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-
-	require.NoError(t, json.Unmarshal(raw, &body))
-
-	return resp.StatusCode, body
-}
-
-func (s *OIDCScenario) doPollDeviceAuthorizationToken(t *testing.T, c *http.Client, endpoints oidcEndpoints, device oidcDeviceAuthorization) (token map[string]any) {
-	interval := time.Duration(device.Interval) * time.Second
-
-	if interval <= 0 {
-		interval = 5 * time.Second
-	}
-
-	deadline := time.Now().Add(oidcDeviceCodePollTimeout)
-
-	for {
-		status, body := s.doRequestDeviceAuthorizationToken(t, c, endpoints, device)
-		if status == http.StatusOK {
-			return body
-		}
-
-		switch body["error"] {
-		case "authorization_pending":
-		case "slow_down":
-			interval += 5 * time.Second
-		default:
-			require.Failf(t, "Failed to obtain token after polling device authorization endpoint.", "status %d with body %v", status, body)
-		}
-
-		if time.Now().Add(interval).After(deadline) {
-			require.Failf(t, "Failed to obtain token after polling device authorization endpoint.", "timed out with the last status %d and body %v", status, body)
-		}
-
-		time.Sleep(interval)
-	}
-}
-
-func (s *OIDCScenario) doEnterDeviceAuthorizationUserCode(t *testing.T, page *rod.Page, userCode string) {
-	s.WaitElementLocatedByID(t, page, "openid-consent-device-auth-stage")
-	s.doFillFieldUntilSet(t, s.WaitElementLocatedByID(t, page, "user-code"), userCode)
-	s.ClickElementLocatedByID(t, page, "confirm-button")
-	s.verifyIsOpenIDConsentDecisionStage(t, page)
-}
-
-func (s *OIDCScenario) verifyDeviceAuthorizationBearerToken(t *testing.T, token map[string]any) {
-	require.NotEmpty(t, token)
-	assert.Equal(t, "bearer", token["token_type"])
-
-	accessToken, ok := token["access_token"].(string)
-	require.True(t, ok)
-
-	assert.True(t, strings.HasPrefix(accessToken, "authelia_at_"))
-	assert.Equal(t, oidcDeviceCodeScope, token["scope"])
-	assert.NotEmpty(t, token["id_token"])
-}
-
-func (s *OIDCScenario) verifyOIDCAppAuthorized(t *testing.T, page *rod.Page) (authCodeURL string) {
-	welcome, err := s.WaitElementLocatedByID(t, page, "welcome").Text()
-	require.NoError(t, err)
-	assert.Equal(t, "Logged in as john!", welcome)
-
-	authCodeURL, err = s.WaitElementLocatedByID(t, page, "auth-code-url").Text()
-	require.NoError(t, err)
-	assert.Regexp(t, regexp.MustCompile(`/oauth2/callback\?code=authelia_ac_([^&=]+)&`), authCodeURL)
-
-	return authCodeURL
-}
-
 func (s *OIDCScenario) TestShouldShowClientLogoForDeviceAuthorizationWithEnteredUserCode() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 
@@ -523,81 +580,15 @@ func (s *OIDCScenario) TestShouldShowClientLogoForDeviceAuthorizationWithEntered
 	s.verifyBodyContains(s.T(), s.Context(ctx), "Consent has been accepted and processed")
 }
 
-func (s *OIDCScenario) verifyOpenIDConsentClientLogo(tt *testing.T, page *rod.Page) {
-	const src = "https://www.authelia.com/images/branding/logo.png"
-
-	logo := s.WaitElementLocatedByID(tt, page, "openid-consent-client-logo")
-
-	actual, err := logo.Attribute("src")
-	require.NoError(tt, err)
-	require.NotNil(tt, actual)
-	assert.Equal(tt, src, *actual)
-
-	assert.NoError(tt, logo.Timeout(10*time.Second).Wait(rod.Eval(`() => this.complete && this.naturalWidth > 0`)), "the client logo did not load")
-
-	if os.Getenv("CI") != t {
-		return
-	}
-
-	assert.Contains(tt, s.getEnforcedContentSecurityPolicy(tt, page), "img-src 'self' data: https://www.authelia.com;", "the consent screen does not enforce a policy allowing the logo host")
-
-	info, err := page.Info()
-	require.NoError(tt, err)
-
-	consent, err := url.Parse(info.URL)
-	require.NoError(tt, err)
-
-	other := *consent
-	other.Path = "/"
-
-	c := NewHTTPClient()
-
-	for _, u := range []*url.URL{consent, &other} {
-		resp, err := c.Get(u.String())
-		require.NoError(tt, err)
-
-		_ = resp.Body.Close()
-
-		policy := resp.Header.Get("Content-Security-Policy")
-
-		require.NotEmpty(tt, policy, "no Content-Security-Policy for %s", u)
-
-		if u == consent {
-			assert.Contains(tt, policy, "img-src 'self' data: https://www.authelia.com;", "the logo host is not allowed for %s", u)
-		} else {
-			assert.NotContains(tt, policy, "https://www.authelia.com", "the logo host is allowed for %s", u)
-		}
-	}
+type oidcEndpoints struct {
+	DeviceAuthorization string
+	Token               string
 }
 
-func (s *OIDCScenario) getEnforcedContentSecurityPolicy(tt *testing.T, page *rod.Page) string {
-	result, err := page.Eval(`() => new Promise((resolve) => {
-		const timer = setTimeout(() => resolve(''), 5000);
-
-		document.addEventListener('securitypolicyviolation', (event) => {
-			if (event.effectiveDirective !== 'img-src') {
-				return;
-			}
-
-			clearTimeout(timer);
-			resolve(event.originalPolicy);
-		});
-
-		new Image().src = 'https://csp-probe.invalid/probe.png';
-	})`)
-	require.NoError(tt, err)
-
-	policy := result.Value.Str()
-
-	require.NotEmpty(tt, policy, "the page does not enforce a Content-Security-Policy for images")
-
-	return policy
-}
-
-func TestRunOIDCScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewOIDCSuite())
+type oidcDeviceAuthorization struct {
+	DeviceCode              string `json:"device_code"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	Interval                int    `json:"interval"`
 }

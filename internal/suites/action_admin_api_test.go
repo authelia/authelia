@@ -24,18 +24,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-const (
-	emailSubjectConfirmIdentityAdministration = "[Authelia] Confirm your identity for administration"
-
-	adminAPIEmailTimeout          = time.Second * 15
-	adminAPIElevationMinRemaining = 120
-)
-
-var adminAPIUserEmails = map[string]string{
-	"john": "john.doe@authelia.com",
-	"bob":  "bob.dylan@authelia.com",
-}
-
 type AdminAPIScenario struct {
 	suite.Suite
 
@@ -45,40 +33,6 @@ type AdminAPIScenario struct {
 	elevated     bool
 	adminCookies []*http.Cookie
 	credentials  map[string]*adminAPICredentialTOTP
-}
-
-type adminAPICredentialTOTP struct {
-	secret string
-	opts   totp.ValidateOpts
-}
-
-type adminAPIResponse[T any] struct {
-	Status string `json:"status"`
-	Data   T      `json:"data"`
-}
-
-type adminAPIElevatedForbidden struct {
-	AdminElevation   bool `json:"admin_elevation"`
-	FirstFactor      bool `json:"first_factor"`
-	SecondFactor     bool `json:"second_factor"`
-	Reauthentication bool `json:"reauthentication"`
-}
-
-type adminAPIElevationState struct {
-	Elevated                bool `json:"elevated"`
-	Expires                 int  `json:"expires"`
-	SecondFactor            bool `json:"second_factor"`
-	RequireReauthentication bool `json:"require_reauthentication"`
-}
-
-type adminAPITOTPOptions struct {
-	Algorithm string `json:"algorithm"`
-	Length    int    `json:"length"`
-	Period    int    `json:"period"`
-}
-
-type adminAPITOTPKey struct {
-	Base32Secret string `json:"base32_secret"`
 }
 
 func (s *AdminAPIScenario) SetupSuite() {
@@ -354,8 +308,41 @@ func (s *AdminAPIScenario) storeCookies(newCookies []*http.Cookie) {
 	}
 }
 
+type adminAPICredentialTOTP struct {
+	secret string
+	opts   totp.ValidateOpts
+}
+
+type adminAPIResponse[T any] struct {
+	Status string `json:"status"`
+	Data   T      `json:"data"`
+}
+
+type adminAPIElevatedForbidden struct {
+	AdminElevation   bool `json:"admin_elevation"`
+	FirstFactor      bool `json:"first_factor"`
+	SecondFactor     bool `json:"second_factor"`
+	Reauthentication bool `json:"reauthentication"`
+}
+
+type adminAPIElevationState struct {
+	Elevated                bool `json:"elevated"`
+	Expires                 int  `json:"expires"`
+	SecondFactor            bool `json:"second_factor"`
+	RequireReauthentication bool `json:"require_reauthentication"`
+}
+
+type adminAPITOTPOptions struct {
+	Algorithm string `json:"algorithm"`
+	Length    int    `json:"length"`
+	Period    int    `json:"period"`
+}
+
+type adminAPITOTPKey struct {
+	Base32Secret string `json:"base32_secret"`
+}
+
 func (c *adminAPICredentialTOTP) generate() (passcode string, err error) {
-	// The suites running these scenarios disable the TOTP reuse security policy, so a code may be reused within its step.
 	return totp.GenerateCodeCustom(c.secret, time.Now(), c.opts)
 }
 

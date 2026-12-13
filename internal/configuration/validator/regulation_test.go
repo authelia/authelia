@@ -13,14 +13,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func newDefaultRegulationConfig() schema.Configuration {
-	config := schema.Configuration{
-		Regulation: schema.Regulation{},
-	}
-
-	return config
-}
-
 func TestShouldSetDefaultRegulationTimeDurationsWhenUnset(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := newDefaultRegulationConfig()
@@ -124,4 +116,12 @@ func TestShouldRaiseErrorWhenFindTimeLessThanBanTime(t *testing.T) {
 
 	assert.Len(t, validator.Errors(), 1)
 	assert.EqualError(t, validator.Errors()[0], "regulation: option 'find_time' must be less than or equal to option 'ban_time'")
+}
+
+func newDefaultRegulationConfig() schema.Configuration {
+	config := schema.Configuration{
+		Regulation: schema.Regulation{},
+	}
+
+	return config
 }

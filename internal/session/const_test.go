@@ -6,7 +6,10 @@ package session
 
 import (
 	"errors"
+	"net"
 	"time"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 const (
@@ -27,3 +30,11 @@ const (
 )
 
 var errTestFailure = errors.New("bad stuff")
+
+var (
+	testRemoteIP      = net.ParseIP("192.0.2.1")
+	testOtherRemoteIP = net.ParseIP("198.51.100.1")
+
+	testAnchorHost    = &schema.SessionCookieAnchorRemoteIP{IPv4Mask: 32, IPv6Mask: 128}
+	testAnchorNetwork = &schema.SessionCookieAnchorRemoteIP{IPv4Mask: 24, IPv6Mask: 64}
+)

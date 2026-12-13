@@ -16,6 +16,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestCustomHeadersScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewCustomHeadersScenario())
+}
+
 type CustomHeadersScenario struct {
 	*RodSuite
 }
@@ -72,17 +80,6 @@ func (s *CustomHeadersScenario) TestShouldNotForwardCustomHeaderForUnauthenticat
 	s.Assert().NotContains(b, "john.doe@authelia.com")
 }
 
-type Headers struct {
-	ForwardedEmail  []string `json:"Remote-Email"`
-	ForwardedGroups []string `json:"Remote-Groups"`
-	ForwardedName   []string `json:"Remote-Name"`
-	ForwardedUser   []string `json:"Remote-User"`
-}
-
-type HeadersPayload struct {
-	Headers Headers `json:"headers"`
-}
-
 func (s *CustomHeadersScenario) TestShouldForwardCustomHeaderForAuthenticatedUser() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 
@@ -124,10 +121,13 @@ func (s *CustomHeadersScenario) TestShouldForwardCustomHeaderForAuthenticatedUse
 	}
 }
 
-func TestCustomHeadersScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
+type Headers struct {
+	ForwardedEmail  []string `json:"Remote-Email"`
+	ForwardedGroups []string `json:"Remote-Groups"`
+	ForwardedName   []string `json:"Remote-Name"`
+	ForwardedUser   []string `json:"Remote-User"`
+}
 
-	suite.Run(t, NewCustomHeadersScenario())
+type HeadersPayload struct {
+	Headers Headers `json:"headers"`
 }

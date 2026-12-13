@@ -10,16 +10,24 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestMultiCookieDomainSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewMultiCookieDomainSuite())
+}
+
+type MultiCookieDomainSuite struct {
+	*BaseSuite
+}
+
 func NewMultiCookieDomainSuite() *MultiCookieDomainSuite {
 	return &MultiCookieDomainSuite{
 		BaseSuite: &BaseSuite{
 			Name: multiCookieDomainSuiteName,
 		},
 	}
-}
-
-type MultiCookieDomainSuite struct {
-	*BaseSuite
 }
 
 func (s *MultiCookieDomainSuite) TestMultiCookieDomainFirstDomainScenario() {
@@ -32,12 +40,4 @@ func (s *MultiCookieDomainSuite) TestMultiCookieDomainSecondDomainScenario() {
 
 func (s *MultiCookieDomainSuite) TestMultiCookieDomainThirdDomainScenario() {
 	suite.Run(s.T(), NewMultiCookieDomainScenario(Example3DotCom, BaseDomain, []string{"__Host-Http-authelia_session", "__Secure-authelia_session_authz", "__Host-authelia_session_csrf", "language"}, true))
-}
-
-func TestMultiCookieDomainSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewMultiCookieDomainSuite())
 }

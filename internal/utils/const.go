@@ -98,7 +98,6 @@ var (
 
 	reOnlyNumeric      = regexp.MustCompile(`^\d+$`)
 	reDurationStandard = regexp.MustCompile(`(?P<Duration>[1-9]\d*?)(?P<Unit>[^\d\s]+)`)
-	reNumeric          = regexp.MustCompile(`\d+`)
 )
 
 // Duration unit types.

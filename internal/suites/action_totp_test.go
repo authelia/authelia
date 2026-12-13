@@ -13,8 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestOTPEntered covers the check that the passcode reached the field, which has to tell a field that
-// never received it apart from one taken away because it did.
 func TestOTPEntered(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping browser test in short mode")

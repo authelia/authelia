@@ -678,14 +678,6 @@ func TestPopulateRecoveryCodesUserInfo(t *testing.T) {
 	}
 }
 
-func TestFetchSuite(t *testing.T) {
-	suite.Run(t, &FetchSuite{})
-}
-
-func TestSaveSuite(t *testing.T) {
-	suite.Run(t, &SaveSuite{})
-}
-
 func TestUserInfoShouldHandleGetSessionError(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -819,6 +811,10 @@ func TestAllUsersInfoGET(t *testing.T) {
 	}
 }
 
+func TestFetchSuite(t *testing.T) {
+	suite.Run(t, &FetchSuite{})
+}
+
 type FetchSuite struct {
 	suite.Suite
 	mock *mocks.MockAutheliaCtx
@@ -920,20 +916,8 @@ func (s *FetchSuite) TestShouldReturnErrorWhenUserDetailsFailToLoadPOST() {
 	s.mock.AssertLastLogMessage(s.T(), "Error occurred returning user information for user 'john': error occurred loading user details", "failed to lookup user")
 }
 
-type expectedResponse struct {
-	db  *model.UserInfo
-	api *model.UserInfo
-	err error
-}
-
-type expectedResponseAlt struct {
-	name string
-
-	db      *model.UserInfo
-	api     *model.UserInfo
-	loadErr error
-	saveErr error
-	config  *schema.Configuration
+func TestSaveSuite(t *testing.T) {
+	suite.Run(t, &SaveSuite{})
 }
 
 type SaveSuite struct {
@@ -1013,4 +997,20 @@ func (s *SaveSuite) TestShouldReturn200WhenMethodIsSuccessfullySaved() {
 	MethodPreferencePOST(s.mock.Ctx)
 
 	assert.Equal(s.T(), fasthttp.StatusOK, s.mock.Ctx.Response.StatusCode())
+}
+
+type expectedResponse struct {
+	db  *model.UserInfo
+	api *model.UserInfo
+	err error
+}
+
+type expectedResponseAlt struct {
+	name string
+
+	db      *model.UserInfo
+	api     *model.UserInfo
+	loadErr error
+	saveErr error
+	config  *schema.Configuration
 }

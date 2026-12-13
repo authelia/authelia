@@ -594,9 +594,6 @@ func TestGetEmbedCompressedShouldOnlyIncludeCompressibleAssets(t *testing.T) {
 	}
 }
 
-// The repository holds placeholders for the templated assets which the build replaces: two are empty and the third is
-// under compressionMinSize, so asserting against the embedded tree would pass for a reason that stops holding once they
-// carry the content they ship with.
 func TestIsPreCompressibleShouldExcludeTemplatedAssets(t *testing.T) {
 	require.NotEmpty(t, templates.AssetPathsTemplated)
 

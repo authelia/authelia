@@ -195,14 +195,6 @@ func TestEqualURLs(t *testing.T) {
 	assert.False(t, EqualURLs(nil, MustParseURL(url.Parse("http://google.com/abc"))))
 }
 
-func MustParseURL(uri *url.URL, err error) *url.URL {
-	if err != nil {
-		panic(err)
-	}
-
-	return uri
-}
-
 func TestIsURLInSlice(t *testing.T) {
 	urls := URLsFromStringSlice([]string{"https://google.com", "https://example.com", "https://www.authelia.com/docs"})
 
@@ -235,4 +227,12 @@ func TestIsURLInSlice(t *testing.T) {
 	assert.True(t, IsURLInSlice(autheliaTwo, urls))
 	assert.False(t, IsURLInSlice(autheliaThree, urls))
 	assert.True(t, IsURLInSlice(autheliaFour, urls))
+}
+
+func MustParseURL(uri *url.URL, err error) *url.URL {
+	if err != nil {
+		panic(err)
+	}
+
+	return uri
 }

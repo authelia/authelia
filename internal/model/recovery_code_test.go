@@ -47,14 +47,6 @@ func TestNewRecoveryCode(t *testing.T) {
 	}
 }
 
-type testRecoveryCodeErrRandom struct {
-	random.Provider
-}
-
-func (r *testRecoveryCodeErrRandom) BytesCustomErr(n int, charset []byte) ([]byte, error) {
-	return nil, errors.New("entropy exhausted")
-}
-
 func TestNewRecoveryCodeRandomError(t *testing.T) {
 	ctx := &TestContext{
 		Context: context.Background(),
@@ -125,4 +117,12 @@ func TestNormalizeRecoveryCode(t *testing.T) {
 			assert.Equal(t, tt.want, NormalizeRecoveryCode(tt.input))
 		})
 	}
+}
+
+type testRecoveryCodeErrRandom struct {
+	random.Provider
+}
+
+func (r *testRecoveryCodeErrRandom) BytesCustomErr(n int, charset []byte) ([]byte, error) {
+	return nil, errors.New("entropy exhausted")
 }

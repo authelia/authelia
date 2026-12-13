@@ -1212,6 +1212,66 @@ func TestDefaultStrategyDestroyByUsername(t *testing.T) {
 	}
 }
 
+func TestNewDomain(t *testing.T) {
+	testCases := []struct {
+		name     string
+		value    string
+		sameSite http.SameSite
+		expected string
+	}{
+		{"ShouldPrefixHostnameWithLax", "example.com", http.SameSiteLaxMode, ".example.com"},
+		{"ShouldNotPrefixHostnameWithStrict", "example.com", http.SameSiteStrictMode, "example.com"},
+		{"ShouldNotPrefixPrefixedHostname", ".example.com", http.SameSiteLaxMode, ".example.com"},
+		{"ShouldNotPrefixIPv4", "192.168.1.10", http.SameSiteLaxMode, "192.168.1.10"},
+		{"ShouldNotPrefixIPv4WithNone", "192.168.1.10", http.SameSiteNoneMode, "192.168.1.10"},
+		{"ShouldNotPrefixIPv6", "2001:db8::1", http.SameSiteLaxMode, "2001:db8::1"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, newDomain(tc.value, tc.sameSite))
+		})
+	}
+}
+
+func TestDefaultStrategy_GetCookieExpires(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+
+	testCases := []struct {
+		name       string
+		expiration time.Duration
+		rememberMe time.Duration
+		disabled   bool
+		expected   time.Time
+	}{
+		{"ShouldUseTheMinimumLifetime", time.Hour, time.Hour * 24, false, now.Add(sessionCookieLifetimeMinimum)},
+		{"ShouldUseTheMinimumLifetimeWhenRememberMeIsDisabled", time.Hour, time.Hour * 24 * 90, true, now.Add(sessionCookieLifetimeMinimum)},
+		{"ShouldUseALongerRememberMe", time.Hour, time.Hour * 24 * 90, false, now.Add(time.Hour * 24 * 90)},
+		{"ShouldUseALongerExpiration", time.Hour * 24 * 60, time.Hour * 24, false, now.Add(time.Hour * 24 * 60)},
+		{"ShouldIssueABrowserSessionCookieForAnUnlimitedExpiration", 0, time.Hour * 24 * 90, false, expireUnlimited},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := schema.SessionCookie{
+				SessionCookieCommon: schema.SessionCookieCommon{
+					Name:              testName,
+					Expiration:        tc.expiration,
+					RememberMe:        tc.rememberMe,
+					DisableRememberMe: tc.disabled,
+				},
+				Domain: testDomain,
+			}
+
+			strategy, ok := NewStrategy(config, clock.NewFixed(now), newTestCodec(t), newTestRepository()).(*DefaultStrategy)
+
+			require.True(t, ok)
+
+			assert.Equal(t, tc.expected, strategy.getCookieExpires(tc.expiration))
+		})
+	}
+}
+
 var (
 	_ Repository = (*testRepository)(nil)
 	_ Repository = (*mismatchedRepository)(nil)
@@ -1578,7 +1638,6 @@ func newTestCodec(t *testing.T) Codec {
 	return codec
 }
 
-// newTestAnonymousSessionWithState returns an anonymous session which carries state, and therefore requires persistence.
 func newTestAnonymousSessionWithState(strategy Strategy) UserSession {
 	userSession := strategy.NewDefault()
 
@@ -1668,66 +1727,6 @@ func assertNewSessionCookie(t *testing.T, ctx *testContext, presented string, ex
 
 	require.NoError(t, err)
 	assert.Len(t, id, sessionIDLength)
-}
-
-func TestNewDomain(t *testing.T) {
-	testCases := []struct {
-		name     string
-		value    string
-		sameSite http.SameSite
-		expected string
-	}{
-		{"ShouldPrefixHostnameWithLax", "example.com", http.SameSiteLaxMode, ".example.com"},
-		{"ShouldNotPrefixHostnameWithStrict", "example.com", http.SameSiteStrictMode, "example.com"},
-		{"ShouldNotPrefixPrefixedHostname", ".example.com", http.SameSiteLaxMode, ".example.com"},
-		{"ShouldNotPrefixIPv4", "192.168.1.10", http.SameSiteLaxMode, "192.168.1.10"},
-		{"ShouldNotPrefixIPv4WithNone", "192.168.1.10", http.SameSiteNoneMode, "192.168.1.10"},
-		{"ShouldNotPrefixIPv6", "2001:db8::1", http.SameSiteLaxMode, "2001:db8::1"},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, newDomain(tc.value, tc.sameSite))
-		})
-	}
-}
-
-func TestDefaultStrategy_GetCookieExpires(t *testing.T) {
-	now := time.Unix(1700000000, 0)
-
-	testCases := []struct {
-		name       string
-		expiration time.Duration
-		rememberMe time.Duration
-		disabled   bool
-		expected   time.Time
-	}{
-		{"ShouldUseTheMinimumLifetime", time.Hour, time.Hour * 24, false, now.Add(sessionCookieLifetimeMinimum)},
-		{"ShouldUseTheMinimumLifetimeWhenRememberMeIsDisabled", time.Hour, time.Hour * 24 * 90, true, now.Add(sessionCookieLifetimeMinimum)},
-		{"ShouldUseALongerRememberMe", time.Hour, time.Hour * 24 * 90, false, now.Add(time.Hour * 24 * 90)},
-		{"ShouldUseALongerExpiration", time.Hour * 24 * 60, time.Hour * 24, false, now.Add(time.Hour * 24 * 60)},
-		{"ShouldIssueABrowserSessionCookieForAnUnlimitedExpiration", 0, time.Hour * 24 * 90, false, expireUnlimited},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			config := schema.SessionCookie{
-				SessionCookieCommon: schema.SessionCookieCommon{
-					Name:              testName,
-					Expiration:        tc.expiration,
-					RememberMe:        tc.rememberMe,
-					DisableRememberMe: tc.disabled,
-				},
-				Domain: testDomain,
-			}
-
-			strategy, ok := NewStrategy(config, clock.NewFixed(now), newTestCodec(t), newTestRepository()).(*DefaultStrategy)
-
-			require.True(t, ok)
-
-			assert.Equal(t, tc.expected, strategy.getCookieExpires(tc.expiration))
-		})
-	}
 }
 
 func liveTestRecords[V any](t *testing.T, _ Strategy, repository *testRepository, records map[string]V) map[string]V {

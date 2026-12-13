@@ -22,60 +22,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/middlewares"
 )
 
-type mockServiceCtx struct {
-	ctx       context.Context
-	config    *schema.Configuration
-	cpaths    []string
-	logger    *logrus.Entry
-	providers middlewares.Providers
-}
-
-func (m *mockServiceCtx) GetLogger() *logrus.Entry {
-	return m.logger
-}
-
-func (m *mockServiceCtx) GetProviders() middlewares.Providers {
-	return m.providers
-}
-
-func (m *mockServiceCtx) GetConfiguration() *schema.Configuration {
-	return m.config
-}
-
-func (m *mockServiceCtx) GetConfigurationPaths() []string {
-	return m.cpaths
-}
-
-func (m *mockServiceCtx) Deadline() (deadline time.Time, ok bool) {
-	return m.ctx.Deadline()
-}
-
-func (m *mockServiceCtx) Done() <-chan struct{} {
-	return m.ctx.Done()
-}
-
-func (m *mockServiceCtx) Err() error {
-	return m.ctx.Err()
-}
-
-func (m *mockServiceCtx) Value(key interface{}) interface{} {
-	return m.ctx.Value(key)
-}
-
-func newMockServiceCtx() *mockServiceCtx {
-	logger := logrus.New()
-	logger.SetLevel(logrus.TraceLevel)
-
-	config := &schema.Configuration{}
-
-	return &mockServiceCtx{
-		ctx:       context.Background(),
-		config:    config,
-		logger:    logrus.NewEntry(logger),
-		providers: middlewares.NewProvidersBasic(),
-	}
-}
-
 func TestSignalService_Run(t *testing.T) {
 	testCases := []struct {
 		name        string
@@ -124,7 +70,6 @@ func TestSignalService_Run(t *testing.T) {
 				close(done)
 			}()
 
-			// Give the service a moment to start.
 			time.Sleep(100 * time.Millisecond)
 
 			p, err := os.FindProcess(os.Getpid())
@@ -232,7 +177,6 @@ func TestLogReopenFiles(t *testing.T) {
 		close(done)
 	}()
 
-	// Give the service a moment to start.
 	time.Sleep(100 * time.Millisecond)
 
 	p, err := os.FindProcess(os.Getpid())
@@ -412,7 +356,6 @@ func TestProvisionApplicationReloadSignal(t *testing.T) {
 		errCh <- service.Run()
 	}()
 
-	// Give the service a moment to start.
 	time.Sleep(100 * time.Millisecond)
 
 	p, err := os.FindProcess(os.Getpid())
@@ -428,4 +371,58 @@ func TestProvisionApplicationReloadSignal(t *testing.T) {
 	}
 
 	service.Shutdown()
+}
+
+type mockServiceCtx struct {
+	ctx       context.Context
+	config    *schema.Configuration
+	cpaths    []string
+	logger    *logrus.Entry
+	providers middlewares.Providers
+}
+
+func (m *mockServiceCtx) GetLogger() *logrus.Entry {
+	return m.logger
+}
+
+func (m *mockServiceCtx) GetProviders() middlewares.Providers {
+	return m.providers
+}
+
+func (m *mockServiceCtx) GetConfiguration() *schema.Configuration {
+	return m.config
+}
+
+func (m *mockServiceCtx) GetConfigurationPaths() []string {
+	return m.cpaths
+}
+
+func (m *mockServiceCtx) Deadline() (deadline time.Time, ok bool) {
+	return m.ctx.Deadline()
+}
+
+func (m *mockServiceCtx) Done() <-chan struct{} {
+	return m.ctx.Done()
+}
+
+func (m *mockServiceCtx) Err() error {
+	return m.ctx.Err()
+}
+
+func (m *mockServiceCtx) Value(key interface{}) interface{} {
+	return m.ctx.Value(key)
+}
+
+func newMockServiceCtx() *mockServiceCtx {
+	logger := logrus.New()
+	logger.SetLevel(logrus.TraceLevel)
+
+	config := &schema.Configuration{}
+
+	return &mockServiceCtx{
+		ctx:       context.Background(),
+		config:    config,
+		logger:    logrus.NewEntry(logger),
+		providers: middlewares.NewProvidersBasic(),
+	}
 }

@@ -160,8 +160,6 @@ func TestOAuth2PushedAuthorizationRequest(t *testing.T) {
 	})
 }
 
-const testOIDCPAREndpoint = "https://login.example.com:8080/api/oidc/pushed-authorization-request"
-
 func newTestOIDCAuthorizationCodeClient(t *testing.T) schema.IdentityProvidersOpenIDConnectClient {
 	t.Helper()
 

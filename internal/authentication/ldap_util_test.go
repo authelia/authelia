@@ -364,29 +364,6 @@ func TestLDAPEntriesContainsEntry(t *testing.T) {
 	}
 }
 
-var testBERPacketReferral = ber.Packet{
-	Children: []*ber.Packet{
-		{},
-		{
-			Identifier: ber.Identifier{
-				Tag: ber.TagObjectDescriptor,
-			},
-			Children: []*ber.Packet{
-				{
-					Identifier: ber.Identifier{
-						Tag: ber.TagBitString,
-					},
-					Children: []*ber.Packet{
-						{
-							Value: "ldap://192.168.0.1",
-						},
-					},
-				},
-			},
-		},
-	},
-}
-
 func TestLDAPDiscovery_Strings(t *testing.T) {
 	testCases := []struct {
 		name                   string

@@ -13,6 +13,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestUserPreferencesScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewUserPreferencesScenario())
+}
+
 type UserPreferencesScenario struct {
 	*RodSuite
 }
@@ -85,15 +93,6 @@ func (s *UserPreferencesScenario) TestShouldRememberLastUsed2FAMethod() {
 	s.doLogout(s.T(), s.Context(ctx))
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
 
-	// Eventually restore the default method.
 	s.doChangeMethod(s.T(), s.Context(ctx), "one-time-password")
 	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "one-time-password-method")
-}
-
-func TestUserPreferencesScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewUserPreferencesScenario())
 }

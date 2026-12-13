@@ -18,48 +18,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func newDefaultConfig() schema.Configuration {
-	config := schema.Configuration{}
-	config.Server.Address = &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues("tcp", loopback, 9090)}
-	config.Log.Level = "info"
-	config.Log.Format = "text"
-	config.IdentityValidation.ResetPassword = schema.IdentityValidationResetPassword{
-		JWTSecret: testJWTSecret,
-	}
-
-	config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
-		Path: "/a/path",
-	}
-	config.AccessControl = schema.AccessControl{
-		DefaultPolicy: "two_factor",
-	}
-	config.Session = schema.Session{
-		Secret: "secret",
-		Cookies: []schema.SessionCookie{
-			{
-				SessionCookieCommon: schema.SessionCookieCommon{
-					Name: "authelia_session",
-				},
-				Domain:      exampleDotCom,
-				AutheliaURL: &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
-			},
-		},
-	}
-	config.Storage.EncryptionKey = testEncryptionKey
-	config.Storage.Local = &schema.StorageLocal{
-		Path: "abc",
-	}
-	config.Notifier = schema.Notifier{
-		FileSystem: &schema.NotifierFileSystem{
-			Filename: "/tmp/file",
-		},
-	}
-	config.IdentityValidation.ElevatedSession.Characters = 8
-	config.Administration.ElevatedSession.Characters = 8
-
-	return config
-}
-
 func TestShouldEnsureNotifierConfigIsProvided(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := newDefaultConfig()
@@ -359,4 +317,46 @@ func TestValidateCtx_CacheSectorIdentifierURIs(t *testing.T) {
 	cachedURIs, exists := ctx.cacheSectorIdentifierURIs[uri]
 	require.True(t, exists)
 	assert.Equal(t, []string{"redirect_uri1", "redirect_uri2"}, cachedURIs)
+}
+
+func newDefaultConfig() schema.Configuration {
+	config := schema.Configuration{}
+	config.Server.Address = &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues("tcp", loopback, 9090)}
+	config.Log.Level = "info"
+	config.Log.Format = "text"
+	config.IdentityValidation.ResetPassword = schema.IdentityValidationResetPassword{
+		JWTSecret: testJWTSecret,
+	}
+
+	config.AuthenticationBackend.File = &schema.AuthenticationBackendFile{
+		Path: "/a/path",
+	}
+	config.AccessControl = schema.AccessControl{
+		DefaultPolicy: "two_factor",
+	}
+	config.Session = schema.Session{
+		Secret: "secret",
+		Cookies: []schema.SessionCookie{
+			{
+				SessionCookieCommon: schema.SessionCookieCommon{
+					Name: "authelia_session",
+				},
+				Domain:      exampleDotCom,
+				AutheliaURL: &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
+			},
+		},
+	}
+	config.Storage.EncryptionKey = testEncryptionKey
+	config.Storage.Local = &schema.StorageLocal{
+		Path: "abc",
+	}
+	config.Notifier = schema.Notifier{
+		FileSystem: &schema.NotifierFileSystem{
+			Filename: "/tmp/file",
+		},
+	}
+	config.IdentityValidation.ElevatedSession.Characters = 8
+	config.Administration.ElevatedSession.Characters = 8
+
+	return config
 }

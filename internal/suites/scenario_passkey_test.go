@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunPasskey(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewPasskeyScenario())
+}
+
 type PasskeyScenario struct {
 	*RodSuite
 }
@@ -118,12 +126,4 @@ func (s *PasskeyScenario) TestShouldPromptRememberMeAfterPasskeyAssertion() {
 	s.doFillPasswordAndClick(s.T(), s.Context(ctx), "password")
 
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
-}
-
-func TestRunPasskey(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewPasskeyScenario())
 }

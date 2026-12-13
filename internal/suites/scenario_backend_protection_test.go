@@ -14,7 +14,13 @@ import (
 	"github.com/valyala/fasthttp"
 )
 
-// WARNING: This scenario is intended to be used with TLS enabled in the authelia backend.
+func TestRunBackendProtection(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewBackendProtectionScenario())
+}
 
 type BackendProtectionScenario struct {
 	suite.Suite
@@ -103,12 +109,4 @@ func (s *BackendProtectionScenario) TestInvalidEndpointsReturn404() {
 
 func (s *BackendProtectionScenario) TestInvalidEndpointsReturn405() {
 	s.AssertRequestStatusCode(fasthttp.MethodPut, fmt.Sprintf("%s/api/configuration", AutheliaBaseURL), fasthttp.StatusMethodNotAllowed)
-}
-
-func TestRunBackendProtection(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewBackendProtectionScenario())
 }

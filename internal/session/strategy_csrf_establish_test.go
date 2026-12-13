@@ -158,41 +158,6 @@ func TestDefaultStrategy_SaveShouldNotRestoreTheCSRFSecretFromBeforeRegenerate(t
 	}
 }
 
-func testSaveShouldNotRestoreTheCSRFSecretFromBeforeRegenerate(t *testing.T, sctx Context, ctx *testContext) {
-	strategy := newTestStrategy(t, nil)
-	saved := newTestSavedContext(t, strategy, testUsername)
-
-	ctx.cookies[testNameSession] = saved.cookies[testNameSession]
-
-	userSession, err := strategy.Get(sctx)
-	require.NoError(t, err)
-
-	original := saved.cookies[testNameCSRF]
-
-	require.NoError(t, strategy.Regenerate(sctx))
-
-	regenerated := ctx.cookies[testNameCSRF]
-
-	require.NotEmpty(t, regenerated)
-	require.NotEqual(t, original, regenerated)
-
-	userSession.SetTwoFactorTOTP(time.Now())
-
-	require.NoError(t, strategy.Save(sctx, userSession))
-
-	assert.Equal(t, regenerated, ctx.cookies[testNameCSRF])
-
-	fresh := newTestContext()
-	fresh.cookies[testNameSession] = ctx.cookies[testNameSession]
-
-	actual, err := strategy.Get(fresh)
-	require.NoError(t, err)
-	assert.True(t, actual.AuthenticationMethodRefs.TOTP)
-
-	assert.NoError(t, strategy.VerifyCSRFToken(fresh, regenerated))
-	assert.ErrorIs(t, strategy.VerifyCSRFToken(fresh, original), ErrCSRFTokenInvalid)
-}
-
 func TestDefaultStrategy_SetCSRFCookieShouldNotExtendTheSession(t *testing.T) {
 	repository := newTestRepository()
 	strategy := newTestStrategyWithRepository(t, repository, nil)
@@ -261,6 +226,41 @@ func TestDefaultStrategy_SetCSRFCookieShouldNotEstablishTheCSRFSecretOfASessionF
 
 	assert.NotContains(t, ctx.cookies, testNameCSRF)
 	assert.Equal(t, data, repository.data[key])
+}
+
+func testSaveShouldNotRestoreTheCSRFSecretFromBeforeRegenerate(t *testing.T, sctx Context, ctx *testContext) {
+	strategy := newTestStrategy(t, nil)
+	saved := newTestSavedContext(t, strategy, testUsername)
+
+	ctx.cookies[testNameSession] = saved.cookies[testNameSession]
+
+	userSession, err := strategy.Get(sctx)
+	require.NoError(t, err)
+
+	original := saved.cookies[testNameCSRF]
+
+	require.NoError(t, strategy.Regenerate(sctx))
+
+	regenerated := ctx.cookies[testNameCSRF]
+
+	require.NotEmpty(t, regenerated)
+	require.NotEqual(t, original, regenerated)
+
+	userSession.SetTwoFactorTOTP(time.Now())
+
+	require.NoError(t, strategy.Save(sctx, userSession))
+
+	assert.Equal(t, regenerated, ctx.cookies[testNameCSRF])
+
+	fresh := newTestContext()
+	fresh.cookies[testNameSession] = ctx.cookies[testNameSession]
+
+	actual, err := strategy.Get(fresh)
+	require.NoError(t, err)
+	assert.True(t, actual.AuthenticationMethodRefs.TOTP)
+
+	assert.NoError(t, strategy.VerifyCSRFToken(fresh, regenerated))
+	assert.ErrorIs(t, strategy.VerifyCSRFToken(fresh, original), ErrCSRFTokenInvalid)
 }
 
 func newTestLegacySessionContext(t *testing.T, strategy Strategy, repository *testRepository) (ctx *testContext) {

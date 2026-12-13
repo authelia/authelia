@@ -16,9 +16,9 @@ import (
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
 
-type passwordPolicyResponseBody struct {
-	Status string
-	Data   PasswordPolicyBody
+func TestRunPasswordPolicySuite(t *testing.T) {
+	s := new(PasswordPolicySuite)
+	suite.Run(t, s)
 }
 
 type PasswordPolicySuite struct {
@@ -81,7 +81,7 @@ func (s *PasswordPolicySuite) TestShouldBeZXCVBN() {
 	assert.Equal(s.T(), "zxcvbn", response.Data.Mode)
 }
 
-func TestRunPasswordPolicySuite(t *testing.T) {
-	s := new(PasswordPolicySuite)
-	suite.Run(t, s)
+type passwordPolicyResponseBody struct {
+	Status string
+	Data   PasswordPolicyBody
 }

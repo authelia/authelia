@@ -66,6 +66,14 @@ func (s *BypassAllWebDriverSuite) TestShouldAccessPublicResource() {
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
 }
 
+func TestBypassAllSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewBypassAllSuite())
+}
+
 type BypassAllSuite struct {
 	*BaseSuite
 }
@@ -84,12 +92,4 @@ func (s *BypassAllSuite) TestBypassAllWebDriverSuite() {
 
 func (s *BypassAllSuite) TestCustomHeadersScenario() {
 	suite.Run(s.T(), NewCustomHeadersScenario())
-}
-
-func TestBypassAllSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewBypassAllSuite())
 }

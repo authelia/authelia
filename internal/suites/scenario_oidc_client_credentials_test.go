@@ -22,7 +22,13 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc"
 )
 
-// WARNING: This scenario is intended to be used with TLS enabled in the authelia backend.
+func TestRunOIDCClientCredentials(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOIDCClientCredentialsScenario())
+}
 
 type OIDCClientCredentialsScenario struct {
 	suite.Suite
@@ -91,6 +97,16 @@ func (s *OIDCClientCredentialsScenario) strDiscovery(name string) string {
 	require.Truef(s.T(), ok, "metadata does not contain a valid '%s' value", name)
 
 	return value
+}
+
+func (s *OIDCClientCredentialsScenario) verifyMandatedClaims(t *testing.T, location string, claims map[string]any, mandated []string) {
+	for _, claim := range mandated {
+		t.Run(fmt.Sprintf("%s/%s", location, claim), func(t *testing.T) {
+			value, ok := claims[claim]
+			require.Truef(t, ok, "claim '%s' is mandated for the client credentials flow in the %s but was not present", claim, location)
+			assert.NotNilf(t, value, "claim '%s' is mandated for the client credentials flow in the %s but was null", claim, location)
+		})
+	}
 }
 
 func (s *OIDCClientCredentialsScenario) TestShouldIssueClientCredentialsBearerToken() {
@@ -249,22 +265,4 @@ func (s *OIDCClientCredentialsScenario) TestShouldIssueClientCredentialsJWTAcces
 	assert.Equal(s.T(), clientID, introspection[oidc.ClaimClientIdentifier])
 	assert.Equal(s.T(), clientID, introspection[oidc.ClaimSubject])
 	assert.Equal(s.T(), issuer, introspection[oidc.ClaimIssuer])
-}
-
-func (s *OIDCClientCredentialsScenario) verifyMandatedClaims(t *testing.T, location string, claims map[string]any, mandated []string) {
-	for _, claim := range mandated {
-		t.Run(fmt.Sprintf("%s/%s", location, claim), func(t *testing.T) {
-			value, ok := claims[claim]
-			require.Truef(t, ok, "claim '%s' is mandated for the client credentials flow in the %s but was not present", claim, location)
-			assert.NotNilf(t, value, "claim '%s' is mandated for the client credentials flow in the %s but was null", claim, location)
-		})
-	}
-}
-
-func TestRunOIDCClientCredentials(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewOIDCClientCredentialsScenario())
 }

@@ -22,8 +22,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc/conformance"
 )
 
-const conformanceTestScreenshot = "data:image/png;base64,iVBORw0KGgo="
-
 func TestConformanceClient_CreatePlan(t *testing.T) {
 	var query string
 

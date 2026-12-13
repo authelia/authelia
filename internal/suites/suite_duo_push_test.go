@@ -60,7 +60,6 @@ func (s *DuoPushWebDriverSuite) TearDownTest() {
 		s.MustClose()
 	}()
 
-	// Set default 2FA preference and clean up any Duo device already in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferred2FAMethod(ctx, "john", "totp"))
@@ -138,7 +137,6 @@ func (s *DuoPushWebDriverSuite) TestShouldAutoSelectDevice() {
 	ConfigureDuo(s.T(), Allow)
 
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
-	// Switch Method where single Device should be selected automatically.
 	s.doChangeMethod(s.T(), s.Context(ctx), "push-notification")
 	s.verifyIsHome(s.T(), s.Context(ctx))
 
@@ -152,7 +150,6 @@ func (s *DuoPushWebDriverSuite) TestShouldSelectDevice() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// Set default 2FA preference to enable Select Device link in frontend.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "ABCDEFGHIJ1234567890", Method: "push"}))
@@ -174,7 +171,6 @@ func (s *DuoPushWebDriverSuite) TestShouldSelectDevice() {
 	ConfigureDuo(s.T(), Allow)
 
 	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, "")
-	// Switch Method where Device Selection should open automatically.
 	s.doChangeMethod(s.T(), s.Context(ctx), "push-notification")
 	s.WaitElementLocatedByID(s.T(), s.Context(ctx), "device-12345ABCDEFGHIJ67890")
 	s.doClickButton(s.T(), s.Context(ctx), "device-selection-back")
@@ -225,7 +221,6 @@ func (s *DuoPushWebDriverSuite) TestShouldSelectNewDeviceAfterSavedDeviceMethodI
 		}},
 	}
 
-	// Setup unsupported Duo device in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "ABCDEFGHIJ1234567890", Method: "sms"}))
@@ -252,7 +247,6 @@ func (s *DuoPushWebDriverSuite) TestShouldAutoSelectNewDeviceAfterSavedDeviceIsN
 		}},
 	}
 
-	// Setup unsupported Duo device in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "ABCDEFGHIJ1234567890", Method: "push"}))
@@ -344,7 +338,6 @@ func (s *DuoPushWebDriverSuite) TestShouldSucceedAuthentication() {
 		}},
 	}
 
-	// Setup Duo device in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "12345ABCDEFGHIJ67890", Method: "push"}))
@@ -373,7 +366,6 @@ func (s *DuoPushWebDriverSuite) TestShouldFailAuthentication() {
 		}},
 	}
 
-	// Setup Duo device in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "12345ABCDEFGHIJ67890", Method: "push"}))
@@ -433,7 +425,6 @@ func (s *DuoPushDefaultRedirectionSuite) TestUserIsRedirectedToDefaultURL() {
 		StatusMessage: "Allowing unknown user",
 	}
 
-	// Setup Duo device in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "12345ABCDEFGHIJ67890", Method: "push"}))
@@ -444,8 +435,15 @@ func (s *DuoPushDefaultRedirectionSuite) TestUserIsRedirectedToDefaultURL() {
 	s.doChangeMethod(s.T(), s.Context(ctx), "push-notification")
 	s.verifyIsHome(s.T(), s.Page)
 
-	// Clean up any Duo device already in DB.
 	require.NoError(s.T(), provider.DeletePreferredDuoDevice(ctx, "john"))
+}
+
+func TestDuoPushSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewDuoPushSuite())
 }
 
 type DuoPushSuite struct {
@@ -484,7 +482,6 @@ func (s *DuoPushSuite) TestUserPreferencesScenario() {
 
 	ctx := context.Background()
 
-	// Setup Duo device in DB.
 	provider, err := storage.NewSQLiteProvider(&storageLocalTmpConfig)
 	require.NoError(s.T(), err)
 	require.NoError(s.T(), provider.SavePreferredDuoDevice(ctx, model.DuoDevice{Username: "john", Device: "12345ABCDEFGHIJ67890", Method: "push"}))
@@ -493,14 +490,5 @@ func (s *DuoPushSuite) TestUserPreferencesScenario() {
 
 	suite.Run(s.T(), NewUserPreferencesScenario())
 
-	// Clean up any Duo device already in DB.
 	require.NoError(s.T(), provider.DeletePreferredDuoDevice(ctx, "john"))
-}
-
-func TestDuoPushSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewDuoPushSuite())
 }

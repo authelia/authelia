@@ -19,19 +19,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
-type healthTestStorage struct {
-	storage.Provider
-
-	err   error
-	calls int
-}
-
-func (h *healthTestStorage) StartupCheck() (err error) {
-	h.calls++
-
-	return h.err
-}
-
 func TestHealthVerboseGET(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -198,4 +185,17 @@ func TestHealthVerboseGETShouldNotCacheWhenDisabled(t *testing.T) {
 	handler(mock.Ctx)
 
 	assert.Equal(t, 2, provider.calls)
+}
+
+type healthTestStorage struct {
+	storage.Provider
+
+	err   error
+	calls int
+}
+
+func (h *healthTestStorage) StartupCheck() (err error) {
+	h.calls++
+
+	return h.err
 }

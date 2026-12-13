@@ -19,112 +19,117 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+func TestNewAuthorizer(t *testing.T) {
+	config := &schema.Configuration{
+		AccessControl: schema.AccessControl{
+			DefaultPolicy: deny,
+			Rules: []schema.AccessControlRule{
+				{
+					Domains: []string{"example.com"},
+					Policy:  twoFactor,
+					Subjects: [][]string{
+						{
+							"user:admin",
+						},
+						{
+							"group:admins",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	authorizer := NewAuthorizer(config)
+
+	assert.Equal(t, Denied, authorizer.defaultPolicy)
+	assert.Equal(t, TwoFactor, authorizer.rules[0].Policy)
+
+	user, ok := authorizer.rules[0].Subjects[0].Subjects[0].(AccessControlUser)
+	require.True(t, ok)
+	assert.Equal(t, "admin", user.Name)
+
+	group, ok := authorizer.rules[0].Subjects[1].Subjects[0].(AccessControlGroup)
+	require.True(t, ok)
+	assert.Equal(t, "admins", group.Name)
+}
+
+func TestAuthorizerIsSecondFactorEnabledRuleWithNoOIDC(t *testing.T) {
+	config := &schema.Configuration{
+		AccessControl: schema.AccessControl{
+			DefaultPolicy: deny,
+			Rules: []schema.AccessControlRule{
+				{
+					Domains: []string{"example.com"},
+					Policy:  oneFactor,
+				},
+			},
+		},
+	}
+
+	authorizer := NewAuthorizer(config)
+	assert.False(t, authorizer.IsSecondFactorEnabled())
+
+	config.AccessControl.Rules[0].Policy = twoFactor
+	authorizer = NewAuthorizer(config)
+	assert.True(t, authorizer.IsSecondFactorEnabled())
+}
+
+func TestAuthorizerIsSecondFactorEnabledRuleWithOIDC(t *testing.T) {
+	config := &schema.Configuration{
+		AccessControl: schema.AccessControl{
+			DefaultPolicy: deny,
+			Rules: []schema.AccessControlRule{
+				{
+					Domains: []string{"example.com"},
+					Policy:  oneFactor,
+				},
+			},
+		},
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						AuthorizationPolicy: oneFactor,
+					},
+				},
+			},
+		},
+	}
+
+	authorizer := NewAuthorizer(config)
+	assert.False(t, authorizer.IsSecondFactorEnabled())
+
+	config.AccessControl.Rules[0].Policy = twoFactor
+	authorizer = NewAuthorizer(config)
+	assert.True(t, authorizer.IsSecondFactorEnabled())
+
+	config.AccessControl.Rules[0].Policy = oneFactor
+	authorizer = NewAuthorizer(config)
+	assert.False(t, authorizer.IsSecondFactorEnabled())
+
+	config.IdentityProviders.OIDC.Clients[0].AuthorizationPolicy = twoFactor
+	authorizer = NewAuthorizer(config)
+	assert.True(t, authorizer.IsSecondFactorEnabled())
+
+	config.AccessControl.Rules[0].Policy = oneFactor
+	config.IdentityProviders.OIDC.Clients[0].AuthorizationPolicy = oneFactor
+	authorizer = NewAuthorizer(config)
+	assert.False(t, authorizer.IsSecondFactorEnabled())
+
+	config.AccessControl.DefaultPolicy = twoFactor
+	authorizer = NewAuthorizer(config)
+	assert.True(t, authorizer.IsSecondFactorEnabled())
+}
+
+func TestRunSuite(t *testing.T) {
+	s := AuthorizerSuite{}
+	suite.Run(t, &s)
+}
+
 type AuthorizerSuite struct {
 	suite.Suite
 }
-
-type AuthorizerTester struct {
-	*Authorizer
-}
-
-func NewAuthorizerTester(config schema.AccessControl) *AuthorizerTester {
-	fullConfig := &schema.Configuration{
-		AccessControl: config,
-	}
-
-	return &AuthorizerTester{
-		NewAuthorizer(fullConfig),
-	}
-}
-
-func (s *AuthorizerTester) CheckAuthorizations(t *testing.T, subject Subject, requestURI, method string, expectedLevel Level) {
-	requestedObject, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(method), []byte(requestURI))
-	require.NoError(t, err)
-
-	object := *requestedObject
-
-	_, level := s.GetRequiredLevel(subject, object)
-
-	assert.Equal(t, expectedLevel, level)
-}
-
-func (s *AuthorizerTester) GetRuleMatchResults(subject Subject, requestURI, method string) (results []RuleMatchResult) {
-	targetURL, _ := url.ParseRequestURI(requestURI)
-
-	object := NewObject(targetURL, method)
-
-	return s.Authorizer.GetRuleMatchResults(subject, object)
-}
-
-type AuthorizerTesterBuilder struct {
-	config schema.AccessControl
-}
-
-func NewAuthorizerBuilder() *AuthorizerTesterBuilder {
-	return &AuthorizerTesterBuilder{}
-}
-
-func (b *AuthorizerTesterBuilder) WithDefaultPolicy(policy string) *AuthorizerTesterBuilder {
-	b.config.DefaultPolicy = policy
-	return b
-}
-
-func (b *AuthorizerTesterBuilder) WithRule(rule schema.AccessControlRule) *AuthorizerTesterBuilder {
-	b.config.Rules = append(b.config.Rules, rule)
-	return b
-}
-
-func (b *AuthorizerTesterBuilder) Build() *AuthorizerTester {
-	return NewAuthorizerTester(b.config)
-}
-
-var AnonymousUser = Subject{
-	Username: "",
-	Groups:   []string{},
-	IP:       net.ParseIP("127.0.0.1"),
-}
-
-var OAuth2UserClientAClient = Subject{
-	ClientID: "a_client",
-	IP:       net.ParseIP("127.0.0.1"),
-}
-
-var OAuth2UserClientBClient = Subject{
-	ClientID: "b_client",
-	IP:       net.ParseIP("127.0.0.1"),
-}
-
-var UserWithGroups = Subject{
-	Username: "john",
-	Groups:   []string{"dev", "admins"},
-	IP:       net.ParseIP("10.0.0.8"),
-}
-
-var John = UserWithGroups
-
-var UserWithoutGroups = Subject{
-	Username: "bob",
-	Groups:   []string{},
-	IP:       net.ParseIP("10.0.0.7"),
-}
-
-var Bob = UserWithoutGroups
-
-var UserWithIPv6Address = Subject{
-	Username: "sam",
-	Groups:   []string{},
-	IP:       net.ParseIP("fec0::1"),
-}
-
-var Sam = UserWithIPv6Address
-
-var UserWithIPv6AddressAndGroups = Subject{
-	Username: "sam",
-	Groups:   []string{"dev", "admins"},
-	IP:       net.ParseIP("fec0::2"),
-}
-
-var Sally = UserWithIPv6AddressAndGroups
 
 func (s *AuthorizerSuite) TestShouldCheckDefaultBypassConfig() {
 	tester := NewAuthorizerBuilder().
@@ -683,23 +688,19 @@ func (s *AuthorizerSuite) TestShouldCheckResourceSubjectMatching() {
 		}).
 		Build()
 
-	// Accessing the unprotected root.
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com", fasthttp.MethodGet, Bypass)
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com", fasthttp.MethodGet, Bypass)
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com", fasthttp.MethodGet, Bypass)
 
-	// Accessing Personal page.
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/john/personal", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/John/personal", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/bob/personal", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/Bob/personal", fasthttp.MethodGet, OneFactor)
 
-	// Accessing an invalid users Personal page.
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/invaliduser/personal", fasthttp.MethodGet, Denied)
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/invaliduser/personal", fasthttp.MethodGet, Denied)
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/invaliduser/personal", fasthttp.MethodGet, OneFactor)
 
-	// Accessing another users Personal page.
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/bob/personal", fasthttp.MethodGet, Denied)
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/bob/personal", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/Bob/personal", fasthttp.MethodGet, Denied)
@@ -709,7 +710,6 @@ func (s *AuthorizerSuite) TestShouldCheckResourceSubjectMatching() {
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/John/personal", fasthttp.MethodGet, Denied)
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/John/personal", fasthttp.MethodGet, OneFactor)
 
-	// Accessing a Group page.
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/dev/group", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/admins/group", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/dev/group", fasthttp.MethodGet, Denied)
@@ -717,7 +717,6 @@ func (s *AuthorizerSuite) TestShouldCheckResourceSubjectMatching() {
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/dev/group", fasthttp.MethodGet, OneFactor)
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/admins/group", fasthttp.MethodGet, OneFactor)
 
-	// Accessing an invalid group's Group page.
 	tester.CheckAuthorizations(s.T(), John, "https://id.example.com/invalidgroup/group", fasthttp.MethodGet, Denied)
 	tester.CheckAuthorizations(s.T(), Bob, "https://id.example.com/invalidgroup/group", fasthttp.MethodGet, Denied)
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://id.example.com/invalidgroup/group", fasthttp.MethodGet, OneFactor)
@@ -1035,7 +1034,6 @@ func (s *AuthorizerSuite) TestShouldCheckResourceMatching() {
 	}
 }
 
-// This test assures that rules without domains (not allowed by schema validator at this time) will pass validation correctly.
 func (s *AuthorizerSuite) TestShouldMatchAnyDomainIfBlank() {
 	tester := NewAuthorizerBuilder().
 		WithRule(schema.AccessControlRule{
@@ -1124,7 +1122,6 @@ func (s *AuthorizerSuite) TestShouldMatchResourceWithSubjectRules() {
 	tester.CheckAuthorizations(s.T(), John, "https://public2.example.com/admin/index.html", fasthttp.MethodGet, Bypass)
 	tester.CheckAuthorizations(s.T(), Bob, "https://public2.example.com/admin/index.html", fasthttp.MethodGet, Denied)
 
-	// This test returns this result since we validate the schema instead of validating it in code.
 	tester.CheckAuthorizations(s.T(), AnonymousUser, "https://public2.example.com/admin/index.html", fasthttp.MethodGet, Bypass)
 
 	tester.CheckAuthorizations(s.T(), John, "https://private.example.com", fasthttp.MethodGet, TwoFactor)
@@ -1194,112 +1191,59 @@ func (s *AuthorizerSuite) TestPolicyToLevel() {
 	s.Assert().Equal(Denied, NewLevel("whatever"))
 }
 
-func TestRunSuite(t *testing.T) {
-	s := AuthorizerSuite{}
-	suite.Run(t, &s)
+type AuthorizerTester struct {
+	*Authorizer
 }
 
-func TestNewAuthorizer(t *testing.T) {
-	config := &schema.Configuration{
-		AccessControl: schema.AccessControl{
-			DefaultPolicy: deny,
-			Rules: []schema.AccessControlRule{
-				{
-					Domains: []string{"example.com"},
-					Policy:  twoFactor,
-					Subjects: [][]string{
-						{
-							"user:admin",
-						},
-						{
-							"group:admins",
-						},
-					},
-				},
-			},
-		},
+func NewAuthorizerTester(config schema.AccessControl) *AuthorizerTester {
+	fullConfig := &schema.Configuration{
+		AccessControl: config,
 	}
 
-	authorizer := NewAuthorizer(config)
-
-	assert.Equal(t, Denied, authorizer.defaultPolicy)
-	assert.Equal(t, TwoFactor, authorizer.rules[0].Policy)
-
-	user, ok := authorizer.rules[0].Subjects[0].Subjects[0].(AccessControlUser)
-	require.True(t, ok)
-	assert.Equal(t, "admin", user.Name)
-
-	group, ok := authorizer.rules[0].Subjects[1].Subjects[0].(AccessControlGroup)
-	require.True(t, ok)
-	assert.Equal(t, "admins", group.Name)
+	return &AuthorizerTester{
+		NewAuthorizer(fullConfig),
+	}
 }
 
-func TestAuthorizerIsSecondFactorEnabledRuleWithNoOIDC(t *testing.T) {
-	config := &schema.Configuration{
-		AccessControl: schema.AccessControl{
-			DefaultPolicy: deny,
-			Rules: []schema.AccessControlRule{
-				{
-					Domains: []string{"example.com"},
-					Policy:  oneFactor,
-				},
-			},
-		},
-	}
+func (s *AuthorizerTester) CheckAuthorizations(t *testing.T, subject Subject, requestURI, method string, expectedLevel Level) {
+	requestedObject, err := NewObjectMethodURL(utils.DefaultURIParser(), []byte(method), []byte(requestURI))
+	require.NoError(t, err)
 
-	authorizer := NewAuthorizer(config)
-	assert.False(t, authorizer.IsSecondFactorEnabled())
+	object := *requestedObject
 
-	config.AccessControl.Rules[0].Policy = twoFactor
-	authorizer = NewAuthorizer(config)
-	assert.True(t, authorizer.IsSecondFactorEnabled())
+	_, level := s.GetRequiredLevel(subject, object)
+
+	assert.Equal(t, expectedLevel, level)
 }
 
-func TestAuthorizerIsSecondFactorEnabledRuleWithOIDC(t *testing.T) {
-	config := &schema.Configuration{
-		AccessControl: schema.AccessControl{
-			DefaultPolicy: deny,
-			Rules: []schema.AccessControlRule{
-				{
-					Domains: []string{"example.com"},
-					Policy:  oneFactor,
-				},
-			},
-		},
-		IdentityProviders: schema.IdentityProviders{
-			OIDC: &schema.IdentityProvidersOpenIDConnect{
-				Clients: []schema.IdentityProvidersOpenIDConnectClient{
-					{
-						AuthorizationPolicy: oneFactor,
-					},
-				},
-			},
-		},
-	}
+func (s *AuthorizerTester) GetRuleMatchResults(subject Subject, requestURI, method string) (results []RuleMatchResult) {
+	targetURL, _ := url.ParseRequestURI(requestURI)
 
-	authorizer := NewAuthorizer(config)
-	assert.False(t, authorizer.IsSecondFactorEnabled())
+	object := NewObject(targetURL, method)
 
-	config.AccessControl.Rules[0].Policy = twoFactor
-	authorizer = NewAuthorizer(config)
-	assert.True(t, authorizer.IsSecondFactorEnabled())
+	return s.Authorizer.GetRuleMatchResults(subject, object)
+}
 
-	config.AccessControl.Rules[0].Policy = oneFactor
-	authorizer = NewAuthorizer(config)
-	assert.False(t, authorizer.IsSecondFactorEnabled())
+type AuthorizerTesterBuilder struct {
+	config schema.AccessControl
+}
 
-	config.IdentityProviders.OIDC.Clients[0].AuthorizationPolicy = twoFactor
-	authorizer = NewAuthorizer(config)
-	assert.True(t, authorizer.IsSecondFactorEnabled())
+func NewAuthorizerBuilder() *AuthorizerTesterBuilder {
+	return &AuthorizerTesterBuilder{}
+}
 
-	config.AccessControl.Rules[0].Policy = oneFactor
-	config.IdentityProviders.OIDC.Clients[0].AuthorizationPolicy = oneFactor
-	authorizer = NewAuthorizer(config)
-	assert.False(t, authorizer.IsSecondFactorEnabled())
+func (b *AuthorizerTesterBuilder) WithDefaultPolicy(policy string) *AuthorizerTesterBuilder {
+	b.config.DefaultPolicy = policy
+	return b
+}
 
-	config.AccessControl.DefaultPolicy = twoFactor
-	authorizer = NewAuthorizer(config)
-	assert.True(t, authorizer.IsSecondFactorEnabled())
+func (b *AuthorizerTesterBuilder) WithRule(rule schema.AccessControlRule) *AuthorizerTesterBuilder {
+	b.config.Rules = append(b.config.Rules, rule)
+	return b
+}
+
+func (b *AuthorizerTesterBuilder) Build() *AuthorizerTester {
+	return NewAuthorizerTester(b.config)
 }
 
 func createSliceRegexCIRule(t *testing.T, rules []string) []schema.RegexpCI {

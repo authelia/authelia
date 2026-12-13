@@ -769,8 +769,6 @@ func TestOAuth2DeviceAuthorizationErrorPaths(t *testing.T) {
 	})
 }
 
-const testOIDCDeviceAuthorizationEndpoint = "https://login.example.com:8080/api/oidc/device-authorization"
-
 func newTestOIDCDeviceCodeClient(t *testing.T) schema.IdentityProvidersOpenIDConnectClient {
 	t.Helper()
 

@@ -512,10 +512,6 @@ func TestSchemaMigrateDownFromRowScopedAAD(t *testing.T) {
 	}
 }
 
-// saveLegacyOAuth2AccessTokenSession inserts an OAuth2.0 access token session using only the columns that predate
-// the resource indicator columns added by a later migration. It exists so tests that pin the schema at an older
-// version can still write a row without relying on provider.SaveOAuth2Session, which always targets the current
-// (latest) column set.
 func saveLegacyOAuth2AccessTokenSession(t *testing.T, ctx context.Context, provider *SQLiteProvider, session model.OAuth2Session) {
 	t.Helper()
 
@@ -538,9 +534,6 @@ func saveLegacyOAuth2AccessTokenSession(t *testing.T, ctx context.Context, provi
 	require.NoError(t, err)
 }
 
-// loadLegacyOAuth2AccessTokenSessionData reads and decrypts the session_data column of an OAuth2.0 access token
-// session directly, without going through provider.LoadOAuth2Session, whose SELECT always targets the current
-// (latest) column set and so cannot be used against a schema pinned at an older version.
 func loadLegacyOAuth2AccessTokenSessionData(t *testing.T, ctx context.Context, provider *SQLiteProvider, signature string) []byte {
 	t.Helper()
 

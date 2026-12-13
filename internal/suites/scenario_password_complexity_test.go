@@ -13,6 +13,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunPasswordComplexityScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewPasswordComplexityScenario())
+}
+
 type PasswordComplexityScenario struct {
 	*RodSuite
 }
@@ -58,12 +66,4 @@ func (s *PasswordComplexityScenario) TestShouldRejectPasswordReset() {
 	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 
 	s.doResetPassword(s.T(), s.Context(ctx), "john", "a", "a", true)
-}
-
-func TestRunPasswordComplexityScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewPasswordComplexityScenario())
 }

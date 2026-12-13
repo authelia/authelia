@@ -16,19 +16,13 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-const (
-	openIDConnectRelyingPartyProviderID    = "upstream"
-	openIDConnectRelyingPartyProviderName  = "Upstream"
-	openIDConnectRelyingPartyCallbackPath  = "/api/identity/upstream/callback"
-	openIDConnectRelyingPartySignInButton  = "external-identity-sign-in-button-upstream"
-	openIDConnectRelyingPartyLinkButton    = "external-identity-link-start-upstream"
-	openIDConnectRelyingPartyPendingPanel  = "external-identity-link-pending-panel"
-	openIDConnectRelyingPartyLinksPanel    = "external-identity-links-panel"
-	openIDConnectRelyingPartyLinkNotice    = "external-identity-link-notice"
-	openIDConnectRelyingPartyLinkSelector  = `[id^='external-identity-link-'][id$='-description']`
-	openIDConnectRelyingPartyDeleteButton  = `[id^='external-identity-link-'][id$='-delete']`
-	openIDConnectRelyingPartyResumeQueryFm = "%s/external-identity/link?link_provider=%s"
-)
+func TestRunOpenIDConnectRelyingPartyScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOpenIDConnectRelyingPartyScenario())
+}
 
 type OpenIDConnectRelyingPartyScenario struct {
 	*RodSuite
@@ -63,6 +57,91 @@ func (s *OpenIDConnectRelyingPartyScenario) SetupTest() {
 func (s *OpenIDConnectRelyingPartyScenario) TearDownTest() {
 	s.collectCoverage(s.Page)
 	s.MustClose()
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doStartExternalIdentityLogin(t *testing.T, page *rod.Page, target string) {
+	s.doVisitLoginPage(t, page, BaseDomain, target)
+	s.ClickElementLocatedByID(t, page, openIDConnectRelyingPartySignInButton)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doStartLinkFromSettings(t *testing.T, page *rod.Page) {
+	s.doVisit(t, page, LinkedAccountsURL)
+	s.WaitElementLocatedByID(t, page, openIDConnectRelyingPartyLinksPanel)
+	s.ClickElementLocatedByID(t, page, openIDConnectRelyingPartyLinkButton)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doAuthenticateAtProvider(t *testing.T, page *rod.Page, username string) {
+	s.waitURLHasPrefix(t, page, UpstreamBaseURL)
+	s.verifyIsFirstFactorPage(t, page)
+	s.doFillLoginPageAndClick(t, page, username, testPassword, false)
+
+	s.verifyIsOpenIDConsentDecisionStage(t, page)
+	s.ClickElementLocatedByID(t, page, "openid-consent-accept")
+
+	s.waitURLLacksPrefix(t, page, UpstreamBaseURL)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doReauthenticateAtProvider(t *testing.T, page *rod.Page) {
+	s.waitURLHasPrefix(t, page, UpstreamBaseURL)
+	s.verifyIsOpenIDConsentDecisionStage(t, page)
+
+	s.ClickElementLocatedByID(t, page, "openid-consent-accept")
+	s.WaitElementLocatedByID(t, page, "openid-consent-prompt-login")
+	s.TypeElementLocatedByID(t, page, "password-textfield", testPassword)
+	s.ClickElementLocatedByID(t, page, "openid-consent-authenticate")
+
+	s.waitURLLacksPrefix(t, page, UpstreamBaseURL)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doLogoutProvider(t *testing.T, page *rod.Page) {
+	s.doVisit(t, page, fmt.Sprintf("%s/logout", UpstreamBaseURL))
+	s.verifyIsFirstFactorPage(t, page)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doAcceptPendingLink(t *testing.T, page *rod.Page) {
+	s.WaitElementLocatedByID(t, page, openIDConnectRelyingPartyPendingPanel)
+
+	s.ClickElementLocatedByID(t, page, "external-identity-link-accept")
+
+	s.WaitElementLocatedByID(t, page, "dialog-verify-one-time-code")
+	s.doMustVerifyIdentity(t, page)
+
+	s.verifyNotificationDisplayed(t, page, fmt.Sprintf("Successfully linked the %s account", openIDConnectRelyingPartyProviderName))
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doLinkAccount(t *testing.T, page *rod.Page, username string) {
+	s.doLoginOneFactor(t, page, username, testPassword, false, BaseDomain, "")
+	s.verifyIsAuthenticatedPage(t, page)
+
+	s.doStartLinkFromSettings(t, page)
+	s.doAuthenticateAtProvider(t, page, username)
+
+	s.doAcceptPendingLink(t, page)
+	s.verifyLinkIsListed(t, page)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) verifyLinkIsListed(t *testing.T, page *rod.Page) {
+	s.WaitElementLocatedByID(t, page, openIDConnectRelyingPartyLinksPanel)
+
+	element := s.WaitElementLocatedBySelector(t, page, openIDConnectRelyingPartyLinkSelector)
+
+	text, err := element.Text()
+	require.NoError(t, err)
+	require.Equal(t, openIDConnectRelyingPartyProviderName, text)
+
+	require.False(t, s.CheckElementExistsLocatedByID(t, page, openIDConnectRelyingPartyLinkButton))
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doCaptureCallbackURL(ctx context.Context, page *rod.Page, action func()) string {
+	callback, _, _, err := s.doAwaitExternalIdentityCallback(ctx, page, openIDConnectRelyingPartyProviderID, elementLocateTimeout, func() error {
+		action()
+
+		return nil
+	})
+
+	require.NoError(s.T(), err)
+
+	return callback
 }
 
 func (s *OpenIDConnectRelyingPartyScenario) TestShouldLinkFromUnauthenticatedStart() {
@@ -229,97 +308,4 @@ func (s *OpenIDConnectRelyingPartyScenario) TestShouldRejectReplayedState() {
 	s.verifyIsFirstFactorPage(s.T(), page)
 	s.verifyURLIs(s.T(), page, fmt.Sprintf("%s/?external_identity_error=true", LoginBaseURL))
 	s.verifyNotificationDisplayed(s.T(), page, "There was an issue signing in with the external provider")
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doStartExternalIdentityLogin(t *testing.T, page *rod.Page, target string) {
-	s.doVisitLoginPage(t, page, BaseDomain, target)
-	s.ClickElementLocatedByID(t, page, openIDConnectRelyingPartySignInButton)
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doStartLinkFromSettings(t *testing.T, page *rod.Page) {
-	s.doVisit(t, page, LinkedAccountsURL)
-	s.WaitElementLocatedByID(t, page, openIDConnectRelyingPartyLinksPanel)
-	s.ClickElementLocatedByID(t, page, openIDConnectRelyingPartyLinkButton)
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doAuthenticateAtProvider(t *testing.T, page *rod.Page, username string) {
-	s.waitURLHasPrefix(t, page, UpstreamBaseURL)
-	s.verifyIsFirstFactorPage(t, page)
-	s.doFillLoginPageAndClick(t, page, username, testPassword, false)
-
-	s.verifyIsOpenIDConsentDecisionStage(t, page)
-	s.ClickElementLocatedByID(t, page, "openid-consent-accept")
-
-	s.waitURLLacksPrefix(t, page, UpstreamBaseURL)
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doReauthenticateAtProvider(t *testing.T, page *rod.Page) {
-	s.waitURLHasPrefix(t, page, UpstreamBaseURL)
-	s.verifyIsOpenIDConsentDecisionStage(t, page)
-
-	s.ClickElementLocatedByID(t, page, "openid-consent-accept")
-	s.WaitElementLocatedByID(t, page, "openid-consent-prompt-login")
-	s.TypeElementLocatedByID(t, page, "password-textfield", testPassword)
-	s.ClickElementLocatedByID(t, page, "openid-consent-authenticate")
-
-	s.waitURLLacksPrefix(t, page, UpstreamBaseURL)
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doLogoutProvider(t *testing.T, page *rod.Page) {
-	s.doVisit(t, page, fmt.Sprintf("%s/logout", UpstreamBaseURL))
-	s.verifyIsFirstFactorPage(t, page)
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doAcceptPendingLink(t *testing.T, page *rod.Page) {
-	s.WaitElementLocatedByID(t, page, openIDConnectRelyingPartyPendingPanel)
-
-	s.ClickElementLocatedByID(t, page, "external-identity-link-accept")
-
-	s.WaitElementLocatedByID(t, page, "dialog-verify-one-time-code")
-	s.doMustVerifyIdentity(t, page)
-
-	s.verifyNotificationDisplayed(t, page, fmt.Sprintf("Successfully linked the %s account", openIDConnectRelyingPartyProviderName))
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doLinkAccount(t *testing.T, page *rod.Page, username string) {
-	s.doLoginOneFactor(t, page, username, testPassword, false, BaseDomain, "")
-	s.verifyIsAuthenticatedPage(t, page)
-
-	s.doStartLinkFromSettings(t, page)
-	s.doAuthenticateAtProvider(t, page, username)
-
-	s.doAcceptPendingLink(t, page)
-	s.verifyLinkIsListed(t, page)
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) verifyLinkIsListed(t *testing.T, page *rod.Page) {
-	s.WaitElementLocatedByID(t, page, openIDConnectRelyingPartyLinksPanel)
-
-	element := s.WaitElementLocatedBySelector(t, page, openIDConnectRelyingPartyLinkSelector)
-
-	text, err := element.Text()
-	require.NoError(t, err)
-	require.Equal(t, openIDConnectRelyingPartyProviderName, text)
-
-	require.False(t, s.CheckElementExistsLocatedByID(t, page, openIDConnectRelyingPartyLinkButton))
-}
-
-func (s *OpenIDConnectRelyingPartyScenario) doCaptureCallbackURL(ctx context.Context, page *rod.Page, action func()) string {
-	callback, _, _, err := s.doAwaitExternalIdentityCallback(ctx, page, openIDConnectRelyingPartyProviderID, elementLocateTimeout, func() error {
-		action()
-
-		return nil
-	})
-
-	require.NoError(s.T(), err)
-
-	return callback
-}
-
-func TestRunOpenIDConnectRelyingPartyScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewOpenIDConnectRelyingPartyScenario())
 }

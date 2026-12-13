@@ -318,8 +318,6 @@ func TestUserSession_RequiresPersistence(t *testing.T) {
 	}
 }
 
-// TestUserSession_RequiresPersistenceShouldConsiderEveryField ensures a field added to the UserSession is deliberately
-// classified, as an unclassified field holding state would otherwise be silently discarded for anonymous sessions.
 func TestUserSession_RequiresPersistenceShouldConsiderEveryField(t *testing.T) {
 	disregarded := map[string]bool{
 		"CookieDomain":      true,

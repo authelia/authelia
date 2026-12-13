@@ -25,10 +25,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
-func TestRunLegacyAuthzSuite(t *testing.T) {
-	suite.Run(t, NewLegacyAuthzSuite())
-}
-
 func TestHandleAuthzGetObjectLegacy(t *testing.T) {
 	testCases := []struct {
 		Name            string
@@ -196,8 +192,21 @@ func TestHandleAuthzGetObjectLegacyFallbacks(t *testing.T) {
 	}
 }
 
+func TestRunLegacyAuthzSuite(t *testing.T) {
+	suite.Run(t, NewLegacyAuthzSuite())
+}
+
 type LegacyAuthzSuite struct {
 	*AuthzSuite
+}
+
+func NewLegacyAuthzSuite() *LegacyAuthzSuite {
+	return &LegacyAuthzSuite{
+		AuthzSuite: &AuthzSuite{
+			implementation: AuthzImplLegacy,
+			setRequest:     setRequestLegacy,
+		},
+	}
 }
 
 func (s *LegacyAuthzSuite) TestShouldHandleAllMethodsDeny() {
@@ -885,15 +894,6 @@ func (s *LegacyAuthzSuite) TestShouldHandleInvalidURLForCVE202132637() {
 				})
 			}
 		})
-	}
-}
-
-func NewLegacyAuthzSuite() *LegacyAuthzSuite {
-	return &LegacyAuthzSuite{
-		AuthzSuite: &AuthzSuite{
-			implementation: AuthzImplLegacy,
-			setRequest:     setRequestLegacy,
-		},
 	}
 }
 

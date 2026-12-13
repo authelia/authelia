@@ -30,112 +30,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-func (s *AuthzSuite) TestShouldNotSendIdentityHeadersForAHeldSessionOnBypass() {
-	if s.setRequest == nil {
-		s.T().Skip()
-	}
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	authz := s.Builder().WithConfig(&mock.Ctx.Configuration).Build()
-
-	targetURI := s.RequireParseRequestURI("https://bypass.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	userSession, err := mock.Ctx.GetSession()
-	s.Require().NoError(err)
-
-	userSession.SetPasswordChangeRequired(mock.Clock.Now(), testUsername)
-
-	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
-	s.Require().Equal(authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
-	s.Require().Empty(userSession.Username)
-
-	authz.Handler(mock.Ctx)
-
-	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteGroups))
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteEmail))
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteName))
-}
-
-func (s *AuthzSuite) TestShouldRefuseBasicAuthorizationForAUserWhoMustChangeTheirPassword() {
-	if s.setRequest == nil {
-		s.T().Skip()
-	}
-
-	authz := s.BuilderWithProxyAuthorizationBasicSchemeCached().Build()
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
-	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
-
-	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
-
-	mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil).AnyTimes()
-	mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).Return(true, nil).AnyTimes()
-	mock.StorageMock.EXPECT().LoadBannedIP(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq("john")).
-		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": true}}, nil)
-
-	authz.Handler(mock.Ctx)
-
-	s.NotEqual(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
-}
-
-func (s *AuthzSuite) TestShouldAllowBasicAuthorizationForAUserWhoNeedNotChangeTheirPassword() {
-	if s.setRequest == nil {
-		s.T().Skip()
-	}
-
-	authz := s.BuilderWithProxyAuthorizationBasicSchemeCached().Build()
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
-	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
-
-	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
-
-	mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil).AnyTimes()
-	mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).Return(true, nil).AnyTimes()
-	mock.StorageMock.EXPECT().LoadBannedIP(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq("john")).
-		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": false}}, nil)
-
-	authz.Handler(mock.Ctx)
-
-	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-}
-
 func TestCookieSessionAuthnStrategyPasswordChangeRequiredOnRefresh(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -532,4 +426,110 @@ func TestFirstFactorPasswordPOSTShouldRefuseWhenTheAttributeIsNotABoolean(t *tes
 
 	assert.Equal(t, authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
 	assert.False(t, userSession.IsPasswordChangeRequired())
+}
+
+func (s *AuthzSuite) TestShouldNotSendIdentityHeadersForAHeldSessionOnBypass() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	authz := s.Builder().WithConfig(&mock.Ctx.Configuration).Build()
+
+	targetURI := s.RequireParseRequestURI("https://bypass.example.com")
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	userSession, err := mock.Ctx.GetSession()
+	s.Require().NoError(err)
+
+	userSession.SetPasswordChangeRequired(mock.Clock.Now(), testUsername)
+
+	s.Require().NoError(mock.Ctx.SaveSession(&userSession))
+	s.Require().Equal(authentication.NotAuthenticated, userSession.AuthenticationLevel(false))
+	s.Require().Empty(userSession.Username)
+
+	authz.Handler(mock.Ctx)
+
+	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
+	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteGroups))
+	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteEmail))
+	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteName))
+}
+
+func (s *AuthzSuite) TestShouldRefuseBasicAuthorizationForAUserWhoMustChangeTheirPassword() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	authz := s.BuilderWithProxyAuthorizationBasicSchemeCached().Build()
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
+	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
+
+	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
+
+	mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil).AnyTimes()
+	mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).Return(true, nil).AnyTimes()
+	mock.StorageMock.EXPECT().LoadBannedIP(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq("john")).
+		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": true}}, nil)
+
+	authz.Handler(mock.Ctx)
+
+	s.NotEqual(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+	s.Empty(mock.Ctx.Response.Header.PeekBytes(headerRemoteUser))
+}
+
+func (s *AuthzSuite) TestShouldAllowBasicAuthorizationForAUserWhoNeedNotChangeTheirPassword() {
+	if s.setRequest == nil {
+		s.T().Skip()
+	}
+
+	authz := s.BuilderWithProxyAuthorizationBasicSchemeCached().Build()
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
+	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
+
+	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic am9objpwYXNzd29yZA==")
+
+	mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil).AnyTimes()
+	mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq("password")).Return(true, nil).AnyTimes()
+	mock.StorageMock.EXPECT().LoadBannedIP(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	mock.StorageMock.EXPECT().LoadBannedUser(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	mock.UserProviderMock.EXPECT().GetDetailsExtendedCached(gomock.Eq("john")).
+		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": false}}, nil)
+
+	authz.Handler(mock.Ctx)
+
+	s.Equal(fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }

@@ -15,8 +15,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
-var okMessageBytes = []byte("{\"status\":\"OK\"}")
-
 func TestHealthOk(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtxWithUserSession(t, session.UserSession{
 		Username: "john",

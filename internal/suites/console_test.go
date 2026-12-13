@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //go:build !externalsuites
-// +build !externalsuites
 
 package suites
 
@@ -17,22 +16,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-const testConsoleDocument = `<!doctype html>
-<html><body><script>
-console.warn('a warning');
-console.error('an error');
-Promise.reject(new Error('a rejection'));
-setTimeout(() => { throw new Error('an exception') }, 0);
-</script><div id="reported"></div></body></html>`
-
-type consoleRecord struct {
-	Installed bool `json:"installed"`
-	Entries   []struct {
-		Kind string `json:"kind"`
-		Text string `json:"text"`
-	} `json:"entries"`
-}
 
 func TestConsoleCollector(t *testing.T) {
 	if testing.Short() {
@@ -79,9 +62,6 @@ func TestConsoleCollector(t *testing.T) {
 		assert.Empty(t, record.Entries)
 	})
 
-	// The tab is opened at about:blank and navigated, rather than created at its target, so that the
-	// recording covers the first document too. A portal that fails on its very first load leaves no
-	// later navigation to carry the collector.
 	t.Run("ShouldRecordTheFirstDocumentOfATab", func(t *testing.T) {
 		session := newVisitSession(t)
 
@@ -109,8 +89,6 @@ func TestConsoleCollector(t *testing.T) {
 		_, err = page.EvalOnNewDocument(consoleCollector)
 		require.NoError(t, err)
 
-		// Installed ahead of the navigation rather than on the document in front of it, which is how the
-		// suites install it: the load a test fails on is a later one than the tab was opened at.
 		require.NoError(t, page.Navigate(server.URL))
 
 		session.WaitElementLocatedByID(t, page, "reported")
@@ -129,4 +107,12 @@ func TestConsoleCollector(t *testing.T) {
 		assert.Contains(t, kinds, "error")
 		assert.Contains(t, kinds["error"], "an error")
 	})
+}
+
+type consoleRecord struct {
+	Installed bool `json:"installed"`
+	Entries   []struct {
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+	} `json:"entries"`
 }

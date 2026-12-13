@@ -6,7 +6,6 @@ package server
 
 import (
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -185,8 +184,6 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		})
 	}
 }
-
-var regexpTestCSRFRouteParam = regexp.MustCompile(`\{[^}]+}`)
 
 func newTestCSRFRouteSessionCookies(t *testing.T, config *schema.Configuration, providers middlewares.Providers) (cookies map[string]string) {
 	t.Helper()

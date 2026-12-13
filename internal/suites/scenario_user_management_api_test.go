@@ -24,30 +24,6 @@ func TestUserManagementScenario(t *testing.T) {
 	suite.Run(t, NewUserManagementAPIScenario())
 }
 
-const adminUsername = "john"
-
-const adminPassword = "password"
-
-const nonAdminUsername = "bob"
-
-const nonAdminPassword = "password"
-
-const nonExistentUsername = "nonexistentuser"
-
-const nonExistentGroupName = "nonexistentgroup"
-
-const testUserUsername = "testuser"
-
-const testUserUsername2 = "testuser2"
-
-const testUserEmail = "testuser@example.com"
-
-const testGroupName = "testgroup"
-
-const testGroupName2 = "testgroup2"
-
-const adminGroupName = "authelia-admin"
-
 type UserManagementAPIScenario struct {
 	AdminAPIScenario
 
@@ -95,6 +71,13 @@ func (s *UserManagementAPIScenario) skipIfArbitraryGroups() {
 	if s.arbitraryGroups {
 		s.T().Skip("File provider allows arbitrary group names")
 	}
+}
+
+func (s *UserManagementAPIScenario) doSetUserGroups(username string, groups []string) {
+	s.loginAdmin()
+
+	res, body := s.apiRequest(http.MethodPatch, fmt.Sprintf("/api/admin/users/%s?update_mask=groups", username), map[string]any{"groups": groups})
+	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
 }
 
 func (s *UserManagementAPIScenario) TestShouldRefuseUnauthorizedRequests() {
@@ -865,7 +848,6 @@ func (s *UserManagementAPIScenario) TestShouldRequireAdminElevation() {
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
-			// Registers the administrator's TOTP credential the setup's second factor relies on.
 			s.loginAdmin()
 
 			tc.setup()
@@ -909,13 +891,6 @@ func (s *UserManagementAPIScenario) TestShouldRefuseDemotedAdminOnNextRequest() 
 
 	res, body = s.apiRequest(http.MethodGet, "/api/admin/session/elevation", nil)
 	s.Assert().Equal(http.StatusForbidden, res.StatusCode, string(body))
-}
-
-func (s *UserManagementAPIScenario) doSetUserGroups(username string, groups []string) {
-	s.loginAdmin()
-
-	res, body := s.apiRequest(http.MethodPatch, fmt.Sprintf("/api/admin/users/%s?update_mask=groups", username), map[string]any{"groups": groups})
-	s.Require().Equal(http.StatusOK, res.StatusCode, string(body))
 }
 
 func newTestUser(groups []string) map[string]any {

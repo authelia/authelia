@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestOpenIDConnectRelyingPartySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewOpenIDConnectRelyingPartySuite())
+}
+
 type OpenIDConnectRelyingPartySuite struct {
 	*RodSuite
 }
@@ -22,12 +30,4 @@ func NewOpenIDConnectRelyingPartySuite() *OpenIDConnectRelyingPartySuite {
 
 func (s *OpenIDConnectRelyingPartySuite) TestOpenIDConnectRelyingPartyScenario() {
 	suite.Run(s.T(), NewOpenIDConnectRelyingPartyScenario())
-}
-
-func TestOpenIDConnectRelyingPartySuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewOpenIDConnectRelyingPartySuite())
 }

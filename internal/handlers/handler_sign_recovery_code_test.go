@@ -23,28 +23,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
-func newRecoveryCodeUserCtx(t *testing.T, mock *mocks.MockAutheliaCtx) {
-	t.Helper()
-
-	us, err := mock.Ctx.GetSession()
-	require.NoError(t, err)
-
-	us.Username = testUsername
-	us.AuthenticationMethodRefs.UsernameAndPassword = true
-	us.FirstFactorAuthnTimestamp = time.Now().Unix()
-	require.NoError(t, mock.Ctx.SaveSession(&us))
-
-	mock.UserProviderMock.EXPECT().
-		GetDetails(testUsername).
-		AnyTimes().
-		Return(&authentication.UserDetails{Username: testUsername, DisplayName: "John", Emails: []string{"john@example.com"}}, nil)
-
-	mock.UserProviderMock.EXPECT().
-		GetDetailsCached(testUsername).
-		AnyTimes().
-		Return(&authentication.UserDetails{Username: testUsername, DisplayName: "John", Emails: []string{"john@example.com"}}, nil)
-}
-
 func TestRecoveryCodePOST_SuccessBumpsTwoFactor_NotElevation(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
@@ -465,4 +443,26 @@ func TestRecoveryCodePOST(t *testing.T) {
 			tc.expected(t, mock)
 		})
 	}
+}
+
+func newRecoveryCodeUserCtx(t *testing.T, mock *mocks.MockAutheliaCtx) {
+	t.Helper()
+
+	us, err := mock.Ctx.GetSession()
+	require.NoError(t, err)
+
+	us.Username = testUsername
+	us.AuthenticationMethodRefs.UsernameAndPassword = true
+	us.FirstFactorAuthnTimestamp = time.Now().Unix()
+	require.NoError(t, mock.Ctx.SaveSession(&us))
+
+	mock.UserProviderMock.EXPECT().
+		GetDetails(testUsername).
+		AnyTimes().
+		Return(&authentication.UserDetails{Username: testUsername, DisplayName: "John", Emails: []string{"john@example.com"}}, nil)
+
+	mock.UserProviderMock.EXPECT().
+		GetDetailsCached(testUsername).
+		AnyTimes().
+		Return(&authentication.UserDetails{Username: testUsername, DisplayName: "John", Emails: []string{"john@example.com"}}, nil)
 }

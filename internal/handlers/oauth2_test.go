@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -37,76 +36,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 )
-
-var testOIDCKeyRSA2048 *rsa.PrivateKey
-
-var regexpJSONWebKeySetIssuerError = regexp.MustCompile(`^JSON Web Key Set Request could not be processed: `)
-
-var (
-	regexpOAuth2DiscoveryIssuerError        = regexp.MustCompile(`^OAuth 2\.0 Discovery Request could not be processed: `)
-	regexpOpenIDConnectDiscoveryIssuerError = regexp.MustCompile(`^OpenID Connect 1\.0 Discovery Request could not be processed: `)
-)
-
-var regexpUnableToFindJSONWebKey = regexp.MustCompile(`Unable to find JSON web key with kid '', use 'sig', and alg 'RS256' in JSON Web Key Set$`)
-
-var (
-	regexpAccessRequestIssuerError = regexp.MustCompile(`^Access Request could not be processed: `)
-	regexpAccessRequestFailed      = regexp.MustCompile(`^Access Request failed with error: `)
-)
-
-var (
-	regexpIntrospectionRequestIssuerError = regexp.MustCompile(`^Introspection Request with id '[^']+' could not be processed: `)
-	regexpIntrospectionRequestFailed      = regexp.MustCompile(`^Introspection Request with id '[^']+' failed with error$`)
-)
-
-var regexpErrorInvalidClient = regexp.MustCompile(`^Client authentication failed \(e\.g\., unknown client, no client authentication included, or unsupported authentication method\)\.`)
-
-var (
-	regexpRevocationRequestIssuerError = regexp.MustCompile(`^Revocation Request with id '[^']+' could not be processed: `)
-	regexpRevocationRequestFailed      = regexp.MustCompile(`^Revocation Request with id '[^']+' failed with error: `)
-)
-
-var (
-	regexpPARIssuerError = regexp.MustCompile(`^Pushed Authorization Request could not be processed: `)
-	regexpPARFailed      = regexp.MustCompile(`^Pushed Authorization Request failed with error: `)
-)
-
-var (
-	regexpUserInfoIssuerError    = regexp.MustCompile(`^User Info Request with id '[^']+' could not be processed: `)
-	regexpUserInfoFailed         = regexp.MustCompile(`^User Info Request with id '[^']+' failed with error: `)
-	regexpUserInfoIssuerMismatch = regexp.MustCompile(`^User Info Request with id '[^']+' could not be processed: .*issuer did not match`)
-)
-
-var (
-	regexpDeviceAuthorizationIssuerError         = regexp.MustCompile(`^Device Authorization Request could not be processed: `)
-	regexpDeviceAuthorizationUserFlowIssuerError = regexp.MustCompile(`^Device Authorization Request during the User Authorization Flow could not be processed: `)
-)
-
-var (
-	regexpAnyError                        = regexp.MustCompile(`.`)
-	regexpErrorClientAuthenticationFailed = regexp.MustCompile(`^Client authentication failed`)
-)
-
-var (
-	regexpAuthorizationIssuerError           = regexp.MustCompile(`^Authorization Request could not be processed: `)
-	regexpAuthorizationFailed                = regexp.MustCompile(`^Authorization Request .*(failed|could not be processed)`)
-	regexpAuthorizationPromptNoneAnonymous   = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is not logged in$`)
-	regexpAuthorizationPromptNoneLogin       = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to authenticate again$`)
-	regexpAuthorizationPromptNoneConsent     = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to provide consent$`)
-	regexpAuthorizationPromptNoneInteraction = regexp.MustCompile(`the 'prompt' type of 'none' was requested but the user is required to perform additional authentication$`)
-)
-
-var regexpConsentMalformedChallengeID = regexp.MustCompile(`error occurred parsing the consent id [(]challenge[)] 'not-a-uuid'`)
-
-var regexpAccessRequestIssuerMismatch = regexp.MustCompile(`^Access Request with id '[^']+' could not be processed: `)
-
-var regexpUserInfoNotAccessToken = regexp.MustCompile(`The credential was of type 'refresh_token' rather than 'access_token'\.$`)
-
-var regexpUnsafeTargetURI = regexp.MustCompile(`^Error occurred determining if the URI '.*' is safe to redirect to as it could not be parsed$`)
-
-var regexpDeviceAuthorizationClaimsParseError = regexp.MustCompile(`error occurred parsing the claims parameter$`)
-
-var regexpAccessResponseCreationFailed = regexp.MustCompile(`^Access Response for Request with id '[^']+' failed to be created with error: `)
 
 type testOIDCSessionStore struct {
 	FailSaves bool
@@ -527,8 +456,6 @@ func newTestOIDCUserDetails() *authentication.UserDetails {
 		Groups:      []string{"dev"},
 	}
 }
-
-const testOAuth2UserAgentBindingAnotherUserAgent = "YXV0aGVsaWEtb2F1dGgyLWJpbmRpbmctYW5vdGhlciE"
 
 func setupTestOIDCUserDetails(t *testing.T, mock *mocks.MockAutheliaCtx) {
 	t.Helper()

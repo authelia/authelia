@@ -12,6 +12,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestPathPrefixSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewPathPrefixSuite())
+}
+
 type PathPrefixSuite struct {
 	*RodSuite
 }
@@ -20,6 +28,10 @@ func NewPathPrefixSuite() *PathPrefixSuite {
 	return &PathPrefixSuite{
 		RodSuite: NewRodSuite(pathPrefixSuiteName),
 	}
+}
+
+func (s *PathPrefixSuite) SetupSuite() {
+	s.T().Setenv("PathPrefix", "/auth")
 }
 
 func (s *PathPrefixSuite) TestCheckEnv() {
@@ -84,16 +96,4 @@ func (s *PathPrefixSuite) TestShouldRenderFrontendWithoutTrailingSlash() {
 
 	s.doVisit(s.T(), s.Context(ctx), GetLoginBaseURL(BaseDomain))
 	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
-}
-
-func (s *PathPrefixSuite) SetupSuite() {
-	s.T().Setenv("PathPrefix", "/auth")
-}
-
-func TestPathPrefixSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewPathPrefixSuite())
 }

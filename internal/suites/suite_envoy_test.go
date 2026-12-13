@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestEnvoySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewEnvoySuite())
+}
+
 type EnvoySuite struct {
 	*RodSuite
 }
@@ -38,12 +46,4 @@ func (s *EnvoySuite) TestCustomHeaders() {
 
 func (s *EnvoySuite) TestResetPasswordScenario() {
 	suite.Run(s.T(), NewResetPasswordScenario())
-}
-
-func TestEnvoySuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewEnvoySuite())
 }

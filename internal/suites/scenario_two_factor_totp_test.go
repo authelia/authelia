@@ -16,6 +16,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunTwoFactorTOTP(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, New2FATOTPScenario())
+}
+
 type TwoFactorTOTPScenario struct {
 	*RodSuite
 }
@@ -132,12 +140,4 @@ func (s *TwoFactorTOTPScenario) TestShouldFailTwoFactor() {
 	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
 	s.doEnterOTP(s.T(), s.Context(ctx), wrongPasscode)
 	s.verifyNotificationDisplayed(s.T(), s.Context(ctx), "The One-Time Password might be wrong")
-}
-
-func TestRunTwoFactorTOTP(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, New2FATOTPScenario())
 }

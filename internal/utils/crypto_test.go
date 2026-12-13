@@ -356,15 +356,6 @@ func TestShouldParseCurves(t *testing.T) {
 	}
 }
 
-func testMustBuildPrivateKey(b PrivateKeyBuilder) any {
-	k, err := b.Build()
-	if err != nil {
-		panic(err)
-	}
-
-	return k
-}
-
 func TestPublicKeyFromPrivateKey(t *testing.T) {
 	testCases := []struct {
 		Name       string
@@ -1616,4 +1607,13 @@ func TestDeriveCryptographicKey(t *testing.T) {
 
 		assert.NotEqual(t, DeriveLegacyCryptographicKey([]byte("the key")), derived)
 	})
+}
+
+func testMustBuildPrivateKey(b PrivateKeyBuilder) any {
+	k, err := b.Build()
+	if err != nil {
+		panic(err)
+	}
+
+	return k
 }

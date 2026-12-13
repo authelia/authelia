@@ -18,6 +18,24 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestNotifierMiscMissingTemplateTests(t *testing.T) {
+	config := &schema.Notifier{
+		TemplatePath: string([]byte{0x0, 0x1}),
+	}
+
+	validator := schema.NewStructValidator()
+
+	validateNotifierTemplates(config, validator)
+
+	require.Len(t, validator.Errors(), 1)
+
+	assert.EqualError(t, validator.Errors()[0], "notifier: option 'template_path' refers to location '\x00\x01' which couldn't be opened: stat \x00\x01: invalid argument")
+}
+
+func TestNotifierSuite(t *testing.T) {
+	suite.Run(t, new(NotifierSuite))
+}
+
 type NotifierSuite struct {
 	suite.Suite
 	config    schema.Notifier
@@ -35,9 +53,6 @@ func (suite *NotifierSuite) SetupTest() {
 	suite.config.FileSystem = nil
 }
 
-/*
-Common Tests.
-*/
 func (suite *NotifierSuite) TestShouldEnsureAtLeastSMTPOrFilesystemIsProvided() {
 	ValidateNotifier(&suite.config, suite.validator)
 
@@ -75,9 +90,6 @@ func (suite *NotifierSuite) TestShouldEnsureEitherSMTPOrFilesystemIsProvided() {
 	suite.EqualError(suite.validator.Errors()[0], errFmtNotifierMultipleConfigured)
 }
 
-/*
-SMTP Tests.
-*/
 func (suite *NotifierSuite) TestSMTPShouldSetTLSDefaults() {
 	ValidateNotifier(&suite.config, suite.validator)
 
@@ -261,9 +273,6 @@ func (suite *NotifierSuite) TestTemplatesEmptyDirNoExist() {
 	assert.EqualError(suite.T(), suite.validator.Errors()[0], fmt.Sprintf("notifier: option 'template_path' refers to location '%s' which does not exist", p))
 }
 
-/*
-File Tests.
-*/
 func (suite *NotifierSuite) TestFileShouldEnsureFilenameIsProvided() {
 	suite.config.SMTP = nil
 	suite.config.FileSystem = &schema.NotifierFileSystem{
@@ -284,22 +293,4 @@ func (suite *NotifierSuite) TestFileShouldEnsureFilenameIsProvided() {
 	suite.Len(suite.validator.Errors(), 1)
 
 	suite.EqualError(suite.validator.Errors()[0], errFmtNotifierFileSystemFileNameNotConfigured)
-}
-
-func TestNotifierSuite(t *testing.T) {
-	suite.Run(t, new(NotifierSuite))
-}
-
-func TestNotifierMiscMissingTemplateTests(t *testing.T) {
-	config := &schema.Notifier{
-		TemplatePath: string([]byte{0x0, 0x1}),
-	}
-
-	validator := schema.NewStructValidator()
-
-	validateNotifierTemplates(config, validator)
-
-	require.Len(t, validator.Errors(), 1)
-
-	assert.EqualError(t, validator.Errors()[0], "notifier: option 'template_path' refers to location '\x00\x01' which couldn't be opened: stat \x00\x01: invalid argument")
 }

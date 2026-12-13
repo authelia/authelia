@@ -1366,7 +1366,6 @@ func TestValidateIdentityProvidersShouldRaiseWarningOnPlainTextClients(t *testin
 	assert.EqualError(t, validator.Warnings()[0], "identity_providers: oidc: clients: client 'client-with-invalid-secret_standard': option 'client_secret' is plaintext but for clients not using any endpoint authentication method 'client_secret_jwt' it should be a hashed value as plaintext values are deprecated with the exception of 'client_secret_jwt' and will be removed in the near future")
 }
 
-// All valid schemes are supported as defined in https://datatracker.ietf.org/doc/html/rfc8252#section-7.1
 func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing.T) {
 	have := &schema.IdentityProvidersOpenIDConnect{
 		Clients: []schema.IdentityProvidersOpenIDConnectClient{
@@ -1376,7 +1375,6 @@ func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing
 					"https://www.mywebsite.com",
 					"http://www.mywebsite.com",
 					"oc://ios.owncloud.com",
-					// example given in the RFC https://datatracker.ietf.org/doc/html/rfc8252#section-7.1
 					"com.example.app:/oauth2redirect/example-provider",
 					oidc.RedirectURISpecialOAuth2InstalledApp,
 				},
@@ -1763,7 +1761,7 @@ func TestValidateOIDCClients(t *testing.T) {
 		validate func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect)
 		have     tcv
 		expected tcv
-		serrs    []string // Soft errors which will be warnings before GA.
+		serrs    []string
 		errs     []string
 	}{
 		{
@@ -7467,133 +7465,6 @@ func TestValidateOIDCClientSectorIdentifierURI(t *testing.T) {
 	}
 }
 
-func MustDecodeSecret(value string) *schema.PasswordDigest {
-	if secret, err := schema.DecodePasswordDigest(value); err != nil {
-		panic(err)
-	} else {
-		return secret
-	}
-}
-
-func MustLoadCrypto(alg, mod, ext string, extra ...string) any {
-	fparts := []string{strings.ToLower(alg)}
-
-	if len(mod) != 0 {
-		fparts = append(fparts, mod)
-	}
-
-	if len(extra) != 0 {
-		fparts = append(fparts, extra...)
-	}
-
-	var (
-		data    []byte
-		decoded any
-		err     error
-	)
-	if data, err = os.ReadFile(fmt.Sprintf(pathCrypto, strings.Join(fparts, "."), ext)); err != nil {
-		panic(err)
-	}
-
-	if decoded, err = utils.ParseX509FromPEMRecursive(data); err != nil {
-		panic(err)
-	}
-
-	return decoded
-}
-
-func MustLoadCertificateChain(alg, op string) schema.X509CertificateChain {
-	decoded := MustLoadCrypto(alg, op, "crt")
-
-	switch cert := decoded.(type) {
-	case *x509.Certificate:
-		return schema.NewX509CertificateChainFromCerts([]*x509.Certificate{cert})
-	case []*x509.Certificate:
-		return schema.NewX509CertificateChainFromCerts(cert)
-	default:
-		panic(fmt.Errorf("the key was not a *x509.Certificate or []*x509.Certificate, it's a %T", cert))
-	}
-}
-
-func MustLoadEd25519PrivateKey(mod string, extra ...string) ed25519.PrivateKey {
-	decoded := MustLoadCrypto("ED25519", mod, "pem", extra...)
-
-	key, ok := decoded.(ed25519.PrivateKey)
-	if !ok {
-		panic(fmt.Errorf("the key was not a ed25519.PrivateKey, it's a %T", key))
-	}
-
-	return key
-}
-
-func MustLoadECDSAPrivateKey(curve string, extra ...string) *ecdsa.PrivateKey {
-	decoded := MustLoadCrypto("ECDSA", curve, "pem", extra...)
-
-	key, ok := decoded.(*ecdsa.PrivateKey)
-	if !ok {
-		panic(fmt.Errorf("the key was not a *ecdsa.PrivateKey, it's a %T", key))
-	}
-
-	return key
-}
-
-func MustLoadRSAPrivateKey(bits string, extra ...string) *rsa.PrivateKey {
-	decoded := MustLoadCrypto("RSA", bits, "pem", extra...)
-
-	key, ok := decoded.(*rsa.PrivateKey)
-	if !ok {
-		panic(fmt.Errorf("the key was not a *rsa.PrivateKey, it's a %T", key))
-	}
-
-	return key
-}
-
-func MustLoadRSACertificatePrivateKeyPair(bits string, extra ...string) (chain schema.X509CertificateChain, key *rsa.PrivateKey) {
-	return MustLoadCertificateChain("RSA", bits), MustLoadRSAPrivateKey(bits, extra...)
-}
-
-func MustLoadECDSACertificatePrivateKeyPair(curve string, extra ...string) (chain schema.X509CertificateChain, key *ecdsa.PrivateKey) {
-	return MustLoadCertificateChain("ECDSA", curve), MustLoadECDSAPrivateKey(curve, extra...)
-}
-
-const (
-	pathCrypto = "../test_resources/crypto/%s.%s"
-)
-
-var (
-	tOpenIDConnectPBKDF2ClientSecret, tOpenIDConnectPlainTextClientSecret *schema.PasswordDigest
-
-	// Standard RSA key / certificate pairs.
-	keyRSA1024, keyRSA2048, keyRSA2048Legacy, keyRSA4096 *rsa.PrivateKey
-	certRSA1024, certRSA2048, certRSA4096                schema.X509CertificateChain
-
-	// Standard ECDSA key / certificate pairs.
-	keyECDSAP224, keyECDSAP256, keyECDSAP384, keyECDSAP521     *ecdsa.PrivateKey
-	certECDSAP224, certECDSAP256, certECDSAP384, certECDSAP521 schema.X509CertificateChain
-
-	// Ed25519 key / certificate pair.
-	keyEd25519  ed25519.PrivateKey
-	certEd25519 schema.X509CertificateChain
-)
-
-func init() {
-	tOpenIDConnectPBKDF2ClientSecret = MustDecodeSecret("$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng")
-	tOpenIDConnectPlainTextClientSecret = MustDecodeSecret("$plaintext$example")
-
-	certRSA1024, keyRSA1024 = MustLoadRSACertificatePrivateKeyPair("1024")
-	certRSA2048, keyRSA2048 = MustLoadRSACertificatePrivateKeyPair("2048")
-	certRSA4096, keyRSA4096 = MustLoadRSACertificatePrivateKeyPair("4096")
-
-	certECDSAP224, keyECDSAP224 = MustLoadECDSACertificatePrivateKeyPair("P224")
-	certECDSAP256, keyECDSAP256 = MustLoadECDSACertificatePrivateKeyPair("P256")
-	certECDSAP384, keyECDSAP384 = MustLoadECDSACertificatePrivateKeyPair("P384")
-	certECDSAP521, keyECDSAP521 = MustLoadECDSACertificatePrivateKeyPair("P521")
-
-	certEd25519, keyEd25519 = MustLoadCertificateChain("Ed25519", ""), MustLoadEd25519PrivateKey("")
-
-	keyRSA2048Legacy = MustLoadRSAPrivateKey("2048", "legacy")
-}
-
 func TestValidateOIDCClientAssertionJWTValidationHeader(t *testing.T) {
 	testCases := []struct {
 		name      string
@@ -7722,4 +7593,111 @@ func TestValidateOIDCClientIntrospectionAudience(t *testing.T) {
 			}
 		})
 	}
+}
+
+func MustDecodeSecret(value string) *schema.PasswordDigest {
+	if secret, err := schema.DecodePasswordDigest(value); err != nil {
+		panic(err)
+	} else {
+		return secret
+	}
+}
+
+func MustLoadCrypto(alg, mod, ext string, extra ...string) any {
+	fparts := []string{strings.ToLower(alg)}
+
+	if len(mod) != 0 {
+		fparts = append(fparts, mod)
+	}
+
+	if len(extra) != 0 {
+		fparts = append(fparts, extra...)
+	}
+
+	var (
+		data    []byte
+		decoded any
+		err     error
+	)
+	if data, err = os.ReadFile(fmt.Sprintf(pathCrypto, strings.Join(fparts, "."), ext)); err != nil {
+		panic(err)
+	}
+
+	if decoded, err = utils.ParseX509FromPEMRecursive(data); err != nil {
+		panic(err)
+	}
+
+	return decoded
+}
+
+func MustLoadCertificateChain(alg, op string) schema.X509CertificateChain {
+	decoded := MustLoadCrypto(alg, op, "crt")
+
+	switch cert := decoded.(type) {
+	case *x509.Certificate:
+		return schema.NewX509CertificateChainFromCerts([]*x509.Certificate{cert})
+	case []*x509.Certificate:
+		return schema.NewX509CertificateChainFromCerts(cert)
+	default:
+		panic(fmt.Errorf("the key was not a *x509.Certificate or []*x509.Certificate, it's a %T", cert))
+	}
+}
+
+func MustLoadEd25519PrivateKey(mod string, extra ...string) ed25519.PrivateKey {
+	decoded := MustLoadCrypto("ED25519", mod, "pem", extra...)
+
+	key, ok := decoded.(ed25519.PrivateKey)
+	if !ok {
+		panic(fmt.Errorf("the key was not a ed25519.PrivateKey, it's a %T", key))
+	}
+
+	return key
+}
+
+func MustLoadECDSAPrivateKey(curve string, extra ...string) *ecdsa.PrivateKey {
+	decoded := MustLoadCrypto("ECDSA", curve, "pem", extra...)
+
+	key, ok := decoded.(*ecdsa.PrivateKey)
+	if !ok {
+		panic(fmt.Errorf("the key was not a *ecdsa.PrivateKey, it's a %T", key))
+	}
+
+	return key
+}
+
+func MustLoadRSAPrivateKey(bits string, extra ...string) *rsa.PrivateKey {
+	decoded := MustLoadCrypto("RSA", bits, "pem", extra...)
+
+	key, ok := decoded.(*rsa.PrivateKey)
+	if !ok {
+		panic(fmt.Errorf("the key was not a *rsa.PrivateKey, it's a %T", key))
+	}
+
+	return key
+}
+
+func MustLoadRSACertificatePrivateKeyPair(bits string, extra ...string) (chain schema.X509CertificateChain, key *rsa.PrivateKey) {
+	return MustLoadCertificateChain("RSA", bits), MustLoadRSAPrivateKey(bits, extra...)
+}
+
+func MustLoadECDSACertificatePrivateKeyPair(curve string, extra ...string) (chain schema.X509CertificateChain, key *ecdsa.PrivateKey) {
+	return MustLoadCertificateChain("ECDSA", curve), MustLoadECDSAPrivateKey(curve, extra...)
+}
+
+func init() {
+	tOpenIDConnectPBKDF2ClientSecret = MustDecodeSecret("$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng")
+	tOpenIDConnectPlainTextClientSecret = MustDecodeSecret("$plaintext$example")
+
+	certRSA1024, keyRSA1024 = MustLoadRSACertificatePrivateKeyPair("1024")
+	certRSA2048, keyRSA2048 = MustLoadRSACertificatePrivateKeyPair("2048")
+	certRSA4096, keyRSA4096 = MustLoadRSACertificatePrivateKeyPair("4096")
+
+	certECDSAP224, keyECDSAP224 = MustLoadECDSACertificatePrivateKeyPair("P224")
+	certECDSAP256, keyECDSAP256 = MustLoadECDSACertificatePrivateKeyPair("P256")
+	certECDSAP384, keyECDSAP384 = MustLoadECDSACertificatePrivateKeyPair("P384")
+	certECDSAP521, keyECDSAP521 = MustLoadECDSACertificatePrivateKeyPair("P521")
+
+	certEd25519, keyEd25519 = MustLoadCertificateChain("Ed25519", ""), MustLoadEd25519PrivateKey("")
+
+	keyRSA2048Legacy = MustLoadRSAPrivateKey("2048", "legacy")
 }

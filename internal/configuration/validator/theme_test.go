@@ -12,6 +12,10 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestThemes(t *testing.T) {
+	suite.Run(t, new(Theme))
+}
+
 type Theme struct {
 	suite.Suite
 	config    *schema.Configuration
@@ -41,8 +45,4 @@ func (suite *Theme) TestShouldRaiseErrorWhenInvalidThemeProvided() {
 	suite.Require().Len(suite.validator.Errors(), 1)
 
 	suite.Assert().EqualError(suite.validator.Errors()[0], "option 'theme' must be one of 'light', 'dark', 'grey', 'oled', or 'auto' but it's configured as 'invalid'")
-}
-
-func TestThemes(t *testing.T) {
-	suite.Run(t, new(Theme))
 }

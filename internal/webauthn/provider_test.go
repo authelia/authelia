@@ -119,8 +119,6 @@ func TestNewProvider(t *testing.T) {
 			mustParseURL("https://example.com"),
 			"",
 			func(t *testing.T, provider *webauthn.Provider) {
-				// The opaque origins must not reach RPOrigins as only the latter is declared in the well known
-				// document, which a client never resolves an opaque origin through.
 				assert.Equal(t, []string{"https://example.com"}, provider.Config.RPOrigins)
 				assert.Equal(t, []string{
 					"android:apk-key-hash:-IfWtPXXRFX9gAijCaxCw-f8tty8Azji56EQwBGYuj4",

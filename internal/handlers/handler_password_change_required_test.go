@@ -192,21 +192,6 @@ func TestClearPasswordChangeRequired(t *testing.T) {
 	}
 }
 
-func newMockAutheliaCtxWithUserAttributes(t *testing.T) (mock *mocks.MockAutheliaCtx) {
-	mock = mocks.NewMockAutheliaCtx(t)
-
-	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
-
-	return mock
-}
-
-func newUserDetailsExtendedWithExtra(extra map[string]any) (details *authentication.UserDetailsExtended) {
-	return &authentication.UserDetailsExtended{
-		UserDetails: &authentication.UserDetails{Username: testUsername},
-		Extra:       extra,
-	}
-}
-
 func TestIsPasswordChangeRequiredCached(t *testing.T) {
 	mock := newMockAutheliaCtxWithUserAttributes(t)
 
@@ -235,4 +220,19 @@ func TestIsPasswordChangeRequiredDetailsShouldNotBeRequiredWithoutDetails(t *tes
 
 	assert.NoError(t, err)
 	assert.False(t, required)
+}
+
+func newMockAutheliaCtxWithUserAttributes(t *testing.T) (mock *mocks.MockAutheliaCtx) {
+	mock = mocks.NewMockAutheliaCtx(t)
+
+	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
+
+	return mock
+}
+
+func newUserDetailsExtendedWithExtra(extra map[string]any) (details *authentication.UserDetailsExtended) {
+	return &authentication.UserDetailsExtended{
+		UserDetails: &authentication.UserDetails{Username: testUsername},
+		Extra:       extra,
+	}
 }

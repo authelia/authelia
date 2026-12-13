@@ -23,32 +23,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
-type testDevicePollStrategy struct{}
-
-func (testDevicePollStrategy) RFC8628DeviceCodeSignature(_ context.Context, code string) (string, error) {
-	return code, nil
-}
-
-func (testDevicePollStrategy) GenerateRFC8628DeviceCode(_ context.Context) (string, string, error) {
-	return "", "", nil
-}
-
-func (testDevicePollStrategy) ValidateRFC8628DeviceCode(_ context.Context, _ oauthelia2.Requester, _ string) error {
-	return nil
-}
-
-func (testDevicePollStrategy) RFC8628UserCodeSignature(_ context.Context, code string) (string, error) {
-	return code, nil
-}
-
-func (testDevicePollStrategy) GenerateRFC8628UserCode(_ context.Context) (string, string, error) {
-	return "", "", nil
-}
-
-func (testDevicePollStrategy) ValidateRFC8628UserCode(_ context.Context, _ oauthelia2.Requester, _ string) error {
-	return nil
-}
-
 func TestDeviceCodePollAfterDenyShouldReturnAccessDenied(t *testing.T) {
 	ctx := context.Background()
 
@@ -209,4 +183,30 @@ func TestDeviceCodePollWhileClaimedShouldKeepClaim(t *testing.T) {
 	assert.Equal(t, requester.DeviceCodeSignature, device.Signature)
 	assert.Equal(t, model.OAuth2DeviceCodeStatusClaimed, device.Status)
 	assert.False(t, device.CheckedAt.IsZero())
+}
+
+type testDevicePollStrategy struct{}
+
+func (testDevicePollStrategy) RFC8628DeviceCodeSignature(_ context.Context, code string) (string, error) {
+	return code, nil
+}
+
+func (testDevicePollStrategy) GenerateRFC8628DeviceCode(_ context.Context) (string, string, error) {
+	return "", "", nil
+}
+
+func (testDevicePollStrategy) ValidateRFC8628DeviceCode(_ context.Context, _ oauthelia2.Requester, _ string) error {
+	return nil
+}
+
+func (testDevicePollStrategy) RFC8628UserCodeSignature(_ context.Context, code string) (string, error) {
+	return code, nil
+}
+
+func (testDevicePollStrategy) GenerateRFC8628UserCode(_ context.Context) (string, string, error) {
+	return "", "", nil
+}
+
+func (testDevicePollStrategy) ValidateRFC8628UserCode(_ context.Context, _ oauthelia2.Requester, _ string) error {
+	return nil
 }

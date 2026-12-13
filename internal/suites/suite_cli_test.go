@@ -29,6 +29,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+func TestCLISuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewCLISuite())
+}
+
 type CLISuite struct {
 	*CommandSuite
 }
@@ -52,6 +60,24 @@ func (s *CLISuite) SetupSuite() {
 		"internal/suites/example/compose/authelia/compose.backend.{}.yml",
 	})
 	s.DockerEnvironment = dockerEnvironment
+}
+
+func (s *CLISuite) execWithStdin(service string, payload []byte, args ...string) (output string, err error) {
+	encoded := base64.StdEncoding.EncodeToString(payload)
+
+	command := fmt.Sprintf("'echo %s | base64 -d | %s'", encoded, strings.Join(args, " "))
+
+	return s.Exec(service, []string{"sh", "-c", command})
+}
+
+func (s *CLISuite) ensureAlice() {
+	if _, err := s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice"}); err == nil {
+		return
+	}
+
+	output, err := s.execWithStdin("authelia-backend", aliceJSON(s.T()), "authelia", "users", "add", "--file", "-")
+
+	s.Require().NoError(err, output)
 }
 
 func (s *CLISuite) TestShouldPrintBuildInformation() {
@@ -1319,9 +1345,6 @@ func (s *CLISuite) TestStorage07CacheMDS3() {
 
 	output, err = s.ExecWithEnv("authelia-backend", append([]string{"authelia", "storage", "cache", "mds3", "update"}, updateArgs...), env)
 
-	// Fatal because the version and date are read out of this output below. An update that did not happen,
-	// which is what an expired or rotated signing chain upstream looks like from here, otherwise reaches
-	// that read with nothing captured and panics, taking the rest of the suite with it.
 	s.Require().NoError(err)
 	s.Require().Regexp(reUpdated, output)
 
@@ -1383,7 +1406,6 @@ func (s *CLISuite) TestACLPolicyCheckVerbose() {
 	output, err := s.Exec("authelia-backend", []string{"authelia", "access-control", "check-policy", "--url=https://public.example.com", "--verbose", "--config=/config/configuration.yml"})
 	s.NoError(err)
 
-	// This is an example of `authelia access-control check-policy --config .\internal\suites\CLI\configuration.yml --url=https://public.example.com --verbose`.
 	s.Contains(output, "Performing policy check for request to 'https://public.example.com' method 'GET'.\n\n")
 	s.Regexp(regexp.MustCompile(`#\s+Domain\s+Resource\s+Query\s+Method\s+Network\s+Subject\n`), output)
 	s.Regexp(regexp.MustCompile(`\* 1\s+hit\s+hit\s+hit\s+hit\s+hit\s+hit\n`), output)
@@ -1400,7 +1422,6 @@ func (s *CLISuite) TestACLPolicyCheckVerbose() {
 	output, err = s.Exec("authelia-backend", []string{"authelia", "access-control", "check-policy", "--url=https://admin.example.com", "--method=HEAD", "--username=tom", "--groups=basic,test", "--ip=192.168.2.3", "--verbose", "--config=/config/configuration.yml"})
 	s.NoError(err)
 
-	// This is an example of `authelia access-control check-policy --config .\internal\suites\CLI\configuration.yml --url=https://admin.example.com --method=HEAD --username=tom --groups=basic,test --ip=192.168.2.3 --verbose`.
 	s.Contains(output, "Performing policy check for request to 'https://admin.example.com' method 'HEAD' username 'tom' groups 'basic,test' from IP '192.168.2.3'.\n\n")
 	s.Regexp(regexp.MustCompile(`#\s+Domain\s+Resource\s+Query\s+Method\s+Network\s+Subject\n`), output)
 	s.Regexp(regexp.MustCompile(`  1\s+miss\s+hit\s+hit\s+hit\s+hit\s+hit\n`), output)
@@ -1417,7 +1438,6 @@ func (s *CLISuite) TestACLPolicyCheckVerbose() {
 	output, err = s.Exec("authelia-backend", []string{"authelia", "access-control", "check-policy", "--url=https://resources.example.com/resources/test", "--method=POST", "--username=john", "--groups=admin,test", "--ip=192.168.1.3", "--verbose", "--config=/config/configuration.yml"})
 	s.NoError(err)
 
-	// This is an example of `authelia access-control check-policy --config .\internal\suites\CLI\configuration.yml --url=https://resources.example.com/resources/test --method=POST --username=john --groups=admin,test --ip=192.168.1.3 --verbose`.
 	s.Contains(output, "Performing policy check for request to 'https://resources.example.com/resources/test' method 'POST' username 'john' groups 'admin,test' from IP '192.168.1.3'.\n\n")
 	s.Regexp(regexp.MustCompile(`#\s+Domain\s+Resource\s+Query\s+Method\s+Network\s+Subject\n`), output)
 	s.Regexp(regexp.MustCompile(`  1\s+miss\s+hit\s+hit\s+hit\s+hit\s+hit\n`), output)
@@ -1434,7 +1454,6 @@ func (s *CLISuite) TestACLPolicyCheckVerbose() {
 	output, err = s.Exec("authelia-backend", []string{"authelia", "access-control", "check-policy", "--url=https://user.example.com/resources/test", "--method=HEAD", "--username=john", "--groups=admin,test", "--ip=192.168.1.3", "--verbose", "--config=/config/configuration.yml"})
 	s.NoError(err)
 
-	// This is an example of `access-control check-policy --config .\internal\suites\CLI\configuration.yml --url=https://user.example.com --method=HEAD --username=john --groups=admin,test --ip=192.168.1.3 --verbose`.
 	s.Contains(output, "Performing policy check for request to 'https://user.example.com/resources/test' method 'HEAD' username 'john' groups 'admin,test' from IP '192.168.1.3'.\n\n")
 	s.Regexp(regexp.MustCompile(`#\s+Domain\s+Resource\s+Query\s+Method\s+Network\s+Subject\n`), output)
 	s.Regexp(regexp.MustCompile(`  1\s+miss\s+hit\s+hit\s+hit\s+hit\s+hit\n`), output)
@@ -1451,7 +1470,6 @@ func (s *CLISuite) TestACLPolicyCheckVerbose() {
 	output, err = s.Exec("authelia-backend", []string{"authelia", "access-control", "check-policy", "--url=https://user.example.com", "--method=HEAD", "--ip=192.168.1.3", "--verbose", "--config=/config/configuration.yml"})
 	s.NoError(err)
 
-	// This is an example of `authelia access-control check-policy --config .\internal\suites\CLI\configuration.yml --url=https://user.example.com --method=HEAD --ip=192.168.1.3 --verbose`.
 	s.Contains(output, "Performing policy check for request to 'https://user.example.com' method 'HEAD' from IP '192.168.1.3'.\n\n")
 	s.Regexp(regexp.MustCompile(`#\s+Domain\s+Resource\s+Query\s+Method\s+Network\s+Subject\n`), output)
 	s.Regexp(regexp.MustCompile(`  1\s+miss\s+hit\s+hit\s+hit\s+hit\s+hit\n`), output)
@@ -1502,23 +1520,6 @@ func (s *CLISuite) TestDebugTLS() {
 	s.Contains(output, "General Information:\n\tFailure: Did not receive a TLS handshake from secure.example.com:8081")
 }
 
-func (s *CLISuite) execWithStdin(service string, payload []byte, args ...string) (output string, err error) {
-	encoded := base64.StdEncoding.EncodeToString(payload)
-
-	command := fmt.Sprintf("'echo %s | base64 -d | %s'", encoded, strings.Join(args, " "))
-
-	return s.Exec(service, []string{"sh", "-c", command})
-}
-
-func buildUserJSON(t *testing.T, user map[string]any) []byte {
-	t.Helper()
-
-	payload, err := json.Marshal(user)
-	require.NoError(t, err)
-
-	return payload
-}
-
 func (s *CLISuite) TestUsers00ShouldPrintSchema() {
 	output, err := s.Exec("authelia-backend", []string{"authelia", "users", "schema"})
 	s.NoError(err)
@@ -1530,27 +1531,6 @@ func (s *CLISuite) TestUsers00ShouldPrintSchema() {
 	s.Contains(output, "username")
 	s.Contains(output, "extra.employee_id")
 	s.Contains(output, "extra.tags")
-}
-
-func (s *CLISuite) ensureAlice() {
-	if _, err := s.Exec("authelia-backend", []string{"authelia", "users", "get", "alice"}); err == nil {
-		return
-	}
-
-	output, err := s.execWithStdin("authelia-backend", aliceJSON(s.T()), "authelia", "users", "add", "--file", "-")
-
-	s.Require().NoError(err, output)
-}
-
-func aliceJSON(t *testing.T) []byte {
-	return buildUserJSON(t, map[string]any{
-		"username":     "alice",
-		"password":     "apple123",
-		"display_name": "Alice Anderson",
-		"mail":         "alice@example.com",
-		"groups":       []string{"engineering"},
-		"extra":        map[string]any{"employee_id": "E-1001"},
-	})
 }
 
 func (s *CLISuite) TestUsers01ShouldAddUserFromJSONStdin() {
@@ -1790,10 +1770,28 @@ func (s *CLISuite) TestShouldDeliverConcurrentNotificationsToFIFO() {
 	}
 }
 
-func TestCLISuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
+type CommandSuite struct {
+	*BaseSuite
 
-	suite.Run(t, NewCLISuite())
+	*DockerEnvironment
+}
+
+func buildUserJSON(t *testing.T, user map[string]any) []byte {
+	t.Helper()
+
+	payload, err := json.Marshal(user)
+	require.NoError(t, err)
+
+	return payload
+}
+
+func aliceJSON(t *testing.T) []byte {
+	return buildUserJSON(t, map[string]any{
+		"username":     "alice",
+		"password":     "apple123",
+		"display_name": "Alice Anderson",
+		"mail":         "alice@example.com",
+		"groups":       []string{"engineering"},
+		"extra":        map[string]any{"employee_id": "E-1001"},
+	})
 }

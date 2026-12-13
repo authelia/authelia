@@ -18,20 +18,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/model"
 )
 
-type testDeprecationsConf struct {
-	SubItems []testDeprecationsConfSubItem `koanf:"subitems"`
-
-	ANonSubItemString string `koanf:"a_non_subitem_string"`
-	ANonSubItemInt    int    `koanf:"a_non_subitem_int"`
-	ANonSubItemBool   bool   `koanf:"a_non_subitem_bool"`
-}
-
-type testDeprecationsConfSubItem struct {
-	AString string `koanf:"a_string"`
-	AnInt   int    `koanf:"an_int"`
-	ABool   bool   `koanf:"a_bool"`
-}
-
 func TestSubItemRemap(t *testing.T) {
 	ds := map[string]Deprecation{
 		"astring": {
@@ -116,34 +102,6 @@ subitems:
 	require.True(t, ok)
 
 	assert.Equal(t, map[string]any{"a_string": "example"}, item)
-}
-
-type testDottedMapKeysConf struct {
-	Scopes          map[string]testDottedScope          `koanf:"scopes"`
-	ClaimsPolicies  map[string]testDottedClaimsPolicy   `koanf:"claims_policies"`
-	AuthzPolicies   map[string]testDottedAuthzPolicy    `koanf:"authorization_policies"`
-	CustomLifespans map[string]testDottedCustomLifespan `koanf:"custom"`
-}
-
-type testDottedScope struct {
-	Claims []string `koanf:"claims"`
-}
-
-type testDottedClaimsPolicy struct {
-	CustomClaims map[string]testDottedCustomClaim `koanf:"custom_claims"`
-}
-
-type testDottedCustomClaim struct {
-	Name      string `koanf:"name"`
-	Attribute string `koanf:"attribute"`
-}
-
-type testDottedAuthzPolicy struct {
-	DefaultPolicy string `koanf:"default_policy"`
-}
-
-type testDottedCustomLifespan struct {
-	AccessToken string `koanf:"access_token"`
 }
 
 func TestKoanfRemapKeys_DottedScopeNames(t *testing.T) {
@@ -367,4 +325,46 @@ scopes:
 			assert.Equal(t, []string{"sub"}, conf.Scopes[tc.expected].Claims)
 		})
 	}
+}
+
+type testDeprecationsConf struct {
+	SubItems []testDeprecationsConfSubItem `koanf:"subitems"`
+
+	ANonSubItemString string `koanf:"a_non_subitem_string"`
+	ANonSubItemInt    int    `koanf:"a_non_subitem_int"`
+	ANonSubItemBool   bool   `koanf:"a_non_subitem_bool"`
+}
+
+type testDeprecationsConfSubItem struct {
+	AString string `koanf:"a_string"`
+	AnInt   int    `koanf:"an_int"`
+	ABool   bool   `koanf:"a_bool"`
+}
+
+type testDottedMapKeysConf struct {
+	Scopes          map[string]testDottedScope          `koanf:"scopes"`
+	ClaimsPolicies  map[string]testDottedClaimsPolicy   `koanf:"claims_policies"`
+	AuthzPolicies   map[string]testDottedAuthzPolicy    `koanf:"authorization_policies"`
+	CustomLifespans map[string]testDottedCustomLifespan `koanf:"custom"`
+}
+
+type testDottedScope struct {
+	Claims []string `koanf:"claims"`
+}
+
+type testDottedClaimsPolicy struct {
+	CustomClaims map[string]testDottedCustomClaim `koanf:"custom_claims"`
+}
+
+type testDottedCustomClaim struct {
+	Name      string `koanf:"name"`
+	Attribute string `koanf:"attribute"`
+}
+
+type testDottedAuthzPolicy struct {
+	DefaultPolicy string `koanf:"default_policy"`
+}
+
+type testDottedCustomLifespan struct {
+	AccessToken string `koanf:"access_token"`
 }

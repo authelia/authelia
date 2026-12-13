@@ -32,8 +32,6 @@ func TestShouldCommitDevWorkflowIndexTemplateAsJSON(t *testing.T) {
 	data := &TemplatedFileCommonData{}
 	value := reflect.ValueOf(data).Elem()
 
-	// Every field gets a value carrying characters which need escaping, and its own name so a key which renders the
-	// wrong field is caught.
 	for i := 0; i < value.NumField(); i++ {
 		value.Field(i).SetString(value.Type().Field(i).Name + `"\'<>&é`)
 	}
@@ -99,8 +97,6 @@ func loadCommittedDevWorkflowIndex(t *testing.T) (tmpl *templates.Provider, root
 		t.Skip("the test is not running inside a git checkout")
 	}
 
-	// The build overwrites the working tree copy with the built portal page and then empties it, so only the committed
-	// blob shows what the dev workflow will serve at /devworkflow and decode as JSON into web/.env.development.
 	committed, err := exec.Command("git", "show", "HEAD:internal/server/public_html/index.html").Output()
 	require.NoError(t, err)
 

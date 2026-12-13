@@ -2042,56 +2042,6 @@ func TestLoadElevatedSession(t *testing.T) {
 	}
 }
 
-const (
-	pathCrypto = "./test_resources/crypto/%s.%s"
-)
-
-func testSetEnv(t *testing.T, key, value string) {
-	t.Helper()
-
-	t.Setenv(DefaultEnvPrefix+key, value)
-}
-
-func testCreateFile(path, value string, perm os.FileMode) (err error) {
-	return os.WriteFile(path, []byte(value), perm)
-}
-
-func MustLoadCryptoSet(alg string, legacy bool, extra ...string) (certCA, keyCA, cert, key string) {
-	extraAlt := make([]string, len(extra))
-
-	copy(extraAlt, extra)
-
-	if legacy {
-		extraAlt = append(extraAlt, "legacy")
-	}
-
-	return MustLoadCryptoRaw(true, alg, "crt", extra...), MustLoadCryptoRaw(true, alg, "pem", extra...), MustLoadCryptoRaw(false, alg, "crt", extraAlt...), MustLoadCryptoRaw(false, alg, "pem", extraAlt...)
-}
-
-func MustLoadCryptoRaw(ca bool, alg, ext string, extra ...string) string {
-	var fparts []string
-
-	if ca {
-		fparts = append(fparts, "ca")
-	}
-
-	fparts = append(fparts, strings.ToLower(alg))
-
-	if len(extra) != 0 {
-		fparts = append(fparts, extra...)
-	}
-
-	var (
-		data []byte
-		err  error
-	)
-	if data, err = os.ReadFile(fmt.Sprintf(pathCrypto, strings.Join(fparts, "."), ext)); err != nil {
-		panic(err)
-	}
-
-	return string(data)
-}
-
 func TestSourceNames(t *testing.T) {
 	assert.Equal(t, "file path(/tmp/foo)", (&FileSource{path: "/tmp/foo"}).Name())
 	assert.Equal(t, "bytes data(hello)", NewBytesSource([]byte("hello")).Name())
@@ -2429,4 +2379,50 @@ func TestShouldLoadTrustedProxies(t *testing.T) {
 			}
 		})
 	}
+}
+
+func testSetEnv(t *testing.T, key, value string) {
+	t.Helper()
+
+	t.Setenv(DefaultEnvPrefix+key, value)
+}
+
+func testCreateFile(path, value string, perm os.FileMode) (err error) {
+	return os.WriteFile(path, []byte(value), perm)
+}
+
+func MustLoadCryptoSet(alg string, legacy bool, extra ...string) (certCA, keyCA, cert, key string) {
+	extraAlt := make([]string, len(extra))
+
+	copy(extraAlt, extra)
+
+	if legacy {
+		extraAlt = append(extraAlt, "legacy")
+	}
+
+	return MustLoadCryptoRaw(true, alg, "crt", extra...), MustLoadCryptoRaw(true, alg, "pem", extra...), MustLoadCryptoRaw(false, alg, "crt", extraAlt...), MustLoadCryptoRaw(false, alg, "pem", extraAlt...)
+}
+
+func MustLoadCryptoRaw(ca bool, alg, ext string, extra ...string) string {
+	var fparts []string
+
+	if ca {
+		fparts = append(fparts, "ca")
+	}
+
+	fparts = append(fparts, strings.ToLower(alg))
+
+	if len(extra) != 0 {
+		fparts = append(fparts, extra...)
+	}
+
+	var (
+		data []byte
+		err  error
+	)
+	if data, err = os.ReadFile(fmt.Sprintf(pathCrypto, strings.Join(fparts, "."), ext)); err != nil {
+		panic(err)
+	}
+
+	return string(data)
 }

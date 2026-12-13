@@ -855,123 +855,6 @@ func TestOAuth2AuthorizationPOST(t *testing.T) {
 	}
 }
 
-func mustParseTestURI(t *testing.T, in string) *url.URL {
-	t.Helper()
-
-	uri, err := url.Parse(in)
-	require.NoError(t, err)
-
-	return uri
-}
-
-func assertTestOAuth2AuthorizationConsentReference(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) (consent *model.OAuth2ConsentSession) {
-	t.Helper()
-
-	location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
-
-	assert.Equal(t, "https", location.Scheme)
-	assert.Equal(t, "login.example.com:8080", location.Host)
-	assert.Equal(t, oidc.EndpointPathAuthorization, location.Path)
-
-	query := location.Query()
-
-	require.Len(t, query, 2)
-	assert.Equal(t, testOIDCAuthorizationCodeID, query.Get(oidc.FormParameterClientID))
-
-	challengeID, err := uuid.Parse(query.Get(queryArgConsentID))
-	require.NoError(t, err)
-
-	consent, err = mock.Ctx.Providers.StorageProvider.LoadOAuth2ConsentSessionByChallengeID(mock.Ctx, challengeID)
-	require.NoError(t, err)
-
-	assert.Equal(t, testOIDCAuthorizationCodeID, consent.ClientID)
-	assert.False(t, consent.Subject.Valid)
-	assert.False(t, consent.Responded())
-
-	form, err := consent.GetForm()
-	require.NoError(t, err)
-
-	assert.Equal(t, newTestOIDCAuthorizationValues(), form)
-
-	return consent
-}
-
-func assertTestOAuth2UserAgentBindingCookie(t *testing.T, mock *mocks.MockAutheliaCtx) (value string) {
-	t.Helper()
-
-	name := session.UserAgentBindingCookieName("authelia_session")
-
-	raw := mock.Ctx.Response.Header.PeekCookie(name)
-	require.NotNil(t, raw)
-
-	cookie := fasthttp.AcquireCookie()
-	defer fasthttp.ReleaseCookie(cookie)
-
-	require.NoError(t, cookie.ParseBytes(raw))
-
-	assert.Equal(t, "__Host-Http-authelia_session_ua", string(cookie.Key()))
-	assert.Len(t, cookie.Value(), 43)
-	assert.Equal(t, "/", string(cookie.Path()))
-	assert.Empty(t, cookie.Domain())
-	assert.Equal(t, 3600, cookie.MaxAge())
-	assert.True(t, cookie.Secure())
-	assert.True(t, cookie.HTTPOnly())
-	assert.Equal(t, fasthttp.CookieSameSiteLaxMode, cookie.SameSite())
-
-	return string(cookie.Value())
-}
-
-const testOIDCAuthorizationEndpoint = "https://login.example.com:8080/api/oidc/authorization"
-
-func newTestOIDCAuthorizationValues() url.Values {
-	return url.Values{
-		oidc.FormParameterClientID:     []string{testOIDCAuthorizationCodeID},
-		oidc.FormParameterResponseType: []string{oidc.ResponseTypeAuthorizationCodeFlow},
-		oidc.FormParameterRedirectURI:  []string{testOIDCRedirectURI},
-		oidc.FormParameterScope:        []string{oidc.ScopeOpenID},
-		oidc.FormParameterState:        []string{"abcdefghijklmnopqrstuvwxyz"},
-	}
-}
-
-func newTestUnsignedRequestObject(t *testing.T, values url.Values) string {
-	t.Helper()
-
-	claims := map[string]any{}
-
-	for key := range values {
-		claims[key] = values.Get(key)
-	}
-
-	data, err := json.Marshal(claims)
-	require.NoError(t, err)
-
-	return base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + base64.RawURLEncoding.EncodeToString(data) + "."
-}
-
-func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, values url.Values) string {
-	t.Helper()
-
-	claims := map[string]any{}
-
-	for k := range values {
-		claims[k] = values.Get(k)
-	}
-
-	data, err := json.Marshal(claims)
-	require.NoError(t, err)
-
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: kid, Algorithm: string(jose.RS256), Use: oidc.KeyUseSignature}}, nil)
-	require.NoError(t, err)
-
-	signed, err := signer.Sign(data)
-	require.NoError(t, err)
-
-	object, err := signed.CompactSerialize()
-	require.NoError(t, err)
-
-	return object
-}
-
 func TestOAuth2AuthorizationGETPromptNone(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -1325,4 +1208,119 @@ func TestOAuth2AuthorizationGETPromptNoneWithConsentID(t *testing.T) {
 			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationPromptNoneConsent, nil)
 		})
 	}
+}
+
+func mustParseTestURI(t *testing.T, in string) *url.URL {
+	t.Helper()
+
+	uri, err := url.Parse(in)
+	require.NoError(t, err)
+
+	return uri
+}
+
+func assertTestOAuth2AuthorizationConsentReference(t *testing.T, mock *mocks.MockAutheliaCtx, rw *httptest.ResponseRecorder) (consent *model.OAuth2ConsentSession) {
+	t.Helper()
+
+	location := mustParseTestURI(t, rw.Header().Get(fasthttp.HeaderLocation))
+
+	assert.Equal(t, "https", location.Scheme)
+	assert.Equal(t, "login.example.com:8080", location.Host)
+	assert.Equal(t, oidc.EndpointPathAuthorization, location.Path)
+
+	query := location.Query()
+
+	require.Len(t, query, 2)
+	assert.Equal(t, testOIDCAuthorizationCodeID, query.Get(oidc.FormParameterClientID))
+
+	challengeID, err := uuid.Parse(query.Get(queryArgConsentID))
+	require.NoError(t, err)
+
+	consent, err = mock.Ctx.Providers.StorageProvider.LoadOAuth2ConsentSessionByChallengeID(mock.Ctx, challengeID)
+	require.NoError(t, err)
+
+	assert.Equal(t, testOIDCAuthorizationCodeID, consent.ClientID)
+	assert.False(t, consent.Subject.Valid)
+	assert.False(t, consent.Responded())
+
+	form, err := consent.GetForm()
+	require.NoError(t, err)
+
+	assert.Equal(t, newTestOIDCAuthorizationValues(), form)
+
+	return consent
+}
+
+func assertTestOAuth2UserAgentBindingCookie(t *testing.T, mock *mocks.MockAutheliaCtx) (value string) {
+	t.Helper()
+
+	name := session.UserAgentBindingCookieName("authelia_session")
+
+	raw := mock.Ctx.Response.Header.PeekCookie(name)
+	require.NotNil(t, raw)
+
+	cookie := fasthttp.AcquireCookie()
+	defer fasthttp.ReleaseCookie(cookie)
+
+	require.NoError(t, cookie.ParseBytes(raw))
+
+	assert.Equal(t, "__Host-Http-authelia_session_ua", string(cookie.Key()))
+	assert.Len(t, cookie.Value(), 43)
+	assert.Equal(t, "/", string(cookie.Path()))
+	assert.Empty(t, cookie.Domain())
+	assert.Equal(t, 3600, cookie.MaxAge())
+	assert.True(t, cookie.Secure())
+	assert.True(t, cookie.HTTPOnly())
+	assert.Equal(t, fasthttp.CookieSameSiteLaxMode, cookie.SameSite())
+
+	return string(cookie.Value())
+}
+
+func newTestOIDCAuthorizationValues() url.Values {
+	return url.Values{
+		oidc.FormParameterClientID:     []string{testOIDCAuthorizationCodeID},
+		oidc.FormParameterResponseType: []string{oidc.ResponseTypeAuthorizationCodeFlow},
+		oidc.FormParameterRedirectURI:  []string{testOIDCRedirectURI},
+		oidc.FormParameterScope:        []string{oidc.ScopeOpenID},
+		oidc.FormParameterState:        []string{"abcdefghijklmnopqrstuvwxyz"},
+	}
+}
+
+func newTestUnsignedRequestObject(t *testing.T, values url.Values) string {
+	t.Helper()
+
+	claims := map[string]any{}
+
+	for key := range values {
+		claims[key] = values.Get(key)
+	}
+
+	data, err := json.Marshal(claims)
+	require.NoError(t, err)
+
+	return base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + base64.RawURLEncoding.EncodeToString(data) + "."
+}
+
+func newTestSignedRequestObject(t *testing.T, key *rsa.PrivateKey, kid string, values url.Values) string {
+	t.Helper()
+
+	claims := map[string]any{}
+
+	for k := range values {
+		claims[k] = values.Get(k)
+	}
+
+	data, err := json.Marshal(claims)
+	require.NoError(t, err)
+
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: kid, Algorithm: string(jose.RS256), Use: oidc.KeyUseSignature}}, nil)
+	require.NoError(t, err)
+
+	signed, err := signer.Sign(data)
+	require.NoError(t, err)
+
+	object, err := signed.CompactSerialize()
+	require.NoError(t, err)
+
+	return object
 }

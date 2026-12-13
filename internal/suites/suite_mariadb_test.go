@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestMariaDBSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewMariaDBSuite())
+}
+
 type MariaDBSuite struct {
 	*RodSuite
 }
@@ -26,12 +34,4 @@ func (s *MariaDBSuite) Test1FAScenario() {
 
 func (s *MariaDBSuite) Test2FATOTPScenario() {
 	suite.Run(s.T(), New2FATOTPScenario())
-}
-
-func TestMariaDBSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewMariaDBSuite())
 }

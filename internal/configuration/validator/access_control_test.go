@@ -17,6 +17,10 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
+func TestAccessControl(t *testing.T) {
+	suite.Run(t, new(AccessControl))
+}
+
 type AccessControl struct {
 	suite.Suite
 	config    *schema.Configuration
@@ -557,10 +561,6 @@ func (suite *AccessControl) TestShouldErrorOnInvalidRulesQuery() {
 	suite.Assert().EqualError(suite.validator.Errors()[4], "access_control: rule #7 (domain 'public.example.com'): query: option 'value' is invalid: error parsing regexp: missing closing ): `(bad pattern`")
 	suite.Assert().EqualError(suite.validator.Errors()[5], "access_control: rule #8 (domain 'public.example.com'): query: option 'value' must not be present when the option 'operator' is 'present' but it's present")
 	suite.Assert().EqualError(suite.validator.Errors()[6], "access_control: rule #9 (domain 'public.example.com'): query: option 'value' is invalid: expected type was string but got int")
-}
-
-func TestAccessControl(t *testing.T) {
-	suite.Run(t, new(AccessControl))
 }
 
 func MustCompileRegexps(exps []string) (regexps []schema.RegexpCI) {

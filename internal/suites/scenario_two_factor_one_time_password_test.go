@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunTwoFactorOneTimePassword(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewTwoFactorOneTimePasswordScenario())
+}
+
 type TwoFactorOneTimePasswordScenario struct {
 	*RodSuite
 }
@@ -71,12 +79,4 @@ func (s *TwoFactorOneTimePasswordScenario) TestShouldRegisterAllAdvancedOptions(
 			}
 		}
 	}
-}
-
-func TestRunTwoFactorOneTimePassword(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewTwoFactorOneTimePasswordScenario())
 }

@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestTwoFactorSuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewTwoFactorSuite())
+}
+
 type TwoFactorSuite struct {
 	*BaseSuite
 }
@@ -36,12 +44,4 @@ func (s *TwoFactorSuite) TestPasskeyScenario() {
 
 func (s *TwoFactorSuite) TestTwoFactorRecoveryCodeScenario() {
 	suite.Run(s.T(), New2FARecoveryCodeScenario())
-}
-
-func TestTwoFactorSuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewTwoFactorSuite())
 }

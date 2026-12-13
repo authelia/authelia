@@ -5,7 +5,6 @@
 package authentication
 
 import (
-	"errors"
 	"maps"
 	"slices"
 	"sync/atomic"
@@ -217,8 +216,6 @@ func TestCachedUserProviderDeleteGroup(t *testing.T) {
 		})
 	}
 }
-
-var errMutation = errors.New("failed to mutate")
 
 func assertCachedUserProviderMutation(t *testing.T, backendErr error, read func(provider *CachedUserProvider) error, expected []string, mutate func(provider *CachedUserProvider) error) {
 	backend := &mutationUserProvider{err: backendErr, started: make(chan struct{}), release: make(chan struct{})}

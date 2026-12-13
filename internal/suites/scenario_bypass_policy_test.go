@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestBypassPolicyScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewBypassPolicyScenario())
+}
+
 type BypassPolicyScenario struct {
 	*RodSuite
 }
@@ -62,12 +70,4 @@ func (s *BypassPolicyScenario) TestShouldAccessPublicResource() {
 
 	s.doVisit(s.T(), s.Context(ctx), fmt.Sprintf("%s/secret.html", PublicBaseURL))
 	s.verifySecretAuthorized(s.T(), s.Context(ctx))
-}
-
-func TestBypassPolicyScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewBypassPolicyScenario())
 }

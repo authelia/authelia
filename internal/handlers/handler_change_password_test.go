@@ -1296,11 +1296,6 @@ func TestChangePasswordPOST_ShouldFailWhenSessionCannotBeRegenerated(t *testing.
 	mock.AssertLastLogMessage(t, "Unable to change password for user: failed to regenerate session", "error occurred changing session ID: backend unavailable")
 }
 
-const (
-	testPasswordOld = "old_password123"
-	testPasswordNew = "new_password456"
-)
-
 func expectChangePasswordBanCheck(mock *mocks.MockAutheliaCtx) {
 	gomock.InOrder(
 		mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),

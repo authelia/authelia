@@ -192,104 +192,6 @@ func TestDebugNotificationRunE(t *testing.T) {
 	})
 }
 
-func newNotificationFlags(recipient, subject string) *pflag.FlagSet {
-	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
-	flags.String("recipient", recipient, "")
-	flags.String("subject", subject, "")
-
-	return flags
-}
-
-var testUserDatabaseContent = []byte(`
-users:
-  john:
-    displayname: "John Doe"
-    password: "$argon2id$v=19$m=65536,t=3,p=2$BpLnfgDsc2WD8F2q$o/vzA4myCqZZ36bUGsDY//8mKUYNZZaR0t4MFFSs+iM"
-    email: john.doe@authelia.com
-    groups:
-      - admins
-      - dev
-`)
-
-func newTestFileAuthConfig(t *testing.T) *schema.Configuration {
-	t.Helper()
-
-	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "users.yml")
-
-	require.NoError(t, os.WriteFile(dbPath, testUserDatabaseContent, 0600))
-
-	return &schema.Configuration{
-		AuthenticationBackend: schema.AuthenticationBackend{
-			File: &schema.AuthenticationBackendFile{
-				Path:     dbPath,
-				Password: schema.DefaultCIPasswordConfig,
-			},
-		},
-	}
-}
-
-// newTestTLSServer creates a TLS listener on a random local port and returns its address.
-// The server is automatically cleaned up when the test finishes.
-func newTestTLSServer(t *testing.T) (addr string, certPool *x509.CertPool) {
-	t.Helper()
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-
-	template := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "localhost"},
-		DNSNames:     []string{"localhost"},
-		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-
-	certBytes, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	require.NoError(t, err)
-
-	cert, err := x509.ParseCertificate(certBytes)
-	require.NoError(t, err)
-
-	tlsCert := tls.Certificate{
-		Certificate: [][]byte{certBytes},
-		PrivateKey:  key,
-	}
-
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
-		Certificates: []tls.Certificate{tlsCert},
-	})
-	require.NoError(t, err)
-
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-
-			// Perform the TLS handshake before closing.
-			if tlsConn, ok := conn.(*tls.Conn); ok {
-				_ = tlsConn.Handshake()
-			}
-
-			conn.Close()
-		}
-	}()
-
-	t.Cleanup(func() {
-		ln.Close()
-	})
-
-	pool := x509.NewCertPool()
-	pool.AddCert(cert)
-
-	return ln.Addr().String(), pool
-}
-
 func TestDebugTLSRunE(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -366,7 +268,6 @@ func TestDebugTLSRunE(t *testing.T) {
 				flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
 				flags.String("hostname", "", "")
 
-				// Use an empty cert pool so the cert is untrusted.
 				return addr, flags, x509.NewCertPool()
 			},
 			"",
@@ -689,4 +590,88 @@ func TestDebugOIDCClaimsRunE(t *testing.T) {
 		assert.Nil(t, ctx.GetProviderUserAttributeResolver())
 		assert.NotNil(t, ctx.Context)
 	})
+}
+
+func newNotificationFlags(recipient, subject string) *pflag.FlagSet {
+	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	flags.String("recipient", recipient, "")
+	flags.String("subject", subject, "")
+
+	return flags
+}
+
+func newTestFileAuthConfig(t *testing.T) *schema.Configuration {
+	t.Helper()
+
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "users.yml")
+
+	require.NoError(t, os.WriteFile(dbPath, testUserDatabaseContent, 0600))
+
+	return &schema.Configuration{
+		AuthenticationBackend: schema.AuthenticationBackend{
+			File: &schema.AuthenticationBackendFile{
+				Path:     dbPath,
+				Password: schema.DefaultCIPasswordConfig,
+			},
+		},
+	}
+}
+
+func newTestTLSServer(t *testing.T) (addr string, certPool *x509.CertPool) {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "localhost"},
+		DNSNames:     []string{"localhost"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+
+	certBytes, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	require.NoError(t, err)
+
+	cert, err := x509.ParseCertificate(certBytes)
+	require.NoError(t, err)
+
+	tlsCert := tls.Certificate{
+		Certificate: [][]byte{certBytes},
+		PrivateKey:  key,
+	}
+
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{tlsCert},
+	})
+	require.NoError(t, err)
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			if tlsConn, ok := conn.(*tls.Conn); ok {
+				_ = tlsConn.Handshake()
+			}
+
+			conn.Close()
+		}
+	}()
+
+	t.Cleanup(func() {
+		ln.Close()
+	})
+
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+
+	return ln.Addr().String(), pool
 }

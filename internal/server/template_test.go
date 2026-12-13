@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -857,23 +856,6 @@ func TestTemplatedFileOptionsOpenAPIData(t *testing.T) {
 		})
 	}
 }
-
-const (
-	assetsOpenAPIPath = "public_html/api/openapi.yml"
-	localOpenAPIPath  = "../../api/openapi.yml"
-)
-
-const tmplTestPortalIndex = `<!doctype html>
-<html lang="{{ .Language }}">
-    <head>
-        <meta property="csp-nonce" content="{{ .CSPNonce }}" />
-    </head>
-    <body data-theme="{{ .Theme }}" data-rememberme="{{ .RememberMe }}" data-passkeylogin="{{ .PasskeyLogin }}">
-        <div id="root"></div>
-    </body>
-</html>`
-
-var reTestCSPNonce = regexp.MustCompile(`'nonce-([a-zA-Z0-9]{32})'`)
 
 type ReadFileOpenAPI struct{}
 

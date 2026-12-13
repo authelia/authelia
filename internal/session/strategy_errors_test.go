@@ -322,11 +322,6 @@ func TestNewSameSite(t *testing.T) {
 	}
 }
 
-var (
-	_ Codec      = (*failingCodec)(nil)
-	_ Repository = (*erroringRepository)(nil)
-)
-
 func TestDefaultStrategy_SaveShouldIssueNewIdentifierWhenNewAnonymousSessionIsSuperseded(t *testing.T) {
 	repository := &tombstoneRepository{testRepository: newTestRepository()}
 	strategy := newTestStrategyWithRepository(t, repository, nil)
@@ -509,6 +504,102 @@ func TestDefaultStrategy_RegenerateShouldErrorWhenRepositoryIsUnavailable(t *tes
 	assert.Equal(t, cookie, ctx.cookies[testNameSession])
 }
 
+func TestDefaultStrategy_SaveShouldDeleteTheAuthzIndexWhenANewSessionCannotBeSaved(t *testing.T) {
+	repository := &erroringRepository{testRepository: newTestRepository(), errSave: errTestFailure, errSaveAt: 2}
+	strategy := newTestStrategyWithCodec(t, newTestCodec(t), repository)
+	ctx := newTestContext()
+
+	userSession := strategy.New(testUsername)
+
+	userSession.SetOneFactorPassword(time.Now(), false)
+
+	err := strategy.Save(ctx, &userSession)
+
+	assert.ErrorIs(t, err, errTestFailure)
+	assert.ErrorContains(t, err, "error occurred saving session to registry")
+	assert.Equal(t, 2, repository.saves)
+	assert.Empty(t, ctx.cookies)
+	assert.Empty(t, repository.data)
+}
+
+func TestDefaultStrategy_SaveShouldHandleTheAuthzIndexWhenAnExistingSessionCannotBeSaved(t *testing.T) {
+	testCases := []struct {
+		name     string
+		err      error
+		retained bool
+	}{
+		{"ShouldDeleteWhenSuperseded", ErrSessionSuperseded, false},
+		{"ShouldRetainOnFailure", errTestFailure, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			repository := &erroringRepository{testRepository: newTestRepository()}
+			strategy := newTestStrategyWithRepository(t, repository, nil)
+			saved := newTestAuthenticatedContext(t, strategy)
+			pointer := testPointerKey(t, strategy, saved)
+
+			require.Contains(t, repository.data, pointer)
+
+			ctx := newTestContext()
+
+			ctx.cookies[testNameSession] = saved.cookies[testNameSession]
+			ctx.cookies[testNameAuthz] = saved.cookies[testNameAuthz]
+
+			userSession, err := strategy.Get(ctx)
+			require.NoError(t, err)
+
+			repository.errSave = tc.err
+			repository.errSaveAt = repository.saves + 2
+
+			userSession.SetTwoFactorTOTP(time.Now())
+
+			_ = strategy.Save(ctx, userSession)
+
+			assert.Equal(t, repository.errSaveAt, repository.saves)
+
+			if tc.retained {
+				assert.Contains(t, repository.data, pointer)
+			} else {
+				assert.NotContains(t, repository.data, pointer)
+			}
+		})
+	}
+}
+
+func TestDefaultStrategy_RegenerateShouldNotRecreateASessionDestroyedAfterItWasRead(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+
+	previous := newTestContext()
+
+	userSession := strategy.NewDefault()
+	userSession.Username = testUsername
+
+	require.NoError(t, strategy.Save(previous, &userSession))
+
+	ctx := newTestCachingContext()
+	ctx.cookies[testNameSession] = previous.cookies[testNameSession]
+
+	loaded, err := strategy.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, testUsername, loaded.Username)
+
+	other := newTestContext()
+	other.cookies[testNameSession] = previous.cookies[testNameSession]
+
+	require.NoError(t, strategy.Destroy(other))
+
+	assert.ErrorIs(t, strategy.Regenerate(ctx), ErrSessionSuperseded)
+	assert.Empty(t, repository.data)
+	assert.Equal(t, previous.cookies[testNameSession], ctx.cookies[testNameSession])
+}
+
+var (
+	_ Codec      = (*failingCodec)(nil)
+	_ Repository = (*erroringRepository)(nil)
+)
+
 type deleteRecordingRepository struct {
 	erroringRepository
 
@@ -620,95 +711,4 @@ func newTestStrategyWithCodec(t *testing.T, codec Codec, repository Repository) 
 	}
 
 	return NewStrategy(config, clock.New(), codec, repository)
-}
-
-func TestDefaultStrategy_SaveShouldDeleteTheAuthzIndexWhenANewSessionCannotBeSaved(t *testing.T) {
-	repository := &erroringRepository{testRepository: newTestRepository(), errSave: errTestFailure, errSaveAt: 2}
-	strategy := newTestStrategyWithCodec(t, newTestCodec(t), repository)
-	ctx := newTestContext()
-
-	userSession := strategy.New(testUsername)
-
-	userSession.SetOneFactorPassword(time.Now(), false)
-
-	err := strategy.Save(ctx, &userSession)
-
-	assert.ErrorIs(t, err, errTestFailure)
-	assert.ErrorContains(t, err, "error occurred saving session to registry")
-	assert.Equal(t, 2, repository.saves)
-	assert.Empty(t, ctx.cookies)
-	assert.Empty(t, repository.data)
-}
-
-func TestDefaultStrategy_SaveShouldHandleTheAuthzIndexWhenAnExistingSessionCannotBeSaved(t *testing.T) {
-	testCases := []struct {
-		name     string
-		err      error
-		retained bool
-	}{
-		{"ShouldDeleteWhenSuperseded", ErrSessionSuperseded, false},
-		{"ShouldRetainOnFailure", errTestFailure, true},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			repository := &erroringRepository{testRepository: newTestRepository()}
-			strategy := newTestStrategyWithRepository(t, repository, nil)
-			saved := newTestAuthenticatedContext(t, strategy)
-			pointer := testPointerKey(t, strategy, saved)
-
-			require.Contains(t, repository.data, pointer)
-
-			ctx := newTestContext()
-
-			ctx.cookies[testNameSession] = saved.cookies[testNameSession]
-			ctx.cookies[testNameAuthz] = saved.cookies[testNameAuthz]
-
-			userSession, err := strategy.Get(ctx)
-			require.NoError(t, err)
-
-			repository.errSave = tc.err
-			repository.errSaveAt = repository.saves + 2
-
-			userSession.SetTwoFactorTOTP(time.Now())
-
-			_ = strategy.Save(ctx, userSession)
-
-			assert.Equal(t, repository.errSaveAt, repository.saves)
-
-			if tc.retained {
-				assert.Contains(t, repository.data, pointer)
-			} else {
-				assert.NotContains(t, repository.data, pointer)
-			}
-		})
-	}
-}
-
-func TestDefaultStrategy_RegenerateShouldNotRecreateASessionDestroyedAfterItWasRead(t *testing.T) {
-	repository := newTestRepository()
-	strategy := newTestStrategyWithRepository(t, repository, nil)
-
-	previous := newTestContext()
-
-	userSession := strategy.NewDefault()
-	userSession.Username = testUsername
-
-	require.NoError(t, strategy.Save(previous, &userSession))
-
-	ctx := newTestCachingContext()
-	ctx.cookies[testNameSession] = previous.cookies[testNameSession]
-
-	loaded, err := strategy.Get(ctx)
-	require.NoError(t, err)
-	require.Equal(t, testUsername, loaded.Username)
-
-	other := newTestContext()
-	other.cookies[testNameSession] = previous.cookies[testNameSession]
-
-	require.NoError(t, strategy.Destroy(other))
-
-	assert.ErrorIs(t, strategy.Regenerate(ctx), ErrSessionSuperseded)
-	assert.Empty(t, repository.data)
-	assert.Equal(t, previous.cookies[testNameSession], ctx.cookies[testNameSession])
 }

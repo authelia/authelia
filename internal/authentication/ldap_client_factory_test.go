@@ -386,12 +386,8 @@ func TestPooledLDAPClientFactoryShouldFailFastOnCloseWhileAcquiring(t *testing.T
 
 	<-started
 
-	// The goroutine must reach the blocking select inside acquire before the pool is closed, otherwise it returns via
-	// the closing check at the top of acquire and the blocking path goes untested.
 	time.Sleep(time.Millisecond * 100)
 
-	// Close blocks until the held client is released, so it runs concurrently with the assertion that the waiting
-	// acquire is woken.
 	closed := make(chan error, 1)
 
 	go func() {
@@ -868,19 +864,6 @@ func TestPooledLDAPClientFactoryCloseShouldNotStallWhenGrowingFails(t *testing.T
 	assert.Equal(t, 0, factory.size)
 }
 
-func testLDAPRootDSESearchResult() *ldap.SearchResult {
-	return &ldap.SearchResult{
-		Entries: []*ldap.Entry{
-			{
-				DN: "",
-				Attributes: []*ldap.EntryAttribute{
-					{Name: ldapSupportedLDAPVersionAttribute, Values: []string{"3"}},
-				},
-			},
-		},
-	}
-}
-
 func TestLDAPDialBindOptsStartTLS(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -1015,5 +998,18 @@ func TestLDAPAddressScheme(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.expected, ldapAddressScheme(tc.address))
 		})
+	}
+}
+
+func testLDAPRootDSESearchResult() *ldap.SearchResult {
+	return &ldap.SearchResult{
+		Entries: []*ldap.Entry{
+			{
+				DN: "",
+				Attributes: []*ldap.EntryAttribute{
+					{Name: ldapSupportedLDAPVersionAttribute, Values: []string{"3"}},
+				},
+			},
+		},
 	}
 }

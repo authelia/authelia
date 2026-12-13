@@ -60,25 +60,82 @@ func (s *UserManagementUIScenario) TearDownTest() {
 	s.MustClose()
 }
 
-const (
-	uiTestUserUsername     = "uitestuser"
-	uiTestUserPassword     = "UiTestPassw0rd!"
-	uiTestUserNewPassword  = "UiTestNewPassw0rd!"
-	uiTestUserEmail        = "uitestuser@example.com"
-	uiTestUserDisplayName  = "UI Test User"
-	uiTestUserGivenName    = "Ui"
-	uiTestUserFamilyName   = "Tester"
-	uiTestUserDisplayName2 = "UI Test User Renamed"
-	uiTestGroupName        = "uitestgroup"
+func (s *UserManagementUIScenario) doLoginAdmin(t *testing.T, page *rod.Page) {
+	s.doLoginOneFactor(t, page, adminUsername, adminPassword, false, BaseDomain, "")
+	s.verifyIsSecondFactorPage(t, page)
+	s.doUserManagementEnterAdminTOTP(t, page)
+	s.verifyIsHome(t, page)
+	s.doVisit(t, page, GetLoginBaseURL(BaseDomain))
 
-	uiTestResetUserUsername    = "uitestresetuser"
-	uiTestResetUserPassword    = "UiTestResetPassw0rd!"
-	uiTestResetUserNewPassword = "UiTestResetNewPassw0rd!"
-	uiTestResetUserEmail       = "uitestresetuser@example.com"
-	uiTestResetUserDisplayName = "UI Test Reset User"
-	uiTestResetUserGivenName   = "Ui"
-	uiTestResetUserFamilyName  = "Resetter"
-)
+	page.WaitRequestIdle(time.Second, nil, nil, nil)()
+}
+
+func (s *UserManagementUIScenario) doLoginAdminAndOpenUsers(t *testing.T, page *rod.Page) {
+	s.doLoginAdmin(t, page)
+	s.doOpenSettings(t, page)
+	s.doOpenSettingsMenuClickUsers(t, page)
+	s.doUserManagementElevate(t, page)
+}
+
+func (s *UserManagementUIScenario) registerUserCleanup(username string) {
+	t := s.T()
+
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+
+		s.doWithAdminTab(t, func(page *rod.Page) {
+			s.doOpenSettingsMenuClickUsers(t, page)
+			s.doUserManagementElevate(t, page)
+			s.verifyUserRowExists(t, page, adminUsername)
+
+			if s.CheckElementExistsLocatedBySelector(t, page, rowSelector(userManagementTableID, "user-row-"+username)) {
+				s.doUserManagementDeleteUser(t, page, username)
+			}
+		})
+	})
+}
+
+func (s *UserManagementUIScenario) registerGroupCleanup(name string) {
+	t := s.T()
+
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+
+		s.doWithAdminTab(t, func(page *rod.Page) {
+			s.doOpenSettingsMenuClickGroups(t, page)
+			s.doUserManagementElevate(t, page)
+			s.verifyGroupRowExists(t, page, "dev")
+
+			if s.CheckElementExistsLocatedBySelector(t, page, rowSelector(groupManagementTableID, "group-row-"+name)) {
+				s.doGroupManagementDeleteGroup(t, page, name)
+			}
+		})
+	})
+}
+
+func (s *UserManagementUIScenario) doWithAdminTab(t *testing.T, action func(page *rod.Page)) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	page := s.doCreateTab(t, HomeBaseURL)
+
+	defer func() {
+		cancel()
+		page.MustClose()
+	}()
+
+	tab := page.Context(ctx)
+
+	s.doLoginAdmin(t, tab)
+	s.doOpenSettings(t, tab)
+
+	action(tab)
+
+	s.doLogout(t, tab)
+}
 
 func (s *UserManagementUIScenario) TestShouldHideManagementItemsFromNonAdmin() {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
@@ -198,81 +255,4 @@ func (s *UserManagementUIScenario) TestShouldManageGroupLifecycle() {
 	s.doGroupManagementDeleteGroup(s.T(), s.Context(ctx), uiTestGroupName)
 	s.verifyGroupRowAbsent(s.T(), s.Context(ctx), uiTestGroupName)
 	s.doLogout(s.T(), s.Context(ctx))
-}
-
-func (s *UserManagementUIScenario) doLoginAdmin(t *testing.T, page *rod.Page) {
-	s.doLoginOneFactor(t, page, adminUsername, adminPassword, false, BaseDomain, "")
-	s.verifyIsSecondFactorPage(t, page)
-	s.doUserManagementEnterAdminTOTP(t, page)
-	s.verifyIsHome(t, page)
-	s.doVisit(t, page, GetLoginBaseURL(BaseDomain))
-
-	page.WaitRequestIdle(time.Second, nil, nil, nil)()
-}
-
-func (s *UserManagementUIScenario) doLoginAdminAndOpenUsers(t *testing.T, page *rod.Page) {
-	s.doLoginAdmin(t, page)
-	s.doOpenSettings(t, page)
-	s.doOpenSettingsMenuClickUsers(t, page)
-	s.doUserManagementElevate(t, page)
-}
-
-func (s *UserManagementUIScenario) registerUserCleanup(username string) {
-	t := s.T()
-
-	t.Cleanup(func() {
-		if !t.Failed() {
-			return
-		}
-
-		s.doWithAdminTab(t, func(page *rod.Page) {
-			s.doOpenSettingsMenuClickUsers(t, page)
-			s.doUserManagementElevate(t, page)
-			s.verifyUserRowExists(t, page, adminUsername)
-
-			if s.CheckElementExistsLocatedBySelector(t, page, rowSelector(userManagementTableID, "user-row-"+username)) {
-				s.doUserManagementDeleteUser(t, page, username)
-			}
-		})
-	})
-}
-
-func (s *UserManagementUIScenario) registerGroupCleanup(name string) {
-	t := s.T()
-
-	t.Cleanup(func() {
-		if !t.Failed() {
-			return
-		}
-
-		s.doWithAdminTab(t, func(page *rod.Page) {
-			s.doOpenSettingsMenuClickGroups(t, page)
-			s.doUserManagementElevate(t, page)
-			s.verifyGroupRowExists(t, page, "dev")
-
-			if s.CheckElementExistsLocatedBySelector(t, page, rowSelector(groupManagementTableID, "group-row-"+name)) {
-				s.doGroupManagementDeleteGroup(t, page, name)
-			}
-		})
-	})
-}
-
-func (s *UserManagementUIScenario) doWithAdminTab(t *testing.T, action func(page *rod.Page)) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-
-	page := s.doCreateTab(t, HomeBaseURL)
-
-	defer func() {
-		cancel()
-		page.MustClose()
-	}()
-
-	tab := page.Context(ctx)
-
-	s.doLoginAdmin(t, tab)
-	s.doOpenSettings(t, tab)
-
-	action(tab)
-
-	s.doLogout(t, tab)
 }

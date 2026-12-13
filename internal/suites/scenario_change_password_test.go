@@ -151,8 +151,6 @@ func (s *ChangePasswordScenario) TestShouldRequireAPasswordChangeBeforeAuthentic
 
 	s.verifyIsPasswordChangeRequiredPage(s.T(), s.Context(ctx))
 
-	// The held session carries no authentication level, so a resource which only requires one factor is still out
-	// of reach with the password the administrator issued.
 	s.doVisit(s.T(), s.Context(ctx), targetURL)
 	s.verifyIsPasswordChangeRequiredPage(s.T(), s.Context(ctx))
 
@@ -162,8 +160,6 @@ func (s *ChangePasswordScenario) TestShouldRequireAPasswordChangeBeforeAuthentic
 
 	s.doChangeRequiredPassword(s.T(), s.Context(ctx), testPassword, passwordChangeRequiredReplaced, passwordChangeRequiredReplaced)
 
-	// The session which held the user is destroyed by the change, so they arrive back at the first factor page and
-	// sign in with the password they just set.
 	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 
 	s.doLoginOneFactor(s.T(), s.Context(ctx), testUsername, passwordChangeRequiredReplaced, false, BaseDomain, targetURL)

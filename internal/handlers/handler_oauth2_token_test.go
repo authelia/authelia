@@ -176,6 +176,3 @@ func TestOAuth2TokenPOST(t *testing.T) {
 		assert.Contains(t, []any{"invalid_grant", "unauthorized_client", "invalid_client"}, response["error"])
 	})
 }
-
-//nolint:gosec // This is an endpoint URL, not a credential.
-const testOIDCTokenEndpoint = "https://login.example.com:8080/api/oidc/token"

@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestBlacklistingScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewRegulationScenario())
+}
+
 type RegulationScenario struct {
 	*RodSuite
 }
@@ -67,7 +75,6 @@ func (s *RegulationScenario) TestShouldBanUserAfterTooManyAttempt() {
 		s.ClickElementLocatedByID(s.T(), s.Context(ctx), "sign-in-button")
 	}
 
-	// Enter the correct password and test the regulation lock out.
 	err := s.WaitElementLocatedByID(s.T(), s.Context(ctx), "password-textfield").Input("password")
 	require.NoError(s.T(), err)
 	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "sign-in-button")
@@ -76,17 +83,8 @@ func (s *RegulationScenario) TestShouldBanUserAfterTooManyAttempt() {
 	s.verifyIsFirstFactorPage(s.T(), s.Context(ctx))
 	time.Sleep(10 * time.Second)
 
-	// Enter the correct password and test a successful login.
 	err = s.WaitElementLocatedByID(s.T(), s.Context(ctx), "password-textfield").Input("password")
 	require.NoError(s.T(), err)
 	s.ClickElementLocatedByID(s.T(), s.Context(ctx), "sign-in-button")
 	s.verifyIsSecondFactorPage(s.T(), s.Context(ctx))
-}
-
-func TestBlacklistingScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewRegulationScenario())
 }

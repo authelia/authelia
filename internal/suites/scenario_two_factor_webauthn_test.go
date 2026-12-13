@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestRunTwoFactorWebAuthn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewTwoFactorWebAuthnScenario())
+}
+
 type TwoFactorWebAuthnScenario struct {
 	*RodSuite
 }
@@ -156,12 +164,4 @@ func (s *TwoFactorWebAuthnScenario) TestShouldDeleteAndRegisterCredential() {
 
 	s.doWebAuthnCredentialMustDelete(s.T(), s.Context(ctx))
 	s.doWebAuthnCredentialRegister(s.T(), s.Context(ctx), "testing")
-}
-
-func TestRunTwoFactorWebAuthn(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewTwoFactorWebAuthnScenario())
 }

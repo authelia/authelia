@@ -14,6 +14,11 @@ import (
 	"github.com/authelia/authelia/v4/internal/mocks"
 )
 
+func TestRunSuite(t *testing.T) {
+	s := new(ConfigurationHandlerFixture)
+	suite.Run(t, s)
+}
+
 type ConfigurationHandlerFixture struct {
 	suite.Suite
 	mock *mocks.MockAutheliaCtx
@@ -298,11 +303,6 @@ func (s *ConfigurationHandlerFixture) TestShouldReportRecoveryCodesDisabled() {
 		AvailableMethods:      []string{},
 		RecoveryCodesDisabled: true,
 	})
-}
-
-func TestRunSuite(t *testing.T) {
-	s := new(ConfigurationHandlerFixture)
-	suite.Run(t, s)
 }
 
 func (s *ConfigurationHandlerFixture) TestShouldHaveNoMethodsWhenNothingUsesASecondFactor() {

@@ -19,14 +19,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/storage"
 )
 
-type cleanResult struct {
-	affected int64
-	err      error
-}
-
-func (r cleanResult) LastInsertId() (int64, error) { return 0, nil }
-func (r cleanResult) RowsAffected() (int64, error) { return r.affected, r.err }
-
 func TestSQLProviderCountStaleOAuth2ConsentSessions(t *testing.T) {
 	before := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 	access, refresh := before.Add(-time.Hour), before.Add(-time.Hour*24)
@@ -137,3 +129,12 @@ func TestSQLProviderDeleteStaleOAuth2ConsentSessions(t *testing.T) {
 		})
 	}
 }
+
+type cleanResult struct {
+	affected int64
+	err      error
+}
+
+func (r cleanResult) LastInsertId() (int64, error) { return 0, nil }
+
+func (r cleanResult) RowsAffected() (int64, error) { return r.affected, r.err }

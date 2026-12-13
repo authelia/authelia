@@ -23,8 +23,6 @@ func TestOIDCConformanceUserSuppliesEveryStandardClaim(t *testing.T) {
 
 	details := user.ToExtendedUserDetails()
 
-	// scope=profile, less the claims Authelia derives rather than reads: preferred_username comes from the username
-	// and updated_at is generated.
 	assert.NotEmpty(t, details.GetDisplayName(), "backs the 'name' claim")
 	assert.NotEmpty(t, details.GetGivenName(), "backs the 'given_name' claim")
 	assert.NotEmpty(t, details.GetFamilyName(), "backs the 'family_name' claim")
@@ -38,14 +36,10 @@ func TestOIDCConformanceUserSuppliesEveryStandardClaim(t *testing.T) {
 	assert.NotEmpty(t, details.GetZoneInfo(), "backs the 'zoneinfo' claim")
 	assert.NotEmpty(t, details.GetLocale(), "backs the 'locale' claim")
 
-	// scope=email, less email_verified which Authelia always reports.
 	assert.NotEmpty(t, details.GetEmails(), "backs the 'email' claim")
 
-	// scope=phone. Authelia emits phone_number_verified only when a number is present, so the number carries both
-	// claims of this scope.
 	assert.NotEmpty(t, details.GetPhoneNumberRFC3966(), "backs the 'phone_number' and 'phone_number_verified' claims")
 
-	// scope=address, whose single claim is an object Authelia assembles from these five.
 	assert.NotEmpty(t, details.GetStreetAddress(), "backs the 'address' claim")
 	assert.NotEmpty(t, details.GetLocality(), "backs the 'address' claim")
 	assert.NotEmpty(t, details.GetRegion(), "backs the 'address' claim")

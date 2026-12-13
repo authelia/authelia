@@ -23,6 +23,137 @@ import (
 	"github.com/authelia/authelia/v4/internal/regulation"
 )
 
+func TestHandleAttemptShortCircuits(t *testing.T) {
+	defaultCfg := schema.Regulation{
+		Modes:      []string{"ip", "user"},
+		MaxRetries: 3,
+		BanTime:    3 * time.Minute,
+		FindTime:   30 * time.Second,
+	}
+	ip := net.ParseIP("127.0.0.1")
+
+	testCases := []struct {
+		name            string
+		config          schema.Regulation
+		successful      bool
+		ban             *regulation.Ban
+		authType        string
+		expectAppendErr string
+	}{
+		{
+			name:       "ShouldSkipBanChecksOnSuccessfulAttempt",
+			config:     defaultCfg,
+			successful: true,
+			ban:        regulation.NewBan(regulation.BanTypeNone, "john", nil),
+			authType:   regulation.AuthType1FA,
+		},
+		{
+			name:       "ShouldSkipBanChecksWhenAlreadyBanned",
+			config:     defaultCfg,
+			successful: false,
+			ban:        regulation.NewBan(regulation.BanTypeUser, "john", nil),
+			authType:   regulation.AuthType1FA,
+		},
+		{
+			name: "ShouldSkipBanChecksWhenRegulationDisabled",
+			config: schema.Regulation{
+				Modes:      []string{"ip", "user"},
+				MaxRetries: 0,
+				BanTime:    3 * time.Minute,
+				FindTime:   30 * time.Second,
+			},
+			successful: false,
+			ban:        regulation.NewBan(regulation.BanTypeNone, "john", nil),
+			authType:   regulation.AuthType1FA,
+		},
+		{
+			name:       "ShouldSkipBanChecksForNon1FAType",
+			config:     defaultCfg,
+			successful: false,
+			ban:        regulation.NewBan(regulation.BanTypeNone, "john", nil),
+			authType:   "2FA",
+		},
+		{
+			name: "ShouldSkipUserChecksWhenUsernameEmptyAndIPModeDisabled",
+			config: schema.Regulation{
+				Modes:      []string{"user"},
+				MaxRetries: 3,
+				BanTime:    3 * time.Minute,
+				FindTime:   30 * time.Second,
+			},
+			successful: false,
+			ban:        regulation.NewBan(regulation.BanTypeNone, "", nil),
+			authType:   regulation.AuthType1FA,
+		},
+		{
+			name: "ShouldLogErrorWhenAppendAuthenticationLogFails",
+			config: schema.Regulation{
+				Modes:      []string{"ip", "user"},
+				MaxRetries: 0,
+				BanTime:    3 * time.Minute,
+				FindTime:   30 * time.Second,
+			},
+			successful:      false,
+			ban:             regulation.NewBan(regulation.BanTypeNone, "john", nil),
+			authType:        regulation.AuthType1FA,
+			expectAppendErr: "failed to append",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mocks.NewMockAutheliaCtx(t)
+			m.Ctx.Providers.Clock = &m.Clock
+			m.Ctx.Configuration.Regulation = tc.config
+			m.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+
+			reg := regulation.NewRegulator(m.Ctx.Configuration.Regulation, m.StorageMock, &m.Clock)
+
+			attempt := model.AuthenticationAttempt{
+				Time:          m.Clock.Now(),
+				Successful:    tc.successful,
+				Banned:        tc.ban.IsBanned(),
+				Username:      tc.ban.Value(),
+				Type:          tc.authType,
+				RemoteIP:      model.NewNullIP(ip),
+				RequestURI:    "",
+				RequestMethod: "",
+			}
+
+			if tc.expectAppendErr != "" {
+				m.StorageMock.EXPECT().
+					AppendAuthenticationLog(m.Ctx, gomock.Eq(attempt)).
+					Return(assert.AnError).DoAndReturn(func(_ any, _ any) error {
+					return assert.AnError
+				})
+			} else {
+				m.StorageMock.EXPECT().
+					AppendAuthenticationLog(m.Ctx, gomock.Eq(attempt)).
+					Return(nil)
+			}
+
+			reg.HandleAttempt(m.Ctx, tc.successful, tc.ban, "", "", tc.authType)
+
+			if tc.expectAppendErr != "" {
+				entry := m.Hook.LastEntry()
+				require.NotNil(t, entry)
+				assert.Equal(t, "Failed to record "+tc.authType+" authentication attempt", entry.Message)
+
+				errField, ok := entry.Data["error"]
+				require.True(t, ok)
+				err, ok := errField.(error)
+				require.True(t, ok)
+				assert.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestRunRegulatorSuite(t *testing.T) {
+	s := new(RegulatorSuite)
+	suite.Run(t, s)
+}
+
 type RegulatorSuite struct {
 	suite.Suite
 
@@ -41,6 +172,10 @@ func (s *RegulatorSuite) SetupTest() {
 	}
 
 	s.mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
+}
+
+func (s *RegulatorSuite) TearDownTest() {
+	s.mock.Ctrl.Finish()
 }
 
 func (s *RegulatorSuite) Regulator() *regulation.Regulator {
@@ -69,10 +204,6 @@ func (s *RegulatorSuite) AssertLogEntryMessageAndError(message, err string) {
 
 		s.EqualError(theErr, err)
 	}
-}
-
-func (s *RegulatorSuite) TearDownTest() {
-	s.mock.Ctrl.Finish()
 }
 
 func (s *RegulatorSuite) TestShouldHandleBanCheckIPError() {
@@ -1141,135 +1272,4 @@ func (s *RegulatorSuite) TestShouldHandleSaveBannedUserError() {
 	regulator.HandleAttempt(s.mock.Ctx, false, regulation.NewBan(regulation.BanTypeNone, "john", nil), "", "", regulation.AuthType1FA)
 
 	s.AssertLogEntryMessageAndError("Failed to save ban", "save user ban failed")
-}
-
-func TestRunRegulatorSuite(t *testing.T) {
-	s := new(RegulatorSuite)
-	suite.Run(t, s)
-}
-
-func TestHandleAttemptShortCircuits(t *testing.T) {
-	defaultCfg := schema.Regulation{
-		Modes:      []string{"ip", "user"},
-		MaxRetries: 3,
-		BanTime:    3 * time.Minute,
-		FindTime:   30 * time.Second,
-	}
-	ip := net.ParseIP("127.0.0.1")
-
-	testCases := []struct {
-		name            string
-		config          schema.Regulation
-		successful      bool
-		ban             *regulation.Ban
-		authType        string
-		expectAppendErr string
-	}{
-		{
-			name:       "ShouldSkipBanChecksOnSuccessfulAttempt",
-			config:     defaultCfg,
-			successful: true,
-			ban:        regulation.NewBan(regulation.BanTypeNone, "john", nil),
-			authType:   regulation.AuthType1FA,
-		},
-		{
-			name:       "ShouldSkipBanChecksWhenAlreadyBanned",
-			config:     defaultCfg,
-			successful: false,
-			ban:        regulation.NewBan(regulation.BanTypeUser, "john", nil),
-			authType:   regulation.AuthType1FA,
-		},
-		{
-			name: "ShouldSkipBanChecksWhenRegulationDisabled",
-			config: schema.Regulation{
-				Modes:      []string{"ip", "user"},
-				MaxRetries: 0,
-				BanTime:    3 * time.Minute,
-				FindTime:   30 * time.Second,
-			},
-			successful: false,
-			ban:        regulation.NewBan(regulation.BanTypeNone, "john", nil),
-			authType:   regulation.AuthType1FA,
-		},
-		{
-			name:       "ShouldSkipBanChecksForNon1FAType",
-			config:     defaultCfg,
-			successful: false,
-			ban:        regulation.NewBan(regulation.BanTypeNone, "john", nil),
-			authType:   "2FA",
-		},
-		{
-			name: "ShouldSkipUserChecksWhenUsernameEmptyAndIPModeDisabled",
-			config: schema.Regulation{
-				Modes:      []string{"user"},
-				MaxRetries: 3,
-				BanTime:    3 * time.Minute,
-				FindTime:   30 * time.Second,
-			},
-			successful: false,
-			ban:        regulation.NewBan(regulation.BanTypeNone, "", nil),
-			authType:   regulation.AuthType1FA,
-		},
-		{
-			name: "ShouldLogErrorWhenAppendAuthenticationLogFails",
-			config: schema.Regulation{
-				Modes:      []string{"ip", "user"},
-				MaxRetries: 0,
-				BanTime:    3 * time.Minute,
-				FindTime:   30 * time.Second,
-			},
-			successful:      false,
-			ban:             regulation.NewBan(regulation.BanTypeNone, "john", nil),
-			authType:        regulation.AuthType1FA,
-			expectAppendErr: "failed to append",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			m := mocks.NewMockAutheliaCtx(t)
-			m.Ctx.Providers.Clock = &m.Clock
-			m.Ctx.Configuration.Regulation = tc.config
-			m.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
-
-			reg := regulation.NewRegulator(m.Ctx.Configuration.Regulation, m.StorageMock, &m.Clock)
-
-			attempt := model.AuthenticationAttempt{
-				Time:          m.Clock.Now(),
-				Successful:    tc.successful,
-				Banned:        tc.ban.IsBanned(),
-				Username:      tc.ban.Value(),
-				Type:          tc.authType,
-				RemoteIP:      model.NewNullIP(ip),
-				RequestURI:    "",
-				RequestMethod: "",
-			}
-
-			if tc.expectAppendErr != "" {
-				m.StorageMock.EXPECT().
-					AppendAuthenticationLog(m.Ctx, gomock.Eq(attempt)).
-					Return(assert.AnError).DoAndReturn(func(_ any, _ any) error {
-					return assert.AnError
-				})
-			} else {
-				m.StorageMock.EXPECT().
-					AppendAuthenticationLog(m.Ctx, gomock.Eq(attempt)).
-					Return(nil)
-			}
-
-			reg.HandleAttempt(m.Ctx, tc.successful, tc.ban, "", "", tc.authType)
-
-			if tc.expectAppendErr != "" {
-				entry := m.Hook.LastEntry()
-				require.NotNil(t, entry)
-				assert.Equal(t, "Failed to record "+tc.authType+" authentication attempt", entry.Message)
-
-				errField, ok := entry.Data["error"]
-				require.True(t, ok)
-				err, ok := errField.(error)
-				require.True(t, ok)
-				assert.Error(t, err)
-			}
-		})
-	}
 }

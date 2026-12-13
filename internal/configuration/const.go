@@ -21,8 +21,6 @@ const (
 	constSecretSuffix = "_FILE"
 
 	constDelimiter = "."
-
-	constWindows = "windows"
 )
 
 const (

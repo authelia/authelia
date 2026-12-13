@@ -326,35 +326,6 @@ func TestCryptoGetAlgFromCmd(t *testing.T) {
 	}
 }
 
-// newTestCryptoGenerateCmd creates a cobra command hierarchy matching what cryptoGetWritePathsFromCmd expects.
-func newTestCryptoGenerateCmd(parentUse, grandparentUse string, isCA, isCsr bool) *cobra.Command {
-	grandparent := &cobra.Command{Use: grandparentUse}
-	parent := &cobra.Command{Use: parentUse}
-
-	var use string
-	if isCsr {
-		use = cmdUseRequest
-	} else {
-		use = "generate"
-	}
-
-	cmd := &cobra.Command{Use: use}
-
-	grandparent.AddCommand(parent)
-	parent.AddCommand(cmd)
-
-	cmdFlagsCryptoPrivateKey(cmd)
-	cmdFlagsCryptoPairGenerate(cmd)
-	cmdFlagsCryptoCertificateGenerate(cmd)
-	cmdFlagsCryptoCertificateRequest(cmd)
-
-	if isCA {
-		_ = cmd.Flags().Set(cmdFlagNameCA, "true")
-	}
-
-	return cmd
-}
-
 func TestCryptoGetWritePathsFromCmd(t *testing.T) {
 	testCases := []struct {
 		name                   string
@@ -1250,4 +1221,32 @@ func TestFmtCryptoCertificateUse(t *testing.T) {
 			assert.Equal(t, tc.expected, fmtCryptoCertificateUse(tc.use))
 		})
 	}
+}
+
+func newTestCryptoGenerateCmd(parentUse, grandparentUse string, isCA, isCsr bool) *cobra.Command {
+	grandparent := &cobra.Command{Use: grandparentUse}
+	parent := &cobra.Command{Use: parentUse}
+
+	var use string
+	if isCsr {
+		use = cmdUseRequest
+	} else {
+		use = "generate"
+	}
+
+	cmd := &cobra.Command{Use: use}
+
+	grandparent.AddCommand(parent)
+	parent.AddCommand(cmd)
+
+	cmdFlagsCryptoPrivateKey(cmd)
+	cmdFlagsCryptoPairGenerate(cmd)
+	cmdFlagsCryptoCertificateGenerate(cmd)
+	cmdFlagsCryptoCertificateRequest(cmd)
+
+	if isCA {
+		_ = cmd.Flags().Set(cmdFlagNameCA, "true")
+	}
+
+	return cmd
 }

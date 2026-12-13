@@ -615,11 +615,3 @@ func TestDefaultAuthzStrategy_GetShouldReturnErrorWhenUnanchoredSessionCannotBeD
 	assert.EqualError(t, err, "error occurred destroying session not anchored to the network of the remote IP: error occurred deleting session from backend: bad stuff")
 	assert.NotEmpty(t, repository.data)
 }
-
-var (
-	testRemoteIP      = net.ParseIP("192.0.2.1")
-	testOtherRemoteIP = net.ParseIP("198.51.100.1")
-
-	testAnchorHost    = &schema.SessionCookieAnchorRemoteIP{IPv4Mask: 32, IPv6Mask: 128}
-	testAnchorNetwork = &schema.SessionCookieAnchorRemoteIP{IPv4Mask: 24, IPv6Mask: 64}
-)

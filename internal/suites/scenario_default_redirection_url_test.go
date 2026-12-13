@@ -14,6 +14,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestShouldRunDefaultRedirectionURLScenario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewDefaultRedirectionURLScenario())
+}
+
 type DefaultRedirectionURLScenario struct {
 	*RodSuite
 }
@@ -78,12 +86,4 @@ func (s *DefaultRedirectionURLScenario) TestUserIsRedirectedToDefaultURL() {
 
 	s.doLoginSecondFactorTOTP(s.T(), s.Context(ctx), "john", "password", false, "")
 	s.verifyIsHome(s.T(), s.Page)
-}
-
-func TestShouldRunDefaultRedirectionURLScenario(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewDefaultRedirectionURLScenario())
 }

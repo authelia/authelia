@@ -41,23 +41,6 @@ type DevServerConfig struct {
 	Script        string
 }
 
-// HugoDocsDevServer is the DevServerConfig for the Hugo documentation site at docs/.
-var HugoDocsDevServer = DevServerConfig{
-	Name:       "hugo-docs",
-	ProjectDir: "docs",
-	Port:       1313,
-	Script:     "ci",
-}
-
-// ReactEmailTemplatesDevServer is the DevServerConfig for the react-email template source at
-// internal/templates/src.
-var ReactEmailTemplatesDevServer = DevServerConfig{
-	Name:       "email-templates",
-	ProjectDir: "internal/templates/src",
-	Port:       3000,
-	Script:     "dev",
-}
-
 // StartDevServer installs the project's dependencies, spawns `pnpm dev`, and blocks until the
 // server is reachable at its readiness path. onSpawn, if non-nil, is invoked as soon as the
 // dev server process has been Start()-ed so callers can register it with a signal handler

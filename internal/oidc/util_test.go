@@ -734,15 +734,6 @@ func TestAudienceMatchesRequester(t *testing.T) {
 	}
 }
 
-type testClientContext struct {
-	context.Context
-	client *http.Client
-}
-
-func (c *testClientContext) GetHTTPClient() *http.Client {
-	return c.client
-}
-
 func TestValidateLogoURIIsImage(t *testing.T) {
 	pngBody := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0}
 
@@ -902,4 +893,13 @@ func TestValidateLogoURIIsImage(t *testing.T) {
 			}
 		})
 	}
+}
+
+type testClientContext struct {
+	context.Context
+	client *http.Client
+}
+
+func (c *testClientContext) GetHTTPClient() *http.Client {
+	return c.client
 }

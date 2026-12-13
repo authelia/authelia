@@ -10,6 +10,14 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+func TestActiveDirectorySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewActiveDirectorySuite())
+}
+
 type ActiveDirectorySuite struct {
 	*RodSuite
 }
@@ -46,12 +54,4 @@ func (s *ActiveDirectorySuite) TestSigninEmailScenario() {
 
 func (s *ActiveDirectorySuite) TestUserManagement() {
 	suite.Run(s.T(), NewUserManagementAPIScenario())
-}
-
-func TestActiveDirectorySuite(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewActiveDirectorySuite())
 }

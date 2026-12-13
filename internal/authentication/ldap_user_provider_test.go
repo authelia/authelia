@@ -258,10 +258,8 @@ func TestShouldCreateTLSConnectionWhenSchemeIsLDAPS(t *testing.T) {
 }
 
 func TestEscapeSpecialCharsFromUserInput(t *testing.T) {
-	// No escape.
 	assert.Equal(t, "xyz", ldap.EscapeFilter("xyz"))
 
-	// Escape.
 	assert.Equal(t, "test,abc", ldap.EscapeFilter("test,abc"))
 	assert.Equal(t, "test\\5cabc", ldap.EscapeFilter("test\\abc"))
 	assert.Equal(t, "test\\2aabc", ldap.EscapeFilter("test*abc"))
@@ -380,34 +378,6 @@ func TestResolveGroupsFilter(t *testing.T) {
 			assert.Equal(t, tc.expected, provider.resolveGroupsFilter("", tc.profile))
 		})
 	}
-}
-
-type ExtendedSearchRequestMatcher struct {
-	filter       string
-	baseDN       string
-	scope        int
-	derefAliases int
-	typesOnly    bool
-	attributes   []string
-}
-
-func NewExtendedSearchRequestMatcher(filter, base string, scope, derefAliases int, typesOnly bool, attributes []string) *ExtendedSearchRequestMatcher {
-	return &ExtendedSearchRequestMatcher{filter, base, scope, derefAliases, typesOnly, attributes}
-}
-
-func (e *ExtendedSearchRequestMatcher) Matches(x any) bool {
-	sr := x.(*ldap.SearchRequest)
-
-	if e.filter != sr.Filter || e.baseDN != sr.BaseDN || e.scope != sr.Scope || e.derefAliases != sr.DerefAliases ||
-		e.typesOnly != sr.TypesOnly || utils.IsStringSlicesDifferent(e.attributes, sr.Attributes) {
-		return false
-	}
-
-	return true
-}
-
-func (e *ExtendedSearchRequestMatcher) String() string {
-	return fmt.Sprintf("baseDN: %s, filter %s", e.baseDN, e.filter)
 }
 
 func TestShouldCheckLDAPEpochFilters(t *testing.T) {
@@ -641,23 +611,6 @@ func TestShouldPermitRootDSEFailurePooled(t *testing.T) {
 	assert.NoError(t, provider.Close())
 }
 
-type SearchRequestMatcher struct {
-	expected string
-}
-
-func NewSearchRequestMatcher(expected string) *SearchRequestMatcher {
-	return &SearchRequestMatcher{expected}
-}
-
-func (srm *SearchRequestMatcher) Matches(x any) bool {
-	sr := x.(*ldap.SearchRequest)
-	return sr.Filter == srm.expected
-}
-
-func (srm *SearchRequestMatcher) String() string {
-	return ""
-}
-
 func TestShouldEscapeUserInput(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -685,7 +638,6 @@ func TestShouldEscapeUserInput(t *testing.T) {
 		mockFactory)
 
 	mockClient.EXPECT().
-		// Here we ensure that the input has been correctly escaped.
 		Search(NewSearchRequestMatcher("(|(uid=john=abc)(mail=john=abc))")).
 		Return(&ldap.SearchResult{}, nil)
 
@@ -963,46 +915,6 @@ func TestShouldCombineUsernameFilterAndUsersFilter(t *testing.T) {
 	_, err := provider.getUserProfile(mockClient, "john")
 	require.Error(t, err)
 	assert.EqualError(t, err, "user not found")
-}
-
-//nolint:unparam
-func createSearchResultWithAttributes(attributes ...*ldap.EntryAttribute) *ldap.SearchResult {
-	return &ldap.SearchResult{
-		Entries: []*ldap.Entry{
-			{Attributes: attributes},
-		},
-	}
-}
-
-func createGroupSearchResultModeFilter(name string, groupNames ...string) *ldap.SearchResult {
-	result := &ldap.SearchResult{
-		Entries: make([]*ldap.Entry, len(groupNames)),
-	}
-
-	for i, groupName := range groupNames {
-		result.Entries[i] = &ldap.Entry{Attributes: []*ldap.EntryAttribute{{Name: name, Values: []string{groupName}}}}
-	}
-
-	return result
-}
-
-func createGroupSearchResultModeFilterWithDN(name string, groupNames []string, groupDNs []string) *ldap.SearchResult {
-	if len(groupNames) != len(groupDNs) {
-		panic("input sizes mismatch")
-	}
-
-	result := &ldap.SearchResult{
-		Entries: make([]*ldap.Entry, len(groupNames)),
-	}
-
-	for i, groupName := range groupNames {
-		result.Entries[i] = &ldap.Entry{
-			DN:         groupDNs[i],
-			Attributes: []*ldap.EntryAttribute{{Name: name, Values: []string{groupName}}},
-		}
-	}
-
-	return result
 }
 
 func TestShouldNotCrashWhenGroupsAreNotRetrievedFromLDAP(t *testing.T) {
@@ -2356,9 +2268,6 @@ func TestShouldReturnUsernameFromLDAPSearchModeMemberOfRDN(t *testing.T) {
 		0, 0, false, "(|(CN=admins)(CN=users))", provider.groupsAttributes, nil,
 	)
 
-	// This ensures the filtering works correctly in the following ways:
-	// Item 1 (0th element), has the wrong case.
-	// Item 2 (1st element), has the wrong DN.
 	searchGroups := mockClient.EXPECT().
 		Search(requestGroups).
 		Return(createGroupSearchResultModeFilterWithDN(provider.config.Attributes.GroupName, []string{"admins", "notadmins", "users"}, []string{"CN=ADMINS,OU=groups,DC=example,DC=com", "CN=notadmins,OU=wronggroups,DC=example,DC=com", "CN=users,OU=groups,DC=example,DC=com"}), nil)
@@ -3681,143 +3590,6 @@ func TestShouldClearExtraAttribute(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			testShouldClearExtraAttribute(t, tc.have, tc.err)
 		})
-	}
-}
-
-func testShouldClearExtraAttribute(t *testing.T, have error, expected string) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	config := &schema.AuthenticationBackendLDAP{
-		Address:  testLDAPAddress,
-		User:     "cn=admin,dc=example,dc=com",
-		Password: "password",
-		Attributes: schema.AuthenticationBackendLDAPAttributes{
-			Username:    "uid",
-			Mail:        "mail",
-			DisplayName: "displayName",
-			MemberOf:    "memberOf",
-			Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
-				"pwdReset": {Name: "pwd_reset", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
-			},
-		},
-		UsersFilter:       "uid={input}",
-		AdditionalUsersDN: "ou=users",
-		BaseDN:            "dc=example,dc=com",
-	}
-
-	mockDialer := NewMockLDAPClientDialer(ctrl)
-
-	mockClient := NewMockLDAPClient(ctrl)
-
-	dialURL := mockDialer.EXPECT().DialURL("ldap://127.0.0.1:389", gomock.Any()).Return(mockClient, nil)
-
-	setTimeout := mockClient.EXPECT().SetTimeout(gomock.Eq(time.Second * 0))
-
-	provider := NewLDAPUserProviderWithFactory(config, false, NewStandardLDAPClientFactory(config, nil, mockDialer))
-
-	modifyRequest := ldap.NewModifyRequest(
-		"uid=test,dc=example,dc=com",
-		nil,
-	)
-
-	modifyRequest.Delete("pwdReset", nil)
-
-	dialURLOIDs := mockDialer.EXPECT().DialURL("ldap://127.0.0.1:389", gomock.Any()).Return(mockClient, nil)
-
-	setTimeoutOIDs := mockClient.EXPECT().SetTimeout(gomock.Eq(time.Second * 0))
-
-	clientBindOIDs := mockClient.EXPECT().
-		Bind(gomock.Eq("cn=admin,dc=example,dc=com"), gomock.Eq("password")).
-		Return(nil)
-
-	searchOIDs := mockClient.EXPECT().
-		Search(NewExtendedSearchRequestMatcher("(objectClass=*)", "", ldap.ScopeBaseObject, ldap.NeverDerefAliases, false, []string{ldapObjectClassAttribute, ldapSupportedLDAPVersionAttribute, ldapSupportedExtensionAttribute, ldapSupportedControlAttribute, ldapSupportedFeaturesAttribute, ldapSupportedSASLMechanismsAttribute, ldapVendorNameAttribute, ldapVendorVersionAttribute, ldapDomainFunctionalityAttribute, ldapForestFunctionalityAttribute})).
-		Return(&ldap.SearchResult{
-			Entries: []*ldap.Entry{
-				{
-					DN: "",
-					Attributes: []*ldap.EntryAttribute{
-						{
-							Name:   ldapSupportedExtensionAttribute,
-							Values: []string{},
-						},
-						{
-							Name:   ldapSupportedControlAttribute,
-							Values: []string{},
-						},
-					},
-				},
-			},
-		}, nil)
-
-	dseSearch := mockClient.EXPECT().
-		Search(NewExtendedSearchRequestMatcher("(objectClass=*)", "", ldap.ScopeBaseObject, ldap.NeverDerefAliases, false, []string{ldapObjectClassAttribute, ldapSupportedLDAPVersionAttribute, ldapSupportedExtensionAttribute, ldapSupportedControlAttribute, ldapSupportedFeaturesAttribute, ldapSupportedSASLMechanismsAttribute, ldapVendorNameAttribute, ldapVendorVersionAttribute, ldapDomainFunctionalityAttribute, ldapForestFunctionalityAttribute})).
-		Return(&ldap.SearchResult{
-			Entries: []*ldap.Entry{
-				{
-					DN: "",
-					Attributes: []*ldap.EntryAttribute{
-						{
-							Name:   ldapSupportedExtensionAttribute,
-							Values: []string{},
-						},
-						{
-							Name:   ldapSupportedControlAttribute,
-							Values: []string{},
-						},
-					},
-				},
-			},
-		}, nil)
-
-	clientCloseOIDs := mockClient.EXPECT().Close()
-
-	clientBind := mockClient.EXPECT().
-		Bind(gomock.Eq("cn=admin,dc=example,dc=com"), gomock.Eq("password")).
-		Return(nil)
-
-	clientClose := mockClient.EXPECT().Close()
-
-	searchProfile := mockClient.EXPECT().
-		Search(gomock.Any()).
-		Return(&ldap.SearchResult{
-			Entries: []*ldap.Entry{
-				{
-					DN: "uid=test,dc=example,dc=com",
-					Attributes: []*ldap.EntryAttribute{
-						{
-							Name:   "displayName",
-							Values: []string{"John Doe"},
-						},
-						{
-							Name:   "mail",
-							Values: []string{"test@example.com"},
-						},
-						{
-							Name:   "uid",
-							Values: []string{"John"},
-						},
-					},
-				},
-			},
-		}, nil)
-
-	modify := mockClient.EXPECT().
-		ModifyWithResult(modifyRequest).
-		Return(&ldap.ModifyResult{}, have)
-
-	gomock.InOrder(dialURLOIDs, setTimeoutOIDs, searchOIDs, clientBindOIDs, clientCloseOIDs, dialURL, setTimeout, dseSearch, clientBind, searchProfile, modify, clientClose)
-
-	err := provider.StartupCheck()
-	require.NoError(t, err)
-
-	err = provider.ClearExtraAttribute("john", "pwd_reset")
-
-	if expected == "" {
-		require.NoError(t, err)
-	} else {
-		require.EqualError(t, err, expected)
 	}
 }
 
@@ -7521,7 +7293,6 @@ func TestLDAPUserProviderChangePasswordErrors(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			// can't use mocks package due to circular import (mocks -> authentication, authentication(test) -> mocks).
 			logger := logrus.New()
 			hook := test.NewLocal(logger)
 			logger.SetLevel(logrus.TraceLevel)
@@ -7560,6 +7331,228 @@ func TestLDAPUserProviderChangePasswordErrors(t *testing.T) {
 				assert.Contains(t, entry.Message, tc.expectedLogMsg)
 			}
 		})
+	}
+}
+
+type ExtendedSearchRequestMatcher struct {
+	filter       string
+	baseDN       string
+	scope        int
+	derefAliases int
+	typesOnly    bool
+	attributes   []string
+}
+
+func NewExtendedSearchRequestMatcher(filter, base string, scope, derefAliases int, typesOnly bool, attributes []string) *ExtendedSearchRequestMatcher {
+	return &ExtendedSearchRequestMatcher{filter, base, scope, derefAliases, typesOnly, attributes}
+}
+
+func (e *ExtendedSearchRequestMatcher) Matches(x any) bool {
+	sr := x.(*ldap.SearchRequest)
+
+	if e.filter != sr.Filter || e.baseDN != sr.BaseDN || e.scope != sr.Scope || e.derefAliases != sr.DerefAliases ||
+		e.typesOnly != sr.TypesOnly || utils.IsStringSlicesDifferent(e.attributes, sr.Attributes) {
+		return false
+	}
+
+	return true
+}
+
+func (e *ExtendedSearchRequestMatcher) String() string {
+	return fmt.Sprintf("baseDN: %s, filter %s", e.baseDN, e.filter)
+}
+
+type SearchRequestMatcher struct {
+	expected string
+}
+
+func NewSearchRequestMatcher(expected string) *SearchRequestMatcher {
+	return &SearchRequestMatcher{expected}
+}
+
+func (srm *SearchRequestMatcher) Matches(x any) bool {
+	sr := x.(*ldap.SearchRequest)
+	return sr.Filter == srm.expected
+}
+
+func (srm *SearchRequestMatcher) String() string {
+	return ""
+}
+
+//nolint:unparam
+func createSearchResultWithAttributes(attributes ...*ldap.EntryAttribute) *ldap.SearchResult {
+	return &ldap.SearchResult{
+		Entries: []*ldap.Entry{
+			{Attributes: attributes},
+		},
+	}
+}
+
+func createGroupSearchResultModeFilter(name string, groupNames ...string) *ldap.SearchResult {
+	result := &ldap.SearchResult{
+		Entries: make([]*ldap.Entry, len(groupNames)),
+	}
+
+	for i, groupName := range groupNames {
+		result.Entries[i] = &ldap.Entry{Attributes: []*ldap.EntryAttribute{{Name: name, Values: []string{groupName}}}}
+	}
+
+	return result
+}
+
+func createGroupSearchResultModeFilterWithDN(name string, groupNames []string, groupDNs []string) *ldap.SearchResult {
+	if len(groupNames) != len(groupDNs) {
+		panic("input sizes mismatch")
+	}
+
+	result := &ldap.SearchResult{
+		Entries: make([]*ldap.Entry, len(groupNames)),
+	}
+
+	for i, groupName := range groupNames {
+		result.Entries[i] = &ldap.Entry{
+			DN:         groupDNs[i],
+			Attributes: []*ldap.EntryAttribute{{Name: name, Values: []string{groupName}}},
+		}
+	}
+
+	return result
+}
+
+func testShouldClearExtraAttribute(t *testing.T, have error, expected string) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	config := &schema.AuthenticationBackendLDAP{
+		Address:  testLDAPAddress,
+		User:     "cn=admin,dc=example,dc=com",
+		Password: "password",
+		Attributes: schema.AuthenticationBackendLDAPAttributes{
+			Username:    "uid",
+			Mail:        "mail",
+			DisplayName: "displayName",
+			MemberOf:    "memberOf",
+			Extra: map[string]schema.AuthenticationBackendLDAPAttributesAttribute{
+				"pwdReset": {Name: "pwd_reset", AuthenticationBackendExtraAttribute: schema.AuthenticationBackendExtraAttribute{ValueType: "string"}},
+			},
+		},
+		UsersFilter:       "uid={input}",
+		AdditionalUsersDN: "ou=users",
+		BaseDN:            "dc=example,dc=com",
+	}
+
+	mockDialer := NewMockLDAPClientDialer(ctrl)
+
+	mockClient := NewMockLDAPClient(ctrl)
+
+	dialURL := mockDialer.EXPECT().DialURL("ldap://127.0.0.1:389", gomock.Any()).Return(mockClient, nil)
+
+	setTimeout := mockClient.EXPECT().SetTimeout(gomock.Eq(time.Second * 0))
+
+	provider := NewLDAPUserProviderWithFactory(config, false, NewStandardLDAPClientFactory(config, nil, mockDialer))
+
+	modifyRequest := ldap.NewModifyRequest(
+		"uid=test,dc=example,dc=com",
+		nil,
+	)
+
+	modifyRequest.Delete("pwdReset", nil)
+
+	dialURLOIDs := mockDialer.EXPECT().DialURL("ldap://127.0.0.1:389", gomock.Any()).Return(mockClient, nil)
+
+	setTimeoutOIDs := mockClient.EXPECT().SetTimeout(gomock.Eq(time.Second * 0))
+
+	clientBindOIDs := mockClient.EXPECT().
+		Bind(gomock.Eq("cn=admin,dc=example,dc=com"), gomock.Eq("password")).
+		Return(nil)
+
+	searchOIDs := mockClient.EXPECT().
+		Search(NewExtendedSearchRequestMatcher("(objectClass=*)", "", ldap.ScopeBaseObject, ldap.NeverDerefAliases, false, []string{ldapObjectClassAttribute, ldapSupportedLDAPVersionAttribute, ldapSupportedExtensionAttribute, ldapSupportedControlAttribute, ldapSupportedFeaturesAttribute, ldapSupportedSASLMechanismsAttribute, ldapVendorNameAttribute, ldapVendorVersionAttribute, ldapDomainFunctionalityAttribute, ldapForestFunctionalityAttribute})).
+		Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				{
+					DN: "",
+					Attributes: []*ldap.EntryAttribute{
+						{
+							Name:   ldapSupportedExtensionAttribute,
+							Values: []string{},
+						},
+						{
+							Name:   ldapSupportedControlAttribute,
+							Values: []string{},
+						},
+					},
+				},
+			},
+		}, nil)
+
+	dseSearch := mockClient.EXPECT().
+		Search(NewExtendedSearchRequestMatcher("(objectClass=*)", "", ldap.ScopeBaseObject, ldap.NeverDerefAliases, false, []string{ldapObjectClassAttribute, ldapSupportedLDAPVersionAttribute, ldapSupportedExtensionAttribute, ldapSupportedControlAttribute, ldapSupportedFeaturesAttribute, ldapSupportedSASLMechanismsAttribute, ldapVendorNameAttribute, ldapVendorVersionAttribute, ldapDomainFunctionalityAttribute, ldapForestFunctionalityAttribute})).
+		Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				{
+					DN: "",
+					Attributes: []*ldap.EntryAttribute{
+						{
+							Name:   ldapSupportedExtensionAttribute,
+							Values: []string{},
+						},
+						{
+							Name:   ldapSupportedControlAttribute,
+							Values: []string{},
+						},
+					},
+				},
+			},
+		}, nil)
+
+	clientCloseOIDs := mockClient.EXPECT().Close()
+
+	clientBind := mockClient.EXPECT().
+		Bind(gomock.Eq("cn=admin,dc=example,dc=com"), gomock.Eq("password")).
+		Return(nil)
+
+	clientClose := mockClient.EXPECT().Close()
+
+	searchProfile := mockClient.EXPECT().
+		Search(gomock.Any()).
+		Return(&ldap.SearchResult{
+			Entries: []*ldap.Entry{
+				{
+					DN: "uid=test,dc=example,dc=com",
+					Attributes: []*ldap.EntryAttribute{
+						{
+							Name:   "displayName",
+							Values: []string{"John Doe"},
+						},
+						{
+							Name:   "mail",
+							Values: []string{"test@example.com"},
+						},
+						{
+							Name:   "uid",
+							Values: []string{"John"},
+						},
+					},
+				},
+			},
+		}, nil)
+
+	modify := mockClient.EXPECT().
+		ModifyWithResult(modifyRequest).
+		Return(&ldap.ModifyResult{}, have)
+
+	gomock.InOrder(dialURLOIDs, setTimeoutOIDs, searchOIDs, clientBindOIDs, clientCloseOIDs, dialURL, setTimeout, dseSearch, clientBind, searchProfile, modify, clientClose)
+
+	err := provider.StartupCheck()
+	require.NoError(t, err)
+
+	err = provider.ClearExtraAttribute("john", "pwd_reset")
+
+	if expected == "" {
+		require.NoError(t, err)
+	} else {
+		require.EqualError(t, err, expected)
 	}
 }
 

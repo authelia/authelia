@@ -15,14 +15,22 @@ import (
 	"github.com/valyala/fasthttp"
 )
 
-func NewRequestMethodScenario() *RequestMethodScenario {
-	return &RequestMethodScenario{}
+func TestRunRequestMethod(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping suite test in short mode")
+	}
+
+	suite.Run(t, NewRequestMethodScenario())
 }
 
 type RequestMethodScenario struct {
 	suite.Suite
 
 	client *http.Client
+}
+
+func NewRequestMethodScenario() *RequestMethodScenario {
+	return &RequestMethodScenario{}
 }
 
 func (s *RequestMethodScenario) SetupSuite() {
@@ -94,12 +102,4 @@ func (s *RequestMethodScenario) TestShouldRespondWithAppropriateResponseWithMeth
 			s.Assert().Len(data, 0)
 		})
 	}
-}
-
-func TestRunRequestMethod(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping suite test in short mode")
-	}
-
-	suite.Run(t, NewRequestMethodScenario())
 }

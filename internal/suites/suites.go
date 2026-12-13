@@ -46,10 +46,3 @@ type BaseSuite struct {
 
 	Name string
 }
-
-// CommandSuite is a command line interface suite.
-type CommandSuite struct {
-	*BaseSuite
-
-	*DockerEnvironment
-}

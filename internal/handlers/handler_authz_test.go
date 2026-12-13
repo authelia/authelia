@@ -38,6 +38,45 @@ import (
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
+func TestAuthzGetForbiddenRedirectionURL(t *testing.T) {
+	object := authorization.Object{
+		URL:    &url.URL{Scheme: "https", Host: "deny.example.com", Path: "/secret.html"},
+		Method: fasthttp.MethodGet,
+	}
+
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+	}{
+		{"ShouldReturnNilWithoutAutheliaURL", "", ""},
+		{"ShouldJoinRootPath", "https://auth.example.com", "https://auth.example.com/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
+		{"ShouldJoinBasePath", "https://example.com/authelia", "https://example.com/authelia/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
+		{"ShouldJoinBasePathWithTrailingSlash", "https://example.com/authelia/", "https://example.com/authelia/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var autheliaURL *url.URL
+
+			if tc.have != "" {
+				var err error
+
+				autheliaURL, err = url.ParseRequestURI(tc.have)
+				require.NoError(t, err)
+			}
+
+			actual := (&Authz{}).getForbiddenRedirectionURL(&object, autheliaURL)
+
+			if tc.expected == "" {
+				assert.Nil(t, actual)
+			} else {
+				assert.Equal(t, tc.expected, actual.String())
+			}
+		})
+	}
+}
+
 type AuthzSuite struct {
 	suite.Suite
 
@@ -171,6 +210,169 @@ func (s *AuthzSuite) BuilderWithProxyAuthorizationBasicSchemeCached() (builder *
 	}
 
 	return nil
+}
+
+func (s *AuthzSuite) doBasicSchemePasswordAttempt(password string, check bool) (response authzBasicSchemeResponse) {
+	authz := s.BuilderWithBearerScheme().Build()
+
+	delayer := &testDelayer{}
+
+	for _, strategy := range authz.strategies {
+		switch v := strategy.(type) {
+		case *HeaderAuthnStrategy:
+			v.delay = delayer
+		case *HeaderLegacyAuthnStrategy:
+			v.delay = delayer
+		}
+	}
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic "+base64.StdEncoding.EncodeToString([]byte("john:"+password)))
+
+	attempt := model.AuthenticationAttempt{
+		Time:          mock.Ctx.Providers.Clock.Now(),
+		Successful:    false,
+		Banned:        false,
+		Username:      "john",
+		Type:          regulation.AuthType1FA,
+		RemoteIP:      model.NewNullIP(mock.Ctx.RemoteIP()),
+		RequestURI:    "https://one-factor.example.com",
+		RequestMethod: fasthttp.MethodGet,
+	}
+
+	calls := []any{
+		mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil),
+		mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),
+		mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq("john")).Return(nil, nil),
+	}
+
+	if check {
+		calls = append(calls, mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq(password)).Return(false, nil))
+	}
+
+	calls = append(calls, mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil))
+
+	gomock.InOrder(calls...)
+
+	handleAuthzRequest(authz, mock.Ctx)
+
+	s.True(delayer.cached)
+	s.False(delayer.successful)
+
+	return authzBasicSchemeResponse{
+		status:            mock.Ctx.Response.StatusCode(),
+		body:              string(mock.Ctx.Response.Body()),
+		contentType:       string(mock.Ctx.Response.Header.ContentType()),
+		location:          string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)),
+		wwwAuthenticate:   string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)),
+		proxyAuthenticate: string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderProxyAuthenticate)),
+	}
+}
+
+func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target, strategy string, permitted, resource []string) (statusCode int) {
+	authz := s.BuilderWithBearerScheme().Build()
+
+	s.ApplyTestDelayer(authz)
+
+	mock := mocks.NewMockAutheliaCtx(s.T())
+
+	defer mock.Close()
+
+	setUpMockClock(mock)
+
+	targetURI := s.RequireParseRequestURI(target)
+
+	mock.Ctx.Configuration.IdentityProviders = schema.IdentityProviders{
+		OIDC: &schema.IdentityProvidersOpenIDConnect{
+			HMACSecret: "abcdefghijklmnopqrstuvwxyz123456",
+			Discovery: schema.IdentityProvidersOpenIDConnectDiscovery{
+				BearerAuthorization: true,
+			},
+			Clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{
+					ID:                  "test-ccs-client",
+					Scopes:              []string{oidc.ScopeAutheliaBearerAuthz},
+					Resource:            permitted,
+					ResourceStrategy:    strategy,
+					GrantTypes:          []string{oidc.GrantTypeClientCredentials},
+					AuthorizationPolicy: "one_factor",
+				},
+			},
+		},
+	}
+
+	mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(&mock.Ctx.Configuration, mock.StorageMock, mock.Ctx.Providers.Templates)
+
+	client, err := mock.Ctx.Providers.OpenIDConnect.GetRegisteredClient(mock.Ctx, "test-ccs-client")
+	s.Require().NoError(err)
+
+	now := mock.Ctx.Providers.Clock.Now()
+
+	session := &oidc.Session{
+		ClientID:          "test-ccs-client",
+		ClientCredentials: true,
+		DefaultSession: &openid.DefaultSession{
+			Headers: &fjwt.Headers{Extra: map[string]any{}},
+			Claims: &fjwt.IDTokenClaims{
+				Issuer:   "https://auth.example.com",
+				Subject:  "test-ccs-client",
+				IssuedAt: fjwt.NewNumericDate(now),
+				Extra:    map[string]any{},
+			},
+			RequestedAt: now,
+		},
+	}
+
+	requester := &oauthelia2.AccessRequest{
+		GrantTypes: oauthelia2.Arguments{oidc.GrantTypeClientCredentials},
+		Request: oauthelia2.Request{
+			ID:                "request-ccs-resource",
+			RequestedAt:       now,
+			Client:            client,
+			RequestedScope:    oauthelia2.Arguments{oidc.ScopeAutheliaBearerAuthz},
+			GrantedScope:      oauthelia2.Arguments{oidc.ScopeAutheliaBearerAuthz},
+			RequestedResource: oauthelia2.Arguments(resource),
+			GrantedResource:   oauthelia2.Arguments(resource),
+			Session:           session,
+			Form:              url.Values{},
+		},
+	}
+
+	token, signature, err := mock.Ctx.Providers.OpenIDConnect.Strategy.Core.GenerateAccessToken(mock.Ctx, requester)
+	s.Require().NoError(err)
+
+	oauthSession, err := model.NewOAuth2SessionFromRequest(signature, requester)
+	s.Require().NoError(err)
+
+	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
+
+	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
+
+	mock.StorageMock.EXPECT().
+		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
+		Return(oauthSession, nil)
+
+	handleAuthzRequest(authz, mock.Ctx)
+
+	return mock.Ctx.Response.StatusCode()
+}
+
+func (s *AuthzSuite) ExpectedBearerRejectionStatusCode() (statusCode int) {
+	switch s.implementation {
+	case AuthzImplAuthRequest, AuthzImplLegacy:
+		return fasthttp.StatusUnauthorized
+	default:
+		return fasthttp.StatusProxyAuthRequired
+	}
 }
 
 func (s *AuthzSuite) TestShouldNotBeAbleToParseBasicAuth() {
@@ -884,72 +1086,6 @@ func (s *AuthzSuite) TestShouldTreatPasswordTooLongAsIncorrectUsingBasicScheme()
 	}
 }
 
-func (s *AuthzSuite) doBasicSchemePasswordAttempt(password string, check bool) (response authzBasicSchemeResponse) {
-	authz := s.BuilderWithBearerScheme().Build()
-
-	delayer := &testDelayer{}
-
-	for _, strategy := range authz.strategies {
-		switch v := strategy.(type) {
-		case *HeaderAuthnStrategy:
-			v.delay = delayer
-		case *HeaderLegacyAuthnStrategy:
-			v.delay = delayer
-		}
-	}
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	targetURI := s.RequireParseRequestURI("https://one-factor.example.com")
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Basic "+base64.StdEncoding.EncodeToString([]byte("john:"+password)))
-
-	attempt := model.AuthenticationAttempt{
-		Time:          mock.Ctx.Providers.Clock.Now(),
-		Successful:    false,
-		Banned:        false,
-		Username:      "john",
-		Type:          regulation.AuthType1FA,
-		RemoteIP:      model.NewNullIP(mock.Ctx.RemoteIP()),
-		RequestURI:    "https://one-factor.example.com",
-		RequestMethod: fasthttp.MethodGet,
-	}
-
-	calls := []any{
-		mock.UserProviderMock.EXPECT().GetDetailsCached(gomock.Eq("john")).Return(&authentication.UserDetails{Username: "john"}, nil),
-		mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil),
-		mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq("john")).Return(nil, nil),
-	}
-
-	if check {
-		calls = append(calls, mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq("john"), gomock.Eq(password)).Return(false, nil))
-	}
-
-	calls = append(calls, mock.StorageMock.EXPECT().AppendAuthenticationLog(gomock.Eq(mock.Ctx), gomock.Eq(attempt)).Return(nil))
-
-	gomock.InOrder(calls...)
-
-	handleAuthzRequest(authz, mock.Ctx)
-
-	s.True(delayer.cached)
-	s.False(delayer.successful)
-
-	return authzBasicSchemeResponse{
-		status:            mock.Ctx.Response.StatusCode(),
-		body:              string(mock.Ctx.Response.Body()),
-		contentType:       string(mock.Ctx.Response.Header.ContentType()),
-		location:          string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)),
-		wwwAuthenticate:   string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderWWWAuthenticate)),
-		proxyAuthenticate: string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderProxyAuthenticate)),
-	}
-}
-
 func (s *AuthzSuite) TestShouldRejectBannedUserUsingBasicScheme() {
 	if s.setRequest == nil {
 		s.T().Skip()
@@ -1488,103 +1624,6 @@ func (s *AuthzSuite) TestShouldRejectBearerSchemeClientCredentialsWithoutBearerA
 		s.Equal(fasthttp.StatusUnauthorized, mock.Ctx.Response.StatusCode())
 	default:
 		s.Equal(fasthttp.StatusProxyAuthRequired, mock.Ctx.Response.StatusCode())
-	}
-}
-
-func (s *AuthzSuite) bearerSchemeClientCredentialsResourceScenario(target, strategy string, permitted, resource []string) (statusCode int) {
-	authz := s.BuilderWithBearerScheme().Build()
-
-	s.ApplyTestDelayer(authz)
-
-	mock := mocks.NewMockAutheliaCtx(s.T())
-
-	defer mock.Close()
-
-	setUpMockClock(mock)
-
-	targetURI := s.RequireParseRequestURI(target)
-
-	mock.Ctx.Configuration.IdentityProviders = schema.IdentityProviders{
-		OIDC: &schema.IdentityProvidersOpenIDConnect{
-			HMACSecret: "abcdefghijklmnopqrstuvwxyz123456",
-			Discovery: schema.IdentityProvidersOpenIDConnectDiscovery{
-				BearerAuthorization: true,
-			},
-			Clients: []schema.IdentityProvidersOpenIDConnectClient{
-				{
-					ID:                  "test-ccs-client",
-					Scopes:              []string{oidc.ScopeAutheliaBearerAuthz},
-					Resource:            permitted,
-					ResourceStrategy:    strategy,
-					GrantTypes:          []string{oidc.GrantTypeClientCredentials},
-					AuthorizationPolicy: "one_factor",
-				},
-			},
-		},
-	}
-
-	mock.Ctx.Providers.OpenIDConnect = oidc.NewOpenIDConnectProvider(&mock.Ctx.Configuration, mock.StorageMock, mock.Ctx.Providers.Templates)
-
-	client, err := mock.Ctx.Providers.OpenIDConnect.GetRegisteredClient(mock.Ctx, "test-ccs-client")
-	s.Require().NoError(err)
-
-	now := mock.Ctx.Providers.Clock.Now()
-
-	session := &oidc.Session{
-		ClientID:          "test-ccs-client",
-		ClientCredentials: true,
-		DefaultSession: &openid.DefaultSession{
-			Headers: &fjwt.Headers{Extra: map[string]any{}},
-			Claims: &fjwt.IDTokenClaims{
-				Issuer:   "https://auth.example.com",
-				Subject:  "test-ccs-client",
-				IssuedAt: fjwt.NewNumericDate(now),
-				Extra:    map[string]any{},
-			},
-			RequestedAt: now,
-		},
-	}
-
-	requester := &oauthelia2.AccessRequest{
-		GrantTypes: oauthelia2.Arguments{oidc.GrantTypeClientCredentials},
-		Request: oauthelia2.Request{
-			ID:                "request-ccs-resource",
-			RequestedAt:       now,
-			Client:            client,
-			RequestedScope:    oauthelia2.Arguments{oidc.ScopeAutheliaBearerAuthz},
-			GrantedScope:      oauthelia2.Arguments{oidc.ScopeAutheliaBearerAuthz},
-			RequestedResource: oauthelia2.Arguments(resource),
-			GrantedResource:   oauthelia2.Arguments(resource),
-			Session:           session,
-			Form:              url.Values{},
-		},
-	}
-
-	token, signature, err := mock.Ctx.Providers.OpenIDConnect.Strategy.Core.GenerateAccessToken(mock.Ctx, requester)
-	s.Require().NoError(err)
-
-	oauthSession, err := model.NewOAuth2SessionFromRequest(signature, requester)
-	s.Require().NoError(err)
-
-	s.setRequest(mock.Ctx, fasthttp.MethodGet, targetURI, true, false)
-
-	mock.Ctx.Request.Header.Set(fasthttp.HeaderProxyAuthorization, "Bearer "+token)
-
-	mock.StorageMock.EXPECT().
-		LoadOAuth2Session(gomock.Any(), gomock.Eq(storage.OAuth2SessionTypeAccessToken), gomock.Eq(signature)).
-		Return(oauthSession, nil)
-
-	handleAuthzRequest(authz, mock.Ctx)
-
-	return mock.Ctx.Response.StatusCode()
-}
-
-func (s *AuthzSuite) ExpectedBearerRejectionStatusCode() (statusCode int) {
-	switch s.implementation {
-	case AuthzImplAuthRequest, AuthzImplLegacy:
-		return fasthttp.StatusUnauthorized
-	default:
-		return fasthttp.StatusProxyAuthRequired
 	}
 }
 
@@ -3446,45 +3485,6 @@ func (s *AuthzSuite) TestShouldHandleForbiddenCookieSessionWithAccessDeniedRedir
 
 	s.Equal(fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
 	s.Equal("", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
-}
-
-func TestAuthzGetForbiddenRedirectionURL(t *testing.T) {
-	object := authorization.Object{
-		URL:    &url.URL{Scheme: "https", Host: "deny.example.com", Path: "/secret.html"},
-		Method: fasthttp.MethodGet,
-	}
-
-	testCases := []struct {
-		name     string
-		have     string
-		expected string
-	}{
-		{"ShouldReturnNilWithoutAutheliaURL", "", ""},
-		{"ShouldJoinRootPath", "https://auth.example.com", "https://auth.example.com/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
-		{"ShouldJoinBasePath", "https://example.com/authelia", "https://example.com/authelia/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
-		{"ShouldJoinBasePathWithTrailingSlash", "https://example.com/authelia/", "https://example.com/authelia/error?ec=forbidden&rd=https%3A%2F%2Fdeny.example.com%2Fsecret.html&rm=GET"},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			var autheliaURL *url.URL
-
-			if tc.have != "" {
-				var err error
-
-				autheliaURL, err = url.ParseRequestURI(tc.have)
-				require.NoError(t, err)
-			}
-
-			actual := (&Authz{}).getForbiddenRedirectionURL(&object, autheliaURL)
-
-			if tc.expected == "" {
-				assert.Nil(t, actual)
-			} else {
-				assert.Equal(t, tc.expected, actual.String())
-			}
-		})
-	}
 }
 
 type urlpair struct {
