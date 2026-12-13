@@ -717,7 +717,8 @@ either implemented, have our eye on, or are refusing to implement.
     The Security Profile and Message Signing test plans of the OpenID Foundation conformance suite pass in full against
     Authelia, both with `private_key_jwt` client authentication and DPoP sender-constrained tokens, and with
     `tls_client_auth` client authentication and certificate-bound tokens. See the
-    [FAPI 2.0 Security Profile](fapi-2.0-security-profile.md) guide for the configuration these plans are run against.
+    [FAPI 2.0](security-profiles.md#fapi2) section of the [Security Profiles](security-profiles.md) guide for the
+    configuration these plans are run against.
 
 [^7]:
     The Attacker Model is not implemented directly. It defines the threats the Security Profile is designed to protect

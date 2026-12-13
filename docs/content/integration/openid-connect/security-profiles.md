@@ -3,13 +3,13 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-title: "FAPI 2.0 Security Profile"
-description: "A guide on configuring Authelia as an OpenID Connect 1.0 Provider which meets the FAPI 2.0 Security Profile."
-summary: "The provider and client settings which make up a FAPI 2.0 Security Profile deployment."
+title: "Security Profiles"
+description: "A guide on configuring Authelia as an OpenID Connect 1.0 Provider which meets the OpenID Foundation FAPI security profiles."
+summary: "The provider and client settings which make up a deployment that meets each of the supported FAPI security profiles."
 date: 2026-12-12T00:00:00+11:00
 draft: false
 images: []
-weight: 613
+weight: 614
 toc: true
 seo:
   title: "" # custom title (optional)
@@ -18,15 +18,25 @@ seo:
   noindex: false # false (default) or true
 ---
 
-The [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html) is a profile of OAuth 2.0
-which places additional requirements on the authorization server, the client, and how they interact. This page lists the
-settings which make up a deployment of Authelia that meets it.
+The OpenID Foundation [FAPI] working group publishes security profiles of OAuth 2.0 and OpenID Connect 1.0 which place
+additional requirements on the authorization server, the client, and how they interact. This page lists the settings
+which make up a deployment of Authelia that meets each of the supported profiles.
 
-The configuration on this page is exercised by the `OIDCConformanceFAPI2` integration suite, which runs the OpenID
-Foundation conformance suite `fapi2-security-profile-final-test-plan` and `fapi2-message-signing-final-test-plan` against
-Authelia. This is testing of the profiles and is not a claim of certification.
+| Profile                   | Specification                     | Conformance Test Plan                    | Section            |
+| ------------------------- | --------------------------------- | ---------------------------------------- | ------------------ |
+| FAPI 2.0 Security Profile | [FAPI 2.0 Security Profile Final] | `fapi2-security-profile-final-test-plan` | [FAPI 2.0](#fapi2) |
+| FAPI 2.0 Message Signing  | [FAPI 2.0 Message Signing Final]  | `fapi2-message-signing-final-test-plan`  | [FAPI 2.0](#fapi2) |
 
-## Supported Variants
+The configuration on this page is exercised by integration suites which run the OpenID Foundation conformance suite test
+plans against Authelia. This is testing of the profiles and is not a claim of certification.
+
+## FAPI 2.0 {#fapi2}
+
+FAPI 2.0 is made up of the [FAPI 2.0 Security Profile Final], and [FAPI 2.0 Message Signing Final] which extends it with
+signed authorization requests and responses. The configuration in this section is exercised by the
+`OIDCConformanceFAPI2` integration suite.
+
+### Supported Variants {#fapi2-supported-variants}
 
 The suite tests the following two variants of both plans:
 
@@ -39,20 +49,17 @@ The suite tests the following two variants of both plans:
 | OpenID                     | `openid_connect`  | `openid_connect` |
 
 The `mtls` client authentication type is the `tls_client_auth` method, and the `mtls` sender constraining is certificate
-bound access tokens, both of [RFC8705]. See [Mutual TLS](#mutual-tls). Other combinations of these variants, such as
+bound access tokens, both of [RFC8705]. See [Mutual TLS](#fapi2-mutual-tls). Other combinations of these variants, such as
 `private_key_jwt` client authentication with `mtls` sender constraining, are not tested.
 
 The Security Profile plan itself fixes the FAPI Authorization Request Method as `unsigned` and the FAPI Response Mode as
 `plain_response`. The Message Signing plan is run with `signed_non_repudiation` and `jarm` respectively, see
-[Message Signing](#message-signing).
+[Message Signing](#fapi2-message-signing).
 
-The following are not supported:
+The `plain_oauth` variant is not supported, as the userinfo endpoint requires the `openid` scope and Authelia has no
+other protected resource to call.
 
-- HTTP message signatures.
-- The `plain_oauth` variant, as the userinfo endpoint requires the `openid` scope and Authelia has no other protected
-  resource to call.
-
-## Provider Configuration
+### Provider Configuration {#fapi2-provider-configuration}
 
 {{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
 The `enforce_pkce`, `require_pushed_authorization_requests`, `require_pushed_authorization_requests_redirect_uri`,
@@ -102,7 +109,7 @@ identity_providers:
 | [dpop](../../configuration/identity-providers/openid-connect/provider.md#dpop)                                                                                             | Section 5.3.2.1 requires sender constrained access tokens. Enabling and enforcing DPoP, along with the server provided nonce, does this.  |
 | [jwks](../../configuration/identity-providers/openid-connect/provider.md#jwks)                                                                                             | Section 5.4 does not permit `RS256` for FAPI clients, so a separate `PS256` key is needed for their ID Tokens, alongside the `RS256` key. |
 
-When the [Mutual TLS](#mutual-tls) variant is used alongside DPoP the `enforced` option of `dpop` must be `false`, as it
+When the [Mutual TLS](#fapi2-mutual-tls) variant is used alongside DPoP the `enforced` option of `dpop` must be `false`, as it
 would require a DPoP proof from the Mutual TLS clients, and each DPoP client must set `dpop_bound_access_tokens` instead.
 
 The `RS256` key remains mandatory as it is required by OpenID Connect 1.0, while FAPI clients pin
@@ -112,7 +119,7 @@ The [enable_client_assertion_legacy_audience](../../configuration/identity-provi
 option must remain `false`, which is the default, so that client assertions are only accepted with the Issuer as the
 audience.
 
-## Client Configuration
+### Client Configuration {#fapi2-client-configuration}
 
 ```yaml {title="configuration.yml"}
 identity_providers:
@@ -177,11 +184,11 @@ set to `true`. An assertion without the header is treated as having the `JWT` ty
 must also include `JWT`, alongside `client-authentication+jwt`. Only enable these for clients which cannot be configured
 to send the header.
 
-## Message Signing
+### Message Signing {#fapi2-message-signing}
 
-[FAPI 2.0 Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html) extends the Security Profile with
-signed authorization requests (JAR) and signed authorization responses (JARM). It requires the same provider
-configuration, and the following options in addition to the [Client Configuration](#client-configuration) above:
+[FAPI 2.0 Message Signing Final] extends the Security Profile with signed authorization requests (JAR) and signed
+authorization responses (JARM). It requires the same provider configuration, and the following options in addition to
+the [Client Configuration](#fapi2-client-configuration) above:
 
 ```yaml {title="configuration.yml"}
 identity_providers:
@@ -212,7 +219,7 @@ Foundation conformance suite, are rejected unless the client is configured with
 [request_object_jwt_validation_header_allow_empty_type](../../configuration/identity-providers/openid-connect/clients.md#request_object_jwt_validation_header_allow_empty_type)
 set to `true`. Only enable this for clients which cannot be configured to send the header.
 
-## Mutual TLS
+### Mutual TLS {#fapi2-mutual-tls}
 
 The Mutual TLS variant authenticates clients with the `tls_client_auth` method and binds their access tokens to the
 client certificate, as described by [RFC8705]. The TLS connection is terminated by the proxy in front of Authelia, which
@@ -257,8 +264,8 @@ identity_providers:
 | [endpoint_aliases](../../configuration/identity-providers/openid-connect/provider.md#endpoint_aliases) | The base URL of the hostname which requests the client certificate, advertised in `mtls_endpoint_aliases`.     |
 
 The clients use the following options in place of the `private_key_jwt` and DPoP options of the
-[Client Configuration](#client-configuration) above. The `jwks` are still required for the
-[Message Signing](#message-signing) plan, as the client signs its Request Objects with them.
+[Client Configuration](#fapi2-client-configuration) above. The `jwks` are still required for the
+[Message Signing](#fapi2-message-signing) plan, as the client signs its Request Objects with them.
 
 ```yaml {title="configuration.yml"}
 identity_providers:
@@ -280,7 +287,7 @@ The certificate header must be removed by the proxy on every other hostname and 
 including the authorization subrequests of protected applications, as a request through any of them also comes from the
 trusted proxy.
 
-## Transport Layer Security
+### Transport Layer Security {#fapi2-transport-layer-security}
 
 Section 5.2.2 only permits the [BCP 195] recommended cipher suites when TLS 1.2 is used. The TLS connection is
 terminated by the proxy in front of Authelia, so the proxy must be configured to only offer TLS 1.2 and TLS 1.3 and,
@@ -293,7 +300,7 @@ ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384;
 ssl_prefer_server_ciphers on;
 ```
 
-## Refresh Tokens
+### Refresh Tokens {#fapi2-refresh-tokens}
 
 Section 5.3.2.1 does not permit refresh token rotation except in extraordinary circumstances. Authelia rotates refresh
 tokens by default, so FAPI clients should set
@@ -304,4 +311,7 @@ is not a substitute: its maximum of `10 seconds` is shorter than the OpenID Foun
 it reuses a rotated refresh token.
 
 [BCP 195]: https://www.rfc-editor.org/info/bcp195
+[FAPI]: https://openid.net/wg/fapi/
+[FAPI 2.0 Security Profile Final]: https://openid.net/specs/fapi-security-profile-2_0-final.html
+[FAPI 2.0 Message Signing Final]: https://openid.net/specs/fapi-message-signing-2_0-final.html
 [RFC8705]: https://datatracker.ietf.org/doc/html/rfc8705
