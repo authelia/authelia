@@ -485,7 +485,8 @@ Clients which push their authorization requests also set `require_pushed_authori
 When [mtls](../../configuration/identity-providers/openid-connect/provider.md#mtls) is enabled and an endpoint alias is
 configured for the issuer, a `private_key_jwt` client assertion may also use the token endpoint or the pushed
 authorization request endpoint of that alias as its audience, in addition to the issuer and those endpoints of the
-issuer.
+issuer. A client held to a FAPI 1.0 profile may carry its audience alone or within an array, and at the pushed
+authorization request endpoint it may also use the token endpoint as its audience, as RFC 9126 requires.
 
 The OpenID Foundation conformance suite sends request objects and client assertions without the JWT `typ` header, so the
 suite clients also enable the
