@@ -5,6 +5,9 @@
 ---
 services:
   authelia-backend:
+    environment:
+      X_AUTHELIA_CONFIG_FILTERS: 'template'
+      SUITE_SUBNET: '${SUITE_SUBNET:-192.168.240}'
     volumes:
       - './Traefik/configuration.yml:/config/configuration.yml'
       - './Traefik/users.yml:/config/users.yml'
@@ -12,4 +15,12 @@ services:
       - './Traefik/logo.png:/config/assets/logo.png'
       - './common/pki:/pki'
       - './common/pki/public.crt:/certs/public.crt'
+    labels:
+      traefik.http.routers.authelia_mtls.rule: 'Host(`mtls.example.com`)'
+      traefik.http.routers.authelia_mtls.entrypoints: 'https'
+      traefik.http.routers.authelia_mtls.tls: 'true'
+      traefik.http.routers.authelia_mtls.tls.options: 'mtls@file'
+      traefik.http.routers.authelia_mtls.middlewares: 'authelia-mtls-certificate'
+      traefik.http.routers.authelia_mtls.service: 'authelia_backend'
+      traefik.http.middlewares.authelia-mtls-certificate.passtlsclientcert.pem: 'true'
 ...

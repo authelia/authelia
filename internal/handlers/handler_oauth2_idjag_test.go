@@ -854,7 +854,7 @@ func mustGetTestOIDCIDJAGRedeemStoredLevel(t *testing.T, mock *mocks.MockAutheli
 
 	object := authorization.NewObject(target, fasthttp.MethodGet)
 
-	username, _, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil)
+	username, _, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil, nil)
 
 	require.NoError(t, err)
 	assert.False(t, ccs)
@@ -1444,7 +1444,7 @@ func TestOAuth2IDJAGRedeemAuditLog(t *testing.T) {
 
 		code, _ := doTestOIDCTokenExchange(t, mock, values)
 
-		require.Equal(t, http.StatusUnauthorized, code)
+		require.Equal(t, http.StatusBadRequest, code)
 
 		assert.Empty(t, getTestOIDCIDJAGRedeemAuditEntries(mock))
 	})

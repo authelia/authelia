@@ -2664,7 +2664,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'none', 'client_secret_post', 'client_secret_basic', 'private_key_jwt', or 'client_secret_jwt' but it's configured as 'client_credentials'",
+				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'none', 'client_secret_post', 'client_secret_basic', 'private_key_jwt', 'client_secret_jwt', 'tls_client_auth', or 'self_signed_tls_client_auth' but it's configured as 'client_credentials'",
 			},
 		},
 		{
@@ -2716,7 +2716,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'client_secret_post', 'client_secret_basic', or 'private_key_jwt' when configured as the confidential client type unless it only includes implicit flow response types such as 'id_token', 'token', and 'id_token token' but it's configured as 'none'",
+				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'client_secret_post', 'client_secret_basic', 'private_key_jwt', 'tls_client_auth', or 'self_signed_tls_client_auth' when configured as the confidential client type unless it only includes implicit flow response types such as 'id_token', 'token', and 'id_token token' but it's configured as 'none'",
 				"identity_providers: oidc: clients: client 'test': option 'client_secret' is required to be empty when option 'token_endpoint_auth_method' is configured as 'none'",
 			},
 		},
@@ -2742,7 +2742,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'client_secret_post', 'client_secret_basic', or 'private_key_jwt' when configured as the confidential client type unless it only includes implicit flow response types such as 'id_token', 'token', and 'id_token token' but it's configured as 'none'",
+				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'client_secret_post', 'client_secret_basic', 'private_key_jwt', 'tls_client_auth', or 'self_signed_tls_client_auth' when configured as the confidential client type unless it only includes implicit flow response types such as 'id_token', 'token', and 'id_token token' but it's configured as 'none'",
 				"identity_providers: oidc: clients: client 'test': option 'client_secret' is required to be empty when option 'token_endpoint_auth_method' is configured as 'none'",
 			},
 		},
@@ -5333,7 +5333,7 @@ func TestValidateOIDCClientTokenEndpointAuthMethod(t *testing.T) {
 			false,
 			"abc",
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'none', 'client_secret_post', 'client_secret_basic', 'private_key_jwt', or 'client_secret_jwt' but it's configured as 'abc'",
+				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'none', 'client_secret_post', 'client_secret_basic', 'private_key_jwt', 'client_secret_jwt', 'tls_client_auth', or 'self_signed_tls_client_auth' but it's configured as 'abc'",
 			},
 		},
 		{
@@ -5347,7 +5347,7 @@ func TestValidateOIDCClientTokenEndpointAuthMethod(t *testing.T) {
 		},
 		{"ShouldErrorOnInvalidValueForConfidentialClient", "none", false, "none",
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'client_secret_post', 'client_secret_basic', or 'private_key_jwt' when configured as the confidential client type unless it only includes implicit flow response types such as 'id_token', 'token', and 'id_token token' but it's configured as 'none'",
+				"identity_providers: oidc: clients: client 'test': option 'token_endpoint_auth_method' must be one of 'client_secret_post', 'client_secret_basic', 'private_key_jwt', 'tls_client_auth', or 'self_signed_tls_client_auth' when configured as the confidential client type unless it only includes implicit flow response types such as 'id_token', 'token', and 'id_token token' but it's configured as 'none'",
 			},
 		},
 	}
@@ -10236,4 +10236,530 @@ func TestValidateOIDCClientIDJAGGrantTypes(t *testing.T) {
 
 		assert.Empty(t, validator.Errors())
 	})
+}
+
+func TestValidateOIDCMTLS(t *testing.T) {
+	const (
+		prefix          = "identity_providers: oidc: mtls: "
+		implementations = "'rfc9440', 'nginx', 'envoy', 'caddy', 'traefik', or 'haproxy'"
+	)
+
+	anchors := certRSA2048
+
+	trusted := func(c *schema.Configuration) {
+		c.Server.Headers.TrustedProxies.Enable = true
+		c.Server.Headers.TrustedProxies.Networks = []*net.IPNet{{IP: net.IPv4(10, 0, 0, 0), Mask: net.CIDRMask(8, 32)}}
+	}
+
+	connection := func(mode string) func(c *schema.Configuration) {
+		return func(c *schema.Configuration) {
+			c.Server.TLS.Certificate = "cert.pem"
+			c.Server.TLS.Key = "key.pem"
+			c.Server.TLS.ClientCertificates = []string{"ca.pem"}
+			c.Server.TLS.ClientAuthentication = mode
+		}
+	}
+
+	alias := func(issuer, u string) schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias {
+		a := schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{}
+
+		if issuer != "" {
+			a.Issuer = MustParseURL(issuer)
+		}
+
+		if u != "" {
+			a.URL = MustParseURL(u)
+		}
+
+		return a
+	}
+
+	testCases := []struct {
+		name    string
+		have    schema.IdentityProvidersOpenIDConnectMTLS
+		dpop    schema.IdentityProvidersOpenIDConnectDPoP
+		setup   func(c *schema.Configuration)
+		errs    []string
+		warns   []string
+		clients []schema.IdentityProvidersOpenIDConnectClient
+	}{
+		{
+			name: "ShouldNotRaiseErrorWhenDisabled",
+		},
+		{
+			name:  "ShouldNotRaiseErrorWhenEnabledWithTrustAnchors",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX},
+			setup: trusted,
+		},
+		{
+			name:  "ShouldRaiseErrorOnInvalidImplementation",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: "apache"},
+			setup: trusted,
+			errs:  []string{prefix + "option 'implementation' must be one of " + implementations + " but it's configured as 'apache'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnInvalidImplementationWhenDisabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Implementation: "apache"},
+			errs: []string{prefix + "option 'implementation' must be one of " + implementations + " but it's configured as 'apache'"},
+		},
+		{
+			name: "ShouldNotRaiseErrorOnValidImplementationWhenDisabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Implementation: schema.MTLSImplementationNGINX},
+		},
+		{
+			name: "ShouldRaiseErrorOnImplementationWithoutTrustedProxies",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationEnvoy},
+			errs: []string{
+				prefix + "option 'implementation' requires the option 'server: headers: trusted_proxies: enable' to be enabled",
+				prefix + "option 'implementation' requires the option 'server: headers: trusted_proxies: networks' to be configured unless the server address is a unix domain socket",
+			},
+		},
+		{
+			name: "ShouldRaiseErrorOnImplementationWithoutNetworksOnTCP",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationCaddy},
+			setup: func(c *schema.Configuration) {
+				c.Server.Headers.TrustedProxies.Enable = true
+			},
+			errs: []string{prefix + "option 'implementation' requires the option 'server: headers: trusted_proxies: networks' to be configured unless the server address is a unix domain socket"},
+		},
+		{
+			name: "ShouldNotRaiseErrorOnImplementationWithoutNetworksOnUnixSocket",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationTraefik},
+			setup: func(c *schema.Configuration) {
+				c.Server.Headers.TrustedProxies.Enable = true
+				c.Server.Address = &schema.AddressTCP{Address: schema.NewAddressUnix("/var/run/authelia.sock")}
+			},
+		},
+		{
+			name: "ShouldRaiseErrorOnEnabledWithoutImplementationWhenNotServingTLS",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors},
+			errs: []string{prefix + "option 'enabled' without the option 'implementation' requires Authelia to serve TLS with the option 'server: tls: client_authentication' configured as 'verify_if_given' or 'request'"},
+		},
+		{
+			name:  "ShouldRaiseErrorOnEnabledWithoutImplementationWhenRequire",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors},
+			setup: connection(schema.ServerTLSClientAuthenticationRequire),
+			errs:  []string{prefix + "option 'enabled' without the option 'implementation' requires Authelia to serve TLS with the option 'server: tls: client_authentication' configured as 'verify_if_given' or 'request'"},
+		},
+		{
+			name:  "ShouldNotRaiseErrorOnEnabledWithoutImplementationWhenVerifyIfGiven",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true},
+			setup: connection(schema.ServerTLSClientAuthenticationVerifyIfGiven),
+		},
+		{
+			name:  "ShouldNotRaiseErrorOnEnabledWithoutImplementationWhenRequest",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors},
+			setup: connection(schema.ServerTLSClientAuthenticationRequest),
+		},
+		{
+			name: "ShouldRaiseErrorOnEnforcedWithoutEnabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Enforced: true},
+			errs: []string{prefix + "option 'enforced' can't be enabled when option 'enabled' is disabled"},
+		},
+		{
+			name: "ShouldRaiseErrorOnStrictRefreshTokenBindingWithoutEnabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{StrictRefreshTokenBinding: true},
+			errs: []string{prefix + "option 'strict_refresh_token_binding' can't be enabled when option 'enabled' is disabled"},
+		},
+		{
+			name:  "ShouldRaiseErrorOnEnforcedWithDPoPEnforced",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, Enforced: true, TrustAnchors: anchors},
+			dpop:  schema.IdentityProvidersOpenIDConnectDPoP{Enabled: true, Enforced: true},
+			setup: connection(schema.ServerTLSClientAuthenticationRequest),
+			errs:  []string{prefix + "option 'enforced' can't be enabled when the option 'identity_providers: oidc: dpop: enforced' is enabled as a request can only satisfy one of them"},
+		},
+		{
+			name:  "ShouldWarnWhenNoTrustAnchorsAndNotVerifying",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, Implementation: schema.MTLSImplementationRFC9440},
+			setup: trusted,
+			warns: []string{prefix + "option 'trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates, the 'tls_client_auth' client authentication method is unavailable"},
+		},
+		{
+			name:  "ShouldWarnWhenNoTrustAnchorsAndRequest",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true},
+			setup: connection(schema.ServerTLSClientAuthenticationRequest),
+			warns: []string{prefix + "option 'trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates, the 'tls_client_auth' client authentication method is unavailable"},
+		},
+		{
+			name:  "ShouldRaiseErrorOnClientUsingTLSClientAuthWhenUnavailable",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, Implementation: schema.MTLSImplementationRFC9440},
+			setup: trusted,
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "a", TokenEndpointAuthMethod: oidc.ClientAuthMethodTLSClientAuth},
+				{ID: "b", IntrospectionEndpointAuthMethod: oidc.ClientAuthMethodTLSClientAuth},
+				{ID: "c", RevocationEndpointAuthMethod: oidc.ClientAuthMethodSelfSignedTLSClientAuth},
+			},
+			warns: []string{prefix + "option 'trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates, the 'tls_client_auth' client authentication method is unavailable"},
+			errs: []string{
+				"identity_providers: oidc: clients: client 'a': option 'token_endpoint_auth_method' is configured as 'tls_client_auth' which is unavailable as the option 'identity_providers: oidc: mtls: trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates",
+				"identity_providers: oidc: clients: client 'b': option 'introspection_endpoint_auth_method' is configured as 'tls_client_auth' which is unavailable as the option 'identity_providers: oidc: mtls: trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates",
+			},
+		},
+		{
+			name: "ShouldRaiseErrorOnAliasesWithoutEnabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("https://auth.example.com", "https://mtls.example.com")}},
+			errs: []string{prefix + "option 'endpoint_aliases' can't be configured when option 'enabled' is disabled"},
+		},
+		{
+			name:  "ShouldNotRaiseErrorOnValidAlias",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("https://auth.example.com/", "https://mtls.example.com")}},
+			setup: trusted,
+		},
+		{
+			name:  "ShouldRaiseErrorOnAliasNotHTTPS",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("http://auth.example.com", "http://mtls.example.com")}},
+			setup: trusted,
+			errs: []string{
+				prefix + "endpoint_aliases: alias #1: option 'issuer' must be an absolute URL with the 'https' scheme but it's configured as 'http://auth.example.com'",
+				prefix + "endpoint_aliases: alias #1: option 'url' must be an absolute URL with the 'https' scheme but it's configured as 'http://mtls.example.com'",
+			},
+		},
+		{
+			name:  "ShouldRaiseErrorOnAliasMissingValues",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("", "")}},
+			setup: trusted,
+			errs: []string{
+				prefix + "endpoint_aliases: alias #1: option 'issuer' must be an absolute URL with the 'https' scheme but it's configured as ''",
+				prefix + "endpoint_aliases: alias #1: option 'url' must be an absolute URL with the 'https' scheme but it's configured as ''",
+			},
+		},
+		{
+			name:  "ShouldRaiseErrorOnAliasIssuerNotCookieURL",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("https://other.example.com", "https://mtls.example.com")}},
+			setup: trusted,
+			errs:  []string{prefix + "endpoint_aliases: alias #1: option 'issuer' must be equal to the 'authelia_url' of a session cookie but it's configured as 'https://other.example.com'"},
+		},
+		{
+			name:  "ShouldRaiseErrorOnAliasURLWithPath",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("https://auth.example.com", "https://mtls.example.com/mtls")}},
+			setup: trusted,
+			errs:  []string{prefix + "endpoint_aliases: alias #1: option 'url' must not have a path but it's configured as 'https://mtls.example.com/mtls'"},
+		},
+		{
+			name:  "ShouldRaiseErrorOnAliasURLHostEqualToAutheliaURLHost",
+			have:  schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{alias("https://auth.example.com", "https://AUTH.example.com")}},
+			setup: trusted,
+			errs:  []string{prefix + "endpoint_aliases: alias #1: option 'url' must not have the same host as the 'authelia_url' of a session cookie but it's configured as 'https://AUTH.example.com'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnAliasURLDuplicate",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: anchors, Implementation: schema.MTLSImplementationNGINX, EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{
+				alias("https://auth.example.com", "https://mtls.example.com"),
+				alias("https://auth.example.com", "https://mtls.example.com/"),
+			}},
+			setup: trusted,
+			errs:  []string{prefix + "endpoint_aliases: alias #2: option 'url' must be unique but 'https://mtls.example.com/' is configured more than once"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := newDefaultConfig()
+
+			config.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{MTLS: tc.have, DPoP: tc.dpop, Clients: tc.clients}
+
+			if tc.setup != nil {
+				tc.setup(&config)
+			}
+
+			validateOIDCMTLS(&config, validator)
+
+			errs := validator.Errors()
+
+			require.Len(t, errs, len(tc.errs))
+
+			for i, expected := range tc.errs {
+				assert.EqualError(t, errs[i], expected)
+			}
+
+			warns := validator.Warnings()
+
+			require.Len(t, warns, len(tc.warns))
+
+			for i, expected := range tc.warns {
+				assert.EqualError(t, warns[i], expected)
+			}
+		})
+	}
+}
+
+func TestValidateIdentityProvidersShouldValidateClientMTLS(t *testing.T) {
+	const prefix = "identity_providers: oidc: clients: client 'test': option "
+
+	keyedWithCert := []schema.JWK{{KeyID: "k", Key: keyRSA2048.Public(), CertificateChain: certRSA2048}}
+	keyedWithoutCert := []schema.JWK{{KeyID: "k", Key: keyRSA2048.Public()}}
+
+	enabled := schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: certRSA2048, Implementation: schema.MTLSImplementationNGINX}
+
+	client := func(mutate func(c *schema.IdentityProvidersOpenIDConnectClient)) []schema.IdentityProvidersOpenIDConnectClient {
+		c := schema.IdentityProvidersOpenIDConnectClient{ID: "test", RedirectURIs: []string{"https://app.example.com"}}
+
+		if mutate != nil {
+			mutate(&c)
+		}
+
+		return []schema.IdentityProvidersOpenIDConnectClient{c}
+	}
+
+	testCases := []struct {
+		name    string
+		have    schema.IdentityProvidersOpenIDConnectMTLS
+		clients []schema.IdentityProvidersOpenIDConnectClient
+		errs    []string
+	}{
+		{
+			name: "ShouldNotRaiseErrorOnValidTLSClientAuthSubjectDN",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "CN=client,O=Example,C=AU"
+			}),
+		},
+		{
+			name: "ShouldNotRaiseErrorOnValidTLSClientAuthSANs",
+			have: enabled,
+			clients: []schema.IdentityProvidersOpenIDConnectClient{
+				{ID: "dns", RedirectURIs: []string{"https://app.example.com"}, TokenEndpointAuthMethod: oidc.ClientAuthMethodTLSClientAuth, TLSClientAuthSANDNS: "client.example.com"},
+				{ID: "uri", RedirectURIs: []string{"https://app.example.com"}, TokenEndpointAuthMethod: oidc.ClientAuthMethodTLSClientAuth, TLSClientAuthSANURI: "spiffe://example.com/client"},
+				{ID: "ip", RedirectURIs: []string{"https://app.example.com"}, TokenEndpointAuthMethod: oidc.ClientAuthMethodTLSClientAuth, TLSClientAuthSANIP: "192.0.2.10"},
+				{ID: "email", RedirectURIs: []string{"https://app.example.com"}, TokenEndpointAuthMethod: oidc.ClientAuthMethodTLSClientAuth, TLSClientAuthSANEmail: "client@example.com"},
+			},
+		},
+		{
+			name: "ShouldRaiseErrorOnTLSClientAuthWithoutSubject",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+			}),
+			errs: []string{prefix + "'token_endpoint_auth_method' requires exactly one of the options 'tls_client_auth_subject_dn', 'tls_client_auth_san_dns', 'tls_client_auth_san_uri', 'tls_client_auth_san_ip', or 'tls_client_auth_san_email' to be configured but 0 are configured"},
+		},
+		{
+			name: "ShouldRaiseErrorOnTLSClientAuthWithMultipleSubjects",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSANDNS = "client.example.com"
+				c.TLSClientAuthSANEmail = "client@example.com"
+			}),
+			errs: []string{prefix + "'token_endpoint_auth_method' requires exactly one of the options 'tls_client_auth_subject_dn', 'tls_client_auth_san_dns', 'tls_client_auth_san_uri', 'tls_client_auth_san_ip', or 'tls_client_auth_san_email' to be configured but 2 are configured"},
+		},
+		{
+			name: "ShouldRaiseErrorOnInvalidSubjectDN",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "not a dn"
+			}),
+			errs: []string{prefix + "'tls_client_auth_subject_dn' must be a valid RFC 4514 distinguished name which contains no empty value and only supported attribute types but it's configured as 'not a dn'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnUnknownSubjectDNAttributeType",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "FOO=bar"
+			}),
+			errs: []string{prefix + "'tls_client_auth_subject_dn' must be a valid RFC 4514 distinguished name which contains no empty value and only supported attribute types but it's configured as 'FOO=bar'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnUnescapedSemicolonSubjectDN",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "CN=a;O=b"
+			}),
+			errs: []string{prefix + "'tls_client_auth_subject_dn' must be a valid RFC 4514 distinguished name which contains no empty value and only supported attribute types but it's configured as 'CN=a;O=b'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnBlankSubjectDN",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "   "
+			}),
+			errs: []string{prefix + "'tls_client_auth_subject_dn' must be a valid RFC 4514 distinguished name which contains no empty value and only supported attribute types but it's configured as '   '"},
+		},
+		{
+			name: "ShouldNotRaiseErrorOnSimpleSubjectDN",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "CN=client,O=Example"
+			}),
+		},
+		{
+			name: "ShouldNotRaiseErrorOnDottedOIDSubjectDN",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSubjectDN = "2.5.4.3=client,O=Example"
+			}),
+		},
+		{
+			name: "ShouldRaiseErrorOnInvalidSANIP",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSANIP = "192.0.2.300"
+			}),
+			errs: []string{prefix + "'tls_client_auth_san_ip' must be a valid IP address but it's configured as '192.0.2.300'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnInvalidSANURI",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.TLSClientAuthSANURI = "/relative/path"
+			}),
+			errs: []string{prefix + "'tls_client_auth_san_uri' must be an absolute URI but it's configured as '/relative/path'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnlyOncePerClientWhenMultipleEndpointsUseMethod",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.RevocationEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+				c.IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
+			}),
+			errs: []string{prefix + "'token_endpoint_auth_method' requires exactly one of the options 'tls_client_auth_subject_dn', 'tls_client_auth_san_dns', 'tls_client_auth_san_uri', 'tls_client_auth_san_ip', or 'tls_client_auth_san_email' to be configured but 0 are configured"},
+		},
+		{
+			name: "ShouldNotRaiseErrorOnSelfSignedWithInlineKeysWithCertificate",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+				c.JSONWebKeys = keyedWithCert
+			}),
+		},
+		{
+			name: "ShouldNotRaiseErrorOnSelfSignedWithJWKSURI",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+				c.JSONWebKeysURI = MustParseURL("https://app.example.com/jwks.json")
+			}),
+		},
+		{
+			name: "ShouldRaiseErrorOnSelfSignedWithoutKeys",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+			}),
+			errs: []string{prefix + "'jwks' or 'jwks_uri' must be configured when an endpoint authentication method is configured as 'self_signed_tls_client_auth'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnSelfSignedWithInlineKeysWithoutCertificate",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+				c.JSONWebKeys = keyedWithoutCert
+			}),
+			errs: []string{prefix + "'jwks' must contain at least one key with a 'certificate_chain' when an endpoint authentication method is configured as 'self_signed_tls_client_auth'"},
+		},
+		{
+			name: "ShouldRaiseErrorOnMethodWhenDisabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{},
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+				c.IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+				c.JSONWebKeys = keyedWithCert
+			}),
+			errs: []string{
+				prefix + "'token_endpoint_auth_method' can't be used when the 'identity_providers: oidc: mtls: enabled' option is disabled",
+				prefix + "'introspection_endpoint_auth_method' can't be used when the 'identity_providers: oidc: mtls: enabled' option is disabled",
+			},
+		},
+		{
+			name: "ShouldRaiseErrorOnBoundAccessTokensWhenDisabled",
+			have: schema.IdentityProvidersOpenIDConnectMTLS{},
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Secret = tOpenIDConnectPlainTextClientSecret
+				c.TLSClientCertificateBoundAccessTokens = true
+			}),
+			errs: []string{prefix + "'tls_client_certificate_bound_access_tokens' can't be used when the 'identity_providers: oidc: mtls: enabled' option is disabled"},
+		},
+		{
+			name: "ShouldNotRaiseErrorOnBoundAccessTokensWhenEnabled",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Secret = tOpenIDConnectPlainTextClientSecret
+				c.TLSClientCertificateBoundAccessTokens = true
+			}),
+		},
+		{
+			name: "ShouldRaiseErrorOnMethodForPublicClient",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Public = true
+				c.TokenEndpointAuthMethod = oidc.ClientAuthMethodSelfSignedTLSClientAuth
+				c.JSONWebKeys = keyedWithCert
+			}),
+			errs: []string{prefix + "'token_endpoint_auth_method' must be 'none' when configured as the public client type but it's configured as 'self_signed_tls_client_auth'"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:  "abcdefghijklmnopqrstuvwxyz123456",
+						JSONWebKeys: []schema.JWK{{Key: keyRSA2048, CertificateChain: certRSA2048}},
+						MTLS:        tc.have,
+						Clients:     tc.clients,
+					},
+				},
+			}
+
+			config.Server.Address = &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues("tcp", loopback, 9090)}
+			config.Server.Headers.TrustedProxies.Enable = true
+			config.Server.Headers.TrustedProxies.Networks = []*net.IPNet{{IP: net.IPv4(10, 0, 0, 0), Mask: net.CIDRMask(8, 32)}}
+
+			ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+			errs := validator.Errors()
+
+			require.Len(t, errs, len(tc.errs))
+
+			for i, expected := range tc.errs {
+				assert.EqualError(t, errs[i], expected)
+			}
+		})
+	}
+}
+
+func TestValidateIdentityProvidersShouldInheritClientMTLSMethod(t *testing.T) {
+	validator := schema.NewStructValidator()
+
+	config := &schema.Configuration{
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				HMACSecret:  "abcdefghijklmnopqrstuvwxyz123456",
+				JSONWebKeys: []schema.JWK{{Key: keyRSA2048, CertificateChain: certRSA2048}},
+				MTLS:        schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: certRSA2048, Implementation: schema.MTLSImplementationNGINX},
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                      "test",
+						RedirectURIs:            []string{"https://app.example.com"},
+						TokenEndpointAuthMethod: oidc.ClientAuthMethodSelfSignedTLSClientAuth,
+						JSONWebKeys:             []schema.JWK{{KeyID: "k", Key: keyRSA2048.Public(), CertificateChain: certRSA2048}},
+					},
+				},
+			},
+		},
+	}
+
+	config.Server.Address = &schema.AddressTCP{Address: schema.NewAddressFromNetworkValues("tcp", loopback, 9090)}
+	config.Server.Headers.TrustedProxies.Enable = true
+	config.Server.Headers.TrustedProxies.Networks = []*net.IPNet{{IP: net.IPv4(10, 0, 0, 0), Mask: net.CIDRMask(8, 32)}}
+
+	ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+	require.Len(t, validator.Errors(), 0)
+
+	assert.Equal(t, oidc.ClientAuthMethodSelfSignedTLSClientAuth, config.IdentityProviders.OIDC.Clients[0].RevocationEndpointAuthMethod)
+	assert.Equal(t, oidc.ClientAuthMethodSelfSignedTLSClientAuth, config.IdentityProviders.OIDC.Clients[0].IntrospectionEndpointAuthMethod)
 }

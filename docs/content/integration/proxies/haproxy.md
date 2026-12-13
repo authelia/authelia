@@ -78,6 +78,12 @@ the following networks to the trusted proxy list in [HAProxy]:
 - 192.168.0.0/16
 - fc00::/7
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+If the OpenID Connect 1.0 Provider [Mutual-TLS](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
+removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
+Mutual-TLS host. See the [HAProxy](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#haproxy) section of the Mutual-TLS integration guide.
+{{< /callout >}}
+
 ## Assumptions and Adaptation
 
 This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We

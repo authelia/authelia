@@ -84,6 +84,8 @@ const (
 
 const testOIDCClientCredentialsID = "client-credentials"
 
+const testOIDCMTLSClientID = "mtls-client"
+
 const (
 	testOIDCAuthorizationCodeID = "authorization-code"
 	testOIDCRedirectURI         = "https://app.example.com/oidc/callback" //nolint:gosec // This is a redirection URI, not a credential.

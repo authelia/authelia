@@ -265,6 +265,19 @@ const (
 	errFmtOIDCProviderNoPrivateKey                                  = "identity_providers: oidc: option `jwks` is required"
 	errFmtOIDCProviderEnforcePKCEInvalidValue                       = "identity_providers: oidc: option 'enforce_pkce' must be 'never', " +
 		"'public_clients_only' or 'always', but it's configured as '%s'"
+	errFmtOIDCProviderMTLSImplementation             = "identity_providers: oidc: mtls: option 'implementation' must be one of %s but it's configured as '%s'"
+	errFmtOIDCProviderMTLSImplementationProxies      = "identity_providers: oidc: mtls: option 'implementation' requires the option 'server: headers: trusted_proxies: enable' to be enabled"
+	errFmtOIDCProviderMTLSImplementationNetworks     = "identity_providers: oidc: mtls: option 'implementation' requires the option 'server: headers: trusted_proxies: networks' to be configured unless the server address is a unix domain socket"
+	errFmtOIDCProviderMTLSConnectionMode             = "identity_providers: oidc: mtls: option 'enabled' without the option 'implementation' requires Authelia to serve TLS with the option 'server: tls: client_authentication' configured as 'verify_if_given' or 'request'"
+	errFmtOIDCProviderMTLSOptionRequiresEnabled      = "identity_providers: oidc: mtls: option '%s' can't be enabled when option 'enabled' is disabled"
+	errFmtOIDCProviderMTLSEnforcedDPoPEnforced       = "identity_providers: oidc: mtls: option 'enforced' can't be enabled when the option 'identity_providers: oidc: dpop: enforced' is enabled as a request can only satisfy one of them"
+	errFmtOIDCProviderMTLSNoTrustAnchors             = "identity_providers: oidc: mtls: option 'trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates, the '" + oidc.ClientAuthMethodTLSClientAuth + "' client authentication method is unavailable"
+	errFmtOIDCProviderMTLSAliasRequiresEnabled       = "identity_providers: oidc: mtls: option 'endpoint_aliases' can't be configured when option 'enabled' is disabled"
+	errFmtOIDCProviderMTLSAliasOption                = "identity_providers: oidc: mtls: endpoint_aliases: alias #%d: option '%s' must be an absolute URL with the 'https' scheme but it's configured as '%s'"
+	errFmtOIDCProviderMTLSAliasIssuerUnknown         = "identity_providers: oidc: mtls: endpoint_aliases: alias #%d: option 'issuer' must be equal to the 'authelia_url' of a session cookie but it's configured as '%s'"
+	errFmtOIDCProviderMTLSAliasURLHost               = "identity_providers: oidc: mtls: endpoint_aliases: alias #%d: option 'url' must not have the same host as the 'authelia_url' of a session cookie but it's configured as '%s'"
+	errFmtOIDCProviderMTLSAliasURLPath               = "identity_providers: oidc: mtls: endpoint_aliases: alias #%d: option 'url' must not have a path but it's configured as '%s'"
+	errFmtOIDCProviderMTLSAliasURLDuplicate          = "identity_providers: oidc: mtls: endpoint_aliases: alias #%d: option 'url' must be unique but '%s' is configured more than once"
 	errFmtOIDCProviderDPoPDurationNotPositive        = "identity_providers: oidc: dpop: option '%s' must be a positive duration but it's configured as '%s'"
 	errFmtOIDCProviderDPoPOptionRequiresEnabled      = "identity_providers: oidc: dpop: option '%s' can't be enabled when option 'enabled' is disabled"
 	errFmtOIDCProviderDPoPAllowedAlgorithmsInvalid   = "identity_providers: oidc: dpop: option 'allowed_algorithms' must only contain values from %s but it contains '%s'"
@@ -328,6 +341,14 @@ const (
 		"required to be empty when option 'public' is true"
 	errFmtOIDCClientPublicInvalidSecretClientAuthMethod = errFmtOIDCClientInvalidSecretIs +
 		"required to be empty when option '%s' is configured as '%s'"
+	errFmtOIDCClientMTLSOptionRequiresEnabled = errFmtOIDCClientOption + "'%s' can't be used when the 'identity_providers: oidc: mtls: enabled' option is disabled"
+	errFmtOIDCClientMTLSSubjectCount          = errFmtOIDCClientOption + "'%s' requires exactly one of the options 'tls_client_auth_subject_dn', 'tls_client_auth_san_dns', 'tls_client_auth_san_uri', 'tls_client_auth_san_ip', or 'tls_client_auth_san_email' to be configured but %d are configured"
+	errFmtOIDCClientMTLSSubjectDN             = errFmtOIDCClientOption + "'tls_client_auth_subject_dn' must be a valid RFC 4514 distinguished name which contains no empty value and only supported attribute types but it's configured as '%s'"
+	errFmtOIDCClientMTLSSubjectIP             = errFmtOIDCClientOption + "'tls_client_auth_san_ip' must be a valid IP address but it's configured as '%s'"
+	errFmtOIDCClientMTLSSubjectURI            = errFmtOIDCClientOption + "'tls_client_auth_san_uri' must be an absolute URI but it's configured as '%s'"
+	errFmtOIDCClientMTLSSelfSignedNoKeys      = errFmtOIDCClientOption + "'jwks' or 'jwks_uri' must be configured when an endpoint authentication method is configured as '" + oidc.ClientAuthMethodSelfSignedTLSClientAuth + "'"
+	errFmtOIDCClientMTLSSelfSignedNoCerts     = errFmtOIDCClientOption + "'jwks' must contain at least one key with a 'certificate_chain' when an endpoint authentication method is configured as '" + oidc.ClientAuthMethodSelfSignedTLSClientAuth + "'"
+	errFmtOIDCClientMTLSUnavailable           = errFmtOIDCClientOption + "'%s' is configured as '" + oidc.ClientAuthMethodTLSClientAuth + "' which is unavailable as the option 'identity_providers: oidc: mtls: trust_anchors' is not configured and the server TLS listener is not configured to verify client certificates"
 	errFmtOIDCClientDPoPOptionRequiresEnabled = errFmtOIDCClientOption + "'%s' can't be enabled when the 'identity_providers: oidc: dpop: enabled' option is disabled"
 	errFmtOIDCClientDPoPResponseTypesToken    = errFmtOIDCClientOption + "'response_types' must not have the values %s when either the 'identity_providers: oidc: dpop: enforced' option or the client option 'dpop_bound_access_tokens' is enabled as access tokens issued by the authorization endpoint can't be bound to a DPoP key"
 	errFmtOIDCClientScopeKeyBindingDisabled   = errFmtOIDCClientOption + "'scopes' has the value 'bound_key' which is ineffective when the 'identity_providers: oidc: dpop: key_binding' option is disabled"
@@ -760,9 +781,11 @@ const (
 
 // Server Error constants.
 const (
-	errFmtServerTLSCert             = "server: tls: option 'key' must also be accompanied by option 'certificate'"
-	errFmtServerTLSKey              = "server: tls: option 'certificate' must also be accompanied by option 'key'"
-	errFmtServerTLSClientAuthNoAuth = "server: tls: client authentication cannot be configured if no server certificate and key are provided"
+	errFmtServerTLSCert                        = "server: tls: option 'key' must also be accompanied by option 'certificate'"
+	errFmtServerTLSKey                         = "server: tls: option 'certificate' must also be accompanied by option 'key'"
+	errFmtServerTLSClientAuthNoAuth            = "server: tls: client authentication cannot be configured if no server certificate and key are provided"
+	errFmtServerTLSClientAuthentication        = "server: tls: option 'client_authentication' must be one of %s but it's configured as '%s'"
+	errFmtServerTLSClientAuthenticationNoCerts = "server: tls: option 'client_authentication' with the value 'verify_if_given' requires the option 'client_certificates' to be configured"
 
 	errServerHeadersTrustedProxiesWalkNotEnabled     = "server: headers: trusted_proxies: option 'walk_x_forwarded_for' must not be enabled unless option 'enable' is also enabled"
 	errServerHeadersTrustedProxiesNetworksNotEnabled = "server: headers: trusted_proxies: option 'networks' must not be configured unless option 'enable' is also enabled"
@@ -1026,8 +1049,11 @@ var (
 
 	validOIDCClientTokenExchangeSubjectTokenTypesDefault = []string{oidc.TokenTypeAccessToken, oidc.TokenTypeRefreshToken}
 
-	validOIDCClientTokenEndpointAuthMethods                = []string{oidc.ClientAuthMethodNone, oidc.ClientAuthMethodClientSecretPost, oidc.ClientAuthMethodClientSecretBasic, oidc.ClientAuthMethodPrivateKeyJWT, oidc.ClientAuthMethodClientSecretJWT}
-	validOIDCClientTokenEndpointAuthMethodsConfidential    = []string{oidc.ClientAuthMethodClientSecretPost, oidc.ClientAuthMethodClientSecretBasic, oidc.ClientAuthMethodPrivateKeyJWT}
+	validOIDCMTLSImplementations        = []string{schema.MTLSImplementationRFC9440, schema.MTLSImplementationNGINX, schema.MTLSImplementationEnvoy, schema.MTLSImplementationCaddy, schema.MTLSImplementationTraefik, schema.MTLSImplementationHAProxy}
+	validServerTLSClientAuthentications = []string{schema.ServerTLSClientAuthenticationRequire, schema.ServerTLSClientAuthenticationVerifyIfGiven, schema.ServerTLSClientAuthenticationRequest}
+
+	validOIDCClientTokenEndpointAuthMethods                = []string{oidc.ClientAuthMethodNone, oidc.ClientAuthMethodClientSecretPost, oidc.ClientAuthMethodClientSecretBasic, oidc.ClientAuthMethodPrivateKeyJWT, oidc.ClientAuthMethodClientSecretJWT, oidc.ClientAuthMethodTLSClientAuth, oidc.ClientAuthMethodSelfSignedTLSClientAuth}
+	validOIDCClientTokenEndpointAuthMethodsConfidential    = []string{oidc.ClientAuthMethodClientSecretPost, oidc.ClientAuthMethodClientSecretBasic, oidc.ClientAuthMethodPrivateKeyJWT, oidc.ClientAuthMethodTLSClientAuth, oidc.ClientAuthMethodSelfSignedTLSClientAuth}
 	validOIDCClientTokenEndpointAuthSigAlgsClientSecretJWT = []string{oidc.SigningAlgHMACUsingSHA256, oidc.SigningAlgHMACUsingSHA384, oidc.SigningAlgHMACUsingSHA512}
 	validOIDCIssuerJWKSigningAlgs                          = append([]string{oidc.SigningAlgRSAUsingSHA256, oidc.SigningAlgRSAPSSUsingSHA256, oidc.SigningAlgECDSAUsingP256AndSHA256, oidc.SigningAlgRSAUsingSHA384, oidc.SigningAlgRSAPSSUsingSHA384, oidc.SigningAlgECDSAUsingP384AndSHA384, oidc.SigningAlgRSAUsingSHA512, oidc.SigningAlgRSAPSSUsingSHA512, oidc.SigningAlgECDSAUsingP521AndSHA512, oidc.SigningAlgEd25519, oidc.SigningAlgEdDSA}, oidc.SigningAlgsMLDSA...)
 	validOIDCClientJWKEncryptionKeyAlgs                    = []string{oidc.EncryptionAlgNone, oidc.EncryptionAlgRSA15, oidc.EncryptionAlgRSAOAEP, oidc.EncryptionAlgRSAOAEP256, oidc.EncryptionAlgECDHES, oidc.EncryptionAlgECDHESA128KW, oidc.EncryptionAlgECDHESA192KW, oidc.EncryptionAlgECDHESA256KW, oidc.EncryptionAlgA128KW, oidc.EncryptionAlgA192KW, oidc.EncryptionAlgA256KW, oidc.EncryptionAlgA128GCMKW, oidc.EncryptionAlgA192GCMKW, oidc.EncryptionAlgA256GCMKW, oidc.EncryptionAlgPBES2HS256A128KW, oidc.EncryptionAlgPBES2HS284A192KW, oidc.EncryptionAlgPBES2HS512A256KW}

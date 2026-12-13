@@ -65,6 +65,10 @@
     ## The list of certificates for client authentication.
     # client_certificates: []
 
+    ## The client certificate authentication policy when client certificates are configured. Either 'require',
+    ## 'verify_if_given', or 'request'.
+    # client_authentication: 'require'
+
   ## Server headers configuration/customization.
   # headers:
 
@@ -1974,6 +1978,34 @@ session:
         # - 'PS512'
         # - 'Ed25519'
         # - 'EdDSA'
+
+    ## RFC8705 Mutual-TLS client authentication and certificate-bound access token settings.
+    # mtls:
+      ## Enables Mutual-TLS.
+      # enabled: false
+
+      ## Enforces certificate-bound access tokens for all clients.
+      # enforced: false
+
+      ## Requires the certificate-bound Refresh Tokens of confidential clients to only be redeemed with the certificate
+      ## they are bound to.
+      # strict_refresh_token_binding: false
+
+      ## The TLS terminating proxy implementation which forwards the client certificate in headers. Either 'rfc9440',
+      ## 'nginx', 'envoy', 'caddy', 'traefik', or 'haproxy'. Leave empty if Authelia terminates the client TLS itself.
+      # implementation: ''
+
+      ## The PEM encoded certificates trusted to issue client certificates for the tls_client_auth method.
+      # trust_anchors: ''
+
+      ## The PEM encoded intermediate certificates used to build client certificate chains.
+      # intermediates: ''
+
+      ## The mutual TLS endpoint aliases advertised for specific issuers.
+      # endpoint_aliases:
+        # -
+          # issuer: 'https://auth.example.com'
+          # url: 'https://mtls.example.com'
 
     ## Identity Assertion JWT Authorization Grant (ID-JAG) settings.
     # identity_assertion_authorization_grant:

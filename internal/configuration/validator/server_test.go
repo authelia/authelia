@@ -1575,3 +1575,59 @@ func TestValidateServerTrustedProxies(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateServerTLSClientAuthentication(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		certs    bool
+		expected string
+		err      string
+	}{
+		{name: "ShouldDefaultToRequire", have: "", expected: schema.ServerTLSClientAuthenticationRequire},
+		{name: "ShouldAllowRequire", have: schema.ServerTLSClientAuthenticationRequire, certs: true, expected: schema.ServerTLSClientAuthenticationRequire},
+		{name: "ShouldAllowRequest", have: schema.ServerTLSClientAuthenticationRequest, expected: schema.ServerTLSClientAuthenticationRequest},
+		{name: "ShouldAllowVerifyIfGivenWithClientCertificates", have: schema.ServerTLSClientAuthenticationVerifyIfGiven, certs: true, expected: schema.ServerTLSClientAuthenticationVerifyIfGiven},
+		{
+			name:     "ShouldRaiseErrorOnVerifyIfGivenWithoutClientCertificates",
+			have:     schema.ServerTLSClientAuthenticationVerifyIfGiven,
+			expected: schema.ServerTLSClientAuthenticationVerifyIfGiven,
+			err:      "server: tls: option 'client_authentication' with the value 'verify_if_given' requires the option 'client_certificates' to be configured",
+		},
+		{
+			name:     "ShouldRaiseErrorOnInvalidValue",
+			have:     "always",
+			expected: "always",
+			err:      "server: tls: option 'client_authentication' must be one of 'require', 'verify_if_given', or 'request' but it's configured as 'always'",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := newDefaultConfig()
+
+			config.Server.TLS.ClientAuthentication = tc.have
+
+			if tc.certs {
+				file, err := os.CreateTemp(t.TempDir(), "ca")
+				require.NoError(t, err)
+
+				config.Server.TLS.ClientCertificates = []string{file.Name()}
+			}
+
+			validateServerTLSClientAuthentication(&config, validator)
+
+			assert.Equal(t, tc.expected, config.Server.TLS.ClientAuthentication)
+
+			if tc.err == "" {
+				assert.Len(t, validator.Errors(), 0)
+
+				return
+			}
+
+			require.Len(t, validator.Errors(), 1)
+			assert.EqualError(t, validator.Errors()[0], tc.err)
+		})
+	}
+}

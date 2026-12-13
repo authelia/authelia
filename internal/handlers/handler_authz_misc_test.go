@@ -6,6 +6,8 @@ package handlers
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -615,8 +617,18 @@ func TestHandleGetSessionUserDetailsShouldHonorExtendedFlag(t *testing.T) {
 }
 
 type testBearerIntrospectionProvider struct {
-	client    oidc.Client
-	requester oauthelia2.AccessRequester
+	client      oidc.Client
+	requester   oauthelia2.AccessRequester
+	mtlsEnforce bool
+	mtlsHeader  string
+}
+
+func (p *testBearerIntrospectionProvider) GetMTLSEnforce(_ context.Context) bool {
+	return p.mtlsEnforce
+}
+
+func (p *testBearerIntrospectionProvider) GetMTLSClientCertificateHeader(_ context.Context) string {
+	return p.mtlsHeader
 }
 
 func (p *testBearerIntrospectionProvider) GetAudienceStrategy(_ context.Context) oauthelia2.AudienceStrategy {
@@ -705,7 +717,7 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionAudience(t *testing.T) {
 
 			require.NoError(t, authn.Header.Authorization.ParseBearer("abc123"))
 
-			_, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(context.Background(), provider, authn, &object, nil)
+			_, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(context.Background(), provider, authn, &object, nil, nil)
 
 			if tc.expected == "" {
 				assert.NoError(t, err)
@@ -770,12 +782,57 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 
 			require.NoError(t, authn.Header.Authorization.ParseBearer(token))
 
-			_, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil)
+			_, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil, nil)
 
 			require.NoError(t, err)
 			assert.Equal(t, testOIDCClientCredentialsID, clientID)
 			assert.True(t, ccs)
 			assert.Equal(t, authentication.OneFactor, level)
+		})
+	}
+}
+
+func TestHandleVerifyGETAuthorizationBearerMTLS(t *testing.T) {
+	ca, caKey := newTestMTLSCertificate(t, "ca", "", nil, nil)
+	leaf, _ := newTestMTLSCertificate(t, "client", "client.example.com", ca, caKey)
+	other, _ := newTestMTLSCertificate(t, "other", "other.example.com", ca, caKey)
+
+	encode := func(cert *x509.Certificate) []byte {
+		return []byte(":" + base64.StdEncoding.EncodeToString(cert.Raw) + ":")
+	}
+
+	testCases := []struct {
+		name     string
+		enforce  bool
+		header   string
+		bound    string
+		values   [][]byte
+		expected string
+	}{
+		{"ShouldAllowUnboundToken", false, "Client-Cert", "", nil, ""},
+		{"ShouldAllowUnboundTokenWithCertificate", false, "Client-Cert", "", [][]byte{encode(leaf)}, ""},
+		{"ShouldRejectUnboundTokenWhenEnforced", true, "Client-Cert", "", nil, "error validating the client certificate binding: The access token provided is expired, revoked, malformed, or invalid for other reasons. The credential used to authenticate the request is not bound to a client certificate. Mutual-TLS is enforced, so every credential presented to authenticate a request must be bound to a client certificate, but this credential records no binding."},
+		{"ShouldAllowBoundTokenWithMatchingCertificate", false, "Client-Cert", oauthelia2.X509CertificateSHA256Thumbprint(leaf), [][]byte{encode(leaf)}, ""},
+		{"ShouldRejectBoundTokenWithDifferentCertificate", false, "Client-Cert", oauthelia2.X509CertificateSHA256Thumbprint(leaf), [][]byte{encode(other)}, "error validating the client certificate binding: The access token provided is expired, revoked, malformed, or invalid for other reasons. The client certificate does not match the certificate the access token is bound to."},
+		{"ShouldRejectBoundTokenWithoutCertificate", false, "Client-Cert", oauthelia2.X509CertificateSHA256Thumbprint(leaf), nil, "error validating the client certificate binding: The access token provided is expired, revoked, malformed, or invalid for other reasons. The access token is bound to a client certificate but the request was not made over a mutually authenticated TLS connection."},
+		{"ShouldRejectBoundTokenInConnectionMode", false, "", oauthelia2.X509CertificateSHA256Thumbprint(leaf), [][]byte{encode(leaf)}, "error validating the client certificate binding: The access token provided is expired, revoked, malformed, or invalid for other reasons. The access token is bound to a client certificate which cannot be verified at this endpoint. The access token is bound to a client certificate but no trusted proxy client certificate header is configured, and the connection to this endpoint is not the client's."},
+		{"ShouldRejectBoundTokenWithDuplicateHeaders", false, "Client-Cert", oauthelia2.X509CertificateSHA256Thumbprint(leaf), [][]byte{encode(leaf), encode(leaf)}, "error validating the client certificate binding: The access token provided is expired, revoked, malformed, or invalid for other reasons. The client certificate could not be read. the client certificate header was present more than once"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := &testBearerIntrospectionProvider{mtlsEnforce: tc.enforce, mtlsHeader: tc.header}
+
+			session := oidc.NewSession()
+			session.SetClientCertificateSHA256Thumbprint(tc.bound)
+
+			err := handleVerifyGETAuthorizationBearerMTLS(context.Background(), provider, session, tc.values)
+
+			if tc.expected == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.expected)
+			}
 		})
 	}
 }

@@ -49,6 +49,12 @@ how you can configure multiple IP ranges. You should customize this example to f
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
 trust entire subnets unless that subnet only has trusted proxies and no other services._
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+If the OpenID Connect 1.0 Provider [Mutual-TLS](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
+removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
+Mutual-TLS host. See the [Envoy](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#envoy) section of the Mutual-TLS integration guide.
+{{< /callout >}}
+
 ## Assumptions and Adaptation
 
 This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We

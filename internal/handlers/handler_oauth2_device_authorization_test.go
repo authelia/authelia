@@ -93,7 +93,7 @@ func TestOAuth2DeviceAuthorizationPOST(t *testing.T) {
 
 		OAuth2DeviceAuthorizationPOST(mock.Ctx, rw, r)
 
-		assert.Equal(t, http.StatusUnauthorized, rw.Code)
+		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Device Authorization Request failed with error during the Device Authorization Flow", regexpErrorClientAuthenticationFailed)
 	})

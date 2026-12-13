@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 type TraefikSuite struct {
@@ -44,6 +46,10 @@ func (s *TraefikSuite) Test2FATOTPScenario() {
 
 func (s *TraefikSuite) TestCustomHeaders() {
 	suite.Run(s.T(), NewCustomHeadersScenario())
+}
+
+func (s *TraefikSuite) TestMutualTLSHeadersScenario() {
+	suite.Run(s.T(), NewMutualTLSHeadersScenario(schema.MTLSImplementationTraefik, true))
 }
 
 func (s *TraefikSuite) TestResetPasswordScenario() {

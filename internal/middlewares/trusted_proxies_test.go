@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -469,4 +470,168 @@ func TestNewTrustedProxiesAuthz(t *testing.T) {
 
 	assert.Nil(t, NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{Enable: true}, schema.AuthzImplementationExtAuthz))
 	assert.Nil(t, NewTrustedProxiesAuthz(schema.ServerHeadersTrustedProxies{}, schema.AuthzImplementationForwardAuth))
+}
+
+func TestNewTrustedProxiesCertificateHeaders(t *testing.T) {
+	_, network, err := net.ParseCIDR("10.0.0.0/8")
+	require.NoError(t, err)
+
+	const (
+		trusted   = "10.0.0.1"
+		untrusted = "192.0.2.1"
+	)
+
+	all := schema.MTLSHeaders()
+
+	rawAll := func(mixed bool) string {
+		var b strings.Builder
+
+		b.WriteString("GET / HTTP/1.1\r\nHost: example.com\r\nX-Unrelated: keep\r\n")
+
+		for _, name := range all {
+			if mixed {
+				name = mixedCase(name)
+			}
+
+			b.WriteString(name + ": value-" + name + "\r\n")
+		}
+
+		b.WriteString("\r\n")
+
+		return b.String()
+	}
+
+	implementations := make([]string, 0, len(schema.MTLSImplementations))
+
+	for name := range schema.MTLSImplementations {
+		implementations = append(implementations, name)
+	}
+
+	slices.Sort(implementations)
+
+	type testCase struct {
+		name   string
+		remote string
+		raw    string
+		config schema.ServerHeadersTrustedProxies
+		keep   []string
+		kept   []string
+	}
+
+	enabled := schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}}
+
+	testCases := make([]testCase, 0, 8+3*len(implementations))
+
+	testCases = append(testCases, []testCase{
+		{"ShouldRemoveAllFromTrustedEnabledWhenNothingKept", trusted, rawAll(false), enabled, nil, nil},
+		{"ShouldRemoveAllFromUntrustedEnabledWhenNothingKept", untrusted, rawAll(true), enabled, nil, nil},
+		{"ShouldRemoveAllFromTrustedDisabledWhenNothingKept", trusted, rawAll(false), schema.ServerHeadersTrustedProxies{}, nil, nil},
+		{"ShouldRemoveAllFromUntrustedDisabledWhenNothingKept", untrusted, rawAll(true), schema.ServerHeadersTrustedProxies{}, nil, nil},
+		{"ShouldRemoveAllFromEnabledWithoutNetworks", trusted, rawAll(true), schema.ServerHeadersTrustedProxies{Enable: true}, []string{"Client-Cert"}, nil},
+		{
+			"ShouldRemoveTrailerFromUntrusted", untrusted,
+			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: forged\r\nSSL-Client-Cert: forged\r\n\r\n",
+			enabled, []string{"Client-Cert"}, nil,
+		},
+		{
+			"ShouldKeepTrailerFromTrusted", trusted,
+			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: ok\r\nSSL-Client-Cert: forged\r\n\r\n",
+			enabled, []string{"Client-Cert"}, []string{"Client-Cert"},
+		},
+		{
+			"ShouldKeepTwoLinesFromTrusted", trusted,
+			"GET / HTTP/1.1\r\nHost: example.com\r\nClient-Cert: :YQ==:\r\nClient-Cert: :Yg==:\r\n\r\n",
+			enabled, []string{"Client-Cert"}, []string{"Client-Cert"},
+		},
+	}...)
+
+	for _, name := range implementations {
+		impl := schema.MTLSImplementations[name]
+
+		keep := []string{impl.Leaf}
+		if impl.Chain != "" {
+			keep = append(keep, impl.Chain)
+		}
+
+		testCases = append(testCases,
+			testCase{"ShouldKeepOnlyImplementationHeadersFromTrusted/" + name, trusted, rawAll(false), enabled, keep, keep},
+			testCase{"ShouldRemoveAllFromUntrusted/" + name, untrusted, rawAll(true), enabled, keep, nil},
+			testCase{"ShouldRemoveAllWhenDisabled/" + name, trusted, rawAll(true), schema.ServerHeadersTrustedProxies{}, keep, nil},
+		)
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := &fasthttp.RequestCtx{}
+
+			ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP(tc.remote), Port: 1234}, nil)
+
+			require.NoError(t, ctx.Request.Read(bufio.NewReader(strings.NewReader(tc.raw))))
+
+			var called bool
+
+			NewTrustedProxies(tc.config, tc.keep...)(func(ctx *fasthttp.RequestCtx) {
+				called = true
+
+				for _, header := range all {
+					values := ctx.Request.Header.PeekAll(header)
+
+					if slices.Contains(tc.kept, header) {
+						assert.NotEmpty(t, values, header)
+
+						if strings.Contains(tc.raw, "value-"+header) {
+							assert.Equal(t, "value-"+header, string(values[0]))
+						}
+
+						continue
+					}
+
+					assert.Empty(t, values, header)
+				}
+			})(ctx)
+
+			assert.True(t, called)
+
+			if strings.Contains(tc.raw, "X-Unrelated") {
+				assert.Equal(t, "keep", string(ctx.Request.Header.Peek("X-Unrelated")))
+			}
+
+			if strings.Contains(tc.name, "TwoLines") {
+				assert.Len(t, ctx.Request.Header.PeekAll("Client-Cert"), 2)
+			}
+		})
+	}
+}
+
+func TestNewTrustedProxiesCertificateHeadersShouldKeepForUnixSocketPeer(t *testing.T) {
+	ctx := &fasthttp.RequestCtx{}
+
+	ctx.Init(&fasthttp.Request{}, &net.UnixAddr{Name: "s.sock", Net: "unix"}, nil)
+	ctx.Request.Header.Add("Client-Cert", ":YQ==:")
+	ctx.Request.Header.Add("SSL-Client-Cert", "forged")
+
+	var called bool
+
+	NewTrustedProxies(schema.ServerHeadersTrustedProxies{Enable: true}, "Client-Cert")(func(ctx *fasthttp.RequestCtx) {
+		called = true
+
+		assert.Equal(t, ":YQ==:", string(ctx.Request.Header.Peek("Client-Cert")))
+		assert.Empty(t, ctx.Request.Header.Peek("SSL-Client-Cert"))
+	})(ctx)
+
+	assert.True(t, called)
+}
+
+func mixedCase(s string) string {
+	var b strings.Builder
+
+	for i, r := range s {
+		if i%2 == 0 {
+			b.WriteString(strings.ToLower(string(r)))
+		} else {
+			b.WriteString(strings.ToUpper(string(r)))
+		}
+	}
+
+	return b.String()
 }

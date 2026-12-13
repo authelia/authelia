@@ -180,6 +180,63 @@ func TestOpenIDConnectProviderMetadataOptions(t *testing.T) {
 			},
 		},
 		{
+			Name:  "ShouldNotIncludeMTLSWhenDisabled",
+			Setup: nil,
+			Assert: func(t *testing.T, raw map[string]any) {
+				assert.NotContains(t, raw, "tls_client_certificate_bound_access_tokens")
+
+				for _, member := range []string{"token_endpoint_auth_methods_supported", "revocation_endpoint_auth_methods_supported", "introspection_endpoint_auth_methods_supported"} {
+					assert.NotContains(t, raw[member], oidc.ClientAuthMethodTLSClientAuth)
+					assert.NotContains(t, raw[member], oidc.ClientAuthMethodSelfSignedTLSClientAuth)
+				}
+			},
+		},
+		{
+			Name: "ShouldIncludeMTLSWhenEnabledWithoutTLSClientAuthWhenTheConnectionIsNotVerified",
+			Setup: func(config *schema.IdentityProvidersOpenIDConnect) {
+				config.MTLS.Enabled = true
+			},
+			Assert: func(t *testing.T, raw map[string]any) {
+				assert.Equal(t, true, raw["tls_client_certificate_bound_access_tokens"])
+
+				for _, member := range []string{"token_endpoint_auth_methods_supported", "revocation_endpoint_auth_methods_supported", "introspection_endpoint_auth_methods_supported"} {
+					assert.NotContains(t, raw[member], oidc.ClientAuthMethodTLSClientAuth)
+					assert.Contains(t, raw[member], oidc.ClientAuthMethodSelfSignedTLSClientAuth)
+				}
+			},
+		},
+		{
+			Name: "ShouldIncludeMTLSWhenEnabledWithImplementationAndTrustAnchors",
+			Setup: func(config *schema.IdentityProvidersOpenIDConnect) {
+				config.MTLS.Enabled = true
+				config.MTLS.Implementation = schema.MTLSImplementationRFC9440
+				config.MTLS.TrustAnchors = schema.NewX509CertificateChainFromCerts(x509CertificateChainRSA2048.Certificates()[1:])
+			},
+			Assert: func(t *testing.T, raw map[string]any) {
+				assert.Equal(t, true, raw["tls_client_certificate_bound_access_tokens"])
+
+				for _, member := range []string{"token_endpoint_auth_methods_supported", "revocation_endpoint_auth_methods_supported", "introspection_endpoint_auth_methods_supported"} {
+					assert.Contains(t, raw[member], oidc.ClientAuthMethodTLSClientAuth)
+					assert.Contains(t, raw[member], oidc.ClientAuthMethodSelfSignedTLSClientAuth)
+				}
+			},
+		},
+		{
+			Name: "ShouldOmitTLSClientAuthWhenEnabledWithImplementationWithoutTrustAnchors",
+			Setup: func(config *schema.IdentityProvidersOpenIDConnect) {
+				config.MTLS.Enabled = true
+				config.MTLS.Implementation = schema.MTLSImplementationRFC9440
+			},
+			Assert: func(t *testing.T, raw map[string]any) {
+				assert.Equal(t, true, raw["tls_client_certificate_bound_access_tokens"])
+
+				for _, member := range []string{"token_endpoint_auth_methods_supported", "revocation_endpoint_auth_methods_supported", "introspection_endpoint_auth_methods_supported"} {
+					assert.NotContains(t, raw[member], oidc.ClientAuthMethodTLSClientAuth)
+					assert.Contains(t, raw[member], oidc.ClientAuthMethodSelfSignedTLSClientAuth)
+				}
+			},
+		},
+		{
 			Name: "ShouldIncludeBoundKeyScopeWhenKeyBindingEnabled",
 			Setup: func(config *schema.IdentityProvidersOpenIDConnect) {
 				config.DPoP.Enabled = true

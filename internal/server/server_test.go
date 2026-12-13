@@ -231,6 +231,109 @@ func TestShouldServeProperlyWhenMutualTLSIsConfiguredAndClientIsAuthenticated(t 
 	assert.Equal(t, "404 Not Found", res.Status)
 }
 
+func TestShouldHandleClientAuthenticationModes(t *testing.T) {
+	privateKeyBuilder := utils.ECDSAKeyBuilder{}.WithCurve(elliptic.P256())
+
+	certificateContext, err := NewCertificateContext(privateKeyBuilder)
+	require.NoError(t, err)
+
+	defer certificateContext.Close()
+
+	trustedClient, err := certificateContext.GenerateCertificate()
+	require.NoError(t, err)
+
+	otherContext, err := NewCertificateContext(privateKeyBuilder)
+	require.NoError(t, err)
+
+	defer otherContext.Close()
+
+	otherClient, err := otherContext.GenerateCertificate()
+	require.NoError(t, err)
+
+	untrustedClient, err := otherClient.TLSCertificate()
+	require.NoError(t, err)
+
+	trusted, err := certificateContext.Certificates[1].TLSCertificate()
+	require.NoError(t, err)
+
+	trustedCN := certificateContext.Certificates[1].Certificate.Subject.CommonName
+	untrustedCN := otherClient.Certificate.Subject.CommonName
+
+	testCases := []struct {
+		name      string
+		mode      string
+		cas       bool
+		cert      *tls.Certificate
+		expectErr string
+		peers     string
+	}{
+		{name: "ShouldRequestWithoutCertificate", mode: schema.ServerTLSClientAuthenticationRequest, peers: "0"},
+		{name: "ShouldRequestWithSelfSignedCertificate", mode: schema.ServerTLSClientAuthenticationRequest, cert: &untrustedClient, peers: "1:" + untrustedCN},
+		{name: "ShouldRequestWithCAsAndNoCertificate", mode: schema.ServerTLSClientAuthenticationRequest, cas: true, peers: "0"},
+		{name: "ShouldVerifyIfGivenWithoutCertificate", mode: schema.ServerTLSClientAuthenticationVerifyIfGiven, cas: true, peers: "0"},
+		{name: "ShouldVerifyIfGivenWithTrustedCertificate", mode: schema.ServerTLSClientAuthenticationVerifyIfGiven, cas: true, cert: &trusted, peers: "1:" + trustedCN},
+		{name: "ShouldVerifyIfGivenRejectUntrustedCertificate", mode: schema.ServerTLSClientAuthenticationVerifyIfGiven, cas: true, cert: &untrustedClient, expectErr: "remote error: tls: unknown certificate authority"},
+		{name: "ShouldRequireRejectNoCertificate", mode: schema.ServerTLSClientAuthenticationRequire, cas: true, expectErr: "remote error: tls: certificate required"},
+		{name: "ShouldRequireDefaultRejectNoCertificate", cas: true, expectErr: "remote error: tls: certificate required"},
+		{name: "ShouldRequireAcceptTrustedCertificate", mode: schema.ServerTLSClientAuthenticationRequire, cas: true, cert: &trusted, peers: "1:" + trustedCN},
+		{name: "ShouldRequireWithoutCAsAcceptNoCertificate", mode: schema.ServerTLSClientAuthenticationRequire, peers: "0"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tlsConfig := schema.ServerTLS{
+				Certificate:          certificateContext.Certificates[0].CertFile.Name(),
+				Key:                  certificateContext.Certificates[0].KeyFile.Name(),
+				ClientAuthentication: tc.mode,
+			}
+
+			if tc.cas {
+				tlsConfig.ClientCertificates = []string{trustedClient.CertFile.Name()}
+			}
+
+			tlsServerContext, err := NewTLSServerContext(schema.Configuration{
+				Server: schema.Server{
+					Address: schema.DefaultServerConfiguration.Address,
+					TLS:     tlsConfig,
+				},
+			})
+			require.NoError(t, err)
+
+			defer tlsServerContext.Close()
+
+			req, err := http.NewRequest(fasthttp.MethodGet, fmt.Sprintf("https://local.example.com:%d/test/peer-certificates", tlsServerContext.Port()), nil)
+			require.NoError(t, err)
+
+			rootCAs := x509.NewCertPool()
+			rootCAs.AddCert(certificateContext.Certificates[0].Certificate)
+
+			clientConfig := &tls.Config{RootCAs: rootCAs, MinVersion: tls.VersionTLS13}
+
+			if tc.cert != nil {
+				clientConfig.Certificates = []tls.Certificate{*tc.cert}
+			}
+
+			res, err := NewTestClient(clientConfig).Do(req)
+			if tc.expectErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			defer res.Body.Close()
+
+			body, err := io.ReadAll(res.Body)
+			require.NoError(t, err)
+
+			assert.Equal(t, "200 OK", res.Status)
+			assert.Equal(t, tc.peers, string(body))
+		})
+	}
+}
+
 func TestNewMetrics(t *testing.T) {
 	mustNewPrometheus := func(t *testing.T) metrics.Provider {
 		prometheus, err := metrics.NewPrometheus()
@@ -429,6 +532,25 @@ func NewTLSServerContext(configuration schema.Configuration) (serverContext *TLS
 	s, listener, _, _, err := New(&configuration, providers)
 	if err != nil {
 		return nil, err
+	}
+
+	next := s.Handler
+
+	s.Handler = func(ctx *fasthttp.RequestCtx) {
+		if string(ctx.Path()) != "/test/peer-certificates" {
+			next(ctx)
+
+			return
+		}
+
+		state := ctx.TLSConnectionState()
+		if state == nil || len(state.PeerCertificates) == 0 {
+			ctx.SetBodyString("0")
+
+			return
+		}
+
+		ctx.SetBodyString(fmt.Sprintf("%d:%s", len(state.PeerCertificates), state.PeerCertificates[0].Subject.CommonName))
 	}
 
 	serverContext.server = s

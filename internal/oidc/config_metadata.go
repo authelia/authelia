@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +31,7 @@ func (c *Config) GetEndpointURLs(ctx context.Context) (urls oauthelia2.EndpointU
 	}
 
 	return oauthelia2.EndpointURLs{
+		MutualTLSAliases:           c.getMutualTLSAliases(issuer),
 		Authorization:              fmt.Sprintf("%s%s", issuer, EndpointPathAuthorization),
 		Token:                      fmt.Sprintf("%s%s", issuer, EndpointPathToken),
 		UserInfo:                   fmt.Sprintf("%s%s", issuer, EndpointPathUserinfo),
@@ -39,6 +41,31 @@ func (c *Config) GetEndpointURLs(ctx context.Context) (urls oauthelia2.EndpointU
 		PushedAuthorizationRequest: fmt.Sprintf("%s%s", issuer, EndpointPathPushedAuthorizationRequest),
 		DeviceAuthorization:        fmt.Sprintf("%s%s", issuer, EndpointPathDeviceAuthorization),
 	}
+}
+
+func (c *Config) getMutualTLSAliases(issuer string) (aliases oauthelia2.RFC8705MutualTLSEndpointAliases) {
+	if !c.MTLS.Enabled {
+		return aliases
+	}
+
+	issuer = strings.TrimRight(strings.ToLower(issuer), "/")
+
+	for _, alias := range c.MTLS.EndpointAliases {
+		if alias.Issuer != issuer {
+			continue
+		}
+
+		return oauthelia2.RFC8705MutualTLSEndpointAliases{
+			Token:                      alias.URL + EndpointPathToken,
+			Revocation:                 alias.URL + EndpointPathRevocation,
+			Introspection:              alias.URL + EndpointPathIntrospection,
+			DeviceAuthorization:        alias.URL + EndpointPathDeviceAuthorization,
+			PushedAuthorizationRequest: alias.URL + EndpointPathPushedAuthorizationRequest,
+			UserInfo:                   alias.URL + EndpointPathUserinfo,
+		}
+	}
+
+	return aliases
 }
 
 // GetScopesSupported returns the 'scopes_supported' values.
@@ -133,12 +160,26 @@ func (c *Config) GetOPTOSURI(ctx context.Context) (value string) {
 
 // GetTokenEndpointAuthMethods returns the client authentication methods accepted at the token endpoint.
 func (c *Config) GetTokenEndpointAuthMethods(ctx context.Context) (methods []string) {
-	return []string{ClientAuthMethodClientSecretBasic, ClientAuthMethodClientSecretPost, ClientAuthMethodClientSecretJWT, ClientAuthMethodPrivateKeyJWT, ClientAuthMethodNone}
+	return append([]string{ClientAuthMethodClientSecretBasic, ClientAuthMethodClientSecretPost, ClientAuthMethodClientSecretJWT, ClientAuthMethodPrivateKeyJWT, ClientAuthMethodNone}, c.getMTLSAuthMethods(ctx)...)
 }
 
 // GetRevocationEndpointAuthMethods returns the client authentication methods accepted at the revocation endpoint.
 func (c *Config) GetRevocationEndpointAuthMethods(ctx context.Context) (methods []string) {
-	return []string{ClientAuthMethodClientSecretBasic, ClientAuthMethodClientSecretPost, ClientAuthMethodClientSecretJWT, ClientAuthMethodPrivateKeyJWT, ClientAuthMethodNone}
+	return append([]string{ClientAuthMethodClientSecretBasic, ClientAuthMethodClientSecretPost, ClientAuthMethodClientSecretJWT, ClientAuthMethodPrivateKeyJWT, ClientAuthMethodNone}, c.getMTLSAuthMethods(ctx)...)
+}
+
+func (c *Config) getMTLSAuthMethods(ctx context.Context) (methods []string) {
+	if !c.GetMTLSEnabled(ctx) {
+		return nil
+	}
+
+	// A certificate only satisfies 'tls_client_auth' when trust anchors are configured to validate its chain, or when it
+	// is read from a connection the server verified against its client certificates.
+	if c.GetMTLSClientCertificateRoots(ctx) != nil || (c.GetMTLSClientCertificateHeader(ctx) == "" && c.MTLS.ConnectionVerified) {
+		methods = append(methods, ClientAuthMethodTLSClientAuth)
+	}
+
+	return append(methods, ClientAuthMethodSelfSignedTLSClientAuth)
 }
 
 // GetRevocationEndpointAuthSigningAlgValues returns the JWS algorithms accepted for a client assertion at the
@@ -264,10 +305,11 @@ func (c *Config) GetDPoPStrictRefreshTokenBinding(ctx context.Context) (strict b
 	return c.DPoP.StrictRefreshTokenBinding
 }
 
-// GetMTLSStrictRefreshTokenBinding returns false so a confidential client's certificate bound refresh token is
-// re-bound to the presented certificate as RFC 8705 Section 4 permits.
+// GetMTLSStrictRefreshTokenBinding returns true if a confidential client's certificate bound refresh token may only be
+// redeemed with the certificate it is bound to. When false it's re-bound to the presented certificate as RFC 8705
+// Section 4 permits.
 func (c *Config) GetMTLSStrictRefreshTokenBinding(ctx context.Context) (strict bool) {
-	return false
+	return c.MTLS.StrictRefreshTokenBinding
 }
 
 // GetDisablePushedAuthorizationRequestClientRefetch returns false so the current client registration is used when a
@@ -393,6 +435,8 @@ var (
 	_ oauthelia2.IDJAGConfigProvider                          = (*Config)(nil)
 	_ oauthelia2.IDJAGResourceOptionalProvider                = (*Config)(nil)
 	_ oauthelia2.DPoPStrictRefreshTokenBindingProvider        = (*Config)(nil)
+	_ oauthelia2.MTLSConfigProvider                           = (*Config)(nil)
+	_ oauthelia2.MTLSStrictRefreshTokenBindingProvider        = (*Config)(nil)
 	_ oauthelia2.EndpointURLsProvider                         = (*Config)(nil)
 	_ oauthelia2.ConfirmationConfigProvider                   = (*Config)(nil)
 	_ oauthelia2.IDTokenConfirmationConfigProvider            = (*Config)(nil)
@@ -471,12 +515,12 @@ func (h discoveryMetadataHook) HandleDiscoveryMetadata(ctx context.Context, meta
 	}
 
 	if metadata.IntrospectionEndpoint != "" {
-		metadata.IntrospectionEndpointAuthMethodsSupported = []string{
+		metadata.IntrospectionEndpointAuthMethodsSupported = append([]string{
 			ClientAuthMethodClientSecretBasic,
 			ClientAuthMethodClientSecretPost,
 			ClientAuthMethodClientSecretJWT,
 			ClientAuthMethodPrivateKeyJWT,
-		}
+		}, h.config.getMTLSAuthMethods(ctx)...)
 	}
 
 	return nil

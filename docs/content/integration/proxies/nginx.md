@@ -72,6 +72,12 @@ configured in the `proxy.conf` file. Each `set_realip_from` directive adds a tru
 proxies list. Any request that comes from a source IP not in one of the configured ranges results in the header being
 replaced with the source IP of the client.
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+If the OpenID Connect 1.0 Provider [Mutual-TLS](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
+removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
+Mutual-TLS host. See the [NGINX](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#nginx) section of the Mutual-TLS integration guide.
+{{< /callout >}}
+
 ## Assumptions and Adaptation
 
 This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We
@@ -428,6 +434,7 @@ proxy_set_header X-Forwarded-URI $request_uri;
 proxy_set_header X-Forwarded-Ssl on;
 proxy_set_header X-Forwarded-For $remote_addr;
 proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header SSL-Client-Cert $ssl_client_escaped_cert;
 
 ## Basic Proxy Configuration
 client_body_buffer_size 128k;
@@ -469,6 +476,7 @@ proxy_set_header X-Forwarded-Host $host$is_request_port$request_port;
 proxy_set_header X-Forwarded-URI $request_uri;
 proxy_set_header X-Forwarded-Ssl on;
 proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header SSL-Client-Cert $ssl_client_escaped_cert;
 ```
 
 #### websocket.conf
@@ -501,6 +509,7 @@ location /internal/authelia/authz {
     proxy_set_header X-Original-Method $request_method;
     proxy_set_header X-Original-URL $scheme://$host$is_request_port$request_port$request_uri;
     proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header SSL-Client-Cert $ssl_client_escaped_cert;
     proxy_set_header Content-Length "";
     proxy_set_header Connection "";
 
@@ -698,6 +707,7 @@ location /internal/authelia/authz/basic {
     proxy_set_header X-Forwarded-Host $host$is_request_port$request_port;
     proxy_set_header X-Forwarded-URI $request_uri;
     proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header SSL-Client-Cert $ssl_client_escaped_cert;
     proxy_set_header Content-Length "";
     proxy_set_header Connection "";
 

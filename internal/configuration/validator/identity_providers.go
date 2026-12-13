@@ -11,6 +11,7 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"slices"
 	"sort"
@@ -46,6 +47,7 @@ func validateOIDC(ctx *ValidateCtx, config *schema.Configuration, validator *sch
 	validateOIDCAuthorizationPolicies(config, validator)
 	validateOIDCLifespans(config, validator)
 	validateOIDCDPoP(config, validator)
+	validateOIDCMTLS(config, validator)
 	validateOIDCClaims(config, validator)
 	validateOIDCScopes(config, validator)
 
@@ -1379,6 +1381,7 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	}
 
 	validateOIDCClientDPoP(c, config, validator)
+	validateOIDCClientMTLS(c, config, validator)
 	validateOIDCClientKeyBinding(c, config, validator)
 
 	setDefaults := validateOIDCClientScopesSpecialBearerAuthz(c, config, ccg, validator)
@@ -1452,7 +1455,7 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 
 func isOIDCClientEndpointAuthInheritable(c int, config *schema.IdentityProvidersOpenIDConnect) bool {
 	switch config.Clients[c].TokenEndpointAuthMethod {
-	case oidc.ClientAuthMethodPrivateKeyJWT:
+	case oidc.ClientAuthMethodPrivateKeyJWT, oidc.ClientAuthMethodTLSClientAuth, oidc.ClientAuthMethodSelfSignedTLSClientAuth:
 		return true
 	case oidc.ClientAuthMethodNone:
 		return !config.Clients[c].Public && isOIDCClientImplicitFlowOnly(c, config)
@@ -3199,4 +3202,263 @@ func validateOIDCAlgKIDDefault(config *schema.IdentityProvidersOpenIDConnect, al
 	}
 
 	return
+}
+
+func validateOIDCMTLS(config *schema.Configuration, validator *schema.StructValidator) {
+	mtls := config.IdentityProviders.OIDC.MTLS
+
+	validateOIDCMTLSOptions(config, validator)
+
+	if !mtls.Enabled {
+		if len(mtls.EndpointAliases) != 0 {
+			validator.Push(errors.New(errFmtOIDCProviderMTLSAliasRequiresEnabled))
+		}
+
+		return
+	}
+
+	if config.IdentityProviders.OIDC.DPoP.Enforced && mtls.Enforced {
+		validator.Push(errors.New(errFmtOIDCProviderMTLSEnforcedDPoPEnforced))
+	}
+
+	validateOIDCMTLSImplementation(config, validator)
+
+	if !isOIDCMTLSTLSClientAuthAvailable(config) {
+		validator.PushWarning(errors.New(errFmtOIDCProviderMTLSNoTrustAnchors))
+
+		for _, client := range config.IdentityProviders.OIDC.Clients {
+			for _, attr := range []struct{ key, method string }{
+				{attrOIDCTokenAuthMethod, client.TokenEndpointAuthMethod},
+				{attrOIDCRevocationAuthMethod, client.RevocationEndpointAuthMethod},
+				{attrOIDCIntrospectionAuthMethod, client.IntrospectionEndpointAuthMethod},
+			} {
+				if attr.method == oidc.ClientAuthMethodTLSClientAuth {
+					validator.Push(fmt.Errorf(errFmtOIDCClientMTLSUnavailable, client.ID, attr.key))
+				}
+			}
+		}
+	}
+
+	validateOIDCMTLSEndpointAliases(config, validator)
+}
+
+func validateOIDCMTLSOptions(config *schema.Configuration, validator *schema.StructValidator) {
+	mtls := config.IdentityProviders.OIDC.MTLS
+
+	if mtls.Enabled {
+		return
+	}
+
+	if mtls.Enforced {
+		validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSOptionRequiresEnabled, "enforced"))
+	}
+
+	if mtls.StrictRefreshTokenBinding {
+		validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSOptionRequiresEnabled, "strict_refresh_token_binding"))
+	}
+
+	if _, ok := schema.MTLSImplementations[mtls.Implementation]; mtls.Implementation != "" && !ok {
+		validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSImplementation, utils.StringJoinOr(validOIDCMTLSImplementations), mtls.Implementation))
+	}
+}
+
+func validateOIDCMTLSImplementation(config *schema.Configuration, validator *schema.StructValidator) {
+	implementation := config.IdentityProviders.OIDC.MTLS.Implementation
+
+	if implementation == "" {
+		if !isServerTLSServed(config) || config.Server.TLS.ClientAuthentication == schema.ServerTLSClientAuthenticationRequire {
+			validator.Push(errors.New(errFmtOIDCProviderMTLSConnectionMode))
+		}
+
+		return
+	}
+
+	if _, ok := schema.MTLSImplementations[implementation]; !ok {
+		validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSImplementation, utils.StringJoinOr(validOIDCMTLSImplementations), implementation))
+
+		return
+	}
+
+	if !config.Server.Headers.TrustedProxies.Enable {
+		validator.Push(errors.New(errFmtOIDCProviderMTLSImplementationProxies))
+	}
+
+	if len(config.Server.Headers.TrustedProxies.Networks) == 0 && (config.Server.Address == nil || !config.Server.Address.IsUnixDomainSocket()) {
+		validator.Push(errors.New(errFmtOIDCProviderMTLSImplementationNetworks))
+	}
+}
+
+func isServerTLSServed(config *schema.Configuration) bool {
+	return config.Server.TLS.Certificate != "" && config.Server.TLS.Key != ""
+}
+
+func isOIDCMTLSTLSClientAuthAvailable(config *schema.Configuration) bool {
+	mtls := config.IdentityProviders.OIDC.MTLS
+
+	if mtls.TrustAnchors.HasCertificates() {
+		return true
+	}
+
+	return mtls.Implementation == "" && isServerTLSServed(config) &&
+		config.Server.TLS.ClientAuthentication == schema.ServerTLSClientAuthenticationVerifyIfGiven &&
+		len(config.Server.TLS.ClientCertificates) != 0
+}
+
+func validateOIDCMTLSEndpointAliases(config *schema.Configuration, validator *schema.StructValidator) {
+	var (
+		issuers = make([]string, 0, len(config.Session.Cookies))
+		hosts   = make([]string, 0, len(config.Session.Cookies))
+		seen    = map[string]bool{}
+	)
+
+	for _, cookie := range config.Session.Cookies {
+		if cookie.AutheliaURL == nil {
+			continue
+		}
+
+		issuers = append(issuers, normalizeOIDCMTLSURL(cookie.AutheliaURL))
+		hosts = append(hosts, strings.ToLower(cookie.AutheliaURL.Host))
+	}
+
+	for i, alias := range config.IdentityProviders.OIDC.MTLS.EndpointAliases {
+		n := i + 1
+
+		issuerValid := isOIDCMTLSURLAbsoluteHTTPS(alias.Issuer)
+		urlValid := isOIDCMTLSURLAbsoluteHTTPS(alias.URL)
+
+		if !issuerValid {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSAliasOption, n, "issuer", stringOIDCMTLSURL(alias.Issuer)))
+		} else if !utils.IsStringInSlice(normalizeOIDCMTLSURL(alias.Issuer), issuers) {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSAliasIssuerUnknown, n, alias.Issuer.String()))
+		}
+
+		if !urlValid {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSAliasOption, n, "url", stringOIDCMTLSURL(alias.URL)))
+
+			continue
+		}
+
+		if utils.IsStringInSlice(strings.ToLower(alias.URL.Host), hosts) {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSAliasURLHost, n, alias.URL.String()))
+		}
+
+		if path := strings.Trim(alias.URL.Path, "/"); path != "" {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSAliasURLPath, n, alias.URL.String()))
+		}
+
+		key := normalizeOIDCMTLSURL(alias.URL)
+
+		if seen[key] {
+			validator.Push(fmt.Errorf(errFmtOIDCProviderMTLSAliasURLDuplicate, n, alias.URL.String()))
+		}
+
+		seen[key] = true
+	}
+}
+
+func isOIDCMTLSURLAbsoluteHTTPS(u *url.URL) bool {
+	return u != nil && u.IsAbs() && strings.EqualFold(u.Scheme, schemeHTTPS) && u.Host != ""
+}
+
+func stringOIDCMTLSURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+
+	return u.String()
+}
+
+func normalizeOIDCMTLSURL(u *url.URL) string {
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + strings.TrimRight(u.Path, "/")
+}
+
+func validateOIDCClientMTLS(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
+	client := config.Clients[c]
+
+	var (
+		tlsKey, selfKey string
+		bound           = client.TLSClientCertificateBoundAccessTokens
+	)
+
+	for _, attr := range []struct{ key, method string }{
+		{attrOIDCTokenAuthMethod, client.TokenEndpointAuthMethod},
+		{attrOIDCRevocationAuthMethod, client.RevocationEndpointAuthMethod},
+		{attrOIDCIntrospectionAuthMethod, client.IntrospectionEndpointAuthMethod},
+	} {
+		switch attr.method {
+		case oidc.ClientAuthMethodTLSClientAuth:
+			if tlsKey == "" {
+				tlsKey = attr.key
+			}
+		case oidc.ClientAuthMethodSelfSignedTLSClientAuth:
+			if selfKey == "" {
+				selfKey = attr.key
+			}
+		default:
+			continue
+		}
+
+		if !config.MTLS.Enabled {
+			validator.Push(fmt.Errorf(errFmtOIDCClientMTLSOptionRequiresEnabled, client.ID, attr.key))
+		}
+	}
+
+	if bound && !config.MTLS.Enabled {
+		validator.Push(fmt.Errorf(errFmtOIDCClientMTLSOptionRequiresEnabled, client.ID, "tls_client_certificate_bound_access_tokens"))
+	}
+
+	if tlsKey != "" {
+		validateOIDCClientMTLSSubject(client, tlsKey, validator)
+	}
+
+	if selfKey != "" {
+		validateOIDCClientMTLSSelfSigned(client, validator)
+	}
+}
+
+func validateOIDCClientMTLSSubject(client schema.IdentityProvidersOpenIDConnectClient, key string, validator *schema.StructValidator) {
+	var count int
+
+	for _, v := range []string{client.TLSClientAuthSubjectDN, client.TLSClientAuthSANDNS, client.TLSClientAuthSANURI, client.TLSClientAuthSANIP, client.TLSClientAuthSANEmail} {
+		if v != "" {
+			count++
+		}
+	}
+
+	if count != 1 {
+		validator.Push(fmt.Errorf(errFmtOIDCClientMTLSSubjectCount, client.ID, key, count))
+	}
+
+	if client.TLSClientAuthSubjectDN != "" {
+		if strings.TrimSpace(client.TLSClientAuthSubjectDN) == "" || !oauthelia2.EqualDistinguishedNames(client.TLSClientAuthSubjectDN, client.TLSClientAuthSubjectDN) {
+			validator.Push(fmt.Errorf(errFmtOIDCClientMTLSSubjectDN, client.ID, client.TLSClientAuthSubjectDN))
+		}
+	}
+
+	if client.TLSClientAuthSANIP != "" && net.ParseIP(client.TLSClientAuthSANIP) == nil {
+		validator.Push(fmt.Errorf(errFmtOIDCClientMTLSSubjectIP, client.ID, client.TLSClientAuthSANIP))
+	}
+
+	if client.TLSClientAuthSANURI != "" {
+		if u, err := url.Parse(client.TLSClientAuthSANURI); err != nil || !u.IsAbs() {
+			validator.Push(fmt.Errorf(errFmtOIDCClientMTLSSubjectURI, client.ID, client.TLSClientAuthSANURI))
+		}
+	}
+}
+
+func validateOIDCClientMTLSSelfSigned(client schema.IdentityProvidersOpenIDConnectClient, validator *schema.StructValidator) {
+	switch {
+	case client.JSONWebKeysURI != nil:
+		return
+	case len(client.JSONWebKeys) == 0:
+		validator.Push(fmt.Errorf(errFmtOIDCClientMTLSSelfSignedNoKeys, client.ID))
+	default:
+		for _, jwk := range client.JSONWebKeys {
+			if jwk.CertificateChain.HasCertificates() {
+				return
+			}
+		}
+
+		validator.Push(fmt.Errorf(errFmtOIDCClientMTLSSelfSignedNoCerts, client.ID))
+	}
 }

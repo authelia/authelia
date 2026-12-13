@@ -8,23 +8,48 @@ import (
 	"bytes"
 	"net"
 	"slices"
+	"strings"
 
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/logging"
 )
 
 // NewTrustedProxies returns a middleware that removes headers from requests where the client is not trusted as a
-// proxy.
-func NewTrustedProxies(config schema.ServerHeadersTrustedProxies) Middleware {
-	return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
-		if !config.Enable {
-			return next
-		}
+// proxy. It always removes the client certificate headers, except for the names in keep which are only retained when
+// the client is a trusted proxy.
+func NewTrustedProxies(config schema.ServerHeadersTrustedProxies, keep ...string) Middleware {
+	var remove, retain [][]byte
 
+	for _, name := range schema.MTLSHeaders() {
+		if slices.ContainsFunc(keep, func(k string) bool { return strings.EqualFold(k, name) }) {
+			retain = append(retain, []byte(name))
+		} else {
+			remove = append(remove, []byte(name))
+		}
+	}
+
+	all := append(slices.Clone(remove), retain...)
+
+	return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 		return func(ctx *fasthttp.RequestCtx) {
+			trusted := config.Enable && isTrustedPeer(ctx, config.Networks)
+
+			if trusted {
+				deleteCertificateHeaders(ctx, remove)
+			} else {
+				deleteCertificateHeaders(ctx, all)
+			}
+
+			if !config.Enable {
+				next(ctx)
+
+				return
+			}
+
 			switch {
-			case !isTrustedPeer(ctx, config.Networks):
+			case !trusted:
 				deleteProxyHeaders(&ctx.Request.Header, ctx.Request.Header.PeekKeys())
 				deleteProxyHeaders(&ctx.Request.Header, ctx.Request.Header.PeekTrailerKeys())
 			case config.WalkXForwardedFor && len(ctx.Request.Header.PeekAll(fasthttp.HeaderXForwardedFor)) != 0:
@@ -36,6 +61,29 @@ func NewTrustedProxies(config schema.ServerHeadersTrustedProxies) Middleware {
 
 			next(ctx)
 		}
+	}
+}
+
+func deleteCertificateHeaders(ctx *fasthttp.RequestCtx, names [][]byte) {
+	if len(names) == 0 {
+		return
+	}
+
+	var found [][]byte
+
+	for _, keys := range [][][]byte{ctx.Request.Header.PeekKeys(), ctx.Request.Header.PeekTrailerKeys()} {
+		for _, key := range keys {
+			if slices.ContainsFunc(names, func(name []byte) bool { return bytes.EqualFold(name, key) }) {
+				found = append(found, bytes.Clone(key))
+			}
+		}
+	}
+
+	for _, key := range found {
+		logging.Logger().WithFields(map[string]any{logging.FieldRemoteIP: ctx.RemoteAddr().String()}).
+			Debugf("Removed client certificate header '%s' from request", key)
+
+		ctx.Request.Header.DelBytes(key)
 	}
 }
 

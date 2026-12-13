@@ -54,7 +54,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		OAuth2TokenPOST(mock.Ctx, rw, r)
 
-		assert.Equal(t, http.StatusUnauthorized, rw.Code)
+		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
 		response := getTestOAuth2ErrorResponse(t, rw)
 
@@ -77,7 +77,7 @@ func TestOAuth2TokenPOST(t *testing.T) {
 
 		OAuth2TokenPOST(mock.Ctx, rw, r)
 
-		assert.Equal(t, http.StatusUnauthorized, rw.Code)
+		assert.Equal(t, http.StatusBadRequest, rw.Code)
 
 		response := getTestOAuth2ErrorResponse(t, rw)
 

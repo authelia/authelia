@@ -197,8 +197,11 @@ func TestConfig_Misc(t *testing.T) {
 	assert.Equal(t, []string(nil), config.GetSanitationWhiteList(ctx))
 	assert.Equal(t, []string(nil), config.SanitationWhiteList)
 
-	assert.False(t, config.OmitRedirectScopeParameter)
-	assert.False(t, config.GetOmitRedirectScopeParam(ctx))
+	assert.False(t, config.IncludeRedirectScopeParameter)
+	assert.False(t, config.GetIncludeRedirectScopeParam(ctx))
+
+	assert.False(t, config.ProofKeyCodeExchange.MissingVerifierInvalidRequest)
+	assert.False(t, config.GetPKCEMissingVerifierInvalidRequest(ctx))
 
 	assert.Nil(t, config.GetRedirectSecureChecker(ctx))
 	assert.NotNil(t, config.GetHTTPClient(ctx))
@@ -213,6 +216,11 @@ func TestConfig_Misc(t *testing.T) {
 
 	assert.Equal(t, []string(nil), config.RefreshTokenScopes)
 	assert.Equal(t, []string{oidc.ScopeOffline, oidc.ScopeOfflineAccess}, config.GetRefreshTokenScopes(ctx))
+	assert.Nil(t, config.GetRefreshTokenOnlineScopes(ctx))
+
+	assert.Equal(t, "", config.GetMTLSClientCertificateChainHeader(ctx))
+	assert.Nil(t, config.GetMTLSClientCertificateRoots(ctx))
+	assert.Nil(t, config.GetMTLSClientCertificateIntermediates(ctx))
 	assert.Equal(t, []string{oidc.ScopeOffline, oidc.ScopeOfflineAccess}, config.RefreshTokenScopes)
 
 	assert.Equal(t, 0, config.MinParameterEntropy)
@@ -368,28 +376,28 @@ func TestConfig_LoadHandlersBinding(t *testing.T) {
 			true,
 			false,
 			1,
-			2,
+			3,
 		},
 		{
 			"ShouldRegisterKeyBindingHandlersWhenBothEnabled",
 			true,
 			true,
 			2,
-			2,
+			3,
 		},
 		{
-			"ShouldOnlyRegisterRejectingTokenBindingHandlerWhenDPoPDisabled",
+			"ShouldOnlyRegisterRejectingTokenBindingHandlersWhenDPoPDisabled",
 			false,
 			false,
 			0,
-			1,
+			2,
 		},
 		{
 			"ShouldNotRegisterKeyBindingHandlersWhenDPoPDisabled",
 			false,
 			true,
 			0,
-			1,
+			2,
 		},
 	}
 

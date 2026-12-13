@@ -2102,6 +2102,26 @@
           "title": "Scopes",
           "description": "List of custom scopes."
         },
+        "token_exchange": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectTokenExchange",
+          "title": "Token Exchange",
+          "description": "Token Exchange configuration."
+        },
+        "dpop": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectDPoP",
+          "title": "DPoP",
+          "description": "Demonstrating Proof of Possession configuration"
+        },
+        "mtls": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectMTLS",
+          "title": "Mutual TLS",
+          "description": "RFC8705 Mutual-TLS client authentication and certificate-bound access token configuration"
+        },
+        "identity_assertion_authorization_grant": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectIDJAG",
+          "title": "Identity Assertion Authorization Grant",
+          "description": "Identity Assertion JWT Authorization Grant (ID-JAG) configuration."
+        },
         "issuer_certificate_chain": {
           "$ref": "#/$defs/X509CertificateChain",
           "title": "Issuer Certificate Chain",
@@ -2292,7 +2312,8 @@
               "phone",
               "groups",
               "authelia.bearer.authz",
-              "authelia.pam"
+              "authelia.pam",
+              "bound_key"
             ]
           },
           "type": "array",
@@ -2308,7 +2329,10 @@
               "implicit",
               "refresh_token",
               "client_credentials",
-              "urn:ietf:params:oauth:grant-type:device_code"
+              "urn:ietf:params:oauth:grant-type:device_code",
+              "urn:ietf:params:oauth:grant-type:token-exchange",
+              "urn:ietf:params:oauth:grant-type:jwt-bearer",
+              "urn:ietf:params:oauth:grant-type:jwt-dpop"
             ]
           },
           "type": "array",
@@ -2937,7 +2961,9 @@
             "client_secret_post",
             "client_secret_basic",
             "private_key_jwt",
-            "client_secret_jwt"
+            "client_secret_jwt",
+            "tls_client_auth",
+            "self_signed_tls_client_auth"
           ],
           "title": "Token Endpoint Auth Method",
           "description": "The Token Endpoint Auth Method enforced by the provider for this client.",
@@ -2976,7 +3002,9 @@
             "client_secret_post",
             "client_secret_basic",
             "private_key_jwt",
-            "client_secret_jwt"
+            "client_secret_jwt",
+            "tls_client_auth",
+            "self_signed_tls_client_auth"
           ],
           "title": "Revocation Endpoint Auth Method",
           "description": "The Revocation Endpoint Auth Method enforced by the provider for this client.",
@@ -3015,7 +3043,9 @@
             "client_secret_post",
             "client_secret_basic",
             "private_key_jwt",
-            "client_secret_jwt"
+            "client_secret_jwt",
+            "tls_client_auth",
+            "self_signed_tls_client_auth"
           ],
           "title": "Introspection Endpoint Auth Method",
           "description": "The Introspection Endpoint Auth Method enforced by the provider for this client.",
@@ -3065,6 +3095,193 @@
           "title": "Client Assertion JWT Validation Header Allow Types",
           "description": "The JWT 'typ' header values this registered client is permitted to send Client Assertions with. Defaults to only the explicit 'client-authentication+jwt' type. Permitting the generic 'JWT' type is not recommended, use at your own security risk."
         },
+        "subject_token_types_supported": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "urn:ietf:params:oauth:token-type:access_token",
+              "urn:ietf:params:oauth:token-type:refresh_token",
+              "urn:ietf:params:oauth:token-type:id_token",
+              "urn:ietf:params:oauth:token-type:txn_token"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Subject Token Types Supported",
+          "description": "The Token Exchange subject token types this client is permitted to present as the 'subject_token'."
+        },
+        "subject_token_issuers_supported": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Subject Token Issuers Supported",
+          "description": "The JWT 'iss' claim values this client is permitted to present as the 'subject_token'. This option only applies to the 'id_token' subject token type. An empty list disables the per-client issuer check, in which case the 'id_token' issuer must match this provider's own issuer."
+        },
+        "actor_token_types_supported": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "urn:ietf:params:oauth:token-type:access_token",
+              "urn:ietf:params:oauth:token-type:refresh_token",
+              "urn:ietf:params:oauth:token-type:id_token"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Actor Token Types Supported",
+          "description": "The Token Exchange actor token types this client is permitted to present as the 'actor_token'."
+        },
+        "actor_token_issuers_supported": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Actor Token Issuers Supported",
+          "description": "The JWT 'iss' claim values this client is permitted to present as the 'actor_token'. This option only applies to the 'id_token' actor token type. An empty list disables the per-client issuer check, in which case the 'id_token' issuer must match this provider's own issuer."
+        },
+        "actor_token_without_may_act_allowed": {
+          "type": "boolean",
+          "title": "Actor Token Without May Act Allowed",
+          "description": "Permits this client to perform delegation with an 'actor_token' on subject tokens that do not include a 'may_act' claim. Enable this only when an out-of-band authorization mechanism verifies that the actor is permitted to act on behalf of the subject.",
+          "default": false
+        },
+        "request_token_types_supported": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "urn:ietf:params:oauth:token-type:access_token",
+              "urn:ietf:params:oauth:token-type:refresh_token",
+              "urn:ietf:params:oauth:token-type:id_token",
+              "urn:ietf:params:oauth:token-type:txn_token",
+              "urn:ietf:params:oauth:token-type:id-jag"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Requested Token Types Supported",
+          "description": "The Token Exchange token types this client is permitted to request via the 'requested_token_type'."
+        },
+        "subject_token_clients_supported": {
+          "items": {
+            "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientTokenExchangePolicy"
+          },
+          "type": "array",
+          "title": "Subject Token Clients Supported",
+          "description": "The registered clients permitted to perform a Token Exchange using tokens that were issued to this client as the 'subject_token'. Each entry is either a client identifier string or a mapping with 'client_id' and optional 'requested_token_types'."
+        },
+        "actor_token_clients_supported": {
+          "items": {
+            "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientTokenExchangePolicy"
+          },
+          "type": "array",
+          "title": "Actor Token Clients Supported",
+          "description": "The registered clients permitted to perform a Token Exchange using tokens that were issued to this client as the 'actor_token'. Each entry is either a client identifier string or a mapping with 'client_id' and optional 'requested_token_types'."
+        },
+        "token_exchange_refresh_token_allowed": {
+          "type": "boolean",
+          "title": "Token Exchange Refresh Token Allowed",
+          "description": "Permits this client to be issued a Refresh Token via a Token Exchange.",
+          "default": false
+        },
+        "token_exchange_txn_token_replacement": {
+          "type": "boolean",
+          "title": "Token Exchange Transaction Token Replacement",
+          "description": "Permits this client to replace Transaction Tokens via a Token Exchange.",
+          "default": false
+        },
+        "own_access_token_exchange_allowed": {
+          "type": "boolean",
+          "title": "Own Access Token Exchange Allowed",
+          "description": "Permits this client to exchange an Access Token which was issued to itself.",
+          "default": false
+        },
+        "own_access_token_exchange_targets_restricted": {
+          "type": "boolean",
+          "title": "Own Access Token Exchange Targets Restricted",
+          "description": "Restricts the audience and resource of Access Tokens issued when this client exchanges an Access Token which was issued to itself to those of the original Access Token.",
+          "default": true
+        },
+        "own_refresh_token_exchange_allowed": {
+          "type": "boolean",
+          "title": "Own Refresh Token Exchange Allowed",
+          "description": "Permits this client to exchange a Refresh Token which was issued to itself.",
+          "default": false
+        },
+        "own_id_token_exchange_allowed": {
+          "type": "boolean",
+          "title": "Own ID Token Exchange Allowed",
+          "description": "Permits this client to exchange an ID Token which was issued to itself.",
+          "default": false
+        },
+        "impersonation_allowed": {
+          "type": "boolean",
+          "title": "Impersonation Allowed",
+          "description": "Permits this client to perform a Token Exchange without an 'actor_token' using a 'subject_token' which was issued to another client.",
+          "default": false
+        },
+        "token_exchange_may_act": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientMayAct",
+          "title": "Token Exchange May Act",
+          "description": "The actor issued as the RFC8693 Section 4.4 'may_act' claim on tokens issued to this client for a user."
+        },
+        "identity_assertion_authorization_grant_relationships": {
+          "items": {
+            "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientIDJAGRelationship"
+          },
+          "type": "array",
+          "title": "Identity Assertion Authorization Grant Relationships",
+          "description": "The Resource Authorization Servers this client may request Identity Assertion Authorization Grants for."
+        },
+        "identity_assertion_authorization_grant_resource_optional": {
+          "type": "boolean",
+          "title": "Identity Assertion Authorization Grant Resource Optional",
+          "description": "Determines if the 'resource' parameter is optional when this client requests an Identity Assertion Authorization Grant for relationships which define resources.",
+          "default": false
+        },
+        "dpop_bound_access_tokens": {
+          "type": "boolean",
+          "title": "DPoP Bound Access Tokens",
+          "description": "Enforces DPoP bound Access Tokens for this client.",
+          "default": false
+        },
+        "tls_client_auth_subject_dn": {
+          "type": "string",
+          "title": "TLS Client Auth Subject DN",
+          "description": "The expected certificate subject distinguished name for the tls_client_auth method."
+        },
+        "tls_client_auth_san_dns": {
+          "type": "string",
+          "title": "TLS Client Auth SAN DNS",
+          "description": "The expected dNSName subject alternative name for the tls_client_auth method."
+        },
+        "tls_client_auth_san_uri": {
+          "type": "string",
+          "title": "TLS Client Auth SAN URI",
+          "description": "The expected uniformResourceIdentifier subject alternative name for the tls_client_auth method."
+        },
+        "tls_client_auth_san_ip": {
+          "type": "string",
+          "title": "TLS Client Auth SAN IP",
+          "description": "The expected iPAddress subject alternative name for the tls_client_auth method."
+        },
+        "tls_client_auth_san_email": {
+          "type": "string",
+          "title": "TLS Client Auth SAN Email",
+          "description": "The expected rfc822Name subject alternative name for the tls_client_auth method."
+        },
+        "tls_client_certificate_bound_access_tokens": {
+          "type": "boolean",
+          "title": "TLS Client Certificate Bound Access Tokens",
+          "description": "Binds Access Tokens issued to this client to the client certificate it presents.",
+          "default": false
+        },
+        "dpop_strict_refresh_token_binding": {
+          "type": "boolean",
+          "title": "DPoP Strict Refresh Token Binding",
+          "description": "Determines if the DPoP bound Refresh Tokens of this client may only be redeemed with a proof for the key they are bound to, rather than being re-bound to the key of the presented proof.",
+          "default": false
+        },
         "jwks_uri": {
           "type": "string",
           "format": "uri",
@@ -3087,6 +3304,122 @@
         "scopes"
       ],
       "description": "IdentityProvidersOpenIDConnectClient represents a configuration for an OpenID Connect 1.0 client."
+    },
+    "IdentityProvidersOpenIDConnectClientIDJAGRelationship": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "title": "Issuer",
+          "description": "The issuer of the configured Resource Authorization Server this relationship applies to."
+        },
+        "client_id": {
+          "type": "string",
+          "title": "Client ID",
+          "description": "The identifier of this client at the Resource Authorization Server."
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Scopes",
+          "description": "The scopes at the Resource Authorization Server which may be requested. When omitted no scopes are permitted."
+        },
+        "resources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Resources",
+          "description": "The resources which may be requested for this relationship."
+        },
+        "authorization_details_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Authorization Details Types",
+          "description": "The authorization details types which may be requested for this relationship. When omitted no authorization details types are permitted."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "issuer",
+        "client_id"
+      ],
+      "description": "IdentityProvidersOpenIDConnectClientIDJAGRelationship represents the relationship of a client with a Resource Authorization Server for the purpose of Identity Assertion Authorization Grants."
+    },
+    "IdentityProvidersOpenIDConnectClientMayAct": {
+      "anyOf": [
+        {
+          "required": [
+            "client_id"
+          ]
+        },
+        {
+          "required": [
+            "subject"
+          ]
+        }
+      ],
+      "properties": {
+        "client_id": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Client ID",
+          "description": "The identifier of the registered client which is permitted to act on behalf of the subject."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Subject",
+          "description": "The subject identifier of the actor which is permitted to act on behalf of the subject."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "IdentityProvidersOpenIDConnectClientTokenExchangePolicy": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "title": "Client ID",
+              "description": "The identifier of the registered client permitted to perform the Token Exchange."
+            },
+            "requested_token_types": {
+              "items": {
+                "type": "string",
+                "enum": [
+                  "urn:ietf:params:oauth:token-type:access_token",
+                  "urn:ietf:params:oauth:token-type:refresh_token",
+                  "urn:ietf:params:oauth:token-type:id_token",
+                  "urn:ietf:params:oauth:token-type:txn_token",
+                  "urn:ietf:params:oauth:token-type:id-jag"
+                ]
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "title": "Requested Token Types",
+              "description": "The token types this client may request via 'requested_token_type' when exchanging tokens issued to this client. An empty list permits any token type the requesting client is itself permitted to request."
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "client_id"
+          ]
+        }
+      ]
     },
     "IdentityProvidersOpenIDConnectClientURIs": {
       "oneOf": [
@@ -3129,6 +3462,310 @@
       },
       "type": "object",
       "description": "IdentityProvidersOpenIDConnectCustomClaims represents the custom claims configuration."
+    },
+    "IdentityProvidersOpenIDConnectDPoP": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Determines if the Issuer has enabled DPoP usage."
+        },
+        "enforced": {
+          "type": "boolean",
+          "title": "Enforced",
+          "description": "Determines if the Issuer enforces DPoP usage."
+        },
+        "key_binding": {
+          "type": "boolean",
+          "title": "Key Binding",
+          "description": "Determines if the Issuer has enabled OpenID Connect Key Binding 1.0 usage."
+        },
+        "nonce_enforced": {
+          "type": "boolean",
+          "title": "Nonce Enforced",
+          "description": "Determines if the Issuer enforces DPoP nonce usage."
+        },
+        "nonce_stateless": {
+          "type": "boolean",
+          "title": "Nonce Stateless",
+          "description": "Determines if the Issuer DPoP nonces carry the time at the server and are authenticated with a key derived from the HMAC secret rather than being stored.",
+          "default": false
+        },
+        "nonce_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Nonce Lifespan",
+          "description": "Determines the Issuer DPoP nonce lifespans."
+        },
+        "proof_lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Proof Lifespan",
+          "description": "Determines how long after the issued at time a DPoP proof remains valid."
+        },
+        "clock_skew": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Proof Clock Skew",
+          "description": "Determines the Issuer DPoP policy surrounding which proofs are accepted based on the time they were issued."
+        },
+        "strict_refresh_token_binding": {
+          "type": "boolean",
+          "title": "Strict Refresh Token Binding",
+          "description": "Determines if the DPoP bound Refresh Tokens of confidential clients may only be redeemed with a proof for the key they are bound to, rather than being re-bound to the key of the presented proof.",
+          "default": false
+        },
+        "allowed_algorithms": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "RS256",
+              "RS384",
+              "RS512",
+              "ES256",
+              "ES384",
+              "ES512",
+              "PS256",
+              "PS384",
+              "PS512",
+              "Ed25519",
+              "EdDSA",
+              "ML-DSA-44",
+              "ML-DSA-65",
+              "ML-DSA-87"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Allowed Algorithms",
+          "description": "The JWS algorithms a DPoP proof may be signed with."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectDPoP represents the DPoP configuration."
+    },
+    "IdentityProvidersOpenIDConnectIDJAG": {
+      "properties": {
+        "lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Lifespan",
+          "description": "The duration an Identity Assertion Authorization Grant issued by this provider is valid for."
+        },
+        "single_use": {
+          "type": "boolean",
+          "title": "Single Use",
+          "description": "Determines if an Identity Assertion Authorization Grant presented to this provider may only be redeemed once.",
+          "default": true
+        },
+        "access_token_allowance": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Access Token Allowance",
+          "description": "The additional duration the Access Token issued from a redeemed Identity Assertion Authorization Grant may remain valid beyond the lifespan of the grant."
+        },
+        "resource_optional": {
+          "type": "boolean",
+          "title": "Resource Optional",
+          "description": "Determines if the 'resource' parameter is optional when requesting an Identity Assertion Authorization Grant for relationships which define resources.",
+          "default": false
+        },
+        "resource_authorization_servers": {
+          "items": {
+            "$ref": "#/$defs/IdentityProvidersOpenIDConnectIDJAGResourceAuthorizationServer"
+          },
+          "type": "array",
+          "title": "Resource Authorization Servers",
+          "description": "The Resource Authorization Servers which Identity Assertion Authorization Grants may be issued for."
+        },
+        "trusted_issuers": {
+          "items": {
+            "$ref": "#/$defs/IdentityProvidersOpenIDConnectIDJAGTrustedIssuer"
+          },
+          "type": "array",
+          "title": "Trusted Issuers",
+          "description": "The external issuers whose Identity Assertion Authorization Grants this provider accepts."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectIDJAG represents the global Identity Assertion JWT Authorization Grant configuration."
+    },
+    "IdentityProvidersOpenIDConnectIDJAGResourceAuthorizationServer": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "title": "Issuer",
+          "description": "The issuer identifier of the Resource Authorization Server which is used as the audience of the grant."
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Aliases",
+          "description": "Additional 'audience' values which identify this Resource Authorization Server."
+        },
+        "signing_algorithm": {
+          "type": "string",
+          "title": "Signing Algorithm",
+          "description": "The JWS algorithm used to sign grants issued for this Resource Authorization Server.",
+          "default": "RS256"
+        },
+        "max_age": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Maximum Age",
+          "description": "The maximum duration since the user last authenticated that is permitted for a grant to be issued. The value 0 applies no maximum."
+        },
+        "subject_client_id": {
+          "type": "string",
+          "title": "Subject Client ID",
+          "description": "The registered client which represents this Resource Authorization Server as a relying party and determines the 'sub' value of the grant."
+        },
+        "claims_policy": {
+          "type": "string",
+          "title": "Claims Policy",
+          "description": "The name of the claims policy whose claims are included in the grant. When omitted no additional claims are included."
+        },
+        "jwt_dpop_supported": {
+          "type": "boolean",
+          "title": "JWT DPoP Supported",
+          "description": "Determines if the Resource Authorization Server supports DPoP bound Identity Assertion Authorization Grants. When false a Token Exchange for this server using a DPoP bound session is refused.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "issuer",
+        "subject_client_id"
+      ],
+      "description": "IdentityProvidersOpenIDConnectIDJAGResourceAuthorizationServer represents a Resource Authorization Server which Identity Assertion Authorization Grants may be issued for."
+    },
+    "IdentityProvidersOpenIDConnectIDJAGTrustedIssuer": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "title": "Issuer",
+          "description": "The issuer identifier matched against the 'iss' claim of presented grants."
+        },
+        "jwks": {
+          "items": {
+            "$ref": "#/$defs/JWK"
+          },
+          "type": "array",
+          "title": "JSON Web Keys",
+          "description": "List of arbitrary Public Keys used to validate grants from this issuer. Takes precedence over and is mutually exclusive with the 'jwks_uri' option."
+        },
+        "jwks_uri": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Web Keys URI",
+          "description": "URI of the JWKS endpoint which contains the Public Keys used to validate grants from this issuer. Mutually exclusive with the 'jwks' option."
+        },
+        "signing_algorithms": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Signing Algorithms",
+          "description": "The JWS algorithms grants from this issuer may be signed with. Only RS, PS, and ES algorithms are supported.",
+          "default": [
+            "RS256"
+          ]
+        },
+        "clients": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "title": "Clients",
+          "description": "The registered clients which are permitted to present grants from this issuer."
+        },
+        "resources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Resources",
+          "description": "The resources this provider treats as governed for grants presented from this issuer."
+        },
+        "username_claim": {
+          "type": "string",
+          "title": "Username Claim",
+          "description": "The claim of the grant whose value is the username of the user in this provider."
+        },
+        "authentication_methods_references": {
+          "type": "string",
+          "title": "Authentication Methods References",
+          "description": "A Common Expression Language expression which maps the verified claims of the grant to the RFC8176 authentication methods references recorded for the redeemed token."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "issuer",
+        "clients",
+        "username_claim"
+      ],
+      "description": "IdentityProvidersOpenIDConnectIDJAGTrustedIssuer represents an external issuer whose Identity Assertion Authorization Grants this provider accepts."
     },
     "IdentityProvidersOpenIDConnectLifespan": {
       "properties": {
@@ -3216,6 +3853,20 @@
           "title": "Refresh Token Maximum Lifespan",
           "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value."
         },
+        "refresh_token_grace_period": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Refresh Token Grace Period",
+          "description": "The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 uses the global value and a negative value disables the grace period."
+        },
         "grants": {
           "$ref": "#/$defs/IdentityProvidersOpenIDConnectLifespanGrants",
           "title": "Grant Types",
@@ -3257,6 +3908,11 @@
           "$ref": "#/$defs/IdentityProvidersOpenIDConnectLifespanToken",
           "title": "JWT Bearer Grant",
           "description": "Allows tuning the token lifespans for the JWT bearer grant."
+        },
+        "token_exchange": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectLifespanToken",
+          "title": "Token Exchange Grant",
+          "description": "Allows tuning the token lifespans for the token exchange grant."
         }
       },
       "additionalProperties": false,
@@ -3412,6 +4068,20 @@
           "title": "Refresh Token Maximum Lifespan",
           "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."
         },
+        "refresh_token_grace_period": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Refresh Token Grace Period",
+          "description": "The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 disables the grace period."
+        },
         "jwt_secured_authorization": {
           "oneOf": [
             {
@@ -3440,6 +4110,80 @@
       "additionalProperties": false,
       "type": "object",
       "description": "IdentityProvidersOpenIDConnectLifespans represents the token lifespan configuration."
+    },
+    "IdentityProvidersOpenIDConnectMTLS": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Determines if the Issuer has enabled Mutual-TLS client authentication and certificate-bound access tokens."
+        },
+        "enforced": {
+          "type": "boolean",
+          "title": "Enforced",
+          "description": "Determines if the Issuer requires certificate-bound access tokens for all clients."
+        },
+        "strict_refresh_token_binding": {
+          "type": "boolean",
+          "title": "Strict Refresh Token Binding",
+          "description": "Determines if the certificate-bound Refresh Tokens of confidential clients may only be redeemed with the certificate they are bound to.",
+          "default": false
+        },
+        "implementation": {
+          "type": "string",
+          "enum": [
+            "",
+            "rfc9440",
+            "nginx",
+            "envoy",
+            "caddy",
+            "traefik",
+            "haproxy"
+          ],
+          "title": "Implementation",
+          "description": "The TLS terminating proxy implementation which forwards the client certificate in headers."
+        },
+        "trust_anchors": {
+          "$ref": "#/$defs/X509CertificateChain",
+          "title": "Trust Anchors",
+          "description": "The PEM encoded certificates trusted to issue client certificates for the tls_client_auth method."
+        },
+        "intermediates": {
+          "$ref": "#/$defs/X509CertificateChain",
+          "title": "Intermediates",
+          "description": "The PEM encoded intermediate certificates used to build client certificate chains for the tls_client_auth method."
+        },
+        "endpoint_aliases": {
+          "items": {
+            "$ref": "#/$defs/IdentityProvidersOpenIDConnectMTLSEndpointAlias"
+          },
+          "type": "array",
+          "title": "Endpoint Aliases",
+          "description": "The mutual TLS endpoint aliases advertised for specific issuers."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectMTLS represents the RFC8705 Mutual-TLS configuration."
+    },
+    "IdentityProvidersOpenIDConnectMTLSEndpointAlias": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "title": "Issuer",
+          "description": "The issuer the alias applies to."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "title": "URL",
+          "description": "The base URL of the alias which is served by a listener requesting client certificates."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectMTLSEndpointAlias represents a Mutual-TLS endpoint alias."
     },
     "IdentityProvidersOpenIDConnectPolicy": {
       "properties": {
@@ -3545,6 +4289,119 @@
       "additionalProperties": false,
       "type": "object",
       "description": "IdentityProvidersOpenIDConnectSpecialUseAddressGuard represents the configuration of the guard which refuses connections to special-use addresses when fetching client supplied locations."
+    },
+    "IdentityProvidersOpenIDConnectTokenExchange": {
+      "properties": {
+        "max_actor_chain_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "title": "Maximum Actor Chain Depth",
+          "description": "The maximum depth of the nested 'act' claim chain permitted in a Token Exchange.",
+          "default": 8
+        },
+        "token_types": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "urn:ietf:params:oauth:token-type:access_token",
+              "urn:ietf:params:oauth:token-type:refresh_token",
+              "urn:ietf:params:oauth:token-type:id_token",
+              "urn:ietf:params:oauth:token-type:txn_token",
+              "urn:ietf:params:oauth:token-type:id-jag"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Token Types",
+          "description": "The token types the Token Exchange grant is enabled for."
+        },
+        "default_requested_token_type": {
+          "type": "string",
+          "enum": [
+            "urn:ietf:params:oauth:token-type:access_token",
+            "urn:ietf:params:oauth:token-type:id_token"
+          ],
+          "title": "Default Requested Token Type",
+          "description": "The token type issued when a Token Exchange request omits the 'requested_token_type' parameter.",
+          "default": "urn:ietf:params:oauth:token-type:access_token"
+        },
+        "transaction_tokens": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectTransactionTokens",
+          "title": "Transaction Tokens",
+          "description": "Transaction Token configuration for the Token Exchange grant."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectTokenExchange represents the global OAuth 2.0 Token Exchange configuration."
+    },
+    "IdentityProvidersOpenIDConnectTransactionTokens": {
+      "properties": {
+        "trust_domain": {
+          "type": "string",
+          "title": "Trust Domain",
+          "description": "The trust domain the Transaction Tokens are issued for, which must be supplied as the 'audience' of the request."
+        },
+        "issuer": {
+          "type": "string",
+          "title": "Issuer",
+          "description": "The issuer claim value of issued Transaction Tokens."
+        },
+        "lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Lifespan",
+          "description": "The duration an issued Transaction Token is valid for."
+        },
+        "signing_algorithm": {
+          "type": "string",
+          "title": "Signing Algorithm",
+          "description": "The JWS algorithm used to sign issued Transaction Tokens.",
+          "default": "RS256"
+        },
+        "copy_request_parameters": {
+          "type": "boolean",
+          "title": "Copy Request Parameters",
+          "description": "Copies the request parameters into the Transaction Token.",
+          "default": false
+        },
+        "replacement": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectTransactionTokensReplacement",
+          "title": "Replacement",
+          "description": "Transaction Token replacement configuration."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectTransactionTokens represents the Transaction Token configuration of the OAuth 2.0 Token Exchange."
+    },
+    "IdentityProvidersOpenIDConnectTransactionTokensReplacement": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enables the replacement of Transaction Tokens.",
+          "default": false
+        },
+        "max_chain_length": {
+          "type": "integer",
+          "minimum": 1,
+          "title": "Maximum Chain Length",
+          "description": "The maximum length of the Transaction Token replacement chain.",
+          "default": 8
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectTransactionTokensReplacement represents the Transaction Token replacement configuration."
     },
     "IdentityValidation": {
       "properties": {
@@ -5374,7 +6231,8 @@
             "type": "string",
             "enum": [
               "basic",
-              "bearer"
+              "bearer",
+              "dpop"
             ]
           },
           "type": "array",
@@ -5490,6 +6348,17 @@
           "uniqueItems": true,
           "title": "Client Certificates",
           "description": "Path to the Client Certificates to trust for mTLS."
+        },
+        "client_authentication": {
+          "type": "string",
+          "enum": [
+            "require",
+            "verify_if_given",
+            "request"
+          ],
+          "title": "Client Authentication",
+          "description": "The client certificate authentication policy of the listener when client certificates are configured.",
+          "default": "require"
         }
       },
       "additionalProperties": false,

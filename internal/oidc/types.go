@@ -150,6 +150,13 @@ type RegisteredClient struct {
 	DPoPBoundAccessTokens                   bool
 	DPoPStrictRefreshTokenBinding           bool
 
+	TLSClientAuthSubjectDN                string
+	TLSClientAuthSANDNS                   string
+	TLSClientAuthSANURI                   string
+	TLSClientAuthSANIP                    string
+	TLSClientAuthSANEmail                 string
+	TLSClientCertificateBoundAccessTokens bool
+
 	ClientAssertionJWTValidationHeaderAllowEmptyType bool
 	ClientAssertionJWTValidationHeaderAllowTypes     []string
 
@@ -427,6 +434,8 @@ var (
 	_ rfc8693.OwnAccessTokenExchangeTargetClient                          = (*RegisteredClient)(nil)
 	_ oauthelia2.DPoPClient                                               = (*RegisteredClient)(nil)
 	_ oauthelia2.DPoPStrictRefreshTokenBindingClient                      = (*RegisteredClient)(nil)
+	_ oauthelia2.TLSClientAuthClient                                      = (*RegisteredClient)(nil)
+	_ oauthelia2.MTLSClient                                               = (*RegisteredClient)(nil)
 
 	_ rfc8693.Session             = (*Session)(nil)
 	_ rfc7523.Session             = (*Session)(nil)

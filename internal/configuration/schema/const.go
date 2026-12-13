@@ -256,6 +256,23 @@ const (
 	SchemeDPoP   = "dpop"
 )
 
+// Mutual TLS values.
+const (
+	MTLSImplementationRFC9440 = "rfc9440"
+	MTLSImplementationNGINX   = "nginx"
+	MTLSImplementationEnvoy   = "envoy"
+	MTLSImplementationCaddy   = "caddy"
+	MTLSImplementationTraefik = "traefik"
+	MTLSImplementationHAProxy = "haproxy"
+)
+
+// Server TLS client authentication values.
+const (
+	ServerTLSClientAuthenticationRequire       = "require"
+	ServerTLSClientAuthenticationVerifyIfGiven = "verify_if_given"
+	ServerTLSClientAuthenticationRequest       = "request"
+)
+
 // Authz values.
 const (
 	AuthzEndpointNameLegacy      = "legacy"

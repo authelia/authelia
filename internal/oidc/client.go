@@ -103,6 +103,13 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		DPoPBoundAccessTokens:         config.DPoPBoundAccessTokens,
 		DPoPStrictRefreshTokenBinding: config.DPoPStrictRefreshTokenBinding,
 
+		TLSClientAuthSubjectDN:                config.TLSClientAuthSubjectDN,
+		TLSClientAuthSANDNS:                   config.TLSClientAuthSANDNS,
+		TLSClientAuthSANURI:                   config.TLSClientAuthSANURI,
+		TLSClientAuthSANIP:                    config.TLSClientAuthSANIP,
+		TLSClientAuthSANEmail:                 config.TLSClientAuthSANEmail,
+		TLSClientCertificateBoundAccessTokens: config.TLSClientCertificateBoundAccessTokens,
+
 		SubjectTokenTypesSupported:     config.SubjectTokenTypesSupported,
 		SubjectTokenIssuersSupported:   config.SubjectTokenIssuersSupported,
 		ActorTokenTypesSupported:       config.ActorTokenTypesSupported,
@@ -876,6 +883,43 @@ func (c *RegisteredClient) GetEnableDPoPBoundAccessTokens() (enable bool) {
 // proof for the key they are bound to, rather than being re-bound to the key of the presented proof.
 func (c *RegisteredClient) GetDPoPStrictRefreshTokenBinding() (strict bool) {
 	return c.DPoPStrictRefreshTokenBinding
+}
+
+// GetTLSClientAuthSubjectDN returns the RFC 8705 Section 2.1.2 'tls_client_auth_subject_dn' value, being the expected
+// subject distinguished name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSubjectDN() (dn string) {
+	return c.TLSClientAuthSubjectDN
+}
+
+// GetTLSClientAuthSANDNS returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_dns' value, being the expected
+// dNSName subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANDNS() (dns string) {
+	return c.TLSClientAuthSANDNS
+}
+
+// GetTLSClientAuthSANURI returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_uri' value, being the expected
+// uniformResourceIdentifier subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANURI() (uri string) {
+	return c.TLSClientAuthSANURI
+}
+
+// GetTLSClientAuthSANIP returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_ip' value, being the expected
+// iPAddress subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANIP() (ip string) {
+	return c.TLSClientAuthSANIP
+}
+
+// GetTLSClientAuthSANEmail returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_email' value, being the expected
+// rfc822Name subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANEmail() (email string) {
+	return c.TLSClientAuthSANEmail
+}
+
+// GetEnableTLSClientAuthBoundAccessTokens returns the RFC 8705 Section 3.4
+// 'tls_client_certificate_bound_access_tokens' value, being true if this client's access tokens are bound to the
+// client certificate it presents.
+func (c *RegisteredClient) GetEnableTLSClientAuthBoundAccessTokens() (enable bool) {
+	return c.TLSClientCertificateBoundAccessTokens
 }
 
 // GetClientAssertionJWTValidationHeaderAllowEmptyType returns true if this client is permitted to send Client

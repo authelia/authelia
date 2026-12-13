@@ -156,6 +156,12 @@ identity_providers:
         introspection_endpoint_auth_signing_alg: 'RS256'
         dpop_bound_access_tokens: false
         dpop_strict_refresh_token_binding: false
+        tls_client_auth_subject_dn: ''
+        tls_client_auth_san_dns: ''
+        tls_client_auth_san_uri: ''
+        tls_client_auth_san_ip: ''
+        tls_client_auth_san_email: ''
+        tls_client_certificate_bound_access_tokens: false
         jwks_uri: ''
         jwks:
           - key_id: 'example'
@@ -1732,10 +1738,18 @@ The registered client authentication mechanism used by this client for the [Toke
 Authorization Request Endpoint. If no method is defined the confidential client type will default to
 `client_secret_basic` as this is required by the specification. The public client type defaults to `none` as this is
 required by the specification. Supported values are `client_secret_basic`, `client_secret_post`, `client_secret_jwt`,
-`private_key_jwt`, and `none`.
+`private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, and `none`.
 
 See the [integration guide](../../../integration/openid-connect/introduction.md#client-authentication-method) for
 more information.
+
+The `tls_client_auth` and `self_signed_tls_client_auth` values implement
+[RFC8705](https://datatracker.ietf.org/doc/html/rfc8705) Mutual-TLS client authentication, and require the provider
+[mtls](provider.md#mtls) section to be enabled. The `tls_client_auth` method requires exactly one of the
+`tls_client_auth_*` options and the provider [trust_anchors](provider.md#trust_anchors) (or Authelia's own TLS listener
+verifying client certificates). The `self_signed_tls_client_auth` method requires [jwks](#jwks) or [jwks_uri](#jwks_uri)
+with at least one key which has a `certificate_chain`. See the
+[Mutual-TLS integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#client-authentication-methods) for how the certificate is matched for each method.
 
 ### token_endpoint_auth_signing_alg
 
@@ -1765,7 +1779,7 @@ configured as `private_key_jwt` or `none`, and to `client_secret_basic` otherwis
 [revocation_endpoint_auth_signing_alg](#revocation_endpoint_auth_signing_alg) likewise defaults to the
 [token_endpoint_auth_signing_alg](#token_endpoint_auth_signing_alg) in that case. The public client type defaults to
 `none` as this is required by the specification. Supported values are `client_secret_basic`, `client_secret_post`,
-`client_secret_jwt`, `private_key_jwt`, and `none`.
+`client_secret_jwt`, `private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, and `none`.
 
 See the [integration guide](../../../integration/openid-connect/introduction.md#client-authentication-method) for
 more information.
@@ -1798,7 +1812,7 @@ it's configured as `private_key_jwt` or `none`, and to `client_secret_basic` oth
 [introspection_endpoint_auth_signing_alg](#introspection_endpoint_auth_signing_alg) likewise defaults to the
 [token_endpoint_auth_signing_alg](#token_endpoint_auth_signing_alg) in that case. The public client type defaults to
 `none` as this is required by the specification. Supported values are `client_secret_basic`, `client_secret_post`,
-`client_secret_jwt`, `private_key_jwt`, and `none`.
+`client_secret_jwt`, `private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, and `none`.
 
 See the [integration guide](../../../integration/openid-connect/introduction.md#client-authentication-method) for
 more information.
@@ -1897,6 +1911,55 @@ rather than re-binding them to the key of the presented proof. This only has an 
 Refresh Tokens of public clients are always strictly bound. See the provider
 [strict_refresh_token_binding](provider.md#strict_refresh_token_binding) option for more information.
 
+### tls_client_auth_subject_dn
+
+{{< confkey type="string" required="situational" >}}
+
+The expected subject distinguished name of the client certificate, formatted per
+[RFC4514](https://datatracker.ietf.org/doc/html/rfc4514), when an endpoint authentication method is configured as
+`tls_client_auth`. Exactly one of this option, [tls_client_auth_san_dns](#tls_client_auth_san_dns),
+[tls_client_auth_san_uri](#tls_client_auth_san_uri), [tls_client_auth_san_ip](#tls_client_auth_san_ip), or
+[tls_client_auth_san_email](#tls_client_auth_san_email) must be configured when this method is used.
+
+### tls_client_auth_san_dns
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `dNSName` subject alternative name of the client certificate when an endpoint authentication method is
+configured as `tls_client_auth`. See [tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_auth_san_uri
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `uniformResourceIdentifier` subject alternative name of the client certificate, which must be an absolute
+URI, when an endpoint authentication method is configured as `tls_client_auth`. See
+[tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_auth_san_ip
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `iPAddress` subject alternative name of the client certificate, which must be a valid IP address, when an
+endpoint authentication method is configured as `tls_client_auth`. See
+[tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_auth_san_email
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `rfc822Name` subject alternative name of the client certificate when an endpoint authentication method is
+configured as `tls_client_auth`. See [tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_certificate_bound_access_tokens
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enforces certificate-bound Access Tokens for this client, i.e. the Access Tokens issued to this client are bound to the
+client certificate presented to the endpoint and are only accepted when it is presented again. This requires the
+provider [mtls](provider.md#mtls) section to be [enabled](provider.md#enabled-2). See the
+[Mutual-TLS integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#certificate-bound-tokens).
+
 ### jwks_uri
 
 {{< confkey type="string" required="situational" >}}
@@ -1922,6 +1985,7 @@ Required when the following options are configured:
 Required when the following options are configured to specific values:
 
 - [token_endpoint_auth_method](#token_endpoint_auth_method): `private_key_jwt`
+- Any `*_endpoint_auth_method` option: `self_signed_tls_client_auth`
 - [request_object_signing_alg](#request_object_signing_alg): any value other than `none`, `HS256`, `HS384`, or `HS512`
 
 The following is a contextual example (see below for information regarding each option):

@@ -1764,6 +1764,68 @@ func TestNewClient_JSONWebKeySetURI(t *testing.T) {
 	assert.Equal(t, "", registered.GetJSONWebKeysURI())
 }
 
+func TestNewClientMTLS(t *testing.T) {
+	testCases := []struct {
+		name   string
+		config schema.IdentityProvidersOpenIDConnectClient
+	}{
+		{
+			"ShouldReturnEmptyValuesByDefault",
+			schema.IdentityProvidersOpenIDConnectClient{},
+		},
+		{
+			"ShouldReturnConfiguredValues",
+			schema.IdentityProvidersOpenIDConnectClient{
+				TokenEndpointAuthMethod:               oidc.ClientAuthMethodTLSClientAuth,
+				TLSClientAuthSubjectDN:                "CN=client,O=Example",
+				TLSClientAuthSANDNS:                   "client.example.com",
+				TLSClientAuthSANURI:                   "https://client.example.com",
+				TLSClientAuthSANIP:                    "192.168.0.1",
+				TLSClientAuthSANEmail:                 "client@example.com",
+				TLSClientCertificateBoundAccessTokens: true,
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := oidc.NewClient(tc.config, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.config.TLSClientAuthSubjectDN, registered.GetTLSClientAuthSubjectDN())
+			assert.Equal(t, tc.config.TLSClientAuthSANDNS, registered.GetTLSClientAuthSANDNS())
+			assert.Equal(t, tc.config.TLSClientAuthSANURI, registered.GetTLSClientAuthSANURI())
+			assert.Equal(t, tc.config.TLSClientAuthSANIP, registered.GetTLSClientAuthSANIP())
+			assert.Equal(t, tc.config.TLSClientAuthSANEmail, registered.GetTLSClientAuthSANEmail())
+			assert.Equal(t, tc.config.TLSClientCertificateBoundAccessTokens, registered.GetEnableTLSClientAuthBoundAccessTokens())
+		})
+	}
+}
+
+func TestNewClientMTLSSelfSignedJSONWebKeys(t *testing.T) {
+	client := oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{
+		TokenEndpointAuthMethod: oidc.ClientAuthMethodSelfSignedTLSClientAuth,
+		JSONWebKeys: []schema.JWK{
+			{
+				KeyID:            "self-signed",
+				Use:              oidc.KeyUseSignature,
+				Algorithm:        oidc.SigningAlgECDSAUsingP256AndSHA256,
+				Key:              x509PrivateKeyECDSAP256.Public(),
+				CertificateChain: x509CertificateChainECDSAP256,
+			},
+		},
+	}, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+	jwks := client.GetJSONWebKeys()
+
+	require.NotNil(t, jwks)
+	require.Len(t, jwks.Keys, 1)
+	require.NotEmpty(t, jwks.Keys[0].Certificates)
+	assert.True(t, x509CertificateChainECDSAP256.Certificates()[0].Equal(jwks.Keys[0].Certificates[0]))
+}
+
 func TestGetClientSecretPlainText(t *testing.T) {
 	plainDigest, digestErr := schema.DecodePasswordDigest("$plaintext$mysecret")
 	require.NoError(t, digestErr)

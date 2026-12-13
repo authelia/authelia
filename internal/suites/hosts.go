@@ -65,6 +65,9 @@ func HostEntries() []HostEntry {
 		// For Traefik suite.
 		{Domain: "traefik.example.com", IP: portal},
 
+		// Mutual TLS endpoint alias of the proxy suites.
+		{Domain: "mtls.example.com", IP: portal},
+
 		// For testing network ACLs.
 		{Domain: "proxy-client1.example.com", IP: SuiteAddress(201)},
 		{Domain: "proxy-client2.example.com", IP: SuiteAddress(202)},

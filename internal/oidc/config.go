@@ -7,6 +7,7 @@ package oidc
 import (
 	"context"
 	"crypto/sha512"
+	"crypto/x509"
 	"hash"
 	"html/template"
 	"net"
@@ -25,6 +26,7 @@ import (
 	"authelia.com/provider/oauth2/handler/pkce"
 	"authelia.com/provider/oauth2/handler/rfc8628"
 	"authelia.com/provider/oauth2/handler/rfc8693"
+	"authelia.com/provider/oauth2/handler/rfc8705"
 	"authelia.com/provider/oauth2/handler/rfc9449"
 	"authelia.com/provider/oauth2/i18n"
 	"authelia.com/provider/oauth2/token/jwt"
@@ -79,6 +81,7 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 			StrictRefreshTokenBinding: config.DPoP.StrictRefreshTokenBinding,
 			SigningAlgValuesSupported: config.DPoP.AllowedAlgorithms,
 		},
+		MTLS: newMTLSConfig(config.MTLS),
 		Strategy: StrategyConfig{
 			Audience: NewAudienceStrategy(config.AudienceStrategy),
 			Resource: NewResourceStrategy(config.ResourceStrategy),
@@ -139,7 +142,7 @@ type Config struct {
 	SendDebugMessagesToClients    bool
 	DisableRefreshTokenValidation bool
 	DisableRefreshTokenRotation   bool
-	OmitRedirectScopeParameter    bool
+	IncludeRedirectScopeParameter bool
 
 	EnforceClientAssertionIssuerAudience bool
 
@@ -174,6 +177,7 @@ type Config struct {
 
 	JWTAccessToken JWTAccessTokenConfig
 	DPoP           DPoPConfig
+	MTLS           MTLSConfig
 
 	Hash      HashConfig
 	Strategy  StrategyConfig
@@ -343,9 +347,10 @@ type GrantTypeJWTBearerConfig struct {
 
 // ProofKeyCodeExchangeConfig holds specific oauthelia2.Configurator information for PKCE.
 type ProofKeyCodeExchangeConfig struct {
-	Enforce                   bool
-	EnforcePublicClients      bool
-	AllowPlainChallengeMethod bool
+	Enforce                       bool
+	EnforcePublicClients          bool
+	AllowPlainChallengeMethod     bool
+	MissingVerifierInvalidRequest bool
 }
 
 // StatelessJWTStrategy is a strategy which handles stateless JWT profile access tokens.
@@ -364,6 +369,8 @@ func (c *Config) LoadHandlers(store *Store) {
 		handlerDPoPAuthorize       any
 		handlerDPoPDeviceAuthorize any
 		handlerDPoPToken           any
+
+		handlerMTLSToken any
 
 		handlerTxnToken any
 
@@ -398,6 +405,14 @@ func (c *Config) LoadHandlers(store *Store) {
 		// Grants bound while DPoP was enabled can't have their binding verified, so they're refused rather than
 		// redeemed without a proof.
 		handlerDPoPToken = &dpopDisabledTokenBindingHandler{}
+	}
+
+	if c.MTLS.Enabled {
+		handlerMTLSToken = &rfc8705.Handler{Config: c}
+	} else {
+		// Grants bound while mutual-TLS was enabled can't have their binding verified, so they're refused rather than
+		// redeemed without the certificate.
+		handlerMTLSToken = &mtlsDisabledTokenBindingHandler{}
 	}
 
 	var statelessJWT any
@@ -628,6 +643,7 @@ func (c *Config) LoadHandlers(store *Store) {
 		},
 
 		handlerDPoPToken,
+		handlerMTLSToken,
 		handlerKeyBindingToken,
 		handlerIDJAGRedeem,
 	}
@@ -723,6 +739,12 @@ func (c *Config) GetEnablePKCEPlainChallengeMethod(ctx context.Context) (enable 
 	return c.ProofKeyCodeExchange.AllowPlainChallengeMethod
 }
 
+// GetPKCEMissingVerifierInvalidRequest returns true if a token request which omits the 'code_verifier' for an
+// authorization code issued with a 'code_challenge' fails as 'invalid_request' rather than 'invalid_grant'.
+func (c *Config) GetPKCEMissingVerifierInvalidRequest(ctx context.Context) (enable bool) {
+	return c.ProofKeyCodeExchange.MissingVerifierInvalidRequest
+}
+
 // GetGrantTypeJWTBearerCanSkipClientAuth returns the grant type JWT bearer can skip client auth.
 func (c *Config) GetGrantTypeJWTBearerCanSkipClientAuth(ctx context.Context) (skip bool) {
 	return c.GrantTypeJWTBearer.OptionalClientAuth
@@ -767,10 +789,10 @@ func (c *Config) GetRedirectSecureChecker(ctx context.Context) func(context.Cont
 	return nil
 }
 
-// GetOmitRedirectScopeParam must be set to true if the scope query param is to be omitted
-// in the authorization's redirect URI.
-func (c *Config) GetOmitRedirectScopeParam(ctx context.Context) (omit bool) {
-	return c.OmitRedirectScopeParameter
+// GetIncludeRedirectScopeParam returns true if the granted scopes are returned as the 'scope' parameter of an
+// authorization response of the authorization code flow, which RFC6749 Section 4.1.2 does not define.
+func (c *Config) GetIncludeRedirectScopeParam(ctx context.Context) (include bool) {
+	return c.IncludeRedirectScopeParameter
 }
 
 // GetSanitationWhiteList is a whitelist of form values that are required by the token endpoint. These values
@@ -936,6 +958,11 @@ func (c *Config) GetHTTPClient(ctx context.Context) (client *retryablehttp.Clien
 	}
 
 	return c.HTTPClient
+}
+
+// GetRefreshTokenOnlineScopes returns nil as online refresh tokens are not offered by this Authorization Server.
+func (c *Config) GetRefreshTokenOnlineScopes(ctx context.Context) (scopes []string) {
+	return nil
 }
 
 // GetRefreshTokenScopes returns the refresh token scopes.
@@ -1308,11 +1335,10 @@ func (c *Config) GetOIDCKeyBindingEnabled(ctx context.Context) (enabled bool) {
 	return c.DPoP.KeyBinding
 }
 
-// GetMTLSEnabled returns false as RFC 8705 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens is
-// not implemented by this Authorization Server. Returning true here would have the provider offer confirmation
-// methods and client authentication paths which nothing in this implementation can satisfy.
+// GetMTLSEnabled returns true if RFC 8705 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens are
+// enabled.
 func (c *Config) GetMTLSEnabled(ctx context.Context) (enabled bool) {
-	return false
+	return c.MTLS.Enabled
 }
 
 // GetAllowedIntrospectionAudiences returns the audiences an Access Token used to authenticate a request to the
@@ -1333,15 +1359,35 @@ func (c *Config) GetDPoPProofLifespan(ctx context.Context) (lifespan time.Durati
 	return c.DPoP.ProofLifespan
 }
 
-// GetMTLSEnforce returns false as RFC 8705 is not implemented by this Authorization Server.
+// GetMTLSEnforce returns true if certificate-bound access tokens are required for every client.
 func (c *Config) GetMTLSEnforce(ctx context.Context) (enforce bool) {
-	return false
+	return c.MTLS.Enforced
 }
 
-// GetMTLSClientCertificateHeader returns an empty string as RFC 8705 is not implemented by this Authorization Server,
-// which per the provider contract means a forwarded client certificate is never read.
+// GetMTLSClientCertificateHeader returns the header the configured TLS terminating proxy implementation forwards the
+// client certificate in. An empty string means no implementation is configured, so the certificate is only read from
+// the TLS connection itself and a forwarded certificate is never read.
 func (c *Config) GetMTLSClientCertificateHeader(ctx context.Context) (header string) {
-	return ""
+	return c.MTLS.ClientCertificateHeader
+}
+
+// GetMTLSClientCertificateChainHeader returns the header the configured TLS terminating proxy implementation forwards
+// the client certificate chain in, or an empty string when it forwards none.
+func (c *Config) GetMTLSClientCertificateChainHeader(ctx context.Context) (header string) {
+	return c.MTLS.ClientCertificateChainHeader
+}
+
+// GetMTLSClientCertificateRoots returns the configured trust anchors client certificate chains are validated against
+// for the 'tls_client_auth' method, or nil when none are configured, in which case only a chain validated by the TLS
+// listener is accepted.
+func (c *Config) GetMTLSClientCertificateRoots(ctx context.Context) (roots *x509.CertPool) {
+	return c.MTLS.Roots
+}
+
+// GetMTLSClientCertificateIntermediates returns the configured intermediate certificates used to build client
+// certificate chains, or nil when none are configured.
+func (c *Config) GetMTLSClientCertificateIntermediates(ctx context.Context) (intermediates *x509.CertPool) {
+	return c.MTLS.Intermediates
 }
 
 // GetAllowedIntrospectionScopes returns the scopes an Access Token used to authenticate a request to the
@@ -1440,8 +1486,8 @@ func (c *Config) GetRFC8628DeviceAuthorizeEndpointBindingHandlers(ctx context.Co
 }
 
 // GetTokenEndpointBindingHandlers returns the token endpoint binding handlers. The RFC 9449 handler is registered
-// here while DPoP is enabled, and nothing otherwise as this Authorization Server implements no other
-// sender-constraining binding at that endpoint.
+// here while DPoP is enabled and the RFC 8705 handler while mutual-TLS is enabled. While either is disabled a handler
+// which refuses grants bound by that method is registered in its place.
 func (c *Config) GetTokenEndpointBindingHandlers(ctx context.Context) (handlers oauthelia2.TokenEndpointBindingHandlers) {
 	return c.Handlers.TokenEndpointBinding
 }
