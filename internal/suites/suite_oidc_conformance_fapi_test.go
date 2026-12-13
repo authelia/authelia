@@ -5,6 +5,8 @@
 package suites
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
 	"os"
@@ -18,7 +20,10 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.yaml.in/yaml/v4"
 
+	"github.com/authelia/authelia/v4/internal/configuration"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/configuration/validator"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/oidc/conformance"
 )
 
@@ -38,7 +43,7 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 	plans, err := oidcConformanceReadPlans(oidcConformanceFAPIPlansFile)
 	require.NoError(t, err)
 
-	require.Len(t, plans, 4)
+	require.Len(t, plans, 8)
 
 	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPIClientsFile))
 	require.NoError(t, err)
@@ -46,7 +51,7 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 	clients := &oidcConformanceClients{}
 	require.NoError(t, yaml.Unmarshal(data, clients))
 
-	require.Len(t, clients.IdentityProviders.OIDC.Clients, 8)
+	require.Len(t, clients.IdentityProviders.OIDC.Clients, 16)
 	require.NotNil(t, clients.IdentityProviders.OIDC.MTLS)
 
 	anchors := x509.NewCertPool()
@@ -136,6 +141,124 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 
 	_, err = os.Stat(SuiteTmpPath(oidcConformancePlansFile))
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestOIDCConformanceFAPIGenerateFAPI1(t *testing.T) {
+	t.Setenv("SUITE_TMP_PATH", t.TempDir())
+
+	require.NoError(t, oidcConformanceFAPIGenerate())
+
+	plans, err := oidcConformanceReadPlans(oidcConformanceFAPIPlansFile)
+	require.NoError(t, err)
+
+	require.Len(t, plans, 8)
+
+	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPIClientsFile))
+	require.NoError(t, err)
+
+	clients := &oidcConformanceClients{}
+	require.NoError(t, yaml.Unmarshal(data, clients))
+
+	require.Len(t, clients.IdentityProviders.OIDC.Clients, 16)
+
+	testCases := []struct {
+		name     string
+		plan     OIDCConformancePlanFile
+		clients  []schema.IdentityProvidersOpenIDConnectClient
+		expected string
+		auth     string
+		response string
+		method   string
+	}{
+		{"ShouldGenerateMTLSByValue", plans[4], clients.IdentityProviders.OIDC.Clients[8:10], conformance.NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value"},
+		{"ShouldGenerateMTLSPushedJARM", plans[5], clients.IdentityProviders.OIDC.Clients[10:12], conformance.NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed"},
+		{"ShouldGeneratePrivateKeyJWTByValueJARM", plans[6], clients.IdentityProviders.OIDC.Clients[12:14], conformance.NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value"},
+		{"ShouldGeneratePrivateKeyJWTPushed", plans[7], clients.IdentityProviders.OIDC.Clients[14:16], conformance.NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, tc.plan.Name)
+			assert.Equal(t, "fapi1-advanced-final-test-plan", tc.plan.PlanName)
+			require.NotNil(t, tc.plan.Variant)
+			assert.Equal(t, tc.auth, tc.plan.Variant.ClientAuthType)
+			assert.Equal(t, tc.response, tc.plan.Variant.FAPIResponseMode)
+			assert.Equal(t, tc.method, tc.plan.Variant.FAPI1AuthRequestMethod)
+			assert.Equal(t, "https://mtls.example.com:8080/api/oidc/userinfo", tc.plan.Plan.Resource.ResourceURL)
+			assert.Equal(t, tc.plan.Plan.Client.ID, tc.clients[0].ID)
+			assert.Equal(t, tc.plan.Plan.ClientAlternate.ID, tc.clients[1].ID)
+			assert.NotNil(t, tc.plan.Plan.MutualTLS)
+			assert.NotNil(t, tc.plan.Plan.MutualTLSAlternate)
+			assert.Contains(t, clients.IdentityProviders.OIDC.MTLS.TrustAnchors, tc.plan.Plan.MutualTLS.CertificateAuthority)
+		})
+	}
+}
+
+func TestOIDCConformanceFAPIGeneratedClientsShouldValidate(t *testing.T) {
+	t.Setenv("SUITE_TMP_PATH", t.TempDir())
+
+	require.NoError(t, oidcConformanceFAPIGenerate())
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+
+	material := strings.Repeat("a", 32)
+
+	provider, err := yaml.Marshal(map[string]any{
+		"server": map[string]any{
+			"headers": map[string]any{
+				"trusted_proxies": map[string]any{"enable": true, "networks": []string{"192.168.0.100/32"}},
+			},
+		},
+		"session": map[string]any{
+			"secret": material,
+			"cookies": []map[string]any{
+				{"domain": "example.com", "authelia_url": "https://login.example.com:8080"},
+			},
+		},
+		"identity_providers": map[string]any{
+			"oidc": map[string]any{
+				"hmac_secret": material,
+				"dpop":        map[string]any{"enabled": true, "nonce_enforced": true},
+				"mtls": map[string]any{
+					"enabled":        true,
+					"implementation": "nginx",
+					"endpoint_aliases": []map[string]any{
+						{"issuer": "https://login.example.com:8080", "url": "https://mtls.example.com:8080"},
+					},
+				},
+				"jwks": []map[string]any{
+					{"key_id": "rs256", "key": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))},
+					{"key_id": "ps256", "algorithm": "PS256", "key": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	val := schema.NewStructValidator()
+
+	keys, config, err := configuration.Load(val, configuration.NewBytesSource(provider), configuration.NewFileSource(SuiteTmpPath(oidcConformanceFAPIClientsFile)))
+	require.NoError(t, err)
+
+	validator.ValidateKeys(keys, configuration.GetMultiKeyMappedDeprecationKeys(), configuration.DefaultEnvPrefix, val)
+
+	assert.Empty(t, val.Errors())
+
+	require.NotNil(t, config.IdentityProviders.OIDC)
+	require.Len(t, config.IdentityProviders.OIDC.Clients, 16)
+
+	validator.ValidateIdentityProviders(validator.NewValidateCtx(), config, val)
+
+	assert.Empty(t, val.Errors())
+
+	oidcProvider, err := oidc.NewOpenIDConnectProvider(config, nil, nil)
+
+	require.NoError(t, err)
+	assert.NotNil(t, oidcProvider)
 }
 
 func TestOIDCConformanceFAPIPortalMutualTLS(t *testing.T) {
@@ -243,8 +366,8 @@ func TestOIDCConformanceFAPIComposeFiles(t *testing.T) {
 
 var conformanceFAPIAcceptedWarnings = map[string]string{}
 
-// OIDCConformanceFAPISuite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and
-// Message Signing plans against Authelia.
+// OIDCConformanceFAPISuite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile,
+// FAPI 2.0 Message Signing and FAPI 1.0 Advanced plans against Authelia.
 type OIDCConformanceFAPISuite struct {
 	*ConformanceSuite
 }
@@ -276,6 +399,30 @@ func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfileMutualTLS() {
 // certificate-bound tokens.
 func (s *OIDCConformanceFAPISuite) TestFAPI2MessageSigningMutualTLS() {
 	s.assertPlan(conformance.NameFAPI2MessageSigningMTLS)
+}
+
+// TestFAPI1AdvancedMTLSByValue runs the FAPI 1.0 Advanced plan with mutual TLS client authentication, requests by value
+// and plain responses.
+func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedMTLSByValue() {
+	s.assertPlan(conformance.NameFAPI1AdvancedMTLSByValue)
+}
+
+// TestFAPI1AdvancedMTLSPushedJARM runs the FAPI 1.0 Advanced plan with mutual TLS client authentication, pushed
+// authorization requests and JARM responses.
+func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedMTLSPushedJARM() {
+	s.assertPlan(conformance.NameFAPI1AdvancedMTLSPushedJARM)
+}
+
+// TestFAPI1AdvancedPrivateKeyJWTByValueJARM runs the FAPI 1.0 Advanced plan with private_key_jwt client authentication,
+// requests by value and JARM responses.
+func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedPrivateKeyJWTByValueJARM() {
+	s.assertPlan(conformance.NameFAPI1AdvancedPrivateKeyJWTByValueJARM)
+}
+
+// TestFAPI1AdvancedPrivateKeyJWTPushed runs the FAPI 1.0 Advanced plan with private_key_jwt client authentication,
+// pushed authorization requests and plain responses.
+func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedPrivateKeyJWTPushed() {
+	s.assertPlan(conformance.NameFAPI1AdvancedPrivateKeyJWTPushed)
 }
 
 func nginxTestServerBlocks(conf string) []string {

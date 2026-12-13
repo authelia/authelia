@@ -54,7 +54,22 @@ func oidcConformanceFAPIGenerate() (err error) {
 
 	release := oidcConformanceRelease(oidcConformanceRevision())
 
-	for _, builder := range conformance.FAPI2Builders(version, "implicit", "one_factor", "authelia", suiteURL, autheliaURL, mutualTLSURL) {
+	type builder interface {
+		Build() (conformance.Suite, error)
+		Description(release string) string
+	}
+
+	var builders []builder
+
+	for _, b := range conformance.FAPI2Builders(version, "implicit", "one_factor", "authelia", suiteURL, autheliaURL, mutualTLSURL) {
+		builders = append(builders, b)
+	}
+
+	for _, b := range conformance.FAPI1Builders(version, "implicit", "one_factor", "authelia", suiteURL, autheliaURL, mutualTLSURL) {
+		builders = append(builders, b)
+	}
+
+	for _, builder := range builders {
 		var suite conformance.Suite
 
 		if suite, err = builder.Build(); err != nil {
@@ -135,9 +150,9 @@ func init() {
 		SetUpTimeout:    3 * time.Minute,
 		OnSetupTimeout:  displayLogs,
 		OnError:         displayLogs,
-		TestTimeout:     60 * time.Minute,
+		TestTimeout:     120 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
-		Description:     "This suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and Message Signing plans against Authelia configured to those profiles, each once with private_key_jwt client authentication and DPoP sender-constrained tokens, and once with mutual TLS (tls_client_auth) client authentication and certificate-bound tokens via the mutual TLS endpoint aliases, with signed authorization requests (JAR) and responses (JARM) for the latter plan.",
+		Description:     "This suite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile and Message Signing plans, and FAPI 1.0 Advanced plans, against Authelia configured to those profiles. The FAPI 2.0 plans each run once with private_key_jwt client authentication and DPoP sender-constrained tokens, and once with mutual TLS (tls_client_auth) client authentication and certificate-bound tokens via the mutual TLS endpoint aliases, with signed authorization requests (JAR) and responses (JARM) for the latter plan. The FAPI 1.0 Advanced plans always use certificate-bound tokens and run with mutual TLS and private_key_jwt client authentication, authorization requests by value and pushed, and plain and JARM responses.",
 	})
 }

@@ -143,11 +143,11 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 
 	var jwk, jwkAlt schema.JWK
 
-	if jwk, err = b.schemaJWK(kid, oidc.SigningAlgRSAPSSUsingSHA256, &rsaKey.PublicKey); err != nil {
+	if jwk, err = newFAPISchemaJWK(kid, oidc.SigningAlgRSAPSSUsingSHA256, &rsaKey.PublicKey); err != nil {
 		return Suite{}, err
 	}
 
-	if jwkAlt, err = b.schemaJWK(kidAlt, oidc.SigningAlgECDSAUsingP256AndSHA256, &ecKey.PublicKey); err != nil {
+	if jwkAlt, err = newFAPISchemaJWK(kidAlt, oidc.SigningAlgECDSAUsingP256AndSHA256, &ecKey.PublicKey); err != nil {
 		return Suite{}, err
 	}
 
@@ -168,20 +168,20 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 // mutualTLS generates the certificate authority of the suite and a client certificate it issues to each client, and
 // configures the clients of the suite to authenticate with them.
 func (b *FAPI2SuiteBuilder) mutualTLS(suite *Suite) (err error) {
-	var ca *fapi2Certificate
+	var ca *fapiCertificate
 
-	if ca, err = newFAPI2Certificate(pkix.Name{CommonName: fmt.Sprintf("ca-%s", suite.Plan.Alias), Organization: []string{fapi2CertificateOrganization}}, nil); err != nil {
+	if ca, err = newFAPICertificate(pkix.Name{CommonName: fmt.Sprintf("ca-%s", suite.Plan.Alias), Organization: []string{fapiCertificateOrganization}}, nil); err != nil {
 		return fmt.Errorf("error generating the mutual TLS certificate authority: %w", err)
 	}
 
 	suite.TrustAnchors = []string{ca.certificate}
 
 	for i, target := range []**PlanMutualTLS{&suite.Plan.MutualTLS, &suite.Plan.MutualTLSAlternate} {
-		var leaf *fapi2Certificate
+		var leaf *fapiCertificate
 
-		subject := pkix.Name{CommonName: fmt.Sprintf("%s-%s", fapi2CertificateRoles[i], suite.Plan.Alias), Organization: []string{fapi2CertificateOrganization}}
+		subject := pkix.Name{CommonName: fmt.Sprintf("%s-%s", fapiCertificateRoles[i], suite.Plan.Alias), Organization: []string{fapiCertificateOrganization}}
 
-		if leaf, err = newFAPI2Certificate(subject, ca); err != nil {
+		if leaf, err = newFAPICertificate(subject, ca); err != nil {
 			return fmt.Errorf("error generating the mutual TLS certificate for '%s': %w", suite.Clients[i].ID, err)
 		}
 
@@ -211,7 +211,7 @@ func (b *FAPI2SuiteBuilder) planClient(id, kid, alg string, key crypto.PrivateKe
 	return client
 }
 
-func (b *FAPI2SuiteBuilder) schemaJWK(kid, alg string, public crypto.PublicKey) (jwk schema.JWK, err error) {
+func newFAPISchemaJWK(kid, alg string, public crypto.PublicKey) (jwk schema.JWK, err error) {
 	var der []byte
 
 	if der, err = x509.MarshalPKIXPublicKey(public); err != nil {
@@ -285,14 +285,14 @@ func FAPI2Builders(version, consent, policy, brand string, suiteURL, autheliaURL
 	}
 }
 
-const fapi2CertificateOrganization = "Authelia"
+const fapiCertificateOrganization = "Authelia"
 
-// fapi2CertificateRoles distinguishes the subjects of the client certificates of the clients of a Suite, in the order of
+// fapiCertificateRoles distinguishes the subjects of the client certificates of the clients of a Suite, in the order of
 // the clients. The common name is kept within the 64 characters X.520 permits by using these rather than the client id.
-var fapi2CertificateRoles = []string{"client", "client2"}
+var fapiCertificateRoles = []string{"client", "client2"}
 
-// fapi2Certificate is a PEM encoded certificate, its PEM encoded PKCS #8 private key, and its subject in RFC 4514 form.
-type fapi2Certificate struct {
+// fapiCertificate is a PEM encoded certificate, its PEM encoded PKCS #8 private key, and its subject in RFC 4514 form.
+type fapiCertificate struct {
 	certificate string
 	key         string
 	subject     string
@@ -301,9 +301,9 @@ type fapi2Certificate struct {
 	private *ecdsa.PrivateKey
 }
 
-// newFAPI2Certificate returns a certificate authority for subject when issuer is nil, otherwise a client certificate for
+// newFAPICertificate returns a certificate authority for subject when issuer is nil, otherwise a client certificate for
 // subject issued by issuer.
-func newFAPI2Certificate(subject pkix.Name, issuer *fapi2Certificate) (certificate *fapi2Certificate, err error) {
+func newFAPICertificate(subject pkix.Name, issuer *fapiCertificate) (certificate *fapiCertificate, err error) {
 	var key *ecdsa.PrivateKey
 
 	if key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
@@ -344,7 +344,7 @@ func newFAPI2Certificate(subject pkix.Name, issuer *fapi2Certificate) (certifica
 		return nil, fmt.Errorf("error creating the certificate: %w", err)
 	}
 
-	certificate = &fapi2Certificate{private: key}
+	certificate = &fapiCertificate{private: key}
 
 	if certificate.parsed, err = x509.ParseCertificate(der); err != nil {
 		return nil, fmt.Errorf("error parsing the certificate: %w", err)

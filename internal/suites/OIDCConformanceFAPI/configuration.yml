@@ -114,7 +114,8 @@ webauthn:
     validate_status_permitted: []
     validate_status_prohibited: []
 
-# FAPI 2.0 Security Profile (Final) settings. The clients of the plans are held to the profile through
+# FAPI 2.0 Security Profile (Final) settings, which the FAPI 1.0 Advanced plans share as their clients always use
+# certificate-bound tokens and are held to security_profile 'fapi1_advanced' individually. The clients of the plans are held to the profile through
 # security_profile 'fapi2', which requires per client what 5.3.2.2 asks of them:
 #   pushed authorization requests, with the redirect_uri required in them.
 #   PKCE with the S256 code challenge method.

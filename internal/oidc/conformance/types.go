@@ -63,6 +63,7 @@ type PlanVariant struct {
 	FAPIProfile              string `json:"fapi_profile,omitempty"`
 	FAPIResponseMode         string `json:"fapi_response_mode,omitempty"`
 	FAPIAuthRequestMethod    string `json:"fapi_request_method,omitempty"`
+	FAPI1AuthRequestMethod   string `json:"fapi_auth_request_method,omitempty"`
 	SenderConstrain          string `json:"sender_constrain,omitempty"`
 	AuthorizationRequestType string `json:"authorization_request_type,omitempty"`
 	OpenID                   string `json:"openid,omitempty"`
