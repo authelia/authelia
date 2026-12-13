@@ -16,19 +16,14 @@ type Suite struct {
 	Providers []schema.AuthenticationBackendExternalIdentityProvider
 }
 
-// RelyingPartyModule represents a module of a Relying Party profile which is run in a plan of its own.
+// RelyingPartyModule represents a module of a Relying Party profile which is run with a provider of its own.
 type RelyingPartyModule struct {
-	// Suffix distinguishes the builder of the module from the builders of the other modules of its profile. The
-	// provider id is derived from it, so it must be short enough for the id to remain valid.
+	// Suffix distinguishes the provider of the module from the other providers of its plan. The provider id is derived
+	// from it, so it must be short enough for the id to remain valid.
 	Suffix string
 
 	// Name is the conformance suite's name for the module.
 	Name string
-}
-
-// BuilderName returns the builder name of the Config RP profile module.
-func (m RelyingPartyModule) BuilderName() string {
-	return NameRelyingPartyConfig + "-" + m.Suffix
 }
 
 // Plan represents the test plan for a Suite.

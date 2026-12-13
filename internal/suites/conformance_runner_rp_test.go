@@ -90,8 +90,8 @@ func TestConformanceRelyingPartyUsers(t *testing.T) {
 	usernames, emails := map[string]string{}, map[string]string{}
 
 	for _, builder := range conformance.RelyingPartyBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL) {
-		if builder.Module != "" {
-			assert.NotContainsf(t, conformanceRelyingPartyUsers, builder.ProviderID(), "the '%s' provider runs a single module of the Config RP profile, which never links an identity", builder.ProviderID())
+		if builder.Name == conformance.NameRelyingPartyConfig {
+			assert.NotContainsf(t, conformanceRelyingPartyUsers, builder.ProviderID(), "the '%s' provider runs the Config RP profile, which never links an identity", builder.ProviderID())
 
 			continue
 		}
@@ -132,7 +132,7 @@ func TestConformanceRunner_RelyingPartyDrivesWaitingModulesWithTheBrowser(t *tes
 	client, err := NewConformanceClient(server.URL)
 	require.NoError(t, err)
 
-	runner := NewConformanceRelyingPartyRunner(client, nil, "plan1", []ConformancePlanModule{{TestModule: "oidcc-client-test"}}, "conformance-rp-basic")
+	runner := NewConformanceRelyingPartyRunner(client, nil, "plan1", []ConformancePlanModule{{TestModule: "oidcc-client-test"}}, "conformance-rp-basic", nil)
 
 	require.NotNil(t, runner.relyingParty)
 	assert.Equal(t, "harry", runner.relyingParty.user.username)
@@ -203,11 +203,11 @@ func TestConformanceRelyingPartyProposed(t *testing.T) {
 		provider string
 		expected bool
 	}{
-		{"ShouldAcceptTheLinkPageForTheProvider", "https://login.example.com:8080/external-identity/link?link_provider=conformance-rp-config-rotation", "conformance-rp-config-rotation", true},
-		{"ShouldRejectTheLinkPageForAnotherProvider", "https://login.example.com:8080/external-identity/link?link_provider=conformance-rp-basic", "conformance-rp-config-rotation", false},
+		{"ShouldAcceptTheLinkPageForTheProvider", "https://login.example.com:8080/external-identity/link?link_provider=conformance-rp-config", "conformance-rp-config", true},
+		{"ShouldRejectTheLinkPageForAnotherProvider", "https://login.example.com:8080/external-identity/link?link_provider=conformance-rp-basic", "conformance-rp-config", false},
 		{"ShouldRejectTheLinkPageWithoutAProvider", "https://login.example.com:8080/external-identity/link", "", false},
-		{"ShouldRejectTheErrorPage", "https://login.example.com:8080/?external_identity_error=true", "conformance-rp-config-rotation", false},
-		{"ShouldRejectAnInvalidLocation", "://", "conformance-rp-config-rotation", false},
+		{"ShouldRejectTheErrorPage", "https://login.example.com:8080/?external_identity_error=true", "conformance-rp-config", false},
+		{"ShouldRejectAnInvalidLocation", "://", "conformance-rp-config", false},
 	}
 
 	for _, tc := range testCases {
@@ -217,42 +217,29 @@ func TestConformanceRelyingPartyProposed(t *testing.T) {
 	}
 }
 
-func TestConformanceRelyingPartyConfigModulesAreDriven(t *testing.T) {
-	config := map[string]bool{}
+func TestConformanceRelyingPartyDiscoveryModulesAreOnlyStarted(t *testing.T) {
+	started := map[string]bool{}
 
-	for _, module := range conformance.RelyingPartyConfigModules {
-		config[module.Name] = true
+	for _, module := range conformance.RelyingPartyDiscoveryModules {
+		started[module.Name] = true
 
-		_, expected := conformanceRelyingPartyExpectations[module.Name]
-
-		assert.Truef(t, expected != conformanceRelyingPartyStarted[module.Name], "the '%s' module must either only be started or have an expectation of how Authelia treats its identity", module.Name)
+		assert.NotContainsf(t, conformanceRelyingPartyExpectations, module.Name, "the '%s' module is only started, so its identity is never asserted", module.Name)
 	}
 
-	for module := range conformanceRelyingPartyStarted {
-		assert.Truef(t, config[module], "the '%s' module is only started but it is not a module of the Config RP profile", module)
-	}
+	assert.Equal(t, started, conformanceRelyingPartyStarted, "only the provider of the plan has the redirect uri registered with it, so a module has a provider of its own exactly when it is only started")
 
 	for module, legs := range conformanceRelyingPartyLegs {
-		assert.Truef(t, config[module], "the '%s' module has a number of sign ins but it is not a module of the Config RP profile", module)
+		assert.Containsf(t, conformanceRelyingPartyExpectations, module, "the '%s' module has a number of sign ins but no expectation of how Authelia treats its identity", module)
 		assert.Greaterf(t, legs, 1, "the '%s' module only needs more sign ins listed when it needs more than one", module)
 	}
 }
 
-func TestConformanceModulesNamed(t *testing.T) {
-	modules := []ConformancePlanModule{
-		{TestModule: "oidcc-client-test"},
-		{TestModule: "oidcc-client-test-signing-key-rotation", Variant: map[string]string{"response_type": "code"}},
-		{TestModule: "oidcc-client-test-signing-key-rotation", Variant: map[string]string{"response_type": "id_token"}},
-	}
-
-	assert.Equal(t, modules[1:], ConformanceModulesNamed(modules, "oidcc-client-test-signing-key-rotation"))
-	assert.Empty(t, ConformanceModulesNamed(modules, "oidcc-client-test-discovery-openid-config"))
-}
-
-func TestNewConformanceRelyingPartyRunnerShouldNotLinkWithoutAnAccount(t *testing.T) {
-	runner := NewConformanceRelyingPartyRunner(nil, nil, "plan1", nil, "conformance-"+conformance.RelyingPartyConfigModules[0].BuilderName())
+func TestConformanceRelyingPartyProviderOf(t *testing.T) {
+	runner := NewConformanceRelyingPartyRunner(nil, nil, "plan1", nil, "conformance-rp-config", map[string]string{"oidcc-client-test-discovery-jwks-uri-keys": "conformance-rp-config-jwks"})
 
 	require.NotNil(t, runner.relyingParty)
 	assert.False(t, runner.relyingParty.link)
 	assert.Empty(t, runner.relyingParty.user)
+	assert.Equal(t, "conformance-rp-config-jwks", runner.relyingParty.providerOf("oidcc-client-test-discovery-jwks-uri-keys"))
+	assert.Equal(t, "conformance-rp-config", runner.relyingParty.providerOf("oidcc-client-test-signing-key-rotation"))
 }

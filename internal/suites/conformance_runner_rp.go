@@ -13,26 +13,16 @@ import (
 )
 
 // NewConformanceRelyingPartyRunner returns a ConformanceRunner for one Relying Party plan. Its modules are driven by
-// signing in to Authelia with the external provider identified by provider, which is the conformance suite itself.
-func NewConformanceRelyingPartyRunner(client *ConformanceClient, browser *ConformanceBrowser, planID string, modules []ConformancePlanModule, provider string) *ConformanceRunner {
+// signing in to Authelia with the external provider identified by provider, which is the conformance suite itself, or
+// with the one providers has for the module.
+func NewConformanceRelyingPartyRunner(client *ConformanceClient, browser *ConformanceBrowser, planID string, modules []ConformancePlanModule, provider string, providers map[string]string) *ConformanceRunner {
 	runner := NewConformanceRunner(client, browser, planID, modules)
 
 	user, link := conformanceRelyingPartyUsers[provider]
 
-	runner.relyingParty = &conformanceRelyingParty{provider: provider, user: user, link: link}
+	runner.relyingParty = &conformanceRelyingParty{provider: provider, providers: providers, user: user, link: link}
 
 	return runner
-}
-
-// ConformanceModulesNamed returns the modules of a plan which are the module named name.
-func ConformanceModulesNamed(modules []ConformancePlanModule, name string) (named []ConformancePlanModule) {
-	for _, module := range modules {
-		if module.TestModule == name {
-			named = append(named, module)
-		}
-	}
-
-	return named
 }
 
 func (r *ConformanceRunner) signInWithProvider(ctx context.Context, id, module string) (err error) {
@@ -40,12 +30,12 @@ func (r *ConformanceRunner) signInWithProvider(ctx context.Context, id, module s
 		return errors.New("the module needs a browser but the runner has none")
 	}
 
-	rp := r.relyingParty
-
 	if conformanceRelyingPartyStarted[module] {
-		r.trace.Logf("Module '%s' starting the sign in with the '%s' provider and leaving the outcome to the module", id, rp.provider)
+		provider := r.relyingParty.providerOf(module)
 
-		return r.browser.StartWithProvider(ctx, LoginBaseURL, rp.provider)
+		r.trace.Logf("Module '%s' starting the sign in with the '%s' provider and leaving the outcome to the module", id, provider)
+
+		return r.browser.StartWithProvider(ctx, LoginBaseURL, provider)
 	}
 
 	for range max(conformanceRelyingPartyLegs[module], 1) {
@@ -59,21 +49,22 @@ func (r *ConformanceRunner) signInWithProvider(ctx context.Context, id, module s
 
 func (r *ConformanceRunner) signInWithProviderLeg(ctx context.Context, id, module string) (err error) {
 	rp := r.relyingParty
+	provider := rp.providerOf(module)
 
 	var leg ConformanceRelyingPartyLeg
 
 	if rp.link && !rp.linked && conformanceRelyingPartyExpectations[module] {
-		r.trace.Logf("Module '%s' linking the '%s' provider to the account '%s'", id, rp.provider, rp.user.username)
+		r.trace.Logf("Module '%s' linking the '%s' provider to the account '%s'", id, provider, rp.user.username)
 
-		if leg, err = r.browser.LinkWithProvider(ctx, LoginBaseURL, rp.provider, rp.user.username, rp.user.email); err != nil {
+		if leg, err = r.browser.LinkWithProvider(ctx, LoginBaseURL, provider, rp.user.username, rp.user.email); err != nil {
 			return err
 		}
 
 		rp.linked = leg.Accepted
 	} else {
-		r.trace.Logf("Module '%s' signing in with the '%s' provider", id, rp.provider)
+		r.trace.Logf("Module '%s' signing in with the '%s' provider", id, provider)
 
-		if leg, err = r.browser.SignInWithProvider(ctx, LoginBaseURL, rp.provider, rp.user.username); err != nil {
+		if leg, err = r.browser.SignInWithProvider(ctx, LoginBaseURL, provider, rp.user.username); err != nil {
 			return err
 		}
 
@@ -147,8 +138,17 @@ type conformanceRelyingPartyUser struct {
 }
 
 type conformanceRelyingParty struct {
-	provider string
-	user     conformanceRelyingPartyUser
-	link     bool
-	linked   bool
+	provider  string
+	providers map[string]string
+	user      conformanceRelyingPartyUser
+	link      bool
+	linked    bool
+}
+
+func (rp *conformanceRelyingParty) providerOf(module string) string {
+	if provider, ok := rp.providers[module]; ok {
+		return provider
+	}
+
+	return rp.provider
 }

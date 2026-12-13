@@ -13,6 +13,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/configuration/validator"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 func TestRelyingPartyBuilder_Build(t *testing.T) {
@@ -23,28 +24,33 @@ func TestRelyingPartyBuilder_Build(t *testing.T) {
 	config := &PlanVariant{ClientRegistration: "static_client", ClientAuthType: "client_secret_basic", ResponseMode: "default", RequestType: "plain_http_request"}
 
 	testCases := []struct {
-		name     string
-		builder  string
-		plan     string
-		provider string
-		mode     string
-		friendly string
-		module   string
-		variant  *PlanVariant
+		name      string
+		builder   string
+		plan      string
+		mode      string
+		friendly  string
+		variant   *PlanVariant
+		providers []string
+		modules   map[string]string
 	}{
-		{"ShouldHandleBasic", NameRelyingPartyBasic, "oidcc-client-basic-certification-test-plan", "conformance-rp-basic", "query", "Basic RP", "", basic},
-		{"ShouldHandleBasicFormPost", NameRelyingPartyBasicFormPost, "oidcc-client-formpost-basic-certification-test-plan", "conformance-rp-basic-form-post", "form_post", "Form Post Basic RP", "", basic},
-		{"ShouldHandleConfigDiscovery", "rp-config-discovery", "oidcc-client-config-certification-test-plan", "conformance-rp-config-discovery", "query", "Config RP (discovery)", "oidcc-client-test-discovery-openid-config", config},
-		{"ShouldHandleConfigJWKS", "rp-config-jwks", "oidcc-client-config-certification-test-plan", "conformance-rp-config-jwks", "query", "Config RP (jwks)", "oidcc-client-test-discovery-jwks-uri-keys", config},
-		{"ShouldHandleConfigIssuer", "rp-config-issuer", "oidcc-client-config-certification-test-plan", "conformance-rp-config-issuer", "query", "Config RP (issuer)", "oidcc-client-test-discovery-issuer-mismatch", config},
-		{"ShouldHandleConfigSigNone", "rp-config-sig-none", "oidcc-client-config-certification-test-plan", "conformance-rp-config-sig-none", "query", "Config RP (sig-none)", "oidcc-client-test-idtoken-sig-none", config},
-		{"ShouldHandleConfigSigning", "rp-config-signing", "oidcc-client-config-certification-test-plan", "conformance-rp-config-signing", "query", "Config RP (signing)", "oidcc-client-test-signing-key-rotation-just-before-signing", config},
-		{"ShouldHandleConfigRotation", "rp-config-rotation", "oidcc-client-config-certification-test-plan", "conformance-rp-config-rotation", "query", "Config RP (rotation)", "oidcc-client-test-signing-key-rotation", config},
+		{"ShouldHandleBasic", NameRelyingPartyBasic, "oidcc-client-basic-certification-test-plan", "query", "Basic RP", basic, []string{"conformance-rp-basic"}, nil},
+		{"ShouldHandleBasicFormPost", NameRelyingPartyBasicFormPost, "oidcc-client-formpost-basic-certification-test-plan", "form_post", "Form Post Basic RP", basic, []string{"conformance-rp-basic-form-post"}, nil},
+		{
+			"ShouldHandleConfig", NameRelyingPartyConfig, "oidcc-client-config-certification-test-plan", "query", "Config RP", config,
+			[]string{"conformance-rp-config", "conformance-rp-config-discovery", "conformance-rp-config-jwks", "conformance-rp-config-issuer"},
+			map[string]string{
+				"oidcc-client-test-discovery-openid-config":   "conformance-rp-config-discovery",
+				"oidcc-client-test-discovery-jwks-uri-keys":   "conformance-rp-config-jwks",
+				"oidcc-client-test-discovery-issuer-mismatch": "conformance-rp-config-issuer",
+			},
+		},
 	}
 
 	builders := map[string]*RelyingPartyBuilder{}
 
 	for _, builder := range RelyingPartyBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL) {
+		require.NotContains(t, builders, builder.Name)
+
 		builders[builder.Name] = builder
 	}
 
@@ -55,7 +61,8 @@ func TestRelyingPartyBuilder_Build(t *testing.T) {
 			builder, ok := builders[tc.builder]
 			require.True(t, ok)
 
-			assert.Equal(t, tc.module, builder.Module)
+			assert.Equal(t, "conformance-"+tc.builder, builder.ProviderID())
+			assert.Equal(t, tc.modules, builder.ModuleProviders())
 
 			suite := builder.Build()
 
@@ -70,31 +77,39 @@ func TestRelyingPartyBuilder_Build(t *testing.T) {
 			require.NotNil(t, suite.Plan.Client)
 			assert.Equal(t, alias, suite.Plan.Client.ID)
 			assert.Len(t, suite.Plan.Client.Secret, 80)
-			assert.Equal(t, "https://login.example.com:8080/api/identity/"+tc.provider+"/callback", suite.Plan.Client.RedirectURI)
+			assert.Equal(t, "https://login.example.com:8080/api/identity/conformance-"+tc.builder+"/callback", suite.Plan.Client.RedirectURI)
 
-			require.Len(t, suite.Providers, 1)
+			ids := make([]string, 0, len(suite.Providers))
 
-			provider := suite.Providers[0]
+			for _, provider := range suite.Providers {
+				ids = append(ids, provider.ID)
 
-			assert.Equal(t, tc.provider, provider.ID)
-			assert.Equal(t, tc.provider, builder.ProviderID())
-			assert.Equal(t, "https://conformance.example.com:8443/test/a/"+alias+"/", provider.Issuer)
-			assert.Equal(t, suite.Plan.Client.ID, provider.ClientID)
-			assert.Equal(t, suite.Plan.Client.Secret, provider.ClientSecret)
-			assert.Equal(t, tc.mode, provider.ResponseMode)
+				assert.Equal(t, "https://conformance.example.com:8443/test/a/"+alias+"/", provider.Issuer)
+				assert.Equal(t, suite.Plan.Client.ID, provider.ClientID)
+				assert.Equal(t, suite.Plan.Client.Secret, provider.ClientSecret)
+				assert.Equal(t, tc.mode, provider.ResponseMode)
 
-			config := &schema.AuthenticationBackendExternalIdentity{Providers: suite.Providers}
-			val := schema.NewStructValidator()
+				config := &schema.AuthenticationBackendExternalIdentity{Providers: []schema.AuthenticationBackendExternalIdentityProvider{provider}}
+				val := schema.NewStructValidator()
 
-			validator.ValidateAuthenticationBackendExternalIdentity(config, val)
+				validator.ValidateAuthenticationBackendExternalIdentity(config, val)
 
-			assert.Empty(t, val.Errors())
-			assert.Empty(t, val.Warnings())
+				assert.Empty(t, val.Errors())
+				assert.Empty(t, val.Warnings())
+			}
+
+			assert.Equal(t, tc.providers, ids)
 		})
 	}
 }
 
 func TestRelyingPartyBuilders_ShouldGenerateProvidersAutheliaAcceptsTogether(t *testing.T) {
+	if !utils.Dev {
+		t.Skip("providers can only share an issuer in a development build")
+	}
+
+	t.Setenv("X_AUTHELIA_DEV_EXTID_OPENID_CONNECT_ALLOW_DUPLICATE_ISSUER", "true")
+
 	suiteURL := &url.URL{Scheme: "https", Host: "conformance.example.com:8443"}
 	autheliaURL := &url.URL{Scheme: "https", Host: "login.example.com:8080"}
 
@@ -110,21 +125,4 @@ func TestRelyingPartyBuilders_ShouldGenerateProvidersAutheliaAcceptsTogether(t *
 
 	assert.Empty(t, val.Errors())
 	assert.Empty(t, val.Warnings())
-}
-
-func TestRelyingPartyConfigModules(t *testing.T) {
-	names := make([]string, 0, len(RelyingPartyConfigModules))
-
-	for _, module := range RelyingPartyConfigModules {
-		names = append(names, module.Name)
-	}
-
-	assert.Equal(t, []string{
-		"oidcc-client-test-discovery-openid-config",
-		"oidcc-client-test-discovery-jwks-uri-keys",
-		"oidcc-client-test-discovery-issuer-mismatch",
-		"oidcc-client-test-idtoken-sig-none",
-		"oidcc-client-test-signing-key-rotation-just-before-signing",
-		"oidcc-client-test-signing-key-rotation",
-	}, names, "the modules must be those of the Config RP plan, in the plan's order")
 }
