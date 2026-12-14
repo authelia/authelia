@@ -134,6 +134,11 @@ func (r AuthenticationMethodsReferences) MultiFactorAuthentication() bool {
 	return r.FactorKnowledge() && r.FactorPossession()
 }
 
+// SatisfiesTwoFactor returns true if the methods satisfy the two-factor policy, including a verified passkey when enabled.
+func (r AuthenticationMethodsReferences) SatisfiesTwoFactor(passkey2FA bool) bool {
+	return r.MultiFactorAuthentication() || (passkey2FA && r.WebAuthn && r.WebAuthnUserVerified)
+}
+
 // ChannelBrowser returns true if a browser was used to authenticate.
 func (r AuthenticationMethodsReferences) ChannelBrowser() bool {
 	return r.UsernameAndPassword || r.TOTP || r.WebAuthn || r.WebAuthnHardware || r.WebAuthnSoftware || r.RecoveryCode
