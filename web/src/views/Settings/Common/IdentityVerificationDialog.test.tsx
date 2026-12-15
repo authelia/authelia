@@ -14,12 +14,16 @@ import IdentityVerificationDialog from "@views/Settings/Common/IdentityVerificat
 
 const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
+    t: vi.fn(),
 }));
+
+function untranslated(key: string, options?: { count?: number }) {
+    return options?.count === undefined ? key : `${key}:${options.count}`;
+}
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({
-        t: (key: string, options?: { count?: number }) =>
-            options?.count === undefined ? key : `${key}:${options.count}`,
+        t: mocks.t,
     }),
 }));
 
@@ -34,6 +38,7 @@ vi.mock("@components/OneTimeCodeTextField", () => ({
         <input
             data-testid="one-time-code"
             id={props.id}
+            aria-label={props.label}
             ref={props.inputRef}
             value={props.value}
             aria-invalid={props.error}
@@ -89,6 +94,7 @@ function clickCancel() {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.t.mockImplementation(untranslated);
     vi.spyOn(console, "error").mockImplementation(() => {});
     generateMock.mockResolvedValue({ delete_id: "delete-id" });
     verifyMock.mockResolvedValue(true);
@@ -126,6 +132,12 @@ describe("rendering", () => {
     it("notifies the parent that it opened", async () => {
         const { handleOpened } = renderDialog();
         await waitFor(() => expect(handleOpened).toHaveBeenCalled());
+    });
+
+    it("translates the label of the code field", async () => {
+        mocks.t.mockImplementation((key: string) => `translated:${key}`);
+        renderDialog();
+        expect(await screen.findByLabelText("translated:One-Time Code")).toBeInTheDocument();
     });
 
     it("explains that closing invalidates the code", async () => {
