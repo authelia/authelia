@@ -56,9 +56,9 @@ func (p *SQLProvider) DeleteOAuth2SessionLogout(ctx context.Context, flowID uuid
 // EndOAuth2Session ends every OpenID Connect session of the session public identifier, returning their session
 // identifiers. In one transaction it locks their mappings, records each ended session with a task of the kind
 // model.OAuth2SessionLogoutTaskKindRevoke using the schedule, creates a task of the kind
-// model.OAuth2SessionLogoutTaskKindBackChannel for each participating client when the schedule has a back-channel
-// schedule, and removes the mappings and their participants. A concurrent call for the same sessions waits for the lock
-// and then finds no mappings, so each session is only ended once.
+// model.OAuth2SessionLogoutTaskKindBackChannel for each participating client with the issuer URL it was recorded with
+// when the schedule has a back-channel schedule, and removes the mappings and their participants. A concurrent call for
+// the same sessions waits for the lock and then finds no mappings, so each session is only ended once.
 func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (sids []string, err error) {
 	if err = p.transaction(ctx, func(ctx context.Context) (err error) {
 		var records []model.OAuth2SessionID
@@ -78,7 +78,7 @@ func (p *SQLProvider) EndOAuth2Session(ctx context.Context, issuer, publicID str
 
 			if bc := schedule.BackChannel; bc != nil {
 				if _, err = p.conn(ctx).ExecContext(ctx, p.sqlOAuth2Logout.insertBackChannelTasks,
-					model.OAuth2SessionLogoutTaskKindBackChannel, bc.IssuerURL, bc.NextAttemptAt, schedule.CreatedAt, bc.ExpiresAt, issuer, sid); err != nil {
+					model.OAuth2SessionLogoutTaskKindBackChannel, bc.NextAttemptAt, schedule.CreatedAt, bc.ExpiresAt, issuer, sid); err != nil {
 					return fmt.Errorf("error inserting oauth2 session logout tasks of kind '%s' with session id '%s': %w", model.OAuth2SessionLogoutTaskKindBackChannel, sid, err)
 				}
 			}

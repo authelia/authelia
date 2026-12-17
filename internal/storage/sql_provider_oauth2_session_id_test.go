@@ -197,9 +197,9 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 		return count
 	}
 
-	backChannel := func(issuerURL string) model.OAuth2SessionLogoutTaskSchedule {
+	backChannel := func() model.OAuth2SessionLogoutTaskSchedule {
 		schedule := testLogoutSchedule()
-		schedule.BackChannel = &model.OAuth2SessionLogoutTaskScheduleBackChannel{IssuerURL: issuerURL, NextAttemptAt: schedule.CreatedAt.Add(time.Minute), ExpiresAt: schedule.CreatedAt.Add(24 * time.Hour)}
+		schedule.BackChannel = &model.OAuth2SessionLogoutTaskScheduleBackChannel{NextAttemptAt: schedule.CreatedAt.Add(time.Minute), ExpiresAt: schedule.CreatedAt.Add(24 * time.Hour)}
 
 		return schedule
 	}
@@ -211,14 +211,14 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 		b, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer", "https://b.example.com", "clients-public-id")
 		require.NoError(t, err)
 
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "clients-public-id", a.SessionID.String(), "client-a", "subject-a"))
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "clients-public-id", a.SessionID.String(), "client-b", "subject-a"))
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "clients-public-id", a.SessionID.String(), "client-a", "subject-a"))
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "clients-public-id", b.SessionID.String(), "client-c", ""))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "clients-public-id", a.SessionID.String(), "client-a", "subject-a"))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "clients-public-id", a.SessionID.String(), "client-b", "subject-a"))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "clients-public-id", a.SessionID.String(), "client-a", "subject-a"))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://other.example.com", "clients-public-id", b.SessionID.String(), "client-c", ""))
 
 		assert.Equal(t, 3, participants(t, "clients-public-id"))
 
-		schedule := backChannel("https://auth.example.com")
+		schedule := backChannel()
 
 		sids, err := provider.EndOAuth2Session(ctx, "issuer", "clients-public-id", schedule)
 		require.NoError(t, err)
@@ -244,6 +244,7 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 		require.Len(t, tasks, 1)
 		assert.Equal(t, "client-c", tasks[0].ClientID)
 		assert.Equal(t, "", tasks[0].Subject)
+		assert.Equal(t, "https://other.example.com", tasks[0].IssuerURL)
 
 		tasks, err = provider.LoadOAuth2SessionLogoutTasksBySessionID(ctx, b.SessionID.String(), model.OAuth2SessionLogoutTaskKindRevoke)
 		require.NoError(t, err)
@@ -254,7 +255,7 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 		record, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer", "", "expired-public-id")
 		require.NoError(t, err)
 
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "expired-public-id", record.SessionID.String(), "client-a", "subject"))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "expired-public-id", record.SessionID.String(), "client-a", "subject"))
 
 		_, err = provider.EndOAuth2Session(ctx, "issuer", "expired-public-id", testLogoutSchedule())
 		require.NoError(t, err)
@@ -269,11 +270,11 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 		record, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer", "", "ended-public-id")
 		require.NoError(t, err)
 
-		_, err = provider.EndOAuth2Session(ctx, "issuer", "ended-public-id", backChannel("https://auth.example.com"))
+		_, err = provider.EndOAuth2Session(ctx, "issuer", "ended-public-id", backChannel())
 		require.NoError(t, err)
 
-		assert.ErrorIs(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "ended-public-id", record.SessionID.String(), "client-a", "subject"), ErrOAuth2SessionEnded)
-		assert.ErrorIs(t, provider.SaveOAuth2SessionIDClient(ctx, "other-issuer", "ended-public-id", uuid.NewString(), "client-a", "subject"), ErrOAuth2SessionEnded)
+		assert.ErrorIs(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "ended-public-id", record.SessionID.String(), "client-a", "subject"), ErrOAuth2SessionEnded)
+		assert.ErrorIs(t, provider.SaveOAuth2SessionIDClient(ctx, "other-issuer", "https://auth.example.com", "ended-public-id", uuid.NewString(), "client-a", "subject"), ErrOAuth2SessionEnded)
 		assert.Equal(t, 0, participants(t, "ended-public-id"))
 	})
 
@@ -284,10 +285,10 @@ func TestSQLProviderOAuth2SessionIDClient(t *testing.T) {
 		other, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer", "", "other-public-id")
 		require.NoError(t, err)
 
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "logout-public-id", record.SessionID.String(), "client-a", "subject"))
-		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "other-public-id", other.SessionID.String(), "client-a", "subject"))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "logout-public-id", record.SessionID.String(), "client-a", "subject"))
+		require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", "other-public-id", other.SessionID.String(), "client-a", "subject"))
 
-		_, err = provider.EndOAuth2Session(ctx, "issuer", "logout-public-id", backChannel("https://auth.example.com"))
+		_, err = provider.EndOAuth2Session(ctx, "issuer", "logout-public-id", backChannel())
 		require.NoError(t, err)
 
 		assert.Equal(t, 0, participants(t, "logout-public-id"))
@@ -754,7 +755,7 @@ func testSQLProviderOAuth2SessionIDClientConcurrentWithEnd(t *testing.T, provide
 	sid := record.SessionID.String()
 
 	schedule := testLogoutSchedule()
-	schedule.BackChannel = &model.OAuth2SessionLogoutTaskScheduleBackChannel{IssuerURL: "https://auth.example.com", NextAttemptAt: schedule.CreatedAt.Add(time.Minute), ExpiresAt: schedule.CreatedAt.Add(24 * time.Hour)}
+	schedule.BackChannel = &model.OAuth2SessionLogoutTaskScheduleBackChannel{NextAttemptAt: schedule.CreatedAt.Add(time.Minute), ExpiresAt: schedule.CreatedAt.Add(24 * time.Hour)}
 
 	var (
 		wg       sync.WaitGroup
@@ -767,7 +768,7 @@ func testSQLProviderOAuth2SessionIDClientConcurrentWithEnd(t *testing.T, provide
 		wg.Go(func() {
 			clientID := fmt.Sprintf("client-%d", i)
 
-			switch err := provider.SaveOAuth2SessionIDClient(ctx, "issuer", publicID, sid, clientID, "subject"); {
+			switch err := provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", publicID, sid, clientID, "subject"); {
 			case err == nil:
 				mu.Lock()
 

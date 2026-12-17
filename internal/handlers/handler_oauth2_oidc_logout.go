@@ -7,6 +7,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
@@ -145,7 +146,15 @@ func oidcLogoutEndedSession(ctx *middlewares.AutheliaCtx, username string, pendi
 	oidcLogoutRevoke(ctx, pending.SessionID, err == nil)
 
 	if schedule.BackChannel != nil && pending.ClientID != "" {
-		if err := ctx.Providers.StorageProvider.SaveOAuth2SessionLogoutTask(ctx, schedule.BackChannelTask(pending.SessionID, pending.ClientID, pending.Subject)); err != nil {
+		var issuer *url.URL
+
+		if issuer, err = ctx.IssuerURL(); err != nil {
+			ctx.GetLogger().WithError(err).Errorf("Error occurred scheduling the Back-Channel Logout request for user '%s' on client with id '%s': could not determine the issuer", username, pending.ClientID)
+
+			return
+		}
+
+		if err = ctx.Providers.StorageProvider.SaveOAuth2SessionLogoutTask(ctx, schedule.BackChannelTask(pending.SessionID, pending.ClientID, pending.Subject, issuer.String())); err != nil {
 			ctx.GetLogger().WithError(err).Errorf("Error occurred scheduling the Back-Channel Logout request for user '%s' on client with id '%s'", username, pending.ClientID)
 
 			return

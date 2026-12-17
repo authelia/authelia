@@ -82,6 +82,9 @@ func TestOIDCSessionID(t *testing.T) {
 			provider, err := mock.Ctx.GetSessionProvider()
 			require.NoError(t, err)
 
+			issuerURL, err := mock.Ctx.IssuerURL()
+			require.NoError(t, err)
+
 			record := &model.OAuth2SessionID{SessionID: uuid.Must(uuid.NewRandom())}
 
 			mock.StorageMock.EXPECT().
@@ -91,7 +94,7 @@ func TestOIDCSessionID(t *testing.T) {
 
 			if tc.participant {
 				mock.StorageMock.EXPECT().
-					SaveOAuth2SessionIDClient(gomock.Eq(mock.Ctx), gomock.Eq(provider.GetIssuer()), gomock.Eq(userSession.PublicID), gomock.Eq(record.SessionID.String()), gomock.Eq("client-id"), gomock.Eq(subject)).
+					SaveOAuth2SessionIDClient(gomock.Eq(mock.Ctx), gomock.Eq(provider.GetIssuer()), gomock.Eq(issuerURL.String()), gomock.Eq(userSession.PublicID), gomock.Eq(record.SessionID.String()), gomock.Eq("client-id"), gomock.Eq(subject)).
 					Times(1).
 					Return(tc.have)
 			}

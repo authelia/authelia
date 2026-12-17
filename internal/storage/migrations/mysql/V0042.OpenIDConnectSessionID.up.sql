@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS oauth2_session_id_client (
     sid        CHAR(36)     NOT NULL,
     client_id  VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
     subject    VARCHAR(255) NOT NULL DEFAULT '',
+    issuer_url TEXT         NOT NULL,
     created_at TIMESTAMP NOT NULL,
     CONSTRAINT oauth2_session_id_client_pkey PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;

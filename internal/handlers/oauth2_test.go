@@ -573,7 +573,7 @@ func setupTestOIDCSessionIDStore(t *testing.T, mock *mocks.MockAutheliaCtx) (rec
 		})
 
 	mock.StorageMock.EXPECT().
-		SaveOAuth2SessionIDClient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		SaveOAuth2SessionIDClient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		AnyTimes().
 		Return(nil)
 

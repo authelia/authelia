@@ -7,17 +7,28 @@ package oidc_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	oauthelia2 "authelia.com/provider/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/clock"
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
+	"github.com/authelia/authelia/v4/internal/storage"
 )
 
 func TestSessionIDCollector(t *testing.T) {
@@ -270,6 +281,96 @@ func TestSessionIDCollector(t *testing.T) {
 	}
 }
 
+func TestSessionIDCollectorShouldLogoutTheClientsOfAnExpiredSession(t *testing.T) {
+	ctx := context.Background()
+
+	var (
+		mu       sync.Mutex
+		received []string
+	)
+
+	rp := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		received = append(received, r.PostFormValue("logout_token"))
+
+		rw.WriteHeader(http.StatusOK)
+	}))
+
+	t.Cleanup(rp.Close)
+
+	store, err := storage.NewSQLiteProvider(&schema.Configuration{
+		Storage: schema.Storage{
+			EncryptionKey: "authelia-test-key-not-a-secret-authelia-test-key-not-a-secret",
+			Local:         &schema.StorageLocal{Path: filepath.Join(t.TempDir(), "db.sqlite3")},
+		},
+	})
+
+	require.NoError(t, err)
+	require.NoError(t, store.StartupCheck())
+
+	const issuerURL = "https://auth.example.com"
+
+	identifier, err := model.NewUserOpaqueIdentifier("openid", "", "john")
+	require.NoError(t, err)
+	require.NoError(t, store.SaveUserOpaqueIdentifier(ctx, *identifier))
+
+	sids := map[string]string{}
+
+	for _, pid := range []string{"expired", "live"} {
+		record, err := store.GetOrCreateOAuth2SessionID(ctx, "example.com", "", pid)
+		require.NoError(t, err)
+
+		sids[pid] = record.SessionID.String()
+
+		require.NoError(t, store.SaveOAuth2SessionIDClient(ctx, "example.com", issuerURL, pid, sids[pid], "notified", "subject-"+pid))
+
+		for _, mode := range []oauthelia2.RefreshTokenMode{oauthelia2.RefreshTokenModeOnline, oauthelia2.RefreshTokenModeOffline} {
+			session := oidc.NewSession()
+			session.Subject = identifier.Identifier.String()
+			session.ChallengeID = model.MustNullUUID(model.NewRandomNullUUID())
+			session.SetSessionID(sids[pid])
+			session.SetRefreshTokenMode(mode)
+
+			saved, err := model.NewOAuth2SessionFromRequest(fmt.Sprintf("%s-%s", pid, mode), &oauthelia2.Request{ID: uuid.NewString(), Client: &oidc.RegisteredClient{ID: "notified"}, Session: session})
+			require.NoError(t, err)
+			require.NoError(t, store.SaveOAuth2Session(ctx, storage.OAuth2SessionTypeRefreshToken, *saved))
+		}
+	}
+
+	lookup := &testSessionIDLookup{found: map[string][]bool{"expired": {false}, "live": {true}}, errs: map[string]error{}, calls: map[string]int{}}
+
+	ended, err := oidc.NewSessionIDCollector(nil, store, lookup, clock.New(), time.Millisecond).Collect(ctx, 100, 1000)
+	require.NoError(t, err)
+	assert.Equal(t, 1, ended)
+
+	provider := newTestBackChannelLogoutProvider(t, schema.IdentityProvidersOpenIDConnectClient{ID: "notified", BackChannelLogoutURI: rp.URL})
+
+	_, err = oidc.NewLogoutTaskCollector(store, clock.New(), oidc.NewBackChannelLogoutDeliverer(provider, oidc.DetachedContextProviders{Clock: clock.New()})).Collect(ctx, 100)
+	require.NoError(t, err)
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	require.Len(t, received, 1)
+
+	claims := jwt.MapClaims{}
+
+	_, _, err = jwt.NewParser().ParseUnverified(received[0], claims)
+	require.NoError(t, err)
+
+	assert.Equal(t, issuerURL, claims[oidc.ClaimIssuer])
+	assert.Equal(t, sids["expired"], claims[oidc.ClaimSessionID])
+	assert.Equal(t, "subject-expired", claims[oidc.ClaimSubject])
+
+	for signature, revoked := range map[string]bool{"expired-online": true, "expired-offline": false, "live-online": false, "live-offline": false} {
+		session, err := store.LoadOAuth2Session(ctx, storage.OAuth2SessionTypeRefreshToken, signature)
+		require.NoError(t, err)
+		assert.Equal(t, revoked, session.Revoked, signature)
+	}
+}
+
 func TestSessionIDCollectorFrequency(t *testing.T) {
 	collector := oidc.NewSessionIDCollector(nil, nil, nil, clock.New(), 0)
 
@@ -281,7 +382,9 @@ func expectSessionIDsOldest(storage *mocks.MockStorage, after, limit int, record
 }
 
 func expectEnd(storage *mocks.MockStorage, record model.OAuth2SessionID) {
-	storage.EXPECT().EndOAuth2Session(gomock.Any(), record.Issuer, record.PublicID, oidc.NewLogoutRevokeSchedule(nil, testSessionIDCollectorNow)).Return([]string{record.SessionID.String()}, nil)
+	storage.EXPECT().EndOAuth2Session(gomock.Any(), record.Issuer, record.PublicID, gomock.Cond(func(schedule model.OAuth2SessionLogoutTaskSchedule) bool {
+		return schedule.BackChannel != nil && schedule.BackChannel.NextAttemptAt.Equal(schedule.CreatedAt) && schedule.BackChannel.ExpiresAt.Equal(schedule.CreatedAt.Add(oidc.LogoutBackChannelLifespan))
+	})).Return([]string{record.SessionID.String()}, nil)
 	storage.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), record.SessionID.String()).Return(nil)
 }
 

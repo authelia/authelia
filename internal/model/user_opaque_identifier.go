@@ -107,7 +107,6 @@ type OAuth2SessionLogoutTaskSchedule struct {
 // OAuth2SessionLogoutTaskScheduleBackChannel is the schedule of the tasks of the kind
 // OAuth2SessionLogoutTaskKindBackChannel created when an OpenID Connect session ends.
 type OAuth2SessionLogoutTaskScheduleBackChannel struct {
-	IssuerURL     string
 	NextAttemptAt time.Time
 	ExpiresAt     time.Time
 }
@@ -125,14 +124,14 @@ func (s OAuth2SessionLogoutTaskSchedule) RevokeTask(sid string) OAuth2SessionLog
 }
 
 // BackChannelTask returns a new OAuth2SessionLogoutTask of the kind OAuth2SessionLogoutTaskKindBackChannel for the
-// session identifier, client, and subject identifier using the back-channel schedule of this schedule.
-func (s OAuth2SessionLogoutTaskSchedule) BackChannelTask(sid, clientID, subject string) OAuth2SessionLogoutTask {
+// session identifier, client, subject identifier, and issuer URL using the back-channel schedule of this schedule.
+func (s OAuth2SessionLogoutTaskSchedule) BackChannelTask(sid, clientID, subject, issuerURL string) OAuth2SessionLogoutTask {
 	return OAuth2SessionLogoutTask{
 		Kind:          OAuth2SessionLogoutTaskKindBackChannel,
 		SessionID:     sid,
 		ClientID:      clientID,
 		Subject:       subject,
-		IssuerURL:     s.BackChannel.IssuerURL,
+		IssuerURL:     issuerURL,
 		NextAttemptAt: s.BackChannel.NextAttemptAt,
 		CreatedAt:     s.CreatedAt,
 		ExpiresAt:     s.BackChannel.ExpiresAt,

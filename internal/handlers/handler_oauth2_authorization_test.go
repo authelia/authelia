@@ -1574,7 +1574,7 @@ func TestOAuth2AuthorizationGETShouldRejectWhenTheSessionIsDestroyedDuringTheReq
 		})
 
 	mock.StorageMock.EXPECT().
-		SaveOAuth2SessionIDClient(gomock.Any(), gomock.Any(), us.PublicID, sid.String(), testOIDCAuthorizationCodeID, gomock.Any()).
+		SaveOAuth2SessionIDClient(gomock.Any(), gomock.Any(), gomock.Any(), us.PublicID, sid.String(), testOIDCAuthorizationCodeID, gomock.Any()).
 		Return(nil)
 
 	rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, newTestOIDCAuthorizationValues())
