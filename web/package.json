@@ -60,7 +60,7 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "@eslint-react/eslint-plugin": "5.30.8",
+    "@eslint-react/eslint-plugin": "5.30.9",
     "@limegrass/eslint-plugin-import-alias": "1.6.1",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/router-plugin": "1.170.1",
