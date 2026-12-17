@@ -159,7 +159,7 @@ func (b *SuiteBuilder) Build() Suite {
 			ID:                      suite.Plan.Client.ID,
 			Name:                    description,
 			Secret:                  MustHash(suite.Plan.Client.Secret),
-			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
+			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()}, //nolint:gosec // Test URLs.
 			AuthorizationPolicy:     b.Policy,
 			ConsentMode:             b.Consent,
 			Public:                  false,
@@ -174,7 +174,7 @@ func (b *SuiteBuilder) Build() Suite {
 			ID:                      suite.Plan.ClientAlternate.ID,
 			Name:                    fmt.Sprintf("%s (Alternate)", description),
 			Secret:                  MustHash(suite.Plan.ClientAlternate.Secret),
-			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
+			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()}, //nolint:gosec // Test URLs.
 			AuthorizationPolicy:     b.Policy,
 			ConsentMode:             b.Consent,
 			Public:                  false,
@@ -189,7 +189,7 @@ func (b *SuiteBuilder) Build() Suite {
 			ID:                      suite.Plan.ClientSecretPost.ID,
 			Name:                    fmt.Sprintf("%s (Secret Post)", description),
 			Secret:                  MustHash(suite.Plan.ClientSecretPost.Secret),
-			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()},
+			RedirectURIs:            []string{b.SuiteURL.JoinPath("test", "a", suite.Plan.Alias, "callback").String()}, //nolint:gosec // Test URLs.
 			AuthorizationPolicy:     b.Policy,
 			ConsentMode:             b.Consent,
 			Public:                  false,

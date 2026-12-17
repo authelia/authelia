@@ -102,7 +102,7 @@ func NewConformanceClient(base string) (client *ConformanceClient, err error) {
 }
 
 func (c *ConformanceClient) uri(query url.Values, elem ...string) string {
-	uri := c.base.JoinPath(append([]string{"api"}, elem...)...)
+	uri := c.base.JoinPath(append([]string{"api"}, elem...)...) //nolint:gosec // Test URLs.
 
 	if query != nil {
 		uri.RawQuery = query.Encode()

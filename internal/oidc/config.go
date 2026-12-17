@@ -1045,7 +1045,7 @@ func (c *Config) getEndpointURL(ctx context.Context, path, fallback string) (end
 
 	switch issuerURL, err := octx.IssuerURL(); err {
 	case nil:
-		return strings.ToLower(issuerURL.JoinPath(path).String())
+		return strings.ToLower(issuerURL.JoinPath(path).String()) //nolint:gosec // The path is a constant.
 	default:
 		return fallback
 	}
