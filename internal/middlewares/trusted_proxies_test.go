@@ -534,9 +534,14 @@ func TestNewTrustedProxiesCertificateHeaders(t *testing.T) {
 			enabled, []string{"Client-Cert"}, nil,
 		},
 		{
-			"ShouldKeepTrailerFromTrusted", trusted,
-			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: ok\r\nSSL-Client-Cert: forged\r\n\r\n",
-			enabled, []string{"Client-Cert"}, []string{"Client-Cert"},
+			"ShouldRemoveTrailerFromTrusted", trusted,
+			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: forged\r\nSSL-Client-Cert: forged\r\n\r\n",
+			enabled, []string{"Client-Cert"}, nil,
+		},
+		{
+			"ShouldRemoveHeaderAndTrailerFromTrusted", trusted,
+			"POST / HTTP/1.1\r\nHost: example.com\r\nClient-Cert: ok\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: forged\r\n\r\n",
+			enabled, []string{"Client-Cert"}, nil,
 		},
 		{
 			"ShouldKeepTwoLinesFromTrusted", trusted,

@@ -18,7 +18,8 @@ import (
 
 // NewTrustedProxies returns a middleware that removes headers from requests where the client is not trusted as a
 // proxy. It always removes the client certificate headers, except for the names in keep which are only retained when
-// the client is a trusted proxy.
+// the client is a trusted proxy. A trusted proxy never conveys the client certificate in a trailer, so a name present in
+// the trailers is always removed.
 func NewTrustedProxies(config schema.ServerHeadersTrustedProxies, keep ...string) Middleware {
 	var remove, retain [][]byte
 
@@ -36,10 +37,12 @@ func NewTrustedProxies(config schema.ServerHeadersTrustedProxies, keep ...string
 		return func(ctx *fasthttp.RequestCtx) {
 			trusted := config.Enable && isTrustedPeer(ctx, config.Networks)
 
+			deleteCertificateHeaders(ctx, ctx.Request.Header.PeekTrailerKeys(), all)
+
 			if trusted {
-				deleteCertificateHeaders(ctx, remove)
+				deleteCertificateHeaders(ctx, ctx.Request.Header.PeekKeys(), remove)
 			} else {
-				deleteCertificateHeaders(ctx, all)
+				deleteCertificateHeaders(ctx, ctx.Request.Header.PeekKeys(), all)
 			}
 
 			if !config.Enable {
@@ -64,18 +67,16 @@ func NewTrustedProxies(config schema.ServerHeadersTrustedProxies, keep ...string
 	}
 }
 
-func deleteCertificateHeaders(ctx *fasthttp.RequestCtx, names [][]byte) {
+func deleteCertificateHeaders(ctx *fasthttp.RequestCtx, keys, names [][]byte) {
 	if len(names) == 0 {
 		return
 	}
 
 	var found [][]byte
 
-	for _, keys := range [][][]byte{ctx.Request.Header.PeekKeys(), ctx.Request.Header.PeekTrailerKeys()} {
-		for _, key := range keys {
-			if slices.ContainsFunc(names, func(name []byte) bool { return bytes.EqualFold(name, key) }) {
-				found = append(found, bytes.Clone(key))
-			}
+	for _, key := range keys {
+		if slices.ContainsFunc(names, func(name []byte) bool { return bytes.EqualFold(name, key) }) {
+			found = append(found, bytes.Clone(key))
 		}
 	}
 
