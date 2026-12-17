@@ -214,26 +214,23 @@ func (b *FAPI1SuiteBuilder) planClient(id, kid, alg string, key crypto.PrivateKe
 
 func (b *FAPI1SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, alias, suffix string) schema.IdentityProvidersOpenIDConnectClient {
 	client := schema.IdentityProvidersOpenIDConnectClient{
-		ID:                                      id,
-		Name:                                    name,
-		RedirectURIs:                            []string{b.SuiteURL.JoinPath("test", "a", alias, "callback").String() + suffix},
-		AuthorizationPolicy:                     b.Policy,
-		ConsentMode:                             b.Consent,
-		Public:                                  false,
-		Scopes:                                  []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress},
-		ResponseTypes:                           []string{oidc.ResponseTypeHybridFlowIDToken},
-		GrantTypes:                              []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
-		ResponseModes:                           []string{oidc.ResponseModeFragment},
-		TokenEndpointAuthMethod:                 oidc.ClientAuthMethodPrivateKeyJWT,
-		TokenEndpointAuthSigningAlg:             alg,
-		IDTokenSignedResponseAlg:                oidc.SigningAlgRSAPSSUsingSHA256,
-		JSONWebKeys:                             []schema.JWK{jwk},
-		TLSClientCertificateBoundAccessTokens:   true,
-		DisableRefreshTokenRotation:             true,
-		SecurityProfile:                         oidc.SecurityProfileFAPI1Advanced,
-		RequestObjectSigningAlg:                 alg,
-		RequireSignedRequestObject:              true,
-		RequireRequestObjectAudienceAndLifetime: true,
+		ID:                                    id,
+		Name:                                  name,
+		RedirectURIs:                          []string{b.SuiteURL.JoinPath("test", "a", alias, "callback").String() + suffix},
+		AuthorizationPolicy:                   b.Policy,
+		ConsentMode:                           b.Consent,
+		Public:                                false,
+		Scopes:                                []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopePhone, oidc.ScopeAddress},
+		ResponseTypes:                         []string{oidc.ResponseTypeHybridFlowIDToken},
+		GrantTypes:                            []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
+		ResponseModes:                         []string{oidc.ResponseModeFragment},
+		TokenEndpointAuthMethod:               oidc.ClientAuthMethodPrivateKeyJWT,
+		TokenEndpointAuthSigningAlg:           alg,
+		IDTokenSignedResponseAlg:              oidc.SigningAlgRSAPSSUsingSHA256,
+		JSONWebKeys:                           []schema.JWK{jwk},
+		TLSClientCertificateBoundAccessTokens: true,
+		SecurityProfile:                       oidc.SecurityProfileFAPI1Advanced,
+		RequestObjectSigningAlg:               alg,
 
 		RequestObjectJWTValidationHeaderAllowEmptyType:   true,
 		ClientAssertionJWTValidationHeaderAllowEmptyType: true,
@@ -249,8 +246,6 @@ func (b *FAPI1SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 
 	if b.Pushed {
 		client.RequirePushedAuthorizationRequests = true
-		client.RequirePKCE = true
-		client.PKCEChallengeMethod = oidc.PKCEChallengeMethodSHA256
 	}
 
 	if !b.JARM {

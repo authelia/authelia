@@ -175,7 +175,6 @@ identity_providers:
         response_modes:
           - 'query'
         dpop_bound_access_tokens: true
-        disable_refresh_token_rotation: true
         token_endpoint_auth_method: 'private_key_jwt'
         token_endpoint_auth_signing_alg: 'PS256'
         id_token_signed_response_alg: 'PS256'
@@ -196,7 +195,6 @@ identity_providers:
 | [token_endpoint_auth_signing_alg](../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_signing_alg) | The algorithm the client signs its assertions with.                           |
 | [id_token_signed_response_alg](../../configuration/identity-providers/openid-connect/clients.md#id_token_signed_response_alg)       | Must be `PS256`, as `RS256` is not permitted.                                 |
 | [dpop_bound_access_tokens](../../configuration/identity-providers/openid-connect/clients.md#dpop_bound_access_tokens)               | Binds access tokens issued to this client to its DPoP key.                    |
-| [disable_refresh_token_rotation](../../configuration/identity-providers/openid-connect/clients.md#disable_refresh_token_rotation)   | Keeps the refresh token rather than rotating it.                              |
 | [jwks](../../configuration/identity-providers/openid-connect/clients.md#jwks)                                                       | The public keys used to verify the `private_key_jwt` client assertions.       |
 
 The client must authenticate using `private_key_jwt` with an algorithm permitted by section 5.4, such as `PS256` or
@@ -330,12 +328,10 @@ ssl_prefer_server_ciphers on;
 ### Refresh Tokens {#fapi2-refresh-tokens}
 
 Section 5.3.2.1 does not permit refresh token rotation except in extraordinary circumstances. Authelia rotates refresh
-tokens by default, so FAPI clients should set
+tokens by default, but never for a client held to the `fapi2` value of the `security_profile` option, which keeps its
+refresh token with each use. The
 [disable_refresh_token_rotation](../../configuration/identity-providers/openid-connect/clients.md#disable_refresh_token_rotation)
-to `true`, which keeps the refresh token rather than issuing a new one with each use. The
-[refresh_token_grace_period](../../configuration/identity-providers/openid-connect/provider.md#refresh_token_grace_period)
-is not a substitute: its maximum of `10 seconds` is shorter than the OpenID Foundation conformance suite waits before
-it reuses a rotated refresh token.
+option has no effect for these clients.
 
 ## FAPI 1.0 {#fapi1}
 
@@ -446,8 +442,6 @@ identity_providers:
         token_endpoint_auth_signing_alg: 'PS256'
         id_token_signed_response_alg: 'PS256'
         request_object_signing_alg: 'PS256'
-        require_signed_request_object: true
-        require_request_object_audience_and_lifetime: true
         tls_client_certificate_bound_access_tokens: true
         jwks:
           - key_id: 'example-ps256'
@@ -477,10 +471,9 @@ identity_providers:
         authorization_signed_response_alg: 'PS256'
 ```
 
-Clients which push their authorization requests also set `require_pushed_authorization_requests`, `require_pkce`, and
-`pkce_challenge_method` to `true`, `true`, and `S256` respectively. Clients which authenticate with mutual TLS use the
-`tls_client_auth` method in place of `private_key_jwt`, as shown in [Mutual TLS](#fapi1-mutual-tls). See
-[Message Signing](#fapi2-message-signing) for the options which sign request objects and responses.
+Clients which push their authorization requests also set `require_pushed_authorization_requests` to `true`. Clients which
+authenticate with mutual TLS use the `tls_client_auth` method in place of `private_key_jwt`, as shown in
+[Mutual TLS](#fapi1-mutual-tls).
 
 When [mtls](../../configuration/identity-providers/openid-connect/provider.md#mtls) is enabled and an endpoint alias is
 configured for the issuer, a `private_key_jwt` client assertion may also use the token endpoint or the pushed

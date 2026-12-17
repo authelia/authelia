@@ -38,7 +38,6 @@ func TestFAPI1Builders(t *testing.T) {
 		Pushed                  bool
 		JARM                    bool
 		MTLS                    bool
-		PKCEChallengeMethod     string
 		GrantTypes              []string
 		ResponseTypes           []string
 		ResponseModes           []string
@@ -47,10 +46,10 @@ func TestFAPI1Builders(t *testing.T) {
 		AssertionAllowEmptyType bool
 		AssertionAllowTypes     []string
 	}{
-		{"ShouldBuildMTLSByValue", builders[0], NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value", false, false, true, "", byValueGrants, []string{"code id_token"}, []string{"fragment"}, "", true, false, nil},
-		{"ShouldBuildMTLSPushedJARM", builders[1], NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed", true, true, true, "S256", jarmGrants, []string{"code"}, []string{"jwt"}, "PS256", true, false, nil},
-		{"ShouldBuildPrivateKeyJWTByValueJARM", builders[2], NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value", false, true, false, "", jarmGrants, []string{"code"}, []string{"jwt"}, "PS256", false, true, jwtAssertionTypes},
-		{"ShouldBuildPrivateKeyJWTPushed", builders[3], NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed", true, false, false, "S256", byValueGrants, []string{"code id_token"}, []string{"fragment"}, "", false, true, jwtAssertionTypes},
+		{"ShouldBuildMTLSByValue", builders[0], NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value", false, false, true, byValueGrants, []string{"code id_token"}, []string{"fragment"}, "", true, false, nil},
+		{"ShouldBuildMTLSPushedJARM", builders[1], NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed", true, true, true, jarmGrants, []string{"code"}, []string{"jwt"}, "PS256", true, false, nil},
+		{"ShouldBuildPrivateKeyJWTByValueJARM", builders[2], NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value", false, true, false, jarmGrants, []string{"code"}, []string{"jwt"}, "PS256", false, true, jwtAssertionTypes},
+		{"ShouldBuildPrivateKeyJWTPushed", builders[3], NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed", true, false, false, byValueGrants, []string{"code id_token"}, []string{"fragment"}, "", false, true, jwtAssertionTypes},
 	}
 
 	for _, tc := range testCases {
@@ -91,14 +90,14 @@ func TestFAPI1Builders(t *testing.T) {
 				assert.False(t, client.Public)
 				assert.True(t, client.TLSClientCertificateBoundAccessTokens)
 				assert.False(t, client.DPoPBoundAccessTokens)
-				assert.True(t, client.DisableRefreshTokenRotation)
-				assert.True(t, client.RequireSignedRequestObject)
-				assert.True(t, client.RequireRequestObjectAudienceAndLifetime)
+				assert.False(t, client.DisableRefreshTokenRotation)
+				assert.False(t, client.RequireSignedRequestObject)
+				assert.False(t, client.RequireRequestObjectAudienceAndLifetime)
 				assert.True(t, client.RequestObjectJWTValidationHeaderAllowEmptyType)
 				assert.Equal(t, "PS256", client.IDTokenSignedResponseAlg)
 				assert.Equal(t, tc.Pushed, client.RequirePushedAuthorizationRequests)
-				assert.Equal(t, tc.Pushed, client.RequirePKCE)
-				assert.Equal(t, tc.PKCEChallengeMethod, client.PKCEChallengeMethod)
+				assert.False(t, client.RequirePKCE)
+				assert.Equal(t, "", client.PKCEChallengeMethod)
 				assert.Equal(t, tc.GrantTypes, client.GrantTypes)
 				assert.Equal(t, tc.ResponseTypes, client.ResponseTypes)
 				assert.Equal(t, tc.ResponseModes, client.ResponseModes)
