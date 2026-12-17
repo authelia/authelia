@@ -1392,6 +1392,7 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	validateOIDCClientResponseTypes(c, config, validator, setDefaults, errDeprecatedFunc)
 	validateOIDCClientScopesOfflineAccess(c, config, validator, errDeprecatedFunc)
 	validateOIDCClientDPoPResponseTypes(c, config, validator)
+	validateOIDCClientMTLSResponseTypes(c, config, validator)
 	validateOIDCClientResponseModes(c, config, validator, setDefaults, errDeprecatedFunc)
 	validateOIDCClientGrantTypes(c, config, validator, setDefaults, errDeprecatedFunc)
 	validateOIDCClientTokenExchange(c, config, validator)
@@ -1543,21 +1544,29 @@ func validateOIDCClientDPoPResponseTypes(c int, config *schema.IdentityProviders
 		return
 	}
 
-	var invalid []string
+	if invalid := getOIDCClientResponseTypesToken(config.Clients[c]); len(invalid) != 0 {
+		validator.Push(fmt.Errorf(errFmtOIDCClientDPoPResponseTypesToken, config.Clients[c].ID, utils.StringJoinAnd(invalid)))
+	}
+}
 
-	for _, responseType := range config.Clients[c].ResponseTypes {
-		for _, value := range strings.Fields(responseType) {
-			if value == oidc.ResponseTypeImplicitFlowToken {
-				invalid = append(invalid, responseType)
+func validateOIDCClientMTLSResponseTypes(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
+	if !config.MTLS.Enabled || (!config.MTLS.Enforced && !config.Clients[c].TLSClientCertificateBoundAccessTokens) {
+		return
+	}
 
-				break
-			}
+	if invalid := getOIDCClientResponseTypesToken(config.Clients[c]); len(invalid) != 0 {
+		validator.Push(fmt.Errorf(errFmtOIDCClientMTLSResponseTypesToken, config.Clients[c].ID, utils.StringJoinAnd(invalid)))
+	}
+}
+
+func getOIDCClientResponseTypesToken(client schema.IdentityProvidersOpenIDConnectClient) (responseTypes []string) {
+	for _, responseType := range client.ResponseTypes {
+		if slices.Contains(strings.Fields(responseType), oidc.ResponseTypeImplicitFlowToken) {
+			responseTypes = append(responseTypes, responseType)
 		}
 	}
 
-	if len(invalid) != 0 {
-		validator.Push(fmt.Errorf(errFmtOIDCClientDPoPResponseTypesToken, config.Clients[c].ID, utils.StringJoinAnd(invalid)))
-	}
+	return responseTypes
 }
 
 func validateOIDCClientKeyBinding(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {

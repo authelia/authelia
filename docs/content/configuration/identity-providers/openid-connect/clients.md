@@ -1956,8 +1956,9 @@ configured as `tls_client_auth`. See [tls_client_auth_subject_dn](#tls_client_au
 {{< confkey type="boolean" default="false" required="no" >}}
 
 Enforces certificate-bound Access Tokens for this client, i.e. the Access Tokens issued to this client are bound to the
-client certificate presented to the endpoint and are only accepted when it is presented again. This requires the
-provider [mtls](provider.md#mtls) section to be [enabled](provider.md#enabled-2). See the
+client certificate presented to the endpoint and are only accepted when it is presented again. The
+[response_types](#response_types) must not include any which issue an Access Token from the authorization endpoint, as
+those can't be bound to a client certificate. This requires the provider [mtls](provider.md#mtls) section to be [enabled](provider.md#enabled-2). See the
 [Mutual-TLS integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#certificate-bound-tokens).
 
 ### jwks_uri

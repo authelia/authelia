@@ -10492,6 +10492,9 @@ func TestValidateIdentityProvidersShouldValidateClientMTLS(t *testing.T) {
 
 	enabled := schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: certRSA2048, Implementation: schema.MTLSImplementationNGINX}
 
+	enforced := enabled
+	enforced.Enforced = true
+
 	client := func(mutate func(c *schema.IdentityProvidersOpenIDConnectClient)) []schema.IdentityProvidersOpenIDConnectClient {
 		c := schema.IdentityProvidersOpenIDConnectClient{ID: "test", RedirectURIs: []string{"https://app.example.com"}}
 
@@ -10685,6 +10688,46 @@ func TestValidateIdentityProvidersShouldValidateClientMTLS(t *testing.T) {
 			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
 				c.Secret = tOpenIDConnectPlainTextClientSecret
 				c.TLSClientCertificateBoundAccessTokens = true
+			}),
+		},
+		{
+			name: "ShouldRaiseErrorOnBoundAccessTokensWithTokenResponseTypes",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Secret = tOpenIDConnectPlainTextClientSecret
+				c.TLSClientCertificateBoundAccessTokens = true
+				c.ResponseTypes = []string{"code", "id_token token", "code token"}
+				c.GrantTypes = []string{"authorization_code", "implicit"}
+			}),
+			errs: []string{prefix + "'response_types' must not have the values 'id_token token' and 'code token' when either the 'identity_providers: oidc: mtls: enforced' option or the client option 'tls_client_certificate_bound_access_tokens' is enabled as access tokens issued by the authorization endpoint can't be bound to a client certificate"},
+		},
+		{
+			name: "ShouldRaiseErrorOnEnforcedWithTokenResponseType",
+			have: enforced,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Secret = tOpenIDConnectPlainTextClientSecret
+				c.ResponseTypes = []string{"code id_token token"}
+				c.GrantTypes = []string{"authorization_code", "implicit"}
+			}),
+			errs: []string{prefix + "'response_types' must not have the values 'code id_token token' when either the 'identity_providers: oidc: mtls: enforced' option or the client option 'tls_client_certificate_bound_access_tokens' is enabled as access tokens issued by the authorization endpoint can't be bound to a client certificate"},
+		},
+		{
+			name: "ShouldNotRaiseErrorOnBoundAccessTokensWithoutTokenResponseTypes",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Secret = tOpenIDConnectPlainTextClientSecret
+				c.TLSClientCertificateBoundAccessTokens = true
+				c.ResponseTypes = []string{"code", "code id_token"}
+				c.GrantTypes = []string{"authorization_code", "implicit"}
+			}),
+		},
+		{
+			name: "ShouldNotRaiseErrorOnUnboundAccessTokensWithTokenResponseTypes",
+			have: enabled,
+			clients: client(func(c *schema.IdentityProvidersOpenIDConnectClient) {
+				c.Secret = tOpenIDConnectPlainTextClientSecret
+				c.ResponseTypes = []string{"code token"}
+				c.GrantTypes = []string{"authorization_code", "implicit"}
 			}),
 		},
 		{

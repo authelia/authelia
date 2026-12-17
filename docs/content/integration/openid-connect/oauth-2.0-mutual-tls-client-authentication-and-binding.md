@@ -223,6 +223,10 @@ client certificate is rejected. The provider [enforced] option can't be enabled 
 option of [dpop](../../configuration/identity-providers/openid-connect/provider.md#dpop), as a request can only satisfy
 one of them.
 
+An Access Token issued by the authorization endpoint can't be bound to a client certificate, so when binding is required
+the client can't be configured with any of the response types which issue one, i.e. `token`, `id_token token`,
+`code token`, and `code id_token token`.
+
 ### Refresh Token Binding
 
 A grant which is bound to a certificate requires a certificate on every refresh. For a public client the certificate must
