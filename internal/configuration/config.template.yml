@@ -2051,6 +2051,9 @@ session:
           ## Determines if the Resource Authorization Server supports DPoP bound grants.
           # jwt_dpop_supported: false
 
+          ## Determines if the Resource Authorization Server supports client certificate bound grants.
+          # mtls_supported: false
+
       ## The external issuers whose grants this provider accepts.
       # trusted_issuers:
         # -

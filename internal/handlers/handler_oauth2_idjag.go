@@ -28,8 +28,17 @@ func handleOAuth2IDJAGIssuePolicy(ctx *middlewares.AutheliaCtx, requester oauthe
 		return oauthelia2.ErrServerError.WithDebugf("The granted audience '%v' does not identify a configured Resource Authorization Server.", requester.GetGrantedAudience())
 	}
 
-	if !ras.JWTDPoPSupported && ctx.Providers.OpenIDConnect.GetDPoPEnabled(ctx) && session.DefaultSession != nil && session.GetDPoPJWKThumbprint() != "" {
-		return oauthelia2.ErrInvalidRequest.WithHint("The requested audience does not support DPoP bound grants.")
+	if session.DefaultSession != nil {
+		switch {
+		case ctx.Providers.OpenIDConnect.GetDPoPEnabled(ctx) && session.GetDPoPJWKThumbprint() != "":
+			if !ras.JWTDPoPSupported {
+				return oauthelia2.ErrInvalidRequest.WithHint("The requested audience does not support DPoP bound grants.")
+			}
+		case ctx.Providers.OpenIDConnect.GetMTLSEnabled(ctx) && session.GetClientCertificateSHA256Thumbprint() != "":
+			if !ras.MTLSSupported {
+				return oauthelia2.ErrInvalidRequest.WithHint("The requested audience does not support client certificate bound grants.")
+			}
+		}
 	}
 
 	var client oidc.Client

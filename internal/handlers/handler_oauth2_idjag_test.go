@@ -10,6 +10,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -96,10 +97,10 @@ func setupTestOIDCIDJAGSubjectClientMutator(config *schema.IdentityProvidersOpen
 	subject.ID = testIDJAGSubjectID
 }
 
-func mustGetTestOIDCIDJAGOwnIDToken(t *testing.T, mock *mocks.MockAutheliaCtx) (token string) {
+func mustGetTestOIDCIDJAGOwnIDToken(t *testing.T, mock *mocks.MockAutheliaCtx, mutators ...func(r *http.Request)) (token string) {
 	t.Helper()
 
-	token, ok := mustGetTestOIDCClientTokenResponseWithScope(t, mock, testOIDCTokenExchangeID, oidc.ScopeOpenID)["id_token"].(string)
+	token, ok := mustGetTestOIDCClientTokenResponseWithScope(t, mock, testOIDCTokenExchangeID, oidc.ScopeOpenID, mutators...)["id_token"].(string)
 
 	require.True(t, ok)
 	require.NotEmpty(t, token)
@@ -493,6 +494,85 @@ func TestOAuth2IDJAGIssueDPoPBound(t *testing.T) {
 	assert.Equal(t, map[string]any{"jkt": jkt}, claims["cnf"])
 }
 
+func TestOAuth2IDJAGIssueMTLS(t *testing.T) {
+	ca, caKey := newTestMTLSCertificate(t, "Test Root CA", "", nil, nil)
+	leaf, _ := newTestMTLSCertificate(t, "client", "client.example.com", ca, caKey)
+
+	testCases := []struct {
+		name          string
+		supported     bool
+		bound         bool
+		dpopSupported bool
+		dpop          bool
+		expected      string
+	}{
+		{"ShouldRefuseBoundWhenNotSupported", false, true, false, false, "The requested audience does not support client certificate bound grants."},
+		{"ShouldRefuseBoundWhenOnlyDPoPSupported", false, true, true, false, "The requested audience does not support client certificate bound grants."},
+		{"ShouldIssueBoundWhenSupported", true, true, false, false, ""},
+		{"ShouldIssueUnboundWhenNotSupported", false, false, false, false, ""},
+		{"ShouldIssueDPoPBoundWhenBoundToBothAndOnlyDPoPSupported", false, true, true, true, ""},
+		{"ShouldRefuseBoundToBothWhenOnlyMTLSSupported", true, true, false, true, "The requested audience does not support DPoP bound grants."},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
+			defer mock.Close()
+
+			setupTestOIDCIDJAGFlow(t, mock, setupTestOIDCIDJAGSubjectClientMutator, setupTestOIDCIDJAGDPoPMutator(tc.dpopSupported), func(config *schema.IdentityProvidersOpenIDConnect, _, exchange *schema.IdentityProvidersOpenIDConnectClient) {
+				config.MTLS = schema.IdentityProvidersOpenIDConnectMTLS{Enabled: true, TrustAnchors: schema.NewX509CertificateChainFromCerts([]*x509.Certificate{ca})}
+				config.IdentityAssertionAuthorizationGrant.ResourceAuthorizationServers[0].MTLSSupported = tc.supported
+
+				exchange.TLSClientCertificateBoundAccessTokens = tc.bound
+			})
+
+			token := mustGetTestOIDCIDJAGOwnIDToken(t, mock, func(r *http.Request) { setTestMTLSCertificate(r, "", leaf, ca) })
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, newTestOIDCIDJAGValues(token, oidc.TokenTypeIDToken, testIDJAGIssuer))
+
+			setTestMTLSCertificate(r, "", leaf, ca)
+
+			expected := map[string]any{"x5t#S256": oauthelia2.X509CertificateSHA256Thumbprint(leaf)}
+
+			if tc.dpop {
+				key, jkt := newTestOIDCIDJAGDPoPKey(t)
+
+				mock.StorageMock.EXPECT().
+					CheckAndSetOAuth2DPoPProofUsed(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(false, nil)
+
+				r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key))
+
+				expected = map[string]any{"jkt": jkt}
+			}
+
+			OAuth2TokenPOST(mock.Ctx, rw, r)
+
+			response := getTestOAuth2ErrorResponse(t, rw)
+
+			if tc.expected != "" {
+				assert.Equal(t, http.StatusBadRequest, rw.Code, response)
+				assert.Equal(t, "invalid_request", response["error"], response)
+				assert.Contains(t, response["error_description"], tc.expected, response)
+
+				return
+			}
+
+			require.Equal(t, http.StatusOK, rw.Code, response)
+
+			claims := mustGetTestOIDCIDJAGClaims(t, response)
+
+			if !tc.bound {
+				assert.NotContains(t, claims, "cnf")
+
+				return
+			}
+
+			assert.Equal(t, expected, claims["cnf"])
+		})
+	}
+}
+
 func TestOAuth2IDJAGIssueAuditFields(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtxWithUserSession(t, newTestOIDCUserSession(1))
 	defer mock.Close()
@@ -567,14 +647,14 @@ func doTestOIDCIDJAGWithDPoP(t *testing.T, mock *mocks.MockAutheliaCtx, key *ecd
 
 	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, values)
 
-	r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key, fasthttp.MethodPost, testOIDCTokenEndpoint))
+	r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key))
 
 	OAuth2TokenPOST(mock.Ctx, rw, r)
 
 	return rw.Code, getTestOAuth2ErrorResponse(t, rw)
 }
 
-func newTestOIDCIDJAGDPoPProof(t *testing.T, key *ecdsa.PrivateKey, method, target string) (proof string) {
+func newTestOIDCIDJAGDPoPProof(t *testing.T, key *ecdsa.PrivateKey) (proof string) {
 	t.Helper()
 
 	signer, err := jose.NewSigner(
@@ -585,8 +665,8 @@ func newTestOIDCIDJAGDPoPProof(t *testing.T, key *ecdsa.PrivateKey, method, targ
 
 	payload, err := json.Marshal(map[string]any{
 		"jti": uuid.Must(uuid.NewRandom()).String(),
-		"htm": method,
-		"htu": target,
+		"htm": fasthttp.MethodPost,
+		"htu": testOIDCTokenEndpoint,
 		"iat": time.Now().Unix(),
 	})
 	require.NoError(t, err)
@@ -663,7 +743,7 @@ func TestOAuth2IDJAGIssueDPoPDisabledProofIgnored(t *testing.T) {
 
 	rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, newTestOIDCIDJAGValues(token, oidc.TokenTypeIDToken, testIDJAGIssuer))
 
-	r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key, fasthttp.MethodPost, testOIDCTokenEndpoint))
+	r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key))
 
 	OAuth2TokenPOST(mock.Ctx, rw, r)
 
@@ -1288,7 +1368,7 @@ func TestOAuth2IDJAGRedeemJWTDPoP(t *testing.T) {
 
 		rw, r := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCTokenEndpoint, newTestOIDCIDJAGRedeemValues(oidc.GrantTypeJWTBearer, mustSignTestOIDCIDJAGRedeemGrant(t, newBoundClaims(t, mock, jkt))))
 
-		r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key, fasthttp.MethodPost, testOIDCTokenEndpoint))
+		r.Header.Set(oidc.HeaderDPoP, newTestOIDCIDJAGDPoPProof(t, key))
 
 		OAuth2TokenPOST(mock.Ctx, rw, r)
 

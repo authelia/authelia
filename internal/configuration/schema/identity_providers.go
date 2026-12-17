@@ -262,6 +262,8 @@ type IdentityProvidersOpenIDConnectIDJAGResourceAuthorizationServer struct {
 	ClaimsPolicy     string        `koanf:"claims_policy" yaml:"claims_policy,omitempty" toml:"claims_policy,omitempty" json:"claims_policy,omitempty" jsonschema:"title=Claims Policy" jsonschema_description:"The name of the claims policy whose claims are included in the grant. When omitted no additional claims are included."`
 
 	JWTDPoPSupported bool `koanf:"jwt_dpop_supported" yaml:"jwt_dpop_supported,omitempty" toml:"jwt_dpop_supported,omitempty" json:"jwt_dpop_supported,omitempty" jsonschema:"default=false,title=JWT DPoP Supported" jsonschema_description:"Determines if the Resource Authorization Server supports DPoP bound Identity Assertion Authorization Grants. When false a Token Exchange for this server using a DPoP bound session is refused."`
+
+	MTLSSupported bool `koanf:"mtls_supported" yaml:"mtls_supported,omitempty" toml:"mtls_supported,omitempty" json:"mtls_supported,omitempty" jsonschema:"default=false,title=Mutual TLS Supported" jsonschema_description:"Determines if the Resource Authorization Server supports client certificate bound Identity Assertion Authorization Grants. When false a Token Exchange for this server using a client certificate bound session is refused."`
 }
 
 // IdentityProvidersOpenIDConnectIDJAGTrustedIssuer represents an external issuer whose Identity Assertion

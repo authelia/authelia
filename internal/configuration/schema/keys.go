@@ -470,6 +470,7 @@ var Keys = []string{
 	"identity_providers.oidc.identity_assertion_authorization_grant.resource_authorization_servers[].issuer",
 	"identity_providers.oidc.identity_assertion_authorization_grant.resource_authorization_servers[].jwt_dpop_supported",
 	"identity_providers.oidc.identity_assertion_authorization_grant.resource_authorization_servers[].max_age",
+	"identity_providers.oidc.identity_assertion_authorization_grant.resource_authorization_servers[].mtls_supported",
 	"identity_providers.oidc.identity_assertion_authorization_grant.resource_authorization_servers[].signing_algorithm",
 	"identity_providers.oidc.identity_assertion_authorization_grant.resource_authorization_servers[].subject_client_id",
 	"identity_providers.oidc.identity_assertion_authorization_grant.resource_optional",

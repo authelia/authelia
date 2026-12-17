@@ -140,6 +140,7 @@ identity_providers:
           subject_client_id: 'rs-sso'
           claims_policy: ''
           jwt_dpop_supported: false
+          mtls_supported: false
       trusted_issuers:
         - issuer: 'https://idp.example.com'
           jwks_uri: 'https://idp.example.com/jwks.json'
@@ -1070,6 +1071,7 @@ identity_providers:
           subject_client_id: 'rs-sso'
           claims_policy: 'rs-claims'
           jwt_dpop_supported: false
+          mtls_supported: false
 ```
 
 ##### issuer
@@ -1130,6 +1132,16 @@ Determines if the Resource Authorization Server supports the `urn:ietf:params:oa
 DPoP bound grants. When [dpop](#dpop) is enabled and the token exchange request carries a DPoP proof, the grant is bound
 to the key of the proof. When this option is `false` such a request is refused with `invalid_request` rather than being
 issued an unbound grant. This option has no effect when [dpop](#dpop) is not enabled.
+
+##### mtls_supported
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Determines if the Resource Authorization Server supports client certificate bound grants, i.e. it enforces the
+`x5t#S256` confirmation of the grant. When [mtls](#mtls) is enabled and the token exchange request must be bound to the
+client certificate, the grant is bound to that certificate. When this option is `false` such a request is refused with
+`invalid_request`, as a server which ignores the confirmation would issue unbound tokens. This option has no effect when
+[mtls](#mtls) is not enabled or when the grant is bound to a DPoP key instead.
 
 #### trusted_issuers
 

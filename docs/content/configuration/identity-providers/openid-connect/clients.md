@@ -2140,6 +2140,11 @@ security controls which are not specific to cross-client exchange apply, except 
   proof, which requires the Resource Authorization Server to have [jwt_dpop_supported](provider.md#jwt_dpop_supported)
   enabled; otherwise the request is refused with `invalid_request`. When DPoP is disabled the proof is ignored and the
   grant is issued without a `cnf` claim.
+- If the grant is not bound to a DPoP key and the client has
+  [tls_client_certificate_bound_access_tokens](#tls_client_certificate_bound_access_tokens) enabled, or mTLS is
+  [enforced](provider.md#enforced-1), the grant is bound to the client certificate, which requires the Resource
+  Authorization Server to have [mtls_supported](provider.md#mtls_supported) enabled; otherwise the request is refused with
+  `invalid_request`.
 - The `acr_values` of the draft are not supported as Authelia does not issue the `acr` claim.
 - A client credentials token has no user and cannot be exchanged for a grant.
 

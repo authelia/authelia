@@ -59,6 +59,7 @@ func newIDJAGTestConfiguration() *schema.Configuration {
 							SubjectClientID:  "ras-sso",
 							ClaimsPolicy:     "ras",
 							JWTDPoPSupported: true,
+							MTLSSupported:    true,
 						},
 						{
 							Issuer:           MustParseRequestURI("https://other.example.com"),
@@ -193,6 +194,7 @@ func TestIDJAGConfigLookup(t *testing.T) {
 	assert.Equal(t, "ras-sso", ras.SubjectClientID)
 	assert.Equal(t, "ras", ras.ClaimsPolicy)
 	assert.True(t, ras.JWTDPoPSupported)
+	assert.True(t, ras.MTLSSupported)
 
 	trusted, ok := config.IDJAG.TrustedIssuers["https://idp.example.com"]
 	require.True(t, ok)

@@ -3684,6 +3684,12 @@
           "title": "JWT DPoP Supported",
           "description": "Determines if the Resource Authorization Server supports DPoP bound Identity Assertion Authorization Grants. When false a Token Exchange for this server using a DPoP bound session is refused.",
           "default": false
+        },
+        "mtls_supported": {
+          "type": "boolean",
+          "title": "Mutual TLS Supported",
+          "description": "Determines if the Resource Authorization Server supports client certificate bound Identity Assertion Authorization Grants. When false a Token Exchange for this server using a client certificate bound session is refused.",
+          "default": false
         }
       },
       "additionalProperties": false,
