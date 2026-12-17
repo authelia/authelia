@@ -85,6 +85,11 @@ var (
 		// the first visit, so the first leg stops at the sign in form and no session may carry over from earlier modules.
 		"fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds": {ClearCookies: true, DeferSignIn: true},
 
+		// The user rejects the authorization request, and Authelia must return that to the client. The scopes of the plans
+		// include offline_access, for which Authelia always asks for consent, so there is a decision to reject.
+		"fapi2-security-profile-final-user-rejects-authentication": {RejectConsent: true, Assert: conformanceAssertConsentRejected},
+		"fapi1-advanced-final-user-rejects-authentication":         {RejectConsent: true, Assert: conformanceAssertConsentRejected},
+
 		// The redirect_uri is not registered, so Authelia must show its own error page rather than send the browser to it.
 		"fapi1-advanced-final-ensure-registered-redirect-uri": {Assert: conformanceAssertErrorPage, Screenshot: ConformanceScreenshotErrorPage},
 
@@ -114,9 +119,7 @@ var (
 	}
 
 	conformanceUnattended = map[string]string{
-		"oidcc-server-rotate-keys":                                 "requires the provider's signing keys to be rotated by hand while the module waits",
-		"fapi2-security-profile-final-user-rejects-authentication": "requires the user to cancel the authentication or consent by hand, which the unattended runner cannot do",
-		"fapi1-advanced-final-user-rejects-authentication":         "requires the user to cancel the authentication or consent by hand, which the unattended runner cannot do",
+		"oidcc-server-rotate-keys": "requires the provider's signing keys to be rotated by hand while the module waits",
 	}
 )
 
@@ -161,6 +164,10 @@ type ConformanceOverride struct {
 	// that a request_uri is only consumed when the authorization completes. It visits the authorization endpoint twice
 	// with the same request_uri and fails if the user signs in on the first visit. It implies Revisit.
 	DeferSignIn bool
+
+	// RejectConsent rejects the consent decision rather than accepting it, for the modules which check that a request the
+	// user rejects is returned to the client as an error.
+	RejectConsent bool
 
 	// Patience is how long the module may stay WAITING without the runner making progress, in place of
 	// conformancePlaceholderTimeout, for the modules which sleep while WAITING until a code or request_uri expires.
@@ -244,6 +251,17 @@ func conformanceAssertErrorPage(leg ConformanceLeg) error {
 	}
 
 	return nil
+}
+
+func conformanceAssertConsentRejected(leg ConformanceLeg) error {
+	switch {
+	case !leg.ConsentRejected:
+		return errors.New("expected Authelia to ask for consent so that it could be rejected but it did not")
+	case leg.AutheliaError:
+		return errors.New("expected Authelia to return the rejected consent to the client rather than show an error page but it did not")
+	default:
+		return nil
+	}
 }
 
 // ConformanceRunner walks one plan's modules in order.
@@ -584,15 +602,15 @@ func (r *ConformanceRunner) visitURLs(ctx context.Context, id string, override C
 		} else {
 			r.trace.Logf("Driving leg %d at '%s'", index, uri)
 
-			leg, err = r.browser.Drive(ctx, index, uri)
+			leg, err = r.browser.Drive(ctx, index, uri, override.RejectConsent)
 		}
 
 		if err != nil {
 			return progressed, err
 		}
 
-		r.trace.Logf("Finished leg %d: first factor %t, consent %t, reauthentication %t, error page %t",
-			index, leg.FirstFactor, leg.Consent, leg.Reauthentication, leg.AutheliaError)
+		r.trace.Logf("Finished leg %d: first factor %t, consent %t, consent rejected %t, reauthentication %t, error page %t",
+			index, leg.FirstFactor, leg.Consent, leg.ConsentRejected, leg.Reauthentication, leg.AutheliaError)
 
 		legs.errorURL = leg.ErrorURL
 		legs.screenshot = conformanceLatest(legs.screenshot, override.screenshotOf(leg))

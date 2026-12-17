@@ -33,7 +33,7 @@ func TestConformanceBrowser_Drive(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
 		defer cancel()
 
-		leg, err := driver.Drive(ctx, index, portal.URL+path)
+		leg, err := driver.Drive(ctx, index, portal.URL+path, false)
 		require.NoError(t, err)
 
 		return leg
@@ -58,6 +58,19 @@ func TestConformanceBrowser_Drive(t *testing.T) {
 		assert.False(t, leg.Reauthentication)
 		assert.False(t, leg.FirstFactor)
 		assert.Empty(t, leg.LoginScreenshot)
+	})
+
+	t.Run("ShouldRejectConsent", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
+		defer cancel()
+
+		leg, err := driver.Drive(ctx, 0, portal.URL+"/consent", true)
+		require.NoError(t, err)
+
+		assert.True(t, leg.Consent)
+		assert.True(t, leg.ConsentRejected)
+		assert.False(t, leg.AutheliaError)
+		assert.Contains(t, driver.url(), "error=access_denied")
 	})
 
 	t.Run("ShouldDriveALegWhichStartsOnTheLastLegsCallback", func(t *testing.T) {
@@ -103,7 +116,7 @@ func TestConformanceBrowser_Drive(t *testing.T) {
 	})
 
 	t.Run("ShouldReportANavigationWhichFailed", func(t *testing.T) {
-		_, err := driver.Drive(context.Background(), 0, "http://127.0.0.1:1/")
+		_, err := driver.Drive(context.Background(), 0, "http://127.0.0.1:1/", false)
 
 		assert.ErrorContains(t, err, "error navigating to 'http://127.0.0.1:1/'")
 	})
@@ -112,7 +125,7 @@ func TestConformanceBrowser_Drive(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		_, err := driver.Drive(ctx, 0, portal.URL+"/error")
+		_, err := driver.Drive(ctx, 0, portal.URL+"/error", false)
 
 		assert.ErrorContains(t, err, "did not reach the conformance callback")
 	})
@@ -291,7 +304,10 @@ func TestConformanceRunner_WithABrowser(t *testing.T) {
 func conformanceFakePortal(t *testing.T) *httptest.Server {
 	t.Helper()
 
-	const callback = "/test/a/alias/callback?code=abc"
+	const (
+		callback = "/test/a/alias/callback?code=abc"
+		rejected = "/test/a/alias/callback?error=access_denied"
+	)
 
 	page := func(w http.ResponseWriter, body string) {
 		w.Header().Set("Content-Type", "text/html")
@@ -327,8 +343,13 @@ function signIn() {
 
 		mux.HandleFunc("/consent"+variant.suffix, func(w http.ResponseWriter, _ *http.Request) {
 			page(w, fmt.Sprintf(`<div id="openid-consent-decision-stage">
-<button id="openid-consent-accept" onclick="accept()">Accept</button></div>
+<button id="openid-consent-accept" onclick="accept()">Accept</button>
+<button id="openid-consent-deny" onclick="deny()">Deny</button></div>
 <script>
+function deny() {
+  location.href = %q;
+}
+
 function accept() {
   if (%t) {
     const stage = document.getElementById('openid-consent-decision-stage');
@@ -344,7 +365,7 @@ function accept() {
 function authenticate() {
   if (document.querySelector('#openid-consent-prompt-login #password-textfield').value === %q) location.href = %q;
 }
-</script>`, variant.reauthentication, callback, testPassword, callback))
+</script>`, rejected, variant.reauthentication, callback, testPassword, callback))
 		})
 	}
 

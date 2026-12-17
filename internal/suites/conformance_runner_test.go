@@ -284,6 +284,24 @@ func TestConformanceOverrideAssertions(t *testing.T) {
 			ConformanceLeg{Index: 0},
 			"expected Authelia to show an error page rather than redirect to the client but it did not",
 		},
+		{
+			"ShouldPassWhenTheRejectedConsentReachedTheCallback",
+			conformanceAssertConsentRejected,
+			ConformanceLeg{Index: 0, Consent: true, ConsentRejected: true},
+			"",
+		},
+		{
+			"ShouldFailWhenThereWasNoConsentToReject",
+			conformanceAssertConsentRejected,
+			ConformanceLeg{Index: 1},
+			"expected Authelia to ask for consent so that it could be rejected but it did not",
+		},
+		{
+			"ShouldFailWhenTheRejectedConsentEndedOnAnAutheliaErrorPage",
+			conformanceAssertConsentRejected,
+			ConformanceLeg{Index: 0, Consent: true, ConsentRejected: true, AutheliaError: true},
+			"expected Authelia to return the rejected consent to the client rather than show an error page but it did not",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -307,6 +325,9 @@ func TestConformanceOverrides_AreWiredToTheirAssertions(t *testing.T) {
 
 		"oidcc-ensure-registered-redirect-uri":                {Index: 0},
 		"fapi1-advanced-final-ensure-registered-redirect-uri": {Index: 0},
+
+		"fapi2-security-profile-final-user-rejects-authentication": {Index: 0, Consent: true},
+		"fapi1-advanced-final-user-rejects-authentication":         {Index: 1, Consent: true},
 	} {
 		override, ok := conformanceOverrides[module]
 
@@ -347,6 +368,23 @@ func TestConformanceRunner_VisitURLsReportsTheVisitBeforeDrivingWhenSignInIsDefe
 	assert.True(t, progressed)
 	assert.False(t, legs.deferred)
 	assert.Equal(t, 1, legs.count)
+}
+
+func TestConformanceOverrides_RejectConsentMatchesTheModulesThatRequireIt(t *testing.T) {
+	var actual []string
+
+	for module, override := range conformanceOverrides {
+		if override.RejectConsent {
+			actual = append(actual, module)
+		}
+
+		assert.NotContains(t, conformanceUnattended, module)
+	}
+
+	assert.ElementsMatch(t, []string{
+		"fapi2-security-profile-final-user-rejects-authentication",
+		"fapi1-advanced-final-user-rejects-authentication",
+	}, actual)
 }
 
 func TestConformanceOverrides_ClearCookiesMatchesTheModulesThatRequireIt(t *testing.T) {
