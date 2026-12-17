@@ -230,7 +230,7 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 	client := schema.IdentityProvidersOpenIDConnectClient{
 		ID:                          id,
 		Name:                        name,
-		RedirectURIs:                []string{b.SuiteURL.JoinPath("test", "a", alias, "callback").String() + suffix},
+		RedirectURIs:                []string{b.SuiteURL.JoinPath("test", "a", alias, "callback").String() + suffix}, //nolint:gosec // Test URLs.
 		AuthorizationPolicy:         b.Policy,
 		ConsentMode:                 b.Consent,
 		Public:                      false,
