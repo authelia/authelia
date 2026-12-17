@@ -229,11 +229,41 @@ func TestSQLProviderLoadOAuth2SessionIDsByUsername(t *testing.T) {
 		}
 	}
 
+	for _, s := range []struct {
+		publicID string
+		subject  uuid.UUID
+		revoked  bool
+	}{
+		{"john-refresh", testUserMetadataSubjectJohn, false},
+		{"john-revoked", testUserMetadataSubjectJohn, true},
+		{"fred-refresh", testUserMetadataSubjectFred, false},
+	} {
+		record, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer-b", "", s.publicID)
+		require.NoError(t, err)
+
+		require.NoError(t, provider.SaveOAuth2Session(ctx, OAuth2SessionTypeRefreshToken, model.OAuth2Session{
+			ChallengeID:      model.MustNullUUID(model.NewRandomNullUUID()),
+			RequestID:        s.publicID,
+			ClientID:         "client-c",
+			SessionID:        sql.NullString{Valid: true, String: record.SessionID.String()},
+			Signature:        s.publicID,
+			Subject:          sql.NullString{Valid: true, String: s.subject.String()},
+			Active:           true,
+			Revoked:          s.revoked,
+			Session:          []byte("{}"),
+			RefreshTokenMode: "online",
+		}))
+
+		if s.publicID == "john-refresh" {
+			expected = append(expected, record.SessionID)
+		}
+	}
+
 	records, err := provider.LoadOAuth2SessionIDsByUsername(ctx, "john")
 	require.NoError(t, err)
-	require.Len(t, records, 2)
+	require.Len(t, records, 3)
 
-	assert.Equal(t, expected, []uuid.UUID{records[0].SessionID, records[1].SessionID})
+	assert.Equal(t, expected, []uuid.UUID{records[0].SessionID, records[1].SessionID, records[2].SessionID})
 	assert.Equal(t, "issuer-a", records[0].Issuer)
 	assert.Equal(t, "john-a", records[0].PublicID)
 	assert.Equal(t, "issuer-b", records[1].Issuer)

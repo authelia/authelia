@@ -77,9 +77,9 @@ func (p *SQLProvider) LoadOAuth2SessionIDBySessionID(ctx context.Context, issuer
 }
 
 // LoadOAuth2SessionIDsByUsername returns the mappings with at least one client which was issued a subject identifier of
-// the user.
+// the user, or at least one refresh token of the user which isn't revoked.
 func (p *SQLProvider) LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error) {
-	if err = p.conn(ctx).SelectContext(ctx, &records, p.sqlOAuth2Logout.selectSessionIDsByUsername, username); err != nil {
+	if err = p.conn(ctx).SelectContext(ctx, &records, p.sqlOAuth2Logout.selectSessionIDsByUsername, username, username); err != nil {
 		return nil, fmt.Errorf("error selecting oauth2 session ids for user '%s': %w", username, err)
 	}
 

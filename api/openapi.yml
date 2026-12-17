@@ -5204,8 +5204,8 @@ components:
           type: boolean
           default: false
           description: >
-            Ends every other OpenID Connect 1.0 session of the user, which sends the Back-Channel Logout requests, and
-            revokes every refresh token including those granted offline access. The current session isn't ended, the
+            Revokes every refresh token of the user including those granted offline access. The other sessions of the
+            user are always ended, which sends the Back-Channel Logout requests. The current session isn't ended, the
             client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
     {{- end }}
     {{- if .PasswordResetStart }}

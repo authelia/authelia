@@ -124,13 +124,11 @@ func oidcLogoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID st
 		return true
 	}
 
-	ok = true
-
 	records, err := ctx.Providers.StorageProvider.LoadOAuth2SessionIDsByUsername(ctx, username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred loading the other OpenID Connect sessions of user '%s' during logout: they'll be ended once it's determined the sessions no longer exist", username)
 
-		ok = false
+		return false
 	}
 
 	type identity struct{ issuer, publicID string }
@@ -149,9 +147,19 @@ func oidcLogoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID st
 		oidcLogoutSession(ctx, record.Issuer, record.PublicID)
 	}
 
+	return true
+}
+
+func oidcLogoutRevokeUser(ctx *middlewares.AutheliaCtx, username string) (ok bool) {
+	if ctx.Configuration.IdentityProviders.OIDC == nil {
+		return true
+	}
+
+	var err error
+
 	for range oidcLogoutEndAttempts {
 		if err = ctx.Providers.StorageProvider.RevokeOAuth2RefreshTokenSessionsByUsername(ctx, username); err == nil {
-			return ok
+			return true
 		}
 	}
 
