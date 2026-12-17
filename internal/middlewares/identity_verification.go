@@ -97,7 +97,7 @@ func mintTokenAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs,
 	query.Set(queryArgToken, signedToken)
 
 	linkURL.RawQuery = query.Encode()
-	linkURL = linkURL.JoinPath(args.TargetEndpoint)
+	linkURL = linkURL.JoinPath(args.TargetEndpoint) //nolint:gosec // The path is a constant.
 
 	revocationLinkURL := &url.URL{
 		Scheme: issuerURL.Scheme,
@@ -110,7 +110,7 @@ func mintTokenAndSendEmail(ctx *AutheliaCtx, args IdentityVerificationStartArgs,
 	query.Set(queryArgToken, signedToken)
 
 	revocationLinkURL.RawQuery = query.Encode()
-	revocationLinkURL = revocationLinkURL.JoinPath(args.RevokeEndpoint)
+	revocationLinkURL = revocationLinkURL.JoinPath(args.RevokeEndpoint) //nolint:gosec // The path is a constant.
 
 	domain, _ := ctx.GetCookieDomain()
 

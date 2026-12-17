@@ -89,12 +89,12 @@ func (b *RelyingPartyBuilder) Build() Suite {
 			Client: &PlanClient{
 				ID:          alias,
 				Secret:      secret,
-				RedirectURI: b.AutheliaURL.JoinPath("api", "identity", id, "callback").String(),
+				RedirectURI: b.AutheliaURL.JoinPath("api", "identity", id, "callback").String(), //nolint:gosec // Test URLs.
 			},
 		},
 	}
 
-	issuer := b.SuiteURL.JoinPath("test", "a", alias).String() + "/"
+	issuer := b.SuiteURL.JoinPath("test", "a", alias).String() + "/" //nolint:gosec // Test URLs.
 
 	suite.Providers = []schema.AuthenticationBackendExternalIdentityProvider{
 		{
