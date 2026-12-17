@@ -18,6 +18,7 @@ import {
     getUserAttributeMetadata,
     patchChangeUser,
     postChangePasswordForUser,
+    postChangePasswordForUserLogoutEverywhere,
     postNewUser,
     postSendResetPasswordEmailForUser,
 } from "@services/UserManagement";
@@ -115,9 +116,32 @@ it("returns the warning of a partially deleted user", async () => {
 });
 
 it("changes a user password", async () => {
-    await postChangePasswordForUser("jane", "secret");
+    vi.mocked(PostWithWarning).mockResolvedValue({});
 
-    expect(PostWithOptionalResponse).toHaveBeenCalledWith("/api/admin/users/jane/password/change", {
+    await expect(postChangePasswordForUser("jane", "secret")).resolves.toEqual({});
+
+    expect(PostWithWarning).toHaveBeenCalledWith("/api/admin/users/jane/password/change", {
+        password: "secret",
+    });
+});
+
+it("returns the warning of a password change which could not sign the user out", async () => {
+    vi.mocked(PostWithWarning).mockResolvedValue({ warning: "user_password_change_logout_incomplete" });
+
+    await expect(postChangePasswordForUser("jane", "secret")).resolves.toEqual({
+        warning: "user_password_change_logout_incomplete",
+    });
+});
+
+it("changes a user password and signs them out everywhere", async () => {
+    vi.mocked(PostWithWarning).mockResolvedValue({ warning: "user_password_change_logout_incomplete" });
+
+    await expect(postChangePasswordForUserLogoutEverywhere("jane", "secret")).resolves.toEqual({
+        warning: "user_password_change_logout_incomplete",
+    });
+
+    expect(PostWithWarning).toHaveBeenCalledWith("/api/admin/users/jane/password/change", {
+        logout_everywhere: true,
         password: "secret",
     });
 });
@@ -156,7 +180,7 @@ describe.each(pathCases)("with the name $name", ({ encoded, name }) => {
     it("changes the password at the encoded path", async () => {
         await postChangePasswordForUser(name, "secret");
 
-        expect(PostWithOptionalResponse).toHaveBeenCalledWith(`/api/admin/users/${encoded}/password/change`, {
+        expect(PostWithWarning).toHaveBeenCalledWith(`/api/admin/users/${encoded}/password/change`, {
             password: "secret",
         });
     });
@@ -253,11 +277,13 @@ describe("admin elevation", () => {
 
     const passCases = [
         {
+            client: PostWithOptionalResponse,
             code: "user_self_reset_forbidden",
             name: "passes user_self_reset_forbidden to the caller with no prompt and no retry",
             request: () => postSendResetPasswordEmailForUser("jane"),
         },
         {
+            client: PostWithWarning,
             code: "user_self_password_change_forbidden",
             name: "passes user_self_password_change_forbidden to the caller with no prompt and no retry",
             request: () => postChangePasswordForUser("jane", "secret"),
@@ -269,11 +295,11 @@ describe("admin elevation", () => {
             const handler = vi.fn();
             setAdminElevationHandler(handler);
             const err = forbidden({ code: tc.code, message: "Forbidden", status: "KO" });
-            vi.mocked(PostWithOptionalResponse).mockRejectedValue(err);
+            vi.mocked(tc.client).mockRejectedValue(err);
 
             await expect(tc.request()).rejects.toBe(err);
             expect(handler).not.toHaveBeenCalled();
-            expect(PostWithOptionalResponse).toHaveBeenCalledTimes(1);
+            expect(tc.client).toHaveBeenCalledTimes(1);
         });
     }
 });

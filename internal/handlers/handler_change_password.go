@@ -122,11 +122,7 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		return
 	}
 
-	complete := destroyOtherSessions(ctx, username, userSession.PublicID)
-
-	if requestBody.LogoutEverywhere {
-		complete = oidcLogoutOtherSessions(ctx, username, userSession.PublicID) && complete
-	}
+	complete := handleChangePasswordLogout(ctx, username, userSession.PublicID, requestBody.LogoutEverywhere)
 
 	handleChangePasswordNotify(ctx, username)
 
@@ -134,6 +130,18 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		ctx.SetStatusCode(http.StatusMultiStatus)
 		ctx.SetJSONWarning(messageIncompletePasswordChangeLogout)
 	}
+}
+
+func handleChangePasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string, everywhere bool) (complete bool) {
+	complete = destroyOtherSessions(ctx, username, publicID)
+
+	complete = oidcLogoutOtherSessions(ctx, username, publicID) && complete
+
+	if everywhere {
+		complete = oidcLogoutRevokeUser(ctx, username) && complete
+	}
+
+	return complete
 }
 
 func handleChangePasswordNotify(ctx *middlewares.AutheliaCtx, username string) {

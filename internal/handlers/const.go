@@ -145,6 +145,7 @@ var (
 	messageGroupProtected                        = middlewares.ErrorMessageGroupProtected
 	messageGroupInUse                            = middlewares.ErrorMessageGroupInUse
 	messageIncompleteUserDeletion                = middlewares.ErrorMessageUserDeleteIncomplete
+	messageIncompleteUserPasswordChangeLogout    = middlewares.ErrorMessageUserPasswordLogoutIncomplete
 	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
 	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported
 	messageUserSelfResetForbidden                = middlewares.ErrorMessageUserSelfResetForbidden
@@ -288,8 +289,9 @@ const (
 )
 
 var (
-	errUserAnonymous              = errors.New("user is anonymous")
-	errUserIsAlreadyAuthenticated = errors.New("user is already authenticated")
+	errUserAnonymous                     = errors.New("user is anonymous")
+	errUserIsAlreadyAuthenticated        = errors.New("user is already authenticated")
+	errUserOpenIDConnectSessionsNotEnded = errors.New("error ending the OpenID Connect sessions")
 )
 
 const (

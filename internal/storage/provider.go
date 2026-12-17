@@ -516,7 +516,7 @@ type Provider interface {
 	LoadOAuth2SessionIDBySessionID(ctx context.Context, issuer, sid string) (record *model.OAuth2SessionID, err error)
 
 	// LoadOAuth2SessionIDsByUsername returns the session id mappings with at least one client which was issued a subject
-	// identifier of the user, ordered by ascending id.
+	// identifier of the user, or at least one refresh token of the user which isn't revoked, ordered by ascending id.
 	LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error)
 
 	// LoadOAuth2SessionIDsOldest pages the session id mappings ordered by ascending id.

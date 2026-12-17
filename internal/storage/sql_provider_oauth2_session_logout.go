@@ -355,7 +355,7 @@ func newSQLOAuth2LogoutQueries(name string, rebind func(query string) string) (q
 	queries.revokeRefreshOnlineBySessionID = rebind(fmt.Sprintf(queryFmtRevokeOAuth2RefreshTokenSessionsOnlineBySessionID, tableOAuth2RefreshTokenSession))
 	queries.selectSessionIDsByPublicIDLocked = rebind(fmt.Sprintf(queryFmtSelectOAuth2SessionIDsByPublicIDLock, tableOAuth2SessionID, lockUpdate))
 	queries.deleteSessionIDByID = rebind(fmt.Sprintf(queryFmtDeleteOAuth2SessionIDByID, tableOAuth2SessionID))
-	queries.selectSessionIDsByUsername = rebind(fmt.Sprintf(queryFmtSelectOAuth2SessionIDsByUsername, tableOAuth2SessionID, tableOAuth2SessionIDClient, tableUserOpaqueIdentifier))
+	queries.selectSessionIDsByUsername = rebind(fmt.Sprintf(queryFmtSelectOAuth2SessionIDsByUsername, tableOAuth2SessionID, tableOAuth2SessionIDClient, tableOAuth2RefreshTokenSession, tableUserOpaqueIdentifier))
 	queries.selectSessionIDClientIDsBySessionID = rebind(fmt.Sprintf(queryFmtSelectOAuth2SessionIDClientIDsBySessionID, tableOAuth2SessionIDClient))
 	queries.deleteSessionIDClientsBySessionID = rebind(fmt.Sprintf(queryFmtDeleteOAuth2SessionIDClientsBySessionID, tableOAuth2SessionIDClient))
 

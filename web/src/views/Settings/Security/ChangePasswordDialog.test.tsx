@@ -665,7 +665,7 @@ describe("sign out everywhere", () => {
 
         await waitFor(() =>
             expect(mocks.createWarnNotification).toHaveBeenCalledWith(
-                "The password has been changed but some sessions could not be signed out",
+                "The password has been changed but some of your other sessions could not be signed out, and you are still signed in on this device",
             ),
         );
         expect(setClosed).toHaveBeenCalled();

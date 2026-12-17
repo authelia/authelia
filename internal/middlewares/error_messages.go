@@ -50,6 +50,7 @@ var (
 	ErrorMessageUserDeleteIncomplete            = ErrorMessage{Code: "user_delete_incomplete", Message: "The user has been deleted but some of their data could not be removed."}
 	ErrorMessageUserUpdateMaskInvalid           = ErrorMessage{Code: "user_update_mask_invalid", Message: "The update mask is missing or contains an unsupported field."}
 	ErrorMessageUserPasswordModifyUnsupported   = ErrorMessage{Code: "user_password_modify_unsupported", Message: "Password modification is not supported. Use the password change endpoint."}
+	ErrorMessageUserPasswordLogoutIncomplete    = ErrorMessage{Code: "user_password_change_logout_incomplete", Message: "The password has been changed but some of the user's sessions could not be signed out."}
 	ErrorMessageUserSelfPasswordChangeForbidden = ErrorMessage{Code: "user_self_password_change_forbidden", Message: "An administrator cannot change their own password here. Use the password change in the user settings."}
 	ErrorMessageUserSelfDeleteForbidden         = ErrorMessage{Code: "user_self_delete_forbidden", Message: "An administrator cannot delete their own account."}
 	ErrorMessageUserSelfDemoteForbidden         = ErrorMessage{Code: "user_self_demote_forbidden", Message: "An administrator cannot remove themselves from the administrator group."}
@@ -110,6 +111,7 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserDeleteIncomplete,
 	ErrorMessageUserUpdateMaskInvalid,
 	ErrorMessageUserPasswordModifyUnsupported,
+	ErrorMessageUserPasswordLogoutIncomplete,
 	ErrorMessageUserSelfPasswordChangeForbidden,
 	ErrorMessageUserSelfDeleteForbidden,
 	ErrorMessageUserSelfDemoteForbidden,

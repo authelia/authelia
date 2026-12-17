@@ -66,14 +66,20 @@ export async function deleteUser(username: string): Promise<WarningResult> {
     return withAdminElevation(() => DeleteWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}`));
 }
 
-export async function postChangePasswordForUser(username: string, password: string) {
+export async function postChangePasswordForUser(username: string, password: string): Promise<WarningResult> {
     return withAdminElevation(() =>
-        PostWithOptionalResponse(
-            `${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`,
-            {
-                password,
-            },
-        ),
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`, {
+            password,
+        }),
+    );
+}
+
+export async function postChangePasswordForUserLogoutEverywhere(username: string, password: string) {
+    return withAdminElevation(() =>
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`, {
+            logout_everywhere: true,
+            password,
+        }),
     );
 }
 

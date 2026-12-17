@@ -583,8 +583,9 @@ registered and configured with a [backchannel_logout_uri].
 
 Sessions which end by expiring or through inactivity, rather than by the End-User logging out, are ended in the same
 way once Authelia determines that the session no longer exists, which it checks every 5 minutes, including sending the
-clients a Logout Token. The same applies to sessions which end in any other way, such as when the End-User's password is
-changed, or when they sign in again and their previous session is replaced.
+clients a Logout Token. The same applies to sessions which end in any other way, such as when they sign in again and
+their previous session is replaced. When the End-User changes their own password their other sessions are ended straight
+away instead.
 
 As the session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
@@ -600,8 +601,9 @@ remain valid until they expire.
 A client participates in an OpenID Connect session once it has been issued an ID Token for it, i.e. once it has been
 granted the `openid` scope during an authorization. When the session ends, every participating client configured with a
 [backchannel_logout_uri] is sent its own Logout Token, which includes the `sid` claim of the ID Tokens it was issued. The
-Logout Tokens are sent straight away when the End-User logs out, and within a few minutes when the session ends in any
-other way, see [Session Termination](#session-termination).
+Logout Tokens are sent straight away when the End-User logs out, or changes their own password which ends their other
+sessions, and within a few minutes when the session ends in any other way, see
+[Session Termination](#session-termination).
 
 The Logout Tokens are delivered in the background, so they never delay or prevent the logout. They're recorded in the
 [storage](../../configuration/storage/introduction.md) in the same transaction that ends the session, so a client which
@@ -636,10 +638,9 @@ Tokens issued to that client.
 The [frontchannel_logout_uri] must respond without redirecting to a different origin, as the browser blocks the iframe
 at that redirect and the client isn't notified, see [frontchannel_logout_uri] for more information.
 
-The End-User can also choose to sign out everywhere when they change their password in the settings. This sends the Logout
-Tokens for all of their other sessions, revokes all of their refresh tokens including those granted with the
-`offline_access` scope, and then signs them out in their browser which performs the Front-Channel Logout for the session
-they're using.
+The End-User can also choose to sign out everywhere when they change their password in the settings. In addition to ending
+their other sessions, this revokes all of their refresh tokens including those granted with the `offline_access` scope,
+and then signs them out in their browser which performs the Front-Channel Logout for the session they're using.
 
 Front-Channel Logout only occurs when the End-User signs out in the browser. Sessions which end by expiring, through
 inactivity, or by being revoked have no browser to load the iframes, so their clients are only notified by

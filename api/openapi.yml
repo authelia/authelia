@@ -1993,8 +1993,10 @@ paths:
       operationId: postAdminUserPasswordChange
       summary: Change User Password
       description: >
-        The password change endpoint sets the password of a user without knowing their current password, ends every
-        session of the user, and emails the user if they have an email address. It applies whatever the
+        The password change endpoint sets the password of a user without knowing their current password, and emails
+        the user if they have an email address. With logout_everywhere it also ends every session of the user,
+        including their OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests, and revokes every
+        refresh token of the user including those granted offline access. It applies whatever the
         authentication_backend.password_change.disable option is. An administrator can't change their own password
         with it. It requires an elevated administrator session and user management to be enabled.
       tags:
@@ -2012,6 +2014,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was changed but some of the sessions could not be ended or the refresh tokens
+            could not be revoked. Only returned when logout_everywhere is true. The status is OK and the code is
+            user_password_change_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "400":
           description: >
             Bad Request. The code is user_username_required, user_username_invalid, invalid_request or password_policy.
@@ -5204,8 +5215,8 @@ components:
           type: boolean
           default: false
           description: >
-            Ends every other OpenID Connect 1.0 session of the user, which sends the Back-Channel Logout requests, and
-            revokes every refresh token including those granted offline access. The current session isn't ended, the
+            Revokes every refresh token of the user including those granted offline access. The other sessions of the
+            user are always ended, which sends the Back-Channel Logout requests. The current session isn't ended, the
             client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
     {{- end }}
     {{- if .PasswordResetStart }}
@@ -5385,6 +5396,7 @@ components:
             - 'user_modify_failed'
             - 'user_no_email'
             - 'user_not_found'
+            - 'user_password_change_logout_incomplete'
             - 'user_password_modify_unsupported'
             - 'user_password_reset_email_failed'
             - 'user_self_delete_forbidden'
@@ -5454,6 +5466,7 @@ components:
             - 'password_change_logout_incomplete'
             - 'user_create_incomplete'
             - 'user_delete_incomplete'
+            - 'user_password_change_logout_incomplete'
           examples:
             - 'user_delete_incomplete'
         message:
@@ -5765,6 +5778,12 @@ components:
         password:
           type: string
           format: password
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Ends every session of the user, including their OpenID Connect 1.0 sessions which sends the Back-Channel
+            Logout requests, and revokes every refresh token of the user including those granted offline access.
     handlers.AdminGroups.Response:
       type: object
       properties:

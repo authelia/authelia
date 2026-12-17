@@ -52,6 +52,7 @@ export type ErrorCode =
     | "user_modify_failed"
     | "user_no_email"
     | "user_not_found"
+    | "user_password_change_logout_incomplete"
     | "user_password_modify_unsupported"
     | "user_password_reset_email_failed"
     | "user_self_delete_forbidden"
@@ -89,7 +90,8 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     operation_failed: "Operation failed",
     password_backend_complexity: "Your supplied password does not meet the password policy requirements",
     password_change_failed: "Unable to change your password",
-    password_change_logout_incomplete: "The password has been changed but some sessions could not be signed out",
+    password_change_logout_incomplete:
+        "The password has been changed but some of your other sessions could not be signed out, and you are still signed in on this device",
     password_incorrect: "Incorrect password",
     password_policy: "Your supplied password does not meet the password policy requirements",
     password_reset_failed: "Unable to reset your password",
@@ -113,6 +115,8 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     user_modify_failed: "Unable to modify the user",
     user_no_email: "The user has no email address, change their password directly instead",
     user_not_found: "User not found",
+    user_password_change_logout_incomplete:
+        "The password has been changed but some of the user's sessions could not be signed out",
     user_password_modify_unsupported: "Password modification is not supported by this endpoint",
     user_password_reset_email_failed: "Unable to send the password reset email",
     user_self_delete_forbidden: "An administrator cannot delete their own account",

@@ -20,7 +20,8 @@ import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useAdminAction } from "@hooks/AdminAction";
-import { postChangePasswordForUser } from "@services/UserManagement";
+import { translateErrorCode } from "@services/ErrorCode";
+import { postChangePasswordForUser, postChangePasswordForUserLogoutEverywhere } from "@services/UserManagement";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 interface Props {
@@ -33,7 +34,7 @@ interface Props {
 const SetPasswordDialog = (props: Props) => {
     const { onSuccess } = props;
     const { t: translate } = useTranslation("settings");
-    const { createSuccessNotification } = useNotifications();
+    const { createSuccessNotification, createWarnNotification } = useNotifications();
     const { pending: submitting, run } = useAdminAction();
 
     const [password, setPassword] = useState<string>("");
@@ -58,17 +59,25 @@ const SetPasswordDialog = (props: Props) => {
         props.onCancel();
     }, [props]);
 
-    const handleSetPassword = useCallback(
-        async (event: SubmitEvent<HTMLFormElement>) => {
-            event.preventDefault();
-
+    const setUserPassword = useCallback(
+        async (logoutEverywhere: boolean) => {
             if (!props.username || !passwordsMatch || passwordTooLong || confirmPasswordTooLong) {
                 return;
             }
 
             await run(async () => {
-                await postChangePasswordForUser(props.username, password);
-                createSuccessNotification(translate("Password updated successfully."));
+                const { warning } = logoutEverywhere
+                    ? await postChangePasswordForUserLogoutEverywhere(props.username, password)
+                    : await postChangePasswordForUser(props.username, password);
+
+                if (warning) {
+                    createWarnNotification(
+                        translateErrorCode(translate, warning, translate("Password updated successfully.")),
+                    );
+                } else {
+                    createSuccessNotification(translate("Password updated successfully."));
+                }
+
                 onSuccess();
                 handleClose();
             }, translate("Error updating password."));
@@ -76,6 +85,7 @@ const SetPasswordDialog = (props: Props) => {
         [
             confirmPasswordTooLong,
             createSuccessNotification,
+            createWarnNotification,
             handleClose,
             onSuccess,
             password,
@@ -85,6 +95,15 @@ const SetPasswordDialog = (props: Props) => {
             run,
             translate,
         ],
+    );
+
+    const handleSetPassword = useCallback(
+        async (event: SubmitEvent<HTMLFormElement>) => {
+            event.preventDefault();
+
+            await setUserPassword(false);
+        },
+        [setUserPassword],
     );
 
     return (
@@ -146,7 +165,7 @@ const SetPasswordDialog = (props: Props) => {
                             <FieldError>{translate("Passwords do not match")}</FieldError>
                         ) : null}
                     </div>
-                    <DialogFooter>
+                    <DialogFooter className="sm:flex-wrap">
                         <Button
                             id="set-password-cancel"
                             type="button"
@@ -163,6 +182,16 @@ const SetPasswordDialog = (props: Props) => {
                             disabled={!passwordsMatch || passwordTooLong || confirmPasswordTooLong || submitting}
                         >
                             {translate("Set Password")}
+                        </Button>
+                        <Button
+                            id="set-password-submit-logout"
+                            type="button"
+                            color="destructive"
+                            className="w-full"
+                            disabled={!passwordsMatch || passwordTooLong || confirmPasswordTooLong || submitting}
+                            onClick={() => setUserPassword(true)}
+                        >
+                            {translate("Set Password and Sign Out Everywhere")}
                         </Button>
                     </DialogFooter>
                 </form>

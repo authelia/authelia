@@ -90,6 +90,7 @@ const newCodeCases = [
     { code: "user_email_multiple", name: "translates user_email_multiple" },
     { code: "user_invalid", name: "translates user_invalid" },
     { code: "user_no_email", name: "translates user_no_email" },
+    { code: "user_password_change_logout_incomplete", name: "translates user_password_change_logout_incomplete" },
     { code: "user_self_delete_forbidden", name: "translates user_self_delete_forbidden" },
     { code: "user_self_demote_forbidden", name: "translates user_self_demote_forbidden" },
     { code: "user_self_password_change_forbidden", name: "translates user_self_password_change_forbidden" },

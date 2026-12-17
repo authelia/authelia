@@ -405,7 +405,7 @@ func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
 	}
 }
 
-func TestChangePasswordPOST_ShouldLogoutEverywhere(t *testing.T) {
+func TestChangePasswordPOST_ShouldLogoutTheOtherSessions(t *testing.T) {
 	const incomplete = `{"status":"OK","code":"password_change_logout_incomplete","message":"The password has been changed but some sessions could not be signed out."}`
 
 	testCases := []struct {
@@ -415,6 +415,7 @@ func TestChangePasswordPOST_ShouldLogoutEverywhere(t *testing.T) {
 		FailLoad     bool
 		FailRevoke   int
 		FailSessions bool
+		FailEnd      bool
 		Status       int
 		Body         string
 		Delivered    int
@@ -424,8 +425,12 @@ func TestChangePasswordPOST_ShouldLogoutEverywhere(t *testing.T) {
 		{Name: "ShouldWarnWhenTheRevocationFails", Everywhere: true, FailRevoke: oidcLogoutEndAttempts, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
 		{Name: "ShouldWarnButRevokeWhenTheSessionsCanNotBeLoaded", Everywhere: true, FailLoad: true, Status: fasthttp.StatusMultiStatus, Body: incomplete},
 		{Name: "ShouldWarnWhenTheOtherSessionsCanNotBeDestroyed", Everywhere: true, FailSessions: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
+		{Name: "ShouldWarnWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", Everywhere: true, FailEnd: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
 		{Name: "ShouldSucceedWithoutOpenIDConnect", Everywhere: true, Disabled: true, Status: fasthttp.StatusOK},
-		{Name: "ShouldNotLogoutUnlessRequested", Status: fasthttp.StatusOK},
+		{Name: "ShouldOnlyEndTheOtherSessionsUnlessRequested", Status: fasthttp.StatusOK, Delivered: 1},
+		{Name: "ShouldNotWarnUnlessRequestedWhenTheSessionsCanNotBeLoaded", FailLoad: true, Status: fasthttp.StatusOK},
+		{Name: "ShouldNotWarnUnlessRequestedWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", FailEnd: true, Status: fasthttp.StatusOK, Delivered: 1},
+		{Name: "ShouldSucceedUnlessRequestedWithoutOpenIDConnect", Disabled: true, Status: fasthttp.StatusOK},
 	}
 
 	for _, tc := range testCases {
@@ -442,11 +447,17 @@ func TestChangePasswordPOST_ShouldLogoutEverywhere(t *testing.T) {
 				mock.Ctx.Configuration.IdentityProviders.OIDC = nil
 			}
 
-			if tc.Everywhere && !tc.Disabled {
+			if !tc.Disabled {
 				records := []model.OAuth2SessionID{
 					{Issuer: issuer, PublicID: userSession.PublicID},
 					{Issuer: issuer, PublicID: "other"},
 					{Issuer: issuer, PublicID: "other", SectorID: "sector.example.com"},
+				}
+
+				if tc.FailEnd {
+					records = append([]model.OAuth2SessionID{{Issuer: issuer, PublicID: "failing"}}, records...)
+
+					mock.StorageMock.EXPECT().EndOAuth2Session(gomock.Any(), issuer, "failing", gomock.Any()).Return(nil, errors.New("connection refused")).Times(oidcLogoutEndAttempts)
 				}
 
 				if tc.FailLoad {
@@ -464,7 +475,7 @@ func TestChangePasswordPOST_ShouldLogoutEverywhere(t *testing.T) {
 					mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(tc.FailRevoke)
 				}
 
-				if tc.FailRevoke < oidcLogoutEndAttempts {
+				if tc.Everywhere && tc.FailRevoke < oidcLogoutEndAttempts {
 					mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
 				}
 			}
