@@ -5,6 +5,7 @@
 package oidc_test
 
 import (
+	"net"
 	"net/url"
 	"testing"
 	"time"
@@ -69,6 +70,7 @@ func TestSession_Clone(t *testing.T) {
 		GrantedScopes:       []string{"openid"},
 		Extra:               map[string]any{"x": "y"},
 		AuthenticationLevel: authentication.TwoFactor,
+		AuthorizationIP:     net.ParseIP("192.168.2.10"),
 	}
 
 	clone, ok := session.Clone().(*oidc.Session)
@@ -86,6 +88,7 @@ func TestSession_Clone(t *testing.T) {
 	clone.GrantedClaims[0] = "changed"
 	clone.GrantedScopes[0] = "changed"
 	clone.Extra["x"] = "changed"
+	clone.AuthorizationIP[len(clone.AuthorizationIP)-1] = 99
 
 	assert.Equal(t, "b", session.Claims.Extra["a"])
 	assert.Equal(t, "123", session.Headers.Extra["kid"])
@@ -96,6 +99,7 @@ func TestSession_Clone(t *testing.T) {
 	assert.Equal(t, "john", session.ClaimRequests.UserInfo["name"].Value)
 	assert.Equal(t, "email", session.GrantedClaims[0])
 	assert.Equal(t, "openid", session.GrantedScopes[0])
+	assert.Equal(t, "192.168.2.10", session.AuthorizationIP.String())
 	assert.Equal(t, "y", session.Extra["x"])
 
 	assert.Equal(t, "the-jkt", clone.GetDPoPJWKThumbprint())
@@ -429,6 +433,22 @@ func TestSession_GetJWTClaims(t *testing.T) {
 			&oidc.Session{DefaultSession: openid.NewDefaultSession(), ClientID: abc},
 			&jwt.JWTClaims{Extra: map[string]any{oidc.ClaimClientIdentifier: abc}},
 		},
+		{
+			"ShouldIncludeActorAndAuthorizedActor",
+			&oidc.Session{
+				DefaultSession: openid.NewDefaultSession(),
+				ClientID:       abc,
+				Extra: map[string]any{
+					oidc.ClaimActor:           map[string]any{oidc.ClaimSubject: "actor"},
+					oidc.ClaimAuthorizedActor: map[string]any{oidc.ClaimClientIdentifier: "agent"},
+				},
+			},
+			&jwt.JWTClaims{Extra: map[string]any{
+				oidc.ClaimClientIdentifier: abc,
+				oidc.ClaimActor:            map[string]any{oidc.ClaimSubject: "actor"},
+				oidc.ClaimAuthorizedActor:  map[string]any{oidc.ClaimClientIdentifier: "agent"},
+			}},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -633,4 +653,111 @@ func TestSession_SetValuesFromConsentSessionGrantedScopes(t *testing.T) {
 
 	assert.NotNil(t, session.GrantedScopes)
 	assert.Empty(t, session.GrantedScopes)
+}
+
+func TestSessionSetClaimActorNilExtraMap(t *testing.T) {
+	session := &oidc.Session{DefaultSession: &openid.DefaultSession{}}
+
+	require.Nil(t, session.Extra)
+
+	act := map[string]any{"sub": "actor-subject"}
+
+	require.NotPanics(t, func() {
+		session.SetClaimActor(act)
+	})
+
+	assert.Equal(t, act, session.Extra[oidc.ClaimActor])
+}
+
+func TestSessionSetClaimActorPropagatesToJWTClaims(t *testing.T) {
+	session := &oidc.Session{DefaultSession: &openid.DefaultSession{}}
+
+	act := map[string]any{"sub": "actor-subject"}
+
+	session.SetClaimActor(act)
+
+	require.NotNil(t, session.Claims)
+	require.NotNil(t, session.Claims.Extra)
+	assert.Equal(t, act, session.Claims.Extra[oidc.ClaimActor])
+}
+
+func TestSessionSetClaimActorNilDefaultSession(t *testing.T) {
+	session := &oidc.Session{}
+
+	act := map[string]any{"sub": "actor-subject"}
+
+	require.NotPanics(t, func() {
+		session.SetClaimActor(act)
+	})
+
+	assert.Equal(t, act, session.Extra[oidc.ClaimActor])
+}
+
+func TestSessionAccessTokenClaimsMapIncludesActor(t *testing.T) {
+	session := &oidc.Session{DefaultSession: &openid.DefaultSession{}}
+
+	act := map[string]any{"sub": "actor-subject"}
+
+	session.SetClaimActor(act)
+
+	claims := session.AccessTokenClaimsMap()
+
+	require.NotNil(t, claims)
+	assert.Equal(t, act, claims[oidc.ClaimActor])
+}
+
+func TestSessionSetClaimActorMergesWithoutClobberingExistingClaims(t *testing.T) {
+	session := &oidc.Session{
+		DefaultSession: &openid.DefaultSession{
+			Claims: &jwt.IDTokenClaims{
+				Extra: map[string]any{"unrelated": "claims-value"},
+			},
+		},
+		Extra: map[string]any{"unrelated": "extra-value"},
+	}
+
+	act := map[string]any{"sub": "actor-subject"}
+
+	session.SetClaimActor(act)
+
+	assert.Equal(t, "extra-value", session.Extra["unrelated"])
+	assert.Equal(t, act, session.Extra[oidc.ClaimActor])
+
+	assert.Equal(t, "claims-value", session.Claims.Extra["unrelated"])
+	assert.Equal(t, act, session.Claims.Extra[oidc.ClaimActor])
+}
+
+func TestSessionSetClaimAuthorizedActorNilIsNoop(t *testing.T) {
+	session := &oidc.Session{DefaultSession: &openid.DefaultSession{}}
+
+	session.SetClaimAuthorizedActor(nil)
+
+	assert.NotContains(t, session.Extra, oidc.ClaimAuthorizedActor)
+
+	if session.Claims != nil {
+		assert.NotContains(t, session.Claims.Extra, oidc.ClaimAuthorizedActor)
+	}
+}
+
+func TestSessionSetClaimAuthorizedActorPropagates(t *testing.T) {
+	session := &oidc.Session{DefaultSession: &openid.DefaultSession{}}
+
+	mayAct := map[string]any{"client_id": "actor"}
+
+	session.SetClaimAuthorizedActor(mayAct)
+
+	assert.Equal(t, mayAct, session.Extra[oidc.ClaimAuthorizedActor])
+	require.NotNil(t, session.Claims)
+	assert.Equal(t, mayAct, session.Claims.Extra[oidc.ClaimAuthorizedActor])
+	assert.Equal(t, mayAct, session.AccessTokenClaimsMap()[oidc.ClaimAuthorizedActor])
+}
+
+func TestSessionSetClaimAuthorizedActorNilDefaultSession(t *testing.T) {
+	session := &oidc.Session{}
+
+	require.NotPanics(t, func() {
+		session.SetClaimAuthorizedActor(map[string]any{"client_id": "actor"})
+	})
+
+	assert.Equal(t, map[string]any{"client_id": "actor"}, session.Extra[oidc.ClaimAuthorizedActor])
 }

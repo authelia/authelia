@@ -353,6 +353,10 @@ type Provider interface {
 	// challenge ID.
 	LoadOAuth2ConsentSessionByChallengeID(ctx context.Context, challengeID uuid.UUID) (consent *model.OAuth2ConsentSession, err error)
 
+	// LoadOAuth2ConsentSessionLatestGranted returns the most recently responded OAuth2.0 consent session in the storage
+	// provider for the client and subject which was granted, i.e. which an authorization was issued for.
+	LoadOAuth2ConsentSessionLatestGranted(ctx context.Context, clientID string, subject uuid.UUID) (consent *model.OAuth2ConsentSession, err error)
+
 	/*
 		Implementation for OAuth2.0 General Sessions.
 	*/
@@ -468,6 +472,12 @@ type Provider interface {
 	// SaveOAuth2RequestReplay atomically records a value of an authorization request which may only be used once by a
 	// client. It returns ErrNoRowsAffected when the value is already recorded for the client and has not expired.
 	SaveOAuth2RequestReplay(ctx context.Context, replay model.OAuth2RequestReplay) (err error)
+
+	// DeleteExpiredOAuth2BlacklistedJTIs removes every OAuth2.0 blacklisted JTI which expired at or before now.
+	DeleteExpiredOAuth2BlacklistedJTIs(ctx context.Context, now time.Time) (err error)
+
+	// DeleteExpiredOAuth2RequestReplays removes every OAuth2.0 request replay record which expired at or before now.
+	DeleteExpiredOAuth2RequestReplays(ctx context.Context, now time.Time) (err error)
 
 	/*
 		Implementation for User Sessions.

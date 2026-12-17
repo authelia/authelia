@@ -1598,6 +1598,41 @@ func TestSQLProviderOAuth2RequestReplayLegacyTimeZone(t *testing.T) {
 	}
 }
 
+func TestSQLProviderDeleteExpiredOAuth2BlacklistedJTIsAndRequestReplays(t *testing.T) {
+	provider := newTestSQLiteProviderWithEncryption(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	zone := time.FixedZone("UTC-12", -12*60*60)
+
+	now := time.Now().Truncate(time.Second)
+
+	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "expired", ExpiresAt: now.Add(-time.Hour)}))
+	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "expired-now", ExpiresAt: now}))
+	require.NoError(t, provider.SaveOAuth2BlacklistedJTI(ctx, model.OAuth2BlacklistedJTI{ClientID: "client-a", Signature: "live", ExpiresAt: now.Add(time.Hour)}))
+
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired", ExpiresAt: now.Add(-time.Hour)}))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired-zone", ExpiresAt: now.Add(-time.Hour).In(zone)}))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "expired-now", ExpiresAt: now}))
+	require.NoError(t, provider.SaveOAuth2RequestReplay(ctx, model.OAuth2RequestReplay{Type: model.OAuth2RequestReplayTypePKCEChallenge, ClientID: "client-a", Signature: "live", ExpiresAt: now.Add(time.Hour)}))
+
+	require.NoError(t, provider.DeleteExpiredOAuth2BlacklistedJTIs(ctx, now))
+	require.NoError(t, provider.DeleteExpiredOAuth2RequestReplays(ctx, now.In(zone)))
+
+	for _, table := range []string{"oauth2_blacklisted_jti", "oauth2_request_replay"} {
+		var count int
+
+		require.NoError(t, provider.db.GetContext(ctx, &count, "SELECT COUNT(*) FROM "+table))
+		assert.Equal(t, 1, count, table)
+
+		var signature string
+
+		require.NoError(t, provider.db.GetContext(ctx, &signature, "SELECT signature FROM "+table))
+		assert.Equal(t, "live", signature, table)
+	}
+}
+
 func TestSQLProviderBannedUser(t *testing.T) {
 	provider := newTestSQLiteProviderWithEncryption(t)
 	require.NoError(t, provider.StartupCheck())
@@ -2396,4 +2431,77 @@ func newTestSQLiteProviderAtPath(t *testing.T, path string) *SQLiteProvider {
 	require.NotNil(t, provider)
 
 	return provider
+}
+
+func TestSQLProviderLoadOAuth2ConsentSessionLatestGranted(t *testing.T) {
+	provider := newTestSQLiteProvider(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	subject, other := uuid.Must(uuid.NewRandom()), uuid.Must(uuid.NewRandom())
+
+	require.NoError(t, provider.SaveUserOpaqueIdentifier(ctx, model.UserOpaqueIdentifier{Service: "openid", Username: "john", Identifier: subject}))
+	require.NoError(t, provider.SaveUserOpaqueIdentifier(ctx, model.UserOpaqueIdentifier{Service: "openid", Username: "fred", Identifier: other}))
+
+	now := time.Unix(1700000000, 0).UTC()
+
+	save := func(clientID string, subject uuid.UUID, authorized, granted bool, responded time.Time, scopes ...string) {
+		require.NoError(t, provider.SaveOAuth2ConsentSession(ctx, &model.OAuth2ConsentSession{
+			ChallengeID:     uuid.Must(uuid.NewRandom()),
+			ClientID:        clientID,
+			Subject:         uuid.NullUUID{UUID: subject, Valid: true},
+			Authorized:      authorized,
+			Granted:         granted,
+			RequestedAt:     responded.Add(-time.Minute),
+			ExpiresAt:       responded.Add(time.Hour),
+			RespondedAt:     sql.NullTime{Time: responded, Valid: true},
+			RequestedScopes: scopes,
+			GrantedScopes:   scopes,
+		}))
+	}
+
+	t.Run("ShouldReturnNoRowsWithoutConsent", func(t *testing.T) {
+		consent, err := provider.LoadOAuth2ConsentSessionLatestGranted(ctx, "app", subject)
+
+		assert.Nil(t, consent)
+		assert.ErrorIs(t, err, sql.ErrNoRows)
+	})
+
+	save("app", subject, true, true, now, "openid")
+	save("app", subject, true, true, now.Add(time.Minute), "openid", "profile")
+	save("app", subject, true, false, now.Add(2*time.Minute), "openid", "profile", "email")
+	save("app", subject, false, false, now.Add(3*time.Minute), "openid", "groups")
+	save("other-app", subject, true, true, now.Add(4*time.Minute), "openid", "address")
+	save("app", other, true, true, now.Add(5*time.Minute), "openid", "phone")
+	save("implicit-app", subject, false, true, now, "openid", "email")
+	save("implicit-app", subject, false, false, now.Add(time.Minute), "openid", "groups")
+
+	t.Run("ShouldReturnLatestGrantedConsent", func(t *testing.T) {
+		consent, err := provider.LoadOAuth2ConsentSessionLatestGranted(ctx, "app", subject)
+
+		require.NoError(t, err)
+		assert.Equal(t, model.StringSlicePipeDelimited{"openid", "profile"}, consent.GrantedScopes)
+	})
+
+	t.Run("ShouldScopeToClient", func(t *testing.T) {
+		consent, err := provider.LoadOAuth2ConsentSessionLatestGranted(ctx, "other-app", subject)
+
+		require.NoError(t, err)
+		assert.Equal(t, model.StringSlicePipeDelimited{"openid", "address"}, consent.GrantedScopes)
+	})
+
+	t.Run("ShouldReturnGrantedConsentWithoutExplicitAuthorization", func(t *testing.T) {
+		consent, err := provider.LoadOAuth2ConsentSessionLatestGranted(ctx, "implicit-app", subject)
+
+		require.NoError(t, err)
+		assert.Equal(t, model.StringSlicePipeDelimited{"openid", "email"}, consent.GrantedScopes)
+	})
+
+	t.Run("ShouldScopeToSubject", func(t *testing.T) {
+		consent, err := provider.LoadOAuth2ConsentSessionLatestGranted(ctx, "app", other)
+
+		require.NoError(t, err)
+		assert.Equal(t, model.StringSlicePipeDelimited{"openid", "phone"}, consent.GrantedScopes)
+	})
 }

@@ -352,6 +352,20 @@ func (mr *MockStorageMockRecorder) DeleteCachedData(ctx, name any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCachedData", reflect.TypeOf((*MockStorage)(nil).DeleteCachedData), ctx, name)
 }
 
+// DeleteExpiredOAuth2BlacklistedJTIs mocks base method.
+func (m *MockStorage) DeleteExpiredOAuth2BlacklistedJTIs(ctx context.Context, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredOAuth2BlacklistedJTIs", ctx, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredOAuth2BlacklistedJTIs indicates an expected call of DeleteExpiredOAuth2BlacklistedJTIs.
+func (mr *MockStorageMockRecorder) DeleteExpiredOAuth2BlacklistedJTIs(ctx, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredOAuth2BlacklistedJTIs", reflect.TypeOf((*MockStorage)(nil).DeleteExpiredOAuth2BlacklistedJTIs), ctx, now)
+}
+
 // DeleteExpiredOAuth2DPoPNonces mocks base method.
 func (m *MockStorage) DeleteExpiredOAuth2DPoPNonces(ctx context.Context, now time.Time) error {
 	m.ctrl.T.Helper()
@@ -378,6 +392,20 @@ func (m *MockStorage) DeleteExpiredOAuth2DPoPProofs(ctx context.Context, now tim
 func (mr *MockStorageMockRecorder) DeleteExpiredOAuth2DPoPProofs(ctx, now any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredOAuth2DPoPProofs", reflect.TypeOf((*MockStorage)(nil).DeleteExpiredOAuth2DPoPProofs), ctx, now)
+}
+
+// DeleteExpiredOAuth2RequestReplays mocks base method.
+func (m *MockStorage) DeleteExpiredOAuth2RequestReplays(ctx context.Context, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredOAuth2RequestReplays", ctx, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredOAuth2RequestReplays indicates an expected call of DeleteExpiredOAuth2RequestReplays.
+func (mr *MockStorageMockRecorder) DeleteExpiredOAuth2RequestReplays(ctx, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredOAuth2RequestReplays", reflect.TypeOf((*MockStorage)(nil).DeleteExpiredOAuth2RequestReplays), ctx, now)
 }
 
 // DeleteExternalIdentityLink mocks base method.
@@ -833,6 +861,21 @@ func (m *MockStorage) LoadOAuth2ConsentSessionByChallengeID(ctx context.Context,
 func (mr *MockStorageMockRecorder) LoadOAuth2ConsentSessionByChallengeID(ctx, challengeID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2ConsentSessionByChallengeID", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2ConsentSessionByChallengeID), ctx, challengeID)
+}
+
+// LoadOAuth2ConsentSessionLatestGranted mocks base method.
+func (m *MockStorage) LoadOAuth2ConsentSessionLatestGranted(ctx context.Context, clientID string, subject uuid.UUID) (*model.OAuth2ConsentSession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadOAuth2ConsentSessionLatestGranted", ctx, clientID, subject)
+	ret0, _ := ret[0].(*model.OAuth2ConsentSession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadOAuth2ConsentSessionLatestGranted indicates an expected call of LoadOAuth2ConsentSessionLatestGranted.
+func (mr *MockStorageMockRecorder) LoadOAuth2ConsentSessionLatestGranted(ctx, clientID, subject any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2ConsentSessionLatestGranted", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2ConsentSessionLatestGranted), ctx, clientID, subject)
 }
 
 // LoadOAuth2DPoPNonce mocks base method.
