@@ -21,6 +21,7 @@ var (
 	ErrorMessagePasswordIncorrect               = ErrorMessage{Code: "password_incorrect", Message: "Incorrect Password"}
 	ErrorMessagePasswordResetFailed             = ErrorMessage{Code: "password_reset_failed", Message: "Unable to reset your password."}
 	ErrorMessagePasswordChangeFailed            = ErrorMessage{Code: "password_change_failed", Message: "Unable to change your password."}
+	ErrorMessagePasswordChangeLogoutIncomplete  = ErrorMessage{Code: "password_change_logout_incomplete", Message: "The password has been changed but some sessions could not be signed out."}
 	ErrorMessageTOTPOptionsFailed               = ErrorMessage{Code: "totp_options_failed", Message: "Unable to retrieve TOTP registration options."}
 	ErrorMessageTOTPRegisterFailed              = ErrorMessage{Code: "totp_register_failed", Message: "Unable to set up one-time password."}
 	ErrorMessageTOTPRegisterSessionDeleteFailed = ErrorMessage{Code: "totp_register_session_delete_failed", Message: "Unable to delete one-time password registration session."}
@@ -80,6 +81,7 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessagePasswordIncorrect,
 	ErrorMessagePasswordResetFailed,
 	ErrorMessagePasswordChangeFailed,
+	ErrorMessagePasswordChangeLogoutIncomplete,
 	ErrorMessageTOTPOptionsFailed,
 	ErrorMessageTOTPRegisterFailed,
 	ErrorMessageTOTPRegisterSessionDeleteFailed,

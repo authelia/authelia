@@ -18,8 +18,10 @@ import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import useCheckCapsLock from "@hooks/CapsLock";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
+import { useSignOut } from "@hooks/SignOut";
 import { PasswordPolicyConfiguration, PasswordPolicyMode } from "@models/PasswordPolicy";
-import { postPasswordChange } from "@services/ChangePassword";
+import { postPasswordChange, postPasswordChangeLogoutEverywhere } from "@services/ChangePassword";
+import { translateErrorCode } from "@services/ErrorCode";
 import { getPasswordPolicyConfiguration } from "@services/PasswordPolicyConfiguration";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
@@ -33,12 +35,14 @@ interface Props {
 const ChangePasswordDialog = (props: Props) => {
     const { t: translate } = useTranslation(["settings", "portal"]);
 
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
+    const signOut = useSignOut();
     const { showPassword: showOldPassword, toggleProps: oldPasswordToggleProps } = usePasswordVisibility();
     const { showPassword: showNewPassword, toggleProps: newPasswordToggleProps } = usePasswordVisibility();
 
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [signingOut, setSigningOut] = useState(false);
     const [oldPassword, setOldPassword] = useState("");
     const [oldPasswordError, setOldPasswordError] = useState(false);
     const [newPassword, setNewPassword] = useState("");
@@ -86,6 +90,7 @@ const ChangePasswordDialog = (props: Props) => {
 
         setLoading(false);
         setSubmitting(false);
+        setSigningOut(false);
     }, [resetPasswordErrors, resetCapsLockErrors]);
 
     const handleClose = useCallback(() => {
@@ -109,92 +114,118 @@ const ChangePasswordDialog = (props: Props) => {
         })();
     }, [createErrorNotification, translate]);
 
-    const handlePasswordChange = useCallback(async () => {
-        setLoading(true);
-        if (oldPassword.trim() === "" || newPassword.trim() === "" || repeatNewPassword.trim() === "") {
-            if (oldPassword.trim() === "") {
-                setOldPasswordError(true);
-            }
-            if (newPassword.trim() === "") {
-                setNewPasswordError(true);
-            }
-            if (repeatNewPassword.trim() === "") {
-                setRepeatNewPasswordError(true);
-            }
-            setLoading(false);
-            return;
-        }
-        if (isPasswordTooLong(oldPassword)) {
-            setOldPasswordError(true);
-            createErrorNotification(
-                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
-            );
-            setLoading(false);
-            return;
-        }
-        if (isPasswordTooLong(newPassword)) {
-            setNewPasswordError(true);
-            createErrorNotification(
-                translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
-            );
-            setLoading(false);
-            return;
-        }
-        if (newPassword !== repeatNewPassword) {
-            setNewPasswordError(true);
-            setRepeatNewPasswordError(true);
-            createErrorNotification(translate("Passwords do not match"));
-            setLoading(false);
-            return;
-        }
-
-        setSubmitting(true);
-
-        try {
-            await postPasswordChange(props.username, oldPassword, newPassword);
-            createSuccessNotification(translate("Password changed successfully"));
-            handleClose();
-        } catch (err) {
-            resetPasswordErrors();
-            setLoading(false);
-            setSubmitting(false);
-            if (axios.isAxiosError(err) && err.response) {
-                switch (err.response.status) {
-                    case 400: // Bad Request - Weak Password
-                        setNewPasswordError(true);
-                        setRepeatNewPasswordError(true);
-                        createErrorNotification(
-                            translate("Your supplied password does not meet the password policy requirements"),
-                        );
-                        break;
-
-                    case 401: // Unauthorized - Incorrect Password
-                        setOldPasswordError(true);
-                        createErrorNotification(translate("Incorrect password"));
-                        break;
-
-                    case 500: // Internal Server Error
-                    default:
-                        createErrorNotification(translate("There was an issue changing the password"));
-                        break;
+    const handlePasswordChange = useCallback(
+        async (logoutEverywhere: boolean) => {
+            setLoading(true);
+            if (oldPassword.trim() === "" || newPassword.trim() === "" || repeatNewPassword.trim() === "") {
+                if (oldPassword.trim() === "") {
+                    setOldPasswordError(true);
                 }
-            } else {
-                // Handle non-axios errors
-                createErrorNotification(translate("There was an issue changing the password"));
+                if (newPassword.trim() === "") {
+                    setNewPasswordError(true);
+                }
+                if (repeatNewPassword.trim() === "") {
+                    setRepeatNewPasswordError(true);
+                }
+                setLoading(false);
+                return;
             }
-            return;
-        }
-    }, [
-        createErrorNotification,
-        createSuccessNotification,
-        resetPasswordErrors,
-        handleClose,
-        newPassword,
-        oldPassword,
-        repeatNewPassword,
-        props.username,
-        translate,
-    ]);
+            if (isPasswordTooLong(oldPassword)) {
+                setOldPasswordError(true);
+                createErrorNotification(
+                    translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+                );
+                setLoading(false);
+                return;
+            }
+            if (isPasswordTooLong(newPassword)) {
+                setNewPasswordError(true);
+                createErrorNotification(
+                    translate("The password must not be longer than {{max}} bytes", { max: PasswordMaxLength }),
+                );
+                setLoading(false);
+                return;
+            }
+            if (newPassword !== repeatNewPassword) {
+                setNewPasswordError(true);
+                setRepeatNewPasswordError(true);
+                createErrorNotification(translate("Passwords do not match"));
+                setLoading(false);
+                return;
+            }
+
+            setSubmitting(true);
+            setSigningOut(logoutEverywhere);
+
+            try {
+                if (logoutEverywhere) {
+                    const { warning } = await postPasswordChangeLogoutEverywhere(
+                        props.username,
+                        oldPassword,
+                        newPassword,
+                    );
+
+                    if (warning) {
+                        createWarnNotification(
+                            translateErrorCode(translate, warning, translate("Password changed successfully")),
+                        );
+                        handleClose();
+                    } else {
+                        signOut(false);
+                    }
+
+                    return;
+                }
+
+                await postPasswordChange(props.username, oldPassword, newPassword);
+                createSuccessNotification(translate("Password changed successfully"));
+                handleClose();
+            } catch (err) {
+                resetPasswordErrors();
+                setLoading(false);
+                setSubmitting(false);
+                setSigningOut(false);
+                if (axios.isAxiosError(err) && err.response) {
+                    switch (err.response.status) {
+                        case 400: // Bad Request - Weak Password
+                            setNewPasswordError(true);
+                            setRepeatNewPasswordError(true);
+                            createErrorNotification(
+                                translate("Your supplied password does not meet the password policy requirements"),
+                            );
+                            break;
+
+                        case 401: // Unauthorized - Incorrect Password
+                            setOldPasswordError(true);
+                            createErrorNotification(translate("Incorrect password"));
+                            break;
+
+                        case 500: // Internal Server Error
+                        default:
+                            createErrorNotification(translate("There was an issue changing the password"));
+                            break;
+                    }
+                } else {
+                    // Handle non-axios errors
+                    createErrorNotification(translate("There was an issue changing the password"));
+                }
+                return;
+            }
+        },
+        [
+            createErrorNotification,
+            createSuccessNotification,
+            createWarnNotification,
+            resetPasswordErrors,
+            handleClose,
+            newPassword,
+            oldPassword,
+            repeatNewPassword,
+            props.username,
+            signOut,
+            translate,
+        ],
+    );
 
     const handleOldPWKeyDown = useCallback(
         (event: KeyboardEvent<HTMLDivElement>) => {
@@ -226,7 +257,7 @@ const ChangePasswordDialog = (props: Props) => {
             if (!repeatNewPassword.length) {
                 setRepeatNewPasswordError(true);
             } else {
-                handlePasswordChange().catch(console.error);
+                handlePasswordChange(false).catch(console.error);
             }
         },
         [handlePasswordChange, repeatNewPassword.length],
@@ -364,7 +395,7 @@ const ChangePasswordDialog = (props: Props) => {
                         </p>
                     </div>
                 </fieldset>
-                <DialogFooter>
+                <DialogFooter className="sm:flex-wrap">
                     <Button
                         id={"password-change-dialog-cancel"}
                         variant={"ghost"}
@@ -378,11 +409,22 @@ const ChangePasswordDialog = (props: Props) => {
                         id={"password-change-dialog-submit"}
                         variant={"ghost"}
                         color={"primary"}
-                        onClick={handlePasswordChange}
+                        onClick={() => handlePasswordChange(false)}
                         disabled={!(oldPassword.length && newPassword.length && repeatNewPassword.length) || loading}
                     >
-                        {loading ? <Spinner size={20} /> : null}
+                        {loading && !signingOut ? <Spinner size={20} /> : null}
                         {translate("Submit")}
+                    </Button>
+                    <Button
+                        id={"password-change-dialog-submit-logout"}
+                        variant={"ghost"}
+                        color={"destructive"}
+                        className="w-full"
+                        onClick={() => handlePasswordChange(true)}
+                        disabled={!(oldPassword.length && newPassword.length && repeatNewPassword.length) || loading}
+                    >
+                        {signingOut ? <Spinner size={20} /> : null}
+                        {translate("Submit and Sign Out Everywhere")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

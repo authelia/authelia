@@ -636,6 +636,11 @@ Tokens issued to that client.
 The [frontchannel_logout_uri] must respond without redirecting to a different origin, as the browser blocks the iframe
 at that redirect and the client isn't notified, see [frontchannel_logout_uri] for more information.
 
+The End-User can also choose to sign out everywhere when they change their password in the settings. This sends the Logout
+Tokens for all of their other sessions, revokes all of their refresh tokens including those granted with the
+`offline_access` scope, and then signs them out in their browser which performs the Front-Channel Logout for the session
+they're using.
+
 Front-Channel Logout only occurs when the End-User signs out in the browser. Sessions which end by expiring, through
 inactivity, or by being revoked have no browser to load the iframes, so their clients are only notified by
 [Back-Channel Logout](#back-channel-logout).

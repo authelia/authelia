@@ -164,6 +164,90 @@ func TestSQLProviderRevokeOAuth2SessionsByUsername(t *testing.T) {
 	}
 }
 
+func TestSQLProviderRevokeOAuth2RefreshTokenSessionsByUsername(t *testing.T) {
+	provider := newTestSQLiteProvider(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	for username, subject := range map[string]uuid.UUID{"john": testUserMetadataSubjectJohn, "fred": testUserMetadataSubjectFred} {
+		newTestUserMetadataOAuth2Sessions(t, ctx, provider, username, subject)
+
+		for _, mode := range []string{"online", "offline"} {
+			require.NoError(t, provider.SaveOAuth2Session(ctx, OAuth2SessionTypeRefreshToken, model.OAuth2Session{
+				ChallengeID:      model.MustNullUUID(model.NewRandomNullUUID()),
+				RequestID:        username + "-" + mode,
+				ClientID:         "test-client",
+				Signature:        username + "-" + mode,
+				Subject:          sql.NullString{Valid: true, String: subject.String()},
+				Active:           true,
+				Session:          []byte("{}"),
+				RefreshTokenMode: mode,
+			}))
+		}
+	}
+
+	require.NoError(t, provider.RevokeOAuth2RefreshTokenSessionsByUsername(ctx, "john"))
+
+	assert.Equal(t, 0, countTestUserMetadataRows(t, ctx, provider, tableOAuth2RefreshTokenSession, testUserMetadataSubjectJohn, "(active = TRUE OR revoked = FALSE)"))
+	assert.Equal(t, 1, countTestUserMetadataRows(t, ctx, provider, tableOAuth2AccessTokenSession, testUserMetadataSubjectJohn, "active = TRUE AND revoked = FALSE"))
+	assert.Equal(t, 3, countTestUserMetadataRows(t, ctx, provider, tableOAuth2RefreshTokenSession, testUserMetadataSubjectFred, "active = TRUE AND revoked = FALSE"))
+
+	require.NoError(t, provider.db.Close())
+
+	assert.Error(t, provider.RevokeOAuth2RefreshTokenSessionsByUsername(ctx, "john"))
+}
+
+func TestSQLProviderLoadOAuth2SessionIDsByUsername(t *testing.T) {
+	provider := newTestSQLiteProvider(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	newTestUserMetadataOpaqueIdentifier(t, ctx, provider, "john", testUserMetadataSubjectJohn)
+	newTestUserMetadataOpaqueIdentifier(t, ctx, provider, "fred", testUserMetadataSubjectFred)
+
+	var expected []uuid.UUID
+
+	for _, s := range []struct {
+		issuer, publicID string
+		subject          uuid.UUID
+	}{
+		{"issuer-a", "john-a", testUserMetadataSubjectJohn},
+		{"issuer-a", "fred-a", testUserMetadataSubjectFred},
+		{"issuer-b", "john-b", testUserMetadataSubjectJohn},
+	} {
+		record, err := provider.GetOrCreateOAuth2SessionID(ctx, s.issuer, "", s.publicID)
+		require.NoError(t, err)
+
+		for _, clientID := range []string{"client-a", "client-b"} {
+			require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, s.issuer, "https://auth.example.com", s.publicID, record.SessionID.String(), clientID, s.subject.String()))
+		}
+
+		if s.subject == testUserMetadataSubjectJohn {
+			expected = append(expected, record.SessionID)
+		}
+	}
+
+	records, err := provider.LoadOAuth2SessionIDsByUsername(ctx, "john")
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+
+	assert.Equal(t, expected, []uuid.UUID{records[0].SessionID, records[1].SessionID})
+	assert.Equal(t, "issuer-a", records[0].Issuer)
+	assert.Equal(t, "john-a", records[0].PublicID)
+	assert.Equal(t, "issuer-b", records[1].Issuer)
+
+	records, err = provider.LoadOAuth2SessionIDsByUsername(ctx, "nobody")
+	require.NoError(t, err)
+	assert.Empty(t, records)
+
+	require.NoError(t, provider.db.Close())
+
+	_, err = provider.LoadOAuth2SessionIDsByUsername(ctx, "john")
+	assert.Error(t, err)
+}
+
 func TestSQLProviderDeleteIdentityVerificationsByUsername(t *testing.T) {
 	testCases := []struct {
 		Name   string

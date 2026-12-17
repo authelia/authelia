@@ -317,6 +317,10 @@ type changePasswordRequestBody struct {
 	Username    string `json:"username"`
 	OldPassword string `json:"old_password"`
 	NewPassword string `json:"new_password"`
+
+	// LogoutEverywhere ends every other OpenID Connect 1.0 session of the user and revokes every refresh token. The
+	// current session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	LogoutEverywhere bool `json:"logout_everywhere"`
 }
 
 // PasswordPolicyBody represents the response sent by the password reset step 2.
