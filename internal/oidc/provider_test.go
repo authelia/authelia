@@ -131,9 +131,37 @@ func TestNewOpenIDConnectProvider_SecurityProfiles(t *testing.T) {
 				config.IdentityProviders.OIDC.Clients[0].AuthorizationSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
 				config.IdentityProviders.OIDC.Clients[0].IntrospectionSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
 				config.IdentityProviders.OIDC.Clients[0].TokenEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				config.IdentityProviders.OIDC.Clients[0].UserinfoSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
+				config.IdentityProviders.OIDC.Clients[0].AccessTokenSignedResponseAlg = oidc.SigningAlgRSAUsingSHA256
+				config.IdentityProviders.OIDC.Clients[0].RevocationEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
+				config.IdentityProviders.OIDC.Clients[0].IntrospectionEndpointAuthSigningAlg = oidc.SigningAlgRSAUsingSHA256
 				config.IdentityProviders.OIDC.Clients[0].SecurityProfile = "fapi2"
 			},
-			Err: prefix + "FAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'request_object_signing_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'authorization_signed_response_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'introspection_signed_response_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'token_endpoint_auth_signing_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'",
+			Err: prefix + "FAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'request_object_signing_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'authorization_signed_response_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'introspection_signed_response_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'userinfo_signed_response_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'access_token_signed_response_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'token_endpoint_auth_signing_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'revocation_endpoint_auth_signing_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'\nFAPI 2.0 Security Profile Section 5.4.1: the client 'a-client' option 'introspection_endpoint_auth_signing_alg' must be one of 'PS256', 'ES256', 'EdDSA', 'Ed25519', but it is 'RS256'",
+		},
+		{
+			Name: "ShouldFailFAPI2ClientWithWrongRevocationAndIntrospectionAuthMethods",
+			Setup: func(config *schema.Configuration) {
+				config.IdentityProviders.OIDC.DPoP.Enabled = true
+				config.IdentityProviders.OIDC.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				config.IdentityProviders.OIDC.Clients[0].IDTokenSignedResponseAlg = oidc.SigningAlgRSAPSSUsingSHA256
+				config.IdentityProviders.OIDC.Clients[0].RevocationEndpointAuthMethod = oidc.ClientAuthMethodClientSecretBasic
+				config.IdentityProviders.OIDC.Clients[0].IntrospectionEndpointAuthMethod = oidc.ClientAuthMethodClientSecretBasic
+				config.IdentityProviders.OIDC.Clients[0].SecurityProfile = "fapi2"
+			},
+			Err: prefix + "FAPI 2.0 Security Profile Section 5.3.2.1: the client 'a-client' must use one of the revocation endpoint authentication methods 'private_key_jwt', 'tls_client_auth', 'self_signed_tls_client_auth', but it uses 'client_secret_basic'\nFAPI 2.0 Security Profile Section 5.3.2.1: the client 'a-client' must use one of the introspection endpoint authentication methods 'private_key_jwt', 'tls_client_auth', 'self_signed_tls_client_auth', but it uses 'client_secret_basic'",
+		},
+		{
+			Name: "ShouldStartFAPI2ClientWithUnsignedResponses",
+			Setup: func(config *schema.Configuration) {
+				config.IdentityProviders.OIDC.DPoP.Enabled = true
+				config.IdentityProviders.OIDC.Clients[0].TokenEndpointAuthMethod = oidc.ClientAuthMethodPrivateKeyJWT
+				config.IdentityProviders.OIDC.Clients[0].IDTokenSignedResponseAlg = oidc.SigningAlgRSAPSSUsingSHA256
+				config.IdentityProviders.OIDC.Clients[0].IntrospectionSignedResponseAlg = oidc.SigningAlgNone
+				config.IdentityProviders.OIDC.Clients[0].UserinfoSignedResponseAlg = oidc.SigningAlgNone
+				config.IdentityProviders.OIDC.Clients[0].AccessTokenSignedResponseAlg = oidc.SigningAlgNone
+				config.IdentityProviders.OIDC.Clients[0].SecurityProfile = "fapi2"
+			},
 		},
 		{
 			Name: "ShouldFailFAPI2WithoutSenderConstraint",

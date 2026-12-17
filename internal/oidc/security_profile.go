@@ -203,8 +203,22 @@ func clientRegistersJWTResponseMode(client *RegisteredClient) bool {
 }
 
 func validateSecurityProfileClientAlgorithms(client *RegisteredClient, label, algSection, authSection string, methods []string) (errs []error) {
-	if method := client.GetTokenEndpointAuthMethod(); !slices.Contains(methods, method) {
-		errs = append(errs, fmt.Errorf("%s Section %s: the client '%s' must use one of the token endpoint authentication methods '%s', but it uses '%s'", label, authSection, client.GetID(), strings.Join(methods, "', '"), method))
+	endpoints := []struct {
+		name   string
+		method string
+	}{
+		{"token", client.GetTokenEndpointAuthMethod()},
+		{"revocation", client.GetRevocationEndpointAuthMethod()},
+		{"introspection", client.GetIntrospectionEndpointAuthMethod()},
+	}
+
+	for i, endpoint := range endpoints {
+		// The other endpoints use the method of the token endpoint when they have none, so it's only reported once.
+		if (i != 0 && (endpoint.method == "" || endpoint.method == endpoints[0].method)) || slices.Contains(methods, endpoint.method) {
+			continue
+		}
+
+		errs = append(errs, fmt.Errorf("%s Section %s: the client '%s' must use one of the %s endpoint authentication methods '%s', but it uses '%s'", label, authSection, client.GetID(), endpoint.name, strings.Join(methods, "', '"), endpoint.method))
 	}
 
 	permitted := oauthelia2.SecurityProfileSigningAlgValues(context.Background(), nil, client)
@@ -220,11 +234,20 @@ func validateSecurityProfileClientAlgorithms(client *RegisteredClient, label, al
 		{"request_object_signing_alg", client.RequestObjectSigningAlg},
 		{"authorization_signed_response_alg", client.AuthorizationSignedResponseAlg},
 		{"introspection_signed_response_alg", client.IntrospectionSignedResponseAlg},
+		{"userinfo_signed_response_alg", client.UserinfoSignedResponseAlg},
+		{"access_token_signed_response_alg", client.AccessTokenSignedResponseAlg},
 		{"token_endpoint_auth_signing_alg", client.TokenEndpointAuthSigningAlg},
+		{"revocation_endpoint_auth_signing_alg", client.RevocationEndpointAuthSigningAlg},
+		{"introspection_endpoint_auth_signing_alg", client.IntrospectionEndpointAuthSigningAlg},
 	}
 
 	for _, alg := range algs {
-		if alg.value == "" || (alg.option == "authorization_signed_response_alg" && !clientRegistersJWTResponseMode(client)) || (alg.option == "introspection_signed_response_alg" && alg.value == SigningAlgNone) || slices.Contains(permitted, alg.value) {
+		switch {
+		case alg.value == "", slices.Contains(permitted, alg.value):
+			continue
+		case alg.option == "authorization_signed_response_alg" && !clientRegistersJWTResponseMode(client):
+			continue
+		case alg.value == SigningAlgNone && slices.Contains(securityProfileOptionsUnsigned, alg.option):
 			continue
 		}
 
@@ -258,6 +281,10 @@ const (
 	securityProfileSectionFAPI2General      = "5.3.2.1"
 	securityProfileSectionFAPI2Cryptography = "5.4.1"
 )
+
+// securityProfileOptionsUnsigned are the options which disable signing when they're 'none', as the response or token they
+// apply to isn't a JWT in that case.
+var securityProfileOptionsUnsigned = []string{"introspection_signed_response_alg", "userinfo_signed_response_alg", "access_token_signed_response_alg"}
 
 type issuerContext struct {
 	context.Context
