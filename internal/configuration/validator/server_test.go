@@ -791,7 +791,16 @@ func TestServerAuthzEndpointErrors(t *testing.T) {
 				"example": {Implementation: "ForwardAuth", AuthnStrategies: []schema.ServerEndpointsAuthzAuthnStrategy{{Name: "HeaderAuthorization", Schemes: []string{"basic", "bearer", "abc"}}}},
 			},
 			[]string{
-				"server: endpoints: authz: example: authn_strategies: strategy #1 (HeaderAuthorization): option 'schemes' must only include the values 'basic' or 'bearer' but has 'abc'",
+				"server: endpoints: authz: example: authn_strategies: strategy #1 (HeaderAuthorization): option 'schemes' must only include the values 'basic', 'bearer', or 'dpop' but has 'abc'",
+			},
+		},
+		{
+			"ShouldErrorOnDPoPSchemeWhenDPoPDisabled",
+			map[string]schema.ServerEndpointsAuthz{
+				"example": {Implementation: "ForwardAuth", AuthnStrategies: []schema.ServerEndpointsAuthzAuthnStrategy{{Name: "HeaderAuthorization", Schemes: []string{"bearer", "DPoP"}}}},
+			},
+			[]string{
+				"server: endpoints: authz: example: authn_strategies: strategy #1 (HeaderAuthorization): option 'schemes' can't include the 'dpop' scheme unless the 'identity_providers.oidc.dpop.enabled' option is enabled",
 			},
 		},
 		{
@@ -917,6 +926,52 @@ func TestServerAuthzEndpointErrors(t *testing.T) {
 				for i, expected := range tc.errs {
 					assert.EqualError(t, validator.Errors()[i], expected)
 				}
+			}
+		})
+	}
+}
+
+func TestServerAuthzEndpointDPoPScheme(t *testing.T) {
+	testCases := []struct {
+		name string
+		oidc *schema.IdentityProvidersOpenIDConnect
+		errs []string
+	}{
+		{
+			"ShouldNotErrorWhenDPoPEnabled",
+			&schema.IdentityProvidersOpenIDConnect{DPoP: schema.IdentityProvidersOpenIDConnectDPoP{Enabled: true}},
+			nil,
+		},
+		{
+			"ShouldErrorWhenDPoPDisabled",
+			&schema.IdentityProvidersOpenIDConnect{},
+			[]string{"server: endpoints: authz: example: authn_strategies: strategy #1 (HeaderAuthorization): option 'schemes' can't include the 'dpop' scheme unless the 'identity_providers.oidc.dpop.enabled' option is enabled"},
+		},
+		{
+			"ShouldErrorWhenOpenIDConnectNotConfigured",
+			nil,
+			[]string{"server: endpoints: authz: example: authn_strategies: strategy #1 (HeaderAuthorization): option 'schemes' can't include the 'dpop' scheme unless the 'identity_providers.oidc.dpop.enabled' option is enabled"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := newDefaultConfig()
+
+			config.IdentityProviders.OIDC = tc.oidc
+			config.Server.Endpoints.Authz = map[string]schema.ServerEndpointsAuthz{
+				"example": {Implementation: "ForwardAuth", AuthnStrategies: []schema.ServerEndpointsAuthzAuthnStrategy{{Name: "HeaderAuthorization", Schemes: []string{"dpop"}}}},
+			}
+
+			ValidateServerEndpoints(&config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, expected := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], expected)
 			}
 		})
 	}

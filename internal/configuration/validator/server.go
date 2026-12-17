@@ -574,8 +574,11 @@ func validateServerEndpointsAuthzStrategies(config *schema.Configuration, name s
 					endpoint.AuthnStrategies[i].Schemes = defaults[0].Schemes
 				} else {
 					for _, scheme := range strategy.Schemes {
-						if !utils.IsStringInSliceFold(scheme, validAuthzAuthnStrategySchemes) {
+						switch {
+						case !utils.IsStringInSliceFold(scheme, validAuthzAuthnStrategySchemes):
 							validator.Push(fmt.Errorf(errFmtServerEndpointsAuthzSchemes, name, i+1, strategy.Name, utils.StringJoinOr(validAuthzAuthnStrategySchemes), scheme))
+						case strings.EqualFold(scheme, schema.SchemeDPoP) && (config.IdentityProviders.OIDC == nil || !config.IdentityProviders.OIDC.DPoP.Enabled):
+							validator.Push(fmt.Errorf(errFmtServerEndpointsAuthzSchemeDPoPDisabled, name, i+1, strategy.Name))
 						}
 					}
 				}
