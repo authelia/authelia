@@ -1799,6 +1799,10 @@ session:
         # ...
         # -----END CERTIFICATE-----
 
+    ## The security profile clients are held to by default, which a client may override.
+    ## Options are 'none', 'fapi1_baseline', 'fapi1_advanced', and 'fapi2'.
+    # security_profile: 'none'
+
     ## Enables additional debug messages.
     # enable_client_debug_messages: false
 
@@ -2210,6 +2214,10 @@ session:
         ## The custom lifespan name to use for this client. This must be configured independent of the client before
         ## utilization. Custom lifespans are reusable similar to authorization policies.
         # lifespan: ''
+
+        ## The security profile this client is held to. Uses the 'security_profile' option of the provider when empty.
+        ## Options are 'none', 'fapi1_baseline', 'fapi1_advanced', and 'fapi2'.
+        # security_profile: ''
 
         ## The consent mode controls how consent is obtained.
         # consent_mode: 'auto'
