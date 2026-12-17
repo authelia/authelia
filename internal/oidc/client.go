@@ -742,7 +742,7 @@ func (c *RegisteredClient) ValidateResponseModePolicy(r oauthelia2.AuthorizeRequ
 		}
 	}
 
-	return errorsx.WithStack(oauthelia2.ErrUnsupportedResponseMode.WithHintf(`The request omitted the response_mode making the default response_mode "%s" based on the other authorization request parameters but registered OAuth 2.0 client doesn't support this response_mode`, m))
+	return errorsx.WithStack(oauthelia2.ErrInvalidRequest.WithHintf(`The request omitted the response_mode making the default response_mode "%s" based on the other authorization request parameters but registered OAuth 2.0 client doesn't support this response_mode`, m))
 }
 
 // GetRefreshFlowIgnoreOriginalGrantedScopes returns the value which indicates if the client should ignore the

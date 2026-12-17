@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 
 	oauthelia2 "authelia.com/provider/oauth2"
+	"authelia.com/provider/oauth2/clock"
 	"authelia.com/provider/oauth2/handler/idjag"
 	"authelia.com/provider/oauth2/handler/oauth2"
 	"authelia.com/provider/oauth2/handler/oidckb"
@@ -1394,6 +1395,81 @@ func (c *Config) GetMTLSClientCertificateIntermediates(ctx context.Context) (int
 // introspection endpoint may carry. No configuration exposes this value so the provider default of no additional
 // scope requirement applies.
 func (c *Config) GetAllowedIntrospectionScopes(ctx context.Context) (scopes []string) {
+	return nil
+}
+
+// GetAcceptBoundTokensWhenBindingDisabled returns false so that a grant or token bound to a DPoP key or a client
+// certificate is rejected while that binding method is disabled, rather than being accepted as a bearer credential.
+func (c *Config) GetAcceptBoundTokensWhenBindingDisabled(ctx context.Context) (accept bool) {
+	return false
+}
+
+// GetEnforceSenderConstrainedAccessTokens returns false as no configuration requires every access token to be sender
+// constrained by either binding method, each of which is enforced by its own configuration instead.
+func (c *Config) GetEnforceSenderConstrainedAccessTokens(ctx context.Context) (enforce bool) {
+	return false
+}
+
+// GetRFC8628EnforceSenderConstrainedAccessTokens returns false as no configuration requires the tokens of the device
+// authorization grant to be sender constrained.
+func (c *Config) GetRFC8628EnforceSenderConstrainedAccessTokens(ctx context.Context) (enforce bool) {
+	return false
+}
+
+// GetCIBAEnforceSenderConstrainedAccessTokens returns false as Client-Initiated Backchannel Authentication is not
+// supported.
+func (c *Config) GetCIBAEnforceSenderConstrainedAccessTokens(ctx context.Context) (enforce bool) {
+	return false
+}
+
+// GetEnforceIntrospectionPermission returns false as no configuration restricts which clients may call the
+// introspection endpoint.
+func (c *Config) GetEnforceIntrospectionPermission(ctx context.Context) (enforce bool) {
+	return false
+}
+
+// GetRequireStringClientAssertionAudience returns false as no configuration requires the audience of a client
+// assertion to be a JSON string.
+func (c *Config) GetRequireStringClientAssertionAudience(ctx context.Context) (require bool) {
+	return false
+}
+
+// GetFAPI2SecurityProfile returns false as no configuration holds the whole provider to the FAPI 2.0 Security Profile.
+func (c *Config) GetFAPI2SecurityProfile(ctx context.Context) (enabled bool) {
+	return false
+}
+
+// GetFAPI1SecurityProfile returns oauthelia2.FAPI1SecurityProfileNone as no configuration holds the whole provider to
+// a FAPI 1.0 profile.
+func (c *Config) GetFAPI1SecurityProfile(ctx context.Context) (profile oauthelia2.FAPI1SecurityProfile) {
+	return oauthelia2.FAPI1SecurityProfileNone
+}
+
+// GetAuthorizationSignedResponseAlgValues returns nil so that every algorithm the JARM strategy supports may sign a
+// JWT Secured Authorization Response Mode response.
+func (c *Config) GetAuthorizationSignedResponseAlgValues(ctx context.Context) (algs []string) {
+	return nil
+}
+
+// GetIntrospectionSignedResponseAlgValues returns nil so that every algorithm the introspection strategy supports may
+// sign an introspection response.
+func (c *Config) GetIntrospectionSignedResponseAlgValues(ctx context.Context) (algs []string) {
+	return nil
+}
+
+// GetEnforceAuthenticationRequirements returns false as no configuration makes an authorization request fail when the
+// End-User authentication does not satisfy the requested 'acr_values' and 'max_age'.
+func (c *Config) GetEnforceAuthenticationRequirements(ctx context.Context) (enforce bool) {
+	return false
+}
+
+// GetRFC8628UserCodeRateLimiter returns nil as no configuration exposes a limit on user code attempts.
+func (c *Config) GetRFC8628UserCodeRateLimiter(ctx context.Context) (limiter oauthelia2.RFC8628UserCodeRateLimiter) {
+	return nil
+}
+
+// GetClock returns nil which selects the system time.
+func (c *Config) GetClock(ctx context.Context) (clock clock.Clock) {
 	return nil
 }
 

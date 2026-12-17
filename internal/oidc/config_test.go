@@ -51,6 +51,25 @@ func TestConfig_GetAllowedPrompts(t *testing.T) {
 	assert.Equal(t, []string{oidc.PromptNone}, config.AllowedPrompts)
 }
 
+func TestConfig_SecurityControls(t *testing.T) {
+	config := &oidc.Config{}
+	ctx := context.Background()
+
+	assert.False(t, config.GetAcceptBoundTokensWhenBindingDisabled(ctx))
+	assert.False(t, config.GetEnforceSenderConstrainedAccessTokens(ctx))
+	assert.False(t, config.GetRFC8628EnforceSenderConstrainedAccessTokens(ctx))
+	assert.False(t, config.GetCIBAEnforceSenderConstrainedAccessTokens(ctx))
+	assert.False(t, config.GetEnforceIntrospectionPermission(ctx))
+	assert.False(t, config.GetRequireStringClientAssertionAudience(ctx))
+	assert.False(t, config.GetFAPI2SecurityProfile(ctx))
+	assert.Equal(t, oauthelia2.FAPI1SecurityProfileNone, config.GetFAPI1SecurityProfile(ctx))
+	assert.Nil(t, config.GetAuthorizationSignedResponseAlgValues(ctx))
+	assert.Nil(t, config.GetIntrospectionSignedResponseAlgValues(ctx))
+	assert.False(t, config.GetEnforceAuthenticationRequirements(ctx))
+	assert.Nil(t, config.GetRFC8628UserCodeRateLimiter(ctx))
+	assert.Nil(t, config.GetClock(ctx))
+}
+
 func TestConfig_PKCE(t *testing.T) {
 	ctx := context.Background()
 

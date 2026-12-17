@@ -857,7 +857,7 @@ type, but when it is supported it will include the `query` response mode.
 
 When this list excludes the default response mode of a requested response type, which is `query` for the `code` type and
 `fragment` for every other type, the client must explicitly request one of the listed response modes using the
-`response_mode` parameter, as an authorization request which omits it is refused with an `unsupported_response_mode`
+`response_mode` parameter, as an authorization request which omits it is refused with an `invalid_request`
 error. A warning is logged at startup for each client configured this way.
 
 The `query.jwt` response mode can only be used with a response type which includes `token` or `id_token` when the
