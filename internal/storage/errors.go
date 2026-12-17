@@ -95,9 +95,9 @@ const (
 )
 
 // IsSerializationFailure returns true when the error indicates the database could not guarantee the serializable
-// execution of a transaction, which covers SQLite lock contention, MySQL deadlocks and lock wait timeouts, and
-// PostgreSQL serialization failures and deadlocks. Operations which fail this way have not been applied and may
-// succeed if they are attempted again.
+// execution of a transaction, which covers SQLite lock contention, MySQL deadlocks and lock wait timeouts,
+// MariaDB rows changed since the transaction snapshot, and PostgreSQL serialization failures and deadlocks. Operations
+// which fail this way have not been applied and may succeed if they are attempted again.
 func IsSerializationFailure(err error) (failure bool) {
 	if err == nil {
 		return false
@@ -113,7 +113,7 @@ func IsSerializationFailure(err error) (failure bool) {
 	case errors.As(err, &errSQLite):
 		return errSQLite.Code == sqlite3.ErrBusy || errSQLite.Code == sqlite3.ErrLocked
 	case errors.As(err, &errMySQL):
-		return errMySQL.Number == codeMySQLLockDeadlock || errMySQL.Number == codeMySQLLockWaitTimeout
+		return errMySQL.Number == codeMySQLLockDeadlock || errMySQL.Number == codeMySQLLockWaitTimeout || errMySQL.Number == codeMySQLRecordChanged
 	case errors.As(err, &errPostgres):
 		return errPostgres.Code == codePostgresSerializationFailure || errPostgres.Code == codePostgresDeadlockDetected
 	default:

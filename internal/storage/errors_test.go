@@ -30,6 +30,8 @@ func TestIsSerializationFailure(t *testing.T) {
 		{name: "ShouldMatchMySQLDeadlock", err: &mysql.MySQLError{Number: codeMySQLLockDeadlock}, expected: true},
 		{name: "ShouldMatchMySQLLockWaitTimeout", err: &mysql.MySQLError{Number: codeMySQLLockWaitTimeout}, expected: true},
 		{name: "ShouldMatchMySQLDeadlockWrapped", err: fmt.Errorf("error inserting oauth2 access token session: %w", &mysql.MySQLError{Number: codeMySQLLockDeadlock}), expected: true},
+		{name: "ShouldMatchMariaDBRecordChanged", err: &mysql.MySQLError{Number: codeMySQLRecordChanged}, expected: true},
+		{name: "ShouldMatchMariaDBRecordChangedWrapped", err: fmt.Errorf("error selecting oauth2 refresh token session state: %w", &mysql.MySQLError{Number: codeMySQLRecordChanged}), expected: true},
 		{name: "ShouldNotMatchMySQLDuplicateEntry", err: &mysql.MySQLError{Number: 1062}, expected: false},
 		{name: "ShouldMatchPostgresSerializationFailure", err: &pgconn.PgError{Code: codePostgresSerializationFailure}, expected: true},
 		{name: "ShouldMatchPostgresDeadlockDetected", err: &pgconn.PgError{Code: codePostgresDeadlockDetected}, expected: true},

@@ -108,6 +108,7 @@ const (
 )
 
 const (
+	codeMySQLRecordChanged   uint16 = 1020
 	codeMySQLDuplicateEntry  uint16 = 1062
 	codeMySQLLockWaitTimeout uint16 = 1205
 	codeMySQLLockDeadlock    uint16 = 1213
