@@ -12,8 +12,32 @@ import (
 	"slices"
 	"time"
 
+	oauthelia2 "authelia.com/provider/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/model"
 )
+
+// UserUpdatedAtFunc is a function which determines when the details of a user were last updated. It's only called when a
+// claim which may depend on the value is hydrated.
+type UserUpdatedAtFunc func() (updated time.Time, err error)
+
+// NewUserUpdatedAtFunc returns a UserUpdatedAtFunc which determines the time using UserDetailsUpdatedAt.
+func NewUserUpdatedAtFunc(ctx Context, detailer UserDetailer) UserUpdatedAtFunc {
+	return func() (updated time.Time, err error) {
+		if updated, err = UserDetailsUpdatedAt(ctx, detailer); err != nil {
+			return time.Time{}, oauthelia2.ErrServerError.WithWrap(err).WithDebugf("Error occurred determining when the user details were last updated: %v.", err)
+		}
+
+		return updated, nil
+	}
+}
+
+// NewStaticUserUpdatedAtFunc returns a UserUpdatedAtFunc which always returns the given time.
+func NewStaticUserUpdatedAtFunc(updated time.Time) UserUpdatedAtFunc {
+	return func() (time.Time, error) {
+		return updated, nil
+	}
+}
 
 // UserDetailsUpdatedAt returns the time the details of the user which are used to populate claims were last observed
 // to change, which is the value of the 'updated_at' claim. The details are identified by their digest, and the first

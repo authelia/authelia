@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/handler/rfc8693"
@@ -165,13 +164,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, requester oautheli
 
 		extra := map[string]any{}
 
-		var updated time.Time
-
-		if updated, err = handleOAuth2TokenUserDetailsUpdatedAt(ctx, requester, detailer); err != nil {
-			return err
-		}
-
-		if err = client.GetClaimsStrategy().HydrateAccessTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, scopes, nil, nil, detailer, requester.GetRequestedAt(), updated, nil, extra); err != nil {
+		if err = client.GetClaimsStrategy().HydrateAccessTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, scopes, nil, nil, detailer, requester.GetRequestedAt(), oidc.NewUserUpdatedAtFunc(ctx, detailer), nil, extra); err != nil {
 			ctx.GetLogger().
 				WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
 				WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
@@ -209,19 +202,6 @@ func handleOAuth2TokenGrantedScopes(requester oauthelia2.AccessRequester, sessio
 	return requester.GetRequestedScopes()
 }
 
-func handleOAuth2TokenUserDetailsUpdatedAt(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, detailer oidc.UserDetailer) (updated time.Time, err error) {
-	if updated, err = oidc.UserDetailsUpdatedAt(ctx, detailer); err != nil {
-		ctx.GetLogger().
-			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
-			WithError(err).
-			Error("Access Request encountered an error while trying to determine when the user details were last updated")
-
-		return time.Time{}, oauthelia2.ErrServerError.WithDebugf("Error occurred determining when the user details were last updated: %v.", err)
-	}
-
-	return updated, nil
-}
-
 func handleOAuth2TokenRefreshIDTokenClaims(ctx *middlewares.AutheliaCtx, requester oauthelia2.AccessRequester, client oidc.Client, session *oidc.Session, detailer oidc.UserDetailer) (err error) {
 	if detailer == nil || session.DefaultSession == nil || session.Claims == nil ||
 		!requester.GetGrantTypes().ExactOne(oidc.GrantTypeRefreshToken) || !requester.GetGrantedScopes().Has(oidc.ScopeOpenID) {
@@ -230,13 +210,7 @@ func handleOAuth2TokenRefreshIDTokenClaims(ctx *middlewares.AutheliaCtx, request
 
 	extra := map[string]any{}
 
-	var updated time.Time
-
-	if updated, err = handleOAuth2TokenUserDetailsUpdatedAt(ctx, requester, detailer); err != nil {
-		return err
-	}
-
-	if err = client.GetClaimsStrategy().HydrateIDTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetIDTokenRequests(), detailer, session.GetRequestedAt(), updated, nil, extra, false); err != nil {
+	if err = client.GetClaimsStrategy().HydrateIDTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetIDTokenRequests(), detailer, session.GetRequestedAt(), oidc.NewUserUpdatedAtFunc(ctx, detailer), nil, extra, false); err != nil {
 		ctx.GetLogger().
 			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
 			WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).

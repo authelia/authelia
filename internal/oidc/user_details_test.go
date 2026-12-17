@@ -14,7 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	oauthelia2 "authelia.com/provider/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/clock"
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -106,6 +110,77 @@ func TestUserDetailsUpdatedAt(t *testing.T) {
 				assert.EqualError(t, err, tc.err)
 				assert.True(t, actual.IsZero())
 			}
+		})
+	}
+}
+
+func TestHydrateClaimsUserUpdatedAt(t *testing.T) {
+	updated := time.Unix(1700000000, 0).UTC()
+
+	testCases := []struct {
+		name     string
+		policy   string
+		scopes   oauthelia2.Arguments
+		err      error
+		expected map[string]any
+		calls    int
+		failure  string
+	}{
+		{"ShouldNotDetermineWhenClaimNotAllowed", "", oauthelia2.Arguments{oidc.ScopeOpenID, oidc.ScopeProfile}, errors.New("bad conn"), map[string]any{oidc.ClaimAudience: []string{"a-client"}}, 0, ""},
+		{"ShouldNotDetermineWhenScopeNotGranted", "updated", oauthelia2.Arguments{oidc.ScopeOpenID, oidc.ScopeEmail}, errors.New("bad conn"), map[string]any{oidc.ClaimAudience: []string{"a-client"}}, 0, ""},
+		{"ShouldDetermineWhenClaimAllowed", "updated", oauthelia2.Arguments{oidc.ScopeOpenID, oidc.ScopeProfile}, nil, map[string]any{oidc.ClaimAudience: []string{"a-client"}, oidc.ClaimUpdatedAt: int64(1700000000)}, 1, ""},
+		{"ShouldErrWhenClaimAllowed", "updated", oauthelia2.Arguments{oidc.ScopeOpenID, oidc.ScopeProfile}, errors.New("bad conn"), map[string]any{oidc.ClaimAudience: []string{"a-client"}}, 1, "bad conn"},
+		{"ShouldDetermineOnceForExpressions", "expressions", oauthelia2.Arguments{"expressions"}, nil, map[string]any{oidc.ClaimAudience: []string{"a-client"}, "one": int64(1700000000), "two": int64(1700000000)}, 1, ""},
+	}
+
+	config := &schema.Configuration{
+		AuthenticationBackend: schema.AuthenticationBackend{File: &schema.AuthenticationBackendFile{}},
+		Definitions: schema.Definitions{
+			UserAttributes: map[string]schema.UserAttribute{
+				"one": {Expression: "updated_at"},
+				"two": {Expression: "updated_at"},
+			},
+		},
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				ClaimsPolicies: map[string]schema.IdentityProvidersOpenIDConnectClaimsPolicy{
+					"updated": {IDToken: []string{oidc.ClaimUpdatedAt}},
+					"expressions": {
+						IDToken:      []string{"one", "two"},
+						CustomClaims: map[string]schema.IdentityProvidersOpenIDConnectCustomClaim{"one": {Attribute: "one"}, "two": {Attribute: "two"}},
+					},
+				},
+				Scopes: map[string]schema.IdentityProvidersOpenIDConnectScope{"expressions": {Claims: []string{"one", "two"}}},
+			},
+		},
+	}
+
+	resolver := expression.NewUserAttributes(config)
+	require.NoError(t, resolver.StartupCheck())
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &oidc.RegisteredClient{ID: "a-client", Scopes: tc.scopes}
+			strategy := oidc.NewCustomClaimsStrategyFromClient(schema.IdentityProvidersOpenIDConnectClient{ClaimsPolicy: tc.policy, Scopes: tc.scopes}, config.IdentityProviders.OIDC.Scopes, config.IdentityProviders.OIDC.ClaimsPolicies)
+			detailer := &testDetailer{username: "john"}
+			ctx := &TestContext{Context: context.Background(), Resolver: resolver}
+			extra := map[string]any{}
+			calls := 0
+
+			err := strategy.HydrateIDTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, tc.scopes, nil, nil, detailer, updated, func() (time.Time, error) {
+				calls++
+
+				return updated, tc.err
+			}, nil, extra, false)
+
+			if tc.failure == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.failure)
+			}
+
+			assert.Equal(t, tc.expected, extra)
+			assert.Equal(t, tc.calls, calls)
 		})
 	}
 }

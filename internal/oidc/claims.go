@@ -482,9 +482,9 @@ type ClaimResolver func(attribute string, requestedValue any, requestedValues []
 // ClaimsStrategy is a strategy which validates claims requests and hydrates the claims of the various tokens and endpoints.
 type ClaimsStrategy interface {
 	ValidateClaimsRequests(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, requests *ClaimsRequests) (err error)
-	HydrateIDTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested, updated time.Time, original, extra map[string]any, implicit bool) (err error)
-	HydrateAccessTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested, updated time.Time, original, extra map[string]any) (err error)
-	HydrateUserInfoClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested, updated time.Time, original, extra map[string]any) (err error)
+	HydrateIDTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested time.Time, updated UserUpdatedAtFunc, original, extra map[string]any, implicit bool) (err error)
+	HydrateAccessTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested time.Time, updated UserUpdatedAtFunc, original, extra map[string]any) (err error)
+	HydrateUserInfoClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested time.Time, updated UserUpdatedAtFunc, original, extra map[string]any) (err error)
 	HydrateClientCredentialsUserInfoClaims(ctx ClaimsStrategyContext, client Client, original, extra map[string]any) (err error)
 	MergeAccessTokenAudienceWithIDTokenAudience() (include bool)
 }
@@ -693,7 +693,7 @@ claims:
 }
 
 // HydrateIDTokenClaims hydrates an ID Token's extra claims.
-func (s *CustomClaimsStrategy) HydrateIDTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested, updated time.Time, original, extra map[string]any, implicit bool) (err error) {
+func (s *CustomClaimsStrategy) HydrateIDTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested time.Time, updated UserUpdatedAtFunc, original, extra map[string]any, implicit bool) (err error) {
 	resolver := ctx.GetProviderUserAttributeResolver()
 
 	if resolver == nil {
@@ -703,7 +703,7 @@ func (s *CustomClaimsStrategy) HydrateIDTokenClaims(ctx ClaimsStrategyContext, s
 	s.hydrateClaimsOriginal(original, extra)
 	s.hydrateClaimsAudience(client, original, extra)
 
-	resolve := newResolveFunc(resolver, detailer, updated)
+	resolve, failure := newResolveFunc(resolver, detailer, updated)
 
 	if implicit {
 		s.hydrateClaimsScoped(ctx, strategy, client, scopes, resolve, nil, extra)
@@ -714,28 +714,28 @@ func (s *CustomClaimsStrategy) HydrateIDTokenClaims(ctx ClaimsStrategyContext, s
 	s.hydrateClaimsPolicyRequestedAt(strategy, scopes, s.claimsIDToken, requested, extra)
 	s.hydrateClaimsRequested(ctx, strategy, client, requests, claims, resolve, requested, extra)
 
-	return nil
+	return failure()
 }
 
 // HydrateAccessTokenClaims hydrates an Access Token's extra claims.
-func (s *CustomClaimsStrategy) HydrateAccessTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested, updated time.Time, original, extra map[string]any) (err error) {
+func (s *CustomClaimsStrategy) HydrateAccessTokenClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested time.Time, updated UserUpdatedAtFunc, original, extra map[string]any) (err error) {
 	resolver := ctx.GetProviderUserAttributeResolver()
 
 	if resolver == nil {
 		return oauthelia2.ErrServerError.WithDebug("The claims strategy had an error populating the Access Token Claims. Error occurred obtaining the attribute resolver.")
 	}
 
-	resolve := newResolveFunc(resolver, detailer, updated)
+	resolve, failure := newResolveFunc(resolver, detailer, updated)
 
 	s.hydrateClaimsOriginal(original, extra)
 	s.hydrateClaimsScoped(ctx, strategy, client, scopes, resolve, s.claimsAccessToken, extra)
 	s.hydrateClaimsPolicyRequestedAt(strategy, scopes, s.claimsAccessToken, requested, extra)
 
-	return nil
+	return failure()
 }
 
 // HydrateUserInfoClaims hydrates the UserInfo endpoint claims for an Access Token.
-func (s *CustomClaimsStrategy) HydrateUserInfoClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested, updated time.Time, original, extra map[string]any) (err error) {
+func (s *CustomClaimsStrategy) HydrateUserInfoClaims(ctx ClaimsStrategyContext, strategy oauthelia2.ScopeStrategy, client Client, scopes, claims oauthelia2.Arguments, requests map[string]*ClaimRequest, detailer UserDetailer, requested time.Time, updated UserUpdatedAtFunc, original, extra map[string]any) (err error) {
 	resolver := ctx.GetProviderUserAttributeResolver()
 
 	if resolver == nil {
@@ -744,12 +744,12 @@ func (s *CustomClaimsStrategy) HydrateUserInfoClaims(ctx ClaimsStrategyContext, 
 
 	s.hydrateClaimsOriginalUserInfo(original, extra)
 
-	resolve := newResolveFunc(resolver, detailer, updated)
+	resolve, failure := newResolveFunc(resolver, detailer, updated)
 
 	s.hydrateClaimsScoped(ctx, strategy, client, scopes, resolve, nil, extra)
 	s.hydrateClaimsRequested(ctx, strategy, client, requests, claims, resolve, requested, extra)
 
-	return nil
+	return failure()
 }
 
 // HydrateClientCredentialsUserInfoClaims hydrates the UserInfo endpoint claims for a Client Credentials Grant based Access Token.
@@ -963,8 +963,26 @@ func GetAudienceFromClaims(claims map[string]any) (audience []string, ok bool) {
 	return audience, ok
 }
 
-func newResolveFunc(resolver expression.UserAttributeResolver, detailer UserDetailer, updated time.Time) ClaimResolver {
-	return func(claim string, requestedValue any, requestedValues []any) (value any, ok bool) {
+// newResolveFunc returns a ClaimResolver, and a function which returns the error which occurred determining when the user
+// details were last updated, if any. That time is only determined for an attribute which may depend on it, which is the
+// 'updated_at' attribute and any attribute which isn't reserved as it may be an expression.
+func newResolveFunc(resolver expression.UserAttributeResolver, detailer UserDetailer, updated UserUpdatedAtFunc) (resolve ClaimResolver, failure func() error) {
+	var (
+		at         time.Time
+		err        error
+		determined bool
+	)
+
+	resolve = func(claim string, requestedValue any, requestedValues []any) (value any, ok bool) {
+		if !determined && updated != nil && (claim == expression.AttributeUserUpdatedAt || !expression.IsReservedAttribute(claim)) {
+			at, err = updated()
+			determined = true
+		}
+
+		if err != nil {
+			return nil, false
+		}
+
 		extra := map[string]any{}
 
 		if requestedValue != nil {
@@ -976,9 +994,11 @@ func newResolveFunc(resolver expression.UserAttributeResolver, detailer UserDeta
 		}
 
 		if len(extra) != 0 {
-			return resolver.ResolveWithExtra(claim, detailer, updated, extra)
+			return resolver.ResolveWithExtra(claim, detailer, at, extra)
 		}
 
-		return resolver.Resolve(claim, detailer, updated)
+		return resolver.Resolve(claim, detailer, at)
 	}
+
+	return resolve, func() error { return err }
 }

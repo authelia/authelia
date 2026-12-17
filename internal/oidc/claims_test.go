@@ -93,7 +93,7 @@ func TestClaimValidate(t *testing.T) {
 
 	extra := map[string]any{}
 
-	err := strategy.HydrateIDTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, []string{oidc.ClaimPreferredUsername, oidc.ClaimFullName}, requests.IDToken, detailer, time.Now(), time.Now(), nil, extra, false)
+	err := strategy.HydrateIDTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, []string{oidc.ClaimPreferredUsername, oidc.ClaimFullName}, requests.IDToken, detailer, time.Now(), oidc.NewStaticUserUpdatedAtFunc(time.Now()), nil, extra, false)
 	assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
 
 	assert.Equal(t, map[string]any{oidc.ClaimAudience: []string{config.Clients[0].ID}, oidc.ClaimFullName: "John Smith", oidc.ClaimPreferredUsername: "john"}, extra)
@@ -370,13 +370,13 @@ func TestNewClaimRequestsMatcher(t *testing.T) {
 								},
 							}
 
-							assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, scopes, tc.claims, requests.IDToken, detailer, requested, start, map[string]any{}, extra, false)))
+							assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, scopes, tc.claims, requests.IDToken, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), map[string]any{}, extra, false)))
 
 							assert.Equal(t, dst, extra[claim])
 
 							extra = make(map[string]any)
 
-							assert.NoError(t, client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, scopes, tc.claims, requests.UserInfo, detailer, requested, start, map[string]any{}, extra))
+							assert.NoError(t, client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, scopes, tc.claims, requests.UserInfo, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), map[string]any{}, extra))
 
 							assert.Equal(t, dst, extra[claim])
 
@@ -393,13 +393,13 @@ func TestNewClaimRequestsMatcher(t *testing.T) {
 								},
 							}
 
-							assert.NoError(t, client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, scopes, tc.claims, requests.IDToken, detailer, requested, start, map[string]any{}, extra, false))
+							assert.NoError(t, client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, scopes, tc.claims, requests.IDToken, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), map[string]any{}, extra, false))
 
 							assert.Equal(t, dst, extra[claim])
 
 							extra = make(map[string]any)
 
-							assert.NoError(t, client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, scopes, tc.claims, requests.UserInfo, detailer, requested, start, map[string]any{}, extra))
+							assert.NoError(t, client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, scopes, tc.claims, requests.UserInfo, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), map[string]any{}, extra))
 
 							assert.Equal(t, dst, extra[claim])
 						})
@@ -434,7 +434,7 @@ func TestNewClaimRequestsMatcher(t *testing.T) {
 				},
 			}
 
-			err := client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, scopes, tc.claims, requests.IDToken, detailer, requested, start, map[string]any{}, extra, false)
+			err := client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, scopes, tc.claims, requests.IDToken, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), map[string]any{}, extra, false)
 
 			if tc.err == "" {
 				require.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
@@ -445,7 +445,7 @@ func TestNewClaimRequestsMatcher(t *testing.T) {
 
 			extra = make(map[string]any)
 
-			err = client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, scopes, tc.claims, requests.UserInfo, detailer, requested, start, map[string]any{}, extra)
+			err = client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, scopes, tc.claims, requests.UserInfo, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), map[string]any{}, extra)
 
 			if tc.err == "" {
 				require.NoError(t, err)
@@ -1731,7 +1731,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 
 			extra = make(map[string]any)
 
-			err := client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, tc.scopes, tc.claims, requests, tc.detailer, requested, start, tc.original, extra, tc.implicit)
+			err := client.ClaimsStrategy.HydrateIDTokenClaims(ctx, strategy, client, tc.scopes, tc.claims, requests, tc.detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), tc.original, extra, tc.implicit)
 
 			if tc.errIDToken == "" {
 				assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
@@ -1749,7 +1749,7 @@ func TestNewCustomClaimsStrategy(t *testing.T) {
 
 			extra = make(map[string]any)
 
-			err = client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, tc.scopes, tc.claims, requests, tc.detailer, requested, start, tc.original, extra)
+			err = client.ClaimsStrategy.HydrateUserInfoClaims(ctx, strategy, client, tc.scopes, tc.claims, requests, tc.detailer, requested, oidc.NewStaticUserUpdatedAtFunc(start), tc.original, extra)
 
 			if tc.errUserInfo == "" {
 				assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
@@ -2029,7 +2029,7 @@ func TestHydrateAccessTokenClaims(t *testing.T) {
 		extra := map[string]any{}
 		now := time.Now()
 
-		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, nil, nil, detailer, now, now, nil, extra)
+		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, nil, nil, detailer, now, oidc.NewStaticUserUpdatedAtFunc(now), nil, extra)
 
 		assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
 		assert.NotContains(t, extra, oidc.ClaimRequestedAt)
@@ -2046,7 +2046,7 @@ func TestHydrateAccessTokenClaims(t *testing.T) {
 		extra := map[string]any{}
 		requested := time.Unix(123123100, 0)
 
-		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, oauthelia2.Arguments{oidc.ScopeOpenID}, nil, nil, detailer, requested, time.Now(), nil, extra)
+		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, oauthelia2.Arguments{oidc.ScopeOpenID}, nil, nil, detailer, requested, oidc.NewStaticUserUpdatedAtFunc(time.Now()), nil, extra)
 
 		assert.NoError(t, oauthelia2.ErrorToDebugRFC6749Error(err))
 		assert.Equal(t, int64(123123100), extra[oidc.ClaimRequestedAt])
@@ -2061,7 +2061,7 @@ func TestHydrateAccessTokenClaims(t *testing.T) {
 		extra := map[string]any{}
 		now := time.Now()
 
-		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, nil, nil, detailer, now, now, nil, extra)
+		err := strategy.HydrateAccessTokenClaims(ctx, oauthelia2.ExactScopeStrategy, client, nil, nil, nil, detailer, now, oidc.NewStaticUserUpdatedAtFunc(now), nil, extra)
 
 		assert.Error(t, err)
 	})

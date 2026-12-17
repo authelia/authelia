@@ -328,7 +328,13 @@ func (s *Store) GetIDJAGClaims(ctx context.Context, request oauthelia2.AccessReq
 
 	claims = map[string]any{}
 
-	ras.claims.hydrateIDJAGClaims(newResolveFunc(resolver, details, octx.GetClock().Now()), claims)
+	resolve, failure := newResolveFunc(resolver, details, NewStaticUserUpdatedAtFunc(octx.GetClock().Now()))
+
+	ras.claims.hydrateIDJAGClaims(resolve, claims)
+
+	if err = failure(); err != nil {
+		return nil, err
+	}
 
 	delete(claims, ClaimTenant)
 	delete(claims, ClaimAudienceTenant)

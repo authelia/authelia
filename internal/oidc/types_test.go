@@ -158,6 +158,7 @@ type TestContext struct {
 	NilResolver   bool
 	Storage       storage.Provider
 	UserProvider  authentication.UserProvider
+	Resolver      expression.UserAttributeResolver
 }
 
 func (m *TestContext) Value(key any) any {
@@ -181,6 +182,10 @@ func (m *TestContext) GetConfiguration() (config *schema.Configuration) {
 func (m *TestContext) GetProviderUserAttributeResolver() expression.UserAttributeResolver {
 	if m.NilResolver {
 		return nil
+	}
+
+	if m.Resolver != nil {
+		return m.Resolver
 	}
 
 	return &expression.UserAttributes{}
