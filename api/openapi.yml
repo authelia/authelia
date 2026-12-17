@@ -1143,6 +1143,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was changed but some of the sessions could not be ended or the refresh tokens
+            could not be revoked. Only returned when logout_everywhere is true. The status is OK and the code is
+            password_change_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "400":
           description: Bad Request
           content:
@@ -5191,6 +5200,13 @@ components:
           type: string
           examples:
             - new_password456
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Ends every other OpenID Connect 1.0 session of the user, which sends the Back-Channel Logout requests, and
+            revokes every refresh token including those granted offline access. The current session isn't ended, the
+            client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
     {{- end }}
     {{- if .PasswordResetStart }}
     handlers.PasswordResetStep1RequestBody:
@@ -5347,6 +5363,7 @@ components:
             - 'operation_failed'
             - 'password_backend_complexity'
             - 'password_change_failed'
+            - 'password_change_logout_incomplete'
             - 'password_incorrect'
             - 'password_policy'
             - 'password_reset_failed'
@@ -5434,6 +5451,7 @@ components:
         code:
           type: string
           enum:
+            - 'password_change_logout_incomplete'
             - 'user_create_incomplete'
             - 'user_delete_incomplete'
           examples:

@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { PasswordPolicyMode } from "@models/PasswordPolicy";
-import { postPasswordChange } from "@services/ChangePassword";
+import { postPasswordChange, postPasswordChangeLogoutEverywhere } from "@services/ChangePassword";
 import { getPasswordPolicyConfiguration } from "@services/PasswordPolicyConfiguration";
 import ChangePasswordDialog from "@views/Settings/Security/ChangePasswordDialog";
 
@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
     capsLockOn: false,
     createErrorNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
+    createWarnNotification: vi.fn(),
+    signOut: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -23,11 +25,16 @@ vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mocks.createErrorNotification,
         createSuccessNotification: mocks.createSuccessNotification,
+        createWarnNotification: mocks.createWarnNotification,
     }),
 }));
 
 vi.mock("@hooks/CapsLock", () => ({
     default: (setter: (value: boolean) => void) => () => setter(mocks.capsLockOn),
+}));
+
+vi.mock("@hooks/SignOut", () => ({
+    useSignOut: () => mocks.signOut,
 }));
 
 vi.mock("@components/PasswordMeter", () => ({
@@ -36,6 +43,7 @@ vi.mock("@components/PasswordMeter", () => ({
 
 vi.mock("@services/ChangePassword", () => ({
     postPasswordChange: vi.fn(),
+    postPasswordChangeLogoutEverywhere: vi.fn(),
 }));
 
 vi.mock("@services/PasswordPolicyConfiguration", () => ({
@@ -43,6 +51,7 @@ vi.mock("@services/PasswordPolicyConfiguration", () => ({
 }));
 
 const postPasswordChangeMock = vi.mocked(postPasswordChange);
+const postPasswordChangeLogoutEverywhereMock = vi.mocked(postPasswordChangeLogoutEverywhere);
 const getPolicyMock = vi.mocked(getPasswordPolicyConfiguration);
 
 const disabledPolicy = {
@@ -81,6 +90,10 @@ function getSubmit() {
     return document.getElementById("password-change-dialog-submit") as HTMLButtonElement;
 }
 
+function getSubmitLogout() {
+    return document.getElementById("password-change-dialog-submit-logout") as HTMLButtonElement;
+}
+
 function fillForm(oldPw = "old-secret", newPw = "new-secret", repeatPw = "new-secret") {
     fireEvent.change(getOldPassword(), { target: { value: oldPw } });
     fireEvent.change(getNewPassword(), { target: { value: newPw } });
@@ -93,6 +106,7 @@ beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     getPolicyMock.mockResolvedValue(disabledPolicy);
     postPasswordChangeMock.mockResolvedValue(undefined as any);
+    postPasswordChangeLogoutEverywhereMock.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -615,5 +629,71 @@ describe("password length", () => {
             expect(postPasswordChangeMock).not.toHaveBeenCalled();
             expect(tc.invalid === "old" ? getOldPassword() : getNewPassword()).toHaveAttribute("aria-invalid", "true");
         });
+    });
+});
+
+describe("sign out everywhere", () => {
+    async function submitLogout(setClosed = vi.fn()) {
+        renderDialog({ setClosed });
+        await waitFor(() => expect(getPolicyMock).toHaveBeenCalled());
+
+        expect(getSubmitLogout()).toBeDisabled();
+
+        fillForm();
+        await waitFor(() => expect(getSubmitLogout()).not.toBeDisabled());
+        fireEvent.click(getSubmitLogout());
+
+        await waitFor(() =>
+            expect(postPasswordChangeLogoutEverywhereMock).toHaveBeenCalledWith("john", "old-secret", "new-secret"),
+        );
+        expect(postPasswordChangeMock).not.toHaveBeenCalled();
+
+        return setClosed;
+    }
+
+    it("changes the password then signs out", async () => {
+        await submitLogout();
+
+        await waitFor(() => expect(mocks.signOut).toHaveBeenCalledWith(false));
+        expect(mocks.createWarnNotification).not.toHaveBeenCalled();
+    });
+
+    it("warns and stays signed in when the sign out is incomplete", async () => {
+        postPasswordChangeLogoutEverywhereMock.mockResolvedValue({ warning: "password_change_logout_incomplete" });
+
+        const setClosed = await submitLogout();
+
+        await waitFor(() =>
+            expect(mocks.createWarnNotification).toHaveBeenCalledWith(
+                "The password has been changed but some sessions could not be signed out",
+            ),
+        );
+        expect(setClosed).toHaveBeenCalled();
+        expect(mocks.signOut).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out when the password change fails", async () => {
+        postPasswordChangeLogoutEverywhereMock.mockRejectedValue(new Error("boom"));
+
+        await submitLogout();
+
+        await waitFor(() =>
+            expect(mocks.createErrorNotification).toHaveBeenCalledWith("There was an issue changing the password"),
+        );
+        expect(mocks.signOut).not.toHaveBeenCalled();
+        await waitFor(() => expect(getSubmitLogout()).not.toBeDisabled());
+    });
+
+    it("does not sign out for a normal submission", async () => {
+        renderDialog();
+        await waitFor(() => expect(getPolicyMock).toHaveBeenCalled());
+
+        fillForm();
+        await waitFor(() => expect(getSubmit()).not.toBeDisabled());
+        fireEvent.click(getSubmit());
+
+        await waitFor(() => expect(mocks.createSuccessNotification).toHaveBeenCalled());
+        expect(postPasswordChangeLogoutEverywhereMock).not.toHaveBeenCalled();
+        expect(mocks.signOut).not.toHaveBeenCalled();
     });
 });

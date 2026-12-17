@@ -83,6 +83,7 @@ const newCodeCases = [
     { code: "group_in_use", name: "translates group_in_use" },
     { code: "group_name_invalid", name: "translates group_name_invalid" },
     { code: "group_protected", name: "translates group_protected" },
+    { code: "password_change_logout_incomplete", name: "translates password_change_logout_incomplete" },
     { code: "user_attribute_required", name: "translates user_attribute_required" },
     { code: "user_delete_incomplete", name: "translates user_delete_incomplete" },
     { code: "user_display_name_invalid", name: "translates user_display_name_invalid" },

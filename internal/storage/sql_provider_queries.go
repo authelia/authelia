@@ -1002,6 +1002,14 @@ const (
 		WHERE issuer = ? AND public_id = ?
 		ORDER BY id%s;`
 
+	queryFmtSelectOAuth2SessionIDsByUsername = `
+		SELECT id, issuer, sector_id, public_id, sid, created_at
+		FROM %s
+		WHERE sid IN (
+			SELECT sid FROM %s WHERE subject IN (SELECT identifier FROM %s WHERE username = ?)
+		)
+		ORDER BY id;`
+
 	queryFmtSelectOAuth2SessionIDIDsBySessionID = `
 		SELECT id
 		FROM %s

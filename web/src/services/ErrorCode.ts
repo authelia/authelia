@@ -29,6 +29,7 @@ export type ErrorCode =
     | "operation_failed"
     | "password_backend_complexity"
     | "password_change_failed"
+    | "password_change_logout_incomplete"
     | "password_incorrect"
     | "password_policy"
     | "password_reset_failed"
@@ -88,6 +89,7 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     operation_failed: "Operation failed",
     password_backend_complexity: "Your supplied password does not meet the password policy requirements",
     password_change_failed: "Unable to change your password",
+    password_change_logout_incomplete: "The password has been changed but some sessions could not be signed out",
     password_incorrect: "Incorrect password",
     password_policy: "Your supplied password does not meet the password policy requirements",
     password_reset_failed: "Unable to reset your password",

@@ -76,6 +76,16 @@ func (p *SQLProvider) LoadOAuth2SessionIDBySessionID(ctx context.Context, issuer
 	return record, nil
 }
 
+// LoadOAuth2SessionIDsByUsername returns the mappings with at least one client which was issued a subject identifier of
+// the user.
+func (p *SQLProvider) LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error) {
+	if err = p.conn(ctx).SelectContext(ctx, &records, p.sqlOAuth2Logout.selectSessionIDsByUsername, username); err != nil {
+		return nil, fmt.Errorf("error selecting oauth2 session ids for user '%s': %w", username, err)
+	}
+
+	return records, nil
+}
+
 // LoadOAuth2SessionIDsOldest pages the mappings by ascending id, which the liveness sweep walks.
 func (p *SQLProvider) LoadOAuth2SessionIDsOldest(ctx context.Context, after, limit int) (records []model.OAuth2SessionID, err error) {
 	if err = p.conn(ctx).SelectContext(ctx, &records, p.sqlSelectOAuth2SessionIDsOldest, after, limit); err != nil {
