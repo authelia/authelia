@@ -29,14 +29,7 @@ func oidcLogoutSchedule(ctx *middlewares.AutheliaCtx) (schedule model.OAuth2Sess
 		return schedule
 	}
 
-	issuer, err := ctx.IssuerURL()
-	if err != nil {
-		ctx.GetLogger().WithError(err).Error("Error occurred scheduling the Back-Channel Logout requests: could not determine the issuer")
-
-		return schedule
-	}
-
-	schedule.BackChannel = oidc.NewLogoutBackChannelSchedule(issuer, now)
+	schedule.BackChannel = oidc.NewLogoutBackChannelSchedule(now)
 
 	return schedule
 }

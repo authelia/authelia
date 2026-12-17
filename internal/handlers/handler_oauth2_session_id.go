@@ -7,6 +7,7 @@ package handlers
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/sirupsen/logrus"
 
@@ -42,6 +43,12 @@ func oidcSessionID(ctx *middlewares.AutheliaCtx, client oidc.Client, requester o
 		return sid, nil
 	}
 
+	var issuerURL *url.URL
+
+	if issuerURL, err = ctx.IssuerURL(); err != nil {
+		return "", err
+	}
+
 	var subject string
 
 	if identifier, errSubject := ctx.Providers.OpenIDConnect.GetSubject(ctx, client.GetSectorIdentifierURI(), userSession.Username); errSubject != nil {
@@ -50,7 +57,7 @@ func oidcSessionID(ctx *middlewares.AutheliaCtx, client oidc.Client, requester o
 		subject = identifier.String()
 	}
 
-	if err = ctx.Providers.StorageProvider.SaveOAuth2SessionIDClient(ctx, provider.GetIssuer(), userSession.PublicID, sid, client.GetID(), subject); err != nil {
+	if err = ctx.Providers.StorageProvider.SaveOAuth2SessionIDClient(ctx, provider.GetIssuer(), issuerURL.String(), userSession.PublicID, sid, client.GetID(), subject); err != nil {
 		if errors.Is(err, storage.ErrOAuth2SessionEnded) {
 			return "", errOIDCSessionEnded
 		}

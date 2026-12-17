@@ -582,11 +582,15 @@ was issued for, that session is also ended, and the requesting client is sent a 
 registered and configured with a [backchannel_logout_uri].
 
 Sessions which end by expiring or through inactivity, rather than by the End-User logging out, are ended in the same
-way once Authelia determines that the session no longer exists, which it checks every 5 minutes, except that the
-clients are not sent a Logout Token. As the session is determined to no longer exist when it's absent from the
+way once Authelia determines that the session no longer exists, which it checks every 5 minutes, including sending the
+clients a Logout Token. The same applies to sessions which end in any other way, such as when the End-User's password is
+changed, or when they sign in again and their previous session is replaced.
+
+As the session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
 [cache](../../configuration/cache/introduction.md) used as the session provider should not be configured to evict keys
-or to discard them on restart, and every instance of Authelia must use the same stateless session provider.
+or to discard them on restart, and every instance of Authelia must use the same stateless session provider, otherwise
+End-Users may be signed out of their clients while they're still using them.
 
 Tokens issued before upgrading to a version which supports this functionality are not linked to a session, so they
 remain valid until they expire.
@@ -594,16 +598,16 @@ remain valid until they expire.
 ### Back-Channel Logout
 
 A client participates in an OpenID Connect session once it has been issued an ID Token for it, i.e. once it has been
-granted the `openid` scope during an authorization. When the session ends because the End-User logged out, every
-participating client configured with a [backchannel_logout_uri] is sent its own Logout Token, which includes the `sid`
-claim of the ID Tokens it was issued. A session which ends by expiring or through inactivity doesn't send Logout
-Tokens.
+granted the `openid` scope during an authorization. When the session ends, every participating client configured with a
+[backchannel_logout_uri] is sent its own Logout Token, which includes the `sid` claim of the ID Tokens it was issued. The
+Logout Tokens are sent straight away when the End-User logs out, and within a few minutes when the session ends in any
+other way, see [Session Termination](#session-termination).
 
 The Logout Tokens are delivered in the background, so they never delay or prevent the logout. They're recorded in the
 [storage](../../configuration/storage/introduction.md) in the same transaction that ends the session, so a client which
 participated in the session is never missed once the session has been ended, and their delivery survives Authelia
 restarting and is performed by any instance. If the session can't be ended during the logout because the storage is
-unavailable, it's later ended as if it had expired and its clients are not sent a Logout Token. A delivery which fails
+unavailable, it's later ended as if it had expired and its clients are sent a Logout Token then. A delivery which fails
 because the client can't be reached, is rate limiting, or responds with a server error is retried with an increasing
 delay, from one minute up to one hour, for up to 24 hours, and each attempt is sent a newly generated Logout Token so
 it's never expired when it's sent. A delivery which the client rejects with any other error is not retried. Failed

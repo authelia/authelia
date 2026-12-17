@@ -2033,17 +2033,17 @@ func (mr *MockStorageMockRecorder) SaveOAuth2Session(ctx, sessionType, arg2 any)
 }
 
 // SaveOAuth2SessionIDClient mocks base method.
-func (m *MockStorage) SaveOAuth2SessionIDClient(ctx context.Context, issuer, publicID, sid, clientID, subject string) error {
+func (m *MockStorage) SaveOAuth2SessionIDClient(ctx context.Context, issuer, issuerURL, publicID, sid, clientID, subject string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SaveOAuth2SessionIDClient", ctx, issuer, publicID, sid, clientID, subject)
+	ret := m.ctrl.Call(m, "SaveOAuth2SessionIDClient", ctx, issuer, issuerURL, publicID, sid, clientID, subject)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // SaveOAuth2SessionIDClient indicates an expected call of SaveOAuth2SessionIDClient.
-func (mr *MockStorageMockRecorder) SaveOAuth2SessionIDClient(ctx, issuer, publicID, sid, clientID, subject any) *gomock.Call {
+func (mr *MockStorageMockRecorder) SaveOAuth2SessionIDClient(ctx, issuer, issuerURL, publicID, sid, clientID, subject any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2SessionIDClient", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2SessionIDClient), ctx, issuer, publicID, sid, clientID, subject)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveOAuth2SessionIDClient", reflect.TypeOf((*MockStorage)(nil).SaveOAuth2SessionIDClient), ctx, issuer, issuerURL, publicID, sid, clientID, subject)
 }
 
 // SaveOAuth2SessionLogout mocks base method.

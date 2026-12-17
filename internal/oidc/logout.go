@@ -5,7 +5,6 @@
 package oidc
 
 import (
-	"net/url"
 	"time"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -24,11 +23,10 @@ const (
 )
 
 // NewLogoutBackChannelSchedule returns the schedule of the deliveries of the Logout Tokens for the OpenID Connect
-// sessions of the issuer which ended at the time. Each is delivered when the session ends and is retried by the
+// sessions which ended at the time. Each is delivered when the session ends and is retried by the
 // LogoutTaskCollector from one minute later until LogoutBackChannelLifespan elapses.
-func NewLogoutBackChannelSchedule(issuer *url.URL, now time.Time) *model.OAuth2SessionLogoutTaskScheduleBackChannel {
+func NewLogoutBackChannelSchedule(now time.Time) *model.OAuth2SessionLogoutTaskScheduleBackChannel {
 	return &model.OAuth2SessionLogoutTaskScheduleBackChannel{
-		IssuerURL:     issuer.String(),
 		NextAttemptAt: now.Add(logoutTaskBackoffMin),
 		ExpiresAt:     now.Add(LogoutBackChannelLifespan),
 	}

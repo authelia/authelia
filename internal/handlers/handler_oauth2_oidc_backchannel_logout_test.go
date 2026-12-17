@@ -105,7 +105,6 @@ func TestLogoutPOSTShouldDeliverBackChannelLogout(t *testing.T) {
 	schedule := store.Schedule()
 
 	require.NotNil(t, schedule.BackChannel)
-	assert.Equal(t, issuerURL.String(), schedule.BackChannel.IssuerURL)
 	assert.Equal(t, schedule.CreatedAt.Add(time.Minute), schedule.BackChannel.NextAttemptAt)
 	assert.Equal(t, schedule.CreatedAt.Add(24*time.Hour), schedule.BackChannel.ExpiresAt)
 	assert.Empty(t, store.Remaining())
@@ -366,6 +365,11 @@ func setupTestBackChannelLogoutStore(mock *mocks.MockAutheliaCtx, issuer, public
 
 			store.schedule = schedule
 
+			issuerURL, err := mock.Ctx.IssuerURL()
+			if err != nil {
+				return nil, err
+			}
+
 			var sids []string
 
 			for _, participant := range participants {
@@ -379,7 +383,7 @@ func setupTestBackChannelLogoutStore(mock *mocks.MockAutheliaCtx, issuer, public
 						SessionID:     participant.sid,
 						ClientID:      participant.clientID,
 						Subject:       participant.subject,
-						IssuerURL:     bc.IssuerURL,
+						IssuerURL:     issuerURL.String(),
 						NextAttemptAt: bc.NextAttemptAt,
 						CreatedAt:     schedule.CreatedAt,
 						ExpiresAt:     bc.ExpiresAt,

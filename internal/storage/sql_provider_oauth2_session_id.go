@@ -96,11 +96,11 @@ func (p *SQLProvider) LoadOAuth2SessionIDLatest(ctx context.Context) (id int, er
 }
 
 // SaveOAuth2SessionIDClient records a client as participating in the session identified by the 'sid' with the subject
-// identifier it was issued. The mapping of the session is read with a shared lock, so a logout which ends the session
-// either waits for the client to be recorded, which makes it a client the logout notifies, or ends the session first,
-// in which case ErrOAuth2SessionEnded is returned. Recording the same client for the same 'sid' more than once is not
-// an error.
-func (p *SQLProvider) SaveOAuth2SessionIDClient(ctx context.Context, issuer, publicID, sid, clientID, subject string) (err error) {
+// identifier it was issued and the issuer URL its Logout Token is issued with. The mapping of the session is read with a
+// shared lock, so a logout which ends the session either waits for the client to be recorded, which makes it a client
+// the logout notifies, or ends the session first, in which case ErrOAuth2SessionEnded is returned. Recording the same
+// client for the same 'sid' more than once is not an error.
+func (p *SQLProvider) SaveOAuth2SessionIDClient(ctx context.Context, issuer, issuerURL, publicID, sid, clientID, subject string) (err error) {
 	return p.transaction(ctx, func(ctx context.Context) (err error) {
 		var found bool
 
@@ -112,7 +112,7 @@ func (p *SQLProvider) SaveOAuth2SessionIDClient(ctx context.Context, issuer, pub
 			return ErrOAuth2SessionEnded
 		}
 
-		if _, err = p.conn(ctx).ExecContext(ctx, p.sqlOAuth2Logout.insertSessionIDClient, issuer, publicID, sid, clientID, subject, time.Now()); err != nil {
+		if _, err = p.conn(ctx).ExecContext(ctx, p.sqlOAuth2Logout.insertSessionIDClient, issuer, publicID, sid, clientID, subject, issuerURL, time.Now()); err != nil {
 			return fmt.Errorf("error inserting oauth2 session id client: %w", err)
 		}
 
