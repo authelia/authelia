@@ -22,7 +22,7 @@ import (
 )
 
 var (
-	conformanceAcceptedResults  = []string{"PASSED", "REVIEW", "SKIPPED"}
+	conformanceAcceptedResults  = []string{"PASSED", "REVIEW", conformanceResultSkipped}
 	conformanceAcceptedWarnings = map[string]string{
 		// ValidateIdTokenACRClaimAgainstAcrValuesRequest (OIDCC-3.1.2.1, OIDCC-15.1).
 		"oidcc-ensure-request-with-acr-values-succeeds": "Authelia does not select an acr from acr_values, which is a voluntary request, so the ID Token carries the fallback acr '0' rather than one of the requested values",
@@ -47,6 +47,7 @@ func conformanceOutcomeAccepted(acceptedWarnings map[string]string, outcome Conf
 }
 
 const (
+	conformanceResultSkipped     = "SKIPPED"
 	conformanceDiagnosticTimeout = time.Second * 30
 	conformancePlanTimeout       = time.Minute * 75
 	conformanceDrainTimeout      = time.Second * 45

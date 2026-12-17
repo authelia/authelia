@@ -210,6 +210,12 @@ func (s *ConformanceSuite) assertPlan(name string) {
 			require.Truef(t, conformanceResultAccepted(s.acceptedWarnings, outcome.Module, outcome.Result),
 				"module '%s' finished with the result '%s' and the status '%s'", outcome.Module, outcome.Result, outcome.Status)
 
+			if outcome.Result == conformanceResultSkipped {
+				skipped++
+
+				t.Skipf("%s was skipped by the conformance suite, so what it checks was not tested, see %s", outcome.Module, conformanceArchiveReference(name, outcome.LogURL))
+			}
+
 			accepted++
 
 			if outcome.Result == "WARNING" {
