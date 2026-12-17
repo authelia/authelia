@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/x509"
 	"net/http"
+	"net/url"
 	"strings"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -59,15 +60,17 @@ func newMTLSConfig(config schema.IdentityProvidersOpenIDConnectMTLS) (c MTLSConf
 			continue
 		}
 
-		issuer := strings.TrimRight(strings.ToLower(alias.Issuer.Scheme)+"://"+strings.ToLower(alias.Issuer.Host)+alias.Issuer.Path, "/")
-
 		c.EndpointAliases = append(c.EndpointAliases, MTLSEndpointAlias{
-			Issuer: issuer,
+			Issuer: normalizeMTLSIssuer(alias.Issuer),
 			URL:    strings.ToLower(alias.URL.Scheme) + "://" + strings.ToLower(alias.URL.Host) + strings.TrimRight(alias.Issuer.Path, "/"),
 		})
 	}
 
 	return c
+}
+
+func normalizeMTLSIssuer(issuer *url.URL) string {
+	return strings.ToLower(issuer.Scheme) + "://" + strings.ToLower(issuer.Host) + strings.TrimRight(issuer.Path, "/")
 }
 
 func newMTLSConnectionVerified(config *schema.Configuration) bool {

@@ -33,6 +33,10 @@ func TestConfigGetEndpointURLsMutualTLSAliases(t *testing.T) {
 			Issuer: &url.URL{Scheme: "https", Host: "Upper.example.com", Path: "/"},
 			URL:    &url.URL{Scheme: "https", Host: "mtls.upper.example.com"},
 		},
+		{
+			Issuer: &url.URL{Scheme: "https", Host: "path.example.com", Path: "/Auth"},
+			URL:    &url.URL{Scheme: "https", Host: "mtls.path.example.com"},
+		},
 	}
 
 	testCases := []struct {
@@ -80,6 +84,20 @@ func TestConfigGetEndpointURLsMutualTLSAliases(t *testing.T) {
 				UserInfo:                   "https://mtls.upper.example.com/api/oidc/userinfo",
 			},
 		},
+		{
+			"ShouldSetAliasesForIssuerWithUppercasePath",
+			true,
+			"https://path.example.com/Auth",
+			oauthelia2.RFC8705MutualTLSEndpointAliases{ //nolint:gosec
+				Token:                      "https://mtls.path.example.com/Auth/api/oidc/token",
+				Revocation:                 "https://mtls.path.example.com/Auth/api/oidc/revocation",
+				Introspection:              "https://mtls.path.example.com/Auth/api/oidc/introspection",
+				DeviceAuthorization:        "https://mtls.path.example.com/Auth/api/oidc/device-authorization",
+				PushedAuthorizationRequest: "https://mtls.path.example.com/Auth/api/oidc/pushed-authorization-request",
+				UserInfo:                   "https://mtls.path.example.com/Auth/api/oidc/userinfo",
+			},
+		},
+		{"ShouldNotSetAliasesForIssuerWithOtherPathCase", true, "https://path.example.com/auth", oauthelia2.RFC8705MutualTLSEndpointAliases{}},
 		{"ShouldNotSetAliasesForOtherIssuer", true, "https://other.example.com", oauthelia2.RFC8705MutualTLSEndpointAliases{}},
 		{"ShouldNotSetAliasesWhenDisabled", false, "https://login.example.com", oauthelia2.RFC8705MutualTLSEndpointAliases{}},
 	}

@@ -7,8 +7,8 @@ package oidc
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,7 +48,12 @@ func (c *Config) getMutualTLSAliases(issuer string) (aliases oauthelia2.RFC8705M
 		return aliases
 	}
 
-	issuer = strings.TrimRight(strings.ToLower(issuer), "/")
+	parsed, err := url.Parse(issuer)
+	if err != nil {
+		return aliases
+	}
+
+	issuer = normalizeMTLSIssuer(parsed)
 
 	for _, alias := range c.MTLS.EndpointAliases {
 		if alias.Issuer != issuer {
