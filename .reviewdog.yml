@@ -10,7 +10,7 @@ runner:
     level: error
 
   eslint:
-    cmd: pnpm -C web exec eslint --format rdjson .
+    cmd: cd web && ./node_modules/.bin/eslint --format rdjson .
     format: rdjson
     level: error
 
