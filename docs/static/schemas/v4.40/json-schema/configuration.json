@@ -2043,10 +2043,28 @@
           "title": "Special Use Address Guard",
           "description": "Configuration options for the guard which refuses connections to special-use addresses such as loopback and private addresses when fetching client supplied locations."
         },
+        "security_profile": {
+          "type": "string",
+          "enum": [
+            "none",
+            "fapi1_baseline",
+            "fapi1_advanced",
+            "fapi2"
+          ],
+          "title": "Security Profile",
+          "description": "The security profile clients are held to by default, which a client may override.",
+          "default": "none"
+        },
         "require_pushed_authorization_requests": {
           "type": "boolean",
           "title": "Require Pushed Authorization Requests",
           "description": "Requires Pushed Authorization Requests for all clients for this Issuer."
+        },
+        "require_pushed_authorization_requests_redirect_uri": {
+          "type": "boolean",
+          "title": "Require Pushed Authorization Requests Redirect URI",
+          "description": "Requires the redirect_uri parameter in every Pushed Authorization Request for this Issuer, even when the client has only one registered redirect URI.",
+          "default": false
         },
         "require_signed_request_object": {
           "type": "boolean",
@@ -2455,6 +2473,18 @@
           "title": "Pre-Configured Consent Duration",
           "description": "The Pre-Configured Consent Duration when using Consent Modes pre-configured for this client."
         },
+        "security_profile": {
+          "type": "string",
+          "enum": [
+            "",
+            "none",
+            "fapi1_baseline",
+            "fapi1_advanced",
+            "fapi2"
+          ],
+          "title": "Security Profile",
+          "description": "The security profile this client is held to. Defaults to the provider security profile."
+        },
         "require_pushed_authorization_requests": {
           "type": "boolean",
           "title": "Require Pushed Authorization Requests",
@@ -2465,6 +2495,12 @@
           "type": "boolean",
           "title": "Require Signed Request Object",
           "description": "Requires all authorization requests for this client be provided as a signed Request Object.",
+          "default": false
+        },
+        "require_request_object_audience_and_lifetime": {
+          "type": "boolean",
+          "title": "Require Request Object Audience And Lifetime",
+          "description": "Requires every Request Object from this client to contain the 'aud', 'nbf', and 'exp' claims with a lifetime of at most 60 minutes.",
           "default": false
         },
         "require_pkce": {
@@ -3080,6 +3116,12 @@
           "type": "boolean",
           "title": "Allow Multiple Authentication Methods",
           "description": "Permits this registered client to accept misbehaving clients which use a broad authentication approach. This is not standards complaint, use at your own security risk."
+        },
+        "request_object_jwt_validation_header_allow_empty_type": {
+          "type": "boolean",
+          "title": "Request Object JWT Validation Header Allow Empty Type",
+          "description": "Permits this registered client to send signed Request Objects which omit the JWT 'typ' header. Explicit typing guards a Request Object against being confused with another JWT, so this is not recommended, use at your own security risk.",
+          "default": false
         },
         "client_assertion_jwt_validation_header_allow_empty_type": {
           "type": "boolean",
@@ -4087,6 +4129,20 @@
           ],
           "title": "Refresh Token Grace Period",
           "description": "The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 disables the grace period."
+        },
+        "pushed_authorization_request": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Pushed Authorization Request Lifespan",
+          "description": "The duration a Pushed Authorization Request is valid for, which includes the time the user takes to sign in."
         },
         "jwt_secured_authorization": {
           "oneOf": [

@@ -1799,6 +1799,10 @@ session:
         # ...
         # -----END CERTIFICATE-----
 
+    ## The security profile clients are held to by default, which a client may override.
+    ## Options are 'none', 'fapi1_baseline', 'fapi1_advanced', and 'fapi2'.
+    # security_profile: 'none'
+
     ## Enables additional debug messages.
     # enable_client_debug_messages: false
 
@@ -1823,6 +1827,10 @@ session:
 
     ## Requires the use of Pushed Authorization Requests for all clients when set to true.
     # require_pushed_authorization_requests: false
+
+    ## Requires the redirect_uri parameter in every Pushed Authorization Request when set to true, even when the client
+    ## has only one registered redirect URI.
+    # require_pushed_authorization_requests_redirect_uri: false
 
     ## Requires all authorization requests for all clients be provided as a signed Request Object when set to true.
     # require_signed_request_object: false
@@ -1888,6 +1896,10 @@ session:
       ## client to retry a refresh token request whose response it did not receive. The value 0 disables the grace
       ## period. The maximum value is 10 seconds.
       # refresh_token_grace_period: 0
+
+      ## Configures how long a Pushed Authorization Request is valid for, which must be long enough for the user to
+      ## finish signing in. Must be at least 5 seconds and less than 10 minutes.
+      # pushed_authorization_request: '5 minutes'
 
     ## OAuth 2.0 Token Exchange settings.
     # token_exchange:
@@ -2203,6 +2215,10 @@ session:
         ## utilization. Custom lifespans are reusable similar to authorization policies.
         # lifespan: ''
 
+        ## The security profile this client is held to. Uses the 'security_profile' option of the provider when empty.
+        ## Options are 'none', 'fapi1_baseline', 'fapi1_advanced', and 'fapi2'.
+        # security_profile: ''
+
         ## The consent mode controls how consent is obtained.
         # consent_mode: 'auto'
 
@@ -2215,6 +2231,10 @@ session:
 
         ## Requires all authorization requests for this client be provided as a signed Request Object when set to true.
         # require_signed_request_object: false
+
+        ## Requires every Request Object from this client to contain the 'aud', 'nbf', and 'exp' claims with a lifetime
+        ## of at most 60 minutes when set to true.
+        # require_request_object_audience_and_lifetime: false
 
         ## Enforces the use of PKCE for this client when set to true.
         # require_pkce: false
@@ -2362,6 +2382,10 @@ session:
         ## Please read the documentation before adjusting this option.
         ## See: https://www.authelia.com/c/oidc/registered-clients#request_object_signing_alg
         # request_object_signing_alg: 'RS256'
+
+        ## SECURITY NOTICE: It's not recommended changing this option. Permits this client to send signed Request
+        ## Objects which omit the JWT 'typ' header.
+        # request_object_jwt_validation_header_allow_empty_type: false
 
         ## The content encryption algorithm which must be used for request objects.
         ## Please read the documentation before adjusting this option.

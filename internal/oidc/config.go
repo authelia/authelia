@@ -57,9 +57,10 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 			AllowPlainChallengeMethod: config.EnablePKCEPlainChallenge,
 		},
 		PAR: PARConfig{
-			Require:         config.RequirePushedAuthorizationRequests,
-			ContextLifespan: 5 * time.Minute,
-			URIPrefix:       RedirectURIPrefixPushedAuthorizationRequestURN,
+			Require:            config.RequirePushedAuthorizationRequests,
+			RequireRedirectURI: config.RequirePushedAuthorizationRequestsRedirectURI,
+			ContextLifespan:    config.Lifespans.PushedAuthorizationRequest,
+			URIPrefix:          RedirectURIPrefixPushedAuthorizationRequestURN,
 		},
 		RFC8693: RFC8693Config{
 			TokenTypes:                NewRFC8693TokenTypes(&config.TokenExchange, issuer),

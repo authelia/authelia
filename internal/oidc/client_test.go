@@ -2349,6 +2349,53 @@ func TestGetAllowMultipleAuthenticationMethods(t *testing.T) {
 	}
 }
 
+func TestNewClientRequestObjectValidation(t *testing.T) {
+	testCases := []struct {
+		name           string
+		have           schema.IdentityProvidersOpenIDConnectClient
+		allowEmptyType bool
+		requireClaims  bool
+	}{
+		{
+			"ShouldDefaultToDisabled",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgRSAPSSUsingSHA256},
+			false,
+			false,
+		},
+		{
+			"ShouldAllowEmptyTypeWhenUnsigned",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgNone},
+			true,
+			false,
+		},
+		{
+			"ShouldAllowEmptyTypeWhenSigned",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgRSAPSSUsingSHA256, RequestObjectJWTValidationHeaderAllowEmptyType: true},
+			true,
+			false,
+		},
+		{
+			"ShouldRequireAudienceAndLifetime",
+			schema.IdentityProvidersOpenIDConnectClient{RequestObjectSigningAlg: oidc.SigningAlgRSAPSSUsingSHA256, RequireRequestObjectAudienceAndLifetime: true},
+			false,
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := oidc.NewClient(tc.have, &schema.IdentityProvidersOpenIDConnect{}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.allowEmptyType, registered.GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType())
+			assert.Equal(t, tc.requireClaims, registered.GetRequireRequestObjectAudienceAndLifetime())
+			assert.Equal(t, time.Duration(0), registered.GetRequestObjectMaximumLifetime())
+		})
+	}
+}
+
 func TestGetClientAssertionJWTValidationHeaderAllowEmptyType(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -2847,4 +2894,33 @@ func TestNewClientTokenExchangeTxnTokenReplacement(t *testing.T) {
 
 	require.True(t, ok)
 	assert.True(t, client.GetAllowTxnTokenReplacement())
+}
+
+func TestNewClient_SecurityProfile(t *testing.T) {
+	testCases := []struct {
+		Name          string
+		Provider      string
+		Client        string
+		ExpectedFAPI1 oauthelia2.FAPI1SecurityProfile
+		ExpectedFAPI2 bool
+	}{
+		{"ShouldDefaultToNone", "", "", oauthelia2.FAPI1SecurityProfileNone, false},
+		{"ShouldInheritProviderFAPI2", "fapi2", "", oauthelia2.FAPI1SecurityProfileNone, true},
+		{"ShouldInheritProviderFAPI1Advanced", "fapi1_advanced", "", oauthelia2.FAPI1SecurityProfileAdvanced, false},
+		{"ShouldOverrideProvider", "fapi2", "fapi1_baseline", oauthelia2.FAPI1SecurityProfileBaseline, false},
+		{"ShouldOptOutWithNone", "fapi2", "none", oauthelia2.FAPI1SecurityProfileNone, false},
+		{"ShouldUseClientWithoutProvider", "", "fapi1_advanced", oauthelia2.FAPI1SecurityProfileAdvanced, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			client := oidc.NewClient(schema.IdentityProvidersOpenIDConnectClient{SecurityProfile: tc.Client}, &schema.IdentityProvidersOpenIDConnect{SecurityProfile: tc.Provider}, nil)
+
+			registered, ok := client.(*oidc.RegisteredClient)
+			require.True(t, ok)
+
+			assert.Equal(t, tc.ExpectedFAPI1, registered.GetFAPI1SecurityProfile())
+			assert.Equal(t, tc.ExpectedFAPI2, registered.GetFAPI2SecurityProfile())
+		})
+	}
 }

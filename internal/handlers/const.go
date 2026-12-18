@@ -294,6 +294,7 @@ const (
 	cookieMaxAgeOAuth2AuthorizationBounce = 60
 
 	headerSecFetchSite            = "Sec-Fetch-Site"
+	headerXFAPIInteractionID      = "X-Fapi-Interaction-Id"
 	headerSecFetchMode            = "Sec-Fetch-Mode"
 	headerSecFetchDest            = "Sec-Fetch-Dest"
 	valueSecFetchSiteCrossSite    = "cross-site"

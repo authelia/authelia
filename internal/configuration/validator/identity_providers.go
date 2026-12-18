@@ -83,6 +83,13 @@ func validateOIDC(ctx *ValidateCtx, config *schema.Configuration, validator *sch
 		validator.Push(fmt.Errorf(errFmtOIDCProviderInvalidValue, attrOIDCResourceStrategy, utils.StringJoinOr(oidc.ResourceStrategyNames), config.IdentityProviders.OIDC.ResourceStrategy))
 	}
 
+	switch config.IdentityProviders.OIDC.SecurityProfile {
+	case "", oidc.SecurityProfileNone, oidc.SecurityProfileFAPI1Baseline, oidc.SecurityProfileFAPI1Advanced, oidc.SecurityProfileFAPI2:
+		break
+	default:
+		validator.Push(fmt.Errorf(errFmtOIDCProviderInvalidValue, attrOIDCSecurityProfile, utils.StringJoinOr(oidc.SecurityProfileNames), config.IdentityProviders.OIDC.SecurityProfile))
+	}
+
 	validateOIDCTokenExchange(config, validator)
 
 	validateOIDCOptionsCORS(config.IdentityProviders.OIDC, validator)
@@ -543,6 +550,10 @@ func validateOIDCLifespans(config *schema.Configuration, validator *schema.Struc
 
 	if config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod < 0 || config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod > oidcRefreshTokenGracePeriodMaximum {
 		validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansRefreshTokenGracePeriodRange, oidcRefreshTokenGracePeriodMaximum, config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod))
+	}
+
+	if par := config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest; par != durationZero && (par < oidcPushedAuthorizationRequestLifespanMinimum || par >= oidcPushedAuthorizationRequestLifespanLimit) {
+		validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansPushedAuthorizationRequestRange, oidcPushedAuthorizationRequestLifespanMinimum, oidcPushedAuthorizationRequestLifespanLimit, par))
 	}
 
 	for name, lifespan := range config.IdentityProviders.OIDC.Lifespans.Custom {
@@ -1060,6 +1071,10 @@ func setOIDCDefaults(config *schema.Configuration) {
 		config.IdentityProviders.OIDC.Lifespans.AuthorizeCode = schema.DefaultOpenIDConnectConfiguration.Lifespans.AuthorizeCode
 	}
 
+	if config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest == durationZero {
+		config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest = schema.DefaultOpenIDConnectConfiguration.Lifespans.PushedAuthorizationRequest
+	}
+
 	if config.IdentityProviders.OIDC.Lifespans.DeviceCode == durationZero {
 		config.IdentityProviders.OIDC.Lifespans.DeviceCode = schema.DefaultOpenIDConnectConfiguration.Lifespans.DeviceCode
 	}
@@ -1380,6 +1395,13 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 		validator.Push(fmt.Errorf(errFmtOIDCClientInvalidValue, config.Clients[c].ID, attrOIDCResourceStrategy, utils.StringJoinOr(oidc.ResourceStrategyNames), config.Clients[c].ResourceStrategy))
 	}
 
+	switch config.Clients[c].SecurityProfile {
+	case "", oidc.SecurityProfileNone, oidc.SecurityProfileFAPI1Baseline, oidc.SecurityProfileFAPI1Advanced, oidc.SecurityProfileFAPI2:
+		break
+	default:
+		validator.Push(fmt.Errorf(errFmtOIDCClientInvalidValue, config.Clients[c].ID, attrOIDCSecurityProfile, utils.StringJoinOr(oidc.SecurityProfileNames), config.Clients[c].SecurityProfile))
+	}
+
 	validateOIDCClientDPoP(c, config, validator)
 	validateOIDCClientMTLS(c, config, validator)
 	validateOIDCClientKeyBinding(c, config, validator)
@@ -1416,6 +1438,8 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	validateOIDCClientRequestObjectSigningAlg(c, config, validator)
 	validateOIDCClientEncryptionKeys(c, config, validator)
 	validateOIDCClientRequireSignedRequestObject(c, config, validator)
+
+	validateOIDCClientRequestObjectJWTValidationHeader(c, config, validator)
 
 	validateOIDCClientAssertionJWTValidationHeader(c, config, validator)
 
@@ -1483,6 +1507,12 @@ func validateOIDCClientEndpointAuthOrInherit(c int, config *schema.IdentityProvi
 
 func isOIDCClientImplicitFlowOnly(c int, config *schema.IdentityProvidersOpenIDConnect) bool {
 	return len(config.Clients[c].ResponseTypes) != 0 && utils.IsStringSliceContainsAll(config.Clients[c].ResponseTypes, validOIDCClientResponseTypesImplicitFlow)
+}
+
+func validateOIDCClientRequestObjectJWTValidationHeader(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
+	if config.Clients[c].RequestObjectJWTValidationHeaderAllowEmptyType && config.Clients[c].RequestObjectSigningAlg != oidc.SigningAlgNone {
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientRequestObjectInsecureEmptyType, config.Clients[c].ID, attrOIDCRequestObjectAllowEmptyType))
+	}
 }
 
 func validateOIDCClientAssertionJWTValidationHeader(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {

@@ -164,7 +164,7 @@ func handleOAuth2TokenHydration(ctx *middlewares.AutheliaCtx, requester oautheli
 
 		extra := map[string]any{}
 
-		if err = client.GetClaimsStrategy().HydrateAccessTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, scopes, nil, nil, detailer, requester.GetRequestedAt(), ctx.GetClock().Now(), nil, extra); err != nil {
+		if err = client.GetClaimsStrategy().HydrateAccessTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, scopes, nil, nil, detailer, requester.GetRequestedAt(), oidc.NewUserUpdatedAtFunc(ctx, detailer), nil, extra); err != nil {
 			ctx.GetLogger().
 				WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
 				WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
@@ -210,7 +210,7 @@ func handleOAuth2TokenRefreshIDTokenClaims(ctx *middlewares.AutheliaCtx, request
 
 	extra := map[string]any{}
 
-	if err = client.GetClaimsStrategy().HydrateIDTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetIDTokenRequests(), detailer, session.GetRequestedAt(), ctx.GetClock().Now(), nil, extra, false); err != nil {
+	if err = client.GetClaimsStrategy().HydrateIDTokenClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetIDTokenRequests(), detailer, session.GetRequestedAt(), oidc.NewUserUpdatedAtFunc(ctx, detailer), nil, extra, false); err != nil {
 		ctx.GetLogger().
 			WithFields(map[string]any{"oauth2_access_request_id": requester.GetID()}).
 			WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).

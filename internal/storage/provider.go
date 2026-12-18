@@ -41,6 +41,14 @@ type Provider interface {
 	// the user metadata record if it does not exist.
 	UpdateUserSignInDateByUsername(ctx context.Context, username string, signedInAt time.Time) (err error)
 
+	// LoadUserDetailsDigest loads the digest of the details of a specific user and the time the details last changed,
+	// returning nil if neither has been saved.
+	LoadUserDetailsDigest(ctx context.Context, username string) (digest *model.UserDetailsDigest, err error)
+
+	// SaveUserDetailsDigest saves the digest of the details of a specific user and the time the details last changed,
+	// creating the user metadata record if it does not exist.
+	SaveUserDetailsDigest(ctx context.Context, username string, digest model.UserDetailsDigest) (err error)
+
 	// DeleteUserByUsername deletes a specific user from the storage provider.
 	DeleteUserByUsername(ctx context.Context, username string) (err error)
 

@@ -379,6 +379,8 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 					return &authentication.UserDetailsExtended{UserDetails: details}, nil
 				})
 
+			setupTestOIDCUserDetailsDigest(mock)
+
 			token := mustGetStandardFlowToken(t, mock)
 
 			broken = true

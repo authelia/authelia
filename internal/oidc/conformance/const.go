@@ -49,3 +49,45 @@ var (
 		{Suffix: "issuer", Name: "oidcc-client-test-discovery-issuer-mismatch"},
 	}
 )
+
+const (
+	// NameFAPI2SecurityProfile is the builder name of the FAPI 2.0 Security Profile.
+	NameFAPI2SecurityProfile = "fapi2-security-profile"
+
+	// NameFAPI2MessageSigning is the builder name of the FAPI 2.0 Message Signing profile.
+	NameFAPI2MessageSigning = "fapi2-message-signing"
+
+	// NameFAPI2SecurityProfileMTLS is the builder name of the FAPI 2.0 Security Profile using mutual TLS client
+	// authentication and certificate-bound tokens.
+	NameFAPI2SecurityProfileMTLS = "fapi2-security-profile-mtls"
+
+	// NameFAPI2MessageSigningMTLS is the builder name of the FAPI 2.0 Message Signing profile using mutual TLS client
+	// authentication and certificate-bound tokens.
+	NameFAPI2MessageSigningMTLS = "fapi2-message-signing-mtls"
+)
+
+const (
+	// NameFAPI1AdvancedMTLSByValue is the builder name of the FAPI 1.0 Advanced plan using mutual TLS client
+	// authentication, requests by value and plain responses.
+	NameFAPI1AdvancedMTLSByValue = "fapi1-advanced-mtls-by-value"
+
+	// NameFAPI1AdvancedMTLSPushedJARM is the builder name of the FAPI 1.0 Advanced plan using mutual TLS client
+	// authentication, pushed authorization requests and JARM responses.
+	NameFAPI1AdvancedMTLSPushedJARM = "fapi1-advanced-mtls-pushed-jarm"
+
+	// NameFAPI1AdvancedPrivateKeyJWTByValueJARM is the builder name of the FAPI 1.0 Advanced plan using private_key_jwt
+	// client authentication, requests by value and JARM responses.
+	NameFAPI1AdvancedPrivateKeyJWTByValueJARM = "fapi1-advanced-private-key-jwt-by-value-jarm"
+
+	// NameFAPI1AdvancedPrivateKeyJWTPushed is the builder name of the FAPI 1.0 Advanced plan using private_key_jwt
+	// client authentication, pushed authorization requests and plain responses.
+	NameFAPI1AdvancedPrivateKeyJWTPushed = "fapi1-advanced-private-key-jwt-pushed"
+)
+
+// fapi2VariantMutualTLS is the value of the client_auth_type and sender_constrain variants of the FAPI 2.0 plans for
+// mutual TLS.
+const fapi2VariantMutualTLS = "mtls"
+
+// fapi2RedirectURIQuerySuffix is the query the FAPI 2.0 plans append to the second client's redirect_uri, which must be
+// part of its registered redirect_uri to test that a query in a registered redirect_uri is handled correctly.
+const fapi2RedirectURIQuerySuffix = "?dummy1=lorem&dummy2=ipsum"

@@ -70,6 +70,31 @@ func TestConfig_SecurityControls(t *testing.T) {
 	assert.Nil(t, config.GetClock(ctx))
 }
 
+func TestConfig_RequireRedirectURIPushedAuthorizationRequests(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     *schema.IdentityProvidersOpenIDConnect
+		expected bool
+	}{
+		{
+			"ShouldDefaultFalse",
+			&schema.IdentityProvidersOpenIDConnect{},
+			false,
+		},
+		{
+			"ShouldEnable",
+			&schema.IdentityProvidersOpenIDConnect{RequirePushedAuthorizationRequestsRedirectURI: true},
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.NewConfig(tc.have, nil, nil).GetRequireRedirectURIPushedAuthorizationRequests(context.Background()))
+		})
+	}
+}
+
 func TestConfig_PKCE(t *testing.T) {
 	ctx := context.Background()
 
@@ -677,6 +702,27 @@ func TestConfig_LoadHandlersOrder(t *testing.T) {
 				AuthorizeEndpointBindingHandlers:       config.Handlers.AuthorizeEndpointBinding,
 				TokenEndpointBindingHandlers:           config.Handlers.TokenEndpointBinding,
 			}))
+		})
+	}
+}
+
+func TestNewConfigPushedAuthorizationRequestLifespan(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected time.Duration
+	}{
+		{"ShouldDefaultToFiveMinutes", 0, time.Minute * 5},
+		{"ShouldUseConfigured", time.Second * 15, time.Second * 15},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := oidc.NewConfig(&schema.IdentityProvidersOpenIDConnect{
+				Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{PushedAuthorizationRequest: tc.have},
+			}, oidc.NewIssuer(nil), nil)
+
+			assert.Equal(t, tc.expected, config.GetPushedAuthorizeContextLifespan(t.Context()))
 		})
 	}
 }

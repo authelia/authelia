@@ -83,9 +83,11 @@ identity_providers:
     discovery_signed_response_alg: 'none'
     discovery_signed_response_key_id: ''
     require_pushed_authorization_requests: false
+    require_pushed_authorization_requests_redirect_uri: false
     require_signed_request_object: false
     audience_strategy: 'exact'
     resource_strategy: 'exact'
+    security_profile: 'none'
     enable_client_assertion_legacy_audience: false
     enable_rsa1_5_key_management: false
     enable_access_token_uri_query_parameter: false
@@ -110,6 +112,7 @@ identity_providers:
       refresh_token: '90m'
       refresh_token_maximum: 0
       refresh_token_grace_period: 0
+      pushed_authorization_request: '5m'
     token_exchange:
       max_actor_chain_depth: 8
       token_types:
@@ -487,6 +490,14 @@ Web Token is stored in the `signed_metadata` value using the compact encoding.
 
 When enabled all authorization requests must use the [Pushed Authorization Requests] flow.
 
+### require_pushed_authorization_requests_redirect_uri
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+When enabled every [Pushed Authorization Requests] request must include the `redirect_uri` parameter, even when the
+client has only a single registered redirect URI. This is required by the FAPI 2.0 Security Profile. This applies to
+every client of the Issuer.
+
 ### require_signed_request_object
 
 {{< confkey type="boolean" default="false" required="no" >}}
@@ -536,6 +547,23 @@ against the client [resource](clients.md#resource). This can be overridden for i
 Neither the `prefix` nor the `wildcard` strategy matches a requested resource which contains a dot segment, an encoded
 slash, or a fragment. The `prefix` strategy additionally requires the scheme, host, and query to be identical and never
 matches a requested resource which contains userinfo.
+
+### security_profile
+
+{{< confkey type="string" default="none" required="no" >}}
+
+The security profile clients are held to by default. A client may override it with the client
+[security_profile](clients.md#security_profile) option, and the value `none` opts a client out.
+
+|      Value       | Description                                        |
+| :--------------: | :------------------------------------------------- |
+|      `none`      | Clients are not held to a security profile.        |
+| `fapi1_baseline` | Clients are held to FAPI 1.0 Baseline.             |
+| `fapi1_advanced` | Clients are held to FAPI 1.0 Advanced.             |
+|     `fapi2`      | Clients are held to the FAPI 2.0 Security Profile. |
+
+The registrations of the clients held to a profile are checked at startup. See the
+[Security Profiles](../../../integration/openid-connect/security-profiles.md) integration guide for details.
 
 ### enable_client_assertion_legacy_audience
 
@@ -796,6 +824,20 @@ The default maximum lifetime of an authorize code.
 {{< confkey type="string,integer" syntax="duration" default="10 minutes" required="no" >}}
 
 The default maximum lifetime of an device code.
+
+#### pushed_authorization_request
+
+{{< confkey type="string,integer" syntax="duration" default="5 minutes" required="no" >}}
+
+The maximum lifetime of a [Pushed Authorization Request](https://datatracker.ietf.org/doc/html/rfc9126), returned to the
+client as `expires_in`. It must be at least `5 seconds` and less than `10 minutes`, which is the limit set by the
+[FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2).
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The lifetime is measured from when the client pushes the request and is not extended while the user signs in. A user who
+takes longer than this to sign in, including any second factor, has to start again from the client. Lowering this value
+is not recommended.
+{{< /callout >}}
 
 #### custom
 
@@ -1394,7 +1436,9 @@ deployments which expect a high request rate with `DPoP` bound Access Tokens sho
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables Demonstrating Proof of Possession functionality.
+Enables Demonstrating Proof of Possession functionality. Disabling it causes tokens and grants which are already bound
+by it to be rejected, with `invalid_grant` at the token endpoint, `invalid_token` when used as a bearer credential, and
+as inactive at the introspection endpoint.
 
 #### enforced
 
@@ -1530,7 +1574,9 @@ configured, and in [connection mode](../../../integration/openid-connect/oauth-2
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables Mutual-TLS functionality.
+Enables Mutual-TLS functionality. Disabling it causes tokens and grants which are already bound by it to be rejected,
+with `invalid_grant` at the token endpoint, `invalid_token` when used as a bearer credential, and as inactive at the
+introspection endpoint.
 
 #### enforced
 

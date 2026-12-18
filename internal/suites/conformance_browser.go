@@ -41,6 +41,7 @@ const (
 	conformanceSelectorFirstFactor             = "#first-factor-stage"
 	conformanceSelectorConsent                 = "#openid-consent-decision-stage"
 	conformanceSelectorConsentAccept           = "#openid-consent-accept"
+	conformanceSelectorConsentDeny             = "#openid-consent-deny"
 	conformanceSelectorConsentReauthentication = "#openid-consent-prompt-login"
 	conformanceSelectorConsentPassword         = "#openid-consent-prompt-login #password-textfield"
 	conformanceSelectorConsentAuthenticate     = "#openid-consent-authenticate"
@@ -104,6 +105,9 @@ type ConformanceLeg struct {
 
 	// Consent is whether Authelia presented its OpenID Connect 1.0 consent decision stage at any point during the leg.
 	Consent bool
+
+	// ConsentRejected is whether the consent decision was rejected during the leg rather than accepted.
+	ConsentRejected bool
 
 	// Reauthentication is whether Authelia asked for the password again during the leg. This is the signal a
 	// prompt=login or max_age expectation turns on, not FirstFactor: Authelia asks on the consent decision form
@@ -247,8 +251,8 @@ func (b *ConformanceBrowser) title() string {
 
 // Drive navigates to uri and works the flow through to the conformance suite's callback. It is deliberately reactive:
 // it acts on whatever page appears rather than on a script per module, so that a module added by a future conformance
-// suite release runs instead of failing.
-func (b *ConformanceBrowser) Drive(ctx context.Context, index int, uri string) (leg ConformanceLeg, err error) {
+// suite release runs instead of failing. The consent decision is accepted unless reject is true.
+func (b *ConformanceBrowser) Drive(ctx context.Context, index int, uri string, reject bool) (leg ConformanceLeg, err error) {
 	leg = ConformanceLeg{Index: index}
 
 	loaded := b.page.Timeout(conformancePageTimeout).WaitNavigation(proto.PageLifecycleEventNameDOMContentLoaded)
@@ -296,17 +300,9 @@ func (b *ConformanceBrowser) Drive(ctx context.Context, index int, uri string) (
 				return leg, fmt.Errorf("the consent decision form at '%s' was still present after %d attempts", pageURL, conformanceConsentAttempts)
 			}
 
-			var (
-				reauthentication bool
-				screenshot       string
-			)
-
-			if reauthentication, screenshot, err = b.submitConsent(ctx, pageURL, consents); err != nil {
+			if err = b.decideConsent(ctx, pageURL, consents, reject, &leg); err != nil {
 				return leg, err
 			}
-
-			leg.Reauthentication = leg.Reauthentication || reauthentication
-			leg.LoginScreenshot = conformanceLatest(leg.LoginScreenshot, screenshot)
 
 			progress.observe(time.Now(), pageURL, true)
 		case ConformancePageAutheliaError:
@@ -316,6 +312,55 @@ func (b *ConformanceBrowser) Drive(ctx context.Context, index int, uri string) (
 		case ConformancePageUnknown:
 			if progress.observe(time.Now(), pageURL, false) {
 				return leg, fmt.Errorf("the flow beginning at '%s' stopped at '%s' (%q), a page the driver has no action for, and it did not change for %s",
+					uri, pageURL, b.title(), conformanceLegPatience)
+			}
+
+			time.Sleep(conformanceDriveInterval)
+		}
+	}
+}
+
+// Load navigates to uri and waits for the first page the driver recognizes without acting on it, so a leg which must
+// stop at Authelia's sign in form does not sign in. It returns once the sign in form, the consent decision form, an
+// Authelia error, or the conformance suite's callback is showing.
+func (b *ConformanceBrowser) Load(ctx context.Context, index int, uri string) (leg ConformanceLeg, err error) {
+	leg = ConformanceLeg{Index: index}
+
+	loaded := b.page.Timeout(conformancePageTimeout).WaitNavigation(proto.PageLifecycleEventNameDOMContentLoaded)
+
+	if err = b.session.doNavigate(b.page.Timeout(conformancePageTimeout), uri); err != nil {
+		return leg, fmt.Errorf("error navigating to '%s': %w", uri, err)
+	}
+
+	loaded()
+
+	progress := newConformanceProgress(conformanceLegPatience, time.Now())
+
+	for {
+		if ctx.Err() != nil {
+			return leg, fmt.Errorf("the page loaded from '%s' was not recognized, the last page was '%s': %w", uri, b.url(), ctx.Err())
+		}
+
+		pageURL := b.url()
+
+		switch ConformanceClassifyPage(pageURL, b.has(conformanceSelectorFirstFactor), b.has(conformanceSelectorConsent), b.hasAutheliaError()) {
+		case ConformancePageFirstFactor:
+			leg.FirstFactor = true
+
+			return leg, nil
+		case ConformancePageConsent:
+			leg.Consent = true
+
+			return leg, nil
+		case ConformancePageCallback:
+			return leg, nil
+		case ConformancePageAutheliaError:
+			leg.AutheliaError, leg.ErrorURL, leg.ErrorScreenshot = true, pageURL, b.screenshot()
+
+			return leg, nil
+		case ConformancePageUnknown:
+			if progress.observe(time.Now(), pageURL, false) {
+				return leg, fmt.Errorf("the page loaded from '%s' stopped at '%s' (%q), a page the driver has no action for, and it did not change for %s",
 					uri, pageURL, b.title(), conformanceLegPatience)
 			}
 
@@ -427,6 +472,46 @@ func (b *ConformanceBrowser) submitSignIn(ctx context.Context, pageURL string, a
 	}
 
 	return screenshot, nil
+}
+
+func (b *ConformanceBrowser) decideConsent(ctx context.Context, pageURL string, attempt int, reject bool, leg *ConformanceLeg) (err error) {
+	if reject {
+		if err = b.rejectConsent(ctx, pageURL, attempt); err != nil {
+			return err
+		}
+
+		leg.ConsentRejected = true
+
+		return nil
+	}
+
+	var (
+		reauthentication bool
+		screenshot       string
+	)
+
+	if reauthentication, screenshot, err = b.submitConsent(ctx, pageURL, attempt); err != nil {
+		return err
+	}
+
+	leg.Reauthentication = leg.Reauthentication || reauthentication
+	leg.LoginScreenshot = conformanceLatest(leg.LoginScreenshot, screenshot)
+
+	return nil
+}
+
+func (b *ConformanceBrowser) rejectConsent(ctx context.Context, pageURL string, attempt int) (err error) {
+	b.trace.Logf("Rejecting the consent decision form at '%s' (attempt %d)", pageURL, attempt)
+
+	if err = b.session.doClick(b.page, conformanceSelectorConsentDeny); err != nil {
+		return fmt.Errorf("error rejecting consent at '%s': %w", pageURL, err)
+	}
+
+	if err = b.session.doAwaitSubmitted(ctx, b.page, conformanceSelectorConsent, pageURL); err != nil {
+		return fmt.Errorf("error rejecting consent at '%s': %w", pageURL, err)
+	}
+
+	return nil
 }
 
 func (b *ConformanceBrowser) submitConsent(ctx context.Context, pageURL string, attempt int) (reauthentication bool, screenshot string, err error) {

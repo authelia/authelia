@@ -195,6 +195,61 @@ func TestShouldRaiseErrorWhenOIDCPKCEEnforceValueInvalid(t *testing.T) {
 }
 
 //nolint:gosec // Test Credentials.
+func TestShouldValidateOIDCSecurityProfile(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Provider string
+		Client   string
+		Errors   []string
+	}{
+		{"ShouldAllowEmpty", "", "", nil},
+		{"ShouldAllowValid", "fapi2", "fapi1_advanced", nil},
+		{"ShouldAllowNone", "none", "none", nil},
+		{"ShouldErrorInvalidProvider", "fapi3", "", []string{
+			"identity_providers: oidc: option 'security_profile' must be one of 'none', 'fapi1_baseline', 'fapi1_advanced', or 'fapi2' but it's configured as 'fapi3'",
+		}},
+		{"ShouldErrorInvalidClient", "", "fapi3", []string{
+			"identity_providers: oidc: clients: client 'example': option 'security_profile' must be one of 'none', 'fapi1_baseline', 'fapi1_advanced', or 'fapi2' but it's configured as 'fapi3'",
+		}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
+						IssuerPrivateKey: keyRSA2048,
+						SecurityProfile:  tc.Provider,
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{
+							{
+								ID:                  "example",
+								Secret:              tOpenIDConnectPlainTextClientSecret,
+								AuthorizationPolicy: policyTwoFactor,
+								RedirectURIs:        []string{"https://google.com"},
+								SecurityProfile:     tc.Client,
+							},
+						},
+					},
+				},
+			}
+
+			ValidateIdentityProviders(NewValidateCtx(), config, validator)
+
+			errs := validator.Errors()
+
+			require.Len(t, errs, len(tc.Errors))
+
+			for i, expected := range tc.Errors {
+				assert.EqualError(t, errs[i], expected)
+			}
+		})
+	}
+}
+
+//nolint:gosec // Test Credentials.
 func TestShouldValidateOIDCProviderStrategies(t *testing.T) {
 	testCases := []struct {
 		Name             string
@@ -6646,6 +6701,82 @@ func TestValidateLifespans(t *testing.T) {
 				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_grace_period' must be less than or equal to 10s but it's configured as '1m0s'",
 			},
 		},
+		{
+			"ShouldHandlePushedAuthorizationRequestMinimum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Second * 5,
+						},
+					},
+				},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldHandlePushedAuthorizationRequestJustBelowMaximum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Minute*10 - time.Second,
+						},
+					},
+				},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnPushedAuthorizationRequestNegative",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: -time.Second,
+						},
+					},
+				},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least 5s and less than 10m0s but it's configured as '-1s'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnPushedAuthorizationRequestBelowMinimum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Second * 4,
+						},
+					},
+				},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least 5s and less than 10m0s but it's configured as '4s'",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnPushedAuthorizationRequestAtMaximum",
+			&schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
+							PushedAuthorizationRequest: time.Minute * 10,
+						},
+					},
+				},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least 5s and less than 10m0s but it's configured as '10m0s'",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -8286,6 +8417,85 @@ func TestValidateOIDCClientAssertionJWTValidationHeader(t *testing.T) {
 
 			for i, err := range tc.errors {
 				assert.EqualError(t, validator.Errors()[i], err)
+			}
+		})
+	}
+}
+
+func TestSetOIDCDefaultsPushedAuthorizationRequestLifespan(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected time.Duration
+	}{
+		{"ShouldSetDefault", 0, time.Minute * 5},
+		{"ShouldKeepConfigured", time.Second * 15, time.Second * 15},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{PushedAuthorizationRequest: tc.have},
+					},
+				},
+			}
+
+			setOIDCDefaults(config)
+
+			assert.Equal(t, tc.expected, config.IdentityProviders.OIDC.Lifespans.PushedAuthorizationRequest)
+		})
+	}
+}
+
+func TestValidateOIDCClientRequestObjectJWTValidationHeader(t *testing.T) {
+	testCases := []struct {
+		name     string
+		allow    bool
+		alg      string
+		warnings []string
+	}{
+		{
+			name: "ShouldNotWarnWhenUnconfigured",
+			alg:  oidc.SigningAlgRSAPSSUsingSHA256,
+		},
+		{
+			name:  "ShouldNotWarnWhenUnsigned",
+			allow: true,
+			alg:   oidc.SigningAlgNone,
+		},
+		{
+			name:  "ShouldWarnWhenEmptyTypeAllowed",
+			allow: true,
+			alg:   oidc.SigningAlgRSAPSSUsingSHA256,
+			warnings: []string{
+				"identity_providers: oidc: clients: client 'test': option 'request_object_jwt_validation_header_allow_empty_type' is enabled which permits signed request objects that omit the JWT 'typ' header, this is insecure as explicit typing guards a request object against being confused with another JWT and should only be used when the client cannot be configured to send the 'typ' header",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                      "test",
+						RequestObjectSigningAlg: tc.alg,
+						RequestObjectJWTValidationHeaderAllowEmptyType: tc.allow,
+					},
+				},
+			}
+
+			validateOIDCClientRequestObjectJWTValidationHeader(0, config, validator)
+
+			assert.Empty(t, validator.Errors())
+			require.Len(t, validator.Warnings(), len(tc.warnings))
+
+			for i, warning := range tc.warnings {
+				assert.EqualError(t, validator.Warnings()[i], warning)
 			}
 		})
 	}

@@ -5,8 +5,11 @@
 package oidc
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 
@@ -42,6 +45,22 @@ func NewOpenIDConnectProvider(config *schema.Configuration, store storage.Provid
 	provider.Provider = oauthelia2.New(provider.Store, provider.Config)
 
 	provider.LoadHandlers(provider.Store)
+
+	var issuers []*url.URL
+
+	for _, cookie := range config.Session.Cookies {
+		if cookie.AutheliaURL == nil {
+			continue
+		}
+
+		if !slices.ContainsFunc(issuers, func(u *url.URL) bool { return u.String() == cookie.AutheliaURL.String() }) {
+			issuers = append(issuers, cookie.AutheliaURL)
+		}
+	}
+
+	if err = provider.ValidateSecurityProfiles(context.Background(), issuers...); err != nil {
+		return nil, fmt.Errorf("error occurred validating the security profiles: %w", err)
+	}
 
 	return provider, nil
 }
