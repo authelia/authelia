@@ -20,7 +20,7 @@
     "@eslint/js": "10.0.1",
     "@react-email/ui": "6.11.19",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@typescript-eslint/eslint-plugin": "8.75.0",
     "@typescript-eslint/parser": "8.75.0",
     "@typescript/native": "npm:typescript@7.0.2",
