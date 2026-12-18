@@ -35,7 +35,7 @@ func TestOpenIDConnectProviderMetadata(t *testing.T) {
 	assert.Equal(t, "", metadata.RegistrationEndpoint)
 
 	assert.Equal(t, []string{oidc.PKCEChallengeMethodSHA256}, metadata.CodeChallengeMethodsSupported)
-	assert.Equal(t, []string{oidc.ScopeAddress, oidc.ScopeEmail, oidc.ScopeGroups, oidc.ScopeOffline, oidc.ScopeOfflineAccess, oidc.ScopeOpenID, oidc.ScopePhone, oidc.ScopeProfile}, metadata.ScopesSupported)
+	assert.Equal(t, []string{oidc.ScopeAddress, oidc.ScopeEmail, oidc.ScopeGroups, oidc.ScopeOffline, oidc.ScopeOfflineAccess, oidc.ScopeOnlineAccess, oidc.ScopeOpenID, oidc.ScopePhone, oidc.ScopeProfile}, metadata.ScopesSupported)
 	assert.Equal(t, []string{oidc.ResponseModeFormPost, oidc.ResponseModeFormPostJWT, oidc.ResponseModeFragment, oidc.ResponseModeFragmentJWT, oidc.ResponseModeJWT, oidc.ResponseModeQuery, oidc.ResponseModeQueryJWT}, metadata.ResponseModesSupported)
 	assert.Equal(t, []string{oidc.ResponseTypeAuthorizationCodeFlow, oidc.ResponseTypeHybridFlowIDToken, oidc.ResponseTypeHybridFlowBoth, oidc.ResponseTypeHybridFlowToken, oidc.ResponseTypeImplicitFlowIDToken, oidc.ResponseTypeImplicitFlowBoth, oidc.ResponseTypeImplicitFlowToken}, metadata.ResponseTypesSupported)
 	assert.Equal(t, []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeClientCredentials, oidc.GrantTypeImplicit, oidc.GrantTypeRefreshToken, oidc.GrantTypeDeviceCode, oidc.GrantTypeTokenExchange}, metadata.GrantTypesSupported)
@@ -67,7 +67,7 @@ func TestOpenIDConnectProviderMetadata(t *testing.T) {
 	assert.Equal(t, oidc.EncryptionEncValuesSupported(), metadata.IDTokenEncryptionEncValuesSupported)
 
 	assert.NotContains(t, metadata.ClaimsSupported, oidc.ClaimAuthenticationContextClassReference)
-	assert.NotContains(t, metadata.ClaimsSupported, oidc.ClaimSessionID)
+	assert.Contains(t, metadata.ClaimsSupported, oidc.ClaimSessionID)
 	assert.Contains(t, metadata.ClaimsSupported, oidc.ClaimEmailAlts)
 	assert.Contains(t, metadata.ClaimsSupported, oidc.ClaimAccessTokenHash)
 	assert.Contains(t, metadata.ClaimsSupported, oidc.ClaimCodeHash)

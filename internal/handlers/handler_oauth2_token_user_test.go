@@ -98,6 +98,7 @@ func TestOAuth2TokenPOSTRefreshUserState(t *testing.T) {
 
 				setupTestOIDCProvider(t, mock, config)
 				setupTestOIDCSessionStore(t, mock)
+				setupTestOIDCSessionIDStore(t, mock)
 
 				mock.StorageMock.EXPECT().
 					LoadOAuth2RefreshTokenSessionState(gomock.Any(), gomock.Any()).
@@ -547,6 +548,7 @@ func setupTestOAuth2TokenUserAuthorizationCode(t *testing.T, mock *mocks.MockAut
 	setupTestOIDCSessionStore(t, mock)
 	setupTestOIDCConsentStore(t, mock)
 	setupTestOIDCSubjectStore(t, mock)
+	setupTestOIDCSessionIDStore(t, mock)
 	setupTestOIDCUserDetails(t, mock)
 
 	code := mustGetTestOIDCAuthorizationCode(t, mock, newTestOIDCAuthorizationValues())
@@ -578,6 +580,7 @@ func setupTestOAuth2TokenUserRefreshToken(t *testing.T, mock *mocks.MockAuthelia
 	setupTestOIDCProvider(t, mock, withTestOIDCClients(config(schema.IdentityProvidersOpenIDConnectPolicy{DefaultPolicy: "one_factor"}), []schema.IdentityProvidersOpenIDConnectClient{client}))
 	setupTestOIDCSessionStore(t, mock)
 	setupTestOIDCSubjectStore(t, mock)
+	setupTestOIDCSessionIDStore(t, mock)
 	setupTestOIDCUserDetails(t, mock)
 
 	mock.StorageMock.EXPECT().
@@ -660,6 +663,7 @@ func setupTestOAuth2TokenUserDeviceCode(t *testing.T, mock *mocks.MockAutheliaCt
 	setupTestOIDCDeviceCodeStore(t, mock)
 	setupTestOIDCSessionStore(t, mock)
 	setupTestOIDCSubjectStore(t, mock)
+	setupTestOIDCSessionIDStore(t, mock)
 	setupTestOIDCUserDetails(t, mock)
 
 	rwd, rd := newTestOAuth2Request(t, fasthttp.MethodPost, testOIDCDeviceAuthorizationEndpoint, url.Values{

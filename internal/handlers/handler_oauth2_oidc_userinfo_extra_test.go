@@ -43,6 +43,7 @@ func TestOpenIDConnectUserinfoExtra(t *testing.T) {
 		setupTestOIDCProvider(t, mock, config)
 		setupTestOIDCSessionStore(t, mock)
 		setupTestOIDCSubjectStore(t, mock)
+		setupTestOIDCSessionIDStore(t, mock)
 		setupTestOIDCUserDetails(t, mock)
 
 		subject := mustGetTestOIDCSubject(t, mock, testOIDCAuthorizationCodeID)
@@ -337,6 +338,7 @@ func TestOpenIDConnectUserinfoClaimsErrors(t *testing.T) {
 
 			setupTestOIDCProvider(t, mock, config)
 			setupTestOIDCSessionStore(t, mock)
+			setupTestOIDCSessionIDStore(t, mock)
 			setupTestOIDCConsentStore(t, mock)
 
 			identifier := model.UserOpaqueIdentifier{Service: "openid", Username: testUsername, Identifier: uuid.Must(uuid.NewRandom())}

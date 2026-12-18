@@ -391,6 +391,21 @@ const (
 		"the redirect uri '%s' which uses the private-use uri scheme '%s' but only native applications receive " +
 		"authorization responses this way so option 'application_type' should be configured as 'native'"
 
+	errFmtOIDCClientPostLogoutRedirectURIHas          = errFmtOIDCClientOption + "'post_logout_redirect_uris' has "
+	errFmtOIDCClientPostLogoutRedirectURICantBeParsed = errFmtOIDCClientPostLogoutRedirectURIHas +
+		"an invalid value: post logout redirect uri '%s' could not be parsed: %v"
+	errFmtOIDCClientPostLogoutRedirectURIAbsolute = errFmtOIDCClientPostLogoutRedirectURIHas +
+		"an invalid value: post logout redirect uri '%s' must have a scheme but it's absent"
+	errFmtOIDCClientPostLogoutRedirectURIFragment = errFmtOIDCClientPostLogoutRedirectURIHas +
+		"an invalid value: post logout redirect uri '%s' must not have a fragment component"
+	errFmtOIDCClientPostLogoutRedirectURILogoutResponseParameter = errFmtOIDCClientPostLogoutRedirectURIHas +
+		"an invalid value: post logout redirect uri '%s' must not include the logout response parameter '%s' in the query"
+	errFmtOIDCClientPostLogoutRedirectURIScheme = errFmtOIDCClientPostLogoutRedirectURIHas +
+		"an invalid value: post logout redirect uri '%s' must not use the '%s' scheme"
+	errFmtOIDCClientPostLogoutRedirectURIPublicHTTP = errFmtOIDCClientPostLogoutRedirectURIHas +
+		"an invalid value: post logout redirect uri '%s' must not use the 'http' scheme when option 'public' is true " +
+		"as this scheme is only permitted for the openid connect confidential client type"
+
 	errFmtOIDCClientRequestURIHas          = errFmtOIDCClientOption + "'request_uris' has "
 	errFmtOIDCClientRequestURICantBeParsed = errFmtOIDCClientRequestURIHas +
 		"an invalid value: request uri '%s' could not be parsed: %v"
@@ -621,7 +636,7 @@ const (
 	errFmtOIDCClientInvalidResponseTypeGrantTypeMissing = errFmtOIDCClientOption +
 		"'grant_types' must include %s when option 'response_types' includes '%s'"
 	errFmtOIDCClientInvalidGrantTypeRefresh = errFmtOIDCClientOption +
-		"'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' scope"
+		"'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' or 'online_access' scope"
 	errFmtOIDCClientInvalidGrantTypePublic = errFmtOIDCClientOption + "'grant_types' " +
 		"should only have the '%s' value if it is of the confidential client type but it's of the public client type"
 	errFmtOIDCClientInvalidGrantTypeAuthMethodNone = errFmtOIDCClientOption + "'grant_types' " +
@@ -974,6 +989,7 @@ const (
 	attrOIDCGrantTypes                     = "grant_types"
 	attrOIDCRedirectURIs                   = "redirect_uris"
 	attrOIDCRequestURIs                    = "request_uris"
+	attrOIDCPostLogoutRedirectURIs         = "post_logout_redirect_uris"
 	attrOIDCAudience                       = "audience"
 	attrOIDCResource                       = "resource"
 	attrOIDCIntrospectionAudience          = "introspection_audience"
@@ -1041,13 +1057,15 @@ var (
 )
 
 var (
-	validOIDCCORSEndpoints = []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo}
+	validOIDCClientPostLogoutRedirectURIForbiddenSchemes = []string{"javascript", "vbscript", "data", "blob", "file"}
+
+	validOIDCCORSEndpoints = []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo, oidc.EndpointEndSession}
 
 	validOIDCReservedClaims                  = []string{oidc.ClaimJWTID, oidc.ClaimAuthorizedParty, oidc.ClaimClientIdentifier, oidc.ClaimScope, oidc.ClaimScopeNonStandard, oidc.ClaimIssuer, oidc.ClaimSubject, oidc.ClaimAudience, oidc.ClaimSessionID, oidc.ClaimStateHash, oidc.ClaimCodeHash, oidc.ClaimIssuedAt, oidc.ClaimUpdatedAt, oidc.ClaimNotBefore, oidc.ClaimExpirationTime, oidc.ClaimAuthenticationTime, oidc.ClaimAuthenticationMethodsReference, oidc.ClaimAuthenticationContextClassReference, oidc.ClaimNonce}
 	validOIDCReservedCustomizableScopes      = []string{oidc.ScopeAutheliaPAM}
 	validOIDCReservedIDTokenClaims           = []string{oidc.ClaimJWTID, oidc.ClaimAuthorizedParty, oidc.ClaimScope, oidc.ClaimIssuer, oidc.ClaimSubject, oidc.ClaimAudience, oidc.ClaimSessionID, oidc.ClaimStateHash, oidc.ClaimCodeHash, oidc.ClaimIssuedAt, oidc.ClaimNotBefore, oidc.ClaimExpirationTime, oidc.ClaimAuthenticationTime, oidc.ClaimAuthenticationMethodsReference, oidc.ClaimAuthenticationContextClassReference, oidc.ClaimNonce}
 	validOIDCClientClaims                    = []string{oidc.ClaimFullName, oidc.ClaimGivenName, oidc.ClaimFamilyName, oidc.ClaimMiddleName, oidc.ClaimNickname, oidc.ClaimPreferredUsername, oidc.ClaimProfile, oidc.ClaimPicture, oidc.ClaimWebsite, oidc.ClaimEmail, oidc.ClaimEmailVerified, oidc.ClaimGender, oidc.ClaimBirthdate, oidc.ClaimZoneinfo, oidc.ClaimLocale, oidc.ClaimPhoneNumber, oidc.ClaimPhoneNumberVerified, oidc.ClaimAddress, oidc.ClaimGroups, oidc.ClaimEmailAlts, oidc.ClaimRequestedAt, oidc.ClaimUpdatedAt}
-	validOIDCClientScopes                    = []string{oidc.ScopeOpenID, oidc.ScopeEmail, oidc.ScopeProfile, oidc.ScopeAddress, oidc.ScopePhone, oidc.ScopeGroups, oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeAutheliaBearerAuthz, oidc.ScopeBoundKey}
+	validOIDCClientScopes                    = []string{oidc.ScopeOpenID, oidc.ScopeEmail, oidc.ScopeProfile, oidc.ScopeAddress, oidc.ScopePhone, oidc.ScopeGroups, oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeOnlineAccess, oidc.ScopeAutheliaBearerAuthz, oidc.ScopeBoundKey}
 	validOIDCClientConsentModes              = []string{auto, oidc.ClientConsentModeImplicit.String(), oidc.ClientConsentModeExplicit.String(), oidc.ClientConsentModePreConfigured.String()}
 	validOIDCClientResponseModes             = []string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery, oidc.ResponseModeFragment, oidc.ResponseModeJWT, oidc.ResponseModeFormPostJWT, oidc.ResponseModeQueryJWT, oidc.ResponseModeFragmentJWT}
 	validOIDCClientResponseTypes             = []string{oidc.ResponseTypeAuthorizationCodeFlow, oidc.ResponseTypeImplicitFlowIDToken, oidc.ResponseTypeImplicitFlowToken, oidc.ResponseTypeImplicitFlowBoth, oidc.ResponseTypeHybridFlowIDToken, oidc.ResponseTypeHybridFlowToken, oidc.ResponseTypeHybridFlowBoth}

@@ -364,7 +364,10 @@ func TestOIDCConformanceFAPIComposeFiles(t *testing.T) {
 	}
 }
 
-var conformanceFAPIAcceptedWarnings = map[string]string{}
+var conformanceFAPIAcceptedWarnings = map[string]string{
+	// CheckForUnexpectedClaimsInIdToken (OIDCC-5.1).
+	"fapi2-security-profile-final-test-claims-parameter-identity-claims": "The ID Token carries the sid claim defined by OpenID Connect Front-Channel Logout 1.0 and Back-Channel Logout 1.0, which the suite does not recognize as a known claim",
+}
 
 // OIDCConformanceFAPISuite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile,
 // FAPI 2.0 Message Signing and FAPI 1.0 Advanced plans against Authelia.
