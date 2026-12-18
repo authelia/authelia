@@ -332,7 +332,9 @@ A fifth cookie, the user agent state cookie, uses the configured name with the p
 It holds a keyed hash which changes when the user signs in or out, which the check session iframe compares to determine
 if the login state changed. It is always issued with a SameSite value of None and is readable by scripts of the Authelia
 host, as the iframe is loaded by other sites. It can't be used to identify the session or the user, or to access the
-session, and it's replaced rather than removed when the user signs out.
+session, and it's replaced rather than removed when the user signs out. See the
+[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md#session-management) guide
+for how it's used.
 
 The session cookie is replaced whenever the authentication level of the session changes, such as after each
 authentication step. The previous session cookie stops working as soon as it's replaced, so a browser which never
