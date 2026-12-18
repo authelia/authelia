@@ -1775,11 +1775,20 @@ a time and each waits for the one before it. This must be at least 1.
 ### session_management
 
 Configures [OpenID Connect Session Management 1.0], which is described in
-[Session Management](../../../integration/openid-connect/introduction.md#session-management) along with its limitations.
+[Session Management](../../../integration/openid-connect/openid-connect-1.0-sessions.md#session-management) along with
+its limitations.
 
 #### enabled
 
 {{< confkey type="boolean" default="false" required="no" >}}
+
+{{< callout context="caution" title="Discouraged" icon="outline/alert-triangle" >}}
+Session Management is discouraged as it may not function in browsers which block third-party cookies. Clients should use
+[Back-Channel Logout](clients.md#backchannel_logout_uri) and
+[RP-Initiated Logout](clients.md#post_logout_redirect_uris) instead, and this option should only be enabled for a client
+which requires it and supports neither. See the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+{{< /callout >}}
 
 Enables [OpenID Connect Session Management 1.0], which allows a client to detect that the login state of the End-User
 changed. Enabling this has the following effects:
@@ -1792,7 +1801,8 @@ changed. Enabling this has the following effects:
 - Authorization responses include the `session_state` parameter when the `openid` scope is requested, unless the
   `redirect_uri` has no host, such as the private-use redirect URI `com.example.app:/callback`.
 
-Browsers which block third-party cookies prevent this from functioning for clients on a different site to Authelia.
+Browsers which block third-party cookies prevent this from functioning for clients on a different site to Authelia,
+see the [limitations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#limitations).
 
 ### clients
 
