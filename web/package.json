@@ -76,7 +76,7 @@
     "@vitest/coverage-istanbul": "5.1.2",
     "@vitest/ui": "5.1.2",
     "eslint": "10.17.0",
-    "eslint-config-prettier": "10.1.9",
+    "eslint-config-prettier": "10.2.0",
     "eslint-formatter-rdjson": "1.0.6",
     "eslint-formatter-visualstudio": "9.0.1",
     "eslint-import-resolver-typescript": "4.4.6",
