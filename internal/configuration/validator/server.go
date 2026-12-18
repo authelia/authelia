@@ -43,6 +43,23 @@ func ValidateServerTLS(config *schema.Configuration, validator *schema.StructVal
 	for _, clientCertPath := range config.Server.TLS.ClientCertificates {
 		validateServerTLSFileExists("client_certificates", clientCertPath, validator)
 	}
+
+	validateServerTLSClientAuthentication(config, validator)
+}
+
+func validateServerTLSClientAuthentication(config *schema.Configuration, validator *schema.StructValidator) {
+	switch config.Server.TLS.ClientAuthentication {
+	case "":
+		config.Server.TLS.ClientAuthentication = schema.DefaultServerConfiguration.TLS.ClientAuthentication
+	case schema.ServerTLSClientAuthenticationRequire, schema.ServerTLSClientAuthenticationRequest:
+		return
+	case schema.ServerTLSClientAuthenticationVerifyIfGiven:
+		if len(config.Server.TLS.ClientCertificates) == 0 {
+			validator.Push(errors.New(errFmtServerTLSClientAuthenticationNoCerts))
+		}
+	default:
+		validator.Push(fmt.Errorf(errFmtServerTLSClientAuthentication, utils.StringJoinOr(validServerTLSClientAuthentications), config.Server.TLS.ClientAuthentication))
+	}
 }
 
 func validateServerTLSFileExists(name, path string, validator *schema.StructValidator) {

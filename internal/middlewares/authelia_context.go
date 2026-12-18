@@ -673,11 +673,7 @@ func (ctx *AutheliaCtx) GetOrigin() (origin *url.URL, err error) {
 
 // IssuerURL returns the expected Issuer.
 func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
-	issuerURL = &url.URL{
-		Scheme: strings.ToLower(string(ctx.XForwardedProto())),
-		Host:   strings.ToLower(string(ctx.GetXForwardedHost())),
-		Path:   ctx.BasePath(),
-	}
+	issuerURL = ctx.newIssuerURL(string(ctx.XForwardedProto()), string(ctx.GetXForwardedHost()))
 
 	if len(issuerURL.Host) == 0 {
 		return nil, ErrMissingXForwardedHost
@@ -696,6 +692,10 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 		return nil, fmt.Errorf("invalid X-Forwarded-Proto header value '%s'", issuerURL.Scheme)
 	}
 
+	if alias := ctx.getMTLSEndpointAliasIssuer(issuerURL); alias != nil {
+		issuerURL = alias
+	}
+
 	cookie := ctx.GetCookieConfigFromAutheliaURL(issuerURL)
 
 	if cookie.Domain == "" {
@@ -709,6 +709,32 @@ func (ctx *AutheliaCtx) IssuerURL() (issuerURL *url.URL, err error) {
 	}
 
 	return issuerURL, nil
+}
+
+func (ctx *AutheliaCtx) newIssuerURL(scheme, host string) (issuerURL *url.URL) {
+	return &url.URL{
+		Scheme: strings.ToLower(scheme),
+		Host:   strings.ToLower(host),
+		Path:   ctx.BasePath(),
+	}
+}
+
+func (ctx *AutheliaCtx) getMTLSEndpointAliasIssuer(requestURL *url.URL) (issuerURL *url.URL) {
+	if ctx.Configuration.IdentityProviders.OIDC == nil || !ctx.Configuration.IdentityProviders.OIDC.MTLS.Enabled {
+		return nil
+	}
+
+	for _, alias := range ctx.Configuration.IdentityProviders.OIDC.MTLS.EndpointAliases {
+		if alias.URL == nil || alias.Issuer == nil {
+			continue
+		}
+
+		if strings.EqualFold(alias.URL.Host, requestURL.Host) {
+			return ctx.newIssuerURL(alias.Issuer.Scheme, alias.Issuer.Host)
+		}
+	}
+
+	return nil
 }
 
 // IsNavigation returns true if the request is a top-level browser navigation. The Fetch Metadata request headers are

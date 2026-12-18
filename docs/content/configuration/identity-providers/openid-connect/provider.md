@@ -83,9 +83,11 @@ identity_providers:
     discovery_signed_response_alg: 'none'
     discovery_signed_response_key_id: ''
     require_pushed_authorization_requests: false
+    require_pushed_authorization_requests_redirect_uri: false
     require_signed_request_object: false
     audience_strategy: 'exact'
     resource_strategy: 'exact'
+    security_profile: 'none'
     enable_client_assertion_legacy_audience: false
     enable_rsa1_5_key_management: false
     enable_access_token_uri_query_parameter: false
@@ -110,6 +112,7 @@ identity_providers:
       refresh_token: '90m'
       refresh_token_maximum: 0
       refresh_token_grace_period: 0
+      pushed_authorization_request: '5m'
     token_exchange:
       max_actor_chain_depth: 8
       token_types:
@@ -140,6 +143,7 @@ identity_providers:
           subject_client_id: 'rs-sso'
           claims_policy: ''
           jwt_dpop_supported: false
+          mtls_supported: false
       trusted_issuers:
         - issuer: 'https://idp.example.com'
           jwks_uri: 'https://idp.example.com/jwks.json'
@@ -184,6 +188,16 @@ identity_providers:
         - 'PS512'
         - 'Ed25519'
         - 'EdDSA'
+    mtls:
+      enabled: false
+      enforced: false
+      strict_refresh_token_binding: false
+      implementation: ''
+      trust_anchors: ''
+      intermediates: ''
+      endpoint_aliases:
+        - issuer: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'
+          url: 'https://mtls.{{< sitevar name="domain" nojs="example.com" >}}'
     cors:
       endpoints:
         - 'token'
@@ -476,6 +490,14 @@ Web Token is stored in the `signed_metadata` value using the compact encoding.
 
 When enabled all authorization requests must use the [Pushed Authorization Requests] flow.
 
+### require_pushed_authorization_requests_redirect_uri
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+When enabled every [Pushed Authorization Requests] request must include the `redirect_uri` parameter, even when the
+client has only a single registered redirect URI. This is required by the FAPI 2.0 Security Profile. This applies to
+every client of the Issuer.
+
 ### require_signed_request_object
 
 {{< confkey type="boolean" default="false" required="no" >}}
@@ -525,6 +547,23 @@ against the client [resource](clients.md#resource). This can be overridden for i
 Neither the `prefix` nor the `wildcard` strategy matches a requested resource which contains a dot segment, an encoded
 slash, or a fragment. The `prefix` strategy additionally requires the scheme, host, and query to be identical and never
 matches a requested resource which contains userinfo.
+
+### security_profile
+
+{{< confkey type="string" default="none" required="no" >}}
+
+The security profile clients are held to by default. A client may override it with the client
+[security_profile](clients.md#security_profile) option, and the value `none` opts a client out.
+
+|      Value       | Description                                        |
+| :--------------: | :------------------------------------------------- |
+|      `none`      | Clients are not held to a security profile.        |
+| `fapi1_baseline` | Clients are held to FAPI 1.0 Baseline.             |
+| `fapi1_advanced` | Clients are held to FAPI 1.0 Advanced.             |
+|     `fapi2`      | Clients are held to the FAPI 2.0 Security Profile. |
+
+The registrations of the clients held to a profile are checked at startup. See the
+[Security Profiles](../../../integration/openid-connect/security-profiles.md) integration guide for details.
 
 ### enable_client_assertion_legacy_audience
 
@@ -785,6 +824,20 @@ The default maximum lifetime of an authorize code.
 {{< confkey type="string,integer" syntax="duration" default="10 minutes" required="no" >}}
 
 The default maximum lifetime of an device code.
+
+#### pushed_authorization_request
+
+{{< confkey type="string,integer" syntax="duration" default="5 minutes" required="no" >}}
+
+The maximum lifetime of a [Pushed Authorization Request](https://datatracker.ietf.org/doc/html/rfc9126), returned to the
+client as `expires_in`. It must be at least `5 seconds` and less than `10 minutes`, which is the limit set by the
+[FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2).
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The lifetime is measured from when the client pushes the request and is not extended while the user signs in. A user who
+takes longer than this to sign in, including any second factor, has to start again from the client. Lowering this value
+is not recommended.
+{{< /callout >}}
 
 #### custom
 
@@ -1060,6 +1113,7 @@ identity_providers:
           subject_client_id: 'rs-sso'
           claims_policy: 'rs-claims'
           jwt_dpop_supported: false
+          mtls_supported: false
 ```
 
 ##### issuer
@@ -1120,6 +1174,16 @@ Determines if the Resource Authorization Server supports the `urn:ietf:params:oa
 DPoP bound grants. When [dpop](#dpop) is enabled and the token exchange request carries a DPoP proof, the grant is bound
 to the key of the proof. When this option is `false` such a request is refused with `invalid_request` rather than being
 issued an unbound grant. This option has no effect when [dpop](#dpop) is not enabled.
+
+##### mtls_supported
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Determines if the Resource Authorization Server supports client certificate bound grants, i.e. it enforces the
+`x5t#S256` confirmation of the grant. When [mtls](#mtls) is enabled and the token exchange request must be bound to the
+client certificate, the grant is bound to that certificate. When this option is `false` such a request is refused with
+`invalid_request`, as a server which ignores the confirmation would issue unbound tokens. This option has no effect when
+[mtls](#mtls) is not enabled or when the grant is bound to a DPoP key instead.
 
 #### trusted_issuers
 
@@ -1372,7 +1436,9 @@ deployments which expect a high request rate with `DPoP` bound Access Tokens sho
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables Demonstrating Proof of Possession functionality.
+Enables Demonstrating Proof of Possession functionality. Disabling it causes tokens and grants which are already bound
+by it to be rejected, with `invalid_grant` at the token endpoint, `invalid_token` when used as a bearer credential, and
+as inactive at the introspection endpoint.
 
 #### enforced
 
@@ -1485,6 +1551,115 @@ The following values are permitted: `RS256`, `RS384`, `RS512`, `ES256`, `ES384`,
 Deployments which must comply with [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)
 should restrict this to `PS256`, `ES256`, and `Ed25519` (or its deprecated `EdDSA` identifier), as that profile does
 not permit any other algorithms.
+
+### mtls
+
+Configures the [RFC8705](https://datatracker.ietf.org/doc/html/rfc8705) Mutual-TLS characteristics of this issuer,
+which are Mutual-TLS client authentication (the `tls_client_auth` and `self_signed_tls_client_auth` client
+authentication methods) and certificate-bound Access Tokens. See the
+[OAuth 2.0 Mutual-TLS Client Authentication and Binding](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) integration guide for an explanation of
+these features, the trust model, and the configuration of each proxy.
+
+{{< callout context="danger" title="Security Notice" icon="outline/alert-octagon" >}}
+When a reverse proxy terminates TLS, Authelia trusts the certificate header forwarded by a trusted proxy as the client's
+certificate. Every proxy must overwrite or remove the certificate headers on every route which reaches Authelia, and
+not only on the Mutual-TLS host. See the [Trust Model](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#trust-model) and
+[Proxy Configuration](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#proxy-configuration) sections of the integration guide.
+{{< /callout >}}
+
+The certificate is obtained in [proxy mode](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#proxy-mode) when the [implementation](#implementation) option is
+configured, and in [connection mode](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#connection-mode) from Authelia's own TLS listener otherwise.
+
+#### enabled
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enables Mutual-TLS functionality. Disabling it causes tokens and grants which are already bound by it to be rejected,
+with `invalid_grant` at the token endpoint, `invalid_token` when used as a bearer credential, and as inactive at the
+introspection endpoint.
+
+#### enforced
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enforces certificate-bound Access Tokens for all clients. This option can't be enabled at the same time as the
+`enforced` option of [dpop](#dpop). Configuration validation fails if this option is enabled while [enabled](#enabled-2)
+is disabled. See the [integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#certificate-bound-tokens).
+
+#### strict_refresh_token_binding
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Requires the certificate-bound Refresh Tokens of confidential clients to only be redeemed with the certificate they are
+bound to, instead of being re-bound to the certificate presented with the refresh request. Configuration validation
+fails if this option is enabled while [enabled](#enabled-2) is disabled. See the
+[integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#refresh-token-binding).
+
+#### implementation
+
+{{< confkey type="string" required="no" >}}
+
+The TLS terminating proxy implementation which forwards the client certificate in headers. When empty Authelia is in
+connection mode, which requires Authelia to [serve TLS](../../miscellaneous/server.md#tls) with the
+[client_authentication](../../miscellaneous/server.md#client_authentication) option configured as `verify_if_given` or
+`request`. Valid values are `rfc9440`, `nginx`, `envoy`, `caddy`, `traefik`, and `haproxy`. The header names are
+determined by the implementation and can't be configured, see the [integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#proxy-mode) for the headers
+of each value.
+
+This option always requires [trusted_proxies](../../miscellaneous/server.md#trusted_proxies) to be enabled, and
+requires at least one of its networks to be configured unless Authelia listens on a unix socket.
+
+#### trust_anchors
+
+{{< confkey type="string" required="situational" >}}
+
+The PEM encoded certificates which are trusted to issue client certificates for the `tls_client_auth` method. Without
+this option the `tls_client_auth` method is unavailable, and any client configured to use it fails validation, unless
+Authelia is in connection mode with the [client_authentication](../../miscellaneous/server.md#client_authentication)
+option configured as `verify_if_given` and [client_certificates](../../miscellaneous/server.md#client_certificates)
+configured. See the [integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#pki-client-authentication).
+
+```yaml {title="configuration.yml"}
+identity_providers:
+  oidc:
+    mtls:
+      trust_anchors: |
+        -----BEGIN CERTIFICATE-----
+        MIIC...
+        -----END CERTIFICATE-----
+```
+
+#### intermediates
+
+{{< confkey type="string" required="situational" >}}
+
+The PEM encoded intermediate certificates used to build the chain of a client certificate for the `tls_client_auth`
+method. These are required when using the `nginx` or `caddy` [implementation](#implementation) as these proxies forward
+only the leaf certificate. See the [integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#pki-client-authentication).
+
+#### endpoint_aliases
+
+{{< confkey type="list(object)" required="no" >}}
+
+A list of Mutual-TLS endpoint aliases which are advertised in the `mtls_endpoint_aliases` discovery metadata value. It is
+strongly recommended to use a dedicated hostname for the Mutual-TLS endpoints, so that browsers are never asked to
+present a certificate. Configuration validation fails if this option is configured while [enabled](#enabled-2) is
+disabled. See the [integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#endpoint-aliases) for the behavior of an alias host.
+
+##### issuer
+
+{{< confkey type="string" required="yes" >}}
+
+The `authelia_url` of a [session cookie](../../session/introduction.md#authelia_url) which is the issuer the alias
+applies to. It must be an absolute URL with the `https` scheme.
+
+##### url
+
+{{< confkey type="string" required="yes" >}}
+
+The base URL of the alias. It must be an absolute URL with the `https` scheme, must have no path, must be unique, and
+must not have the same host as the `authelia_url` of any session cookie. A request is only treated as an alias request
+when its host matches the host of this URL exactly, including any port, as forwarded by the proxy.
 
 ### cors
 

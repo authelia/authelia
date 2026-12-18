@@ -605,7 +605,13 @@ func handleVerifyGETAuthorizationBearer(ctx AuthzContext, authn *Authn, object *
 
 	proofs := ctx.GetRequestHeaderValues(headerDPoP)
 
-	if username, clientID, ccs, level, err = handleVerifyGETAuthorizationBearerIntrospection(ctx, ctx.GetProviders().OpenIDConnect, authn, object, proofs); err != nil {
+	var certificates [][]byte
+
+	if header := ctx.GetProviders().OpenIDConnect.GetMTLSClientCertificateHeader(ctx); header != "" {
+		certificates = ctx.GetRequestHeaderValues([]byte(header))
+	}
+
+	if username, clientID, ccs, level, err = handleVerifyGETAuthorizationBearerIntrospection(ctx, ctx.GetProviders().OpenIDConnect, authn, object, proofs, certificates); err != nil {
 		return nil, "", false, authentication.NotAuthenticated, err
 	}
 
@@ -706,7 +712,35 @@ func handleVerifyGETAuthorizationBearerDPoP(ctx context.Context, provider AuthzB
 	return fmt.Errorf("error validating the dpop proof: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
 }
 
-func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provider AuthzBearerIntrospectionProvider, authn *Authn, object *authorization.Object, proofs [][]byte) (username, clientID string, ccs bool, level authentication.Level, err error) {
+func handleVerifyGETAuthorizationBearerMTLS(ctx context.Context, provider AuthzBearerIntrospectionProvider, osession *oidc.Session, values [][]byte) (err error) {
+	x5t := osession.GetClientCertificateSHA256Thumbprint()
+
+	if x5t == "" {
+		if !provider.GetMTLSEnforce(ctx) {
+			return nil
+		}
+
+		err = errorsx.WithStack(oauthelia2.ErrInvalidToken.
+			WithHint("The credential used to authenticate the request is not bound to a client certificate.").
+			WithDebug("Mutual-TLS is enforced, so every credential presented to authenticate a request must be bound to a client certificate, but this credential records no binding."))
+
+		return fmt.Errorf("error validating the client certificate binding: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
+	}
+
+	header := provider.GetMTLSClientCertificateHeader(ctx)
+
+	if header == "" {
+		err = errorsx.WithStack(oauthelia2.ErrInvalidToken.
+			WithHint("The access token is bound to a client certificate which cannot be verified at this endpoint.").
+			WithDebug("The access token is bound to a client certificate but no trusted proxy client certificate header is configured, and the connection to this endpoint is not the client's."))
+	} else if _, err = oauthelia2.ValidateClientCertificateBinding(oidc.NewMTLSResourceRequest(header, values), header, x5t); err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("error validating the client certificate binding: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
+}
+
+func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provider AuthzBearerIntrospectionProvider, authn *Authn, object *authorization.Object, proofs, certificates [][]byte) (username, clientID string, ccs bool, level authentication.Level, err error) {
 	var (
 		use       oauthelia2.TokenUse
 		requester oauthelia2.AccessRequester
@@ -741,6 +775,10 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 	}
 
 	if err = handleVerifyGETAuthorizationBearerDPoP(ctx, provider, authn, object, osession, proofs); err != nil {
+		return "", "", false, authentication.NotAuthenticated, err
+	}
+
+	if err = handleVerifyGETAuthorizationBearerMTLS(ctx, provider, osession, certificates); err != nil {
 		return "", "", false, authentication.NotAuthenticated, err
 	}
 

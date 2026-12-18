@@ -62,14 +62,21 @@ type oidcConformanceClients struct {
 	IdentityProviders struct {
 		OIDC struct {
 			Clients []schema.IdentityProvidersOpenIDConnectClient `yaml:"clients"`
+			MTLS    *oidcConformanceMTLS                          `yaml:"mtls,omitempty"`
 		} `yaml:"oidc"`
 	} `yaml:"identity_providers"`
 
 	AuthenticationBackend struct {
 		ExternalIdentity struct {
 			Providers []schema.AuthenticationBackendExternalIdentityProvider `yaml:"providers"`
-		} `yaml:"external_identity"`
-	} `yaml:"authentication_backend"`
+		} `yaml:"external_identity,omitempty"`
+	} `yaml:"authentication_backend,omitempty"`
+}
+
+// oidcConformanceMTLS is the part of the mutual TLS configuration the plans generate, which is merged with the rest of it
+// in the configuration of the suite.
+type oidcConformanceMTLS struct {
+	TrustAnchors string `yaml:"trust_anchors"`
 }
 
 func oidcConformanceGenerate() (err error) {
@@ -153,9 +160,13 @@ func oidcConformanceRelease(commit, branch, pullRequest, header string) string {
 }
 
 func oidcConformanceComposeFiles(mongodbHost string) (files []string) {
+	return oidcConformanceComposeFilesWith("internal/suites/OIDCConformance/compose.yml", mongodbHost)
+}
+
+func oidcConformanceComposeFilesWith(compose, mongodbHost string) (files []string) {
 	files = []string{
 		"internal/suites/compose.yml",
-		"internal/suites/OIDCConformance/compose.yml",
+		compose,
 		"internal/suites/example/compose/authelia/compose.backend.{}.yml",
 		"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 		"internal/suites/example/compose/nginx/backend/compose.yml",
@@ -221,8 +232,8 @@ func oidcConformanceWriteJSON(path string, value any) (err error) {
 	return json.NewEncoder(f).Encode(value)
 }
 
-func oidcConformanceReadPlans() (plans []OIDCConformancePlanFile, err error) {
-	data, err := os.ReadFile(SuiteTmpPath(oidcConformancePlansFile))
+func oidcConformanceReadPlans(file string) (plans []OIDCConformancePlanFile, err error) {
+	data, err := os.ReadFile(SuiteTmpPath(file))
 	if err != nil {
 		return nil, fmt.Errorf("error reading the generated conformance plans, was the suite set up?: %w", err)
 	}

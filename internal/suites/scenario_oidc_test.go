@@ -109,7 +109,7 @@ func (s *OIDCScenario) TestShouldAuthorizeAccessToOIDCApp() {
 
 	// Verify that the app is showing the info related to the user stored in the JWT token.
 
-	rAuthCodeURL := regexp.MustCompile(`/oauth2/callback\?code=authelia_ac_([^&=]+)&iss=https%3A%2F%2Flogin\.example\.com%3A8080&scope=openid\+profile\+email\+groups&state=random-string-here$`)
+	rAuthCodeURL := regexp.MustCompile(`/oauth2/callback\?code=authelia_ac_([^&=]+)&iss=https%3A%2F%2Flogin\.example\.com%3A8080&state=random-string-here$`)
 	rUUID := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	rInteger := regexp.MustCompile(`^\d+$`)
 	rBoolean := regexp.MustCompile(`^(true|false)$`)
@@ -126,7 +126,6 @@ func (s *OIDCScenario) TestShouldAuthorizeAccessToOIDCApp() {
 		{oidc.ClaimIssuedAt, "", rInteger},
 		{oidc.ClaimSubject, "", rUUID},
 		{oidc.ClaimNotBefore, "", rInteger},
-		{oidc.ClaimRequestedAt, "", rInteger},
 		{oidc.ClaimExpirationTime, "", rInteger},
 		{oidc.ClaimAuthenticationMethodsReference, "", "pwd, kba, otp, mfa"},
 		{oidc.ClaimAuthenticationContextClassReference, "", ""},

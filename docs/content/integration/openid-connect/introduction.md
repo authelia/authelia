@@ -384,13 +384,17 @@ client configuration option.
 |        Secret via HTTP POST Body         |     `client_secret_post`      |     Secret      |     `confidential`     |           N/A           |                           N/A                            |
 |   [JSON Web Token] (signed by secret)    |      `client_secret_jwt`      |     Secret      |     `confidential`     |           N/A           | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
 | [JSON Web Token] (signed by private key) |       `private_key_jwt`       |   Private Key   |     `confidential`     |           N/A           | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
-|          [OAuth 2.0 Mutual-TLS]          |       `tls_client_auth`       |   Private Key   |     Not Supported      |           N/A           |                           N/A                            |
-|   [OAuth 2.0 Mutual-TLS] (Self Signed)   | `self_signed_tls_client_auth` |   Private Key   |     Not Supported      |           N/A           |                           N/A                            |
+|          [OAuth 2.0 Mutual-TLS]          |       `tls_client_auth`       |   Private Key   |     `confidential`     |           N/A           |                           N/A                            |
+|   [OAuth 2.0 Mutual-TLS] (Self Signed)   | `self_signed_tls_client_auth` |   Private Key   |     `confidential`     |           N/A           |                           N/A                            |
 |            No Authentication             |            `none`             |       N/A       |        `public`        |        `public`         |                           N/A                            |
 
 [OpenID Connect 1.0 Client Authentication]: https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication
 [OAuth 2.0 Mutual-TLS]: https://datatracker.ietf.org/doc/html/rfc8705
 [OAuth 2.0 - Client Types]: https://datatracker.ietf.org/doc/html/rfc8705#section-2.1
+
+The `tls_client_auth` and `self_signed_tls_client_auth` methods, and certificate-bound Access Tokens, are described in
+the [OAuth 2.0 Mutual-TLS Client Authentication and Binding](oauth-2.0-mutual-tls-client-authentication-and-binding.md)
+integration guide, including the configuration of the TLS terminating proxy.
 
 #### Client Assertion Audience
 
@@ -525,7 +529,9 @@ default:
 
 For JWT-Secured Authorization Requests the generic `JWT` type is also accepted, and the header may be absent entirely
 when the client is registered with a [request_object_signing_alg] of `none`, as [OpenID Connect 1.0] does not require
-the header on a Request Object and an unsigned object carries no signature to be confused with another JWT.
+the header on a Request Object and an unsigned object carries no signature to be confused with another JWT. Clients which
+cannot send the header on a signed Request Object can be individually granted an exception via the
+[request_object_jwt_validation_header_allow_empty_type] client option, which is insecure and logs a warning at startup.
 
 For Client Assertions the explicit type is required by default. Clients which cannot send it, most notably those using
 a JWT library which defaults to the generic `JWT` type, can be individually granted an exception via the
@@ -647,7 +653,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                     [OAuth 2.0 Authorization Server Metadata]                                      |   Complete    |                                              [RFC8414]                                              |
 |                                     [OAuth 2.0 Pushed Authorization Requests]                                      |   Complete    |                                              [RFC9126]                                              |
 |                                [OAuth 2.0 Demonstrating Proof of Possession (DPoP)]                                |   Complete    |                                              [RFC9449]                                              |
-|                  [OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]                  |     None      |                                              [RFC8705]                                              |
+|                  [OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]                  |   Complete    |                                              [RFC8705]                                              |
 |                                            [OAuth 2.0 for Native Apps]                                             |   Complete    |                                              [RFC8252]                                              |
 |                           [OAuth 2.0 Device Flow / OAuth 2.0 Device Authorization Grant]                           |   Complete    |                                              [RFC8628]                                              |
 |                                     [OAuth 2.0 JWT Profile for Access Tokens]                                      |   Complete    |                                              [RFC9068]                                              |
@@ -666,9 +672,11 @@ either implemented, have our eye on, or are refusing to implement.
 |                                OAuth 2.0 Authorization Server Issuer Identification                                |   Complete    |                                              [RFC9207]                                              |
 |                                       OAuth 2.0 Protected Resource Metadata                                        |     None      |                                              [RFC9728]                                              |
 |                                 OAuth 2.0 JWT Secured Authorization Response Mode                                  |   Complete    |                                          [OpenID 1.0 JARM]                                          |
-|                                            [FAPI 2.0] Security Profile                                             |    Partial    |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
-|                                             [FAPI 2.0] Message Signing                                             |    Partial    |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
-|                                             [FAPI 2.0] Attacker Model                                              |    Partial    |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
+|                                                [FAPI 1.0] Baseline                                                 | Complete[^8]  |                                   [OpenID 1.0 FAPI 1.0 Baseline]                                    |
+|                                                [FAPI 1.0] Advanced                                                 | Complete[^9]  |                                   [OpenID 1.0 FAPI 1.0 Advanced]                                    |
+|                                            [FAPI 2.0] Security Profile                                             | Complete[^6]  |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
+|                                             [FAPI 2.0] Message Signing                                             | Complete[^6]  |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
+|                                             [FAPI 2.0] Attacker Model                                              | Complete[^7]  |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
 |                                       Authentication Method Reference Values                                       |   Complete    |                                              [RFC8176]                                              |
 | Security Assertion Markup Language (SAML) 2.0 Profile for OAuth 2.0 Client Authentication and Authorization Grants |     None      |                                              [RFC7522]                                              |
 |                                                JSON Web Token (JWT)                                                |   Complete    |                                              [RFC7519]                                              |
@@ -707,6 +715,28 @@ either implemented, have our eye on, or are refusing to implement.
     accepts and advertises both identifiers for compatibility, and a key configured with either identifier satisfies a
     request for the other, however we recommend configuring `Ed25519`.
 
+[^6]:
+    The Security Profile and Message Signing test plans of the OpenID Foundation conformance suite pass in full against
+    Authelia, both with `private_key_jwt` client authentication and DPoP sender-constrained tokens, and with
+    `tls_client_auth` client authentication and certificate-bound tokens. See the
+    [FAPI 2.0](security-profiles.md#fapi2) section of the [Security Profiles](security-profiles.md) guide for the
+    configuration these plans are run against.
+
+[^7]:
+    The Attacker Model is not implemented directly. It defines the threats the Security Profile is designed to protect
+    against, which Authelia meets by implementing the Security Profile.
+
+[^8]:
+    FAPI 1.0 Baseline is enforced by the provider and covered by unit tests, as the OpenID Foundation has not published
+    a conformance suite test plan for it. See the [FAPI 1.0](security-profiles.md#fapi1) section of the
+    [Security Profiles](security-profiles.md) guide.
+
+[^9]:
+    The FAPI 1.0 Advanced test plan of the OpenID Foundation conformance suite passes in full against the four variants
+    the `OIDCConformanceFAPI` integration suite runs, covering client authentication type, authorization request method,
+    and response mode, which are listed in the [FAPI 1.0](security-profiles.md#fapi1) section of the
+    [Security Profiles](security-profiles.md) guide.
+
 [ID Token]: https://openid.net/specs/openid-connect-core-1_0.html#IDToken
 [Access Token]: https://datatracker.ietf.org/doc/html/rfc6749#section-1.4
 [Refresh Token]: https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokens
@@ -744,7 +774,10 @@ either implemented, have our eye on, or are refusing to implement.
 [JWT Secured Authorization Response Mode for OAuth 2.0 (JARM)]: https://openid.net/specs/oauth-v2-jarm.html
 [RFC9207: OAuth 2.0 Authorization Server Issuer Identification]: https://datatracker.ietf.org/doc/html/rfc9207
 [OpenID Connect 1.0 User Registration]: https://openid.net/specs/openid-connect-prompt-create-1_0.html
+[FAPI 1.0]: https://oauth.net/fapi/
 [FAPI 2.0]: https://oauth.net/fapi/
+[OpenID 1.0 FAPI 1.0 Baseline]: https://openid.net/specs/openid-financial-api-part-1-1_0.html
+[OpenID 1.0 FAPI 1.0 Advanced]: https://openid.net/specs/openid-financial-api-part-2-1_0.html
 [OpenID 1.0 FAPI 2.0 Security Profile]: https://openid.bitbucket.io/fapi/fapi-2_0-security-profile.html
 [OpenID 1.0 FAPI 2.0 Message Signing]: https://openid.bitbucket.io/fapi/fapi-2_0-message-signing.html
 [OpenID 1.0 FAPI 2.0 Attacker Model]: https://openid.bitbucket.io/fapi/fapi-2_0-attacker-model.html
@@ -791,6 +824,7 @@ either implemented, have our eye on, or are refusing to implement.
 [RFC7592]: https://datatracker.ietf.org/doc/html/rfc7592
 [RFC8705]: https://datatracker.ietf.org/doc/html/rfc8705
 [request_object_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_signing_alg
+[request_object_jwt_validation_header_allow_empty_type]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_jwt_validation_header_allow_empty_type
 [client_assertion_jwt_validation_header_allow_types]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_types
 [client_assertion_jwt_validation_header_allow_empty_type]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_empty_type
 [RFC7515]: https://datatracker.ietf.org/doc/html/rfc7515

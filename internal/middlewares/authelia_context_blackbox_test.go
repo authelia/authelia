@@ -844,6 +844,101 @@ func TestAutheliaCtx_IssuerURL(t *testing.T) {
 	}
 }
 
+func TestAutheliaCtx_IssuerURLMTLSEndpointAliasesNormalized(t *testing.T) {
+	testCases := []struct {
+		name   string
+		issuer *url.URL
+	}{
+		{"ShouldMatchCanonicalIssuerWithTrailingSlash", &url.URL{Scheme: "https", Host: "login.example.com:8080", Path: "/"}},
+		{"ShouldMatchCanonicalIssuerWithUppercaseHost", &url.URL{Scheme: "https", Host: "LOGIN.example.com:8080"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Configuration.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{
+				MTLS: schema.IdentityProvidersOpenIDConnectMTLS{
+					Enabled: true,
+					EndpointAliases: []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{
+						{Issuer: tc.issuer, URL: &url.URL{Scheme: "https", Host: "mtls.example.com:9443"}},
+					},
+				},
+			}
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "login.example.com:8080")
+
+			canonical, err := mock.Ctx.IssuerURL()
+			require.NoError(t, err)
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, "mtls.example.com:9443")
+
+			actual, err := mock.Ctx.IssuerURL()
+			require.NoError(t, err)
+
+			assert.Equal(t, canonical.String(), actual.String())
+		})
+	}
+}
+
+func TestAutheliaCtx_IssuerURLMTLSEndpointAliases(t *testing.T) {
+	aliases := []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias{
+		{
+			Issuer: &url.URL{Scheme: "https", Host: "login.example.com:8080"},
+			URL:    &url.URL{Scheme: "https", Host: "mtls.example.com:9443"},
+		},
+	}
+
+	testCases := []struct {
+		name     string
+		enabled  bool
+		aliases  []schema.IdentityProvidersOpenIDConnectMTLSEndpointAlias
+		oidc     bool
+		host     string
+		expected string
+		err      string
+	}{
+		{"ShouldMapAliasHostToCanonicalIssuer", true, aliases, true, "mtls.example.com:9443", "https://login.example.com:8080", ""},
+		{"ShouldMapAliasHostCaseInsensitive", true, aliases, true, "MTLS.Example.com:9443", "https://login.example.com:8080", ""},
+		{"ShouldNotMapAliasHostWithDifferentPort", true, aliases, true, "mtls.example.com", "", "error occurred discovering the issuer: no session cookie configuration matches url 'https://mtls.example.com'"},
+		{"ShouldNotMapCanonicalHost", true, aliases, true, "login.example.com:8080", "https://login.example.com:8080", ""},
+		{"ShouldNotMapWhenDisabled", false, aliases, true, "mtls.example.com:9443", "", "error occurred discovering the issuer: no session cookie configuration matches url 'https://mtls.example.com:9443'"},
+		{"ShouldNotMapWithoutAliases", true, nil, true, "mtls.example.com:9443", "", "error occurred discovering the issuer: no session cookie configuration matches url 'https://mtls.example.com:9443'"},
+		{"ShouldNotMapWithoutOIDC", false, nil, false, "mtls.example.com:9443", "", "error occurred discovering the issuer: no session cookie configuration matches url 'https://mtls.example.com:9443'"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.oidc {
+				mock.Ctx.Configuration.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{
+					MTLS: schema.IdentityProvidersOpenIDConnectMTLS{Enabled: tc.enabled, EndpointAliases: tc.aliases},
+				}
+			}
+
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedProto, "https")
+			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedHost, tc.host)
+
+			actual, err := mock.Ctx.IssuerURL()
+
+			if len(tc.err) != 0 {
+				assert.EqualError(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual.String())
+		})
+	}
+}
+
 func TestAutheliaCtx_AcceptsMIME(t *testing.T) {
 	testCases := []struct {
 		name     string

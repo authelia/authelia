@@ -162,11 +162,13 @@ const (
 
 // Client Auth Method strings.
 const (
-	ClientAuthMethodClientSecretBasic = "client_secret_basic"
-	ClientAuthMethodClientSecretPost  = "client_secret_post"
-	ClientAuthMethodClientSecretJWT   = "client_secret_jwt"
-	ClientAuthMethodPrivateKeyJWT     = "private_key_jwt"
-	ClientAuthMethodNone              = "none"
+	ClientAuthMethodClientSecretBasic       = "client_secret_basic"
+	ClientAuthMethodClientSecretPost        = "client_secret_post"
+	ClientAuthMethodClientSecretJWT         = "client_secret_jwt"
+	ClientAuthMethodPrivateKeyJWT           = "private_key_jwt"
+	ClientAuthMethodTLSClientAuth           = "tls_client_auth"
+	ClientAuthMethodSelfSignedTLSClientAuth = "self_signed_tls_client_auth"
+	ClientAuthMethodNone                    = "none"
 )
 
 // Response Type strings.
@@ -535,3 +537,14 @@ var (
 		CodeField:        http.StatusBadRequest,
 	}
 )
+
+// Security profile names.
+const (
+	SecurityProfileNone          = "none"
+	SecurityProfileFAPI1Baseline = "fapi1_baseline"
+	SecurityProfileFAPI1Advanced = "fapi1_advanced"
+	SecurityProfileFAPI2         = "fapi2"
+)
+
+// SecurityProfileNames is the list of valid security profile names.
+var SecurityProfileNames = []string{SecurityProfileNone, SecurityProfileFAPI1Baseline, SecurityProfileFAPI1Advanced, SecurityProfileFAPI2}

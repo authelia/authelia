@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -38,6 +39,12 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 
 	ctx.GetLogger().Debugf("User Info Request with id '%s' is being processed", requestID)
 
+	interactionID := r.Header.Get(headerXFAPIInteractionID)
+
+	if interactionID != "" {
+		rw.Header().Set(headerXFAPIInteractionID, interactionID)
+	}
+
 	if issuer, err = ctx.IssuerURL(); err != nil {
 		rfc := oidc.ErrEffectiveIssuer.WithWrap(err)
 
@@ -48,7 +55,13 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 		return
 	}
 
-	if requester, err = ctx.Providers.OpenIDConnect.NewUserinfoRequest(ctx, r, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now())); err != nil {
+	requester, err = ctx.Providers.OpenIDConnect.NewUserinfoRequest(ctx, r, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now()))
+
+	if interactionID == "" && requester != nil && isUserinfoClientHeldToSecurityProfile(ctx, requester.GetClient()) {
+		rw.Header().Set(headerXFAPIInteractionID, requestID.String())
+	}
+
+	if err != nil {
 		ctx.GetLogger().Errorf("User Info Request with id '%s' failed with error: %s", requestID, oauthelia2.ErrorToDebugRFC6749Error(err))
 
 		ctx.Providers.OpenIDConnect.WriteUserinfoError(ctx, rw, requester, err)
@@ -113,6 +126,10 @@ func OpenIDConnectUserinfo(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter,
 	ctx.GetLogger().Debugf("User Info Request with id '%s' on client with id '%s' was successfully processed", requestID, client.GetID())
 }
 
+func isUserinfoClientHeldToSecurityProfile(ctx context.Context, client oauthelia2.Client) bool {
+	return oauthelia2.GetFAPI1SecurityProfile(ctx, nil, client) != oauthelia2.FAPI1SecurityProfileNone || oauthelia2.IsFAPI2SecurityProfileClient(client)
+}
+
 func openIDConnectUserinfoHydrateClaims(ctx *middlewares.AutheliaCtx, requestID uuid.UUID, client oidc.Client, requester oauthelia2.AccessRequester, session *oidc.Session, claims jwt.MapClaims) (err error) {
 	var detailer oidc.UserDetailer
 
@@ -138,7 +155,7 @@ func openIDConnectUserinfoHydrateClaims(ctx *middlewares.AutheliaCtx, requestID 
 		return oauthelia2.ErrServerError.WithDebugf("Error occurred loading user information: %v.", err)
 	}
 
-	if err = client.GetClaimsStrategy().HydrateUserInfoClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetUserInfoRequests(), detailer, session.GetRequestedAt(), ctx.GetClock().Now(), original, claims); err != nil {
+	if err = client.GetClaimsStrategy().HydrateUserInfoClaims(ctx, ctx.Providers.OpenIDConnect.GetScopeStrategy(ctx), client, requester.GetGrantedScopes(), session.GrantedClaims, session.ClaimRequests.GetUserInfoRequests(), detailer, session.GetRequestedAt(), oidc.NewUserUpdatedAtFunc(ctx, detailer), original, claims); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("User Info Request with id '%s' on client with id '%s' failed due to an error populating claims for the standard flow", requestID, client.GetID())
 
 		return oauthelia2.ErrServerError.WithDebugf("Error occurred populating claims for the standard flow: %v.", err)

@@ -205,6 +205,8 @@ type AuthzBearerIntrospectionProvider interface {
 	GetDPoPStrategy(ctx context.Context) (strategy oauthelia2.DPoPStrategy)
 	GetDPoPNonceRequired(ctx context.Context) (required bool)
 	GetDPoPEnforce(ctx context.Context) (enforce bool)
+	GetMTLSEnforce(ctx context.Context) (enforce bool)
+	GetMTLSClientCertificateHeader(ctx context.Context) (header string)
 	IntrospectToken(ctx context.Context, token string, tokenUse oauthelia2.TokenUse, session oauthelia2.Session, scope ...string) (oauthelia2.TokenUse, oauthelia2.AccessRequester, error)
 }
 

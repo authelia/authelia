@@ -5,6 +5,8 @@
 package conformance
 
 import (
+	"authelia.com/provider/jose"
+
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
@@ -14,6 +16,10 @@ type Suite struct {
 	Plan      Plan
 	Clients   []schema.IdentityProvidersOpenIDConnectClient
 	Providers []schema.AuthenticationBackendExternalIdentityProvider
+
+	// TrustAnchors are the PEM encoded certificate authorities which issued the client certificates of the Plan, which
+	// Authelia must trust for the tls_client_auth client authentication method.
+	TrustAnchors []string
 }
 
 // RelyingPartyModule represents a module of a Relying Party profile which is run with a provider of its own.
@@ -33,13 +39,14 @@ type Plan struct {
 	Description string `json:"description"`
 	Publish     string `json:"publish"`
 
-	Variant          *PlanVariant   `json:"-"`
-	Server           PlanServer     `json:"server"`
-	Client           *PlanClient    `json:"client,omitempty"`
-	ClientAlternate  *PlanClient    `json:"client2,omitempty"`
-	ClientSecretPost *PlanClient    `json:"client_secret_post,omitempty"`
-	MutualTLS        *PlanMutualTLS `json:"mtls,omitempty"`
-	Resource         *PlanResource  `json:"resource,omitempty"`
+	Variant            *PlanVariant   `json:"-"`
+	Server             PlanServer     `json:"server"`
+	Client             *PlanClient    `json:"client,omitempty"`
+	ClientAlternate    *PlanClient    `json:"client2,omitempty"`
+	ClientSecretPost   *PlanClient    `json:"client_secret_post,omitempty"`
+	MutualTLS          *PlanMutualTLS `json:"mtls,omitempty"`
+	MutualTLSAlternate *PlanMutualTLS `json:"mtls2,omitempty"`
+	Resource           *PlanResource  `json:"resource,omitempty"`
 
 	EKYCVerifiedClaimsRequest string `json:"ekyc_verified_claims_request,omitempty"`
 	EKYCUserinfo              string `json:"ekyc_userinfo,omitempty"`
@@ -55,11 +62,13 @@ type PlanVariant struct {
 	CIBAMode                 string `json:"ciba_mode,omitempty"`
 	FAPIProfile              string `json:"fapi_profile,omitempty"`
 	FAPIResponseMode         string `json:"fapi_response_mode,omitempty"`
-	FAPIAuthRequestMethod    string `json:"fapi_auth_request_method,omitempty"`
+	FAPIAuthRequestMethod    string `json:"fapi_request_method,omitempty"`
+	FAPI1AuthRequestMethod   string `json:"fapi_auth_request_method,omitempty"`
 	SenderConstrain          string `json:"sender_constrain,omitempty"`
 	AuthorizationRequestType string `json:"authorization_request_type,omitempty"`
 	OpenID                   string `json:"openid,omitempty"`
 	RequestType              string `json:"request_type,omitempty"`
+	GrantManagement          string `json:"grant_management,omitempty"`
 }
 
 // PlanServer represents the server details of a Plan.
@@ -78,22 +87,23 @@ type PlanServer struct {
 
 // PlanClient represents a client registered with a Plan.
 type PlanClient struct {
-	ID                   string `json:"client_id,omitempty"`
-	Secret               string `json:"client_secret,omitempty"`
-	RedirectURI          string `json:"redirect_uri,omitempty"`
-	Name                 string `json:"client_name,omitempty"`
-	Scope                string `json:"scope,omitempty"`
-	SecretJWTAlgorithm   string `json:"client_secret_jwt_alg,omitempty"`
-	DPOPSigningAlgorithm string `json:"dpop_signing_alg,omitempty"`
-	InitialAccessToken   string `json:"initial_access_token,omitempty"`
-	HintType             string `json:"hint_type,omitempty"`
-	HintValue            string `json:"hint_value,omitempty"`
-	JWKS                 string `json:"jwks,omitempty"`
+	ID                   string              `json:"client_id,omitempty"`
+	Secret               string              `json:"client_secret,omitempty"`
+	RedirectURI          string              `json:"redirect_uri,omitempty"`
+	Name                 string              `json:"client_name,omitempty"`
+	Scope                string              `json:"scope,omitempty"`
+	SecretJWTAlgorithm   string              `json:"client_secret_jwt_alg,omitempty"`
+	DPOPSigningAlgorithm string              `json:"dpop_signing_alg,omitempty"`
+	InitialAccessToken   string              `json:"initial_access_token,omitempty"`
+	HintType             string              `json:"hint_type,omitempty"`
+	HintValue            string              `json:"hint_value,omitempty"`
+	JWKS                 *jose.JSONWebKeySet `json:"jwks,omitempty"`
 }
 
-// PlanMutualTLS represents the Mutual TLS details of a Plan.
+// PlanMutualTLS represents the Mutual TLS details of a Plan. Each value is PEM encoded, and the certificate authority is
+// the chain the client sends after its certificate.
 type PlanMutualTLS struct {
-	Certificate          string `json:"certificate,omitempty"`
+	Certificate          string `json:"cert,omitempty"`
 	Key                  string `json:"key,omitempty"`
 	CertificateAuthority string `json:"ca,omitempty"`
 }

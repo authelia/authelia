@@ -284,6 +284,24 @@ func TestConformanceOverrideAssertions(t *testing.T) {
 			ConformanceLeg{Index: 0},
 			"expected Authelia to show an error page rather than redirect to the client but it did not",
 		},
+		{
+			"ShouldPassWhenTheRejectedConsentReachedTheCallback",
+			conformanceAssertConsentRejected,
+			ConformanceLeg{Index: 0, Consent: true, ConsentRejected: true},
+			"",
+		},
+		{
+			"ShouldFailWhenThereWasNoConsentToReject",
+			conformanceAssertConsentRejected,
+			ConformanceLeg{Index: 1},
+			"expected Authelia to ask for consent so that it could be rejected but it did not",
+		},
+		{
+			"ShouldFailWhenTheRejectedConsentEndedOnAnAutheliaErrorPage",
+			conformanceAssertConsentRejected,
+			ConformanceLeg{Index: 0, Consent: true, ConsentRejected: true, AutheliaError: true},
+			"expected Authelia to return the rejected consent to the client rather than show an error page but it did not",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -305,7 +323,11 @@ func TestConformanceOverrides_AreWiredToTheirAssertions(t *testing.T) {
 		"oidcc-max-age-1":     {Index: conformanceReauthenticationLeg, FirstFactor: false},
 		"oidcc-max-age-10000": {Index: conformanceReauthenticationLeg, FirstFactor: true},
 
-		"oidcc-ensure-registered-redirect-uri": {Index: 0},
+		"oidcc-ensure-registered-redirect-uri":                {Index: 0},
+		"fapi1-advanced-final-ensure-registered-redirect-uri": {Index: 0},
+
+		"fapi2-security-profile-final-user-rejects-authentication": {Index: 0, Consent: true},
+		"fapi1-advanced-final-user-rejects-authentication":         {Index: 1, Consent: true},
 	} {
 		override, ok := conformanceOverrides[module]
 
@@ -332,8 +354,43 @@ func TestConformanceRunner_VisitURLsDoesNotRedriveOrRecountAVisitedURL(t *testin
 	assert.Equal(t, 1, legs.count)
 }
 
+func TestConformanceRunner_VisitURLsReportsTheVisitBeforeDrivingWhenSignInIsDeferred(t *testing.T) {
+	client := newConformanceFakeClient(t, map[string]http.HandlerFunc{"/api/runner/browser/m1/visit": func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}})
+
+	runner := NewConformanceRunner(client, nil, "plan1", nil)
+	legs := &conformanceLegs{visited: map[string]bool{}}
+
+	progressed, err := runner.visitURLs(context.Background(), "m1", ConformanceOverride{DeferSignIn: true}, legs, []string{"https://conformance.example.com/first"})
+
+	assert.EqualError(t, err, fmt.Sprintf("POST %s/api/runner/browser/m1/visit?url=https%%3A%%2F%%2Fconformance.example.com%%2Ffirst: expected status 204 but got 500: ", client.base))
+	assert.True(t, progressed)
+	assert.False(t, legs.deferred)
+	assert.Equal(t, 1, legs.count)
+}
+
+func TestConformanceOverrides_RejectConsentMatchesTheModulesThatRequireIt(t *testing.T) {
+	var actual []string
+
+	for module, override := range conformanceOverrides {
+		if override.RejectConsent {
+			actual = append(actual, module)
+		}
+
+		assert.NotContains(t, conformanceUnattended, module)
+	}
+
+	assert.ElementsMatch(t, []string{
+		"fapi2-security-profile-final-user-rejects-authentication",
+		"fapi1-advanced-final-user-rejects-authentication",
+	}, actual)
+}
+
 func TestConformanceOverrides_ClearCookiesMatchesTheModulesThatRequireIt(t *testing.T) {
 	expected := []string{
+		"fapi1-advanced-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds",
+		"fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds",
 		"oidcc-display-page",
 		"oidcc-display-popup",
 		"oidcc-login-hint",
@@ -551,6 +608,31 @@ func TestConformanceOverrides_ScreenshotEachPlaceholderModule(t *testing.T) {
 
 		"oidcc-ensure-registered-redirect-uri":          ConformanceScreenshotErrorPage,
 		"oidcc-ensure-request-object-with-redirect-uri": ConformanceScreenshotErrorPage,
+
+		"fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails": ConformanceScreenshotErrorPage,
+		"fapi2-security-profile-final-par-attempt-reuse-request_uri":                                 ConformanceScreenshotErrorPage,
+		"fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client":           ConformanceScreenshotErrorPage,
+		"fapi2-security-profile-final-par-attempt-to-use-expired-request_uri":                        ConformanceScreenshotErrorPage,
+
+		"fapi1-advanced-final-ensure-registered-redirect-uri":                            ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-long-nonce":                     ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-long-state":                     ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-exp-fails":                   ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-nbf-fails":                   ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-scope-fails":                 ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-without-redirect-uri-fails":          ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-expired-request-object-fails":                       ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-bad-aud-fails":                  ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-exp-over-60-fails":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-nbf-over-60-fails":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-signed-request-object-with-RS256-fails":             ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-signature-algorithm-is-not-none":     ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-request-object-with-invalid-signature-fails":        ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-matching-key-in-authorization-request":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-authorization-request-without-request-object-fails": ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-ensure-redirect-uri-in-authorization-request":              ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-par-attempt-reuse-request_uri":                             ConformanceScreenshotErrorPage,
+		"fapi1-advanced-final-par-attempt-to-use-request_uri-for-different-client":       ConformanceScreenshotErrorPage,
 	}
 
 	actual := map[string]ConformanceScreenshot{}
@@ -562,6 +644,36 @@ func TestConformanceOverrides_ScreenshotEachPlaceholderModule(t *testing.T) {
 	}
 
 	assert.Equal(t, expected, actual)
+}
+
+func TestConformanceOverrides_FAPI2Modules(t *testing.T) {
+	testCases := []struct {
+		name        string
+		module      string
+		revisit     bool
+		deferSignIn bool
+		patience    time.Duration
+		timeout     time.Duration
+	}{
+		{"ShouldUseDefaultsWithoutAnOverride", "fapi2-security-profile-final-happy-flow", false, false, time.Minute, 5 * time.Minute},
+		{"ShouldRevisitTheReusedRequestURI", "fapi2-security-profile-final-par-attempt-reuse-request_uri", true, false, time.Minute, 5 * time.Minute},
+		{"ShouldDeferSignInForTheReusedRequestURIBeforeCompletion", "fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds", false, true, time.Minute, 5 * time.Minute},
+		{"ShouldUseTheDefaultsForTheExpiredRequestURI", "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri", false, false, time.Minute, 5 * time.Minute},
+		{"ShouldOutlastTheExpiredAuthorizationCode", "fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code", false, false, 2 * time.Minute, 5 * time.Minute},
+		{"ShouldRevisitTheFAPI1ReusedRequestURI", "fapi1-advanced-final-par-attempt-reuse-request_uri", true, false, time.Minute, 5 * time.Minute},
+		{"ShouldDeferSignInForTheFAPI1ReusedRequestURIBeforeCompletion", "fapi1-advanced-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds", false, true, time.Minute, 5 * time.Minute},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			override := conformanceOverrides[tc.module]
+
+			assert.Equal(t, tc.revisit, override.Revisit)
+			assert.Equal(t, tc.deferSignIn, override.DeferSignIn)
+			assert.Equal(t, tc.patience, override.patience())
+			assert.Equal(t, tc.timeout, override.timeout())
+		})
+	}
 }
 
 func TestConformanceOverrides_RequestObjectModules(t *testing.T) {

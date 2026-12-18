@@ -1235,6 +1235,11 @@
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_LIFESPANS_JWT_SECURED_AUTHORIZATION"
   },
   {
+    "path": "identity_providers.oidc.lifespans.pushed_authorization_request",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_LIFESPANS_PUSHED_AUTHORIZATION_REQUEST"
+  },
+  {
     "path": "identity_providers.oidc.lifespans.refresh_token",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_LIFESPANS_REFRESH_TOKEN"
@@ -1255,9 +1260,44 @@
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MINIMUM_PARAMETER_ENTROPY"
   },
   {
+    "path": "identity_providers.oidc.mtls.enabled",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MTLS_ENABLED"
+  },
+  {
+    "path": "identity_providers.oidc.mtls.enforced",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MTLS_ENFORCED"
+  },
+  {
+    "path": "identity_providers.oidc.mtls.implementation",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MTLS_IMPLEMENTATION"
+  },
+  {
+    "path": "identity_providers.oidc.mtls.intermediates",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MTLS_INTERMEDIATES"
+  },
+  {
+    "path": "identity_providers.oidc.mtls.strict_refresh_token_binding",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MTLS_STRICT_REFRESH_TOKEN_BINDING"
+  },
+  {
+    "path": "identity_providers.oidc.mtls.trust_anchors",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_MTLS_TRUST_ANCHORS"
+  },
+  {
     "path": "identity_providers.oidc.require_pushed_authorization_requests",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_REQUIRE_PUSHED_AUTHORIZATION_REQUESTS"
+  },
+  {
+    "path": "identity_providers.oidc.require_pushed_authorization_requests_redirect_uri",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_REQUIRE_PUSHED_AUTHORIZATION_REQUESTS_REDIRECT_URI"
   },
   {
     "path": "identity_providers.oidc.require_signed_request_object",
@@ -1268,6 +1308,11 @@
     "path": "identity_providers.oidc.resource_strategy",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_RESOURCE_STRATEGY"
+  },
+  {
+    "path": "identity_providers.oidc.security_profile",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_SECURITY_PROFILE"
   },
   {
     "path": "identity_providers.oidc.special_use_address_guard.disable",
@@ -1863,6 +1908,11 @@
     "path": "server.tls.certificate",
     "secret": false,
     "env": "AUTHELIA_SERVER_TLS_CERTIFICATE"
+  },
+  {
+    "path": "server.tls.client_authentication",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_TLS_CLIENT_AUTHENTICATION"
   },
   {
     "path": "server.tls.client_certificates",

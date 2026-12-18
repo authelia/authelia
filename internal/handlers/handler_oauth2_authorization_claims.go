@@ -64,7 +64,7 @@ func handleOAuth2AuthorizationClaims(ctx *middlewares.AutheliaCtx, rw http.Respo
 			implicit = r.GetResponseTypes().ExactOne(oidc.ResponseTypeImplicitFlowIDToken)
 		}
 
-		if err = claimsStrategy.HydrateIDTokenClaims(ctx, scopeStrategy, client, requester.GetGrantedScopes(), oauthelia2.Arguments(consent.GrantedClaims), requests.GetIDTokenRequests(), details, consent.RequestedAt, ctx.GetClock().Now(), nil, extra, implicit); err != nil {
+		if err = claimsStrategy.HydrateIDTokenClaims(ctx, scopeStrategy, client, requester.GetGrantedScopes(), oauthelia2.Arguments(consent.GrantedClaims), requests.GetIDTokenRequests(), details, consent.RequestedAt, oidc.NewUserUpdatedAtFunc(ctx, details), nil, extra, implicit); err != nil {
 			ctx.GetLogger().Errorf("%s Response for Request with id '%s' on client with id '%s' could not be created: %s", flow, requester.GetID(), client.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
 
 			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, err)

@@ -300,7 +300,7 @@ func runDebugOIDCClaims(ctx context.Context, w io.Writer, flags *pflag.FlagSet, 
 
 	implicit := responseType == oidc.ResponseTypeImplicitFlowIDToken
 
-	if err = strategy.HydrateIDTokenClaims(resolverctx, oauthelia2.ExactScopeStrategy, client, scopes, claims, nil, detailer, time.Now(), time.Now().Add(time.Second*-10), nil, idtoken, implicit); err != nil {
+	if err = strategy.HydrateIDTokenClaims(resolverctx, oauthelia2.ExactScopeStrategy, client, scopes, claims, nil, detailer, time.Now(), oidc.NewStaticUserUpdatedAtFunc(time.Now().Add(time.Second*-10)), nil, idtoken, implicit); err != nil {
 		return fmt.Errorf("error occurred populating user ID token claims: %w", err)
 	}
 
@@ -308,7 +308,7 @@ func runDebugOIDCClaims(ctx context.Context, w io.Writer, flags *pflag.FlagSet, 
 		if err = strategy.HydrateClientCredentialsUserInfoClaims(resolverctx, client, nil, userinfo); err != nil {
 			return fmt.Errorf("error occurred populating user info claims: %w", err)
 		}
-	} else if err = strategy.HydrateUserInfoClaims(resolverctx, oauthelia2.ExactScopeStrategy, client, scopes, claims, nil, detailer, time.Now(), time.Now().Add(time.Second*-10), nil, userinfo); err != nil {
+	} else if err = strategy.HydrateUserInfoClaims(resolverctx, oauthelia2.ExactScopeStrategy, client, scopes, claims, nil, detailer, time.Now(), oidc.NewStaticUserUpdatedAtFunc(time.Now().Add(time.Second*-10)), nil, userinfo); err != nil {
 		return fmt.Errorf("error occurred populating user info claims: %w", err)
 	}
 

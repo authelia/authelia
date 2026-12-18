@@ -98,7 +98,7 @@ func TestOpenIDConnectKeyBindingIDTokenIssuance(t *testing.T) {
 
 			handlers := provider.GetTokenEndpointBindingHandlers(ctx)
 
-			require.Len(t, handlers, 2)
+			require.Len(t, handlers, 3)
 
 			client, err := provider.GetRegisteredClient(ctx, "kb-client")
 			require.NoError(t, err)

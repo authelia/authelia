@@ -13,6 +13,11 @@ server:
   tls:
     certificate: '/pki/public.backend.crt'
     key: '/pki/private.backend.pem'
+  headers:
+    trusted_proxies:
+      enable: true
+      networks:
+        - '{{ env "SUITE_SUBNET" }}.100/32'
   endpoints:
     authz:
       forward-auth:
@@ -107,4 +112,30 @@ access_control:
       policy: 'two_factor'
     - domain: 'singlefactor.example.com'
       policy: 'one_factor'
+
+identity_providers:
+  oidc:
+    hmac_secret: 'IVPWBkAdJHje3uz7LtFTDU2pFUfh39Xm'
+    jwks:
+      - key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
+        certificate_chain: {{ secret "/pki/public.oidc.chain.pem" | mindent 10 "|" | msquote }}
+    mtls:
+      enabled: true
+      implementation: 'traefik'
+      endpoint_aliases:
+        - issuer: 'https://login.example.com:8080'
+          url: 'https://mtls.example.com:8080'
+    clients:
+      - client_id: 'mtls-self-signed'
+        grant_types:
+          - 'client_credentials'
+        token_endpoint_auth_method: 'self_signed_tls_client_auth'
+        introspection_endpoint_auth_method: 'self_signed_tls_client_auth'
+        tls_client_certificate_bound_access_tokens: true
+        jwks:
+          - key_id: 'mtls'
+            algorithm: 'ES256'
+            use: 'sig'
+            key: {{ secret "/pki/public.mtls.pem" | mindent 14 "|" | msquote }}
+            certificate_chain: {{ secret "/pki/public.mtls.crt" | mindent 14 "|" | msquote }}
 ...

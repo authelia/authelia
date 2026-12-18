@@ -276,7 +276,7 @@ func TestRFC9449HandlerRefreshTokenBinding(t *testing.T) {
 			ctx := context.Background()
 
 			handlers := provider.GetTokenEndpointBindingHandlers(ctx)
-			require.Len(t, handlers, 2)
+			require.Len(t, handlers, 3)
 
 			registered, err := provider.GetRegisteredClient(ctx, "dpop-client")
 			require.NoError(t, err)
@@ -410,7 +410,7 @@ func TestDPoPDisabledTokenBindingHandler(t *testing.T) {
 			config.LoadHandlers(&oidc.Store{})
 
 			handlers := config.GetTokenEndpointBindingHandlers(ctx)
-			require.Len(t, handlers, 1)
+			require.Len(t, handlers, 2)
 
 			session := oidc.NewSession()
 			session.SetDPoPJWKThumbprint(tc.bound)

@@ -56,6 +56,9 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		ClientCredentialsFlowAllowImplicitScope: false,
 		AllowMultipleAuthenticationMethods:      config.AllowMultipleAuthenticationMethods,
 
+		RequireRequestObjectAudienceAndLifetime:        config.RequireRequestObjectAudienceAndLifetime,
+		RequestObjectJWTValidationHeaderAllowEmptyType: config.RequestObjectJWTValidationHeaderAllowEmptyType,
+
 		ClientAssertionJWTValidationHeaderAllowEmptyType: config.ClientAssertionJWTValidationHeaderAllowEmptyType,
 		ClientAssertionJWTValidationHeaderAllowTypes:     config.ClientAssertionJWTValidationHeaderAllowTypes,
 
@@ -100,8 +103,17 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 		IntrospectionEndpointAuthMethod:     config.IntrospectionEndpointAuthMethod,
 		IntrospectionEndpointAuthSigningAlg: config.IntrospectionEndpointAuthSigningAlg,
 
+		SecurityProfile: NewSecurityProfile(config.SecurityProfile, c.SecurityProfile),
+
 		DPoPBoundAccessTokens:         config.DPoPBoundAccessTokens,
 		DPoPStrictRefreshTokenBinding: config.DPoPStrictRefreshTokenBinding,
+
+		TLSClientAuthSubjectDN:                config.TLSClientAuthSubjectDN,
+		TLSClientAuthSANDNS:                   config.TLSClientAuthSANDNS,
+		TLSClientAuthSANURI:                   config.TLSClientAuthSANURI,
+		TLSClientAuthSANIP:                    config.TLSClientAuthSANIP,
+		TLSClientAuthSANEmail:                 config.TLSClientAuthSANEmail,
+		TLSClientCertificateBoundAccessTokens: config.TLSClientCertificateBoundAccessTokens,
 
 		SubjectTokenTypesSupported:     config.SubjectTokenTypesSupported,
 		SubjectTokenIssuersSupported:   config.SubjectTokenIssuersSupported,
@@ -735,7 +747,7 @@ func (c *RegisteredClient) ValidateResponseModePolicy(r oauthelia2.AuthorizeRequ
 		}
 	}
 
-	return errorsx.WithStack(oauthelia2.ErrUnsupportedResponseMode.WithHintf(`The request omitted the response_mode making the default response_mode "%s" based on the other authorization request parameters but registered OAuth 2.0 client doesn't support this response_mode`, m))
+	return errorsx.WithStack(oauthelia2.ErrInvalidRequest.WithHintf(`The request omitted the response_mode making the default response_mode "%s" based on the other authorization request parameters but registered OAuth 2.0 client doesn't support this response_mode`, m))
 }
 
 // GetRefreshFlowIgnoreOriginalGrantedScopes returns the value which indicates if the client should ignore the
@@ -798,12 +810,23 @@ func (c *RegisteredClient) GetRequestObjectSigningAlg() (alg string) {
 	return c.RequestObjectSigningAlg
 }
 
+// GetRequireRequestObjectAudienceAndLifetime returns true if the request objects of this client must contain the 'aud',
+// 'nbf', and 'exp' claims, with a bounded lifetime.
+func (c *RegisteredClient) GetRequireRequestObjectAudienceAndLifetime() (require bool) {
+	return c.RequireRequestObjectAudienceAndLifetime
+}
+
+// GetRequestObjectMaximumLifetime returns zero, which leaves the bound of the provider in place.
+func (c *RegisteredClient) GetRequestObjectMaximumLifetime() (lifetime time.Duration) {
+	return 0
+}
+
 // GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType returns true when the client is registered to send
-// unsigned request objects, allowing one without a 'typ' header. Explicit typing guards a signed request object against
-// being confused with another JWT, which an unsigned one carries no signature to be, and OpenID Connect 1.0 does not
-// require the header of a request object.
+// unsigned request objects or is explicitly permitted to omit the header, allowing one without a 'typ' header. Explicit
+// typing guards a signed request object against being confused with another JWT, which an unsigned one carries no
+// signature to be, and OpenID Connect 1.0 does not require the header of a request object.
 func (c *RegisteredClient) GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowEmptyType() (allow bool) {
-	return c.RequestObjectSigningAlg == SigningAlgNone
+	return c.RequestObjectJWTValidationHeaderAllowEmptyType || c.RequestObjectSigningAlg == SigningAlgNone
 }
 
 // GetJWTSecuredAuthorizationRequestJWTValidationHeaderAllowTypes returns no types, which leaves the default 'typ'
@@ -867,6 +890,23 @@ func (c *RegisteredClient) GetRequestedResourceImplicit() (implicit bool) {
 	return c.RequestedResourceMode == ClientRequestedResourceModeImplicit
 }
 
+// GetFAPI1SecurityProfile returns the FAPI 1.0 profile this client is held to.
+func (c *RegisteredClient) GetFAPI1SecurityProfile() (profile oauthelia2.FAPI1SecurityProfile) {
+	switch c.SecurityProfile {
+	case SecurityProfileFAPI1Baseline:
+		return oauthelia2.FAPI1SecurityProfileBaseline
+	case SecurityProfileFAPI1Advanced:
+		return oauthelia2.FAPI1SecurityProfileAdvanced
+	default:
+		return oauthelia2.FAPI1SecurityProfileNone
+	}
+}
+
+// GetFAPI2SecurityProfile returns true if this client is held to the FAPI 2.0 Security Profile.
+func (c *RegisteredClient) GetFAPI2SecurityProfile() (enabled bool) {
+	return c.SecurityProfile == SecurityProfileFAPI2
+}
+
 // GetEnableDPoPBoundAccessTokens returns true if this client has DPoP bound access tokens enabled.
 func (c *RegisteredClient) GetEnableDPoPBoundAccessTokens() (enable bool) {
 	return c.DPoPBoundAccessTokens
@@ -876,6 +916,43 @@ func (c *RegisteredClient) GetEnableDPoPBoundAccessTokens() (enable bool) {
 // proof for the key they are bound to, rather than being re-bound to the key of the presented proof.
 func (c *RegisteredClient) GetDPoPStrictRefreshTokenBinding() (strict bool) {
 	return c.DPoPStrictRefreshTokenBinding
+}
+
+// GetTLSClientAuthSubjectDN returns the RFC 8705 Section 2.1.2 'tls_client_auth_subject_dn' value, being the expected
+// subject distinguished name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSubjectDN() (dn string) {
+	return c.TLSClientAuthSubjectDN
+}
+
+// GetTLSClientAuthSANDNS returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_dns' value, being the expected
+// dNSName subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANDNS() (dns string) {
+	return c.TLSClientAuthSANDNS
+}
+
+// GetTLSClientAuthSANURI returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_uri' value, being the expected
+// uniformResourceIdentifier subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANURI() (uri string) {
+	return c.TLSClientAuthSANURI
+}
+
+// GetTLSClientAuthSANIP returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_ip' value, being the expected
+// iPAddress subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANIP() (ip string) {
+	return c.TLSClientAuthSANIP
+}
+
+// GetTLSClientAuthSANEmail returns the RFC 8705 Section 2.1.2 'tls_client_auth_san_email' value, being the expected
+// rfc822Name subject alternative name of the client certificate for the 'tls_client_auth' method.
+func (c *RegisteredClient) GetTLSClientAuthSANEmail() (email string) {
+	return c.TLSClientAuthSANEmail
+}
+
+// GetEnableTLSClientAuthBoundAccessTokens returns the RFC 8705 Section 3.4
+// 'tls_client_certificate_bound_access_tokens' value, being true if this client's access tokens are bound to the
+// client certificate it presents.
+func (c *RegisteredClient) GetEnableTLSClientAuthBoundAccessTokens() (enable bool) {
+	return c.TLSClientCertificateBoundAccessTokens
 }
 
 // GetClientAssertionJWTValidationHeaderAllowEmptyType returns true if this client is permitted to send Client

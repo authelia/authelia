@@ -51,6 +51,50 @@ func TestConfig_GetAllowedPrompts(t *testing.T) {
 	assert.Equal(t, []string{oidc.PromptNone}, config.AllowedPrompts)
 }
 
+func TestConfig_SecurityControls(t *testing.T) {
+	config := &oidc.Config{}
+	ctx := context.Background()
+
+	assert.False(t, config.GetAcceptBoundTokensWhenBindingDisabled(ctx))
+	assert.False(t, config.GetEnforceSenderConstrainedAccessTokens(ctx))
+	assert.False(t, config.GetRFC8628EnforceSenderConstrainedAccessTokens(ctx))
+	assert.False(t, config.GetCIBAEnforceSenderConstrainedAccessTokens(ctx))
+	assert.False(t, config.GetEnforceIntrospectionPermission(ctx))
+	assert.False(t, config.GetRequireStringClientAssertionAudience(ctx))
+	assert.False(t, config.GetFAPI2SecurityProfile(ctx))
+	assert.Equal(t, oauthelia2.FAPI1SecurityProfileNone, config.GetFAPI1SecurityProfile(ctx))
+	assert.Nil(t, config.GetAuthorizationSignedResponseAlgValues(ctx))
+	assert.Nil(t, config.GetIntrospectionSignedResponseAlgValues(ctx))
+	assert.False(t, config.GetEnforceAuthenticationRequirements(ctx))
+	assert.Nil(t, config.GetRFC8628UserCodeRateLimiter(ctx))
+	assert.Nil(t, config.GetClock(ctx))
+}
+
+func TestConfig_RequireRedirectURIPushedAuthorizationRequests(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     *schema.IdentityProvidersOpenIDConnect
+		expected bool
+	}{
+		{
+			"ShouldDefaultFalse",
+			&schema.IdentityProvidersOpenIDConnect{},
+			false,
+		},
+		{
+			"ShouldEnable",
+			&schema.IdentityProvidersOpenIDConnect{RequirePushedAuthorizationRequestsRedirectURI: true},
+			true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.NewConfig(tc.have, nil, nil).GetRequireRedirectURIPushedAuthorizationRequests(context.Background()))
+		})
+	}
+}
+
 func TestConfig_PKCE(t *testing.T) {
 	ctx := context.Background()
 
@@ -197,8 +241,11 @@ func TestConfig_Misc(t *testing.T) {
 	assert.Equal(t, []string(nil), config.GetSanitationWhiteList(ctx))
 	assert.Equal(t, []string(nil), config.SanitationWhiteList)
 
-	assert.False(t, config.OmitRedirectScopeParameter)
-	assert.False(t, config.GetOmitRedirectScopeParam(ctx))
+	assert.False(t, config.IncludeRedirectScopeParameter)
+	assert.False(t, config.GetIncludeRedirectScopeParam(ctx))
+
+	assert.False(t, config.ProofKeyCodeExchange.MissingVerifierInvalidRequest)
+	assert.False(t, config.GetPKCEMissingVerifierInvalidRequest(ctx))
 
 	assert.Nil(t, config.GetRedirectSecureChecker(ctx))
 	assert.NotNil(t, config.GetHTTPClient(ctx))
@@ -213,6 +260,11 @@ func TestConfig_Misc(t *testing.T) {
 
 	assert.Equal(t, []string(nil), config.RefreshTokenScopes)
 	assert.Equal(t, []string{oidc.ScopeOffline, oidc.ScopeOfflineAccess}, config.GetRefreshTokenScopes(ctx))
+	assert.Nil(t, config.GetRefreshTokenOnlineScopes(ctx))
+
+	assert.Equal(t, "", config.GetMTLSClientCertificateChainHeader(ctx))
+	assert.Nil(t, config.GetMTLSClientCertificateRoots(ctx))
+	assert.Nil(t, config.GetMTLSClientCertificateIntermediates(ctx))
 	assert.Equal(t, []string{oidc.ScopeOffline, oidc.ScopeOfflineAccess}, config.RefreshTokenScopes)
 
 	assert.Equal(t, 0, config.MinParameterEntropy)
@@ -368,28 +420,28 @@ func TestConfig_LoadHandlersBinding(t *testing.T) {
 			true,
 			false,
 			1,
-			2,
+			3,
 		},
 		{
 			"ShouldRegisterKeyBindingHandlersWhenBothEnabled",
 			true,
 			true,
 			2,
-			2,
+			3,
 		},
 		{
-			"ShouldOnlyRegisterRejectingTokenBindingHandlerWhenDPoPDisabled",
+			"ShouldOnlyRegisterRejectingTokenBindingHandlersWhenDPoPDisabled",
 			false,
 			false,
 			0,
-			1,
+			2,
 		},
 		{
 			"ShouldNotRegisterKeyBindingHandlersWhenDPoPDisabled",
 			false,
 			true,
 			0,
-			1,
+			2,
 		},
 	}
 
@@ -650,6 +702,27 @@ func TestConfig_LoadHandlersOrder(t *testing.T) {
 				AuthorizeEndpointBindingHandlers:       config.Handlers.AuthorizeEndpointBinding,
 				TokenEndpointBindingHandlers:           config.Handlers.TokenEndpointBinding,
 			}))
+		})
+	}
+}
+
+func TestNewConfigPushedAuthorizationRequestLifespan(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected time.Duration
+	}{
+		{"ShouldDefaultToFiveMinutes", 0, time.Minute * 5},
+		{"ShouldUseConfigured", time.Second * 15, time.Second * 15},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := oidc.NewConfig(&schema.IdentityProvidersOpenIDConnect{
+				Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{PushedAuthorizationRequest: tc.have},
+			}, oidc.NewIssuer(nil), nil)
+
+			assert.Equal(t, tc.expected, config.GetPushedAuthorizeContextLifespan(t.Context()))
 		})
 	}
 }

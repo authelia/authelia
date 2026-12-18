@@ -112,10 +112,12 @@ identity_providers:
         requested_resource_mode: 'explicit'
         audience_strategy: ''
         resource_strategy: ''
+        security_profile: ''
         consent_mode: 'explicit'
         pre_configured_consent_duration: '1 week'
         require_pushed_authorization_requests: false
         require_signed_request_object: false
+        require_request_object_audience_and_lifetime: false
         require_pkce: false
         pkce_challenge_method: 'S256'
         disable_refresh_token_rotation: false
@@ -146,6 +148,7 @@ identity_providers:
         introspection_encrypted_response_alg: 'none'
         introspection_encrypted_response_enc: 'A128CBC-HS256'
         request_object_signing_alg: 'RS256'
+        request_object_jwt_validation_header_allow_empty_type: false
         request_object_encryption_alg: ''
         request_object_encryption_enc: ''
         token_endpoint_auth_method: 'client_secret_basic'
@@ -156,6 +159,12 @@ identity_providers:
         introspection_endpoint_auth_signing_alg: 'RS256'
         dpop_bound_access_tokens: false
         dpop_strict_refresh_token_binding: false
+        tls_client_auth_subject_dn: ''
+        tls_client_auth_san_dns: ''
+        tls_client_auth_san_uri: ''
+        tls_client_auth_san_ip: ''
+        tls_client_auth_san_email: ''
+        tls_client_certificate_bound_access_tokens: false
         jwks_uri: ''
         jwks:
           - key_id: 'example'
@@ -851,7 +860,7 @@ type, but when it is supported it will include the `query` response mode.
 
 When this list excludes the default response mode of a requested response type, which is `query` for the `code` type and
 `fragment` for every other type, the client must explicitly request one of the listed response modes using the
-`response_mode` parameter, as an authorization request which omits it is refused with an `unsupported_response_mode`
+`response_mode` parameter, as an authorization request which omits it is refused with an `invalid_request`
 error. A warning is logged at startup for each client configured this way.
 
 The `query.jwt` response mode can only be used with a response type which includes `token` or `id_token` when the
@@ -963,6 +972,16 @@ against the [resource](#resource) option. When not configured the provider
 [resource_strategy](provider.md#resource_strategy) is used. See the provider option for the possible values and their
 behavior.
 
+### security_profile
+
+{{< confkey type="string" required="no" >}}
+
+The security profile this client is held to. When not configured the provider
+[security_profile](provider.md#security_profile) is used, and the value `none` opts this client out of it. The possible
+values are `none`, `fapi1_baseline`, `fapi1_advanced`, and `fapi2`, and the registration of a client held to a profile is
+checked at startup. See the [Security Profiles](../../../integration/openid-connect/security-profiles.md) integration
+guide for details.
+
 ### consent_mode
 
 {{< confkey type="string" default="auto" required="no" >}}
@@ -1035,6 +1054,18 @@ key to sign the Request Object and it must never be provided to Authelia.
 This applies to requests made to the [Pushed Authorization Requests] endpoint in addition to the Authorization Endpoint.
 To enforce it for all clients see the global [require_signed_request_object](provider.md#require_signed_request_object)
 provider configuration option.
+
+### require_request_object_audience_and_lifetime
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Requires every [Request Object](../../../integration/openid-connect/introduction.md#request-object) from this registered
+client to contain the `aud`, `nbf`, and `exp` claims. The `aud` claim must include the Issuer, the `nbf` claim must be no
+more than 60 minutes in the past, and the `exp` claim must be no more than 60 minutes after the `nbf` claim. This is
+required by [FAPI 2.0 Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.3.1).
+
+This option only affects the validation of a Request Object when the client uses one. To require the client to use one
+see the [require_signed_request_object](#require_signed_request_object) option.
 
 ### require_pkce
 
@@ -1704,6 +1735,19 @@ See the request object section of the
 [integration guide](../../../integration/openid-connect/introduction.md#request-object) for more information including
 the algorithm column for supported values.
 
+### request_object_jwt_validation_header_allow_empty_type
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+{{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
+Enabling this option is insecure and should only be used when a client cannot be configured to send the JWT `typ`
+header. Explicit typing guards a Request Object against being confused with another JWT issued for a different purpose.
+{{< /callout >}}
+
+Permits this client to send signed [Request Objects](../../../integration/openid-connect/introduction.md#request-object)
+which omit the JWT `typ` header entirely. By default Authelia requires the header to be present on a signed Request
+Object with a value of either `oauth-authz-req+jwt` or `JWT`.
+
 ### request_object_encryption_alg
 
 {{< confkey type="string" required="no" >}}
@@ -1732,10 +1776,18 @@ The registered client authentication mechanism used by this client for the [Toke
 Authorization Request Endpoint. If no method is defined the confidential client type will default to
 `client_secret_basic` as this is required by the specification. The public client type defaults to `none` as this is
 required by the specification. Supported values are `client_secret_basic`, `client_secret_post`, `client_secret_jwt`,
-`private_key_jwt`, and `none`.
+`private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, and `none`.
 
 See the [integration guide](../../../integration/openid-connect/introduction.md#client-authentication-method) for
 more information.
+
+The `tls_client_auth` and `self_signed_tls_client_auth` values implement
+[RFC8705](https://datatracker.ietf.org/doc/html/rfc8705) Mutual-TLS client authentication, and require the provider
+[mtls](provider.md#mtls) section to be enabled. The `tls_client_auth` method requires exactly one of the
+`tls_client_auth_*` options and the provider [trust_anchors](provider.md#trust_anchors) (or Authelia's own TLS listener
+verifying client certificates). The `self_signed_tls_client_auth` method requires [jwks](#jwks) or [jwks_uri](#jwks_uri)
+with at least one key which has a `certificate_chain`. See the
+[Mutual-TLS integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#client-authentication-methods) for how the certificate is matched for each method.
 
 ### token_endpoint_auth_signing_alg
 
@@ -1765,7 +1817,7 @@ configured as `private_key_jwt` or `none`, and to `client_secret_basic` otherwis
 [revocation_endpoint_auth_signing_alg](#revocation_endpoint_auth_signing_alg) likewise defaults to the
 [token_endpoint_auth_signing_alg](#token_endpoint_auth_signing_alg) in that case. The public client type defaults to
 `none` as this is required by the specification. Supported values are `client_secret_basic`, `client_secret_post`,
-`client_secret_jwt`, `private_key_jwt`, and `none`.
+`client_secret_jwt`, `private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, and `none`.
 
 See the [integration guide](../../../integration/openid-connect/introduction.md#client-authentication-method) for
 more information.
@@ -1798,7 +1850,7 @@ it's configured as `private_key_jwt` or `none`, and to `client_secret_basic` oth
 [introspection_endpoint_auth_signing_alg](#introspection_endpoint_auth_signing_alg) likewise defaults to the
 [token_endpoint_auth_signing_alg](#token_endpoint_auth_signing_alg) in that case. The public client type defaults to
 `none` as this is required by the specification. Supported values are `client_secret_basic`, `client_secret_post`,
-`client_secret_jwt`, `private_key_jwt`, and `none`.
+`client_secret_jwt`, `private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, and `none`.
 
 See the [integration guide](../../../integration/openid-connect/introduction.md#client-authentication-method) for
 more information.
@@ -1897,6 +1949,56 @@ rather than re-binding them to the key of the presented proof. This only has an 
 Refresh Tokens of public clients are always strictly bound. See the provider
 [strict_refresh_token_binding](provider.md#strict_refresh_token_binding) option for more information.
 
+### tls_client_auth_subject_dn
+
+{{< confkey type="string" required="situational" >}}
+
+The expected subject distinguished name of the client certificate, formatted per
+[RFC4514](https://datatracker.ietf.org/doc/html/rfc4514), when an endpoint authentication method is configured as
+`tls_client_auth`. Exactly one of this option, [tls_client_auth_san_dns](#tls_client_auth_san_dns),
+[tls_client_auth_san_uri](#tls_client_auth_san_uri), [tls_client_auth_san_ip](#tls_client_auth_san_ip), or
+[tls_client_auth_san_email](#tls_client_auth_san_email) must be configured when this method is used.
+
+### tls_client_auth_san_dns
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `dNSName` subject alternative name of the client certificate when an endpoint authentication method is
+configured as `tls_client_auth`. See [tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_auth_san_uri
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `uniformResourceIdentifier` subject alternative name of the client certificate, which must be an absolute
+URI, when an endpoint authentication method is configured as `tls_client_auth`. See
+[tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_auth_san_ip
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `iPAddress` subject alternative name of the client certificate, which must be a valid IP address, when an
+endpoint authentication method is configured as `tls_client_auth`. See
+[tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_auth_san_email
+
+{{< confkey type="string" required="situational" >}}
+
+The expected `rfc822Name` subject alternative name of the client certificate when an endpoint authentication method is
+configured as `tls_client_auth`. See [tls_client_auth_subject_dn](#tls_client_auth_subject_dn).
+
+### tls_client_certificate_bound_access_tokens
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enforces certificate-bound Access Tokens for this client, i.e. the Access Tokens issued to this client are bound to the
+client certificate presented to the endpoint and are only accepted when it is presented again. The
+[response_types](#response_types) must not include any which issue an Access Token from the authorization endpoint, as
+those can't be bound to a client certificate. This requires the provider [mtls](provider.md#mtls) section to be [enabled](provider.md#enabled-2). See the
+[Mutual-TLS integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#certificate-bound-tokens).
+
 ### jwks_uri
 
 {{< confkey type="string" required="situational" >}}
@@ -1922,6 +2024,7 @@ Required when the following options are configured:
 Required when the following options are configured to specific values:
 
 - [token_endpoint_auth_method](#token_endpoint_auth_method): `private_key_jwt`
+- Any `*_endpoint_auth_method` option: `self_signed_tls_client_auth`
 - [request_object_signing_alg](#request_object_signing_alg): any value other than `none`, `HS256`, `HS384`, or `HS512`
 
 The following is a contextual example (see below for information regarding each option):
@@ -2075,6 +2178,11 @@ security controls which are not specific to cross-client exchange apply, except 
   proof, which requires the Resource Authorization Server to have [jwt_dpop_supported](provider.md#jwt_dpop_supported)
   enabled; otherwise the request is refused with `invalid_request`. When DPoP is disabled the proof is ignored and the
   grant is issued without a `cnf` claim.
+- If the grant is not bound to a DPoP key and the client has
+  [tls_client_certificate_bound_access_tokens](#tls_client_certificate_bound_access_tokens) enabled, or mTLS is
+  [enforced](provider.md#enforced-1), the grant is bound to the client certificate, which requires the Resource
+  Authorization Server to have [mtls_supported](provider.md#mtls_supported) enabled; otherwise the request is refused with
+  `invalid_request`.
 - The `acr_values` of the draft are not supported as Authelia does not issue the `acr` claim.
 - A client credentials token has no user and cannot be exchanged for a grant.
 

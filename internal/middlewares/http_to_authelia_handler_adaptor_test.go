@@ -541,3 +541,22 @@ func (c *testTLSConn) LocalAddr() net.Addr {
 func (c *testTLSConn) RemoteAddr() net.Addr {
 	return &net.TCPAddr{IP: net.IPv4(10, 0, 0, 1), Port: 41234}
 }
+
+func TestNewHTTPToAutheliaHandlerAdaptorShouldNotMergeCertificateHeaders(t *testing.T) {
+	var values []string
+
+	handler := NewHTTPToAutheliaHandlerAdaptor(func(ctx *AutheliaCtx, rw http.ResponseWriter, r *http.Request) {
+		values = r.Header.Values("Client-Cert")
+	})
+
+	mock := mocks.NewMockAutheliaCtx(t)
+
+	defer mock.Close()
+
+	mock.Ctx.Request.Header.Add("Client-Cert", ":YQ==:")
+	mock.Ctx.Request.Header.Add("Client-Cert", ":Yg==:")
+
+	handler(mock.Ctx)
+
+	assert.Equal(t, []string{":YQ==:", ":Yg==:"}, values)
+}

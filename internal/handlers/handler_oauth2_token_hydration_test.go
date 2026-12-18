@@ -153,6 +153,40 @@ func TestHandleOAuth2TokenHydration(t *testing.T) {
 			},
 		},
 		{
+			name:    "ShouldHandleUserDetailsUpdatedAtError",
+			session: newTestOIDCSessionWithSubject(subject.String()),
+			handled: true,
+			setup: func(t *testing.T, mock *mocks.MockAutheliaCtx, requester *mocks.MockAccessRequester, client *mocks.MockOIDCClient, strategy *mocks.MockClaimsStrategy) {
+				requester.EXPECT().GetGrantTypes().Return(oauthelia2.Arguments{oidc.GrantTypeAuthorizationCode}).AnyTimes()
+				requester.EXPECT().GetGrantedScopes().Return(oauthelia2.Arguments{}).AnyTimes()
+				requester.EXPECT().GetRequestedScopes().Return(oauthelia2.Arguments{oidc.ScopeOpenID}).AnyTimes()
+				requester.EXPECT().GetID().Return(testValue).AnyTimes()
+
+				requester.EXPECT().GetRequestedAt().Return(time.Unix(1000000, 0)).AnyTimes()
+
+				client.EXPECT().GetEnableJWTProfileOAuthAccessTokens().Return(true).AnyTimes()
+				client.EXPECT().GetClaimsStrategy().Return(strategy).AnyTimes()
+
+				expectSubjectLookup(t, mock, subject)
+
+				mock.StorageMock.EXPECT().
+					LoadUserDetailsDigest(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).
+					Return(nil, fmt.Errorf("error in db"))
+
+				strategy.EXPECT().
+					HydrateAccessTokenClaims(gomock.Any(), gomock.Any(), gomock.Eq(client), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+					DoAndReturn(func(_, _, _, _, _, _, _, _ any, updated oidc.UserUpdatedAtFunc, _, _ any) error {
+						_, err := updated()
+
+						return err
+					})
+			},
+			expect: func(t *testing.T, mock *mocks.MockAutheliaCtx, session *oidc.Session) {
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Access Request encountered an error while trying to hydrate the JWT Profile Access Token claims", regexpAnyError)
+				assert.Nil(t, session.AccessToken)
+			},
+		},
+		{
 			name:    "ShouldHydrateJWTProfileClaimsIntoNewAccessToken",
 			session: newTestOIDCSessionWithSubject(subject.String()),
 			handled: false,

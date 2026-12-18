@@ -75,23 +75,25 @@ func TestConformanceSubtestNames(t *testing.T) {
 func TestConformanceResultAccepted(t *testing.T) {
 	testCases := []struct {
 		name     string
+		accepted map[string]string
 		module   string
 		result   string
 		expected bool
 	}{
-		{"ShouldAcceptPassedFromAnyModule", "oidcc-server", "PASSED", true},
-		{"ShouldAcceptReviewFromAnyModule", "oidcc-server", "REVIEW", true},
-		{"ShouldAcceptSkippedFromAnyModule", "oidcc-server", "SKIPPED", true},
-		{"ShouldAcceptAWarningFromAListedModule", "oidcc-ensure-request-with-acr-values-succeeds", "WARNING", true},
-		{"ShouldRejectAWarningFromAnUnlistedModule", "oidcc-scope-profile", "WARNING", false},
-		{"ShouldRejectAFailureFromAListedModule", "oidcc-ensure-request-with-acr-values-succeeds", "FAILED", false},
-		{"ShouldRejectAFailure", "oidcc-server", "FAILED", false},
-		{"ShouldRejectAnUnknownResult", "oidcc-server", "", false},
+		{"ShouldAcceptPassedFromAnyModule", conformanceAcceptedWarnings, "oidcc-server", "PASSED", true},
+		{"ShouldAcceptReviewFromAnyModule", conformanceAcceptedWarnings, "oidcc-server", "REVIEW", true},
+		{"ShouldAcceptSkippedFromAnyModule", conformanceAcceptedWarnings, "oidcc-server", "SKIPPED", true},
+		{"ShouldAcceptAWarningFromAListedModule", conformanceAcceptedWarnings, "oidcc-ensure-request-with-acr-values-succeeds", "WARNING", true},
+		{"ShouldRejectAWarningFromAnUnlistedModule", conformanceAcceptedWarnings, "oidcc-scope-profile", "WARNING", false},
+		{"ShouldRejectAFailureFromAListedModule", conformanceAcceptedWarnings, "oidcc-ensure-request-with-acr-values-succeeds", "FAILED", false},
+		{"ShouldRejectAFailure", conformanceAcceptedWarnings, "oidcc-server", "FAILED", false},
+		{"ShouldRejectWarningNotInGivenMap", map[string]string{}, "oidcc-ensure-request-with-acr-values-succeeds", "WARNING", false},
+		{"ShouldRejectAnUnknownResult", conformanceAcceptedWarnings, "oidcc-server", "", false},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, conformanceResultAccepted(tc.module, tc.result))
+			assert.Equal(t, tc.expected, conformanceResultAccepted(tc.accepted, tc.module, tc.result))
 		})
 	}
 
@@ -205,7 +207,7 @@ func TestConformanceOutcomeAccepted(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, conformanceOutcomeAccepted(tc.outcome))
+			assert.Equal(t, tc.expected, conformanceOutcomeAccepted(conformanceAcceptedWarnings, tc.outcome))
 		})
 	}
 }

@@ -122,7 +122,19 @@ func handlerMain(config *schema.Configuration, providers middlewares.Providers) 
 
 	handler = middlewares.MultiWrap(handler, middlewares.RecoverPanic, middlewares.NewMetricsRequest(providers.Metrics))
 
-	middleware := middlewares.NewTrustedProxies(config.Server.Headers.TrustedProxies)
+	var keep []string
+
+	if oidc := config.IdentityProviders.OIDC; oidc != nil && oidc.MTLS.Enabled {
+		if impl, ok := schema.MTLSImplementations[oidc.MTLS.Implementation]; ok {
+			keep = append(keep, impl.Leaf)
+
+			if impl.Chain != "" {
+				keep = append(keep, impl.Chain)
+			}
+		}
+	}
+
+	middleware := middlewares.NewTrustedProxies(config.Server.Headers.TrustedProxies, keep...)
 
 	return middleware(handler), nil
 }

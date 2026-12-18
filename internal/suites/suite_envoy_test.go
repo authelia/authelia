@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 type EnvoySuite struct {
@@ -34,6 +36,10 @@ func (s *EnvoySuite) Test2FATOTPScenario() {
 
 func (s *EnvoySuite) TestCustomHeaders() {
 	suite.Run(s.T(), NewCustomHeadersScenario())
+}
+
+func (s *EnvoySuite) TestMutualTLSHeadersScenario() {
+	suite.Run(s.T(), NewMutualTLSHeadersScenario(schema.MTLSImplementationEnvoy, false))
 }
 
 func (s *EnvoySuite) TestResetPasswordScenario() {

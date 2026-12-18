@@ -18,6 +18,7 @@ services:
           - duo.example.com
           - conformance.example.com
           - auth-upstream.example.com
+          - mtls.example.com
         # Set the IP to be able to query on port 443
         ipv4_address: ${SUITE_SUBNET:-192.168.240}.100
 ...

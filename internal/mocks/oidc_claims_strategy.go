@@ -47,7 +47,7 @@ func (m *MockClaimsStrategy) EXPECT() *MockClaimsStrategyMockRecorder {
 }
 
 // HydrateAccessTokenClaims mocks base method.
-func (m *MockClaimsStrategy) HydrateAccessTokenClaims(ctx oidc.ClaimsStrategyContext, strategy oauth2.ScopeStrategy, client oidc.Client, scopes, claims oauth2.Arguments, requests map[string]*oidc.ClaimRequest, detailer oidc.UserDetailer, requested, updated time.Time, original, extra map[string]any) error {
+func (m *MockClaimsStrategy) HydrateAccessTokenClaims(ctx oidc.ClaimsStrategyContext, strategy oauth2.ScopeStrategy, client oidc.Client, scopes, claims oauth2.Arguments, requests map[string]*oidc.ClaimRequest, detailer oidc.UserDetailer, requested time.Time, updated oidc.UserUpdatedAtFunc, original, extra map[string]any) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "HydrateAccessTokenClaims", ctx, strategy, client, scopes, claims, requests, detailer, requested, updated, original, extra)
 	ret0, _ := ret[0].(error)
@@ -75,7 +75,7 @@ func (mr *MockClaimsStrategyMockRecorder) HydrateClientCredentialsUserInfoClaims
 }
 
 // HydrateIDTokenClaims mocks base method.
-func (m *MockClaimsStrategy) HydrateIDTokenClaims(ctx oidc.ClaimsStrategyContext, strategy oauth2.ScopeStrategy, client oidc.Client, scopes, claims oauth2.Arguments, requests map[string]*oidc.ClaimRequest, detailer oidc.UserDetailer, requested, updated time.Time, original, extra map[string]any, implicit bool) error {
+func (m *MockClaimsStrategy) HydrateIDTokenClaims(ctx oidc.ClaimsStrategyContext, strategy oauth2.ScopeStrategy, client oidc.Client, scopes, claims oauth2.Arguments, requests map[string]*oidc.ClaimRequest, detailer oidc.UserDetailer, requested time.Time, updated oidc.UserUpdatedAtFunc, original, extra map[string]any, implicit bool) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "HydrateIDTokenClaims", ctx, strategy, client, scopes, claims, requests, detailer, requested, updated, original, extra, implicit)
 	ret0, _ := ret[0].(error)
@@ -89,7 +89,7 @@ func (mr *MockClaimsStrategyMockRecorder) HydrateIDTokenClaims(ctx, strategy, cl
 }
 
 // HydrateUserInfoClaims mocks base method.
-func (m *MockClaimsStrategy) HydrateUserInfoClaims(ctx oidc.ClaimsStrategyContext, strategy oauth2.ScopeStrategy, client oidc.Client, scopes, claims oauth2.Arguments, requests map[string]*oidc.ClaimRequest, detailer oidc.UserDetailer, requested, updated time.Time, original, extra map[string]any) error {
+func (m *MockClaimsStrategy) HydrateUserInfoClaims(ctx oidc.ClaimsStrategyContext, strategy oauth2.ScopeStrategy, client oidc.Client, scopes, claims oauth2.Arguments, requests map[string]*oidc.ClaimRequest, detailer oidc.UserDetailer, requested time.Time, updated oidc.UserUpdatedAtFunc, original, extra map[string]any) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "HydrateUserInfoClaims", ctx, strategy, client, scopes, claims, requests, detailer, requested, updated, original, extra)
 	ret0, _ := ret[0].(error)

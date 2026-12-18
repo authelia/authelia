@@ -76,6 +76,8 @@ type ServerTLS struct {
 	Certificate        string   `koanf:"certificate" yaml:"certificate,omitempty" toml:"certificate,omitempty" json:"certificate,omitempty" jsonschema:"title=Certificate" jsonschema_description:"Path to the Certificate."`
 	Key                string   `koanf:"key" yaml:"key,omitempty" toml:"key,omitempty" json:"key,omitempty" jsonschema:"title=Key" jsonschema_description:"Path to the Private Key."`
 	ClientCertificates []string `koanf:"client_certificates" yaml:"client_certificates,omitempty" toml:"client_certificates,omitempty" json:"client_certificates,omitempty" jsonschema:"uniqueItems,title=Client Certificates" jsonschema_description:"Path to the Client Certificates to trust for mTLS."`
+
+	ClientAuthentication string `koanf:"client_authentication" yaml:"client_authentication,omitempty" toml:"client_authentication,omitempty" json:"client_authentication,omitempty" jsonschema:"default=require,enum=require,enum=verify_if_given,enum=request,title=Client Authentication" jsonschema_description:"The client certificate authentication policy of the listener when client certificates are configured."`
 }
 
 // ServerHeaders represents the customization of the http server headers.
@@ -186,6 +188,9 @@ var defaultServerEndpointHealthCache = 10 * time.Second
 
 // DefaultServerConfiguration represents the default values of the Server.
 var DefaultServerConfiguration = Server{
+	TLS: ServerTLS{
+		ClientAuthentication: ServerTLSClientAuthenticationRequire,
+	},
 	Address: &AddressTCP{Address{true, false, -1, 9091, nil, &url.URL{Scheme: AddressSchemeTCP, Host: ":9091", Path: "/"}}},
 	Buffers: ServerBuffers{
 		Read:  4096,

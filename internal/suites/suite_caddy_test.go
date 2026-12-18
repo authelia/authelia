@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 type CaddySuite struct {
@@ -34,6 +36,10 @@ func (s *CaddySuite) Test2FATOTPScenario() {
 
 func (s *CaddySuite) TestCustomHeaders() {
 	suite.Run(s.T(), NewCustomHeadersScenario())
+}
+
+func (s *CaddySuite) TestMutualTLSHeadersScenario() {
+	suite.Run(s.T(), NewMutualTLSHeadersScenario(schema.MTLSImplementationCaddy, false))
 }
 
 func (s *CaddySuite) TestResetPasswordScenario() {

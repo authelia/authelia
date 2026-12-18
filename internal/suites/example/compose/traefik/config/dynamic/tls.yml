@@ -15,4 +15,8 @@ tls:
       keyFile: /pki/private.pem
       stores:
         - default
+  options:
+    mtls:
+      clientAuth:
+        clientAuthType: 'RequireAnyClientCert'
 ...
