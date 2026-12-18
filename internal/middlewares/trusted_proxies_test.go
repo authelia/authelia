@@ -52,13 +52,6 @@ func TestNewTrustedProxies(t *testing.T) {
 			"",
 		},
 		{
-			"ShouldStripTrailerFromUntrusted",
-			untrusted,
-			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nX-Original-URL: https://example.com/\r\n\r\n",
-			"X-Original-URL",
-			"",
-		},
-		{
 			"ShouldStripXRealFromUntrusted",
 			untrusted,
 			"GET / HTTP/1.1\r\nHost: example.com\r\nX-Real-IP: 192.0.2.2\r\n\r\n",
@@ -142,13 +135,6 @@ func TestNewTrustedProxies(t *testing.T) {
 			"X-Authelia-URL",
 			"https://example.com/",
 		},
-		{
-			"ShouldNotStripTrailerFromTrusted",
-			trusted,
-			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nX-Original-URL: https://example.com/\r\n\r\n",
-			"X-Original-URL",
-			"https://example.com/",
-		},
 	}
 
 	for _, tc := range testCases {
@@ -165,6 +151,64 @@ func TestNewTrustedProxies(t *testing.T) {
 				called = true
 
 				assert.Equal(t, tc.expected, string(ctx.Request.Header.Peek(tc.header)))
+			})(ctx)
+
+			assert.True(t, called)
+		})
+	}
+}
+
+func TestNewTrustedProxiesTrailers(t *testing.T) {
+	_, network, err := net.ParseCIDR("10.0.0.0/8")
+	require.NoError(t, err)
+
+	const (
+		trusted   = "10.0.0.1"
+		untrusted = "192.0.2.1"
+	)
+
+	trailer := func(lines ...string) string {
+		return "POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\n" + strings.Join(lines, "\r\n") + "\r\n\r\n"
+	}
+
+	enabled := schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}}
+
+	testCases := []struct {
+		name     string
+		remote   string
+		config   schema.ServerHeadersTrustedProxies
+		raw      string
+		header   string
+		expected string
+	}{
+		{"ShouldStripTrailerFromUntrusted", untrusted, enabled, trailer("X-Original-URL: https://example.com/"), "X-Original-URL", ""},
+		{"ShouldStripLowerCaseTrailerFromUntrusted", untrusted, enabled, trailer("x-original-url: https://example.com/"), "X-Original-URL", ""},
+		{"ShouldStripForwardedTrailerFromUntrusted", untrusted, enabled, trailer("Forwarded: for=192.0.2.2"), "Forwarded", ""},
+		{"ShouldStripViaTrailerFromUntrusted", untrusted, enabled, trailer("Via: 1.1 example"), "Via", ""},
+		{"ShouldStripXAutheliaURLTrailerFromUntrusted", untrusted, enabled, trailer("X-Authelia-URL: https://example.com/"), "X-Authelia-URL", ""},
+		{"ShouldStripEachTrailerFromUntrusted", untrusted, enabled, trailer("Via: 1.1 example", "X-Original-URL: https://example.com/"), "X-Original-URL", ""},
+		{"ShouldNotStripOtherTrailerFromUntrusted", untrusted, enabled, trailer("X-Other: abc", "X-Original-URL: https://example.com/"), "X-Other", "abc"},
+		{"ShouldNotStripTrailerFromTrusted", trusted, enabled, trailer("X-Original-URL: https://example.com/"), "X-Original-URL", "https://example.com/"},
+		{"ShouldNotStripTrailerWhenDisabled", untrusted, schema.ServerHeadersTrustedProxies{}, trailer("X-Original-URL: https://example.com/"), "X-Original-URL", "https://example.com/"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := &fasthttp.RequestCtx{}
+
+			ctx.Init(&fasthttp.Request{}, &net.TCPAddr{IP: net.ParseIP(tc.remote), Port: 1234}, nil)
+
+			require.NoError(t, ctx.Request.Read(bufio.NewReader(strings.NewReader(tc.raw))))
+			require.NotEmpty(t, ctx.Request.Header.PeekTrailer(tc.header))
+
+			var called bool
+
+			NewTrustedProxies(tc.config)(func(ctx *fasthttp.RequestCtx) {
+				called = true
+
+				assert.Equal(t, tc.expected, string(ctx.Request.Header.PeekTrailer(tc.header)))
+				assert.Empty(t, ctx.Request.Header.Peek(tc.header))
+				assert.Equal(t, "a", string(ctx.Request.Body()))
 			})(ctx)
 
 			assert.True(t, called)
@@ -520,7 +564,7 @@ func TestNewTrustedProxiesCertificateHeaders(t *testing.T) {
 
 	enabled := schema.ServerHeadersTrustedProxies{Enable: true, Networks: []*net.IPNet{network}}
 
-	testCases := make([]testCase, 0, 8+3*len(implementations))
+	testCases := make([]testCase, 0, 11+3*len(implementations))
 
 	testCases = append(testCases, []testCase{
 		{"ShouldRemoveAllFromTrustedEnabledWhenNothingKept", trusted, rawAll(false), enabled, nil, nil},
@@ -542,6 +586,16 @@ func TestNewTrustedProxiesCertificateHeaders(t *testing.T) {
 			"ShouldRemoveHeaderAndTrailerFromTrusted", trusted,
 			"POST / HTTP/1.1\r\nHost: example.com\r\nClient-Cert: ok\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: forged\r\n\r\n",
 			enabled, []string{"Client-Cert"}, nil,
+		},
+		{
+			"ShouldRemoveMixedCaseTrailerFromTrusted", trusted,
+			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\ncLiEnT-cErT: forged\r\nX-Other-Trailer: keep\r\n\r\n",
+			enabled, []string{"Client-Cert"}, nil,
+		},
+		{
+			"ShouldRemoveTrailerWhenDisabled", trusted,
+			"POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nClient-Cert: forged\r\nX-Other-Trailer: keep\r\n\r\n",
+			schema.ServerHeadersTrustedProxies{}, []string{"Client-Cert"}, nil,
 		},
 		{
 			"ShouldKeepTwoLinesFromTrusted", trusted,
@@ -592,6 +646,14 @@ func TestNewTrustedProxiesCertificateHeaders(t *testing.T) {
 					}
 
 					assert.Empty(t, values, header)
+				}
+
+				for _, header := range all {
+					assert.Empty(t, ctx.Request.Header.PeekAllTrailer(header), header)
+				}
+
+				if strings.Contains(tc.raw, "X-Other-Trailer") {
+					assert.Equal(t, "keep", string(ctx.Request.Header.PeekTrailer("X-Other-Trailer")))
 				}
 			})(ctx)
 
