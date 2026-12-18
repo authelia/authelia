@@ -395,6 +395,10 @@ A list of valid callback URIs this client will redirect to after a relying-party
 will be considered unsafe. The URIs are case-sensitive and they differ from application to application. All redirect
 URIs are matched as per the requirements in the specification i.e. no patterns and it is an exact match.
 
+[RP-Initiated Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#rp-initiated-logout) is the
+recommended mechanism for a client to log the End-User out of Authelia, see the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+
 The community has [provided configurations](../../../integration/openid-connect/introduction.md) for lots of common
 applications which may include example values.
 
