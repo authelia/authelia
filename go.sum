@@ -200,8 +200,8 @@ github.com/trustelem/zxcvbn v1.0.1 h1:mp4JFtzdDYGj9WYSD3KQSkwwUumWNFzXaAjckaTYps
 github.com/trustelem/zxcvbn v1.0.1/go.mod h1:zonUyKeh7sw6psPf/e3DtRqkRyZvAbOfjNz/aO7YQ5s=
 github.com/valyala/bytebufferpool v1.0.0 h1:GqA5TC/0021Y/b9FG4Oi9Mr3q7XYx6KllzawFIhcdPw=
 github.com/valyala/bytebufferpool v1.0.0/go.mod h1:6bBcMArwyJ5K/AmCkWv1jt77kVWyCJ6HpOuEn7z0Csc=
-github.com/valyala/fasthttp v1.82.0 h1:IdQvlpDLiVMIqMmXOgEMRm+1x+JAhQB7/fknYDNOxsw=
-github.com/valyala/fasthttp v1.82.0/go.mod h1:1Fd1Iv36qOEq3SfEmpOm2vLQu7eWyHH/ai+W/wScPbM=
+github.com/valyala/fasthttp v1.83.0 h1:ItCR+a6Ul1dmWRHUGK5qMREcYcndRc8lRZTy6ygwGug=
+github.com/valyala/fasthttp v1.83.0/go.mod h1:cETsIctHKkn3rHp09ALVAfIVRzwtygQG2PetssxPwOw=
 github.com/weppos/publicsuffix-go v0.50.4 h1:5I+2DJPcr6Rouaw+/YuD37rrMTT0vaRd1t9WrpGpANQ=
 github.com/weppos/publicsuffix-go v0.50.4/go.mod h1:/rOa781xBykZhHK/I3QeHo92qdDKVmKZKF7s8qAEM/4=
 github.com/wneessen/go-mail v0.8.2 h1:JVeSmRX9oPjYFH77irWIFy8t1vJRDU/+ri4H38FMAK8=
