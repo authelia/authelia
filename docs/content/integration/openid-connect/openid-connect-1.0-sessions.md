@@ -20,17 +20,19 @@ seo:
 
 ## Introduction
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0], which allows a client to ask Authelia to log the
-End-User out. [OpenID Connect Back-Channel Logout 1.0], [OpenID Connect Front-Channel Logout 1.0], and
-[OpenID Connect Session Management 1.0] are not supported.
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0] and [OpenID Connect Back-Channel Logout 1.0]. Together
+these allow a client to ask Authelia to log the End-User out, and allow Authelia to tell clients that the End-User
+logged out. [OpenID Connect Front-Channel Logout 1.0] and [OpenID Connect Session Management 1.0] are not supported.
 
-[RP-Initiated Logout](#rp-initiated-logout) is the recommended mechanism for a client to log the End-User out of
-Authelia. See [Recommendations](#recommendations).
+[RP-Initiated Logout](#rp-initiated-logout) and [Back-Channel Logout](#back-channel-logout) are the recommended
+mechanisms. See [Recommendations](#recommendations).
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-Each client manages its own session, which Authelia has no control over. Logging the End-User out of Authelia doesn't
-notify the clients they used, so a client may keep its own session until it ends it by other means. Access Tokens and
-ID Tokens which were already issued are not revoked by a logout and remain valid until they expire.
+Each client manages its own session, which Authelia has no control over. These mechanisms notify a client that the
+End-User's session with Authelia ended, and each client decides how to act on that notification. Authelia makes a best
+effort attempt to notify every client which participated in a session, but a client may be unreachable, may not support
+any of these mechanisms, or may not end its own session when notified. Access Tokens and ID Tokens which were already
+issued are not revoked by a logout and remain valid until they expire.
 {{< /callout >}}
 
 ## Sessions
@@ -38,7 +40,15 @@ ID Tokens which were already issued are not revoked by a logout and remain valid
 An OpenID Connect session is linked to the Authelia session of the End-User which was used to authorize the client. A
 client participates in an OpenID Connect session once it has been issued an ID Token for it, i.e. once it has been
 granted the `openid` scope during an authorization. Every ID Token issued for a session includes the `sid` claim which
-identifies the session.
+identifies the session, and the same value identifies the session in the Logout Tokens sent to that
+client.
+
+The following table summarizes how each mechanism functions:
+
+|                  Mechanism                  | Initiated By  | Delivered By | Requires the Browser | Notifies When a Session Expires |                                Configuration                                | Recommended |
+| :-----------------------------------------: | :-----------: | :----------: | :------------------: | :-----------------------------: | :-------------------------------------------------------------------------: | :---------: |
+| [RP-Initiated Logout](#rp-initiated-logout) | Relying Party |   Browser    |         Yes          |              _N/A_              |                         [post_logout_redirect_uris]                         |     Yes     |
+| [Back-Channel Logout](#back-channel-logout) |   Authelia    |   Authelia   |          No          |               Yes               | [backchannel_logout_uri], [backchannel_logout][provider backchannel_logout] |     Yes     |
 
 ### Refresh Tokens
 
@@ -53,7 +63,9 @@ of the refresh request omits the `offline_access`, `offline`, and `online_access
 ### Session Termination
 
 When the End-User logs out of Authelia, either directly or via the [End Session] endpoint, Authelia attempts to end the
-OpenID Connect sessions they participated in, and the online refresh tokens issued for the session are revoked.
+OpenID Connect sessions they participated in. A Logout Token is queued for every client configured with a
+[backchannel_logout_uri] which was issued an ID Token for the session, as described by
+[Back-Channel Logout](#back-channel-logout), and the online refresh tokens issued for the session are revoked.
 
 Once a session has ended, its online refresh tokens are no longer accepted, and the authorization codes and device codes
 issued for it are no longer exchanged, including those of grants with the `offline_access` or `offline` scope. The ended
@@ -62,17 +74,20 @@ its online refresh tokens are revoked again shortly after it ended and once more
 token issued by a request which was in progress when it ended is also revoked. A failed revocation is retried.
 
 When the `id_token_hint` of a logout request identifies an OpenID Connect session of the same End-User which outlived
-the Authelia session it was issued for, Authelia also attempts to end that session.
+the Authelia session it was issued for, Authelia also attempts to end that session, and queues a Logout Token for the
+requesting client when it's still registered and configured with a [backchannel_logout_uri].
 
 Sessions which end other than by the End-User logging out, such as by expiring, through inactivity, by being destroyed
-by a security check, or by the End-User signing in again, are handled in the same way once Authelia determines that the
-session no longer exists, which it checks every 5 minutes. Until then the OpenID Connect sessions, including their
-online refresh tokens, may remain usable for up to about 5 minutes after the session ended.
+by a security check, when the End-User's password is changed, or when they sign in again and their previous session is
+replaced, are handled in the same way once Authelia determines that the session no longer exists, which it checks every
+5 minutes. Until then the OpenID Connect sessions, including their online refresh tokens, may remain usable for up to
+about 5 minutes after the session ended.
 
 As a session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
 [cache](../../configuration/cache/introduction.md) used as the session provider should not be configured to evict keys
-or to discard them on restart, and every instance of Authelia must use the same stateless session provider.
+or to discard them on restart, and every instance of Authelia must use the same stateless session provider, otherwise
+End-Users may be signed out of their clients while they're still using them.
 
 Tokens issued before upgrading to a version which supports this functionality are not linked to a session, so they
 remain valid until they expire.
@@ -125,8 +140,51 @@ they are not redirected to the `post_logout_redirect_uri`. When the End-User is 
 session already expired, confirming the logout only redirects them to the `post_logout_redirect_uri` and doesn't end any
 other session, as an ID Token alone does not prove the browser belongs to the End-User it was issued to.
 
+## Back-Channel Logout
+
+[OpenID Connect Back-Channel Logout 1.0] allows Authelia to notify a client that a session ended by making a request
+directly to the client, without involving the browser of the End-User. When a session ends, Authelia attempts to send
+every participating client configured with a [backchannel_logout_uri] its own Logout Token, which includes the `sid`
+claim of the ID Tokens it was issued. The Logout Tokens are queued straight away when the End-User logs out, and
+within a few minutes when the session ends in any other way, see [Session Termination](#session-termination).
+
+### Delivery
+
+The Logout Tokens are delivered in the background, so they don't delay or prevent the logout. They're recorded in the
+[storage](../../configuration/storage/introduction.md) in the same transaction that ends the session, so their delivery
+is attempted even if Authelia restarts, and can be performed by any instance. If the session can't be ended during the
+logout because the storage is unavailable, Authelia attempts to end it later as if it had expired and queues its Logout
+Tokens then.
+
+A delivery which fails because the client can't be reached, is rate limiting, or responds with a server error is retried
+with an increasing delay, from one minute up to one hour, for up to 24 hours, and each attempt is sent a newly generated
+Logout Token so it hasn't expired when it's sent. A delivery which the client rejects with any other error is not
+retried. Failed deliveries are logged and don't prevent the other clients being notified. Once the retries are exhausted
+the client is not notified.
+
+A client may receive more than one Logout Token for the same session, for example when the session ended in the
+background and the client later sends a logout request with an `id_token_hint` for it. As described by
+[OpenID Connect Back-Channel Logout 1.0], a client which receives a Logout Token for a session it has already logged out
+treats it as a successful logout.
+
+The [backchannel_logout](../../configuration/identity-providers/openid-connect/provider.md#backchannel_logout) options
+configure the lifespan of the Logout Tokens and how many are delivered at the same time, including how the deliveries
+are shared between clients so a client which doesn't respond doesn't hold up the others.
+
+### Reachability
+
+Only clients which Authelia can make a request to can be notified, which are usually web applications with a server side
+component. A client such as a native or single page application which only runs on the End-User's device has no URI
+Authelia can reach, so it can't be notified by this mechanism. The
+[special_use_address_guard](../../configuration/identity-providers/openid-connect/provider.md#special_use_address_guard)
+applies to the deliveries, so a client reachable at a loopback or private address must be permitted by it. A delivery
+refused by it is not retried.
+
 ## Recommendations
 
+- Configure a [backchannel_logout_uri] for every client which supports it and which Authelia can reach, as it doesn't
+  depend on the browser of the End-User and it's the only mechanism which notifies clients of sessions which expire or
+  end without the End-User signing out in the browser.
 - Configure [post_logout_redirect_uris] for every client which supports [RP-Initiated Logout](#rp-initiated-logout), so
   the client can log the End-User out of Authelia when they log out of the client and return them to it afterwards.
 - Use the [online_access](openid-connect-1.0-claims.md#online_access) scope rather than the `offline_access` scope for
@@ -138,9 +196,11 @@ other session, as an ID Token alone does not prove the browser belongs to the En
 
 The following provider discovery metadata relates to this functionality:
 
-|       Attribute        |           Value            |
-| :--------------------: | :------------------------: |
-| `end_session_endpoint` | The [End Session] endpoint |
+|               Attribute                |           Value            |
+| :------------------------------------: | :------------------------: |
+|         `end_session_endpoint`         | The [End Session] endpoint |
+|     `backchannel_logout_supported`     |           `true`           |
+| `backchannel_logout_session_supported` |           `true`           |
 
 See the [Discoverable Endpoints](introduction.md#discoverable-endpoints) for the paths of the endpoints.
 
@@ -150,3 +210,5 @@ See the [Discoverable Endpoints](introduction.md#discoverable-endpoints) for the
 [OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
 [End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
 [post_logout_redirect_uris]: ../../configuration/identity-providers/openid-connect/clients.md#post_logout_redirect_uris
+[backchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#backchannel_logout_uri
+[provider backchannel_logout]: ../../configuration/identity-providers/openid-connect/provider.md#backchannel_logout
