@@ -63,6 +63,7 @@ func NewIDJAGConfig(config *schema.IdentityProvidersOpenIDConnect) (c *IDJAGConf
 			SubjectClientID:  server.SubjectClientID,
 			ClaimsPolicy:     server.ClaimsPolicy,
 			JWTDPoPSupported: server.JWTDPoPSupported,
+			MTLSSupported:    server.MTLSSupported,
 		}
 
 		if ras.SigningAlg == "" {
@@ -202,6 +203,7 @@ type IDJAGResourceAuthorizationServer struct {
 	SubjectClientID  string
 	ClaimsPolicy     string
 	JWTDPoPSupported bool
+	MTLSSupported    bool
 
 	claims *CustomClaimsStrategy
 }

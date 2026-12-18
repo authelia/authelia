@@ -384,13 +384,17 @@ client configuration option.
 |        Secret via HTTP POST Body         |     `client_secret_post`      |     Secret      |     `confidential`     |           N/A           |                           N/A                            |
 |   [JSON Web Token] (signed by secret)    |      `client_secret_jwt`      |     Secret      |     `confidential`     |           N/A           | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
 | [JSON Web Token] (signed by private key) |       `private_key_jwt`       |   Private Key   |     `confidential`     |           N/A           | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
-|          [OAuth 2.0 Mutual-TLS]          |       `tls_client_auth`       |   Private Key   |     Not Supported      |           N/A           |                           N/A                            |
-|   [OAuth 2.0 Mutual-TLS] (Self Signed)   | `self_signed_tls_client_auth` |   Private Key   |     Not Supported      |           N/A           |                           N/A                            |
+|          [OAuth 2.0 Mutual-TLS]          |       `tls_client_auth`       |   Private Key   |     `confidential`     |           N/A           |                           N/A                            |
+|   [OAuth 2.0 Mutual-TLS] (Self Signed)   | `self_signed_tls_client_auth` |   Private Key   |     `confidential`     |           N/A           |                           N/A                            |
 |            No Authentication             |            `none`             |       N/A       |        `public`        |        `public`         |                           N/A                            |
 
 [OpenID Connect 1.0 Client Authentication]: https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication
 [OAuth 2.0 Mutual-TLS]: https://datatracker.ietf.org/doc/html/rfc8705
 [OAuth 2.0 - Client Types]: https://datatracker.ietf.org/doc/html/rfc8705#section-2.1
+
+The `tls_client_auth` and `self_signed_tls_client_auth` methods, and certificate-bound Access Tokens, are described in
+the [OAuth 2.0 Mutual-TLS Client Authentication and Binding](oauth-2.0-mutual-tls-client-authentication-and-binding.md)
+integration guide, including the configuration of the TLS terminating proxy.
 
 #### Client Assertion Audience
 
@@ -647,7 +651,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                     [OAuth 2.0 Authorization Server Metadata]                                      |   Complete    |                                              [RFC8414]                                              |
 |                                     [OAuth 2.0 Pushed Authorization Requests]                                      |   Complete    |                                              [RFC9126]                                              |
 |                                [OAuth 2.0 Demonstrating Proof of Possession (DPoP)]                                |   Complete    |                                              [RFC9449]                                              |
-|                  [OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]                  |     None      |                                              [RFC8705]                                              |
+|                  [OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]                  |   Complete    |                                              [RFC8705]                                              |
 |                                            [OAuth 2.0 for Native Apps]                                             |   Complete    |                                              [RFC8252]                                              |
 |                           [OAuth 2.0 Device Flow / OAuth 2.0 Device Authorization Grant]                           |   Complete    |                                              [RFC8628]                                              |
 |                                     [OAuth 2.0 JWT Profile for Access Tokens]                                      |   Complete    |                                              [RFC9068]                                              |

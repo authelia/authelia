@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 type HAProxySuite struct {
@@ -34,6 +36,10 @@ func (s *HAProxySuite) Test2FATOTPScenario() {
 
 func (s *HAProxySuite) TestCustomHeaders() {
 	suite.Run(s.T(), NewCustomHeadersScenario())
+}
+
+func (s *HAProxySuite) TestMutualTLSHeadersScenario() {
+	suite.Run(s.T(), NewMutualTLSHeadersScenario(schema.MTLSImplementationHAProxy, false))
 }
 
 func TestHAProxySuite(t *testing.T) {

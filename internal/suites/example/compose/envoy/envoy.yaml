@@ -134,6 +134,54 @@ static_resources:
                       filename: '/pki/public.chain.pem'
                     private_key:
                       filename: '/pki/private.pem'
+    - name: 'listener_mtls'
+      address:
+        socket_address:
+          address: '0.0.0.0'
+          port_value: 8443
+      filter_chains:
+        - filters:
+            - name: 'envoy.filters.network.http_connection_manager'
+              typed_config:
+                '@type': 'type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager'  # yamllint disable-line rule:line-length
+                stat_prefix: 'ingress_mtls'
+                use_remote_address: true
+                skip_xff_append: false
+                forward_client_cert_details: 'SANITIZE_SET'
+                set_current_client_cert_details:
+                  cert: true
+                  chain: true
+                access_log:
+                  - name: 'envoy.access_loggers.stdout'
+                    typed_config:
+                      '@type': 'type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog'
+                route_config:
+                  name: 'mtls_route'
+                  virtual_hosts:
+                    - name: 'mtls_service'
+                      domains: ['mtls.example.com:8443']
+                      routes:
+                        - match:
+                            prefix: '/'
+                          route:
+                            cluster: 'authelia-backend'
+                http_filters:
+                  - name: 'envoy.filters.http.router'
+                    typed_config:
+                      '@type': 'type.googleapis.com/envoy.extensions.filters.http.router.v3.Router'
+          transport_socket:
+            name: 'envoy.transport_sockets.tls'
+            typed_config:
+              '@type': 'type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext'
+              require_client_certificate: false
+              common_tls_context:
+                tls_certificates:
+                  - certificate_chain:
+                      filename: '/pki/public.chain.pem'
+                    private_key:
+                      filename: '/pki/private.pem'
+                validation_context:
+                  trust_chain_verification: 'ACCEPT_UNTRUSTED'
   clusters:
     - name: 'authelia-frontend'
       transport_socket_matches:

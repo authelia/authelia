@@ -34,6 +34,8 @@ func NewOpenIDConnectProvider(config *schema.Configuration, store storage.Provid
 		Config: NewConfig(config.IdentityProviders.OIDC, issuer, templates),
 	}
 
+	provider.MTLS.ConnectionVerified = newMTLSConnectionVerified(config)
+
 	provider.IDJAG = idjag
 	provider.Store = NewStore(config, store, provider.Config)
 

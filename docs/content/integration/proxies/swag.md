@@ -62,6 +62,14 @@ Especially if you have never read it before._
 To configure trusted proxies for [SWAG] see the [NGINX] section on [Trusted Proxies](nginx.md#trusted-proxies-and-integration-security).
 Adapting this to [SWAG] is beyond the scope of this documentation.
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+If the OpenID Connect 1.0 Provider [Mutual-TLS](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
+removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
+Mutual-TLS host. See the [SWAG](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#swag) section of the Mutual-TLS integration guide.
+The configuration bundled with [SWAG] doesn't remove the `SSL-Client-Cert` header used by the `nginx`
+implementation.
+{{< /callout >}}
+
 ## Assumptions and Adaptation
 
 This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We

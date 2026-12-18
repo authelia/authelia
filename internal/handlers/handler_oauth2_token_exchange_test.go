@@ -1909,7 +1909,7 @@ func mustGetTestOIDCClientTokenResponse(t *testing.T, mock *mocks.MockAutheliaCt
 	return mustGetTestOIDCClientTokenResponseWithScope(t, mock, clientID, oidc.ScopeOpenID)
 }
 
-func mustGetTestOIDCClientTokenResponseWithScope(t *testing.T, mock *mocks.MockAutheliaCtx, clientID, scope string) (response map[string]any) {
+func mustGetTestOIDCClientTokenResponseWithScope(t *testing.T, mock *mocks.MockAutheliaCtx, clientID, scope string, mutators ...func(r *http.Request)) (response map[string]any) {
 	t.Helper()
 
 	values := newTestOIDCAuthorizationValues()
@@ -1925,6 +1925,10 @@ func mustGetTestOIDCClientTokenResponseWithScope(t *testing.T, mock *mocks.MockA
 		testOIDCFormParameterCode:         []string{code},
 		oidc.FormParameterRedirectURI:     []string{testOIDCRedirectURI},
 	})
+
+	for _, mutator := range mutators {
+		mutator(r)
+	}
 
 	OAuth2TokenPOST(mock.Ctx, rw, r)
 
@@ -2609,7 +2613,7 @@ func TestOAuth2TokenPOSTTokenExchangeAudit(t *testing.T) {
 
 		code, _ := doTestOIDCTokenExchange(t, mock, values)
 
-		require.Equal(t, http.StatusUnauthorized, code)
+		require.Equal(t, http.StatusBadRequest, code)
 		assert.Empty(t, getTestOIDCTokenExchangeAuditEntries(mock))
 	})
 }

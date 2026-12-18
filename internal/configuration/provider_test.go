@@ -9,9 +9,14 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -2496,4 +2501,75 @@ func TestLoadTokenExchangeMayActUnknownKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, val.Errors(), 1)
 	assert.ErrorContains(t, val.Errors()[0], "the key 'subjects' is not a valid option, the valid options are 'client_id' and 'subject'")
+}
+
+func TestShouldDecodeMutualTLSConfiguration(t *testing.T) {
+	var (
+		pems  [2]string
+		certs [2]*x509.Certificate
+	)
+
+	for i := range pems {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+
+		template := &x509.Certificate{
+			SerialNumber:          big.NewInt(int64(i + 1)),
+			Subject:               pkix.Name{CommonName: fmt.Sprintf("Root %d", i+1)},
+			NotBefore:             time.Now().Add(-time.Hour),
+			NotAfter:              time.Now().Add(time.Hour),
+			IsCA:                  true,
+			BasicConstraintsValid: true,
+			KeyUsage:              x509.KeyUsageCertSign,
+		}
+
+		der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+		require.NoError(t, err)
+
+		certs[i], err = x509.ParseCertificate(der)
+		require.NoError(t, err)
+
+		pems[i] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	}
+
+	indent := func(in string) string {
+		return "        " + strings.ReplaceAll(strings.TrimSpace(in), "\n", "\n        ") + "\n"
+	}
+
+	data := "server:\n  tls:\n    client_authentication: request\n" +
+		"identity_providers:\n  oidc:\n    mtls:\n      enabled: true\n      enforced: true\n      strict_refresh_token_binding: true\n      implementation: nginx\n" +
+		"      trust_anchors: |\n" + indent(pems[0]+pems[1]) +
+		"      intermediates: |\n" + indent(pems[1]) +
+		"      endpoint_aliases:\n        - issuer: 'https://auth.example.com'\n          url: 'https://mtls.example.com'\n"
+
+	path := filepath.Join(t.TempDir(), "config.yml")
+
+	require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
+
+	val := schema.NewStructValidator()
+
+	_, config, err := Load(val, NewFileSource(path))
+
+	require.NoError(t, err)
+	assert.Len(t, val.Errors(), 0)
+
+	assert.Equal(t, schema.ServerTLSClientAuthenticationRequest, config.Server.TLS.ClientAuthentication)
+
+	mtls := config.IdentityProviders.OIDC.MTLS
+
+	assert.True(t, mtls.Enabled)
+	assert.True(t, mtls.Enforced)
+	assert.True(t, mtls.StrictRefreshTokenBinding)
+	assert.Equal(t, schema.MTLSImplementationNGINX, mtls.Implementation)
+
+	require.Len(t, mtls.TrustAnchors.Certificates(), 2)
+	assert.True(t, certs[0].Equal(mtls.TrustAnchors.Certificates()[0]))
+	assert.True(t, certs[1].Equal(mtls.TrustAnchors.Certificates()[1]))
+
+	require.Len(t, mtls.Intermediates.Certificates(), 1)
+	assert.True(t, certs[1].Equal(mtls.Intermediates.Certificates()[0]))
+
+	require.Len(t, mtls.EndpointAliases, 1)
+	assert.Equal(t, "https://auth.example.com", mtls.EndpointAliases[0].Issuer.String())
+	assert.Equal(t, "https://mtls.example.com", mtls.EndpointAliases[0].URL.String())
 }

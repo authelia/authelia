@@ -682,6 +682,92 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 	}
 }
 
+func TestHandlerMainShouldOnlyKeepClientCertificateHeadersFromTrustedProxies(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	testCases := []struct {
+		name     string
+		enabled  bool
+		peer     net.IP
+		expected map[string]string
+	}{
+		{
+			"ShouldKeepImplementationHeadersFromTrustedProxy",
+			true,
+			net.ParseIP("10.0.0.1"),
+			map[string]string{"Client-Cert": ":leaf:", "X-Client-Cert-Chain": ":chain:", "SSL-Client-Cert": "", "X-Forwarded-Client-Cert": ""},
+		},
+		{
+			"ShouldRemoveImplementationHeadersFromUntrustedPeer",
+			true,
+			net.ParseIP("192.168.1.1"),
+			map[string]string{"Client-Cert": "", "X-Client-Cert-Chain": "", "SSL-Client-Cert": "", "X-Forwarded-Client-Cert": ""},
+		},
+		{
+			"ShouldRemoveImplementationHeadersFromTrustedProxyWhenDisabled",
+			false,
+			net.ParseIP("10.0.0.1"),
+			map[string]string{"Client-Cert": "", "X-Client-Cert-Chain": "", "SSL-Client-Cert": "", "X-Forwarded-Client-Cert": ""},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				Server: schema.Server{
+					Address:   schema.DefaultServerConfiguration.Address,
+					Endpoints: schema.DefaultServerConfiguration.Endpoints,
+					Headers: schema.ServerHeaders{
+						TrustedProxies: schema.ServerHeadersTrustedProxies{
+							Enable:   true,
+							Networks: []*net.IPNet{{IP: net.ParseIP("10.0.0.0"), Mask: net.CIDRMask(8, 32)}},
+						},
+					},
+				},
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						MTLS: schema.IdentityProvidersOpenIDConnectMTLS{
+							Enabled:        tc.enabled,
+							Implementation: schema.MTLSImplementationHAProxy,
+						},
+					},
+				},
+			}
+
+			providers := middlewares.NewProvidersBasic()
+			providers.Random = random.NewMathematical()
+			providers.Templates = provider
+			providers.OpenIDConnect, _ = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+			handler, err := handlerMain(config, providers)
+			require.NoError(t, err)
+
+			ctx := &fasthttp.RequestCtx{}
+
+			ctx.SetRemoteAddr(&net.TCPAddr{IP: tc.peer, Port: 443})
+			ctx.Request.Header.SetMethod(fasthttp.MethodOptions)
+			ctx.Request.SetRequestURI(oidc.EndpointPathToken)
+			ctx.Request.Header.Set("Client-Cert", ":leaf:")
+			ctx.Request.Header.Set("X-Client-Cert-Chain", ":chain:")
+			ctx.Request.Header.Set("SSL-Client-Cert", ":nginx:")
+			ctx.Request.Header.Set("X-Forwarded-Client-Cert", "Cert=envoy")
+
+			handler(ctx)
+
+			actual := map[string]string{}
+
+			for name := range tc.expected {
+				actual[name] = string(ctx.Request.Header.Peek(name))
+			}
+
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
 func assertTestAdminRoutesElevated(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
 	const (
 		bodyAdminElevation   = `{"status":"KO","data":{"admin_elevation":true,"first_factor":false,"second_factor":false,"reauthentication":false}}`

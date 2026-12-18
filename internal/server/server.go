@@ -70,7 +70,9 @@ func New(config *schema.Configuration, providers middlewares.Providers) (server 
 			// ClientCAs should never be nil, otherwise the system cert pool is used for client authentication
 			// but we don't want everybody on the Internet to be able to authenticate.
 			server.TLSConfig.ClientCAs = caCertPool
-			server.TLSConfig.ClientAuth = tls.RequireAndVerifyClientCert
+			server.TLSConfig.ClientAuth = clientAuthType(config.Server.TLS.ClientAuthentication)
+		} else if config.Server.TLS.ClientAuthentication == schema.ServerTLSClientAuthenticationRequest {
+			server.TLSConfig.ClientAuth = tls.RequestClientCert
 		}
 
 		listener = tls.NewListener(listener, server.TLSConfig.Clone())
@@ -86,6 +88,17 @@ func New(config *schema.Configuration, providers middlewares.Providers) (server 
 	}
 
 	return server, listener, paths, isTLS, nil
+}
+
+func clientAuthType(mode string) tls.ClientAuthType {
+	switch mode {
+	case schema.ServerTLSClientAuthenticationVerifyIfGiven:
+		return tls.VerifyClientCertIfGiven
+	case schema.ServerTLSClientAuthenticationRequest:
+		return tls.RequestClientCert
+	default:
+		return tls.RequireAndVerifyClientCert
+	}
 }
 
 // NewMetrics creates a metrics server.

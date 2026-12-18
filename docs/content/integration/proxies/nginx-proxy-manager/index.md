@@ -46,6 +46,14 @@ To configure trusted proxies for [NGINX Proxy Manager] see the [NGINX] section o
 [Trusted Proxies](../nginx.md#trusted-proxies-and-integration-security). Adapting this to [NGINX Proxy Manager] is beyond the scope of
 this documentation.
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+If the OpenID Connect 1.0 Provider [Mutual-TLS](../../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
+removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
+Mutual-TLS host. See the [NGINX Proxy Manager](../../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#nginx-proxy-manager) section of the Mutual-TLS integration guide.
+The `location` blocks which [NGINX Proxy Manager] generates itself don't remove the `SSL-Client-Cert` header used by
+the `nginx` implementation.
+{{< /callout >}}
+
 ## Assumptions and Adaptation
 
 This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We

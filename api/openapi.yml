@@ -8219,7 +8219,6 @@ components:
             - 'unauthorized_client'
             - 'unsupported_grant_type'
             - 'unsupported_response_type'
-            - 'unsupported_response_mode'
             - 'request_not_supported'
             - 'request_uri_not_supported'
             - 'registration_not_supported'
