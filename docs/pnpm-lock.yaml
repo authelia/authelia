@@ -186,7 +186,7 @@ overrides:
   brace-expansion: 5.1.5
   glob: 15.0.5
   katex: 0.19.1
-  minimatch: 11.0.11
+  minimatch: 11.0.13
   picomatch: 4.0.7
   postcss-selector-parser: 7.2.1
   semver: 7.8.6
@@ -1927,8 +1927,8 @@ packages:
     resolution: {integrity: sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA==}
     engines: {node: '>=8.6'}
 
-  minimatch@11.0.11:
-    resolution: {integrity: sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==}
+  minimatch@11.0.13:
+    resolution: {integrity: sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==}
     engines: {node: 20 || >=22}
 
   ms@2.1.3:
@@ -3207,7 +3207,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.11
+      minimatch: 11.0.13
     transitivePeerDependencies:
       - supports-color
 
@@ -3720,7 +3720,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.11
+      minimatch: 11.0.13
       natural-compare: 1.4.0
       optionator: 0.9.4
     transitivePeerDependencies:
@@ -3832,7 +3832,7 @@ snapshots:
 
   glob@15.0.5:
     dependencies:
-      minimatch: 11.0.11
+      minimatch: 11.0.13
       path-scurry: 4.1.2
 
   good-listener@1.2.2:
@@ -4322,7 +4322,7 @@ snapshots:
       braces: 3.0.3
       picomatch: 4.0.7
 
-  minimatch@11.0.11:
+  minimatch@11.0.13:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.1.5
