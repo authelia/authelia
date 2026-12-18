@@ -426,9 +426,11 @@ Some restrictions that have been placed on clients and their post logout redirec
 
 {{< confkey type="string" required="no" >}}
 
-The URI Authelia sends a Logout Token to when the End-User signs out in the browser, as per
-[OpenID Connect Back-Channel Logout 1.0] and described in [Back-Channel Logout](../../../integration/openid-connect/introduction.md#back-channel-logout). Clients without this option
-configured are never notified.
+The URI Authelia sends a Logout Token to when a session the client participated in ends, as per
+[OpenID Connect Back-Channel Logout 1.0]. Clients without this option configured are not notified by this mechanism.
+See [Back-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout) for how and when
+the Logout Tokens are delivered. This is the recommended mechanism for notifying a client that a session ended, see the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
 
 Authelia makes this request itself rather than the browser making it, so unlike the
 [redirect_uris](#redirect_uris) this URI must be reachable from Authelia. The `https` scheme is strongly recommended as
@@ -464,8 +466,17 @@ is accepted for compatibility with clients which register it. Enabling it withou
 
 {{< confkey type="string" required="no" >}}
 
+{{< callout context="caution" title="Discouraged" icon="outline/alert-triangle" >}}
+Front-Channel Logout is discouraged as it may not function in browsers which block third-party cookies. Configure the
+[backchannel_logout_uri](#backchannel_logout_uri) instead, and only configure this option for a client which doesn't
+support Back-Channel Logout. See the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+{{< /callout >}}
+
 The URI Authelia loads in a hidden frame in the browser of the End-User when the End-User signs out in the browser,
-as per [OpenID Connect Front-Channel Logout 1.0]. Clients without this option configured are never notified.
+as per [OpenID Connect Front-Channel Logout 1.0]. Clients without this option configured are not notified by this
+mechanism. See [Front-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#front-channel-logout) for how
+the notification is made and its limitations.
 
 Unlike [backchannel_logout_uri](#backchannel_logout_uri) the request is made by the browser of the End-User, so the
 client is able to clear its own session cookies, and the URI does not need to be reachable from Authelia.
@@ -483,23 +494,15 @@ Some restrictions that have been placed on this URI are as follows:
    Internationalized domain names are added to the directive in their Punycode form.
 7. The URI must not include a username or password.
 
+The URI must respond without redirecting to a different origin, as the browser blocks such a redirect within the
+iframe, see [Redirects](../../../integration/openid-connect/openid-connect-1.0-sessions.md#redirects).
+
 The origin of the URL is automatically added to the `frame-src` directive of the
-[Content-Security-Policy](../../miscellaneous/server.md#headers) header served with the sign-out page; on every other
-page the directive remains `'none'`. Operators using a custom `csp_template` must use
-`frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}` in their policy for front-channel logout to function, as the
-placeholder expands to `'none'` when no origins are applicable.
-
-As the browser applies the `frame-src` directive to every redirect within the iframe, the URI must respond without
-redirecting to a different origin, for example from `https://example.com` to `https://www.example.com` or to a separate
-single sign-on host. Such a redirect is blocked by the browser, and the client isn't notified even though the sign-out
-page proceeds as normal. Redirects to the same origin are not affected.
-
-The sign-out page is served before the session of the End-User is known, so the directive includes the origin of every
-client configured with this option, and these origins are visible to anyone who requests the sign-out page, including
-visitors who aren't signed in. These origins are not secret, as each is the origin of one of the client's
-[redirect_uris](#redirect_uris) which the browser of every End-User of the client is sent to. The
-[backchannel_logout_uri](#backchannel_logout_uri) option is recommended instead where the client supports it, as it
-isn't disclosed and doesn't depend on the browser of the End-User.
+[Content-Security-Policy](../../miscellaneous/server.md#headers) header served with the sign-out page, and is visible to
+anyone who requests it. Operators using a custom `csp_template` must use
+`frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}` in their policy for front-channel logout to function. See
+[Content Security Policy](../../../integration/openid-connect/openid-connect-1.0-sessions.md#content-security-policy) for more
+information.
 
 ### frontchannel_logout_session_required
 
