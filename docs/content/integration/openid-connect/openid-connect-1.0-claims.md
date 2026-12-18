@@ -263,9 +263,9 @@ from [RFC9700].
 
 This scope allows applications to obtain a [Refresh Token] which is only valid for as long as the user's session, which
 is an online refresh token. It's revoked when the user logs out or their session ends, see
-[Session Termination](introduction.md#session-termination). The [Refresh Token] is issued under the same conditions as
-the [offline_access](#offline_access) scope, except the client must be configured with the `online_access` scope rather
-than the `offline_access` scope. This scope can't be requested with the `offline_access` or `offline` scope.
+[Session Termination](openid-connect-1.0-sessions.md#session-termination). The [Refresh Token] is issued under the same
+conditions as the [offline_access](#offline_access) scope, except the client must be configured with the `online_access`
+scope rather than the `offline_access` scope. This scope can't be requested with the `offline_access` or `offline` scope.
 
 ### profile
 

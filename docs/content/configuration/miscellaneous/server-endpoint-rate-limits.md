@@ -319,7 +319,7 @@ See [Common Options](#common-options) for the individual options for this sectio
 ### openid_connect_end_session
 
 Configures the rate limiter which applies to the
-[OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint](../../integration/openid-connect/introduction.md#discoverable-endpoints).
+[OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint](../../integration/openid-connect/openid-connect-1.0-sessions.md#rp-initiated-logout).
 Every request counts towards the limit, as every request which is accepted stores a pending logout until it expires.
 
 See [Common Options](#common-options) for the individual options for this section.
