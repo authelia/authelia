@@ -5,7 +5,7 @@ overrides:
   body-parser: 2.4.0
   brace-expansion: 5.1.5
   fast-uri: 4.2.4
-  glob: 15.0.5
+  glob: 15.0.7
   js-yaml: 5.6.0
   minimatch: 11.0.13
   picomatch: 4.0.7
