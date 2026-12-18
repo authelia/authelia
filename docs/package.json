@@ -47,7 +47,7 @@
   },
   "optionalDependencies": {
     "hugo-extended": "0.172.2",
-    "sass-embedded": "1.109.0"
+    "sass-embedded": "2.1.0"
   },
   "engines": {
     "node": ">=24.13.0",
