@@ -387,6 +387,29 @@ JSON Web Token remote URI using the `request_uri` parameter.
 
 These URIs must have the `https` scheme.
 
+### post_logout_redirect_uris
+
+{{< confkey type="list(string)" required="no" >}}
+
+A list of valid callback URIs this client will redirect to after a relying-party initiated logout. All other callbacks
+will be considered unsafe. The URIs are case-sensitive and they differ from application to application. All redirect
+URIs are matched as per the requirements in the specification i.e. no patterns and it is an exact match.
+
+The community has [provided configurations](../../../integration/openid-connect/introduction.md) for lots of common
+applications which may include example values.
+
+Some restrictions that have been placed on clients and their post logout redirect URIs are as follows:
+
+1. If a client attempts to perform an end session request with Authelia and its redirect URI is not listed in the client
+   configuration the attempt to perform the end session will fail and an error will be generated.
+2. The URI must be absolute i.e. it must include a scheme.
+3. The URI must not include a fragment component.
+4. The URI must not use the `http` scheme when the client is a [public](#public) client, as the specification only
+   permits it for confidential clients. The `https` scheme is recommended for all clients.
+5. The URI must not use a scheme which evaluates content rather than directing the user to an application, i.e.
+   `javascript`, `vbscript`, `data`, `blob`, or `file`. Private-use schemes which identify a callback into a native
+   application such as `com.example.app:/logged-out` are permitted.
+
 ### audience
 
 {{< confkey type="list(string)" required="no" >}}

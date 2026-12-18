@@ -69,6 +69,15 @@ it("returns correct description for openid", () => {
     expect(ScopeDescription("openid")).toBe("Use OpenID to verify your identity");
 });
 
+it("returns correct avatar for online_access", () => {
+    const { container } = render(ScopeAvatar("online_access"));
+    expectLucideIcon(container, "refresh-cw");
+});
+
+it("returns correct description for online_access", () => {
+    expect(ScopeDescription("online_access")).toBe("Automatically refresh these permissions while you're signed in");
+});
+
 it("returns correct description for offline_access", () => {
     expect(ScopeDescription("offline_access")).toBe("Automatically refresh these permissions without user interaction");
 });

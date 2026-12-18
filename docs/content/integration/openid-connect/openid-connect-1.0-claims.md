@@ -259,6 +259,14 @@ during the [Refresh Flow] (i.e., [Refresh Token] Rotation). This aligns with the
 [Refresh Token Protection](https://datatracker.ietf.org/doc/html/rfc9700#refresh_token_protection) recommendations
 from [RFC9700].
 
+### online_access
+
+This scope allows applications to obtain a [Refresh Token] which is only valid for as long as the user's session, which
+is an online refresh token. It's revoked when the user logs out or their session ends, see
+[Session Termination](introduction.md#session-termination). The [Refresh Token] is issued under the same conditions as
+the [offline_access](#offline_access) scope, except the client must be configured with the `online_access` scope rather
+than the `offline_access` scope. This scope can't be requested with the `offline_access` or `offline` scope.
+
 ### profile
 
 This scope allows the client to access the profile information the authentication backend reports about the user.

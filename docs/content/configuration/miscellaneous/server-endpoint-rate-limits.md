@@ -158,6 +158,18 @@ server:
             requests: 50
           - period: '1 hour'
             requests: 100
+      openid_connect_end_session:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 30
+          - period: '2 minutes'
+            requests: 40
+          - period: '10 minutes'
+            requests: 50
+          - period: '1 hour'
+            requests: 100
       openid_connect_user_code:
         enable: true
         ipv6_mask: 64
@@ -301,6 +313,14 @@ See [Common Options](#common-options) for the individual options for this sectio
 
 Configures the rate limiter which applies to the
 [OpenID Connect 1.0 Revocation Endpoint](../../integration/openid-connect/introduction.md#discoverable-endpoints).
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_end_session
+
+Configures the rate limiter which applies to the
+[OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint](../../integration/openid-connect/introduction.md#discoverable-endpoints).
+Every request counts towards the limit, as every request which is accepted stores a pending logout until it expires.
 
 See [Common Options](#common-options) for the individual options for this section.
 

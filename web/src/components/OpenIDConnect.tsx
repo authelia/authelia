@@ -24,6 +24,7 @@ import {
     ScopeEmail,
     ScopeGroups,
     ScopeOfflineAccess,
+    ScopeOnlineAccess,
     ScopeOpenID,
     ScopePhone,
     ScopeProfile,
@@ -34,6 +35,7 @@ export function ScopeAvatar(scope: string) {
         case ScopeOpenID:
             return <CircleUserRound className="size-5" />;
         case ScopeOfflineAccess:
+        case ScopeOnlineAccess:
             return <RefreshCw className="size-5" />;
         case ScopeProfile:
             return <UserRound className="size-5" />;
@@ -62,6 +64,8 @@ export function ScopeDescription(scope: string): string {
             return "Use OpenID to verify your identity";
         case ScopeOfflineAccess:
             return "Automatically refresh these permissions without user interaction";
+        case ScopeOnlineAccess:
+            return "Automatically refresh these permissions while you're signed in";
         case ScopeProfile:
             return "Access your profile information";
         case ScopeGroups:

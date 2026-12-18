@@ -218,7 +218,10 @@ func (r *Redis) SessionGet(ctx context.Context, issuer, id string) (record sessi
 }
 
 // SessionGetByPublicID implements the Provider interface. The public id index is maintained separately from the session
-// it refers to, so it's only trusted when that session still records the public id.
+// it refers to, so it's only trusted when that session still records the public id. As the index is only updated once a
+// session which moved to a new id has been saved under it, a session which was moved is looked up at the id it moved
+// to. A session whose move is still in progress, as it's not yet saved under that id, is returned without any data, as
+// it may not be treated as absent.
 func (r *Redis) SessionGetByPublicID(ctx context.Context, issuer, pid string) (record session.Record, err error) {
 	var id string
 
@@ -232,17 +235,33 @@ func (r *Redis) SessionGetByPublicID(ctx context.Context, issuer, pid string) (r
 
 	var values []any
 
-	if values, err = r.client.HMGet(ctx, getSessionKey(issuer, id), redisSessionFieldData, redisSessionFieldPID).Result(); err != nil {
+	if values, err = r.sessionGetPublicIDFields(ctx, issuer, id); err != nil {
 		return nil, err
 	}
 
-	data, recorded := getRedisValue[string](values, 0), getRedisValue[string](values, 1)
+	data, recorded, moved := getRedisValue[string](values, 0), getRedisValue[string](values, 1), getRedisValue[string](values, 2)
+
+	if len(data) == 0 && len(moved) != 0 {
+		if values, err = r.sessionGetPublicIDFields(ctx, issuer, moved); err != nil {
+			return nil, err
+		}
+
+		id, data, recorded = moved, getRedisValue[string](values, 0), getRedisValue[string](values, 1)
+
+		if len(data) == 0 && len(getRedisValue[string](values, 3)) == 0 {
+			return session.NewRecord(id, nil), nil
+		}
+	}
 
 	if len(data) == 0 || recorded != pid {
 		return nil, nil
 	}
 
 	return session.NewRecord(id, []byte(data)), nil
+}
+
+func (r *Redis) sessionGetPublicIDFields(ctx context.Context, issuer, id string) (values []any, err error) {
+	return r.client.HMGet(ctx, getSessionKey(issuer, id), redisSessionFieldData, redisSessionFieldPID, redisSessionFieldMoved, redisSessionFieldDeleted).Result()
 }
 
 // SessionGetIDsByUsername returns the signatures of every unexpired session belonging to the given username and issuer.
