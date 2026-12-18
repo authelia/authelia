@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -614,4 +615,52 @@ func TestUserSession_Misc(t *testing.T) {
 	session := &UserSession{}
 
 	assert.True(t, session.IsAnonymous())
+}
+
+func TestUserSessionPasswordChangeRequired(t *testing.T) {
+	now := time.Unix(1700000000, 0).UTC()
+
+	session := NewDefaultUserSession()
+	assert.False(t, session.IsPasswordChangeRequired())
+
+	session.SetPasswordChangeRequired(now, "john")
+
+	assert.True(t, session.IsPasswordChangeRequired())
+	assert.Equal(t, now.Unix(), session.LastActivity)
+	require.NotNil(t, session.PasswordChangeRequiredUsername)
+	assert.Equal(t, "john", *session.PasswordChangeRequiredUsername)
+	assert.Equal(t, authentication.NotAuthenticated, session.AuthenticationLevel(false))
+
+	session.PasswordChangeRequiredUsername = new("")
+	assert.False(t, session.IsPasswordChangeRequired())
+}
+
+func TestUserSessionAuthenticatedTimes(t *testing.T) {
+	first := time.Unix(1700000010, 0).UTC()
+	second := time.Unix(1700000020, 0).UTC()
+
+	session := &UserSession{
+		FirstFactorAuthnTimestamp:  first.Unix(),
+		SecondFactorAuthnTimestamp: second.Unix(),
+	}
+
+	assert.Equal(t, first, session.GetFirstFactorAuthn())
+	assert.Equal(t, second, session.GetSecondFactorAuthn())
+	assert.Equal(t, second, session.LastAuthenticatedTime())
+
+	actual, err := session.AuthenticatedTime(authorization.OneFactor)
+	require.NoError(t, err)
+	assert.Equal(t, first, actual)
+
+	actual, err = session.AuthenticatedTime(authorization.TwoFactor)
+	require.NoError(t, err)
+	assert.Equal(t, second, actual)
+
+	actual, err = session.AuthenticatedTime(authorization.Denied)
+	assert.EqualError(t, err, "invalid authorization level")
+	assert.Equal(t, time.Unix(0, 0).UTC(), actual)
+
+	session.FirstFactorAuthnTimestamp = second.Add(time.Minute).Unix()
+
+	assert.Equal(t, session.GetFirstFactorAuthn(), session.LastAuthenticatedTime())
 }
