@@ -150,6 +150,38 @@ it.each([
     expect(router.state.location.search).toEqual({ rd: "x" });
 });
 
+it.each([
+    ["is not required", false, "settings-view"],
+    ["is required", true, "index-view"],
+])("at one factor renders the settings only when a second factor %s", async (_, required, testId) => {
+    vi.mocked(getUserInfo).mockResolvedValue({ settings_require_second_factor: required } as any);
+
+    const { router } = await renderSettings("/settings");
+
+    expect(await screen.findByTestId(testId)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(required ? "/" : "/settings");
+});
+
+it("at one factor sends the user to the index when the user info cannot be retrieved", async () => {
+    vi.mocked(getUserInfo).mockRejectedValue(new Error("failed"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { router } = await renderSettings("/settings");
+
+    expect(await screen.findByTestId("index-view")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+});
+
+it("at two factor renders the settings without retrieving the user info", async () => {
+    vi.mocked(getState).mockResolvedValue({ ...signedIn, authentication_level: 2 });
+    vi.mocked(getUserInfo).mockResolvedValue({ settings_require_second_factor: true } as any);
+
+    await renderSettings("/settings");
+
+    expect(await screen.findByTestId("settings-view")).toBeInTheDocument();
+    expect(getUserInfo).not.toHaveBeenCalled();
+});
+
 it("remounts the settings page when another user signs in, but not when the same user is refreshed", async () => {
     await renderSettings("/settings/two-factor-authentication");
     const mount = () => screen.getByTestId("2fa-view").getAttribute("data-mount");

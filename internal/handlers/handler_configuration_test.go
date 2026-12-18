@@ -346,6 +346,26 @@ func (s *ConfigurationHandlerFixture) TestShouldHaveMethodsWhenElevationRequires
 	})
 }
 
+func (s *ConfigurationHandlerFixture) TestShouldHaveMethodsWhenUserSettingsRequireASecondFactor() {
+	s.mock.Ctx.Configuration = schema.Configuration{
+		TOTP:         schema.TOTP{Disable: false},
+		WebAuthn:     schema.WebAuthn{Disable: false},
+		DuoAPI:       schema.DuoAPI{Disable: false},
+		UserSettings: schema.UserSettings{RequireSecondFactor: true},
+		AccessControl: schema.AccessControl{
+			DefaultPolicy: "one_factor",
+			Rules:         []schema.AccessControlRule{},
+		}}
+
+	s.mock.Ctx.Providers.Authorizer = authorization.NewAuthorizer(&s.mock.Ctx.Configuration)
+
+	ConfigurationGET(s.mock.Ctx)
+
+	s.mock.Assert200OK(s.T(), configurationBody{
+		AvailableMethods: []string{"totp", "webauthn", "mobile_push"},
+	})
+}
+
 func (s *ConfigurationHandlerFixture) TestShouldHaveMethodsWhenElevationSkipsOnASecondFactor() {
 	s.mock.Ctx.Configuration = schema.Configuration{
 		TOTP:     schema.TOTP{Disable: false},

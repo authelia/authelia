@@ -286,7 +286,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"dev", "admins"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":true,"group_management":true}}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false,"administration":{"user_management":true,"group_management":true}}`,
 		},
 		{
 			Name: "ShouldIncludeAdministrationWithoutManagementForAdmin",
@@ -295,7 +295,7 @@ func TestUserInfoGET(t *testing.T) {
 				config.Administration.AdminGroup = "admins"
 			},
 			Groups:   []string{"admins"},
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
+			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false,"administration":{"user_management":false,"group_management":false}}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationForNonAdmin",
@@ -306,7 +306,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"dev"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationWhenDisabled",
@@ -317,7 +317,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"admins"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 		{
 			Name: "ShouldNotIncludeAdminListFields",
@@ -326,7 +326,7 @@ func TestUserInfoGET(t *testing.T) {
 			},
 			Groups:   []string{"admins", "dev"},
 			Emails:   []string{"john@example.com"},
-			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":["j**n@example.com"],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 	}
 
@@ -377,7 +377,7 @@ func TestUserInfoPOST(t *testing.T) {
 	}{
 		{
 			Name:     "ShouldMatchMasterResponseShape",
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"settings_require_second_factor":false}`,
 		},
 	}
 
@@ -627,6 +627,71 @@ func TestUserInfoEndpoint_SetDefaultMethod(t *testing.T) {
 
 			mock.Close()
 		})
+	}
+}
+
+func TestUserInfoShouldReportSettingsSecondFactor(t *testing.T) {
+	testCases := []struct {
+		name     string
+		required bool
+		level    authentication.Level
+		info     model.UserInfo
+		expected bool
+	}{
+		{"ShouldNotRequireWhenDisabled", false, authentication.OneFactor, model.UserInfo{HasTOTP: true}, false},
+		{"ShouldRequireWithTOTP", true, authentication.OneFactor, model.UserInfo{HasTOTP: true}, true},
+		{"ShouldRequireWithWebAuthn", true, authentication.OneFactor, model.UserInfo{HasWebAuthn: true}, true},
+		{"ShouldRequireWithDuo", true, authentication.OneFactor, model.UserInfo{HasDuo: true}, true},
+		{"ShouldNotRequireWithoutMethods", true, authentication.OneFactor, model.UserInfo{}, false},
+		{"ShouldNotRequireAfterSecondFactor", true, authentication.TwoFactor, model.UserInfo{HasTOTP: true}, false},
+	}
+
+	handlers := []struct {
+		name    string
+		handler middlewares.RequestHandler
+	}{
+		{"GET", UserInfoGET},
+		{"POST", UserInfoPOST},
+	}
+
+	for _, tc := range testCases {
+		for _, h := range handlers {
+			t.Run(tc.name+"/"+h.name, func(t *testing.T) {
+				mock := mocks.NewMockAutheliaCtx(t)
+
+				defer mock.Close()
+
+				mock.Ctx.Configuration.UserSettings.RequireSecondFactor = tc.required
+
+				userSession, err := mock.Ctx.GetSession()
+				assert.NoError(t, err)
+
+				userSession.Username = testUsername
+				userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+				userSession.AuthenticationMethodRefs.TOTP = tc.level == authentication.TwoFactor
+				assert.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+				mock.StorageMock.EXPECT().LoadPreferred2FAMethod(mock.Ctx, testUsername).
+					Return("", nil).AnyTimes()
+				mock.StorageMock.EXPECT().SavePreferred2FAMethod(mock.Ctx, testUsername, gomock.Any()).
+					Return(nil).AnyTimes()
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(tc.info, nil)
+				mock.StorageMock.EXPECT().CountUnusedRecoveryCodesByUsername(gomock.Any(), gomock.Any()).
+					Return(0, nil).AnyTimes()
+				mock.UserProviderMock.EXPECT().GetDetailsCached(testUsername).
+					Return(&authentication.UserDetails{Username: testUsername}, nil)
+
+				h.handler(mock.Ctx)
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+				actual := model.UserInfo{}
+
+				mock.GetResponseData(t, &actual)
+
+				assert.Equal(t, tc.expected, actual.SettingsRequireSecondFactor)
+			})
+		}
 	}
 }
 

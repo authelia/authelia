@@ -114,7 +114,9 @@ vi.mock("@views/LoginPortal/SecondFactor/MethodSelectionDialog", () => ({
 vi.mock("@views/LoginPortal/SecondFactor/OneTimePasswordMethod", () => ({
     default: (props: any) => (
         <div data-testid="otp-method" data-registered={String(props.registered)}>
-            <button data-testid="otp-register" onClick={() => props.onRegisterClick()} />
+            {props.onRegisterClick ? (
+                <button data-testid="otp-register" onClick={() => props.onRegisterClick()} />
+            ) : null}
             <button data-testid="otp-error" onClick={() => props.onSignInError(new Error("otp failed"))} />
             <button data-testid="otp-success" onClick={() => props.onSignInSuccess("https://example.com")} />
         </div>
@@ -124,7 +126,9 @@ vi.mock("@views/LoginPortal/SecondFactor/OneTimePasswordMethod", () => ({
 vi.mock("@views/LoginPortal/SecondFactor/WebAuthnMethod", () => ({
     default: (props: any) => (
         <div data-testid="webauthn-method" data-registered={String(props.registered)}>
-            <button data-testid="webauthn-register" onClick={() => props.onRegisterClick()} />
+            {props.onRegisterClick ? (
+                <button data-testid="webauthn-register" onClick={() => props.onRegisterClick()} />
+            ) : null}
             <button data-testid="webauthn-error" onClick={() => props.onSignInError(new Error("key failed"))} />
             <button data-testid="webauthn-success" onClick={() => props.onSignInSuccess("https://example.com")} />
         </div>
@@ -347,6 +351,13 @@ describe("method callbacks", () => {
         fireEvent.click(screen.getByTestId("webauthn-register"));
 
         expect(mocks.navigate).toHaveBeenCalledWith("/settings/2fa");
+    });
+
+    it("hides the register links when a second factor is required", async () => {
+        renderForm({ userInfo: { ...defaultProps.userInfo, settings_require_second_factor: true } }, "/totp");
+        await screen.findByTestId("otp-method");
+
+        expect(screen.queryByTestId("otp-register")).not.toBeInTheDocument();
     });
 
     it("surfaces one-time password errors as notifications", async () => {

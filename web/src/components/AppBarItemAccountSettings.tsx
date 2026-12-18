@@ -70,11 +70,15 @@ const AppBarItemAccountSettings = function (props: Props) {
                     </Tooltip>
                 </TooltipProvider>
                 <DropdownMenuContent align="end" sideOffset={8}>
-                    <DropdownMenuItem id="account-menu-settings" onClick={handleSettingsClick}>
-                        <Settings className="size-4" />
-                        {translate("Settings")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
+                    {!props.userInfo.settings_require_second_factor ? (
+                        <>
+                            <DropdownMenuItem id="account-menu-settings" onClick={handleSettingsClick}>
+                                <Settings className="size-4" />
+                                {translate("Settings")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                        </>
+                    ) : null}
                     {flowPresent ? (
                         <DropdownMenuItem id="account-menu-switch-user" onClick={handleSwitchUserClick}>
                             <LogOut className="size-4" />
