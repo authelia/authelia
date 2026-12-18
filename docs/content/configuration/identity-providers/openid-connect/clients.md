@@ -421,8 +421,10 @@ Some restrictions that have been placed on clients and their post logout redirec
 {{< confkey type="string" required="no" >}}
 
 The URI Authelia sends a Logout Token to when a session this client participated in ends, as per
-[OpenID Connect Back-Channel Logout 1.0] and described in [Back-Channel Logout](../../../integration/openid-connect/introduction.md#back-channel-logout). Clients without this option
-configured are never notified.
+[OpenID Connect Back-Channel Logout 1.0]. Clients without this option configured are not notified by this mechanism.
+See [Back-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout) for how and when
+the Logout Tokens are delivered. This is the recommended mechanism for notifying a client that a session ended, see the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
 
 Authelia makes this request itself rather than the browser making it, so unlike the
 [redirect_uris](#redirect_uris) this URI must be reachable from Authelia. The `https` scheme is strongly recommended as

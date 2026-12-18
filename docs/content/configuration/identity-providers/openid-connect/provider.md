@@ -1745,7 +1745,7 @@ localhost.
 ### backchannel_logout
 
 Configures the delivery of the Logout Tokens of [OpenID Connect Back-Channel Logout 1.0], which is described in
-[Back-Channel Logout](../../../integration/openid-connect/introduction.md#back-channel-logout).
+[Back-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout).
 
 #### lifespan
 
