@@ -46,7 +46,7 @@
     "vite": "8.4.4"
   },
   "optionalDependencies": {
-    "hugo-extended": "0.171.2",
+    "hugo-extended": "0.172.2",
     "sass-embedded": "1.108.2"
   },
   "engines": {
