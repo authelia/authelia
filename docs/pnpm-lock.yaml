@@ -201,8 +201,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       '@docsearch/js':
-        specifier: 5.2.0
-        version: 5.2.0
+        specifier: 5.3.0
+        version: 5.3.0
       '@tabler/icons':
         specifier: 3.56.0
         version: 3.56.0
@@ -861,8 +861,8 @@ packages:
   '@docsearch/css@5.3.0':
     resolution: {integrity: sha512-eIyOZuMAuiJpPe9uu1sQF1Viw15ESnPQQ3hStnS3511jYoSfTKtBy9mqterIVUxfU6teaORCygJ+T9D4IFRFVQ==}
 
-  '@docsearch/js@5.2.0':
-    resolution: {integrity: sha512-5gIXOpG72MIptdCL40xPRDElWKzIM/gZpCLXN115cOOCWFbUUv+AkXhPPVZv5uRuIqIXygrT2ZpUgSxsD2xifA==}
+  '@docsearch/js@5.3.0':
+    resolution: {integrity: sha512-AHWdO7pora1WPHiE6fHSNLeu+Phus4PwrxdmEU2m3s5dbJ6/Nbg8zFntrQtN1HvZnaJt9LY7/lDah15+z00UhA==}
 
   '@dual-bundle/import-meta-resolve@4.2.1':
     resolution: {integrity: sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg==}
@@ -3192,7 +3192,7 @@ snapshots:
 
   '@docsearch/css@5.3.0': {}
 
-  '@docsearch/js@5.2.0': {}
+  '@docsearch/js@5.3.0': {}
 
   '@dual-bundle/import-meta-resolve@4.2.1': {}
 
