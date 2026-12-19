@@ -7,7 +7,7 @@ settings:
 overrides:
   '@babel/traverse': 8.1.8
   baseline-browser-mapping: 2.11.45
-  brace-expansion: 5.1.5
+  brace-expansion: 5.1.6
   fast-uri: 4.2.4
   glob: 15.0.7
   minimatch: 11.0.13
@@ -1146,8 +1146,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  brace-expansion@5.1.5:
-    resolution: {integrity: sha512-+yXzsV+RwvCAGqV8W0WILg2cuoFtwpbbgup8JMlffopXf4sr/IJIewUK3tzaoO7oapMGKT4OEBFOh6bvxIy3rA==}
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
     engines: {node: 20 || >=22}
 
   cacheable@2.5.0:
@@ -2939,7 +2939,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.45: {}
 
-  brace-expansion@5.1.5:
+  brace-expansion@5.1.6:
     dependencies:
       balanced-match: 4.0.4
 
@@ -3474,7 +3474,7 @@ snapshots:
   minimatch@11.0.13:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.1.5
+      brace-expansion: 5.1.6
 
   minimist@1.2.8: {}
 
