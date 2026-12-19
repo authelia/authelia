@@ -258,3 +258,358 @@ a:has(> .au-pill) {
   border: 1px solid var(--au-code-inline-border);
   border-radius: 5px;
 }
+
+// Step pills: a row of numbered links to a guide's sections.
+.docs-content .au-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 20px;
+
+  .au-step {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 14px 5px 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--au-ink);
+    text-decoration: none;
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+    border-radius: 999px;
+
+    &:hover {
+      border-color: var(--au-link);
+    }
+  }
+
+  .au-step-n {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    font-size: 0.75rem;
+    color: var(--au-chip-ink);
+    background: var(--au-chip-bg);
+    border-radius: 50%;
+  }
+
+  .au-step.is-active {
+    color: var(--au-chip-ink);
+    background: var(--au-chip-bg);
+    border-color: var(--au-link);
+
+    // Fixed blue in both modes: white on #2a73cc is 4.75:1 (the dark link color would be 2.4:1).
+    .au-step-n {
+      color: #fff;
+      background: #2a73cc;
+    }
+  }
+}
+
+// Assumptions: a "**Label:** value" list shown as label and value rows.
+// A raw <div class="au-facts"> around the list in markdown (a wrapper shortcode would escape nested sitevar spans,
+// and the markdown formatter indents a {.au-facts} block attribute into the last list item).
+.docs-content .au-facts > ul {
+  padding: 0;
+  margin: 12px 0 18px;
+  list-style: none;
+  border-top: 1px solid var(--au-border);
+
+  // The value stays one text flow (code, links and prose wrap together); from md up the label hangs in its own column.
+  > li {
+    display: flow-root;
+    padding: 9px 0;
+    margin: 0;
+    font-size: 0.90625rem;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--au-border);
+
+    @include media-breakpoint-up(md) {
+      padding-left: 182px;
+    }
+  }
+
+  // An item without a label spans the row.
+  > li:not(:has(> strong:first-child)) {
+    padding-left: 0;
+  }
+
+  > li > strong:first-child {
+    display: block;
+    margin-bottom: 2px;
+    font-weight: 400;
+    color: var(--au-muted);
+
+    @include media-breakpoint-up(md) {
+      float: left;
+      width: 170px;
+      margin: 0 0 0 -182px;
+    }
+  }
+
+  // Notes under an item: muted, below the value and in its column.
+  > li > ul {
+    padding: 0;
+    margin: 4px 0 0;
+    font-size: 0.8125rem;
+    color: var(--au-muted);
+    list-style: none;
+
+    > li {
+      margin: 0;
+    }
+
+    > li + li {
+      margin-top: 4px;
+    }
+  }
+}
+
+// Link cards (Doks card-grid and link-card).
+.docs-content .card-nav {
+  gap: 12px;
+  margin: 12px 0 20px;
+
+  + .card-nav {
+    margin-top: -8px;
+  }
+
+  .card {
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+    border-radius: 10px;
+    transition: border-color 0.15s;
+
+    &:hover {
+      border-color: var(--au-link);
+    }
+  }
+
+  .card-title {
+    font-size: 1rem;
+    font-weight: 600;
+
+    a {
+      color: var(--au-heading);
+    }
+  }
+
+  .card-text {
+    font-size: 0.875rem;
+    color: var(--au-muted);
+  }
+
+  .icon-tabler-arrow-right {
+    color: var(--au-link);
+  }
+}
+
+// Side-by-side examples: a raw <div class="au-columns"> around code blocks in markdown. A last child in an even
+// position spans the full width.
+.docs-content .au-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+
+  > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+
+  @include media-breakpoint-down(md) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Specification support levels.
+// Fixed blue in both modes: white on #2a73cc is 4.75:1.
+.au-pill-certified {
+  color: #fff;
+  background-color: #2a73cc;
+}
+
+.au-pill-complete {
+  color: var(--au-ok-ink);
+  background-color: var(--au-ok-bg);
+}
+
+// OpenID Certified™ banner on the OpenID Connect 1.0 introduction (shares the home banner's base styles).
+.docs-content .au-certified-docs {
+  margin: 12px 0 16px;
+
+  .au-certified-text p {
+    margin: 0 0 10px;
+  }
+
+  .au-certified-text a {
+    color: #fff;
+    text-decoration: underline;
+  }
+
+  img {
+    border-radius: 8px;
+  }
+}
+
+.au-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.au-profile {
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #fff;
+  background: rgb(255 255 255 / 14%);
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 999px;
+}
+
+.docs-content .au-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+
+  .au-stat {
+    padding: 16px 18px;
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+    border-radius: 12px;
+  }
+
+  .au-stat-big {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--au-heading);
+  }
+
+  .au-stat-small {
+    font-size: 0.875rem;
+    color: var(--au-muted);
+  }
+}
+
+// Client finder: a search box that opens the client directory, and popular guide chips.
+.docs-content .au-finder {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 560px;
+  padding: 0 14px;
+  margin: 12px 0;
+  color: var(--au-muted);
+  background: var(--au-card);
+  border: 1px solid var(--au-field-border);
+  border-radius: 10px;
+
+  &:focus-within {
+    border-color: var(--au-link);
+    box-shadow: 0 0 0 3px rgb(42 115 204 / 25%);
+  }
+
+  .svg-inline {
+    flex: none;
+    margin: 0;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 0;
+    font-size: 0.9375rem;
+    color: var(--au-ink);
+    background: transparent;
+    border: 0;
+    outline: none;
+  }
+}
+
+.docs-content .au-finder-popular {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+
+  .au-chip-link {
+    padding: 4px 12px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--au-ink);
+    text-decoration: none;
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+    border-radius: 999px;
+
+    &:hover {
+      border-color: var(--au-link);
+    }
+  }
+}
+
+// Proxy matrix logos and lettered tiles.
+.au-proxy-logo,
+.au-proxy-tile {
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  vertical-align: -4px;
+  border-radius: 5px;
+}
+
+.au-proxy-logo {
+  object-fit: contain;
+}
+
+.au-proxy-tile {
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  color: #fff;
+  background: #3f51b4;
+}
+
+// Notes as cards: raw <div class="au-note-cards"> and <div class="au-note-card"> around each h3 section.
+.docs-content .au-note-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+
+.docs-content .au-note-card {
+  padding: 14px 16px;
+  font-size: 0.9375rem;
+  background: var(--au-card);
+  border: 1px solid var(--au-border);
+  border-radius: 10px;
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+
+  // Nested headings miss the direct-child scroll offset in _authelia-docs.scss.
+  > h3[id] {
+    scroll-margin-top: 5rem;
+  }
+}
+
+// Dark mode: logos keep their colors on a small light tile, so dark artwork (HAProxy) stays visible.
+@include color-mode(dark) {
+  .au-proxy-logo,
+  .au-proxy-list img {
+    padding: 2px;
+    background: #fff;
+    border-radius: 6px;
+  }
+}

@@ -11,6 +11,24 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Roundcube'
+      version: 'v1.7.1'
+      url: 'https://github.com/roundcube/roundcubemail/releases/tag/1.7.1'
+    - name: 'Dovecot'
+      version: 'v2.4.4'
+      url: 'https://github.com/dovecot/core/releases/tag/2.4.4'
+    - name: 'Postfix'
+      version: 'v3.7.6'
+      url: 'https://www.postfix.org/announcements/postfix-3.8.1.html'
+logo: ~
 aliases:
   - '/integration/openid-connect/roundcube/'
 support:
@@ -24,27 +42,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Roundcube]
-  - [v1.7.1](https://github.com/roundcube/roundcubemail/releases/tag/1.7.1)
-- [Dovecot]
-  - [v2.4.4](https://github.com/dovecot/core/releases/tag/2.4.4)
-- [Postfix]
-  - [v3.7.6](https://www.postfix.org/announcements/postfix-3.8.1.html)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://roundcube.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `roundcube`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -225,12 +236,10 @@ smtpd_sasl_type = dovecot
 - [Dovecot OAuth2]
 - [Postfix SASL]
 
-[Authelia]: https://www.authelia.com
 [Roundcube]: https://roundcube.net/
 [Roundcube OAuth2]: https://github.com/roundcube/roundcubemail/wiki/Configuration:-OAuth2
 [OpenID Connect 1.0]: ../../introduction.md
 [Dovecot]: https://dovecot.org/
 [Dovecot OAuth2]: https://doc.dovecot.org/main/core/config/auth/databases/oauth2.html
-[Postfix]: https://www.postfix.org/
 [Postfix SASL]: https://www.postfix.org/SASL_README.html
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'ExcaliDash'
+      version: 'v0.6.7'
+      url: 'https://github.com/ZimengXiong/ExcaliDash/releases/tag/v0.6.7'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [ExcaliDash]
-  - [v0.6.7](https://github.com/ZimengXiong/ExcaliDash/releases/tag/v0.6.7)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://excalidash.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `excalidash`
 - **Client Secret:** `insecure_secret`
 - **Administrator Group:** `excalidash-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -137,7 +146,6 @@ To keep password login enabled alongside Authelia, set `AUTH_MODE` to `hybrid` i
 
 - [ExcaliDash Authentication and OIDC Documentation](https://excalidash.xyz/guide/authentication)
 
-[Authelia]: https://www.authelia.com
 [ExcaliDash]: https://excalidash.xyz/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Access proxies'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Envoy Gateway'
+      version: 'v1.4.1'
+      url: 'https://github.com/envoyproxy/gateway/releases/tag/v1.4.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/envoy-gateway/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Envoy Gateway]
-  - [v1.4.1](https://github.com/envoyproxy/gateway/releases/tag/v1.4.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://envoy.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `envoy`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -237,7 +246,6 @@ spec:
 - [Envoy Gateway]
 - [OIDC Authentication Security Tasks](https://gateway.envoyproxy.io/latest/tasks/security/oidc/)
 
-[Authelia]: https://www.authelia.com
 [Envoy Gateway]: https://gateway.envoyproxy.io/
 [Gateway API]: https://gateway-api.sigs.k8s.io/
 [SecurityPolicy]: https://gateway.envoyproxy.io/contributions/design/security-policy/

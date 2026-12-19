@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: true
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Proxmox'
+      version: 'v8.4.1'
+      url: 'https://pve.proxmox.com/wiki/Roadmap#Proxmox_VE_8.4'
+logo: ~
 aliases:
   - '/integration/openid-connect/proxmox/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Proxmox Virtual Environment]
-  - [v8.4.1](https://pve.proxmox.com/wiki/Roadmap#Proxmox_VE_8.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://proxmox.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `proxmox`
 - **Client Secret:** `insecure_secret`
 - **Realm:** `authelia`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -113,7 +122,6 @@ To configure [Proxmox Virtual Environment] to utilize Authelia as an [OpenID Con
 
 - [Proxmox User Management Documentation](https://pve.proxmox.com/wiki/User_Management)
 
-[Authelia]: https://www.authelia.com
 [Proxmox Virtual Environment]: https://pve.proxmox.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

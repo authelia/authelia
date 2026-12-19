@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Networking and VPN'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Tailscale'
+      version: 'v1.38.4'
+      url: 'https://github.com/tailscale/tailscale/releases/tag/v1.38.4'
+logo: ~
 aliases:
   - '/integration/openid-connect/tailscale/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Tailscale]
-  - [v1.38.4](https://github.com/tailscale/tailscale/releases/tag/v1.38.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Domain Root URL:** `https://{{< sitevar name="domain" nojs="example.com" >}}`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Account:** `user@{{< sitevar name="domain" nojs="example.com" >}}`
 - **Client ID:** `tailscale`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -119,7 +128,6 @@ implementations). The following steps are necessary to get Tailscale working wit
 - [RFC7033 Section 3.1] _WebFinger: Identity Provider Discovery for OpenID Connect_
 - [WebFinger example implementations](https://webfinger.net/code/)
 
-[Authelia]: https://www.authelia.com
 [Tailscale]: https://tailscale.com
 [Custom OIDC providers KB article]: https://tailscale.com/kb/1240/sso-custom-oidc/
 [RFC7033 Section 3.1]: https://datatracker.ietf.org/doc/html/rfc7033#section-3.1

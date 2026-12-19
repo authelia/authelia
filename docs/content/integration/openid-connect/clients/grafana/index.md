@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Monitoring'
+  popular: true
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Grafana'
+      version: 'v13.1.0'
+      url: 'https://github.com/grafana/grafana/releases/tag/v13.1.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/grafana/'
 support:
@@ -24,29 +36,28 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Grafana]
-  - [v13.1.0](https://github.com/grafana/grafana/releases/tag/v13.1.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://grafana.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `grafana`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
 
 ## Configuration
+
+{{< steps-nav "authelia|Configure Authelia" "application|Configure Grafana" "role-attribute-path|Map roles" >}}
 
 ### Authelia
 
@@ -193,10 +204,11 @@ See [Grafana Generic OAuth2 Documentation: Configure role mapping] for more info
 
 ## See Also
 
-- [Grafana OAuth Documentation](https://grafana.com/docs/grafana/latest/auth/generic-oauth/)
-- [Grafana Generic OAuth2 Documentation: Configure role mapping]
+{{< card-grid >}}
+{{< link-card title="Grafana OAuth Documentation" description="Generic OAuth2 authentication settings." href="https://grafana.com/docs/grafana/latest/auth/generic-oauth/" >}}
+{{< link-card title="Configure role mapping" description="Grafana Generic OAuth2 documentation." href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/generic-oauth/#configure-role-mapping" >}}
+{{< /card-grid >}}
 
-[Authelia]: https://www.authelia.com
 [Grafana]: https://grafana.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [Grafana Generic OAuth2 Documentation: Configure role mapping]: https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/generic-oauth/#configure-role-mapping

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Chat and social'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Postiz'
+      version: 'v2.25.3'
+      url: 'https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Postiz]
-  - [v2.25.3](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://postiz.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -42,6 +49,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `postiz`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -129,7 +138,6 @@ services:
 
 - [Postiz OAuth / OIDC Configuration Documentation](https://docs.postiz.com/configuration/oauth)
 
-[Authelia]: https://www.authelia.com
 [Postiz]: https://postiz.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

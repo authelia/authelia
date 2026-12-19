@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'pgAdmin'
+      version: 'v9.5'
+      url: 'https://www.pgadmin.org/docs/pgadmin4/latest/release_notes_9_5.html'
+logo: ~
 aliases:
   - '/integration/openid-connect/pgadmin/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [pgAdmin]
-  - [v9.5](https://www.pgadmin.org/docs/pgadmin4/latest/release_notes_9_5.html)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://pgadmin.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `pgadmin`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -121,6 +130,5 @@ OAUTH2_CONFIG = [{
 - [pgAdmin OAuth2 Documentation](https://www.pgadmin.org/docs/pgadmin4/9.5/oauth2.html)
 
 [pgAdmin]: https://www.pgadmin.org/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

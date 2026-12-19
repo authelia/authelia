@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.10'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.10'
+    - name: 'LibreChat'
+      version: 'v0.7.5'
+      url: 'https://www.librechat.ai/changelog/v0.7.5'
+logo: ~
 aliases:
   - '/integration/openid-connect/librechat/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.10](https://github.com/authelia/authelia/releases/tag/v4.38.10)
-- [LibreChat]
-  - [v0.7.5](https://www.librechat.ai/changelog/v0.7.5)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://librechat.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Application Session Secret:** `insecure_session_secret`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `librechat`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 _**Note:** The application session secret should be randomly generated in a similar fashion to the client secret, but should
 not be the same value as the client secret. Users should refer to LibreChat support for more information._
@@ -127,7 +136,6 @@ services:
       OPENID_IMAGE_URL: 'https://www.authelia.com/images/branding/logo-cropped.png'
 ```
 
-[Authelia]: https://www.authelia.com
 [LibreChat]: https://www.librechat.ai/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

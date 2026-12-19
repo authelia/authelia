@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'CH-UI'
+      version: 'v2.33.0'
+      url: 'https://github.com/caioricciuti/ch-ui/releases/tag/v2.33.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [CH-UI]
-  - [v2.33.0](https://github.com/caioricciuti/ch-ui/releases/tag/v2.33.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://ch-ui.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Admin Group:** `ch-ui-admins`
 - **Analyst Group:** `ch-ui-analysts`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -138,7 +147,6 @@ services:
 - [CH-UI Single Sign-On (SSO) Documentation](https://ch-ui.com/docs/sso)
 - [CH-UI Configuration Documentation](https://ch-ui.com/docs/configuration)
 
-[Authelia]: https://www.authelia.com
 [CH-UI]: https://ch-ui.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

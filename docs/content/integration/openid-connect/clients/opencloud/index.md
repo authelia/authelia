@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'openCloud'
+      version: 'v7.2.4'
+      url: 'https://github.com/opencloud-eu/opencloud/releases/tag/v7.2.4'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,18 +35,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [openCloud]
-  - [v7.2.4](https://github.com/opencloud-eu/opencloud/releases/tag/v7.2.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://opencloud.{{< sitevar name="domain" nojs="example.com" >}}`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}`
@@ -43,6 +50,8 @@ This example makes the following assumptions:
   - Android App: `opencloud-android`
   - iOS App: `opencloud-ios`
   - Desktop client: `opencloud-desktop`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -320,7 +329,6 @@ role_assignment:
 - [openCloud]
 - [openCloud - Integrating external OpenID Connect Identity Providers](https://docs.opencloud.eu/docs/admin/configuration/authentication-and-user-management/external-idp/)
 
-[Authelia]: https://www.authelia.com
 [openCloud]: https://opencloud.eu
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

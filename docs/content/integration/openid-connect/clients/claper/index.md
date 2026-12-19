@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Claper'
+      version: 'v2.3.3'
+      url: 'https://github.com/ClaperCo/Claper/releases/tag/v2.3.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/claper/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Claper]
-  - [v2.3.3](https://github.com/ClaperCo/Claper/releases/tag/v2.3.3)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://claper.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `claper`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -136,7 +145,6 @@ services:
 - [Claper OIDC Documentation](https://docs.claper.co/integration/oidc.html)
 - [Claper OIDC Configuration Documentation](https://docs.claper.co/self-hosting/configuration.html#openid-connect)
 
-[Authelia]: https://www.authelia.com
 [Claper]: https://claper.co
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -1,10 +1,13 @@
-{{- /* Renders a support status pill. Args: level (full|unknown|partial|legacy|none), title (tooltip text). */ -}}
+{{- /* Renders a support status pill. Args: level (full|unknown|partial|legacy|none, or the specification levels certified|complete|partial|spec-none), title (tooltip text). */ -}}
 {{- $levels := dict
   "full" (slice "ok" "✓ Yes")
   "unknown" (slice "unknown" "? Unknown")
   "partial" (slice "partial" "! Partial")
   "legacy" (slice "legacy" "↺ Legacy")
   "none" (slice "no" "✕ No")
+  "certified" (slice "certified" "★ Certified")
+  "complete" (slice "complete" "✓ Complete")
+  "spec-none" (slice "no" "✕ None")
 -}}
 {{- $l := index $levels (.level | default "none") | default (index $levels "none") -}}
 <span class="au-pill au-pill-{{ index $l 0 }}" title="{{ .title }}">{{ index $l 1 }}</span>

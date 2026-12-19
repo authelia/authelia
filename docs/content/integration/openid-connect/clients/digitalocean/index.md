@@ -11,6 +11,15 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Cloud and SaaS'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,21 +31,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [DigitalOcean]
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `digitalocean`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -122,7 +129,6 @@ section.
 - [DigitalOcean How to Configure Single Sign-On for Teams Documentation](https://docs.digitalocean.com/platform/teams/how-to/configure-sso/)
 - [DigitalOcean Teams Predefined Roles Documentation](https://docs.digitalocean.com/platform/teams/roles/predefined/)
 
-[Authelia]: https://www.authelia.com
 [DigitalOcean]: https://www.digitalocean.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

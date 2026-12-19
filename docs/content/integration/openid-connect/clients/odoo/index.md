@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Business'
+  popular: false
+  flows: ['Implicit', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.6'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.6'
+    - name: 'Odoo'
+      version: 'v17.0'
+      url: 'https://www.odoo.com/odoo-17-release-notes'
+logo: ~
 aliases:
   - '/integration/openid-connect/odoo/'
 support:
@@ -24,22 +36,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.6](https://github.com/authelia/authelia/releases/tag/v4.38.6)
-- [Odoo]
-  - [v17.0](https://www.odoo.com/odoo-17-release-notes)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://odoo.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `odoo`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -106,7 +115,6 @@ To configure [Odoo] to utilize Authelia as an [OpenID Connect 1.0] Provider, use
 
 - [Odoo Authentication OpenID Connect]
 
-[Authelia]: https://www.authelia.com
 [Odoo]: https://www.odoo.com
 [Odoo Authentication OpenID Connect]: https://odoo-community.org/shop/authentication-openid-connect-6545#attr=25818
 [OpenID Connect 1.0]: ../../introduction.md

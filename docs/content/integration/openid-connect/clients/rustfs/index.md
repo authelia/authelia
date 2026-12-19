@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'RustFS'
+      version: '1.0.4'
+      url: 'https://github.com/rustfs/rustfs/releases/tag/1.0.4'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,24 +34,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [RustFS]
-  - [1.0.4](https://github.com/rustfs/rustfs/releases/tag/1.0.4)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://rustfs.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `rustfs`
 - **Client Secret:** `insecure_secret`
 - **Authorized Group:** `rustfs`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -180,7 +189,6 @@ any member of the `rustfs` group who is also in such a group receives the matchi
 - [RustFS External Identity (OIDC) Documentation](https://docs.rustfs.com/administration/iam/oidc)
 
 [RustFS]: https://rustfs.com/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md
 [authorization policy]: ../../../../configuration/identity-providers/openid-connect/provider.md#authorization_policies

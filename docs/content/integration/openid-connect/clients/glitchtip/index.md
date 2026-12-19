@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Monitoring'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Glitchtip'
+      version: 'v4.2'
+      url: 'https://glitchtip.com/blog/2024-11-01-glitchtip-4-2-release'
+logo: ~
 aliases:
   - '/integration/openid-connect/glitchtip/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Glitchtip]
-  - [v4.2](https://glitchtip.com/blog/2024-11-01-glitchtip-4-2-release)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://glitchtip.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `glitchtip`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -108,7 +117,6 @@ To configure [Glitchtip] to utilize Authelia as an [OpenID Connect 1.0] Provider
 
 - [Glitchtip Configuring OpenID Connect based SSO Documentation](https://glitchtip.com/documentation/install#configuring-openid-connect-based-sso)
 
-[Authelia]: https://www.authelia.com
 [Glitchtip]: https://glitchtip.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

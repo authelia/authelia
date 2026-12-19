@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Yamtrack'
+      version: 'v0.26.3'
+      url: 'https://github.com/FuzzyGrim/Yamtrack/releases/tag/v0.26.3'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Yamtrack]
-  - [v0.26.3](https://github.com/FuzzyGrim/Yamtrack/releases/tag/v0.26.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://yamtrack.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -46,6 +53,8 @@ This example makes the following assumptions:
   - This option determines the redirect URI in the format of
     `https://yamtrack.{{< sitevar name="domain" nojs="example.com" >}}/accounts/oidc/<provider_id>/login/callback/`.
     This means if you change this value, you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -122,7 +131,6 @@ Optionally the following environment variables can also be configured:
 
 - [Yamtrack Social Authentication Documentation](https://github.com/FuzzyGrim/Yamtrack/blob/dev/docs/social-auth.md)
 
-[Authelia]: https://www.authelia.com
 [Yamtrack]: https://github.com/FuzzyGrim/Yamtrack
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

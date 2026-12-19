@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Kube Login'
+      version: 'v1.33.0'
+      url: 'https://github.com/int128/kubelogin/releases/tag/v1.33.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/kubelogin/'
 support:
@@ -24,22 +36,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Kube Login]
-  - [v1.33.0](https://github.com/int128/kubelogin/releases/tag/v1.33.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `kube_login`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -212,7 +221,6 @@ kubectl get nodes
 
 - [Kube Login Usage Documentation](https://github.com/int128/kubelogin/blob/master/docs/usage.md)
 
-[Authelia]: https://www.authelia.com
 [Kube Login]: https://github.com/int128/kubelogin
 [Kubernetes]: https://kubernetes.io/
 [Kubernetes OIDC]: https://kubernetes.io/docs/reference/access-authn-authz/authentication/#openid-connect-tokens

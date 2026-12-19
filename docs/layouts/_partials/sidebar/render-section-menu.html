@@ -89,9 +89,19 @@ skipped. To override this behavior, set $skipHome to false below.
     <details{{- with $ariaCurrent }} open{{- end }}{{- if ne $node.Page.Params.sidebar.collapsed true }} open{{- end }}>
       <summary>{{ $linkContent }}</summary>
       <ul class="list-unstyled list-nested">
+        {{- if eq $node.Page.Layout "clients" }}
+        {{- /* Client directory: popular guides, the current guide if it is not one of them, then a link to the directory. */}}
+        {{- range .ByTitle }}
+          {{- if or .Params.client.popular ($currentPage.Eq .) }}
+          {{- template "walk" (dict "node" . "currentPage" $currentPage) }}
+          {{- end }}
+        {{- end }}
+        <li class="au-browse-all{{ if $currentPage.Eq $node.Page }} active{{ end }}"><a {{- if $currentPage.Eq $node.Page }} aria-current="page"{{ end }} href="{{ $node.Page.RelPermalink }}">Browse all {{ len $node.Page.RegularPages }} clients →</a></li>
+        {{- else }}
         {{- range .GroupBy "Weight" "asc" }}
         {{- range .ByTitle }}
           {{- template "walk" (dict "node" . "currentPage" $currentPage) }}
+        {{- end }}
         {{- end }}
         {{- end }}
       </ul>

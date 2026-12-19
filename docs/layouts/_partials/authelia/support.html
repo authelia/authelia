@@ -23,7 +23,11 @@
       {{ end -}}
       {{ if .Params.support.integration }}
       {{ if .Params.support.versions }}
+      {{- if .Params.client.tested_versions }}
+      <p><i><b>Important Note:</b> This documentation is version specific. Make sure you check the tested versions shown under the title.</i></p>
+      {{- else }}
       <p><i><b>Important Note:</b> This documentation is version specific. Make sure you check the section outlining the tested versions.</i></p>
+      {{- end }}
       {{ end -}}
       <p><i><b>Important Note:</b> We always recommend users read the third-party documentation as part of the integration process to ensure configuration elements matches their needs. As such the <a href="#see-also">See Also</a> section is likely to have important links.</i></p>
       {{ end -}}

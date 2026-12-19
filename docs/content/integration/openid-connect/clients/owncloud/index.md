@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'ownCloud Server'
+      version: 'v11.1.0'
+      url: 'https://github.com/owncloud/core/releases/tag/v11.1.0'
+    - name: 'ownCloud OpenID Connect App'
+      version: 'v2.4.2'
+      url: 'https://github.com/owncloud/openidconnect/releases/tag/v2.4.2'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,15 +37,6 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [ownCloud] Server
-  - [v11.1.0](https://github.com/owncloud/core/releases/tag/v11.1.0)
-- [ownCloud OpenID Connect App]
-  - [v2.4.2](https://github.com/owncloud/openidconnect/releases/tag/v2.4.2)
-
 {{% oidc-common %}}
 
 {{< callout context="tip" title="Did you know?" icon="outline/rocket" >}}
@@ -41,6 +47,8 @@ This guide is for the classic [ownCloud] Server. For ownCloud Infinite Scale see
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://owncloud.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -54,6 +62,8 @@ This example makes the following assumptions:
   - Web Application: `insecure_secret`
   - Other Clients: the values of the other clients are static for compatibility with the native apps
 - **Access Token Audience:** `https://owncloud.{{< sitevar name="domain" nojs="example.com" >}}`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -236,7 +246,6 @@ $CONFIG = [
 - [ownCloud Server OpenID Connect Documentation](https://doc.owncloud.com/server/latest/admin_manual/configuration/user/oidc/oidc.html)
 - [ownCloud OpenID Connect App README](https://github.com/owncloud/openidconnect/blob/master/README.md)
 
-[Authelia]: https://www.authelia.com
 [ownCloud]: https://owncloud.com/
 [ownCloud OpenID Connect App]: https://github.com/owncloud/openidconnect
 [OpenID Connect 1.0]: ../../introduction.md

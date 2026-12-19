@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Chat and social'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.6'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.6'
+    - name: 'HumHub'
+      version: 'v1.15.4'
+      url: 'https://github.com/humhub/humhub/releases/tag/v1.15.4'
+logo: ~
 aliases:
   - '/integration/openid-connect/humhub/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.6](https://github.com/authelia/authelia/releases/tag/v4.38.6)
-- [HumHub]
-  - [v1.15.4](https://github.com/humhub/humhub/releases/tag/v1.15.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://humhub.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `humhub`
 - **Client Secret:** `insecure_secret`
 - The [HumHub] instance you're using was built using the [OIDC Connector](https://github.com/Worteks/humhub-auth-oidc).
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -127,7 +136,6 @@ return [
 
 - [HumHub OpenID Connect Repository](https://github.com/Worteks/humhub-auth-oidc?tab=readme-ov-file)
 
-[Authelia]: https://www.authelia.com
 [HumHub]: https://www.humhub.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

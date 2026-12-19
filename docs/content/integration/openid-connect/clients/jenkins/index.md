@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.13'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.13'
+    - name: 'Jenkins'
+      version: 'v2.516.3'
+      url: 'https://www.jenkins.io/changelog/2.516'
+logo: ~
 aliases:
   - '/integration/openid-connect/jenkins/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.13](https://github.com/authelia/authelia/releases/tag/v4.39.13)
-- [Jenkins]
-  - [v2.516.3](https://www.jenkins.io/changelog/2.516)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://jenkins.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `jenkins`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -169,6 +178,5 @@ To configure [Jenkins] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
 
 [Jenkins]: https://www.jenkins.io/
 [OpenId Connect Authentication Plugin]: https://plugins.jenkins.io/oic-auth/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

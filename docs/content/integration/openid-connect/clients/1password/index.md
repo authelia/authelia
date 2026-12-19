@@ -11,6 +11,15 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,20 +32,18 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [1Password]
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `1password`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -96,7 +103,6 @@ To configure [1Password] to utilize Authelia as an [OpenID Connect 1.0] Provider
 
 - [1Password Configure Unlock 1Password with SSO using OpenID Connect Documentation](https://support.1password.com/sso-configure-generic/)
 
-[Authelia]: https://www.authelia.com
 [1Password]: https://1password.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

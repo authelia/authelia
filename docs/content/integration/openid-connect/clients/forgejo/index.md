@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Forgejo'
+      version: 'v13.0.2'
+      url: 'https://codeberg.org/forgejo/forgejo/releases/tag/v13.0.2'
+logo: ~
 aliases:
   - '/integration/openid-connect/forgejo/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Forgejo]
-  - [v13.0.2](https://codeberg.org/forgejo/forgejo/releases/tag/v13.0.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://forgejo.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
@@ -45,6 +52,8 @@ This example makes the following assumptions:
   - This option determines the redirect URI in the format of
     `https://forgejo.{{< sitevar name="domain" nojs="example.com" >}}/user/oauth2/<Authentication Name>/callback`.
     This means if you change this value you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -188,7 +197,6 @@ Follow the instructions from [CLI](#cli), and change the following command:
     - [OpenID](https://forgejo.org/docs/latest/admin/config-cheat-sheet/#openid-openid)
     - [Service](https://forgejo.org/docs/latest/admin/config-cheat-sheet/#service-service)
 
-[Authelia]: https://www.authelia.com
 [Forgejo]: https://forgejo.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

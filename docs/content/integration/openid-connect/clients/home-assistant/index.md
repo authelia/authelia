@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: true
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Home Assistant'
+      version: 'v2025.4.2'
+      url: 'https://github.com/home-assistant/core/releases/tag/2025.4.2'
+    - name: 'hass-oidc-auth'
+      version: 'v0.6.2-alpha'
+      url: 'https://github.com/christiaangoossens/hass-oidc-auth/releases/tag/v0.6.2-alpha'
+logo: ~
 aliases:
   - '/integration/openid-connect/home-assistant/'
 support:
@@ -24,26 +39,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Home Assistant]
-  - Application:
-    - [v2025.4.2](https://github.com/home-assistant/core/releases/tag/2025.4.2)
-  - Integration `hass-oidc-auth`:
-    - [v0.6.2-alpha](https://github.com/christiaangoossens/hass-oidc-auth/releases/tag/v0.6.2-alpha)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://home-assistant.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `home-assistant`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -116,6 +125,5 @@ auth_oidc:
 
 [Home Assistant]: https://www.home-assistant.io/
 [OpenID Connect for Home Assistant HACS Plugin]: https://github.com/christiaangoossens/hass-oidc-auth
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

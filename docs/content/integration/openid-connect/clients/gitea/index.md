@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: true
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.26'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.26'
+    - name: 'Gitea'
+      version: 'v1.27.3'
+      url: 'https://github.com/go-gitea/gitea/releases/tag/v1.27.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/gitea/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.26](https://github.com/authelia/authelia/releases/tag/v4.39.26)
-- [Gitea]
-  - [v1.27.3](https://github.com/go-gitea/gitea/releases/tag/v1.27.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://gitea.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
@@ -45,6 +52,8 @@ This example makes the following assumptions:
   - This option determines the redirect URI in the format of
     `https://gitea.{{< sitevar name="domain" nojs="example.com" >}}/user/oauth2/<Authentication Name>/callback`.
     This means if you change this value you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -145,7 +154,6 @@ SHOW_REGISTRATION_BUTTON                      = false
     - [OpenID](https://docs.gitea.com/administration/config-cheat-sheet/#openid-openid)
     - [Service](https://docs.gitea.com/administration/config-cheat-sheet/#service-service)
 
-[Authelia]: https://www.authelia.com
 [Gitea]: https://about.gitea.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

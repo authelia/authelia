@@ -1,0 +1,159 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// OpenID Connect 1.0 client directory.
+.au-directory {
+  .au-directory-search {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 0 14px;
+    margin: 16px 0 12px;
+    color: var(--au-muted);
+    background: var(--au-card);
+    border: 1px solid var(--au-field-border);
+    border-radius: 10px;
+
+    &:focus-within {
+      border-color: var(--au-link);
+      box-shadow: 0 0 0 3px rgb(42 115 204 / 25%);
+    }
+
+    .svg-inline {
+      flex: none;
+      margin: 0;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 0;
+      font-size: 1rem;
+      color: var(--au-ink);
+      background: transparent;
+      border: 0;
+      outline: none;
+    }
+  }
+
+  .au-directory-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .au-chip {
+    min-height: 36px;
+    padding: 7px 13px;
+    font-size: 0.84375rem;
+    font-weight: 600;
+    color: var(--au-ink);
+    cursor: pointer;
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+    border-radius: 999px;
+
+    span {
+      font-weight: 500;
+      opacity: 0.7;
+    }
+
+    &:hover {
+      border-color: var(--au-link);
+    }
+
+    &.is-on {
+      color: #fff;
+      background: #3f51b4;
+      border-color: #3f51b4;
+    }
+  }
+
+  .au-directory-count {
+    margin: 14px 0 10px;
+    font-size: 0.875rem;
+    color: var(--au-muted);
+  }
+
+  .au-directory-empty {
+    padding: 28px;
+    margin-bottom: 16px;
+    color: var(--au-muted);
+    text-align: center;
+    border: 1px dashed var(--au-border);
+    border-radius: 12px;
+
+    p:last-child {
+      margin: 10px 0 0;
+      font-size: 0.875rem;
+    }
+  }
+
+  .au-client-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+}
+
+.au-client-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 64px;
+  padding: 12px 14px;
+  text-decoration: none;
+  background: var(--au-card);
+  border: 1px solid var(--au-border);
+  border-radius: 12px;
+
+  &:hover {
+    text-decoration: none;
+    border-color: var(--au-link);
+    box-shadow: var(--au-shadow);
+  }
+
+  &.is-hidden {
+    display: none;
+  }
+
+  .au-client-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    color: #fff;
+    object-fit: contain;
+    border-radius: 10px;
+  }
+
+  .au-client-card-text {
+    min-width: 0;
+
+    b {
+      display: block;
+      overflow: hidden;
+      font-size: 0.9375rem;
+      color: var(--au-heading);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      font-size: 0.8125rem;
+      color: var(--au-muted);
+    }
+  }
+}
+
+.section-nav .au-browse-all a {
+  font-weight: 600;
+  color: var(--au-link);
+}

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: true
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Open WebUI'
+      version: 'v0.6.13'
+      url: 'https://github.com/open-webui/open-webui/releases/tag/v0.6.13'
+logo: ~
 aliases:
   - '/integration/openid-connect/open-webui/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Open WebUI]
-  - [v0.6.13](https://github.com/open-webui/open-webui/releases/tag/v0.6.13)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://ai.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `open-webui`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -141,7 +150,6 @@ services:
 - [Open WebUI OAuth Documentation](https://docs.openwebui.com/features/sso)
 - [Open WebUI OAuth Role Management](https://docs.openwebui.com/features/sso#oauth-role-management)
 
-[Authelia]: https://www.authelia.com
 [Open WebUI]: https://docs.openwebui.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

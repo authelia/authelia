@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Synology DSM'
+      version: 'v7.2'
+      url: 'https://www.synology.com/en-global/releaseNote/DSM?os=DSM&version=7.2'
+logo: ~
 aliases:
   - '/integration/openid-connect/synology-dsm/'
 support:
@@ -23,13 +35,6 @@ seo:
   canonical: "" # custom canonical URL (optional)
   noindex: false # false (default) or true
 ---
-
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Synology DSM]
-  - [v7.2](https://www.synology.com/en-global/releaseNote/DSM?os=DSM&version=7.2)
 
 {{% oidc-common %}}
 
@@ -46,10 +51,14 @@ up a shared LDAP.
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://dsm.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `synology-dsm`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -123,7 +132,6 @@ To configure [Synology DSM] to utilize Authelia as an [OpenID Connect 1.0] Provi
 
 - [Synology DSM SSO Client Documentation](https://kb.synology.com/en-af/DSM/help/DSM/AdminCenter/file_directory_service_sso?version=7)
 
-[Authelia]: https://www.authelia.com
 [Synology DSM]: https://www.synology.com/en-global/dsm
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

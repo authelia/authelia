@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Access proxies'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'OAuth2 Proxy'
+      version: 'v7.15.6'
+      url: 'https://github.com/oauth2-proxy/oauth2-proxy/releases/tag/v7.15.6'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [OAuth2 Proxy]
-  - [v7.15.6](https://github.com/oauth2-proxy/oauth2-proxy/releases/tag/v7.15.6)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://oauth2-proxy.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Upstream URL:** `http://app:8080/`
   - This is the application that [OAuth2 Proxy] protects.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -169,7 +178,6 @@ To restrict access to members of specific groups, set the `allowed_groups` confi
 - [OAuth2 Proxy OpenID Connect Provider Documentation](https://oauth2-proxy.github.io/oauth2-proxy/configuration/providers/openid_connect)
 - [OAuth2 Proxy Configuration Overview](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview)
 
-[Authelia]: https://www.authelia.com
 [OAuth2 Proxy]: https://oauth2-proxy.github.io/oauth2-proxy/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

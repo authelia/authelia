@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'FileBrowser Quantum'
+      version: 'v0.7.18-beta'
+      url: 'https://github.com/gtsteffaniak/filebrowser/releases/tag/v0.7.18-beta'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,23 +34,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [FileBrowser Quantum]
-  - [v0.7.18-beta](https://github.com/gtsteffaniak/filebrowser/releases/tag/v0.7.18-beta)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://filebrowser.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `filebrowser`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -111,7 +120,6 @@ auth:
 
 - [FileBrowser Quantum Configuration (Auth Examples) Documentation](https://github.com/gtsteffaniak/filebrowser/wiki/Configuration-And-Examples#auth-config-examples)
 
-[Authelia]: https://www.authelia.com
 [FileBrowser Quantum]: https://github.com/gtsteffaniak/filebrowser
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

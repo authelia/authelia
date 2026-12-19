@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Monitoring'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Icinga Web 2'
+      version: 'v2.14.1'
+      url: 'https://github.com/Icinga/icingaweb2/releases/tag/v2.14.1'
+    - name: 'Icinga Web 2 OIDC Module'
+      version: 'v0.7.7'
+      url: 'https://github.com/RISE-GmbH/icingaweb2-module-oidc/releases/tag/v0.7.7'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,20 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Icinga Web 2]
-  - [v2.14.1](https://github.com/Icinga/icingaweb2/releases/tag/v2.14.1)
-- [Icinga Web 2 OIDC Module]
-  - [v0.7.7](https://github.com/RISE-GmbH/icingaweb2-module-oidc/releases/tag/v0.7.7)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://icinga.{{< sitevar name="domain" nojs="example.com" >}}/icingaweb2/`
   - This option determines the redirect URI in the format of
@@ -47,6 +55,8 @@ This example makes the following assumptions:
 - **Provider Name:** `authelia`
   - This option determines the value of the `name` query parameter in the redirect URI. This means if you change this
     value, you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -129,7 +139,6 @@ assigned to them by navigating to `Configuration` > `Authentication` > `Roles`.
 - [Icinga Web 2 OIDC Module Configuration Documentation](https://github.com/RISE-GmbH/icingaweb2-module-oidc/blob/main/doc/03-Configuration.md)
 - [Icinga Web 2 Access Control Documentation](https://icinga.com/docs/icinga-web/latest/doc/06-Security/)
 
-[Authelia]: https://www.authelia.com
 [Icinga Web 2]: https://icinga.com/
 [Icinga Web 2 OIDC Module]: https://github.com/RISE-GmbH/icingaweb2-module-oidc
 [OpenID Connect 1.0]: ../../introduction.md

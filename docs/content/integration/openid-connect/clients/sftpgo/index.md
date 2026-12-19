@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'SFTPGo'
+      version: 'v2.6.6'
+      url: 'https://github.com/drakkan/sftpgo/releases/tag/v2.6.6'
+logo: ~
 aliases:
   - '/integration/openid-connect/sftpgo/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [SFTPGo]
-  - [v2.6.6](https://github.com/drakkan/sftpgo/releases/tag/v2.6.6)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://sftpgo.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `sftpgo`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -176,7 +185,6 @@ services:
 
 - [SFTPGo OpenID Connect Documentation](https://docs.sftpgo.com/2.6/oidc/)
 
-[Authelia]: https://www.authelia.com
 [SFTPGo]: https://sftpgo.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

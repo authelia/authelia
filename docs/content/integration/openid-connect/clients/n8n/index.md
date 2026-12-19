@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'n8n'
+      version: 'v2.47.5'
+      url: 'https://github.com/n8n-io/n8n/releases/tag/n8n%402.47.5'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,13 +34,6 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [n8n]
-  - [v2.47.5](https://github.com/n8n-io/n8n/releases/tag/n8n%402.47.5)
-
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 The [n8n] OpenID Connect 1.0 single sign-on feature requires an n8n Enterprise plan.
 {{< /callout >}}
@@ -39,6 +44,8 @@ The [n8n] OpenID Connect 1.0 single sign-on feature requires an n8n Enterprise p
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://n8n.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
     `https://n8n.{{< sitevar name="domain" nojs="example.com" >}}/rest/sso/oidc/callback`.
@@ -46,6 +53,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `n8n`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -147,7 +156,6 @@ environment variable to `https://n8n.{{< sitevar name="domain" nojs="example.com
 - [n8n Set up OIDC Documentation](https://docs.n8n.io/user-management/oidc/setup/)
 - [n8n SSO Environment Variables Documentation](https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/use-environment-variables/sso/)
 
-[Authelia]: https://www.authelia.com
 [n8n]: https://n8n.io/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

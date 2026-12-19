@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Business'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Frappe'
+      version: 'v16.56.0'
+      url: 'https://github.com/frappe/frappe/releases/tag/v16.56.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Frappe]
-  - [v16.56.0](https://github.com/frappe/frappe/releases/tag/v16.56.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://frappe.{{< sitevar name="domain" nojs="example.com" >}}/`
   - The `Provider Name` determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `frappe`
 - **Client Secret:** `insecure_secret`
 - **Provider Name:** `Authelia`
+
+</div>
 
 These instructions apply to all [Frappe] Framework applications which use the Social Login Key feature, including
 ERPNext.
@@ -120,7 +129,6 @@ To configure [Frappe] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 - [Frappe OpenID Connect and Frappe Social Login Documentation](https://docs.frappe.io/framework/user/en/guides/integration/openid_connect_and_frappe_social_login)
 - [Frappe Adding Social Login Provider Documentation](https://docs.frappe.io/framework/user/en/guides/app-development/adding-social-login-provider)
 
-[Authelia]: https://www.authelia.com
 [Frappe]: https://frappe.io/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

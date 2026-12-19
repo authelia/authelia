@@ -1,0 +1,34 @@
+{{- /* Client guide header: logo or lettered tile on the category color, the title, and protocol, flow and tested version chips (grouped versions get a row per group). */ -}}
+{{- $client := .Params.client -}}
+{{- $color := "#3F51B4" -}}
+{{- range hugo.Data.clients.categories -}}
+  {{- if eq .name $client.category }}{{ $color = .color }}{{ end -}}
+{{- end -}}
+{{- $initial := upper (substr (replaceRE `[^A-Za-z0-9]` "" .Title) 0 1) -}}
+<div class="au-client-header">
+  {{- with .Params.logo }}
+  <img class="au-client-logo" src="{{ . | relURL }}" alt="" width="64" height="64">
+  {{- else }}
+  <div class="au-client-tile" aria-hidden="true" style="background: {{ $color | safeCSS }}">{{ $initial }}</div>
+  {{- end }}
+  <div class="au-client-title">
+    <h1>{{ .Title }}</h1>
+    <div class="au-client-chips">
+      <span class="au-chip au-chip-protocol">OpenID Connect 1.0</span>
+      {{- range $client.flows }}
+      <span class="au-chip au-chip-flow">{{ . }}</span>
+      {{- end }}
+      {{- range $client.tested_versions }}
+      {{- if not .group }}{{ partial "authelia/client-version-chip.html" . }}{{ end }}
+      {{- end }}
+    </div>
+    {{- $groups := slice }}
+    {{- range $client.tested_versions }}{{ with .group }}{{ if not (in $groups .) }}{{ $groups = $groups | append . }}{{ end }}{{ end }}{{ end }}
+    {{- range $group := $groups }}
+    <div class="au-client-group">
+      <span class="au-client-group-name">{{ $group }}</span>
+      {{- range $client.tested_versions }}{{ if eq .group $group }}{{ partial "authelia/client-version-chip.html" . }}{{ end }}{{ end }}
+    </div>
+    {{- end }}
+  </div>
+</div>

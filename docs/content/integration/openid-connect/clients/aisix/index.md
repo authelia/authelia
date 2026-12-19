@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Client Credentials']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'AISIX AI Gateway'
+      version: 'v1.10.0'
+      url: 'https://github.com/api7/aisix/releases/tag/v1.10.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [AISIX AI Gateway]
-  - [v1.10.0](https://github.com/api7/aisix/releases/tag/v1.10.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://aisix.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the audience of the Access Tokens in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `aisix`
 - **Client Secret:** `insecure_secret`
 - **AISIX Model Alias:** `my-model`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -124,7 +133,6 @@ Notes:
 - [AISIX AI Gateway JWT Authentication Documentation](https://docs.api7.ai/ai-gateway/traffic-controls/jwt-authentication)
 - [AISIX AI Gateway Resources File Documentation](https://docs.api7.ai/ai-gateway/reference/resources-file)
 
-[Authelia]: https://www.authelia.com
 [AISIX AI Gateway]: https://api7.ai/ai-gateway
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

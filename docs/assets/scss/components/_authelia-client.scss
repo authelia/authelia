@@ -1,0 +1,95 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Client guide header: tile or logo, title, chips.
+.au-client-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 8px;
+
+  .au-client-tile,
+  .au-client-logo {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+  }
+
+  .au-client-tile {
+    display: grid;
+    place-items: center;
+    font-size: 26px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .au-client-logo {
+    object-fit: contain;
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+  }
+
+  .au-client-title {
+    flex: 1 1 300px;
+    min-width: 0;
+  }
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.au-client-chips,
+.au-client-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+
+  .au-chip {
+    padding: 3px 10px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+    border-radius: 999px;
+  }
+
+  .au-chip-protocol,
+  .au-chip-flow {
+    color: var(--au-chip-ink);
+    background: var(--au-chip-bg);
+  }
+
+  .au-chip-tested {
+    color: var(--au-ok-ink);
+    background: var(--au-ok-bg);
+  }
+
+  a.au-chip-tested {
+    text-decoration: none;
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow 0.15s;
+
+    &:hover,
+    &:focus-visible {
+      box-shadow: inset 0 0 0 1px var(--au-ok-ink);
+    }
+  }
+}
+
+// Versions tested per variant (Nextcloud's two login apps): one row per group, led by its name.
+.au-client-group-name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--au-muted);
+
+  &::after {
+    content: ":";
+  }
+}

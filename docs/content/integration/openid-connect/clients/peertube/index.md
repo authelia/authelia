@@ -11,6 +11,20 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.4'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.4'
+    - name: 'PeerTube'
+      version: 'v7.2.1'
+      url: 'https://github.com/Chocobozzz/PeerTube/releases/tag/v7.2.1'
+    - name: 'OpenID Connect Plugin'
+      version: 'v1.0.2'
+logo: ~
 aliases:
   - '/integration/openid-connect/peertube/'
 support:
@@ -24,25 +38,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.4](https://github.com/authelia/authelia/releases/tag/v4.39.4)
-- [PeerTube]
-  - [v7.2.1](https://github.com/Chocobozzz/PeerTube/releases/tag/v7.2.1)
-- [OpenID Connect Plugin]
-  - v1.0.2
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://peertube.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `peertube`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -134,6 +143,5 @@ To configure [PeerTube] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 
 [PeerTube]: https://joinpeertube.org
 [OpenID Connect Plugin]: https://framagit.org/framasoft/peertube/official-plugins/-/tree/master/peertube-plugin-auth-openid-connect
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

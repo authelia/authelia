@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.15'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.15'
+    - name: 'Harbor'
+      version: 'v2.11.2'
+      url: 'https://github.com/goharbor/harbor/releases/tag/v2.11.2'
+logo: ~
 aliases:
   - '/integration/openid-connect/harbor/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.15](https://github.com/authelia/authelia/releases/tag/v4.38.15)
-- [Harbor]
-  - [v2.11.2](https://github.com/goharbor/harbor/releases/tag/v2.11.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://harbor.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `harbor`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -115,7 +124,6 @@ To configure [Harbor] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 
 - [Harbor OpenID Connect Provider Documentation](https://goharbor.io/docs/2.11.0/administration/configure-authentication/oidc-auth/)
 
-[Authelia]: https://www.authelia.com
 [Harbor]: https://goharbor.io/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Zipline'
+      version: 'v4.2.3'
+      url: 'https://github.com/diced/zipline/releases/tag/v4.2.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/zipline/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Zipline]
-  - [v4.2.3](https://github.com/diced/zipline/releases/tag/v4.2.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://zipline.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `zipline`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -109,7 +118,6 @@ To configure [Zipline] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
 - [Zipline]:
   - [OIDC documentation](https://zipline.diced.sh/docs/guides/oauth/oidc)
 
-[Authelia]: https://www.authelia.com
 [Zipline]: https://zipline.diced.sh/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

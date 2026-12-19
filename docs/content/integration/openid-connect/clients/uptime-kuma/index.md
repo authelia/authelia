@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Monitoring'
+  popular: false
+  flows: ['Client Credentials']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Uptime Kuma'
+      version: 'v1.23.11'
+      url: 'https://github.com/louislam/uptime-kuma/releases/tag/1.23.11'
+logo: ~
 aliases:
   - '/integration/openid-connect/uptime-kuma/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Uptime Kuma]
-  - [v1.23.11](https://github.com/louislam/uptime-kuma/releases/tag/1.23.11)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://uptime-kuma.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `uptime-kuma`
 - **Client Secret:** `insecure_secret`
 - **Secured Resource URL:** `https://application.{{< sitevar name="domain" nojs="example.com" >}}/`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -149,7 +158,6 @@ See the following screenshot for an authentication example of the above:
 
 {{< figure src="uptime-kuma-authentication.png" alt="Uptime Kuma Authentication example" width="300" >}}
 
-[Authelia]: https://www.authelia.com
 [Uptime Kuma]: https://github.com/louislam/uptime-kuma
 [OpenID Connect 1.0]: ../../introduction.md
 [requested_audience_mode]: ../../../../configuration/identity-providers/openid-connect/clients.md#requested_audience_mode

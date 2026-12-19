@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Monitoring'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.14'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.14'
+    - name: 'Matomo'
+      version: 'v5.1.2'
+      url: 'https://github.com/matomo-org/matomo/releases/tag/5.1.2'
+    - name: 'Login OIDC Plugin'
+      version: 'v5.0.0'
+      url: 'https://github.com/dominik-th/matomo-plugin-LoginOIDC/releases/tag/5.0.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/matomo/'
 support:
@@ -24,25 +39,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.14](https://github.com/authelia/authelia/releases/tag/v4.38.14)
-- [Matomo]
-  - [v5.1.2](https://github.com/matomo-org/matomo/releases/tag/5.1.2)
-- [Login OIDC Plugin]
-  - [v5.0.0](https://github.com/dominik-th/matomo-plugin-LoginOIDC/releases/tag/5.0.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://matomo.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `matomo`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -120,7 +130,6 @@ To configure [Matomo] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 - [Matomo Login OIDC FAQ](https://plugins.matomo.org/LoginOIDC/#faq)
 
 [Matomo]: https://matomo.org/
-[Authelia]: https://www.authelia.com
 [Login OIDC Plugin]: https://plugins.matomo.org/LoginOIDC/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

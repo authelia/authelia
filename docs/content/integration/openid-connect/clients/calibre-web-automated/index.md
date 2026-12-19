@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Calibre-Web Automated'
+      version: 'v4.0.8'
+      url: 'https://github.com/crocodilestick/Calibre-Web-Automated/releases/tag/v4.0.8'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Calibre-Web Automated]
-  - [v4.0.8](https://github.com/crocodilestick/Calibre-Web-Automated/releases/tag/v4.0.8)
-
 {{% oidc-common bugs="client-credentials-encoding" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://calibre-web-automated.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `calibre-web-automated`
 - **Client Secret:** `insecure_secret`
 - **Admin Group Name:** `calibre-web-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -124,7 +133,6 @@ Members of the `OAuth group for Admin` group are only granted the admin role whe
 
 - [Calibre-Web Automated OAuth Configuration Documentation](https://github.com/crocodilestick/Calibre-Web-Automated/wiki/OAuth-Configuration)
 
-[Authelia]: https://www.authelia.com
 [Calibre-Web Automated]: https://github.com/crocodilestick/Calibre-Web-Automated
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

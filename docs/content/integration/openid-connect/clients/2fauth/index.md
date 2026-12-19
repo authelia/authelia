@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.20'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.20'
+    - name: '2FAuth'
+      version: 'v8.0.1'
+      url: 'https://github.com/Bubka/2FAuth/releases/tag/v8.0.1'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,24 +35,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.20](https://github.com/authelia/authelia/releases/tag/v4.39.20)
-- [2FAuth]
-  - [v8.0.1](https://github.com/Bubka/2FAuth/releases/tag/v8.0.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://{{< sitevar name="subdomain-2fauth" nojs="2fauth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Provider ID:** `{{< sitevar name="provider-id" nojs="authelia" >}}`
 - **Client ID:** `{{< sitevar name="client-id" nojs="2fauth" >}}`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 

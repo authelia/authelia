@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'OpenList'
+      version: 'v4.2.9'
+      url: 'https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.9'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [OpenList]
-  - [v4.2.9](https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.9)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://openlist.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URIs in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `openlist`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -116,7 +125,6 @@ To configure [OpenList] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 
 - [OpenList Single Sign-On Documentation](https://doc.oplist.org/guide/advanced/sso)
 
-[Authelia]: https://www.authelia.com
 [OpenList]: https://github.com/OpenListTeam/OpenList
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md
