@@ -10,6 +10,7 @@ import { assemble, combinations } from "../../assets/js/get-started/assemble.js"
 import { tokens } from "../../assets/js/get-started/highlight.js";
 
 const data = parse(readFileSync(new URL("../../data/getstarted.yaml", import.meta.url), "utf8"));
+data.clients = JSON.parse(readFileSync(new URL("../../data/getstarted_clients.json", import.meta.url), "utf8"));
 const classOf = (lang, text, part) => tokens(lang, text).find(([, t]) => t === part)?.[0];
 
 test("highlighting never changes the text of any file the guide produces", () => {

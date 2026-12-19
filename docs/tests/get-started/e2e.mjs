@@ -4,14 +4,15 @@
 
 // Follows the get started guide for every Docker combination: writes the files, runs the commands twice, starts the
 // stack and logs in through the proxy. Usage: node tests/get-started/e2e.mjs [--image <ref>] [--only axis=value ...]
+// [--client <key>], where the client is one from data/getstarted_clients.json for the combinations with OpenID Connect.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
-import { assemble, combinations } from "../../assets/js/get-started/assemble.js";
+import { assemble, combinations, normalizeClient } from "../../assets/js/get-started/assemble.js";
 
 const AUTHELIA_IMAGE = "authelia/authelia:4.40.0";
 const PASSWORD = "Ch4nge-Me-Please";
@@ -19,12 +20,15 @@ const PASSWORD = "Ch4nge-Me-Please";
 const VALUES = { "domain": "example.com", "subdomain-authelia": "auth", "username": "john", "displayname": `Seán O'Brien "$HOME" \`id\``, "email": "o'brien@example.com" };
 
 const data = parse(readFileSync(new URL("../../data/getstarted.yaml", import.meta.url), "utf8"));
+data.clients = JSON.parse(readFileSync(new URL("../../data/getstarted_clients.json", import.meta.url), "utf8"));
 
 const args = process.argv.slice(2);
 const only = [];
 let image;
+let client;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--image") image = args[++i];
+  else if (args[i] === "--client") client = args[++i];
   else if (args[i] === "--only") only.push(args[++i].split("="));
   else throw new Error(`unknown argument ${args[i]}`);
 }
@@ -42,6 +46,43 @@ const digest = (dir) => {
   for (const name of readdirSync(dir).sort()) h.update(name).update(readFileSync(join(dir, name)));
   return h.digest("hex");
 };
+
+const fetchBody = (argv) => run("curl", ["-sk", "--max-time", "10", "--resolve", "*:443:127.0.0.1", ...argv]).out;
+
+// Discovery, then an authorization request for the picked client once logged in: it must be accepted (Authelia goes on
+// to two-factor or consent on its own host), while the same request with a redirect URI the client doesn't have mustn't.
+async function checkOidc(picks, jar) {
+  const url = `${auth}/.well-known/openid-configuration`;
+  await retry(() => (fetchBody([url]).startsWith("{") ? "json" : "not yet"), "json");
+  const discovery = fetchBody([url]);
+  let meta;
+  try {
+    meta = JSON.parse(discovery);
+  } catch {
+    return `discovery didn't return JSON:\n${discovery}`;
+  }
+  if (meta.issuer !== auth) return `discovery issuer is ${meta.issuer}, want ${auth}`;
+  const jwks = JSON.parse(fetchBody([meta.jwks_uri]));
+  if (!jwks.keys?.some((k) => k.kty === "RSA" && k.use === "sig")) return `the jwks has no RSA signing key:\n${JSON.stringify(jwks)}`;
+
+  const entry = data.clients.find((c) => c.key === picks.client);
+  const registered = entry.config.oidc.clients[0];
+  const authorize = (redirect) => {
+    const verifier = randomBytes(32).toString("base64url");
+    const params = new URLSearchParams({ client_id: registered.client_id, redirect_uri: redirect, response_type: "code", scope: "openid", state: randomBytes(12).toString("hex") });
+    if (registered.require_pkce) {
+      params.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
+      params.set("code_challenge_method", "S256");
+    }
+    return curl(["-b", jar, `${auth}/api/oidc/authorization?${params}`], "%{http_code} %{redirect_url}");
+  };
+  const accepted = (r) => /^30[23] /.test(r) && r.split(" ")[1].startsWith(`${auth}/`) && !/[?&#]error=/.test(r);
+  const good = authorize(registered.redirect_uris[0].replaceAll("@domain@", VALUES.domain));
+  if (!accepted(good)) return `the authorization request for ${entry.key} returned "${good}", want a redirect within ${auth} without an error`;
+  const bad = authorize("https://wrong.example.net/callback");
+  if (accepted(bad)) return `the authorization request with an unregistered redirect URI was accepted: "${bad}"`;
+  return null;
+}
 
 const curl = (argv, format = "%{http_code}") => run("curl", ["-sk", "--max-time", "10", "--resolve", "*:443:127.0.0.1", "--resolve", "*:80:127.0.0.1", "-o", "/dev/null", "-w", format, ...argv]).out.trim();
 
@@ -128,6 +169,13 @@ async function check(picks, dir, project) {
   if (!r.ok) return `setup failed on the second run:\n${r.out}`;
   if (digest(join(dir, "secrets")) !== before) return "setup changed secrets on the second run";
 
+  // The application is given the secret and Authelia the digest: they must be a pair.
+  if (existsSync(join(dir, "secrets", "OIDC_CLIENT_SECRET_DIGEST"))) {
+    const check = 'authelia crypto hash validate --password "$(cat /s/OIDC_CLIENT_SECRET)" -- "$(cat /s/OIDC_CLIENT_SECRET_DIGEST)"';
+    r = run("docker", ["run", "--rm", "-u", `${process.getuid()}:${process.getgid()}`, "-v", `${join(dir, "secrets")}:/s:ro`, "--entrypoint", "sh", AUTHELIA_IMAGE, "-c", check]);
+    if (!r.out.includes("The password matches the digest.")) return `the client secret doesn't match its digest:\n${r.out}`;
+  }
+
   const start = assemble(data, "start", picks, VALUES)
     .split("\n")
     .filter((l) => !/\/etc\/hosts|^HOSTS=/.test(l))
@@ -164,6 +212,11 @@ async function check(picks, dir, project) {
     if (code !== "ok") return `authenticated request to ${url} returned ${code}`;
   }
 
+  if (picks.oidc === "on") {
+    const problem = await checkOidc(picks, jar);
+    if (problem) return problem;
+  }
+
   const plain = curl([`http://secure.${VALUES.domain}/`], "%{http_code} %{redirect_url}");
   if (!/^30[1278] https:\/\/secure\.example\.com\/$/.test(plain)) return `http request to secure returned "${plain}", want a redirect to https`;
 
@@ -189,7 +242,10 @@ async function check(picks, dir, project) {
 
 if (image) execFileSync("docker", ["tag", image, AUTHELIA_IMAGE]);
 
-const selected = combinations(data).filter((p) => only.every(([k, v]) => p[k] === v));
+const selected = combinations(data)
+  .filter((p) => only.every(([k, v]) => p[k] === v))
+  .map((p) => (p.oidc === "on" ? { ...p, client: normalizeClient(data, client) } : p));
+if (client && !data.clients.some((c) => c.key === client)) throw new Error(`unknown client ${client}`);
 let failed = 0;
 for (const [i, picks] of selected.entries()) {
   const label = Object.entries(picks)

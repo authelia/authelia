@@ -112,6 +112,10 @@ A folder holding everything for one host, started with Docker Compose:
 - **Redis** for sessions, so they survive restarts and can be shared by more than one instance.
 {{< /gs-when >}}
 
+{{< gs-when oidc="on" >}}
+- **OpenID Connect 1.0**, with _Authelia_ configured for the client you pick so it can sign in to the application.
+{{< /gs-when >}}
+
 ## Steps
 
 ### Prerequisites
@@ -204,6 +208,32 @@ Registering a second factor sends a one-time code by email. This guide writes th
 ```bash
 cat authelia/notification.txt
 ```
+
+{{< gs-when oidc="on" >}}
+
+### OpenID Connect
+
+_Authelia_ is now an OpenID Connect 1.0 provider for <strong data-gs-client-name>Grafana</strong>, with the issuer
+<code>https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}</code>.
+The `identity_providers` section of `configuration.yml` above is the _Authelia_ side from the client guide, with your
+domain, a signing key and a client secret made by `setup.sh`.
+
+The client ID is <code>{{< gs-value name="oidc-client-id" >}}</code>: use it wherever the client guide uses
+<code data-gs-client-default-id>grafana</code>, if they differ.
+
+<p data-gs-client-type="confidential">The application needs the client secret, which you can read with
+<code>cat secrets/OIDC_CLIENT_SECRET</code>.</p>
+
+<p data-gs-client-policy="two_factor">This client requires two-factor authentication, so the first time you sign in to
+it you'll register an authenticator app, with the one-time code read from <code>authelia/notification.txt</code> as
+above.</p>
+
+Set up the application by following <a data-gs-client-link href="/integration/openid-connect/clients/">its client
+guide</a> from its application section; skip the guide's _Authelia_ section, as the configuration above already has
+it. The guide expects the application at the address in `redirect_uris`: change that in `configuration.yml` if yours
+is elsewhere.
+
+{{< /gs-when >}}
 
 {{< gs-when proxy="nginx,envoy" certificates="letsencrypt" >}}
 

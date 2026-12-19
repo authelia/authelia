@@ -90,6 +90,42 @@
   box-shadow: 0 0 0 3px var(--au-ring);
 }
 
+// The OpenID Connect client chooser: a search over the client guides, showing the popular clients until something is typed.
+.au-gs-client-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.au-gs-client-option {
+  padding: 4px 12px;
+  border: 1px solid var(--au-chip-border);
+  border-radius: 999px;
+  background: var(--au-chip-bg);
+  color: var(--au-chip-ink);
+  font-size: 0.85rem;
+
+  &:hover {
+    background: var(--au-hover);
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--au-primary);
+    background: var(--au-primary);
+    color: #fff;
+  }
+
+  &:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 3px var(--au-ring);
+  }
+}
+
+.au-gs-client-picked {
+  margin: 10px 0 0;
+}
+
 .au-gs-values {
   padding-top: 16px !important;
   border-top: 1px solid var(--au-border) !important;

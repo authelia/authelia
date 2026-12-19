@@ -5,9 +5,9 @@
 # The get started guide's choices and files. Each file is the matching pieces joined in order; a piece's `when` lists
 # the choices it applies to (an empty `when` always applies). Placeholders are @name@, or @name:format@ to escape the
 # value for where it lands (see FORMATS in assets/js/get-started/assemble.js). Choices with `available: false` are
-# hidden until they work end to end. Axes with `row: 'users'` show in the picker's second row, and `wide: true` ones
-# take two of its three columns. Pieces are YAML and shell indented as they appear in their own file, so the
-# indentation and line length rules can't apply to them.
+# hidden until they work end to end. Axes with `row: 'users'` show in the picker's second row and `row: 'oidc'` in its
+# third, above the client chooser; `wide: true` ones take two of its three columns. Pieces are YAML and shell indented
+# as they appear in their own file, so the indentation and line length rules can't apply to them.
 # yamllint disable rule:indentation rule:line-length
 ---
 axes:
@@ -64,11 +64,22 @@ axes:
     choices:
       - {value: 'internal', label: 'Internal', available: true}
       - {value: 'redis', label: 'Redis cache', available: true}
+  - name: 'oidc'
+    label: 'OpenID Connect'
+    row: 'oidc'
+    requires: {deployment: ['docker']}
+    choices:
+      - {value: 'off', label: 'Off', available: true}
+      - {value: 'on', label: 'On', available: true}
+
+## The client the OpenID Connect step starts with, a key from data/getstarted_clients.json.
+oidc_default: 'grafana'
 
 values:
   - {name: 'username', label: 'Username', default: 'john', allow: 'a-z0-9._-'}
   - {name: 'displayname', label: 'Display name', default: 'John Doe'}
   - {name: 'email', label: 'Email', default: 'john@example.com'}
+  - {name: 'oidc-client-id', label: 'OIDC client ID', default: '', when: {oidc: ['on']}}
 
 files:
   - name: 'setup'
@@ -133,6 +144,19 @@ files:
           secret SESSION_SECRET
           secret STORAGE_ENCRYPTION_KEY
           secret RESET_PASSWORD_JWT_SECRET
+      - when: {oidc: ['on']}
+        text: |
+          secret OIDC_HMAC_SECRET
+          [ -f secrets/OIDC_JWKS_RS256.pem ] || authelia crypto pair rsa generate --bits 2048 --directory secrets \
+            --file.private-key OIDC_JWKS_RS256.pem --file.public-key OIDC_JWKS_RS256.public.pem
+      - when: {oidc: ['on'], oidc-client: ['confidential']}
+        text: |
+          if [ ! -f secrets/OIDC_CLIENT_SECRET_DIGEST ]; then
+            hash="$(authelia crypto hash generate pbkdf2 --random --random.length 72 --random.charset rfc3986)"
+            sed -n 's/^Random Password: //p' <<< "${hash}" > secrets/OIDC_CLIENT_SECRET
+            sed -n 's/^Digest: //p' <<< "${hash}" > secrets/OIDC_CLIENT_SECRET_DIGEST
+            chmod 600 secrets/OIDC_CLIENT_SECRET secrets/OIDC_CLIENT_SECRET_DIGEST
+          fi
       - when: {storage: ['postgres']}
         text: |
           secret POSTGRES_PASSWORD --mode-files 0644
@@ -249,6 +273,10 @@ files:
       - when: {users: ['lldap', 'openldap']}
         text: |2
                 AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE: '/secrets/LDAP_AUTHELIA_PASSWORD'
+      - when: {oidc: ['on']}
+        text: |2
+                AUTHELIA_IDENTITY_PROVIDERS_OIDC_HMAC_SECRET_FILE: '/secrets/OIDC_HMAC_SECRET'
+                X_AUTHELIA_CONFIG_FILTERS: 'template'
       - when: [{storage: ['postgres', 'mysql']}, {sessions: ['redis']}, {users: ['lldap', 'openldap']}]
         text: |2
               depends_on:
@@ -1327,6 +1355,10 @@ files:
           cache:
             redis:
               address: 'tcp://redis:6379'
+      - when: {oidc: ['on']}
+        text: |-
+
+          @oidc@
       - when: {}
         text: |
           ...

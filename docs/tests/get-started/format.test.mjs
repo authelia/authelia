@@ -12,6 +12,7 @@ import { parse } from "yaml";
 import { assemble, combinations } from "../../assets/js/get-started/assemble.js";
 
 const data = parse(readFileSync(new URL("../../data/getstarted.yaml", import.meta.url), "utf8"));
+data.clients = JSON.parse(readFileSync(new URL("../../data/getstarted_clients.json", import.meta.url), "utf8"));
 const repo = new URL("../../../", import.meta.url).pathname;
 const VALUES = { "domain": "example.com", "subdomain-authelia": "auth", "username": "john", "displayname": "John Doe", "email": "john@example.com" };
 
@@ -22,6 +23,12 @@ for (const picks of combinations(data))
     const text = assemble(data, file.name, picks, VALUES);
     if (text !== null) files.set(`${file.name}\0${text}`, { file, text, picks });
   }
+// Every client's configuration too, which the combinations cover only for the default client.
+for (const client of data.clients) {
+  const picks = { ...combinations(data)[0], oidc: "on", client: client.key };
+  const file = data.files.find((f) => f.name === "configuration");
+  files.set(`${file.name}\0${client.key}`, { file, text: assemble(data, file.name, picks, VALUES), picks });
+}
 const byLang = (lang) => [...files.values()].filter((f) => f.file.lang === lang);
 
 const lint = (lang, ext, argv) => {
@@ -29,7 +36,8 @@ const lint = (lang, ext, argv) => {
   try {
     const paths = byLang(lang).map(({ file, text }, i) => {
       const path = join(dir, `${file.name}-${i}.${ext}`);
-      writeFileSync(path, text);
+      // Authelia renders template expressions before it parses the file, so lint what it parses.
+      writeFileSync(path, lang === "yaml" ? text.replace(/\{\{.*?\}\}/g, "'TEMPLATE'") : text);
       return path;
     });
     return execFileSync(argv[0], [...argv.slice(1), ...paths], { encoding: "utf8", stdio: "pipe" });

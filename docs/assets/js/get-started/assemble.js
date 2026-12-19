@@ -6,6 +6,7 @@
 // the page, the unit tests and the end to end runner, so it must not touch the DOM.
 
 import { DEFAULTS as SITE_DEFAULTS, normalize } from "../site-variables.js";
+import { oidcConfig } from "./oidc.js";
 
 const SITE_VALUES = ["domain", "subdomain-authelia"];
 
@@ -63,16 +64,32 @@ const FORMATS = {
   heredoc: (v) => v.replace(/[\\$`]/g, "\\$&"),
 };
 
+// The picked OpenID Connect 1.0 client: its key when the client data has it, otherwise the guide's default client.
+export function normalizeClient(data, key) {
+  return (data.clients || []).some((c) => c.key === key) ? key : data.oidc_default;
+}
+
+function clientEntry(data, key) {
+  if (!data.clients) throw new Error("the openid connect client data is not loaded");
+  const k = normalizeClient(data, key);
+  return data.clients.find((c) => c.key === k);
+}
+
 export function assemble(data, fileName, picks, raw = {}) {
   const file = data.files.find((f) => f.name === fileName);
   if (!file) throw new Error(`unknown file ${fileName}`);
-  const pieces = file.pieces.filter((p) => matches(p.when, picks));
+  // Pieces can also depend on whether the picked client is public, which isn't an axis of its own.
+  const client = picks.oidc === "on" ? clientEntry(data, picks.client) : null;
+  const scope = client ? { ...picks, "oidc-client": client.config.oidc.clients[0].public === true ? "public" : "confidential" } : picks;
+  const pieces = file.pieces.filter((p) => matches(p.when, scope));
   if (pieces.length === 0) return null;
   const filled = values(data, raw);
   return pieces
     .map((p) => p.text)
     .join("")
     .replace(/@([a-z][a-z0-9-]*)((?::[a-z]+)*)@/g, (match, name, fmts) => {
+      // Inserted whole: its text is never scanned for placeholders, so the client data can't name one.
+      if (name === "oidc" && fmts === "" && client) return oidcConfig(client, filled);
       if (!(name in filled)) throw new Error(`unknown placeholder ${match}`);
       return fmts
         .split(":")
@@ -100,7 +117,9 @@ export function combinations(data) {
 
 export function picksFromQuery(data, search) {
   const params = new URLSearchParams(search);
-  return normalizePicks(data, Object.fromEntries(data.axes.map((a) => [a.name, params.get(a.name)])));
+  const picks = normalizePicks(data, Object.fromEntries(data.axes.map((a) => [a.name, params.get(a.name)])));
+  if (picks.oidc === "on" && params.get("client")) picks.client = data.clients ? normalizeClient(data, params.get("client")) : params.get("client");
+  return picks;
 }
 
 export function picksToQuery(picks) {

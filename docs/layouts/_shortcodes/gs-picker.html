@@ -1,7 +1,9 @@
 {{- /* The get started guide's choices and values (assets/js/get-started/page.js). Only available choices are offered; the data travels as JSON for the assembler. */ -}}
 {{- $data := hugo.Data.getstarted -}}
+{{- /* The client data is published as its own file, loaded only once OpenID Connect is picked. It's read as bytes because jsonify would sort each client's keys. */ -}}
+{{- $clients := resources.FromString "js/getstarted-clients.json" (os.ReadFile "data/getstarted_clients.json") | fingerprint -}}
 <form class="au-gs-picker" id="gs-picker" novalidate>
-  {{- range $row := slice "" "users" }}
+  {{- range $row := slice "" "users" "oidc" }}
   <div class="au-gs-axes">
     {{- range $data.axes }}
     {{- $axis := . }}
@@ -20,6 +22,20 @@
     {{- end }}
   </div>
   {{- end }}
+  <div class="au-gs-cond au-gs-client" id="gs-client" data-gs-oidc="on" hidden>
+    <fieldset>
+      <legend>OpenID Connect client</legend>
+      <p class="au-gs-note">The application that signs in with Authelia, from the <a href="{{ (site.GetPage "/integration/openid-connect/clients").RelPermalink }}">client guides</a>. Search them or pick a popular one.</p>
+      <label class="visually-hidden" for="gs-client-search">Find a client guide</label>
+      <input class="form-control" id="gs-client-search" type="search" placeholder="Find a client guide, e.g. Grafana, Immich, Nextcloud…" autocomplete="off" spellcheck="false">
+      <div class="au-gs-client-list" id="gs-client-list">
+        {{- range where hugo.Data.getstarted_clients "popular" true }}
+        <button type="button" class="au-gs-client-option" data-gs-client="{{ .key }}" aria-pressed="false">{{ .label }}</button>
+        {{- end }}
+      </div>
+      <p class="au-gs-note au-gs-client-picked">Picked: <strong data-gs-client-name>Grafana</strong></p>
+    </fieldset>
+  </div>
   <fieldset class="au-gs-values">
     <legend>Your values</legend>
     <p class="au-gs-note">Used in every file and command below. They stay in this browser; passwords are never asked for here.</p>
@@ -36,7 +52,7 @@
     <hr class="au-gs-rule">
     <div class="au-gs-fields">
       {{- range $data.values }}
-      <div class="au-gs-field">
+      <div class="au-gs-field"{{ with .when }} data-gs-value-when="{{ jsonify . }}"{{ end }}>
         <label class="form-label" for="gs-value-{{ .name }}">{{ .label }}</label>
         <input class="form-control" type="text" id="gs-value-{{ .name }}" data-gs-value="{{ .name }}" autocomplete="off" spellcheck="false" placeholder="{{ .default }}">
       </div>
@@ -44,4 +60,4 @@
     </div>
   </fieldset>
 </form>
-<script type="application/json" id="gs-data">{{ $data | jsonify | safeJS }}</script>
+<script type="application/json" id="gs-data">{{ merge $data (dict "clientsUrl" $clients.RelPermalink) | jsonify | safeJS }}</script>

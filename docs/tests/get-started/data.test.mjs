@@ -10,6 +10,7 @@ import { parse } from "yaml";
 import { assemble, combinations } from "../../assets/js/get-started/assemble.js";
 
 const data = parse(readFileSync(new URL("../../data/getstarted.yaml", import.meta.url), "utf8"));
+data.clients = JSON.parse(readFileSync(new URL("../../data/getstarted_clients.json", import.meta.url), "utf8"));
 const configKeys = JSON.parse(readFileSync(new URL("../../data/configkeys.json", import.meta.url), "utf8"));
 const envs = new Set(configKeys.map((k) => k.env).filter(Boolean));
 const all = combinations(data);
@@ -32,6 +33,7 @@ const built = {
   users: ["file", "lldap", "openldap"],
   ldapui: ["phpldapadmin", "lam"],
   sessions: ["internal", "redis"],
+  oidc: ["off", "on"],
 };
 
 test("every combination assembles and its yaml files parse to mappings", () => {
@@ -69,9 +71,12 @@ test("rerunning the commands keeps secrets and hosts lines", () => {
   for (const picks of all) {
     for (const name of ["setup", "start"]) {
       const text = assemble(data, name, picks, {}) || "";
+      let guarded = false;
       for (const line of text.split("\n")) {
+        if (/^if \[ ! -f secrets\/[^\]]+\]; then$/.test(line)) guarded = true;
+        if (line === "fi") guarded = false;
         const target = line.match(/(?:--file|>)\s*"?(secrets\/[^\s")]+)/)?.[1];
-        if (target && !/\[ -f [^\]]+\] \|\|/.test(line)) assert.ok(text.includes(`if [ ! -f ${target} ]; then`), line);
+        if (target && !guarded && !/\[ -f [^\]]+\] \|\|/.test(line)) assert.ok(text.includes(`if [ ! -f ${target} ]; then`), line);
         if (/\/etc\/hosts/.test(line) && /tee/.test(line)) assert.match(line, /grep -q/, line);
         if (/certbot certonly/.test(line)) assert.match(line, /^\[ -f data\/letsencrypt\/live\/[^/ ]+\/fullchain\.pem \] \|\| /, line);
       }
