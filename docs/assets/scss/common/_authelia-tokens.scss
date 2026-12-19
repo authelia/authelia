@@ -1,0 +1,90 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Authelia design tokens shared by every component rule. Light values on :root, dark values under the
+// Bootstrap color mode selector used by the Doks color mode toggler.
+
+:root {
+  --au-bg: #ffffff;
+  --au-bg2: #fbfcfe;
+  --au-card: #ffffff;
+  --au-ink: #1c2530;
+  --au-heading: #113155;
+  --au-muted: #4f5a69;
+  --au-border: #e3e7ee;
+  --au-primary: #2a73cc;
+  --au-link: #2a73cc;
+  --au-chip-bg: #eef0fb;
+  --au-chip-border: #dde2f7;
+  --au-chip-ink: #3f51b4;
+  --au-nav: #113155;
+  --au-code-bg: #113155;
+  --au-code-bar: #0c2442;
+  --au-code-border: #0b2140;
+  --au-accent: #e8335f;
+  --au-code-inline-bg: #eef1f6;
+  --au-code-inline-border: #e1e6ee;
+  --au-ok-bg: #e9f6ee;
+  --au-ok-ink: #1f7a45;
+  --au-no-bg: #fde8ee;
+  --au-no-ink: #b4173f;
+  --au-partial-bg: #fff1e3;
+  --au-partial-ink: #9a510a;
+  --au-note-bg: #f4f7fd;
+  --au-note-border: #d9e2f5;
+  --au-warn-bg: #fff8ef;
+  --au-warn-border: #f6d9b8;
+  --au-warn-ink: #8a4b06;
+  --au-warn-icon: #c46f0a;
+  --au-field-border: #d5dae2;
+  --au-ghost-border: #c9d2e0;
+  --au-hover: #f0f2f8;
+  --au-shadow: rgba(17, 49, 85, 0.16);
+  --au-ring: rgba(63, 81, 180, 0.06);
+  --au-hero: #e7ebfb;
+  --au-hero2: #f7f9fd;
+}
+
+@include color-mode(dark) {
+  --au-bg: #0d1626;
+  --au-bg2: #101c30;
+  --au-card: #131f35;
+  --au-ink: #d6deeb;
+  --au-heading: #f1f5fb;
+  --au-muted: #9aa8bd;
+  --au-border: #22314b;
+  --au-primary: #2a73cc;
+  --au-link: #73a9ff;
+  --au-chip-bg: rgba(110, 130, 235, 0.16);
+  --au-chip-border: rgba(110, 130, 235, 0.3);
+  --au-chip-ink: #aab6ff;
+  --au-nav: #081120;
+  --au-code-bg: #091324;
+  --au-code-bar: #060e1c;
+  --au-code-border: #22314b;
+  --au-accent: #e8335f;
+  --au-code-inline-bg: #18263f;
+  --au-code-inline-border: #26365a;
+  --au-ok-bg: rgba(60, 190, 110, 0.16);
+  --au-ok-ink: #7fdba3;
+  --au-no-bg: rgba(240, 70, 110, 0.16);
+  --au-no-ink: #ff9bb3;
+  --au-partial-bg: rgba(240, 150, 40, 0.16);
+  --au-partial-ink: #ffc27a;
+  --au-note-bg: rgba(80, 140, 230, 0.1);
+  --au-note-border: rgba(80, 140, 230, 0.3);
+  --au-warn-bg: rgba(240, 150, 40, 0.1);
+  --au-warn-border: rgba(240, 150, 40, 0.3);
+  --au-warn-ink: #ffc27a;
+  --au-warn-icon: #f0a24a;
+  --au-field-border: #2c3c5a;
+  --au-ghost-border: #33456a;
+  --au-hover: #16233b;
+  --au-shadow: rgba(0, 0, 0, 0.45);
+  --au-ring: rgba(120, 140, 255, 0.07);
+  --au-hero: #16264a;
+  --au-hero2: #0d1626;
+}

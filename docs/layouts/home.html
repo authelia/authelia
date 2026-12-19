@@ -1,39 +1,70 @@
 {{ define "main" }}
-<section class="section container-fluid mt-n3 pb-3">
-  <div class="row justify-content-center">
-    <div class="col-lg-12 text-center">
-      <h1>{{ .Title }}</h1>
+{{- $version := split hugo.Data.misc.latest "." -}}
+<section class="au-hero">
+  <div class="au-hero-ring" aria-hidden="true"></div>
+  <div class="au-hero-inner container-xl">
+    <div class="au-hero-text">
+      <span class="au-eyebrow"><span class="au-eyebrow-version">v{{ index $version 0 }}.{{ index $version 1 }}</span>OpenID Certified™ provider</span>
+      <h1>{{ site.Params.heroTitle | default .Title }}</h1>
+      <p class="au-hero-lead">{{ (.Site.Params.lead | default .Params.lead) | safeHTML }}</p>
+      <div class="au-hero-actions">
+        <a class="btn btn-primary btn-lg" href="{{ "integration/prologue/get-started/" | relURL }}" role="button">{{ i18n "get_started" }}
+          {{ partial "inline-svg" (dict "src" "outline/arrow-right" "id" "hero-arrow" "width" "16" "height" "16" "aria-hidden" "true") }}</a>
+        <a class="btn au-btn-ghost btn-lg" href="{{ "overview/prologue/introduction/" | relURL }}" role="button">How it works</a>
+      </div>
+      <div class="au-hero-facts">
+        <span><b>Apache 2.0</b> licensed</span>
+        <span><b>&lt; 20 MB</b> container</span>
+        <span><b>~30 MB</b> memory</span>
+        <a href="https://github.com/authelia/authelia">GitHub v{{ hugo.Data.misc.latest }}</a>
+      </div>
     </div>
-    <div class="col-lg-9 col-xl-8 text-center">
-      <p class="lead">{{ (.Site.Params.lead | default .Params.lead) | safeHTML }}</p>
-      <a class="btn btn-primary btn-cta rounded-pill btn-lg my-3" href="/integration/{{ if site.Params.doks.docsVersioning }}{{ site.Params.doks.docsVersion }}/{{ end }}prologue/get-started/" role="button">{{ i18n "get_started" }}</a>
-      <p class="meta">{{ (printf .Site.Params.licenseLead hugo.Data.misc.latest) | safeHTML }}</p>
-      {{ .Content }}
+    <div class="au-hero-visual">
+      <div class="au-hero-stage" role="img" aria-label="The Authelia sign in portal">
+        <div class="au-hero-shadow" aria-hidden="true"></div>
+        <div class="au-hero-card" aria-hidden="true">
+          <img src="/favicon.svg" alt="" width="58" height="58">
+          <div class="au-hero-card-title">Sign in</div>
+          <div class="au-field au-field-focus">john</div>
+          <div class="au-field">Password</div>
+          <div class="au-hero-card-row"><span><span class="au-check"></span>Remember me</span><span class="au-fake-link">Reset password?</span></div>
+          <div class="au-fake-button">Sign in</div>
+          <div class="au-hero-card-foot">Powered by Authelia</div>
+        </div>
+        <div class="au-hero-chip" aria-hidden="true">
+          <span class="au-hero-chip-icon">✓</span>
+          <span><b>Passkey verified</b><br><span>Redirecting to grafana.example.com</span></span>
+        </div>
+      </div>
     </div>
   </div>
 </section>
+<div class="au-proxy-strip">
+  <div class="container-xl">
+    <span class="au-proxy-label">Works with</span>
+    <ul class="au-proxy-list">
+      {{- range slice (slice "Traefik" "traefik") (slice "NGINX" "nginx") (slice "Caddy" "caddy") (slice "HAProxy" "haproxy") (slice "Envoy" "envoy") (slice "Kubernetes" "kubernetes") }}
+      <li><img src="/images/logos/{{ index . 1 }}.png" alt="" width="26" height="26" loading="lazy">{{ index . 0 }}</li>
+      {{- end }}
+    </ul>
+    <a class="au-proxy-all" href="{{ "integration/proxies/support/" | relURL }}">All supported proxies →</a>
+  </div>
+</div>
+{{ .Content }}
 {{ end }}
 
 {{ define "sidebar-prefooter" }}
-{{ if site.Params.doks.backgroundDots -}}
-<div class="d-flex justify-content-start">
-  <div class="bg-dots"></div>
-</div>
-{{ end -}}
 {{ if eq $.Site.Language.Label "English" }}
 {{ partial "prefooter/features/en.html" . -}}
+{{ partial "prefooter/certified/en.html" . -}}
 {{ end }}
 {{ end }}
 
 {{ define "sidebar-footer" }}
-{{ if site.Params.doks.sectionFooter -}}
-{{ if eq $.Site.Language.Label "English" }}
-{{ partial "prefooter/support/en.html" . -}}
-{{ end }}
-{{ end -}}
-
 {{ if eq $.Site.Language.Label "English" }}
 {{ partial "prefooter/blog/en.html" . -}}
-{{ partial "prefooter/certified/en.html" . -}}
+{{ if site.Params.doks.sectionFooter -}}
+{{ partial "prefooter/support/en.html" . -}}
+{{ end -}}
 {{ end }}
 {{ end }}

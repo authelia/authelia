@@ -18,11 +18,11 @@
   {{- range hugo.Data.support.totp }}
   <tr>
     <td class="text-center"><a href="{{ .url }}" target="_blank">{{ .name }}</a></td>
-    <td class="text-center"><i class="{{ cond .algorithms.SHA1 "icon-support-full" "icon-support-none" }}" data-toggle="tooltip" data-placement="top" title="{{ cond .algorithms.SHA1 "" "Not " }}Supported"></i></td>
-    <td class="text-center"><i class="{{ cond .algorithms.SHA256 "icon-support-full" "icon-support-none" }}" data-toggle="tooltip" data-placement="top" title="{{ cond .algorithms.SHA256 "" "Not " }}Supported"></i></td>
-    <td class="text-center border-end"><i class="{{ cond .algorithms.SHA512 "icon-support-full" "icon-support-none" }}" data-toggle="tooltip" data-placement="top" title="{{ cond .algorithms.SHA512 "" "Not " }}Supported"></i></td>
-    <td class="text-center"><i class="{{ cond .digits.six "icon-support-full" "icon-support-none" }}" data-toggle="tooltip" data-placement="top" title="{{ cond .digits.six "" "Not " }}Supported"></i></td>
-    <td class="text-center"><i class="{{ cond .digits.eight "icon-support-full" "icon-support-none" }}" data-toggle="tooltip" data-placement="top" title="{{ cond .digits.eight "" "Not " }}Supported"></i></td>
+    <td class="text-center">{{ partial "authelia/support-pill.html" (dict "level" (cond .algorithms.SHA1 "full" "none") "title" (printf "%sSupported" (cond .algorithms.SHA1 "" "Not "))) }}</td>
+    <td class="text-center">{{ partial "authelia/support-pill.html" (dict "level" (cond .algorithms.SHA256 "full" "none") "title" (printf "%sSupported" (cond .algorithms.SHA256 "" "Not "))) }}</td>
+    <td class="text-center border-end">{{ partial "authelia/support-pill.html" (dict "level" (cond .algorithms.SHA512 "full" "none") "title" (printf "%sSupported" (cond .algorithms.SHA512 "" "Not "))) }}</td>
+    <td class="text-center">{{ partial "authelia/support-pill.html" (dict "level" (cond .digits.six "full" "none") "title" (printf "%sSupported" (cond .digits.six "" "Not "))) }}</td>
+    <td class="text-center">{{ partial "authelia/support-pill.html" (dict "level" (cond .digits.eight "full" "none") "title" (printf "%sSupported" (cond .digits.eight "" "Not "))) }}</td>
   </tr>
   {{- end }}
   </tbody>

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// The stylesheet is served from /scss/ and the font files are mounted at /fonts/.
+$bootstrap-icons-font-dir: "../fonts";
+
 @import "bootstrap-icons/font/bootstrap-icons.scss";
 
 figure.figure-blog {
@@ -36,51 +39,15 @@ body code span.line.hl {
   width: 100%;
 }
 
-@mixin icon-support($icon-class, $color-class) {
-  @extend .bi;
-  @extend #{$icon-class};
-  @extend #{$color-class};
-}
-
 @include color-mode(light) {
   .pagination > div {
     color: $link-color;
-  }
-  .icon-support-full {
-    @include icon-support(".bi-check-circle-fill", ".text-success");
-  }
-  .icon-support-unknown {
-    @include icon-support(".bi-question-circle-fill", ".text-warning");
-  }
-  .icon-support-partial {
-    @include icon-support(".bi-exclamation-circle-fill", ".text-orange");
-  }
-  .icon-support-legacy {
-    @include icon-support(".bi-archive-fill", ".text-orange");
-  }
-  .icon-support-none {
-    @include icon-support(".bi-x-circle-fill", ".text-danger");
   }
 }
 
 @include color-mode(dark) {
   .pagination > div {
     color: $body-color-dark;
-  }
-  .icon-support-full {
-    @include icon-support(".bi-check-circle", ".text-success");
-  }
-  .icon-support-unknown {
-    @include icon-support(".bi-question-circle", ".text-warning");
-  }
-  .icon-support-partial {
-    @include icon-support(".bi-exclamation-circle", ".text-orange");
-  }
-  .icon-support-legacy {
-    @include icon-support(".bi-archive", ".text-orange");
-  }
-  .icon-support-none {
-    @include icon-support(".bi-x-circle", ".text-danger");
   }
 }
 

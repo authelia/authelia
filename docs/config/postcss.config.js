@@ -56,7 +56,7 @@ const purgecss = purgeCSSPlugin({
       "copy",
       "btn-copy",
     ],
-    greedy: [/^DocSearch/],
+    greedy: [/^DocSearch/, /^chroma$/], // chroma: Hugo stats omit highlighted token classes
   },
 });
 

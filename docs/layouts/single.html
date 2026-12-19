@@ -30,9 +30,11 @@
 			<h1>{{ .Title }}</h1>
 
 			{{ partial "authelia/support" . -}}
-			{{ if .Params.lead }}
-			<p class="lead">{{ .Params.lead | safeHTML }}</p>
-			{{ end -}}
+			{{ with .Params.lead }}
+			<p class="lead au-lead">{{ . | safeHTML }}</p>
+			{{ else }}{{ with .Description }}
+			<p class="au-lead">{{ . }}</p>
+			{{ end }}{{ end -}}
 
 			{{ if ne .Params.toc false -}}
 			<nav class="toc-mobile d-xl-none" aria-label="Quaternary navigation">

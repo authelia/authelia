@@ -15,6 +15,8 @@
   "dependencies": {
     "@docsearch/css": "5.3.0",
     "@docsearch/js": "5.3.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@tabler/icons": "3.59.0",
     "@thulite/core": "2.0.4",
     "@thulite/doks-core": "1.9.4",

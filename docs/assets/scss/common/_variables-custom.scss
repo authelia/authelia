@@ -28,6 +28,45 @@ $container-max-widths: (
   xxl: 2240px,
 );
 
+// Authelia identity: logo indigo to navy, portal primary blue and pink-red accent.
+$au-indigo: #3f51b4;
+$au-navy: #113155;
+$au-primary: #2a73cc;
+$au-accent: #e8335f;
+
+$primary: $au-primary;
+$info: $au-primary;
+$link-color: $au-primary;
+$body-color: #1c2530;
+$headings-color: $au-navy;
+$headings-font-weight: 700;
+$border-color: #e3e7ee;
+$border-radius: 0.5rem;
+
+$font-family-sans-serif:
+  "Inter Variable",
+  system-ui,
+  -apple-system,
+  "Segoe UI",
+  Roboto,
+  sans-serif;
+$font-family-monospace: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+$body-bg-dark: #0d1626;
+$body-overlay-dark: #101c30;
+$border-dark: #22314b;
+$border-color-dark: #22314b;
+$body-color-dark: #d6deeb;
+$headings-color-dark: #f1f5fb;
+$link-color-dark: #73a9ff;
+$button-color-dark: #73a9ff;
+$focus-color-dark: #7fb0ff;
+$light-bg-subtle-dark: #101c30;
+$light-border-subtle-dark: #22314b;
+$navbar-dark-color: $body-color-dark;
+$navbar-dark-hover-color: $link-color-dark;
+$navbar-dark-active-color: $link-color-dark;
+
 $dark-green: #198754ff;
 $dark-red: #dc3545ff;
 $orange: #fd7e14;

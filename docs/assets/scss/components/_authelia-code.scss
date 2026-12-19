@@ -1,0 +1,218 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Code blocks: navy block in both color modes with a filename bar, the copy button in the bar and an Authelia
+// palette for the Chroma token classes.
+
+// Doks sets light code variables on `:root[data-bs-theme="light"] .expressive-code`; match and outrank it.
+:root[data-bs-theme] .expressive-code.au-code {
+  --ec-brdRad: 10px;
+  --ec-brdWd: 1px;
+  --ec-brdCol: var(--au-code-border);
+  --ec-codeBg: var(--au-code-bg);
+  --ec-codeFg: #dbe4f3;
+  --ec-codeFontFml: #{$font-family-monospace};
+  --ec-codeFontSize: 0.84375rem;
+  --ec-codeLineHt: 1.65;
+  --ec-codePadBlk: 14px;
+  --ec-codePadInl: 16px;
+  --ec-uiFontFml: #{$font-family-monospace};
+  --ec-uiFontSize: 0.78125rem;
+  --ec-uiPadBlk: 8px;
+  --ec-uiPadInl: 14px;
+  --ec-focusBrd: #3f51b4;
+  --ec-sbThumbCol: rgba(255, 255, 255, 0.12);
+  --ec-sbThumbHoverCol: rgba(255, 255, 255, 0.28);
+  --ec-frm-edActTabBg: var(--au-code-bar);
+  --ec-frm-edActTabFg: #aebbd2;
+  --ec-frm-edActTabIndTopCol: transparent;
+  --ec-frm-edTabBarBg: var(--au-code-bar);
+  --ec-frm-edTabBarBrdCol: var(--au-code-border);
+  --ec-frm-edTabBarBrdBtmCol: rgba(255, 255, 255, 0.08);
+  --ec-frm-edBg: var(--au-code-bg);
+  --ec-frm-trmTtbBg: var(--au-code-bar);
+  --ec-frm-trmTtbFg: #aebbd2;
+  --ec-frm-trmTtbBrdBtmCol: rgba(255, 255, 255, 0.08);
+  --ec-frm-trmTtbDotsFg: #aebbd2;
+  --ec-frm-trmBg: var(--au-code-bg);
+  --ec-frm-inlBtnFg: #a3b2cc;
+  --ec-frm-inlBtnBg: #ffffff;
+  --ec-frm-inlBtnBrd: rgba(255, 255, 255, 0.2);
+}
+
+.au-code {
+  margin: 16px 0;
+
+  .frame {
+    overflow: hidden;
+    border: 1px solid var(--au-code-border);
+    border-radius: 10px;
+  }
+
+  .frame pre {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .frame.has-title:not(.is-terminal) .header {
+    padding: 0;
+  }
+
+  .frame.has-title:not(.is-terminal) .title {
+    padding: 8px 14px;
+  }
+
+  .frame .header .title {
+    font-family: $font-family-monospace;
+    font-size: 0.78125rem;
+    color: #aebbd2;
+  }
+
+  .frame.has-title .copy {
+    inset-block-start: 0;
+    inset-inline-end: 4px;
+  }
+
+  .frame.has-title .copy .btn-copy {
+    width: 2.25rem;
+    height: 2.1rem;
+    background: transparent;
+  }
+
+  .btn-copy {
+    color: #a3b2cc;
+  }
+}
+
+// Doks hides the copy button until hover on hover-capable devices; keep it visible like the canvas.
+.expressive-code.au-code .copy button {
+  opacity: 0.85;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
+.au-code {
+  .chroma {
+    color: #dbe4f3;
+    background: transparent;
+  }
+
+  .chroma .line {
+    display: block;
+  }
+
+  .chroma .hl {
+    display: block;
+    margin: 0 -16px;
+    padding: 0 16px;
+    background: rgba(232, 51, 95, 0.18);
+    box-shadow: inset 3px 0 0 #e8335f;
+  }
+
+  .chroma .nt {
+    color: #8fb4ff;
+  }
+
+  .chroma .na {
+    color: #8fb4ff;
+  }
+
+  .chroma .nb {
+    color: #8fb4ff;
+  }
+
+  .chroma .nf {
+    color: #8fb4ff;
+  }
+
+  .chroma .k {
+    color: #8fb4ff;
+  }
+
+  .chroma .kd {
+    color: #8fb4ff;
+  }
+
+  .chroma .kn {
+    color: #8fb4ff;
+  }
+
+  .chroma .s {
+    color: #ffb4c4;
+  }
+
+  .chroma .s1 {
+    color: #ffb4c4;
+  }
+
+  .chroma .s2 {
+    color: #ffb4c4;
+  }
+
+  .chroma .sb {
+    color: #ffb4c4;
+  }
+
+  .chroma .se {
+    color: #ffb4c4;
+  }
+
+  .chroma .si {
+    color: #ffb4c4;
+  }
+
+  .chroma .c {
+    color: #8a9cc0;
+  }
+
+  .chroma .c1 {
+    color: #8a9cc0;
+  }
+
+  .chroma .cm {
+    color: #8a9cc0;
+  }
+
+  .chroma .ch {
+    color: #8a9cc0;
+  }
+
+  .chroma .kc {
+    color: #b6e3a6;
+  }
+
+  .chroma .kt {
+    color: #b6e3a6;
+  }
+
+  .chroma .m {
+    color: #b6e3a6;
+  }
+
+  .chroma .mi {
+    color: #b6e3a6;
+  }
+
+  .chroma .mf {
+    color: #b6e3a6;
+  }
+
+  .chroma .no {
+    color: #b6e3a6;
+  }
+
+  .chroma .nv {
+    color: #f6c97a;
+  }
+
+  .chroma .p,
+  .chroma .o {
+    color: #dbe4f3;
+  }
+}

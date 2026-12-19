@@ -10,7 +10,7 @@
   <div class="header-bar"></div>
   {{ end -}}
 
-  <header class="navbar navbar-expand-xl">
+  <header class="navbar navbar-expand-xl au-navbar">
     {{ with site.Params.doks.containerBreakpoint -}}
     <div class="container-{{ . }}">
       {{ else -}}
@@ -18,7 +18,7 @@
         {{ end -}}
 
         <!-- Site title -->
-        <a class="navbar-brand me-auto me-xl-3" href="{{ relLangURL "" }}">{{ .Site.Title }}</a>
+        <a class="au-brand" href="{{ relLangURL "" }}"><span class="au-brand-mark"><img src="/favicon.svg" alt="" width="30" height="30"></span>{{ .Site.Title }}</a>
 
         <!-- FlexSearch mobile -->
         {{ partial "main/showFlexSearch" . }}
@@ -142,7 +142,7 @@
               </li>
               {{ else -}}
               <li class="nav-item">
-                <a class="nav-link{{ if $active }} active{{ end }}" href="{{ .URL | absURL }}"{{ if $active }} aria-current="true"{{ end }}>{{ .Name }}</a>
+                <a class="au-nav-link{{ if $active }} active{{ end }}" href="{{ .URL | absURL }}"{{ if $active }} aria-current="true"{{ end }}>{{ .Name }}</a>
               </li>
               {{ end -}}
               {{ end -}}
@@ -163,12 +163,13 @@
 
             <!-- DocSearch desktop -->
             {{ if site.Params.add_ons.docSearch -}}
-            <button type="button" id="searchToggleDesktop" class="btn btn-link nav-link mx-2 d-none d-xl-block" aria-label="Search website">
-              <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-search" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" id="searchToggleDesktop" class="au-search mx-2 d-none d-xl-flex" aria-label="Search docs">
+              <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-search" width="15" height="15" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
                 <circle cx="10" cy="10" r="7"></circle>
                 <line x1="21" y1="21" x2="15" y2="15"></line>
               </svg>
+              <span>Search docs</span><kbd>⌘K</kbd>
             </button>
             {{ end -}}
 
@@ -275,14 +276,14 @@
 
             <!-- Navbar button mobile -->
             {{ if site.Params.doks.navBarButton -}}
-            <a class="btn btn-primary rounded-pill mt-2 btn-block d-xl-none" href="{{ site.Params.doks.navBarButtonUrl | absURL }}" role="button">{{ site.Params.doks.navBarButtonText }}</a>
+            <a class="btn btn-accent mt-2 btn-block d-xl-none" href="{{ site.Params.doks.navBarButtonUrl | absURL }}" role="button">{{ site.Params.doks.navBarButtonText }}</a>
             {{ end -}}
           </div>
         </div>
 
         <!-- Navbar button desktop -->
         {{ if site.Params.doks.navBarButton -}}
-        <a class="btn btn-primary rounded-pill ms-3 me-2 px-4 order-xl-3 d-none d-xl-block" href="{{ site.Params.doks.navBarButtonUrl | absURL }}" role="button">{{ site.Params.doks.navBarButtonText }}</a>
+        <a class="btn btn-accent ms-3 me-2 px-4 order-xl-3 d-none d-xl-block" href="{{ site.Params.doks.navBarButtonUrl | absURL }}" role="button">{{ site.Params.doks.navBarButtonText }}</a>
         {{ end -}}
 
       </div>

@@ -1,0 +1,222 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Documentation page chrome: tinted sidebar, breadcrumb, title and lead, h2 accent bar, contents rail.
+
+@include media-breakpoint-up(lg) {
+  .docs-sidebar {
+    background: var(--au-bg2);
+    border-right: 1px solid var(--au-border);
+  }
+
+  @supports (position: sticky) {
+    .docs-sidebar,
+    .docs-toc {
+      top: 3.75rem;
+      height: calc(100vh - 3.75rem);
+    }
+
+    .docs-sidebar {
+      overflow-y: auto;
+    }
+  }
+}
+
+.docs-sidebar .section-nav,
+.offcanvas .section-nav {
+  padding: 1.5rem 0.5rem 4rem;
+
+  details {
+    margin: 1.25rem 0 0;
+  }
+
+  > ul > li:first-child > details {
+    margin-top: 0;
+  }
+
+  summary {
+    padding: 0 0.625rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--au-muted);
+  }
+
+  ul.list-nested {
+    border-left: 0;
+  }
+
+  // A group nested in a section (Kubernetes > Envoy) is a row of its parent list, not another section heading: its
+  // name reads like a page link and its pages sit indented behind a guide line.
+  ul.list-nested details {
+    padding-left: 0;
+    margin: 0;
+  }
+
+  ul.list-nested details summary {
+    display: flex;
+    align-items: center;
+    padding: 6px 10px;
+    font-size: 0.90625rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--au-ink);
+    border-radius: 6px;
+
+    &:hover {
+      background: var(--au-hover);
+    }
+  }
+
+  ul.list-nested details > ul.list-nested {
+    padding-left: 6px;
+    margin: 2px 0 4px 12px;
+    border-left: 1px solid var(--au-border);
+  }
+
+  a,
+  ul.list-nested li a {
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 0.90625rem;
+    color: var(--au-ink);
+    border-radius: 6px;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--au-ink);
+      background: var(--au-hover);
+    }
+  }
+
+  li.active > a,
+  li.active > a:hover {
+    font-weight: 600;
+    color: var(--au-chip-ink);
+    background-color: var(--au-chip-bg);
+    box-shadow: inset 3px 0 0 var(--au-chip-ink);
+  }
+}
+
+.docs-content {
+  .breadcrumb {
+    margin-bottom: 14px;
+    font-size: 0.84375rem;
+    --bs-breadcrumb-divider-color: var(--au-muted);
+    --bs-breadcrumb-item-active-color: var(--au-ink);
+
+    a {
+      color: var(--au-muted);
+    }
+
+    a:hover {
+      color: var(--au-link);
+    }
+  }
+
+  > h1 {
+    margin: 0 0 10px;
+    font-size: 2.5rem;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--au-heading);
+  }
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 40px 0 12px;
+    font-size: 1.5rem;
+    letter-spacing: -0.01em;
+    color: var(--au-heading);
+  }
+
+  // Doks offsets anchors with a 6rem h2/h3/h4 ::before; use scroll-margin instead so ::before can draw the bar.
+  > h2[id],
+  > h3[id],
+  > h4[id] {
+    scroll-margin-top: 5rem;
+  }
+
+  > h3[id]::before,
+  > h4[id]::before {
+    content: none;
+  }
+
+  h2::before,
+  > h2[id]::before {
+    display: block;
+    flex: none;
+    width: 6px;
+    height: 22px;
+    margin-top: 0;
+    content: "";
+    background: linear-gradient(#3f51b4, #2a73cc);
+    border-radius: 3px;
+  }
+
+  h3 {
+    margin: 28px 0 10px;
+    font-size: 1.1875rem;
+    color: var(--au-heading);
+  }
+}
+
+.au-lead,
+.docs-content .lead.au-lead {
+  margin: 0 0 22px;
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--au-muted);
+}
+
+.docs-toc .page-links {
+  h3 {
+    margin: 2rem 0 10px;
+    padding: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--au-muted);
+  }
+
+  li,
+  li ul li,
+  li:not(:first-child) {
+    margin: 0;
+    padding: 0;
+    border-top: 0;
+  }
+
+  li ul li a {
+    padding-left: 24px;
+  }
+
+  a {
+    padding: 4px 0 4px 12px;
+    font-size: 0.875rem;
+    color: var(--au-muted);
+    border-left: 2px solid var(--au-border);
+
+    &:hover {
+      color: var(--au-ink);
+    }
+  }
+
+  a.active,
+  a.active:hover {
+    font-weight: 600;
+    color: var(--au-chip-ink);
+    border-left-color: var(--au-chip-ink);
+  }
+}
+
+.edit-page a,
+.page-footer-meta a {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
