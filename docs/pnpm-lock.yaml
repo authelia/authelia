@@ -204,8 +204,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       '@tabler/icons':
-        specifier: 3.59.0
-        version: 3.59.0
+        specifier: 3.60.0
+        version: 3.60.0
       '@thulite/core':
         specifier: 2.0.4
         version: 2.0.4(yaml@2.9.1)
@@ -1197,8 +1197,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@tabler/icons@3.59.0':
-    resolution: {integrity: sha512-NKtHK6GgS2Q6ZwG7PuWyW4omrB57EgxfU202OM6SH6HYff176egrf9k990Q9Ccz7FODPfEMMaA+iPqN6jNiM+w==}
+  '@tabler/icons@3.60.0':
+    resolution: {integrity: sha512-2oeGU2JMCYa8H4jBDmXYRywgKJokKq649wlYFK4M0u0yCYciPKNTujL8O+ENF/wIqviI3nECRvv9s5Yy7nrjhQ==}
 
   '@thulite/bootstrap@1.2.4':
     resolution: {integrity: sha512-Mhkq3P3/s9zYJqI5v6Td3uaWscyZSeqVOXs2b5a+vuJn9R4ntAKwWE52kYdeuHC12xCFVL5uwnXjeH22b0SnAA==}
@@ -3450,7 +3450,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@tabler/icons@3.59.0': {}
+  '@tabler/icons@3.60.0': {}
 
   '@thulite/bootstrap@1.2.4':
     dependencies:
