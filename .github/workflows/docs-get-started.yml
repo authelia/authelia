@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+---
+name: Docs Get Started
+
+# Buildkite skips changes that only touch docs/, so the get started guide's unit tests run here. They also check that
+# data/getstarted_clients.json matches the client guides, so a change to any client guide runs them too.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/docs-get-started.yml'
+      - '.shellcheckrc'
+      - '.yamllint.yml'
+      - 'docs/assets/js/clients-filter.js'
+      - 'docs/assets/js/get-started/**'
+      - 'docs/assets/js/site-variables.js'
+      - 'docs/content/integration/openid-connect/clients/**'
+      - 'docs/data/configkeys.json'
+      - 'docs/data/getstarted.yaml'
+      - 'docs/data/getstarted_clients.json'
+      - 'docs/package.json'
+      - 'docs/pnpm-lock.yaml'
+      - 'docs/scripts/getstarted-clients.mjs'
+      - 'docs/tests/get-started/**'
+
+permissions: {}
+
+jobs:
+  test:
+    name: Unit Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          package_json_file: 'docs/package.json'
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '24'
+
+      # The format test lints every file the guide produces with the repository's yamllint and shellcheck configs.
+      - name: Install Linters
+        run: |
+          pipx install 'yamllint==1.38.0'
+          shellcheck --version
+
+      - name: Install Dependencies
+        working-directory: 'docs'
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        working-directory: 'docs'
+        run: pnpm test:get-started
+...
