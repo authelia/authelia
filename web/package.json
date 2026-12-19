@@ -8,7 +8,7 @@
     "pnpm": "12"
   },
   "dependencies": {
-    "@base-ui/react": "1.9.0",
+    "@base-ui/react": "1.10.0",
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-query": "5.108.8",
