@@ -7,7 +7,7 @@ module resources
 go 1.26.0
 
 require (
-	github.com/air-verse/air v1.67.7
+	github.com/air-verse/air v1.68.0
 	github.com/go-delve/delve v1.27.2
 )
 
