@@ -6,7 +6,7 @@ nodeLinker: hoisted
 overrides:
   adm-zip: 0.6.1
   brace-expansion: 5.1.5
-  glob: 15.0.5
+  glob: 15.0.7
   katex: 0.19.1
   minimatch: 11.0.13
   picomatch: 4.0.7
