@@ -29,14 +29,14 @@ axes:
     label: 'Proxy'
     choices:
       - {value: 'traefik', label: 'Traefik', available: true}
-      - {value: 'caddy', label: 'Caddy', available: false}
-      - {value: 'envoy', label: 'Envoy', available: false}
-      - {value: 'nginx', label: 'NGINX', available: false}
+      - {value: 'caddy', label: 'Caddy', available: true}
+      - {value: 'envoy', label: 'Envoy', available: true, requires: {deployment: ['docker']}}
+      - {value: 'nginx', label: 'NGINX', available: true}
   - name: 'certificates'
     label: 'Certificates'
     choices:
       - {value: 'local', label: 'Self-Signed', available: true}
-      - {value: 'letsencrypt', label: "Let's Encrypt", available: false}
+      - {value: 'letsencrypt', label: "Let's Encrypt", available: true}
   - name: 'storage'
     label: 'Storage'
     wide: true
@@ -79,11 +79,26 @@ files:
         text: |
           #!/usr/bin/env bash
           set -euo pipefail
-          mkdir -p authelia certs secrets
+          mkdir -p authelia secrets
           [ -f .env ] || printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
       - when: {proxy: ['traefik']}
         text: |
           mkdir -p traefik
+      - when: {proxy: ['traefik'], certificates: ['letsencrypt']}
+        text: |
+          mkdir -p data/traefik
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+        text: |
+          mkdir -p data/letsencrypt
+      - when: {proxy: ['caddy']}
+        text: |
+          mkdir -p caddy
+      - when: {proxy: ['nginx']}
+        text: |
+          mkdir -p nginx/conf.d nginx/snippets
+      - when: {proxy: ['envoy']}
+        text: |
+          mkdir -p envoy
       - when: {users: ['lldap']}
         text: |
           mkdir -p lldap/bootstrap/user-configs
@@ -93,7 +108,7 @@ files:
       - when: {}
         text: |
           authelia() {
-            docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work --entrypoint authelia \
+            docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work --entrypoint authelia \
               'authelia/authelia:4.40.0' "$@"
           }
           secret() {
@@ -105,11 +120,12 @@ files:
             local value
             read -rsp "Choose a password for $1: " value
             echo >&2
-            [ -n "$value" ] || { echo 'The password must not be empty.' >&2; return 1; }
-            printf '%s' "$value"
+            [ -n "${value}" ] || { echo 'The password must not be empty.' >&2; return 1; }
+            printf '%s' "${value}"
           }
       - when: {certificates: ['local']}
         text: |
+          mkdir -p certs
           [ -f certs/public.crt ] || authelia crypto certificate rsa generate --directory certs \
             --common-name '@domain@' --sans '@domain@,*.@domain@'
       - when: {}
@@ -134,7 +150,7 @@ files:
           secret LDAP_AUTHELIA_PASSWORD
           if [ ! -f secrets/USER_PASSWORD ]; then
             PASSWORD="$(password '@username@')"
-            (umask 077 && printf '%s' "$PASSWORD" > secrets/USER_PASSWORD)
+            (umask 077 && printf '%s' "${PASSWORD}" > secrets/USER_PASSWORD)
             unset PASSWORD
           fi
       - when: {users: ['openldap']}
@@ -148,14 +164,14 @@ files:
           if [ ! -f secrets/openldap.env ]; then
             ADMIN="$(ldaphash < secrets/OPENLDAP_ADMIN_PASSWORD)"
             MANAGEMENT="$(ldaphash < secrets/LDAP_AUTHELIA_PASSWORD)"
-            [ -n "$ADMIN" ] && [ -n "$MANAGEMENT" ]
-            (umask 077 && printf "OPENLDAP_BOOTSTRAP_%s_PASSWORD_HASHED='%s'\n" CONFIG_ROOT "$ADMIN" DATA_ROOT "$ADMIN" DATA_MANAGEMENT "$MANAGEMENT" > secrets/openldap.env)
+            [ -n "${ADMIN}" ] && [ -n "${MANAGEMENT}" ]
+            (umask 077 && printf "OPENLDAP_BOOTSTRAP_%s_PASSWORD_HASHED='%s'\n" CONFIG_ROOT "${ADMIN}" DATA_ROOT "${ADMIN}" DATA_MANAGEMENT "${MANAGEMENT}" > secrets/openldap.env)
             unset ADMIN MANAGEMENT
           fi
           if [ ! -f openldap/ldif/50-users.ldif ]; then
             PASSWORD="$(password '@username@')"
-            HASH="$(printf '%s' "$PASSWORD" | ldaphash)"
-            [ -n "$HASH" ]
+            HASH="$(printf '%s' "${PASSWORD}" | ldaphash)"
+            [ -n "${HASH}" ]
             cat > openldap/ldif/50-users.ldif <<EOF
           dn: uid=@username@,ou=users,@domain-dn@
           objectClass: inetOrgPerson
@@ -180,8 +196,8 @@ files:
         text: |
           if [ ! -f authelia/users_database.yml ]; then
             PASSWORD="$(password '@username@')"
-            DIGEST="$(authelia crypto hash generate argon2 --password "$PASSWORD" | sed -n 's/^Digest: //p')"
-            [ -n "$DIGEST" ]
+            DIGEST="$(authelia crypto hash generate argon2 --password "${PASSWORD}" | sed -n 's/^Digest: //p')"
+            [ -n "${DIGEST}" ]
             cat > authelia/users_database.yml <<EOF
           users:
             '@username@':
@@ -262,10 +278,10 @@ files:
                 traefik.enable: 'true'
                 traefik.http.routers.authelia.rule: 'Host(`@subdomain-authelia@.@domain@`)'
                 traefik.http.routers.authelia.entrypoints: 'https'
-                traefik.http.routers.authelia.tls: 'true'
                 traefik.http.middlewares.authelia.forwardAuth.address: 'http://authelia:9091/api/authz/forward-auth'
                 traefik.http.middlewares.authelia.forwardAuth.trustForwardHeader: 'true'
-                traefik.http.middlewares.authelia.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Name,Remote-Email'
+                traefik.http.middlewares.authelia.forwardAuth.authResponseHeaders:
+                  'Remote-User,Remote-Groups,Remote-Name,Remote-Email'
 
             traefik:
               image: 'traefik:v3.8.3'
@@ -278,26 +294,122 @@ files:
                 - '--entrypoints.http.http.redirections.entrypoint.to=https'
                 - '--entrypoints.http.http.redirections.entrypoint.scheme=https'
                 - '--entrypoints.https.address=:443'
+      - when: {proxy: ['traefik'], certificates: ['local']}
+        text: |2
+                - '--entrypoints.https.http.tls=true'
+      - when: {proxy: ['traefik'], certificates: ['letsencrypt']}
+        text: |2
+                - '--certificatesresolvers.letsencrypt.acme.caserver=https://acme-v02.api.letsencrypt.org/directory'
+                - '--certificatesresolvers.letsencrypt.acme.storage=/data/acme.json'
+                - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'
+                - '--entrypoints.https.http.tls.certresolver=letsencrypt'
+      - when: {proxy: ['traefik']}
+        text: |2
               ports:
                 - '80:80'
                 - '443:443'
+              networks:
+                net: {}
               volumes:
                 - '/var/run/docker.sock:/var/run/docker.sock:ro'
                 - './traefik:/etc/traefik/dynamic:ro'
+      - when: {proxy: ['traefik'], certificates: ['letsencrypt']}
+        text: |2
+                - './data/traefik:/data'
+      - when: {proxy: ['traefik'], certificates: ['local']}
+        text: |2
                 - './certs:/certs:ro'
+      - when: {proxy: ['caddy']}
+        text: |2
+
+            caddy:
+              image: 'caddy:2.11.9-alpine'
+              restart: 'unless-stopped'
+              ports:
+                - '80:80'
+                - '443:443'
               networks:
                 net: {}
+              volumes:
+                - './caddy/Caddyfile:/etc/caddy/Caddyfile:ro'
+                - 'caddy-data:/data'
+      - when: {proxy: ['caddy'], certificates: ['local']}
+        text: |2
+                - './certs:/certs:ro'
+      - when: {proxy: ['nginx']}
+        text: |2
+
+            nginx:
+              image: 'nginx:1.31.11-alpine'
+              restart: 'unless-stopped'
+              ports:
+                - '80:80'
+                - '443:443'
+              networks:
+                net: {}
+              volumes:
+                - './nginx/conf.d:/etc/nginx/conf.d:ro'
+                - './nginx/snippets:/etc/nginx/snippets:ro'
+      - when: {proxy: ['nginx'], certificates: ['local']}
+        text: |2
+                - './certs:/certs:ro'
+      - when: {proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |2
+                - './data/letsencrypt:/etc/letsencrypt:ro'
+      - when: {proxy: ['envoy']}
+        text: |2
+
+            envoy:
+              image: 'envoyproxy/envoy:v1.40.2'
+              restart: 'unless-stopped'
+              user: '${PUID}:${PGID}'
+              ports:
+                - '80:8080'
+                - '443:8443'
+              networks:
+                net: {}
+              volumes:
+                - './envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro'
+      - when: {proxy: ['envoy'], certificates: ['local']}
+        text: |2
+                - './certs:/certs:ro'
+      - when: {proxy: ['envoy'], certificates: ['letsencrypt']}
+        text: |2
+                - './data/letsencrypt:/etc/letsencrypt:ro'
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+        text: |2
+
+            certbot:
+              image: 'certbot/certbot:v5.12.1'
+              ## Only run by hand for issuance and renewal, never by 'docker compose up'.
+              profiles: ['certbot']
+              user: '${PUID}:${PGID}'
+              entrypoint:
+                - 'certbot'
+                - '--config-dir'
+                - '/etc/letsencrypt'
+                - '--work-dir'
+                - '/tmp/certbot'
+                - '--logs-dir'
+                - '/tmp/certbot'
+              volumes:
+                - './data/letsencrypt:/etc/letsencrypt'
+              networks:
+                net: {}
+      - when: {}
+        text: |2
 
             secure:
               image: 'traefik/whoami:v1.12.0'
               restart: 'unless-stopped'
               networks:
                 net: {}
+      - when: {proxy: ['traefik']}
+        text: |2
               labels:
                 traefik.enable: 'true'
                 traefik.http.routers.secure.rule: 'Host(`secure.@domain@`)'
                 traefik.http.routers.secure.entrypoints: 'https'
-                traefik.http.routers.secure.tls: 'true'
                 traefik.http.routers.secure.middlewares: 'authelia@docker'
       - when: {storage: ['postgres']}
         text: |2
@@ -379,13 +491,16 @@ files:
                 interval: '5s'
                 timeout: '5s'
                 retries: 20
+      - when: {users: ['lldap'], proxy: ['traefik']}
+        text: |2
               labels:
                 traefik.enable: 'true'
                 traefik.http.routers.lldap.rule: 'Host(`lldap.@domain@`)'
                 traefik.http.routers.lldap.entrypoints: 'https'
-                traefik.http.routers.lldap.tls: 'true'
                 traefik.http.routers.lldap.middlewares: 'authelia@docker'
                 traefik.http.services.lldap.loadbalancer.server.port: '17170'
+      - when: {users: ['lldap']}
+        text: |2
 
             lldap-bootstrap:
               image: 'lldap/lldap:v0.6.4'
@@ -439,13 +554,6 @@ files:
                 PHPLDAPADMIN_HTTPS: 'false'
               networks:
                 net: {}
-              labels:
-                traefik.enable: 'true'
-                traefik.http.routers.ldap.rule: 'Host(`ldap.@domain@`)'
-                traefik.http.routers.ldap.entrypoints: 'https'
-                traefik.http.routers.ldap.tls: 'true'
-                traefik.http.routers.ldap.middlewares: 'authelia@docker'
-                traefik.http.services.ldap.loadbalancer.server.port: '80'
       - when: {ldapui: ['lam']}
         text: |2
 
@@ -463,19 +571,28 @@ files:
                 LDAP_USER: 'cn=admin,@domain-dn@'
               networks:
                 net: {}
+      - when: {users: ['openldap'], proxy: ['traefik']}
+        text: |2
               labels:
                 traefik.enable: 'true'
                 traefik.http.routers.ldap.rule: 'Host(`ldap.@domain@`)'
                 traefik.http.routers.ldap.entrypoints: 'https'
-                traefik.http.routers.ldap.tls: 'true'
                 traefik.http.routers.ldap.middlewares: 'authelia@docker'
                 traefik.http.services.ldap.loadbalancer.server.port: '80'
-      - when: {users: ['openldap']}
+      - when: [{users: ['openldap']}, {proxy: ['caddy']}]
         text: |
 
           volumes:
+      - when: {users: ['openldap']}
+        text: |2
             openldap-config: {}
             openldap-data: {}
+      - when: {proxy: ['caddy']}
+        text: |2
+            caddy-data: {}
+      - when: {}
+        text: |
+          ...
 
   - name: 'traefik'
     path: 'traefik/certificates.yml'
@@ -490,6 +607,607 @@ files:
                 defaultCertificate:
                   certFile: '/certs/public.crt'
                   keyFile: '/certs/private.pem'
+      - when: {proxy: ['traefik'], certificates: ['local']}
+        text: |
+          ...
+
+  - name: 'caddy'
+    path: 'caddy/Caddyfile'
+    lang: 'caddyfile'
+    pieces:
+      - when: {proxy: ['caddy'], certificates: ['letsencrypt']}
+        text: |+
+          {
+          	acme_ca https://acme-v02.api.letsencrypt.org/directory
+          }
+
+      - when: {proxy: ['caddy']}
+        text: |
+          @subdomain-authelia@.@domain@ {
+      - when: {proxy: ['caddy'], certificates: ['local']}
+        text: |2
+          	tls /certs/public.crt /certs/private.pem
+      - when: {proxy: ['caddy']}
+        text: |2
+          	reverse_proxy authelia:9091
+          }
+      - when: {proxy: ['caddy']}
+        text: |2
+
+          secure.@domain@ {
+      - when: {proxy: ['caddy'], certificates: ['local']}
+        text: |2
+          	tls /certs/public.crt /certs/private.pem
+      - when: {proxy: ['caddy']}
+        text: |2
+          	forward_auth authelia:9091 {
+          		uri /api/authz/forward-auth
+          		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+          	}
+          	reverse_proxy secure:80
+          }
+      - when: {proxy: ['caddy'], users: ['lldap']}
+        text: |2
+
+          lldap.@domain@ {
+      - when: {proxy: ['caddy'], certificates: ['local'], users: ['lldap']}
+        text: |2
+          	tls /certs/public.crt /certs/private.pem
+      - when: {proxy: ['caddy'], users: ['lldap']}
+        text: |2
+          	forward_auth authelia:9091 {
+          		uri /api/authz/forward-auth
+          		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+          	}
+          	reverse_proxy lldap:17170
+          }
+      - when: {proxy: ['caddy'], ldapui: ['phpldapadmin']}
+        text: |2
+
+          ldap.@domain@ {
+      - when: {proxy: ['caddy'], certificates: ['local'], ldapui: ['phpldapadmin']}
+        text: |2
+          	tls /certs/public.crt /certs/private.pem
+      - when: {proxy: ['caddy'], ldapui: ['phpldapadmin']}
+        text: |2
+          	forward_auth authelia:9091 {
+          		uri /api/authz/forward-auth
+          		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+          	}
+          	reverse_proxy phpldapadmin:80
+          }
+      - when: {proxy: ['caddy'], ldapui: ['lam']}
+        text: |2
+
+          ldap.@domain@ {
+      - when: {proxy: ['caddy'], certificates: ['local'], ldapui: ['lam']}
+        text: |2
+          	tls /certs/public.crt /certs/private.pem
+      - when: {proxy: ['caddy'], ldapui: ['lam']}
+        text: |2
+          	forward_auth authelia:9091 {
+          		uri /api/authz/forward-auth
+          		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+          	}
+          	reverse_proxy lam:80
+          }
+
+  - name: 'nginx-site'
+    path: 'nginx/conf.d/default.conf'
+    lang: 'nginx'
+    pieces:
+      - when: {proxy: ['nginx']}
+        text: |2
+          ## Docker's DNS, so upstreams are looked up when a request needs them rather than when NGINX starts.
+          resolver 127.0.0.11 valid=10s;
+
+          server {
+              listen 80 default_server;
+              server_name _;
+      - when: {proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |2
+
+              ## Let's Encrypt renewals: certbot answers the HTTP challenge while it runs.
+              location /.well-known/acme-challenge/ {
+                  set $certbot http://certbot:8080;
+                  proxy_pass $certbot;
+              }
+      - when: {proxy: ['nginx']}
+        text: |2
+
+              location / {
+                  return 301 https://$host$request_uri;
+              }
+          }
+      - when: {proxy: ['nginx']}
+        text: |2
+
+          server {
+              listen 443 ssl;
+              http2 on;
+              server_name @subdomain-authelia@.@domain@;
+              include /etc/nginx/snippets/ssl.conf;
+              set $upstream http://authelia:9091;
+
+              location / {
+                  include /etc/nginx/snippets/proxy.conf;
+                  proxy_pass $upstream;
+              }
+          }
+      - when: {proxy: ['nginx']}
+        text: |2
+
+          server {
+              listen 443 ssl;
+              http2 on;
+              server_name secure.@domain@;
+              include /etc/nginx/snippets/ssl.conf;
+              include /etc/nginx/snippets/authelia-location.conf;
+              set $upstream http://secure:80;
+
+              location / {
+                  include /etc/nginx/snippets/proxy.conf;
+                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  proxy_pass $upstream;
+              }
+          }
+      - when: {proxy: ['nginx'], users: ['lldap']}
+        text: |2
+
+          server {
+              listen 443 ssl;
+              http2 on;
+              server_name lldap.@domain@;
+              include /etc/nginx/snippets/ssl.conf;
+              include /etc/nginx/snippets/authelia-location.conf;
+              set $upstream http://lldap:17170;
+
+              location / {
+                  include /etc/nginx/snippets/proxy.conf;
+                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  proxy_pass $upstream;
+              }
+          }
+      - when: {proxy: ['nginx'], ldapui: ['phpldapadmin']}
+        text: |2
+
+          server {
+              listen 443 ssl;
+              http2 on;
+              server_name ldap.@domain@;
+              include /etc/nginx/snippets/ssl.conf;
+              include /etc/nginx/snippets/authelia-location.conf;
+              set $upstream http://phpldapadmin:80;
+
+              location / {
+                  include /etc/nginx/snippets/proxy.conf;
+                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  proxy_pass $upstream;
+              }
+          }
+      - when: {proxy: ['nginx'], ldapui: ['lam']}
+        text: |2
+
+          server {
+              listen 443 ssl;
+              http2 on;
+              server_name ldap.@domain@;
+              include /etc/nginx/snippets/ssl.conf;
+              include /etc/nginx/snippets/authelia-location.conf;
+              set $upstream http://lam:80;
+
+              location / {
+                  include /etc/nginx/snippets/proxy.conf;
+                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  proxy_pass $upstream;
+              }
+          }
+
+  - name: 'nginx-ssl'
+    path: 'nginx/snippets/ssl.conf'
+    lang: 'nginx'
+    pieces:
+      - when: {proxy: ['nginx'], certificates: ['local']}
+        text: |
+          ssl_certificate /certs/public.crt;
+          ssl_certificate_key /certs/private.pem;
+      - when: {proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |
+          ssl_certificate /etc/letsencrypt/live/@domain@/fullchain.pem;
+          ssl_certificate_key /etc/letsencrypt/live/@domain@/privkey.pem;
+      - when: {proxy: ['nginx']}
+        text: |
+          ssl_protocols TLSv1.2 TLSv1.3;
+          ssl_session_cache shared:SSL:10m;
+
+  - name: 'nginx-proxy'
+    path: 'nginx/snippets/proxy.conf'
+    lang: 'nginx'
+    pieces:
+      - when: {proxy: ['nginx']}
+        text: |
+          ## Headers
+          proxy_set_header Host $host$is_request_port$request_port;
+          proxy_set_header X-Original-URL $scheme://$host$is_request_port$request_port$request_uri;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Forwarded-Host $host$is_request_port$request_port;
+          proxy_set_header X-Forwarded-URI $request_uri;
+          proxy_set_header X-Forwarded-Ssl on;
+          proxy_set_header X-Forwarded-For $remote_addr;
+          proxy_set_header X-Real-IP $remote_addr;
+
+          ## Basic Proxy Configuration
+          client_body_buffer_size 128k;
+          proxy_next_upstream error timeout invalid_header http_500 http_502 http_503;
+          proxy_http_version 1.1;
+          ## Never cache a response to a request which carries cookies, as it may carry an Authelia session cookie.
+          proxy_cache_bypass $http_cookie;
+          proxy_no_cache $http_cookie;
+          proxy_buffers 64 256k;
+
+          ## Advanced Proxy Configuration
+          send_timeout 5m;
+          proxy_read_timeout 360;
+          proxy_send_timeout 360;
+          proxy_connect_timeout 360;
+
+  - name: 'nginx-authelia-location'
+    path: 'nginx/snippets/authelia-location.conf'
+    lang: 'nginx'
+    pieces:
+      - when: {proxy: ['nginx']}
+        text: |
+          set $upstream_authelia http://authelia:9091/api/authz/auth-request;
+
+          ## Virtual endpoint created by nginx to forward auth requests.
+          location /internal/authelia/authz {
+              internal;
+              proxy_pass $upstream_authelia;
+
+              ## The headers starting with X-* are required.
+              proxy_set_header X-Original-Method $request_method;
+              proxy_set_header X-Original-URL $scheme://$host$is_request_port$request_port$request_uri;
+              proxy_set_header X-Forwarded-For $remote_addr;
+              proxy_set_header Content-Length "";
+              proxy_set_header Connection "";
+
+              proxy_pass_request_body off;
+              proxy_next_upstream error timeout invalid_header http_500 http_502 http_503;
+              proxy_http_version 1.1;
+              proxy_cache_bypass $http_cookie;
+              proxy_no_cache $http_cookie;
+              proxy_buffers 4 32k;
+              client_body_buffer_size 128k;
+
+              send_timeout 5m;
+              proxy_read_timeout 240;
+              proxy_send_timeout 240;
+              proxy_connect_timeout 240;
+          }
+
+          set $redirection_url "";
+
+          location @authelia_unauthorized {
+              if ($redirection_url = "") {
+                  return 401;
+              }
+
+              return 302 $redirection_url;
+          }
+
+  - name: 'nginx-authelia-authrequest'
+    path: 'nginx/snippets/authelia-authrequest.conf'
+    lang: 'nginx'
+    pieces:
+      - when: {proxy: ['nginx']}
+        text: |
+          ## Ask Authelia whether the user is authenticated and allowed to reach this resource.
+          auth_request /internal/authelia/authz;
+
+          ## Pass the user's details from Authelia's response to the backend.
+          auth_request_set $user $upstream_http_remote_user;
+          auth_request_set $groups $upstream_http_remote_groups;
+          auth_request_set $name $upstream_http_remote_name;
+          auth_request_set $email $upstream_http_remote_email;
+
+          proxy_set_header Remote-User $user;
+          proxy_set_header Remote-Groups $groups;
+          proxy_set_header Remote-Email $email;
+          proxy_set_header Remote-Name $name;
+
+          ## Send unauthenticated users to the portal, using the URL Authelia supplies.
+          auth_request_set $redirection_url $upstream_http_location;
+          error_page 401 = @authelia_unauthorized;
+
+  - name: 'envoy'
+    path: 'envoy/envoy.yaml'
+    lang: 'yaml'
+    pieces:
+      - when: {proxy: ['envoy']}
+        text: |2
+          ---
+          static_resources:
+            listeners:
+              - name: 'listener_http'
+                address:
+                  socket_address:
+                    address: '0.0.0.0'
+                    port_value: 8080
+                filter_chains:
+                  - filters:
+                      - name: 'envoy.filters.network.http_connection_manager'
+                        typed_config:
+                          '@type':
+                            'type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager'
+                          stat_prefix: 'ingress_http'
+                          route_config:
+                            name: 'http'
+                            virtual_hosts:
+                              - name: 'http'
+                                domains: ['*']
+                                routes:
+      - when: {proxy: ['envoy'], certificates: ['letsencrypt']}
+        text: |2
+                                  ## Let's Encrypt renewals: certbot answers the HTTP challenge while it runs.
+                                  - match:
+                                      prefix: '/.well-known/acme-challenge/'
+                                    route:
+                                      cluster: 'certbot'
+      - when: {proxy: ['envoy']}
+        text: |2
+                                  - match:
+                                      prefix: '/'
+                                    redirect:
+                                      https_redirect: true
+                          http_filters:
+                            - name: 'envoy.filters.http.router'
+                              typed_config:
+                                '@type': 'type.googleapis.com/envoy.extensions.filters.http.router.v3.Router'
+              - name: 'listener_https'
+                address:
+                  socket_address:
+                    address: '0.0.0.0'
+                    port_value: 8443
+                filter_chains:
+                  - transport_socket:
+                      name: 'envoy.transport_sockets.tls'
+                      typed_config:
+                        '@type': 'type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext'
+                        common_tls_context:
+                          tls_certificates:
+      - when: {proxy: ['envoy'], certificates: ['local']}
+        text: |2
+                            - certificate_chain:
+                                filename: '/certs/public.crt'
+                              private_key:
+                                filename: '/certs/private.pem'
+      - when: {proxy: ['envoy'], certificates: ['letsencrypt']}
+        text: |2
+                            - certificate_chain:
+                                filename: '/etc/letsencrypt/live/@domain@/fullchain.pem'
+                              private_key:
+                                filename: '/etc/letsencrypt/live/@domain@/privkey.pem'
+      - when: {proxy: ['envoy']}
+        text: |2
+                    filters:
+                      - name: 'envoy.filters.network.http_connection_manager'
+                        typed_config:
+                          '@type':
+                            'type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager'
+                          stat_prefix: 'ingress_https'
+                          use_remote_address: true
+                          skip_xff_append: false
+                          route_config:
+                            name: 'https'
+                            ## Replace the X-Forwarded-For header with the trusted client address so that the value sent
+                            ## by the client is not forwarded to the backends.
+                            request_headers_to_add:
+                              - header:
+                                  key: 'X-Forwarded-For'
+                                  value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'
+                                append_action: 'OVERWRITE_IF_EXISTS_OR_ADD'
+                            virtual_hosts:
+                              - name: 'authelia'
+                                domains: ['@subdomain-authelia@.@domain@']
+                                typed_per_filter_config:
+                                  envoy.filters.http.ext_authz:
+                                    '@type': 'type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute'
+                                    disabled: true
+                                routes:
+                                  - match:
+                                      prefix: '/'
+                                    route:
+                                      cluster: 'authelia'
+                              - name: 'secure'
+                                domains: ['secure.@domain@']
+                                routes:
+                                  - match:
+                                      prefix: '/'
+                                    route:
+                                      cluster: 'secure'
+      - when: {proxy: ['envoy'], users: ['lldap']}
+        text: |2
+                              - name: 'lldap'
+                                domains: ['lldap.@domain@']
+                                routes:
+                                  - match:
+                                      prefix: '/'
+                                    route:
+                                      cluster: 'lldap'
+      - when: {proxy: ['envoy'], users: ['openldap']}
+        text: |2
+                              - name: 'ldap'
+                                domains: ['ldap.@domain@']
+                                routes:
+                                  - match:
+                                      prefix: '/'
+                                    route:
+                                      cluster: 'ldap'
+      - when: {proxy: ['envoy']}
+        text: |2
+                          http_filters:
+                            - name: 'envoy.filters.http.ext_authz'
+                              typed_config:
+                                '@type': 'type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz'
+                                transport_api_version: 'v3'
+                                allowed_headers:
+                                  patterns:
+                                    - exact: 'authorization'
+                                    - exact: 'proxy-authorization'
+                                    - exact: 'accept'
+                                    - exact: 'sec-fetch-mode'
+                                    - exact: 'sec-fetch-dest'
+                                    - exact: 'x-requested-with'
+                                    - exact: 'cookie'
+                                http_service:
+                                  path_prefix: '/api/authz/ext-authz/'
+                                  server_uri:
+                                    uri: 'authelia:9091'
+                                    cluster: 'authelia'
+                                    timeout: '2s'
+                                  authorization_request:
+                                    headers_to_add:
+                                      - key: 'X-Forwarded-Proto'
+                                        value: '%REQ(X-FORWARDED-PROTO)%'
+                                      - key: 'X-Forwarded-For'
+                                        value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'
+                                  authorization_response:
+                                    allowed_upstream_headers:
+                                      patterns:
+                                        - exact: 'location'
+                                        - exact: 'authorization'
+                                        - exact: 'proxy-authorization'
+                                        - prefix: 'remote-'
+                                        - prefix: 'authelia-'
+                                    allowed_client_headers:
+                                      patterns:
+                                        - exact: 'set-cookie'
+                                    allowed_client_headers_on_success:
+                                      patterns:
+                                        - exact: 'set-cookie'
+                                failure_mode_allow: false
+                                ## Respond with 503 rather than the default of 403 when Authelia returns an error or can't
+                                ## be reached, so these failures aren't mistaken for an authorization decision.
+                                status_on_error:
+                                  code: 'ServiceUnavailable'
+                            - name: 'envoy.filters.http.router'
+                              typed_config:
+                                '@type': 'type.googleapis.com/envoy.extensions.filters.http.router.v3.Router'
+            clusters:
+      - when: {proxy: ['envoy']}
+        text: |2
+              - name: 'authelia'
+                connect_timeout: '0.25s'
+                type: 'logical_dns'
+                dns_lookup_family: 'v4_only'
+                load_assignment:
+                  cluster_name: 'authelia'
+                  endpoints:
+                    - lb_endpoints:
+                        - endpoint:
+                            address:
+                              socket_address:
+                                address: 'authelia'
+                                port_value: 9091
+              - name: 'secure'
+                connect_timeout: '0.25s'
+                type: 'logical_dns'
+                dns_lookup_family: 'v4_only'
+                load_assignment:
+                  cluster_name: 'secure'
+                  endpoints:
+                    - lb_endpoints:
+                        - endpoint:
+                            address:
+                              socket_address:
+                                address: 'secure'
+                                port_value: 80
+      - when: {proxy: ['envoy'], certificates: ['letsencrypt']}
+        text: |2
+              ## certbot only runs during a renewal, so look its name up again every second.
+              - name: 'certbot'
+                connect_timeout: '0.25s'
+                type: 'logical_dns'
+                dns_lookup_family: 'v4_only'
+                dns_refresh_rate: '1s'
+                dns_failure_refresh_rate:
+                  base_interval: '1s'
+                  max_interval: '1s'
+                load_assignment:
+                  cluster_name: 'certbot'
+                  endpoints:
+                    - lb_endpoints:
+                        - endpoint:
+                            address:
+                              socket_address:
+                                address: 'certbot'
+                                port_value: 8080
+      - when: {proxy: ['envoy'], users: ['lldap']}
+        text: |2
+              - name: 'lldap'
+                connect_timeout: '0.25s'
+                type: 'logical_dns'
+                dns_lookup_family: 'v4_only'
+                load_assignment:
+                  cluster_name: 'lldap'
+                  endpoints:
+                    - lb_endpoints:
+                        - endpoint:
+                            address:
+                              socket_address:
+                                address: 'lldap'
+                                port_value: 17170
+      - when: {proxy: ['envoy'], ldapui: ['phpldapadmin']}
+        text: |2
+              - name: 'ldap'
+                connect_timeout: '0.25s'
+                type: 'logical_dns'
+                dns_lookup_family: 'v4_only'
+                load_assignment:
+                  cluster_name: 'ldap'
+                  endpoints:
+                    - lb_endpoints:
+                        - endpoint:
+                            address:
+                              socket_address:
+                                address: 'phpldapadmin'
+                                port_value: 80
+      - when: {proxy: ['envoy'], ldapui: ['lam']}
+        text: |2
+              - name: 'ldap'
+                connect_timeout: '0.25s'
+                type: 'logical_dns'
+                dns_lookup_family: 'v4_only'
+                load_assignment:
+                  cluster_name: 'ldap'
+                  endpoints:
+                    - lb_endpoints:
+                        - endpoint:
+                            address:
+                              socket_address:
+                                address: 'lam'
+                                port_value: 80
+      - when: {proxy: ['envoy']}
+        text: |
+          ...
+
+  - name: 'renew'
+    path: 'renew.sh'
+    lang: 'shell'
+    pieces:
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+        text: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$(dirname "$0")"
+          # The proxy sends the HTTP challenge on to certbot while it runs; nothing changes unless a renewal is due.
+          docker compose run --rm --use-aliases certbot renew --standalone --http-01-port 8080
+      - when: {proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |
+          docker compose exec nginx nginx -s reload
+      - when: {proxy: ['envoy'], certificates: ['letsencrypt']}
+        text: |
+          docker compose restart envoy
 
   - name: 'lldap-user'
     path: 'lldap/bootstrap/user-configs/user.json'
@@ -609,6 +1327,9 @@ files:
           cache:
             redis:
               address: 'tcp://redis:6379'
+      - when: {}
+        text: |
+          ...
 
   - name: 'start'
     path: 'start.sh'
@@ -623,13 +1344,28 @@ files:
           HOSTS='127.0.0.1 @subdomain-authelia@.@domain@ secure.@domain@'
       - when: {certificates: ['local'], users: ['lldap']}
         text: |
-          HOSTS="$HOSTS lldap.@domain@"
+          HOSTS="${HOSTS} lldap.@domain@"
       - when: {certificates: ['local'], users: ['openldap']}
         text: |
-          HOSTS="$HOSTS ldap.@domain@"
+          HOSTS="${HOSTS} ldap.@domain@"
       - when: {certificates: ['local']}
         text: |
-          grep -qF "$HOSTS" /etc/hosts || echo "$HOSTS" | sudo tee -a /etc/hosts
+          grep -qF "${HOSTS}" /etc/hosts || echo "${HOSTS}" | sudo tee -a /etc/hosts
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+        text: |
+          [ -f data/letsencrypt/live/@domain@/fullchain.pem ] || docker compose run --rm -p 80:80 certbot certonly --standalone \
+            --non-interactive --agree-tos --register-unsafely-without-email \
+            --server https://acme-v02.api.letsencrypt.org/directory \
+            -d '@subdomain-authelia@.@domain@' -d 'secure.@domain@' \
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt'], users: ['lldap']}, {proxy: ['envoy'], certificates: ['letsencrypt'], users: ['lldap']}]
+        text: |2
+            -d 'lldap.@domain@' \
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt'], users: ['openldap']}, {proxy: ['envoy'], certificates: ['letsencrypt'], users: ['openldap']}]
+        text: |2
+            -d 'ldap.@domain@' \
+      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+        text: |2
+            --cert-name '@domain@'
       - when: {users: ['lldap']}
         text: |
           docker compose run --rm lldap-bootstrap

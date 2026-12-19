@@ -24,10 +24,10 @@ const find = (overrides) => {
   return found;
 };
 
-const stage1 = {
+const built = {
   deployment: ["docker"],
-  proxy: ["traefik"],
-  certificates: ["local"],
+  proxy: ["traefik", "caddy", "nginx", "envoy"],
+  certificates: ["local", "letsencrypt"],
   storage: ["sqlite", "postgres", "mysql"],
   users: ["file", "lldap", "openldap"],
   ldapui: ["phpldapadmin", "lam"],
@@ -73,6 +73,7 @@ test("rerunning the commands keeps secrets and hosts lines", () => {
         const target = line.match(/(?:--file|>)\s*"?(secrets\/[^\s")]+)/)?.[1];
         if (target && !/\[ -f [^\]]+\] \|\|/.test(line)) assert.ok(text.includes(`if [ ! -f ${target} ]; then`), line);
         if (/\/etc\/hosts/.test(line) && /tee/.test(line)) assert.match(line, /grep -q/, line);
+        if (/certbot certonly/.test(line)) assert.match(line, /^\[ -f data\/letsencrypt\/live\/[^/ ]+\/fullchain\.pem \] \|\| /, line);
       }
     }
   }
@@ -87,10 +88,10 @@ test("the base combination keeps sessions in storage and uses the filesystem not
   assert.equal(c.session.cookies[0].authelia_url, "https://auth.example.com");
 });
 
-test("only stage 1 choices are available", () => {
+test("only the choices built so far are available", () => {
   for (const axis of data.axes) {
     for (const choice of axis.choices.filter((c) => c.available)) {
-      assert.ok((stage1[axis.name] || []).includes(choice.value), `${axis.name}=${choice.value}`);
+      assert.ok((built[axis.name] || []).includes(choice.value), `${axis.name}=${choice.value}`);
     }
   }
 });
@@ -161,11 +162,63 @@ test("openldap uses rfc2307bis with exactly the chosen web ui", () => {
   assert.equal(find({ users: "openldap" }).ldapui, "phpldapadmin");
 });
 
-test("every routed hostname is added to the hosts file for local certificates", () => {
-  for (const picks of all.filter((p) => p.certificates === "local")) {
-    const hosts = (assemble(data, "start", picks, {}).match(/^HOSTS=.*$/gm) || []).join(" ");
-    for (const [, host] of assemble(data, "compose", picks, {}).matchAll(/Host\(`([^`]+)`\)/g)) {
-      assert.match(hosts, new RegExp(`\\b${host.replaceAll(".", "\\.")}\\b`), `${host} for ${JSON.stringify(picks)}`);
+const routed = (picks) => ["auth.example.com", "secure.example.com", ...(picks.users === "lldap" ? ["lldap.example.com"] : []), ...(picks.users === "openldap" ? ["ldap.example.com"] : [])];
+const hostsLine = (picks) =>
+  (assemble(data, "start", picks, {}).match(/^HOSTS=.*$/gm) || [])
+    .join(" ")
+    .replace(/HOSTS=|["']|\$HOSTS|127\.0\.0\.1/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+const proxyFiles = { traefik: ["compose"], caddy: ["caddy"], nginx: ["nginx-site", "nginx-ssl", "nginx-proxy", "nginx-authelia-location", "nginx-authelia-authrequest"], envoy: ["envoy"] };
+const proxyConfig = (picks) => proxyFiles[picks.proxy].map((name) => assemble(data, name, picks, {}) || "").join("\n");
+
+test("every routed hostname is served by the proxy and in the hosts line", () => {
+  for (const picks of all) {
+    const config = proxyConfig(picks);
+    for (const host of routed(picks)) {
+      assert.ok(config.includes(host), `${host} in ${picks.proxy} config for ${JSON.stringify(picks)}`);
+      if (picks.certificates === "local") assert.ok(hostsLine(picks).includes(host), `${host} in hosts line for ${JSON.stringify(picks)}`);
+    }
+  }
+});
+
+test("only the picked proxy appears in the output", () => {
+  assert.ok(
+    all.some((p) => p.proxy !== "traefik"),
+    "more than one proxy is available",
+  );
+  for (const picks of all) {
+    const services = Object.keys(compose(picks).services);
+    for (const proxy of ["traefik", "caddy", "nginx", "envoy"]) assert.equal(services.includes(proxy), picks.proxy === proxy, `${proxy} for ${JSON.stringify(picks)}`);
+    assert.ok(services.includes("secure"));
+    const text = data.files.map((f) => assemble(data, f.name, picks, {}) || "").join("\n");
+    if (picks.proxy !== "traefik") assert.doesNotMatch(text, /traefik\.(enable|http)/);
+  }
+});
+
+const caddySites = (picks) => {
+  const sites = {};
+  for (const m of assemble(data, "caddy", picks, {}).matchAll(/^(\S[^{\n]*?)\s*\{\n([\s\S]*?)^\}/gm)) sites[m[1].trim()] = m[2];
+  return sites;
+};
+
+test("caddy serves every routed host and sends all but the portal through authelia", () => {
+  assert.ok(
+    all.some((p) => p.proxy === "caddy"),
+    "caddy is available",
+  );
+  for (const picks of all.filter((p) => p.proxy === "caddy")) {
+    const sites = caddySites(picks);
+    for (const host of routed(picks)) {
+      const site = sites[host];
+      assert.ok(site !== undefined, `site ${host} for ${JSON.stringify(picks)}`);
+      if (host === "auth.example.com") assert.doesNotMatch(site, /forward_auth/);
+      else {
+        assert.match(site, /forward_auth authelia:9091 \{/);
+        assert.match(site, /uri \/api\/authz\/forward-auth/);
+        assert.match(site, /copy_headers Remote-User Remote-Groups Remote-Name Remote-Email/);
+      }
+      if (picks.certificates === "local") assert.match(site, /tls \/certs\/public\.crt \/certs\/private\.pem/);
     }
   }
 });
@@ -225,5 +278,210 @@ test("authelia runs as the reader's user so its folder stays theirs", () => {
     assert.equal(env.PUID, "${PUID}");
     assert.equal(env.PGID, "${PGID}");
     assert.match(assemble(data, "setup", picks, {}), /\[ -f \.env \] \|\| printf 'PUID=%s\\nPGID=%s\\n' "\$\(id -u\)" "\$\(id -g\)" > \.env/);
+  }
+});
+
+const nginxServers = (picks) => {
+  const site = assemble(data, "nginx-site", picks, {});
+  return [...site.matchAll(/^server \{\n([\s\S]*?)^\}/gm)].map((m) => m[1]);
+};
+
+test("nginx serves every routed host over tls and asks authelia for all but the portal", () => {
+  assert.ok(
+    all.some((p) => p.proxy === "nginx"),
+    "nginx is available",
+  );
+  for (const picks of all.filter((p) => p.proxy === "nginx")) {
+    const servers = nginxServers(picks);
+    for (const host of routed(picks)) {
+      const server = servers.find((s) => new RegExp(`server_name ${host.replaceAll(".", "\\.")};`).test(s));
+      assert.ok(server, `server for ${host} in ${JSON.stringify(picks)}`);
+      assert.match(server, /listen 443 ssl;/);
+      assert.match(server, /include \/etc\/nginx\/snippets\/ssl\.conf;/);
+      if (host === "auth.example.com") assert.doesNotMatch(server, /authelia-(location|authrequest)\.conf/);
+      else {
+        assert.match(server, /include \/etc\/nginx\/snippets\/authelia-location\.conf;/);
+        assert.match(server, /include \/etc\/nginx\/snippets\/authelia-authrequest\.conf;/);
+      }
+    }
+    const plain = servers.find((s) => /listen 80 default_server;/.test(s));
+    assert.ok(plain, "a port 80 server");
+    if (picks.certificates === "letsencrypt") assert.match(plain, /location \/\.well-known\/acme-challenge\/ \{/);
+    assert.match(plain, /return 301 https:\/\/\$host\$request_uri;/);
+    assert.match(assemble(data, "nginx-authelia-location", picks, {}), /set \$upstream_authelia http:\/\/authelia:9091\/api\/authz\/auth-request;/);
+    if (picks.certificates === "local") assert.match(assemble(data, "nginx-ssl", picks, {}), /ssl_certificate \/certs\/public\.crt;\nssl_certificate_key \/certs\/private\.pem;/);
+  }
+});
+
+test("envoy serves every routed host and asks authelia for all but the portal", () => {
+  assert.ok(
+    all.some((p) => p.proxy === "envoy"),
+    "envoy is available",
+  );
+  for (const picks of all.filter((p) => p.proxy === "envoy")) {
+    const envoy = parse(assemble(data, "envoy", picks, {}));
+    const listeners = envoy.static_resources.listeners;
+    const https = listeners.find((l) => l.address.socket_address.port_value === 8443);
+    const hcm = https.filter_chains[0].filters[0].typed_config;
+    const vhosts = hcm.route_config.virtual_hosts;
+    for (const host of routed(picks)) {
+      const vhost = vhosts.find((v) => v.domains.includes(host));
+      assert.ok(vhost, `virtual host for ${host} in ${JSON.stringify(picks)}`);
+      const disabled = vhost.typed_per_filter_config?.["envoy.filters.http.ext_authz"]?.disabled === true;
+      assert.equal(disabled, host === "auth.example.com", `authz for ${host}`);
+    }
+    const authz = hcm.http_filters.find((f) => f.name === "envoy.filters.http.ext_authz").typed_config.http_service;
+    assert.equal(authz.server_uri.uri, "authelia:9091");
+    assert.equal(authz.path_prefix, "/api/authz/ext-authz/");
+    // Envoy 1.40 refuses allowed_headers given both at the top level and in the deprecated authorization_request.
+    assert.equal(authz.authorization_request.allowed_headers, undefined);
+    if (picks.certificates === "local") {
+      const tls = https.filter_chains[0].transport_socket.typed_config.common_tls_context.tls_certificates[0];
+      assert.equal(tls.certificate_chain.filename, "/certs/public.crt");
+      assert.equal(tls.private_key.filename, "/certs/private.pem");
+    }
+    const http = listeners.find((l) => l.address.socket_address.port_value === 8080);
+    const routes = http.filter_chains[0].filters[0].typed_config.route_config.virtual_hosts[0].routes;
+    if (picks.certificates === "letsencrypt") {
+      assert.equal(routes[0].match.prefix, "/.well-known/acme-challenge/");
+      assert.equal(routes[0].route.cluster, "certbot");
+    }
+    assert.equal(routes.at(-1).redirect.https_redirect, true);
+    const service = compose(picks).services.envoy;
+    assert.deepEqual(service.ports, ["80:8080", "443:8443"]);
+    assert.equal(service.user, "${PUID}:${PGID}");
+  }
+});
+
+test("envoy is offered on docker only", () => {
+  const envoy = data.axes.find((a) => a.name === "proxy").choices.find((c) => c.value === "envoy");
+  assert.deepEqual(envoy.requires, { deployment: ["docker"] });
+});
+
+const LE = "https://acme-v02.api.letsencrypt.org/directory";
+
+test("let's encrypt drops the local certificate and hosts lines and asks the production directory", () => {
+  const le = all.filter((p) => p.certificates === "letsencrypt");
+  assert.ok(le.some((p) => p.proxy === "traefik") && le.some((p) => p.proxy === "caddy"), "let's encrypt for traefik and caddy");
+  for (const picks of le) {
+    assert.doesNotMatch(assemble(data, "setup", picks, {}), /certs/);
+    assert.doesNotMatch(assemble(data, "start", picks, {}), /HOSTS|\/etc\/hosts/);
+    const service = compose(picks).services[picks.proxy];
+    assert.deepEqual(service.ports, picks.proxy === "envoy" ? ["80:8080", "443:8443"] : ["80:80", "443:443"]);
+    assert.ok(!(service.volumes || []).some((v) => v.startsWith("./certs")), `no local certificate mount for ${picks.proxy}`);
+    assert.ok(`${proxyConfig(picks)}\n${assemble(data, "start", picks, {})}`.includes(LE), `production directory for ${picks.proxy}`);
+  }
+  for (const picks of all.filter((p) => p.certificates === "local")) {
+    assert.ok(compose(picks).services[picks.proxy].volumes.includes("./certs:/certs:ro"), `local certificate mount for ${picks.proxy}`);
+  }
+});
+
+test("traefik requests certificates for every router through the http challenge", () => {
+  for (const picks of all.filter((p) => p.proxy === "traefik" && p.certificates === "letsencrypt")) {
+    const traefik = compose(picks).services.traefik;
+    for (const flag of [`--certificatesresolvers.letsencrypt.acme.caserver=${LE}`, "--certificatesresolvers.letsencrypt.acme.storage=/data/acme.json", "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http", "--entrypoints.https.http.tls.certresolver=letsencrypt"]) assert.ok(traefik.command.includes(flag), flag);
+    assert.ok(traefik.volumes.includes("./data/traefik:/data"));
+    assert.equal(assemble(data, "traefik", picks, {}), null);
+  }
+});
+
+test("caddy requests certificates from the production directory", () => {
+  for (const picks of all.filter((p) => p.proxy === "caddy" && p.certificates === "letsencrypt")) {
+    const caddyfile = assemble(data, "caddy", picks, {});
+    assert.ok(caddyfile.startsWith(`{\n\tacme_ca ${LE}\n}\n`), caddyfile.slice(0, 80));
+    assert.doesNotMatch(caddyfile, /tls \/certs/);
+  }
+});
+
+test("traefik sets tls once on the https entrypoint so routers take its certificate resolver", () => {
+  for (const picks of all.filter((p) => p.proxy === "traefik")) {
+    const services = compose(picks).services;
+    for (const [name, service] of Object.entries(services)) for (const label of Object.keys(service.labels || {})) assert.doesNotMatch(label, /^traefik\.http\.routers\.[^.]+\.tls/, `${name} ${label}`);
+    if (picks.certificates === "local") assert.ok(services.traefik.command.includes("--entrypoints.https.http.tls=true"));
+  }
+});
+
+const certbotProxies = ["nginx", "envoy"];
+
+test("nginx and envoy get their first certificate from certbot before the stack starts", () => {
+  const le = all.filter((p) => p.certificates === "letsencrypt" && certbotProxies.includes(p.proxy));
+  assert.ok(le.some((p) => p.proxy === "nginx") && le.some((p) => p.proxy === "envoy"), "let's encrypt for nginx and envoy");
+  for (const picks of le) {
+    const start = assemble(data, "start", picks, {});
+    const lines = start.replace(/ \\\n\s*/g, " ").split("\n");
+    const issue = lines.findIndex((l) => /certbot certonly/.test(l));
+    assert.ok(issue >= 0 && issue < lines.indexOf("docker compose up -d"), `issuance before up for ${JSON.stringify(picks)}`);
+    const line = lines[issue];
+    assert.match(line, /docker compose run --rm -p 80:80 certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email /);
+    assert.ok(line.includes(`--server ${LE}`));
+    assert.ok(line.includes("--cert-name 'example.com'"));
+    assert.deepEqual(
+      [...line.matchAll(/ -d '([^']+)'/g)].map((m) => m[1]),
+      routed(picks),
+    );
+    assert.match(assemble(data, "setup", picks, {}), /^mkdir -p data\/letsencrypt$/m);
+
+    const services = compose(picks).services;
+    assert.deepEqual(services.certbot.profiles, ["certbot"]);
+    assert.ok(services.certbot.volumes.includes("./data/letsencrypt:/etc/letsencrypt"));
+    assert.equal(services.certbot.user, "${PUID}:${PGID}");
+    assert.ok(services[picks.proxy].volumes.includes("./data/letsencrypt:/etc/letsencrypt:ro"));
+
+    const chain = "/etc/letsencrypt/live/example.com/fullchain.pem";
+    const key = "/etc/letsencrypt/live/example.com/privkey.pem";
+    if (picks.proxy === "nginx") assert.match(assemble(data, "nginx-ssl", picks, {}), new RegExp(`ssl_certificate ${chain};\nssl_certificate_key ${key};`));
+    else {
+      const https = parse(assemble(data, "envoy", picks, {})).static_resources.listeners.find((l) => l.address.socket_address.port_value === 8443);
+      const tls = https.filter_chains[0].transport_socket.typed_config.common_tls_context.tls_certificates[0];
+      assert.deepEqual([tls.certificate_chain.filename, tls.private_key.filename], [chain, key]);
+    }
+
+    const renew = assemble(data, "renew", picks, {});
+    assert.match(renew, /^docker compose run --rm --use-aliases certbot renew --standalone --http-01-port 8080$/m);
+    assert.match(renew, picks.proxy === "nginx" ? /^docker compose exec nginx nginx -s reload$/m : /^docker compose restart envoy$/m);
+  }
+  for (const picks of all.filter((p) => p.certificates !== "letsencrypt" || !certbotProxies.includes(p.proxy))) {
+    assert.equal(assemble(data, "renew", picks, {}), null, JSON.stringify(picks));
+    assert.equal(compose(picks).services.certbot, undefined);
+  }
+});
+
+test("envoy looks certbot up again quickly so a renewal's new container gets the challenge", () => {
+  for (const picks of all.filter((p) => p.proxy === "envoy" && p.certificates === "letsencrypt")) {
+    const cluster = parse(assemble(data, "envoy", picks, {})).static_resources.clusters.find((c) => c.name === "certbot");
+    assert.equal(cluster.dns_refresh_rate, "1s");
+    assert.equal(cluster.dns_failure_refresh_rate.base_interval, "1s");
+  }
+});
+
+test("self-signed nginx and envoy have no certbot challenge route", () => {
+  for (const picks of all.filter((p) => ["nginx", "envoy"].includes(p.proxy) && p.certificates === "local")) {
+    const text = proxyConfig(picks);
+    assert.doesNotMatch(text, /certbot|acme-challenge|Let's Encrypt/, JSON.stringify(picks));
+    assert.match(text, picks.proxy === "nginx" ? /return 301 https:\/\/\$host\$request_uri;/ : /https_redirect: true/);
+  }
+});
+
+test("envoy matches the envoy guide: the real client address, the trusted scheme and a 503 when authelia fails", () => {
+  for (const picks of all.filter((p) => p.proxy === "envoy")) {
+    const https = parse(assemble(data, "envoy", picks, {})).static_resources.listeners.find((l) => l.address.socket_address.port_value === 8443);
+    const hcm = https.filter_chains[0].filters[0].typed_config;
+    assert.equal(hcm.use_remote_address, true);
+    assert.equal(hcm.early_header_mutation_extensions, undefined);
+    assert.deepEqual(hcm.route_config.request_headers_to_add, [{ header: { key: "X-Forwarded-For", value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%" }, append_action: "OVERWRITE_IF_EXISTS_OR_ADD" }]);
+    const authz = hcm.http_filters.find((f) => f.name === "envoy.filters.http.ext_authz").typed_config;
+    assert.deepEqual(authz.http_service.authorization_request.headers_to_add, [
+      { key: "X-Forwarded-Proto", value: "%REQ(X-FORWARDED-PROTO)%" },
+      { key: "X-Forwarded-For", value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%" },
+    ]);
+    assert.equal(authz.http_service.server_uri.timeout, "2s");
+    assert.deepEqual(authz.status_on_error, { code: "ServiceUnavailable" });
+    assert.ok(!authz.allowed_headers.patterns.some((p) => p.exact === "location"));
+    const upstream = authz.http_service.authorization_response.allowed_upstream_headers.patterns;
+    for (const name of ["location", "authorization", "proxy-authorization"])
+      assert.ok(
+        upstream.some((p) => p.exact === name),
+        name,
+      );
   }
 });

@@ -9,15 +9,16 @@ import { DEFAULTS as SITE_DEFAULTS, normalize } from "../site-variables.js";
 
 const SITE_VALUES = ["domain", "subdomain-authelia"];
 
-const available = (axis) => axis.choices.filter((c) => c.available).map((c) => c.value);
+// An axis or a choice with `requires` applies only when every named axis is picked with one of the listed values.
+const requirementMet = (item, picks) => !item.requires || Object.entries(item.requires).every(([name, values]) => values.includes(picks[name]));
 
-const requirementMet = (axis, picks) => !axis.requires || Object.entries(axis.requires).every(([name, values]) => values.includes(picks[name]));
+const available = (axis, picks) => axis.choices.filter((c) => c.available && requirementMet(c, picks)).map((c) => c.value);
 
 export function normalizePicks(data, picks = {}) {
   const out = {};
   for (const axis of data.axes) {
     if (!requirementMet(axis, out)) continue;
-    const choices = available(axis);
+    const choices = available(axis, out);
     if (choices.length === 0) continue;
     out[axis.name] = choices.includes(picks[axis.name]) ? picks[axis.name] : choices[0];
   }
@@ -88,7 +89,7 @@ export function combinations(data) {
   for (const axis of data.axes) {
     const next = [];
     for (const picks of out) {
-      const choices = requirementMet(axis, picks) ? available(axis) : [];
+      const choices = requirementMet(axis, picks) ? available(axis, picks) : [];
       if (choices.length === 0) next.push(picks);
       else for (const value of choices) next.push({ ...picks, [axis.name]: value });
     }

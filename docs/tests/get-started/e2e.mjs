@@ -7,7 +7,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
@@ -43,7 +43,7 @@ const digest = (dir) => {
   return h.digest("hex");
 };
 
-const curl = (argv, format = "%{http_code}") => run("curl", ["-sk", "--max-time", "10", "--resolve", "*:443:127.0.0.1", "-o", "/dev/null", "-w", format, ...argv]).out.trim();
+const curl = (argv, format = "%{http_code}") => run("curl", ["-sk", "--max-time", "10", "--resolve", "*:443:127.0.0.1", "--resolve", "*:80:127.0.0.1", "-o", "/dev/null", "-w", format, ...argv]).out.trim();
 
 const retry = async (fn, want, seconds = 90) => {
   let got;
@@ -58,6 +58,60 @@ const retry = async (fn, want, seconds = 90) => {
 const auth = `https://${VALUES["subdomain-authelia"]}.${VALUES.domain}`;
 const secure = `https://secure.${VALUES.domain}/`;
 
+const PRODUCTION_ACME = "https://acme-v02.api.letsencrypt.org/directory";
+const PEBBLE = "ghcr.io/letsencrypt/pebble:2.10.3";
+const PEBBLE_ACME = "https://pebble:14000/dir";
+
+// The address containers reach the host's published ports on, which challtestsrv returns for every name so Pebble
+// validates against whatever holds port 80: certbot during the first issuance, the proxy afterwards.
+let hostGateway;
+const gateway = () => (hostGateway ??= run("docker", ["run", "--rm", "--add-host", "gateway:host-gateway", "alpine:3", "sh", "-c", "grep -w gateway /etc/hosts"]).out.match(/^(\d+\.\d+\.\d+\.\d+)\s/m)[1]);
+
+// Points the files at a Pebble test CA instead of Let's Encrypt, with each ACME client trusting Pebble's own root.
+function letsencrypt(picks, dir) {
+  for (const file of data.files) {
+    const path = join(dir, file.path);
+    if (!existsSync(path)) continue;
+    let text = readFileSync(path, "utf8").replaceAll(PRODUCTION_ACME, PEBBLE_ACME);
+    if (file.name === "caddy") text = text.replace(`acme_ca ${PEBBLE_ACME}`, `acme_ca ${PEBBLE_ACME}\n\tacme_ca_root /pebble/ca.pem`);
+    writeFileSync(path, text);
+  }
+
+  mkdirSync(join(dir, "pebble"), { recursive: true });
+  const container = run("docker", ["create", PEBBLE]).out.trim();
+  run("docker", ["cp", `${container}:/test/certs/pebble.minica.pem`, join(dir, "pebble", "ca.pem")]);
+  run("docker", ["cp", `${container}:/test/config/pebble-config.json`, join(dir, "pebble", "pebble-config.json")]);
+  run("docker", ["rm", container]);
+  const config = JSON.parse(readFileSync(join(dir, "pebble", "pebble-config.json"), "utf8"));
+  Object.assign(config.pebble, { httpPort: 80, tlsPort: 443 });
+  writeFileSync(join(dir, "pebble", "pebble-config.json"), JSON.stringify(config));
+
+  const client = { traefik: "traefik", caddy: "caddy", nginx: "certbot", envoy: "certbot" }[picks.proxy];
+  const trust = { traefik: { LEGO_CA_CERTIFICATES: "/pebble/ca.pem" }, caddy: {}, certbot: { REQUESTS_CA_BUNDLE: "/pebble/ca.pem" } }[client];
+  const override = {
+    services: {
+      [client]: { environment: trust, depends_on: ["pebble"], volumes: ["./pebble:/pebble:ro"] },
+      pebble: {
+        image: PEBBLE,
+        command: ["-config", "/pebble/pebble-config.json", "-dnsserver", "challtestsrv:8053"],
+        environment: { PEBBLE_VA_NOSLEEP: "1", PEBBLE_WFE_NONCEREJECT: "0" },
+        volumes: ["./pebble:/pebble:ro"],
+        depends_on: ["challtestsrv"],
+        networks: { net: {} },
+      },
+      challtestsrv: {
+        image: "ghcr.io/letsencrypt/pebble-challtestsrv:2.10.3",
+        command: ["-defaultIPv6", "", "-defaultIPv4", gateway(), "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", ""],
+        networks: { net: {} },
+      },
+    },
+  };
+  writeFileSync(join(dir, "compose.override.yml"), JSON.stringify(override, null, 2));
+}
+
+const served = (field) => run("bash", ["-c", `openssl s_client -connect 127.0.0.1:443 -servername ${new URL(auth).hostname} </dev/null 2>/dev/null | openssl x509 -noout -${field}`]).out.trim();
+const issuer = () => served("issuer");
+
 async function check(picks, dir, project) {
   for (const file of data.files) {
     const text = assemble(data, file.name, picks, VALUES);
@@ -65,6 +119,7 @@ async function check(picks, dir, project) {
     mkdirSync(join(dir, dirname(file.path)), { recursive: true });
     writeFileSync(join(dir, file.path), text);
   }
+  if (picks.certificates === "letsencrypt") letsencrypt(picks, dir);
 
   let r = bash(dir, "setup.sh", `${PASSWORD}\n`);
   if (!r.ok) return `setup failed:\n${r.out}`;
@@ -76,7 +131,8 @@ async function check(picks, dir, project) {
   const start = assemble(data, "start", picks, VALUES)
     .split("\n")
     .filter((l) => !/\/etc\/hosts|^HOSTS=/.test(l))
-    .join("\n");
+    .join("\n")
+    .replaceAll(PRODUCTION_ACME, PEBBLE_ACME);
   writeFileSync(join(dir, "start.sh"), start);
   r = bash(dir, "start.sh", "", { ...process.env, COMPOSE_PROJECT_NAME: project });
   if (!r.ok) return `start failed:\n${r.out}`;
@@ -94,6 +150,40 @@ async function check(picks, dir, project) {
 
   const visit = curl(["-b", jar, secure]);
   if (visit !== "200") return `authenticated request to ${secure} returned ${visit}, want 200`;
+
+  // The example site echoes the headers it gets: a client's own X-Forwarded-For must not reach it through the proxy.
+  const echoed = run("curl", ["-sk", "--max-time", "10", "--resolve", "*:443:127.0.0.1", "-b", jar, "-H", "X-Forwarded-For: 203.0.113.9", secure]).out;
+  if (!/^X-Forwarded-For:/im.test(echoed)) return `the example site didn't echo X-Forwarded-For:\n${echoed}`;
+  if (echoed.includes("203.0.113.9")) return `the proxy passed the client's own X-Forwarded-For to the example site:\n${echoed}`;
+
+  // Every other routed host reaches its app through the proxy once logged in.
+  const apps = [...(picks.users === "lldap" ? ["lldap"] : []), ...(picks.users === "openldap" ? ["ldap"] : [])];
+  for (const app of apps) {
+    const url = `https://${app}.${VALUES.domain}/`;
+    const code = await retry(() => (/^[23]/.test(curl(["-b", jar, url])) ? "ok" : curl(["-b", jar, url])), "ok");
+    if (code !== "ok") return `authenticated request to ${url} returned ${code}`;
+  }
+
+  const plain = curl([`http://secure.${VALUES.domain}/`], "%{http_code} %{redirect_url}");
+  if (!/^30[1278] https:\/\/secure\.example\.com\/$/.test(plain)) return `http request to secure returned "${plain}", want a redirect to https`;
+
+  if (picks.certificates === "letsencrypt") {
+    const got = await retry(() => (/Pebble/.test(issuer()) ? "pebble" : issuer().trim()), "pebble", 120);
+    if (got !== "pebble") return `served certificate issuer is "${got}", want one from Pebble`;
+  }
+
+  // Renewal, forced since a fresh certificate isn't due: the proxy must keep serving and pick up the new certificate.
+  // Without a terminal certbot first sleeps up to eight minutes, which would outlast the login's inactivity timeout.
+  if (existsSync(join(dir, "renew.sh"))) {
+    const serial = served("serial");
+    writeFileSync(join(dir, "renew.sh"), readFileSync(join(dir, "renew.sh"), "utf8").replace("certbot renew ", "certbot renew --force-renewal --no-random-sleep-on-renew "));
+    r = bash(dir, "renew.sh", "", { ...process.env, COMPOSE_PROJECT_NAME: project });
+    if (!r.ok) return `renew failed:\n${r.out}`;
+    const renewed = await retry(() => (served("serial") !== serial && /^serial=/.test(served("serial")) ? "renewed" : served("serial")), "renewed", 60);
+    if (renewed !== "renewed") return `certificate serial is still "${renewed}" after renewal (was "${serial}")`;
+    const again = await retry(() => curl(["-b", jar, secure]), "200");
+    if (again !== "200") return `authenticated request to ${secure} returned ${again} after renewal, want 200`;
+  }
   return null;
 }
 

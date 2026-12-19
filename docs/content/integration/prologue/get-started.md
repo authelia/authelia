@@ -24,14 +24,46 @@ Pick how you want to run _Authelia_ and this guide adapts: every file and comman
 your values, so you can copy each one and run it in order. Your picks are kept in this browser, and the address bar
 updates so you can share or bookmark a setup.
 
+Picking Let's Encrypt gets certificates your browsers already trust. It needs a public domain you control, with the
+names this guide uses pointing at this machine in public DNS, and ports 80 and 443 reachable from the internet. Without
+those, pick Self-Signed. Let's Encrypt has [rate limits](https://letsencrypt.org/docs/rate-limits/) on new
+certificates for the same names, so try other choices with Self-Signed first, and when you start again in a new folder
+with the same proxy, copy its certificates across: `data/traefik` for Traefik, `data/letsencrypt` for NGINX or Envoy.
+
 {{< gs-picker >}}
 
 ## What you'll end up with
 
 A folder holding everything for one host, started with Docker Compose:
 
-- **Traefik** as the proxy, serving `https` with a locally generated certificate and asking _Authelia_ about every
-  request to a protected site.
+{{< gs-when proxy="traefik" >}}
+- **Traefik** as the proxy, serving `https` and asking _Authelia_ about every request to a protected site.
+{{< /gs-when >}}
+
+{{< gs-when proxy="caddy" >}}
+- **Caddy** as the proxy, serving `https` and asking _Authelia_ about every request to a protected site.
+{{< /gs-when >}}
+
+{{< gs-when proxy="nginx" >}}
+- **NGINX** as the proxy, serving `https` and asking _Authelia_ about every request to a protected site.
+{{< /gs-when >}}
+
+{{< gs-when proxy="envoy" >}}
+- **Envoy** as the proxy, serving `https` and asking _Authelia_ about every request to a protected site.
+{{< /gs-when >}}
+
+{{< gs-when certificates="local" >}}
+- **A self-signed certificate** made on this machine, which browsers warn about until you accept it.
+{{< /gs-when >}}
+
+{{< gs-when proxy="traefik,caddy" certificates="letsencrypt" >}}
+- **Certificates from Let's Encrypt**, requested and renewed by the proxy itself.
+{{< /gs-when >}}
+
+{{< gs-when proxy="nginx,envoy" certificates="letsencrypt" >}}
+- **Certificates from Let's Encrypt**, requested by [certbot](https://certbot.eff.org/) when you start and renewed by a
+  script you run on a schedule.
+{{< /gs-when >}}
 - **Authelia** at <code>https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}</code>.
 - **A protected example site** at <code>https://secure.{{< sitevar name="domain" nojs="example.com" >}}</code> you can log in to.
 
@@ -87,16 +119,20 @@ A folder holding everything for one host, started with Docker Compose:
 You need a Linux host (or a virtual machine) with [Docker Engine](https://docs.docker.com/engine/install/) and the
 Docker Compose plugin, `bash`, and ports `80` and `443` free on it. Run everything as a user who can use Docker.
 
-_Authelia_ is only ever served over `https`, even for testing; this guide makes a certificate for you. Read the
+_Authelia_ is only ever served over `https`, even for testing; this guide sets up the certificate for you. Read the
 [Proxy Integration Important Notes](../proxies/introduction.md#important-notes) before adapting it to a different
 proxy.
 
-### Create the folders, secrets and certificate
+### Create the folders and secrets
 
 Make an empty folder, change into it, save the following as `setup.sh`, and run `bash setup.sh`. It creates the
-folders, generates every secret into `secrets/` using the _Authelia_ image, and makes a certificate for your domain. It
-asks once for the password you'll log in with. It stops at the first problem, and it's safe to run again: anything that
+folders and generates every secret into `secrets/` using the _Authelia_ image. It asks once for the password you'll log
+in with. It stops at the first problem, and it's safe to run again: anything that
 already exists is kept, so start from an empty folder if you change your domain or choices.
+
+{{< gs-when certificates="local" >}}
+It also makes a self-signed certificate for your domain in `certs/`.
+{{< /gs-when >}}
 
 {{< gs-file name="setup" >}}
 
@@ -108,6 +144,20 @@ Save each of the following at the path in its title, relative to the folder.
 
 {{< gs-file name="traefik" >}}
 
+{{< gs-file name="caddy" >}}
+
+{{< gs-file name="nginx-site" >}}
+
+{{< gs-file name="nginx-ssl" >}}
+
+{{< gs-file name="nginx-proxy" >}}
+
+{{< gs-file name="nginx-authelia-location" >}}
+
+{{< gs-file name="nginx-authelia-authrequest" >}}
+
+{{< gs-file name="envoy" >}}
+
 {{< gs-file name="lldap-user" >}}
 
 {{< gs-file name="lldap-authelia" >}}
@@ -116,9 +166,22 @@ Save each of the following at the path in its title, relative to the folder.
 
 ### Start it
 
-Save the following as `start.sh` and run `bash start.sh`. It adds your hostnames to `/etc/hosts` so this machine can
-reach them (it asks for your password through `sudo`), then starts everything. To reach them from another machine,
-point the same names at this host in its hosts file or your DNS.
+Save the following as `start.sh` and run `bash start.sh`.
+
+{{< gs-when certificates="local" >}}
+It adds your hostnames to `/etc/hosts` so this machine can reach them (it asks for your password through `sudo`), then
+starts everything. To reach them from another machine, point the same names at this host in its hosts file or your DNS.
+{{< /gs-when >}}
+
+{{< gs-when proxy="traefik,caddy" certificates="letsencrypt" >}}
+It starts everything, and the proxy asks Let's Encrypt for a certificate for each name the first time it's needed,
+which takes a few seconds.
+{{< /gs-when >}}
+
+{{< gs-when proxy="nginx,envoy" certificates="letsencrypt" >}}
+The first time, it runs certbot to get a certificate for every name before starting everything, using port 80 while it
+does; after that it keeps the certificate it has.
+{{< /gs-when >}}
 
 {{< gs-file name="start" >}}
 
@@ -126,8 +189,13 @@ Run `docker compose ps` to check every service is running, and `docker compose l
 
 ### Log in
 
-Open <code>https://secure.{{< sitevar name="domain" nojs="example.com" >}}</code>. Your browser warns about the certificate
-because it was made locally; accept it once for each hostname. You're sent to _Authelia_: log in as
+Open <code>https://secure.{{< sitevar name="domain" nojs="example.com" >}}</code>.
+
+{{< gs-when certificates="local" >}}
+Your browser warns about the certificate because it was made locally; accept it once for each hostname.
+{{< /gs-when >}}
+
+You're sent to _Authelia_: log in as
 <code>{{< gs-value name="username" >}}</code> with the password you chose, and you're returned to the example site.
 
 Registering a second factor sends a one-time code by email. This guide writes those messages to
@@ -137,21 +205,45 @@ Registering a second factor sends a one-time code by email. This guide writes th
 cat authelia/notification.txt
 ```
 
+{{< gs-when proxy="nginx,envoy" certificates="letsencrypt" >}}
+
+### Renewal
+
+Let's Encrypt certificates last 90 days. Save the following as `renew.sh`: it renews the certificate once it's due,
+with the proxy passing the challenge on to certbot, then reloads the proxy.
+
+{{< gs-file name="renew" >}}
+
+Run it daily, for example with this line in your `crontab -e`, replacing the path with your folder:
+
+```text
+17 3 * * * bash /path/to/your/folder/renew.sh
+```
+
+{{< /gs-when >}}
+
+{{< gs-when proxy="traefik,caddy" certificates="letsencrypt" >}}
+The proxy renews certificates on its own before they expire, so there's nothing to schedule.
+{{< /gs-when >}}
+
 ## Moving to Production
 
 This guide gets you running; before you rely on it:
 
-1. Replace the local certificate: use a certificate your browsers trust, for example from Let's Encrypt.
-2. Configure the [SMTP notifier](../../configuration/notifications/smtp.md) in place of the file notifier so codes and
+1. Configure the [SMTP notifier](../../configuration/notifications/smtp.md) in place of the file notifier so codes and
    password resets reach your users by email.
-3. Keep every secret in [secrets](../../configuration/methods/secrets.md) as this guide does, and back up the
+2. Keep every secret in [secrets](../../configuration/methods/secrets.md) as this guide does, and back up the
    `secrets/` folder: the storage encryption key can't be recovered.
-4. Spend time understanding [access control](../../configuration/security/access-control.md) and granularly configure it
+3. Spend time understanding [access control](../../configuration/security/access-control.md) and granularly configure it
    to your requirements.
-5. Review the [Security Measures](../../overview/security/measures.md) and
+4. Review the [Security Measures](../../overview/security/measures.md) and
    [Threat Model](../../overview/security/threat-model.md) documentation.
-6. Ensure you have reviewed the [Forwarded Headers](../proxies/forwarded-headers/index.md) documentation to ensure your
+5. Ensure you have reviewed the [Forwarded Headers](../proxies/forwarded-headers/index.md) documentation to ensure your
    proxy is not allowing insecure headers to be passed to _Authelia_.
-7. Review the other [Configuration Options](../../configuration/prologue/introduction.md), the
+6. Review the other [Configuration Options](../../configuration/prologue/introduction.md), the
    [Deployment Documentation](../deployment/introduction.md) and the
    [Frequently Asked Questions](../../reference/guides/frequently-asked-questions.md).
+
+{{< gs-when certificates="local" >}}
+7. Replace the local certificate: use a certificate your browsers trust, for example by picking Let's Encrypt above.
+{{< /gs-when >}}

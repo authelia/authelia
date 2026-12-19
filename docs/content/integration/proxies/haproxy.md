@@ -266,6 +266,11 @@ frontend fe_http
     http-request set-header X-Forwarded-Host   %[req.hdr(Host)]
     http-request set-header X-Forwarded-URI    %[path]%[var(req.questionmark)]%[query]
 
+    http-request del-header Remote-User
+    http-request del-header Remote-Groups
+    http-request del-header Remote-Name
+    http-request del-header Remote-Email
+
     # Protect endpoints with haproxy-auth-request and Authelia
     http-request lua.auth-intercept be_authelia /api/authz/forward-auth HEAD * remote-user,remote-groups,remote-name,remote-email - if protected-frontends
     http-request deny if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 403 }
@@ -342,6 +347,11 @@ frontend fe_http
     http-request set-header X-Forwarded-Proto  %[var(req.scheme)]
     http-request set-header X-Forwarded-Host   %[req.hdr(Host)]
     http-request set-header X-Forwarded-URI    %[path]%[var(req.questionmark)]%[query]
+
+    http-request del-header Remote-User
+    http-request del-header Remote-Groups
+    http-request del-header Remote-Name
+    http-request del-header Remote-Email
 
     # Protect endpoints with haproxy-auth-request and Authelia
     http-request lua.auth-intercept be_authelia_proxy /api/authz/forward-auth HEAD * remote-user,remote-groups,remote-name,remote-email - if protected-frontends

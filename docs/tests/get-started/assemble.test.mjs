@@ -140,3 +140,32 @@ test("values keep only the allowed characters and fall back when none are left",
   assert.equal(values(data, { username: "Bob Smith!" }).username, "bobsmith");
   assert.equal(values(data, { username: "'$`" }).username, "john");
 });
+
+test("a choice with its own requirement is refused where the requirement isn't met", () => {
+  const d = {
+    axes: [
+      {
+        name: "deployment",
+        choices: [
+          { value: "docker", available: true },
+          { value: "bare-metal", available: true },
+        ],
+      },
+      {
+        name: "proxy",
+        choices: [
+          { value: "traefik", available: true },
+          { value: "envoy", available: true, requires: { deployment: ["docker"] } },
+        ],
+      },
+    ],
+    files: [],
+  };
+  assert.equal(normalizePicks(d, { deployment: "bare-metal", proxy: "envoy" }).proxy, "traefik");
+  assert.equal(normalizePicks(d, { deployment: "docker", proxy: "envoy" }).proxy, "envoy");
+  assert.deepEqual(combinations(d), [
+    { deployment: "docker", proxy: "traefik" },
+    { deployment: "docker", proxy: "envoy" },
+    { deployment: "bare-metal", proxy: "traefik" },
+  ]);
+});
