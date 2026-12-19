@@ -8,7 +8,7 @@ go 1.26.0
 
 require (
 	github.com/air-verse/air v1.68.0
-	github.com/go-delve/delve v1.27.2
+	github.com/go-delve/delve v1.28.0
 )
 
 require (
