@@ -513,10 +513,11 @@ These endpoints implement OpenID Connect 1.0 Provider specifications.
 
 ## Logout
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0]. [OpenID Connect Back-Channel Logout 1.0],
-[OpenID Connect Front-Channel Logout 1.0], and [OpenID Connect Session Management 1.0], including the
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0] and [OpenID Connect Back-Channel Logout 1.0].
+[OpenID Connect Front-Channel Logout 1.0] and [OpenID Connect Session Management 1.0], including the
 `check_session_iframe`, are not supported. See the
-[OpenID Connect 1.0 Sessions](openid-connect-1.0-sessions.md) guide for how Authelia tracks and ends sessions.
+[OpenID Connect 1.0 Sessions](openid-connect-1.0-sessions.md) guide for how Authelia tracks sessions and attempts to
+notify clients when they end.
 
 ## Security
 
@@ -641,7 +642,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                                 N/A                                                 |
 |                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                                 N/A                                                 |
 |                                     [OpenID Connect Front-Channel Logout 1.0]                                      |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect Back-Channel Logout 1.0]                                      |     None      |                                                 N/A                                                 |
+|                                      [OpenID Connect Back-Channel Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                       [OpenID Connect 1.0 User Registration]                                       |     None      |                                                 N/A                                                 |
 |                [OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0] (CIBA)                 |     None      |                                                 N/A                                                 |
 |                                    [OpenID Shared Signals Framework 1.0] (SSF)                                     |     None      |                                                 N/A                                                 |
