@@ -1002,6 +1002,16 @@ const (
 		WHERE issuer = ? AND public_id = ?
 		ORDER BY id%s;`
 
+	queryFmtSelectOAuth2SessionIDsByUsername = `
+		SELECT id, issuer, sector_id, public_id, sid, created_at
+		FROM %[1]s
+		WHERE sid IN (
+			SELECT sid FROM %[2]s WHERE subject IN (SELECT identifier FROM %[4]s WHERE username = ?)
+		) OR sid IN (
+			SELECT session_id FROM %[3]s WHERE revoked = FALSE AND subject IN (SELECT identifier FROM %[4]s WHERE username = ?)
+		)
+		ORDER BY id;`
+
 	queryFmtSelectOAuth2SessionIDIDsBySessionID = `
 		SELECT id
 		FROM %s
@@ -1050,6 +1060,12 @@ const (
 		SELECT id, kind, sid, client_id, subject, issuer_url, attempts, next_attempt_at, created_at, expires_at
 		FROM %s
 		WHERE sid = ? AND kind = ?
+		ORDER BY id;`
+
+	queryFmtSelectOAuth2SessionIDClientIDsBySessionID = `
+		SELECT client_id
+		FROM %s
+		WHERE issuer = ? AND sid = ?
 		ORDER BY id;`
 
 	queryFmtDeleteOAuth2SessionIDClientsBySessionID = `

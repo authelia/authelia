@@ -114,6 +114,7 @@ var (
 	messageSecurityKeyDuplicateName              = middlewares.ErrorMessageWebAuthnDuplicateName
 	messageUnableToResetPassword                 = middlewares.ErrorMessagePasswordResetFailed
 	messageUnableToChangePassword                = middlewares.ErrorMessagePasswordChangeFailed
+	messageIncompletePasswordChangeLogout        = middlewares.ErrorMessagePasswordChangeLogoutIncomplete
 	messageIncorrectPassword                     = middlewares.ErrorMessagePasswordIncorrect
 	messageMFAValidationFailed                   = middlewares.ErrorMessageMFAValidationFailed
 	messagePasswordWeak                          = middlewares.ErrorMessagePasswordPolicy

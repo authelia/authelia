@@ -481,11 +481,11 @@ func TestLogoutPOSTShouldRevokeTheEndedSessions(t *testing.T) {
 	gomock.InOrder(
 		mock.StorageMock.EXPECT().
 			EndOAuth2Session(gomock.Any(), issuer, userSession.PublicID, gomock.Any()).
-			DoAndReturn(func(_ context.Context, _, _ string, schedule model.OAuth2SessionLogoutTaskSchedule) ([]string, error) {
+			DoAndReturn(func(_ context.Context, _, _ string, schedule model.OAuth2SessionLogoutTaskSchedule) ([]model.OAuth2SessionEnded, error) {
 				assert.Equal(t, schedule.CreatedAt.Add(oidc.LogoutRevokeGrace), schedule.NextAttemptAt)
 				assert.Equal(t, schedule.CreatedAt.Add(oidc.LogoutRevokeHorizon(config)), schedule.ExpiresAt)
 
-				return []string{a, b}, nil
+				return []model.OAuth2SessionEnded{{SessionID: a, ClientIDs: []string{}}, {SessionID: b, ClientIDs: []string{}}}, nil
 			}),
 		mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), a).Return(nil),
 		mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), b).Return(errors.New("connection refused")),

@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import axios from "axios";
 import { useTranslation } from "react-i18next";
 
@@ -13,11 +14,16 @@ import { FlowID, Logout, LogoutRPInitiated, RedirectionRestoreURL, RedirectionUR
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePortalSearch, useQueryParam } from "@hooks/QueryParam";
 import { useRedirector } from "@hooks/Redirector";
-import { useRouterNavigate } from "@hooks/RouterNavigate";
 import MinimalLayout from "@layouts/MinimalLayout";
 import { PortalSearch } from "@root/router/Search";
 import { queryClient } from "@services/QueryClient";
 import { cancelSignOut, getSignOutPending, signOut } from "@services/SignOut";
+
+const FrontChannelLogoutTimeout = 5000;
+
+const StandardRedirectDelay = 2000;
+
+type Frame = { id: number; uri: string };
 
 type Status = "checking" | "confirming" | "signing-out";
 
@@ -27,7 +33,7 @@ const SignOut = function () {
     const { createErrorNotification } = useNotifications();
     const redirectionURL = useQueryParam(RedirectionURL);
     const redirector = useRedirector();
-    const navigate = useRouterNavigate();
+    const navigate = useNavigate();
     const flowID = useQueryParam(FlowID);
     const logout = useQueryParam(Logout);
     const rpInitiated = Boolean(flowID) && logout === LogoutRPInitiated;
@@ -39,11 +45,28 @@ const SignOut = function () {
     const [redirectHost, setRedirectHost] = useState<string>();
     const [redirect, setRedirect] = useState(false);
     const [target, setTarget] = useState<string>();
+    const [frames, setFrames] = useState<Frame[]>([]);
+    const [loaded, setLoaded] = useState<ReadonlySet<number>>(() => new Set());
+    const redirectedRef = useRef(false);
     const signOutErrorRef = useRef(() => createErrorNotification(translate("There was an issue signing out")));
 
     useEffect(() => {
         signOutErrorRef.current = () => createErrorNotification(translate("There was an issue signing out"));
     }, [createErrorNotification, translate]);
+
+    // The document is reloaded so the Content-Security-Policy of the sign out page, which allows framing the
+    // front-channel logout URIs, doesn't apply to the pages which follow it.
+    const leave = useCallback(() => {
+        const search: PortalSearch = {};
+
+        for (const [key, value] of Object.entries(query)) {
+            if (rpInitiated && (key === Logout || key === FlowID)) continue;
+
+            search[key === RedirectionRestoreURL ? RedirectionURL : key] = value;
+        }
+
+        void navigate({ reloadDocument: true, search, to: IndexRoute });
+    }, [query, rpInitiated, navigate]);
 
     const handleRedirection = useCallback(() => {
         if (target) {
@@ -52,21 +75,9 @@ const SignOut = function () {
         } else {
             console.log("Redirecting to index route");
 
-            if (query[RedirectionRestoreURL] !== undefined || rpInitiated) {
-                const search: PortalSearch = {};
-
-                for (const [key, value] of Object.entries(query)) {
-                    if (rpInitiated && (key === Logout || key === FlowID)) continue;
-
-                    search[key === RedirectionRestoreURL ? RedirectionURL : key] = value;
-                }
-
-                navigate(IndexRoute, false, false, false, search);
-            } else {
-                navigate(IndexRoute);
-            }
+            leave();
         }
-    }, [target, query, rpInitiated, redirector, navigate]);
+    }, [target, redirector, leave]);
 
     useEffect(() => {
         if (status !== "checking" || !rpInitiated || !flowID) return;
@@ -119,9 +130,16 @@ const SignOut = function () {
                     setTarget(redirectionURL);
                 }
 
-                timeoutId = setTimeout(() => {
-                    setRedirect(true);
-                }, 2000);
+                const uris = res?.frontChannelLogoutURIs ?? [];
+
+                setFrames(uris.map((uri, id) => ({ id, uri })));
+
+                timeoutId = setTimeout(
+                    () => {
+                        setRedirect(true);
+                    },
+                    uris.length > 0 ? FrontChannelLogoutTimeout : StandardRedirectDelay,
+                );
             } catch (err) {
                 if (axios.isCancel(err)) return;
                 console.error(err);
@@ -137,11 +155,18 @@ const SignOut = function () {
         };
     }, [status, confirmed, rpInitiated, flowID, redirectionURL]);
 
+    const allLoaded = frames.length > 0 && loaded.size >= frames.length;
+
     useEffect(() => {
-        if (redirect) {
+        if ((redirect || allLoaded) && !redirectedRef.current) {
+            redirectedRef.current = true;
             handleRedirection();
         }
-    }, [redirect, handleRedirection]);
+    }, [redirect, allLoaded, handleRedirection]);
+
+    const handleFrameLoad = useCallback((index: number) => {
+        setLoaded((previous) => (previous.has(index) ? previous : new Set(previous).add(index)));
+    }, []);
 
     const handleConfirm = useCallback(() => {
         setConfirmed(true);
@@ -158,8 +183,8 @@ const SignOut = function () {
             createErrorNotification(translate("There was an issue cancelling the sign out"));
         }
 
-        navigate(IndexRoute);
-    }, [flowID, createErrorNotification, translate, navigate]);
+        leave();
+    }, [flowID, createErrorNotification, translate, leave]);
 
     if (status === "checking") {
         return <MinimalLayout title={translate("Sign out")} />;
@@ -192,6 +217,17 @@ const SignOut = function () {
     return (
         <MinimalLayout title={translate("Sign out")}>
             <p className="p-2">{translate("You're being signed out and redirected")}...</p>
+            {frames.map((frame) => (
+                <iframe
+                    key={frame.id}
+                    src={frame.uri}
+                    title={translate("Front-Channel Logout")}
+                    // eslint-disable-next-line @eslint-react/dom-no-unsafe-iframe-sandbox
+                    sandbox="allow-scripts allow-same-origin allow-forms"
+                    hidden
+                    onLoad={() => handleFrameLoad(frame.id)}
+                />
+            ))}
         </MinimalLayout>
     );
 };
