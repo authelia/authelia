@@ -575,6 +575,10 @@ func (c *testSessionContext) IsAuthzEndpointRequest() bool {
 	return c.authz
 }
 
+func (c *testSessionContext) IsFirstPartyRequest() bool {
+	return false
+}
+
 func (c *testSessionContext) SetCookie(cookie *http.Cookie) {
 	c.set++
 	c.cookies[cookie.Name] = cookie.Value

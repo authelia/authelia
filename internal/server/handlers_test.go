@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1390,6 +1391,224 @@ func TestHandlerMainShouldHandleCORSPreflightOnClientEndpoints(t *testing.T) {
 			assert.Equal(t, "true", string(ctx.Response.Header.Peek(fasthttp.HeaderAccessControlAllowCredentials)))
 			assert.Equal(t, "OPTIONS, POST", string(ctx.Response.Header.Peek(fasthttp.HeaderAccessControlAllowMethods)))
 			assert.Equal(t, "Authorization, DPoP", string(ctx.Response.Header.Peek(fasthttp.HeaderAccessControlAllowHeaders)))
+		})
+	}
+}
+
+func TestHandlerMainCheckSessionRoutes(t *testing.T) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	testCases := []struct {
+		name    string
+		enabled bool
+	}{
+		{"ShouldServeWhenEnabled", true},
+		{"ShouldNotServeWhenDisabled", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{
+				Server: schema.Server{
+					Address:   schema.DefaultServerConfiguration.Address,
+					Endpoints: schema.DefaultServerConfiguration.Endpoints,
+				},
+				Session: schema.Session{
+					Cookies: []schema.SessionCookie{
+						{
+							SessionCookieCommon: schema.SessionCookieCommon{Name: "authelia_session"},
+							Domain:              "example.com",
+							AutheliaURL:         &url.URL{Scheme: "https", Host: "login.example.com"},
+						},
+					},
+				},
+				IdentityProviders: schema.IdentityProviders{
+					OIDC: &schema.IdentityProvidersOpenIDConnect{
+						HMACSecret:        "abcdefghijklmnopqrstuvwxyz1234567890",
+						SessionManagement: schema.IdentityProvidersOpenIDConnectSessionManagement{Enabled: tc.enabled},
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{
+							{ID: "app", RedirectURIs: []string{"https://app.example.org/callback"}},
+						},
+					},
+				},
+			}
+
+			providers := middlewares.NewProvidersBasic()
+			providers.Random = random.NewMathematical()
+			providers.Templates = provider
+			providers.Clock = clock.New()
+			providers.OpenIDConnect, _ = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+			providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+			require.NoError(t, err)
+
+			handler, err := handlerMain(config, providers)
+			require.NoError(t, err)
+
+			iframe := newAssetRequestCtx(fasthttp.MethodGet, oidc.EndpointPathCheckSession, "")
+			iframe.Request.Header.SetHost("login.example.com")
+			handler(iframe)
+
+			origin := newAssetRequestCtx(fasthttp.MethodGet, oidc.EndpointPathCheckSessionOrigin+"?client_id=app&origin=https%3A%2F%2Fapp.example.org", "")
+			origin.Request.Header.SetHost("login.example.com")
+			handler(origin)
+
+			if !tc.enabled {
+				assert.Equal(t, fasthttp.StatusNotFound, iframe.Response.StatusCode())
+				assert.Equal(t, fasthttp.StatusNotFound, origin.Response.StatusCode())
+
+				return
+			}
+
+			assert.Equal(t, fasthttp.StatusOK, iframe.Response.StatusCode())
+			assert.Contains(t, string(iframe.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)), "frame-ancestors *")
+			assert.Empty(t, iframe.Response.Header.Peek(fasthttp.HeaderXFrameOptions))
+			assert.Equal(t, "cross-origin", string(iframe.Response.Header.Peek(fasthttp.HeaderCrossOriginResourcePolicy)))
+			assert.Equal(t, "require-corp", string(iframe.Response.Header.Peek("Cross-Origin-Embedder-Policy")))
+			assert.Empty(t, origin.Response.Header.Peek("Cross-Origin-Embedder-Policy"))
+			assert.Equal(t, "no-store", string(iframe.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+			assert.Contains(t, string(iframe.Response.Body()), "__Host-authelia_session_ua_state")
+
+			assert.Equal(t, fasthttp.StatusNoContent, origin.Response.StatusCode())
+			assert.Equal(t, "DENY", string(origin.Response.Header.Peek(fasthttp.HeaderXFrameOptions)))
+		})
+	}
+}
+
+func newTestHandlerMainSessionManagement(t *testing.T) (config *schema.Configuration, providers middlewares.Providers) {
+	provider, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, provider.LoadTemplatedAssets(assets))
+
+	config = &schema.Configuration{
+		Server: schema.Server{
+			Address:   schema.DefaultServerConfiguration.Address,
+			Endpoints: schema.DefaultServerConfiguration.Endpoints,
+		},
+		Session: schema.Session{
+			Cookies: []schema.SessionCookie{
+				{
+					SessionCookieCommon: schema.SessionCookieCommon{Name: "authelia_session"},
+					Domain:              "example.com",
+					AutheliaURL:         &url.URL{Scheme: "https", Host: "login.example.com"},
+				},
+			},
+		},
+		IdentityProviders: schema.IdentityProviders{
+			OIDC: &schema.IdentityProvidersOpenIDConnect{
+				HMACSecret:        "abcdefghijklmnopqrstuvwxyz1234567890",
+				SessionManagement: schema.IdentityProvidersOpenIDConnectSessionManagement{Enabled: true},
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{ID: "app", RedirectURIs: []string{"https://app.example.org/callback"}},
+				},
+			},
+		},
+	}
+
+	providers = middlewares.NewProvidersBasic()
+	providers.Random = random.NewMathematical()
+	providers.Templates = provider
+	providers.Clock = clock.New()
+	providers.OpenIDConnect, _ = oidc.NewOpenIDConnectProvider(config, nil, provider)
+
+	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
+	require.NoError(t, err)
+
+	return config, providers
+}
+
+func TestHandlerMainShouldOnlyAllowFramingTheCheckSessionIFrame(t *testing.T) {
+	config, providers := newTestHandlerMainSessionManagement(t)
+
+	r, err := newRouterMain(config, providers)
+	require.NoError(t, err)
+
+	param := regexp.MustCompile(`\{[^}]*}`)
+
+	var documents []string
+
+	for _, path := range r.List()[fasthttp.MethodGet] {
+		ctx := newAssetRequestCtx(fasthttp.MethodGet, param.ReplaceAllString(path, "x"), "")
+		ctx.Request.Header.SetHost("login.example.com")
+
+		r.Handler(ctx)
+
+		if !strings.HasPrefix(string(ctx.Response.Header.ContentType()), "text/html") {
+			continue
+		}
+
+		documents = append(documents, path)
+
+		if path == oidc.EndpointPathCheckSession {
+			assert.Empty(t, ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions), path)
+
+			continue
+		}
+
+		assert.Equal(t, "DENY", string(ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions)), path)
+	}
+
+	assert.Contains(t, documents, "/")
+	assert.Contains(t, documents, oidc.EndpointPathCheckSession)
+}
+
+func TestHandlerMainShouldOnlyReplaceUserAgentStateOnFirstPartyRequests(t *testing.T) {
+	config, providers := newTestHandlerMainSessionManagement(t)
+
+	handler, err := handlerMain(config, providers)
+	require.NoError(t, err)
+
+	name := session.UserAgentStateCookieName("authelia_session")
+
+	origin := oidc.EndpointPathCheckSessionOrigin + "?client_id=app&origin=https%3A%2F%2Fapp.example.org"
+
+	testCases := []struct {
+		name     string
+		path     string
+		site     string
+		dest     string
+		expected bool
+	}{
+		{"ShouldIssueOnStateEndpoint", "/api/state", "same-origin", "empty", true},
+		{"ShouldIssueOnStateEndpointUserInitiated", "/api/state", "none", "document", true},
+		{"ShouldNotIssueOnStateEndpointSameSite", "/api/state", "same-site", "empty", false},
+		{"ShouldNotIssueOnStateEndpointSameSiteDocument", "/api/state", "same-site", "document", false},
+		{"ShouldNotIssueOnStateEndpointCrossSite", "/api/state", "cross-site", "empty", false},
+		{"ShouldNotIssueOnStateEndpointSameOriginIFrame", "/api/state", "same-origin", "iframe", false},
+		{"ShouldNotIssueOnStateEndpointWithoutFetchMetadata", "/api/state", "", "", false},
+		{"ShouldNotIssueOnCheckSessionIFrame", oidc.EndpointPathCheckSession, "same-origin", "empty", false},
+		{"ShouldNotIssueOnCheckSessionOrigin", origin, "same-origin", "empty", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := newAssetRequestCtx(fasthttp.MethodGet, tc.path, "")
+			ctx.Request.Header.SetHost("login.example.com")
+
+			if tc.site != "" {
+				ctx.Request.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+
+			if tc.dest != "" {
+				ctx.Request.Header.Set("Sec-Fetch-Dest", tc.dest)
+			}
+
+			ctx.Request.Header.SetCookie(name, "stale")
+
+			handler(ctx)
+
+			assert.Less(t, ctx.Response.StatusCode(), fasthttp.StatusBadRequest)
+
+			cookie := fasthttp.AcquireCookie()
+			defer fasthttp.ReleaseCookie(cookie)
+
+			cookie.SetKey(name)
+
+			assert.Equal(t, tc.expected, ctx.Response.Header.Cookie(cookie))
 		})
 	}
 }

@@ -20,14 +20,16 @@ seo:
 
 ## Introduction
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0], and
-[OpenID Connect Front-Channel Logout 1.0]. Together these allow a client to ask Authelia to log the End-User out, and
-allow Authelia to tell clients that the End-User logged out. [OpenID Connect Session Management 1.0] is not supported.
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0],
+[OpenID Connect Front-Channel Logout 1.0], and [OpenID Connect Session Management 1.0]. Together these allow a client to
+ask Authelia to log the End-User out, allow Authelia to tell clients that the End-User logged out, and allow a client to
+detect that the login state of the End-User changed.
 
 [RP-Initiated Logout](#rp-initiated-logout) and [Back-Channel Logout](#back-channel-logout) are the recommended
-mechanisms. [Front-Channel Logout](#front-channel-logout) relies on the browser loading the client in a third-party
-iframe, which browsers increasingly restrict by blocking third-party cookies, so it is discouraged and should only be
-used when a client doesn't support Back-Channel Logout. See [Recommendations](#recommendations).
+mechanisms. [Front-Channel Logout](#front-channel-logout) and [Session Management](#session-management) rely on the
+browser loading Authelia or the client in a third-party iframe, which browsers increasingly restrict by blocking
+third-party cookies, so they are discouraged and should only be used when a client supports neither of the recommended
+mechanisms. See [Recommendations](#recommendations).
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Each client manages its own session, which Authelia has no control over. These mechanisms notify a client that the
@@ -47,11 +49,12 @@ sent to that client.
 
 The following table summarizes how each mechanism functions:
 
-|                   Mechanism                   | Initiated By  | Delivered By | Requires the Browser | Notifies When a Session Expires |                                Configuration                                | Recommended |
-| :-------------------------------------------: | :-----------: | :----------: | :------------------: | :-----------------------------: | :-------------------------------------------------------------------------: | :---------: |
-|  [RP-Initiated Logout](#rp-initiated-logout)  | Relying Party |   Browser    |         Yes          |              _N/A_              |                         [post_logout_redirect_uris]                         |     Yes     |
-|  [Back-Channel Logout](#back-channel-logout)  |   Authelia    |   Authelia   |          No          |               Yes               | [backchannel_logout_uri], [backchannel_logout][provider backchannel_logout] |     Yes     |
-| [Front-Channel Logout](#front-channel-logout) |   Authelia    |   Browser    |         Yes          |               No                |                          [frontchannel_logout_uri]                          |     No      |
+|                   Mechanism                   | Initiated By  | Delivered By | Requires the Browser |       Notifies When a Session Expires        |                                Configuration                                | Recommended |
+| :-------------------------------------------: | :-----------: | :----------: | :------------------: | :------------------------------------------: | :-------------------------------------------------------------------------: | :---------: |
+|  [RP-Initiated Logout](#rp-initiated-logout)  | Relying Party |   Browser    |         Yes          |                    _N/A_                     |                         [post_logout_redirect_uris]                         |     Yes     |
+|  [Back-Channel Logout](#back-channel-logout)  |   Authelia    |   Authelia   |          No          |                     Yes                      | [backchannel_logout_uri], [backchannel_logout][provider backchannel_logout] |     Yes     |
+| [Front-Channel Logout](#front-channel-logout) |   Authelia    |   Browser    |         Yes          |                      No                      |                          [frontchannel_logout_uri]                          |     No      |
+|   [Session Management](#session-management)   | Relying Party |   Browser    |         Yes          | Not until the browser next reads the session |                            [session_management]                             |     No      |
 
 ### Refresh Tokens
 
@@ -236,6 +239,70 @@ Logout to function, as the placeholder expands to `'none'` when no origins are a
 
 For these reasons [Back-Channel Logout](#back-channel-logout) is recommended instead of Front-Channel Logout.
 
+## Session Management
+
+{{< callout context="caution" title="Discouraged" icon="outline/alert-triangle" >}}
+Session Management is discouraged. It depends on the browser of the End-User loading Authelia in a third-party iframe
+and reading a cookie within it, which browsers that block third-party cookies prevent from functioning, and it doesn't
+report a session which expires or is revoked until the browser next reads the session. Use
+[Back-Channel Logout](#back-channel-logout) to be notified when a session ends, and
+[RP-Initiated Logout](#rp-initiated-logout) to log the End-User out, instead.
+{{< /callout >}}
+
+[OpenID Connect Session Management 1.0] allows a client to detect that the login state of the End-User changed without
+redirecting them. It is not enabled by default, see
+[session_management](../../configuration/identity-providers/openid-connect/provider.md#session_management).
+
+When enabled, authorization responses to requests with the `openid` scope include the `session_state` parameter, unless
+the `redirect_uri` has no host, such as the private-use redirect URI `com.example.app:/callback` of a native
+application, as it has no origin the parameter can be calculated for. The client loads the [Check Session] endpoint in a
+hidden iframe and periodically sends it a message containing the client identifier and the `session_state` separated by
+a space. The iframe responds with one of the following values:
+
+|   Value   |                                                      Meaning                                                       |
+| :-------: | :----------------------------------------------------------------------------------------------------------------: |
+| unchanged |                         The login state is the same as when the `session_state` was issued                         |
+|  changed  | The login state changed, and the client should make an Authorization Request with the `prompt` parameter of `none` |
+|   error   |                                      The login state could not be determined                                       |
+
+A client must treat `error` as the login state being unknown. It must not make another Authorization Request or sign the
+End-User out because of it, as the same response is likely to be received again which leads to a loop.
+
+The Authorization Request with the `prompt` parameter of `none` must be made by redirecting the browser when the client
+is on a different site to Authelia. The session cookie isn't sent when it's made in a hidden iframe on another site, so
+the response is always the `login_required` error even when the End-User is signed in.
+
+The iframe only responds about a client to the origins of the `redirect_uris` registered for that client.
+
+### User Agent State Cookie
+
+The iframe determines the login state from the user agent state cookie, which is issued beside the
+[session cookies](../../configuration/session/introduction.md#same_site-1) and named with the suffix `_ua_state`. It
+holds a keyed hash which changes when the End-User signs in or out. It is always issued with a SameSite value of None and is
+readable by scripts of the Authelia host, as the iframe is loaded by other sites. It can't be used to identify the
+session or the End-User, or to access the session, and it's replaced rather than removed when the End-User signs out.
+
+### Limitations
+
+The following limitations apply:
+
+- A session which expires or is revoked reports `unchanged` until the browser next makes a request which reads the
+  session, such as loading the Authelia portal, as the iframe only reads a cookie in the browser. Loading the iframe
+  doesn't read the session. A request which carries the session cookie updates it unless reading the session fails, for
+  example because the storage is unavailable. A request which doesn't carry the session cookie only updates it when the
+  browser indicates with the `Sec-Fetch-Site` and `Sec-Fetch-Dest` headers that the request was made by the End-User or
+  by Authelia itself and isn't for a frame, as the browser may otherwise have withheld the session cookie. Requests from
+  other sites never carry the session cookie.
+- The cookie read by the iframe expires with the session cookie when the End-User is signed in, or after 30 days when
+  they're signed out. Once it has expired, or been removed, the iframe reports `error` until the browser next makes a
+  request which updates it as described above, which issues it again.
+- Browsers which block third-party cookies report `error` for every client which is on a different site to Authelia.
+- A reverse proxy which adds its own framing headers, such as `X-Frame-Options`, to the responses of Authelia prevents
+  the iframe from loading.
+
+For these reasons [Back-Channel Logout](#back-channel-logout) is recommended instead of Session Management, as it
+doesn't depend on the browser or its cookies.
+
 ## Recommendations
 
 - Configure a [backchannel_logout_uri] for every client which supports it and which Authelia can reach, as it doesn't
@@ -246,6 +313,8 @@ For these reasons [Back-Channel Logout](#back-channel-logout) is recommended ins
 - Avoid [Front-Channel Logout](#front-channel-logout), and only configure a [frontchannel_logout_uri] for a client which
   doesn't support [Back-Channel Logout](#back-channel-logout), accepting that it may not function in browsers which
   block third-party cookies.
+- Leave [session_management] disabled unless a client requires it and supports neither of the recommended mechanisms,
+  as it may not function in browsers which block third-party cookies.
 - Use the [online_access](openid-connect-1.0-claims.md#online_access) scope rather than the `offline_access` scope for
   clients which should lose access when the End-User logs out.
 - Keep the lifespans of Access Tokens and ID Tokens short, as they remain valid after the session ends, see
@@ -255,13 +324,14 @@ For these reasons [Back-Channel Logout](#back-channel-logout) is recommended ins
 
 The following provider discovery metadata relates to this functionality:
 
-|                Attribute                |           Value            |
-| :-------------------------------------: | :------------------------: |
-|         `end_session_endpoint`          | The [End Session] endpoint |
-|     `backchannel_logout_supported`      |           `true`           |
-| `backchannel_logout_session_supported`  |           `true`           |
-|     `frontchannel_logout_supported`     |           `true`           |
-| `frontchannel_logout_session_supported` |           `true`           |
+|                Attribute                |                                  Value                                  |
+| :-------------------------------------: | :---------------------------------------------------------------------: |
+|         `end_session_endpoint`          |                       The [End Session] endpoint                        |
+|     `backchannel_logout_supported`      |                                 `true`                                  |
+| `backchannel_logout_session_supported`  |                                 `true`                                  |
+|     `frontchannel_logout_supported`     |                                 `true`                                  |
+| `frontchannel_logout_session_supported` |                                 `true`                                  |
+|         `check_session_iframe`          | The [Check Session] endpoint, only when [session_management] is enabled |
 
 See the [Discoverable Endpoints](introduction.md#discoverable-endpoints) for the paths of the endpoints.
 
@@ -270,8 +340,10 @@ See the [Discoverable Endpoints](introduction.md#discoverable-endpoints) for the
 [OpenID Connect Front-Channel Logout 1.0]: https://openid.net/specs/openid-connect-frontchannel-1_0.html
 [OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
 [End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
+[Check Session]: https://openid.net/specs/openid-connect-session-1_0.html#OPiframe
 [post_logout_redirect_uris]: ../../configuration/identity-providers/openid-connect/clients.md#post_logout_redirect_uris
 [backchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#backchannel_logout_uri
 [frontchannel_logout_uri]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_uri
 [frontchannel_logout_session_required]: ../../configuration/identity-providers/openid-connect/clients.md#frontchannel_logout_session_required
 [provider backchannel_logout]: ../../configuration/identity-providers/openid-connect/provider.md#backchannel_logout
+[session_management]: ../../configuration/identity-providers/openid-connect/provider.md#session_management
