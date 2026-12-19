@@ -183,6 +183,7 @@ func TestOAuth2AuthorizationPOSTFlow(t *testing.T) {
 			setupTestOIDCSessionStore(t, mock)
 			setupTestOIDCConsentStore(t, mock)
 			setupTestOIDCSubjectStore(t, mock)
+			setupTestOIDCSessionIDStore(t, mock)
 			setupTestOIDCUserDetails(t, mock)
 			setupTestOIDCPARStore(t, mock)
 
