@@ -27,10 +27,12 @@ seo:
 officially support any plugin that supports this though we don't specifically prevent such plugins working and there may
 be plugins that work fine provided they support the forward authentication specification correctly.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Get started
 
@@ -52,13 +54,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 [Caddy] by default doesn't trust any other proxies and removes potentially fabricated headers that are likely to lead
 to security issues, and it is difficult to configure this incorrectly. This is an important security feature that is
@@ -196,8 +202,10 @@ nextcloud.{{< sitevar name="domain" nojs="example.com" >}} {
 
 #### Subpath
 
-_**Important:** In order to use a subpath, you must also update your Authelia
-[server address configuration](../../configuration/miscellaneous/server.md#address) to listen on the new endpoint._
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+In order to use a subpath, you must also update your Authelia
+[server address configuration](../../configuration/miscellaneous/server.md#address) to listen on the new endpoint.
+{{< /callout >}}
 
 {{< details "Caddyfile" >}}
 
@@ -257,7 +265,9 @@ nextcloud.{{< sitevar name="domain" nojs="example.com" >}} {
 The advanced example allows for more flexible customization, however the [basic example](#basic-examples) should be
 preferred in _most_ situations. If you are unsure of what you're doing please don't use this method.
 
-_**Important:** Making a mistake when configuring the advanced example could lead to authentication bypass or errors._
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+Making a mistake when configuring the advanced example could lead to authentication bypass or errors.
+{{< /callout >}}
 
 {{< details "Caddyfile" >}}
 

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Docmost'
+      version: 'v0.22.2'
+      url: 'https://github.com/docmost/docmost/releases/tag/v0.22.2'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,23 +34,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Docmost]
-  - [v0.22.2](https://github.com/docmost/docmost/releases/tag/v0.22.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://docmost.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `docmost`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -113,6 +122,5 @@ To configure [Docmost] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
 - [Docmost OIDC Authentication Documentation](https://docmost.com/docs/user-guide/authentication/oidc)
 
 [Docmost]: https://docmost.com/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

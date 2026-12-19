@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Monitoring'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Pulse'
+      version: 'v6.7.0'
+      url: 'https://github.com/rcourtman/Pulse/releases/tag/v6.7.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Pulse]
-  - [v6.7.0](https://github.com/rcourtman/Pulse/releases/tag/v6.7.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://pulse.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -45,6 +52,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `pulse`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -158,7 +167,6 @@ To configure [Pulse] to utilize Authelia as an [OpenID Connect 1.0] Provider, us
 - [Pulse OIDC Single Sign-On Documentation](https://github.com/rcourtman/Pulse/blob/main/docs/OIDC.md)
 - [Pulse Configuration Documentation](https://github.com/rcourtman/Pulse/blob/main/docs/CONFIGURATION.md)
 
-[Authelia]: https://www.authelia.com
 [Pulse]: https://github.com/rcourtman/Pulse
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

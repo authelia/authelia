@@ -27,7 +27,11 @@
 					</ol>
 				</nav>
 			{{ end }}
+			{{ if .Params.client -}}
+			{{ partial "authelia/client-header" . -}}
+			{{ else -}}
 			<h1>{{ .Title }}</h1>
+			{{ end -}}
 
 			{{ partial "authelia/support" . -}}
 			{{ with .Params.lead }}

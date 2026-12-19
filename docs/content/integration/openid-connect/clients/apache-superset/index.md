@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Apache Superset'
+      version: 'v6.1.0'
+      url: 'https://github.com/apache/superset/releases/tag/6.1.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Apache Superset]
-  - [v6.1.0](https://github.com/apache/superset/releases/tag/6.1.0)
-
 {{% oidc-common bugs="client-credentials-encoding" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://superset.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
@@ -46,6 +53,8 @@ This example makes the following assumptions:
 - **Groups:**
   - `superset-admins`: Users in this group are assigned the `Admin` role.
   - `superset-users`: Users in this group are assigned the `Gamma` role.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -151,7 +160,6 @@ OAUTH_PROVIDERS = [
 
 - [Apache Superset Custom OAuth2 Configuration Documentation](https://superset.apache.org/docs/configuration/configuring-superset#custom-oauth2-configuration)
 
-[Authelia]: https://www.authelia.com
 [Apache Superset]: https://superset.apache.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

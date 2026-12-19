@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.8'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.8'
+    - name: 'Wiki.js'
+      version: 'v2.5.301'
+      url: 'https://github.com/requarks/wiki/releases/tag/v2.5.301'
+logo: ~
 aliases:
   - '/integration/openid-connect/wikijs/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.8](https://github.com/authelia/authelia/releases/tag/v4.38.8)
-- [Wiki.js]
-  - [v2.5.301](https://github.com/requarks/wiki/releases/tag/v2.5.301)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://wiki.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `wikijs`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -118,6 +127,5 @@ To configure [Wiki.js] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
 - [Wiki.js Authentication Guide](https://docs.requarks.io/auth)
 
 [Wiki.js]: https://js.wiki/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

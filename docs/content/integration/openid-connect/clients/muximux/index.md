@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Muximux'
+      version: 'v3.7.2'
+      url: 'https://github.com/mescon/Muximux/releases/tag/v3.7.2'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Muximux]
-  - [v3.7.2](https://github.com/mescon/Muximux/releases/tag/v3.7.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://muximux.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `muximux`
 - **Client Secret:** `insecure_secret`
 - **Administrator Group:** `muximux-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -161,7 +170,6 @@ services:
 - [Muximux Authentication Documentation](https://github.com/mescon/Muximux/blob/main/docs/wiki/authentication.md)
 - [Muximux Authelia Documentation](https://github.com/mescon/Muximux/blob/main/docs/wiki/forward-auth-authelia.md)
 
-[Authelia]: https://www.authelia.com
 [Muximux]: https://github.com/mescon/Muximux
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

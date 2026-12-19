@@ -22,10 +22,12 @@ seo:
 
 [Skipper] is probably supported by **Authelia**.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## UNDER CONSTRUCTION
 
@@ -48,13 +50,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 ## Assumptions and Adaptation
 

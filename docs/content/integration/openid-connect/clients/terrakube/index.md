@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.18'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.18'
+    - name: 'Terrakube'
+      version: 'v2.24.1'
+      url: 'https://github.com/AzBuilder/terrakube/releases/tag/2.24.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/terrakube/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.18](https://github.com/authelia/authelia/releases/tag/v4.38.18)
-- [Terrakube]
-  - [v2.24.1](https://github.com/AzBuilder/terrakube/releases/tag/2.24.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://terrakube.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `terrakube`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -119,7 +128,6 @@ connectors:
 
 - [Terrakube Documentation](https://docs.terrakube.io/)
 
-[Authelia]: https://www.authelia.com
 [Terrakube]: https://terrakube.io/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

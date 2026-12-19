@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Infisical'
+      version: 'v0.167.8'
+      url: 'https://github.com/Infisical/infisical/releases/tag/v0.167.8'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Infisical]
-  - [v0.167.8](https://github.com/Infisical/infisical/releases/tag/v0.167.8)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://infisical.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -42,6 +49,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `infisical`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -123,7 +132,6 @@ To configure [Infisical] to utilize Authelia as an [OpenID Connect 1.0] Provider
 - [Infisical Email Domain Verification Documentation](https://infisical.com/docs/documentation/platform/email-domain)
 - [Infisical Environment Variables Documentation](https://infisical.com/docs/self-hosting/configuration/envars)
 
-[Authelia]: https://www.authelia.com
 [Infisical]: https://infisical.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

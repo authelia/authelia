@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'PLANKA'
+      version: 'v2.1.1'
+      url: 'https://github.com/plankanban/planka/releases/tag/2.1.1'
+logo: ~
 support:
   level: community
   versions: true
@@ -21,13 +33,6 @@ seo:
   canonical: "" # custom canonical URL (optional)
   noindex: false # false (default) or true
 ---
-
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [PLANKA]
-  - [v2.1.1](https://github.com/plankanban/planka/releases/tag/2.1.1)
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Starting with [v2.2.0](https://github.com/plankanban/planka/releases/tag/v2.2.0) OpenID Connect 1.0 single sign-on
@@ -41,6 +46,8 @@ guide was tested with the last Community edition release which included OpenID C
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://planka.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
     `https://planka.{{< sitevar name="domain" nojs="example.com" >}}/oidc-callback`.
@@ -49,6 +56,8 @@ This example makes the following assumptions:
 - **Client ID:** `planka`
 - **Client Secret:** `insecure_secret`
 - **Administrator Group:** `planka-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -136,7 +145,6 @@ To disable local authentication and only allow single sign-on, additionally set 
 - [PLANKA OIDC Example Configuration](https://github.com/plankanban/planka/blob/2.1.1/server/.env.sample)
 - [PLANKA Pro](https://planka.app/pro)
 
-[Authelia]: https://www.authelia.com
 [PLANKA]: https://planka.app/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

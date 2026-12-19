@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Velociraptor'
+      version: 'v0.77.3'
+      url: 'https://github.com/Velocidex/velociraptor/releases/tag/v0.77.3'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Velociraptor]
-  - [v0.77.3](https://github.com/Velocidex/velociraptor/releases/tag/v0.77.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://velociraptor.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **OIDC Name:** `Authelia`
   - This value is part of the redirect URI. If you change this value, you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -108,7 +117,6 @@ GUI:
 - [Velociraptor GUI Authenticator Configuration Reference](https://docs.velociraptor.app/docs/deployment/references/#GUI.authenticator)
 - [Velociraptor Security Configuration Documentation](https://docs.velociraptor.app/docs/deployment/security/#authentication)
 
-[Authelia]: https://www.authelia.com
 [Velociraptor]: https://docs.velociraptor.app/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

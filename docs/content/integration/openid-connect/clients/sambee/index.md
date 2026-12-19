@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.20'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.20'
+    - name: 'Sambee'
+      version: 'v0.9.37'
+      url: 'https://github.com/helgeklein/sambee/releases/tag/v0.9.37'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,23 +35,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.20](https://github.com/authelia/authelia/releases/tag/v4.39.20)
-- [Sambee]
-  - [v0.9.37](https://github.com/helgeklein/sambee/releases/tag/v0.9.37)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://sambee.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `sambee`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -120,7 +129,6 @@ To configure [Sambee] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 - [Sambee: OpenID Connect Authentication Setup](https://sambee.net/docs/admin-guide/authentication/openid-connect-authentication-setup/)
 - [Helge Klein: Samba & SMB Web Access Through Sambee With Automatic HTTPS & OIDC SSO](https://helgeklein.com/blog/samba-smb-web-access-through-sambee-with-automatic-https-oidc-sso/)
 
-[Authelia]: https://www.authelia.com
 [Sambee]: https://sambee.net/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -1,0 +1,145 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+// Documentation variables panel (layouts/_shortcodes/sitevar-preferences.html).
+.au-sitevars {
+  --bs-offcanvas-width: 100%;
+  --bs-offcanvas-bg: var(--au-bg);
+  --bs-offcanvas-color: var(--au-ink);
+
+  @include media-breakpoint-up(sm) {
+    --bs-offcanvas-width: 380px;
+  }
+
+  border-left: 1px solid var(--au-border);
+
+  .offcanvas-header {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--au-border);
+  }
+
+  .offcanvas-title {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--au-heading);
+  }
+
+  .offcanvas-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 20px;
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  legend {
+    margin-bottom: 2px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--au-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .form-label {
+    margin-bottom: 4px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--au-ink);
+  }
+
+  .form-control {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.875rem;
+    color: var(--au-ink);
+    background: var(--au-bg);
+    border-color: var(--au-border);
+  }
+
+  .form-control:focus {
+    border-color: var(--au-primary);
+    box-shadow: 0 0 0 0.2rem rgb(42 115 204 / 25%);
+  }
+
+  .form-text {
+    margin-top: 4px;
+    font-size: 0.8125rem;
+    color: var(--au-muted);
+  }
+
+  .form-check {
+    min-height: 0;
+    padding-top: 30px;
+    margin: 0;
+  }
+}
+
+.au-sitevars-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+
+  .offcanvas-body {
+    flex: 1 1 auto;
+  }
+}
+
+.au-sitevars-note {
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--au-muted);
+  background: var(--au-note-bg);
+  border: 1px solid var(--au-note-border);
+  border-radius: 8px;
+}
+
+.au-sitevars-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.au-sitevars-url {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--au-muted);
+
+  output {
+    font-family: var(--bs-font-monospace);
+    color: var(--au-ink);
+    overflow-wrap: anywhere;
+  }
+}
+
+.au-sitevars-footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 20px;
+  background: var(--au-bg);
+  border-top: 1px solid var(--au-border);
+
+  #site-variables-reset {
+    padding-left: 0;
+    color: var(--au-muted);
+  }
+}
+
+// Doks blurs every backdrop; this one stays clear so the live preview is visible, and the page scrolls behind it.
+.au-sitevars-open .offcanvas-backdrop.show {
+  background: rgb(0 0 0 / 8%);
+  backdrop-filter: none;
+}

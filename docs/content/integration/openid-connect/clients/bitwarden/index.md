@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Bitwarden'
+      version: 'v2025.7.3'
+      url: 'https://github.com/bitwarden/server/releases/tag/v2025.7.3'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,23 +35,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Bitwarden]
-  - [v2025.7.3](https://github.com/bitwarden/server/releases/tag/v2025.7.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://bitwarden.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `bitwarden`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 {{< callout context="tip" title="Did you know?" icon="outline/rocket" >}}
 This setup assumes you're using the self-hosted version of Bitwarden. If you're using the SaaS version the `redirect_uris` are either
@@ -118,7 +127,6 @@ To configure [Bitwarden] to utilize Authelia as an [OpenID Connect 1.0] Provider
 
 - [Bitwarden - Generic OIDC](https://bitwarden.com/help/configure-sso-oidc)
 
-[Authelia]: https://www.authelia.com
 [Bitwarden]: https://bitwarden.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

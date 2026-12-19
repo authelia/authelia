@@ -11,6 +11,31 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: true
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.9'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.9'
+    - name: 'Nextcloud'
+      version: 'v31.0.5'
+      url: 'https://github.com/nextcloud/server/releases/tag/v31.0.5'
+      group: 'OpenID Connect Login app'
+    - name: 'oidc_login'
+      version: 'v3.2.2'
+      url: 'https://github.com/pulsejet/nextcloud-oidc-login/releases/tag/v3.2.2'
+      group: 'OpenID Connect Login app'
+    - name: 'Nextcloud'
+      version: 'v31.0.8'
+      url: 'https://github.com/nextcloud/server/releases/tag/v31.0.8'
+      group: 'OpenID Connect user backend app'
+    - name: 'user_oidc'
+      version: 'v8.0.0'
+      url: 'https://apps.nextcloud.com/apps/user_oidc/releases?platform=31#31'
+      group: 'OpenID Connect user backend app'
+logo: ~
 aliases:
   - '/integration/openid-connect/nextcloud/'
 support:
@@ -24,28 +49,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.9](https://github.com/authelia/authelia/releases/tag/v4.39.9)
-- Application:
-  - [Nextcloud OpenID Connect Login app]:
-    - Nextcloud [v31.0.5](https://github.com/nextcloud/server/releases/tag/v31.0.5)
-    - App [v3.2.2](https://github.com/pulsejet/nextcloud-oidc-login/releases/tag/v3.2.2) ([see also](https://apps.nextcloud.com/apps/oidc_login/releases?platform=31#31))
-  - [Nextcloud OpenID Connect user backend app]:
-    - Nextcloud [v31.0.8](https://github.com/nextcloud/server/releases/tag/v31.0.8)
-    - App [v8.0.0](https://apps.nextcloud.com/apps/user_oidc/releases?platform=31#31)
-
 {{% oidc-common %}}
 
 ## Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://nextcloud.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `nextcloud`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -274,7 +291,6 @@ To configure [Nextcloud] and the [Nextcloud OpenID Connect user backend app] to 
 - [Nextcloud OpenID Connect user backend app]
   - [Documentation](https://github.com/nextcloud/user_oidc)
 
-[Authelia]: https://www.authelia.com
 [Nextcloud]: https://nextcloud.com/
 [Nextcloud OpenID Connect Login app]: https://apps.nextcloud.com/apps/oidc_login
 [Nextcloud OpenID Connect user backend app]: https://apps.nextcloud.com/apps/user_oidc

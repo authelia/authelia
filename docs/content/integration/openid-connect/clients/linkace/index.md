@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.18'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.18'
+    - name: 'LinkAce'
+      version: 'v2.4.2'
+      url: 'https://github.com/Kovah/LinkAce/releases/tag/v2.4.2'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,23 +35,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.18](https://github.com/authelia/authelia/releases/tag/v4.38.18)
-- [LinkAce]
-  - [v2.4.2](https://github.com/Kovah/LinkAce/releases/tag/v2.4.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://linkace.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `linkace`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -118,7 +127,6 @@ services:
 
 - [LinkAce OIDC documentation](https://www.linkace.org/docs/v2/configuration/sso-oauth-oidc/)
 
-[Authelia]: https://www.authelia.com
 [LinkAce]: https://www.linkace.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

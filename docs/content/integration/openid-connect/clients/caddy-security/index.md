@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Access proxies'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Caddy Security'
+      version: 'v1.6.2'
+      url: 'https://github.com/greenpau/caddy-security/releases/tag/v1.6.2'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Caddy Security]
-  - [v1.6.2](https://github.com/greenpau/caddy-security/releases/tag/v1.6.2)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://caddy-security.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -46,6 +53,8 @@ This example makes the following assumptions:
   - This option determines the redirect URI in the format of
     `https://caddy-security.{{< sitevar name="domain" nojs="example.com" >}}/auth/oauth2/<realm>/authorization-code-callback`.
     This means if you change this value, you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -173,7 +182,6 @@ JWT_SHARED_KEY=a-long-random-shared-key
 
 - [Caddy Security Generic OAuth 2.0 / OpenID Connect Documentation](https://docs.authcrunch.com/docs/authenticate/oauth/backend-oauth2-0000-generic)
 
-[Authelia]: https://www.authelia.com
 [Caddy]: https://caddyserver.com/
 [Caddy Security]: https://github.com/greenpau/caddy-security
 [OpenID Connect 1.0]: ../../introduction.md

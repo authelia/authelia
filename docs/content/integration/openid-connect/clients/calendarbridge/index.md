@@ -11,6 +11,15 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Cloud and SaaS'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,21 +31,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [CalendarBridge]
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `calendarbridge`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -111,7 +118,6 @@ Authelia mandatory for every user on the selected domain.
 - [CalendarBridge Configuring Single Sign-On Documentation](https://help.calendarbridge.com/group-admin-docs/configuring-sso/)
 - [CalendarBridge Managing Authorized Domains Documentation](https://help.calendarbridge.com/group-admin-docs/managing-authorized-domains/)
 
-[Authelia]: https://www.authelia.com
 [CalendarBridge]: https://calendarbridge.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.17'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.17'
+    - name: 'Jellysweep'
+      version: 'v0.14.0'
+      url: 'https://github.com/jon4hz/jellysweep/releases/tag/v0.14.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,23 +34,20 @@ seo:
   noindex: false
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.17](https://github.com/authelia/authelia/releases/tag/v4.38.17)
-- [Jellysweep]
-  - [v0.14.0](https://github.com/jon4hz/jellysweep/releases/tag/v0.14.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://jellysweep.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `jellysweep`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -119,7 +128,6 @@ then utilize that policy as the [client authorization policy](../../../../config
 
 - [Jellysweep OIDC Documentation](https://github.com/jon4hz/jellysweep/blob/main/README.md#oidcsso-authentication)
 
-[Authelia]: https://www.authelia.com
 [Jellysweep]: https://github.com/jon4hz/jellysweep
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

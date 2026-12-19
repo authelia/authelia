@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Directus'
+      version: 'v12.6.1'
+      url: 'https://github.com/directus/directus/releases/tag/v12.6.1'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Directus]
-  - [v12.6.1](https://github.com/directus/directus/releases/tag/v12.6.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://directus.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -45,6 +52,8 @@ This example makes the following assumptions:
 - **Provider Name:** `authelia`
   - This option determines the redirect URI and the environment variable names. This means if you change this value,
     you need to update the redirect URI and the environment variable names.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -135,7 +144,6 @@ instead of replacing it. Users registered automatically are assigned the role co
 - [Directus Auth and SSO Configuration Documentation](https://directus.com/docs/configuration/auth-sso)
 - [Directus Single Sign-On Documentation](https://directus.com/docs/guides/auth/sso)
 
-[Authelia]: https://www.authelia.com
 [Directus]: https://directus.io/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

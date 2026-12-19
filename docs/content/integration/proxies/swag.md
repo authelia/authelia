@@ -23,10 +23,12 @@ seo:
 [SWAG] is a reverse proxy supported by **Authelia**. It's an [NGINX] proxy container with bundled configurations to make
 your life easier.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Introduction
 
@@ -56,8 +58,10 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
 To configure trusted proxies for [SWAG] see the [NGINX] section on [Trusted Proxies](nginx.md#trusted-proxies-and-integration-security).
 Adapting this to [SWAG] is beyond the scope of this documentation.
@@ -66,7 +70,7 @@ Adapting this to [SWAG] is beyond the scope of this documentation.
 If the OpenID Connect 1.0 Provider [Mutual-TLS](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
 removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
 Mutual-TLS host. See the [SWAG](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#swag) section of the Mutual-TLS integration guide.
-The configuration bundled with [SWAG] doesn't remove the `SSL-Client-Cert` header used by the `nginx`
+The configuration bundled with [SWAG](https://docs.linuxserver.io/general/swag) doesn't remove the `SSL-Client-Cert` header used by the `nginx`
 implementation.
 {{< /callout >}}
 
@@ -178,11 +182,11 @@ There are two configuration options for [SWAG]. The recommended option is
 ### Option 1: Using the Default Configuration
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-The configuration bundled with [SWAG] uses the `$http_host` variable to construct the `X-Original-URL` header and the
+The configuration bundled with [SWAG](https://docs.linuxserver.io/general/swag) uses the `$http_host` variable to construct the `X-Original-URL` header and the
 redirection URL. This variable is empty when clients use HTTP/3, which prevents Authelia from determining the URL of the
 request. If you enable HTTP/3 (i.e. the `listen 443 quic;` directives) you should use
-[Option 2](#option-2-using-the-authelia-supplementary-configuration-snippets), which requires [NGINX] 1.29.8 or newer,
-until [SWAG] includes a fix for this.
+[Option 2](#option-2-using-the-authelia-supplementary-configuration-snippets), which requires [NGINX](https://www.nginx.com/) 1.29.8 or newer,
+until [SWAG](https://docs.linuxserver.io/general/swag) includes a fix for this.
 {{< /callout >}}
 
 #### Configure Authelia Site Configuration

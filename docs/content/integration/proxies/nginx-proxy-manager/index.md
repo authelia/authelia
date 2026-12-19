@@ -22,10 +22,12 @@ seo:
 
 [NGINX Proxy Manager] is supported by **Authelia**. It's a [NGINX] proxy with a configuration UI.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Get started
 
@@ -39,8 +41,10 @@ bootstrapping _Authelia_.
 
 ## Trusted Proxies
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](../forwarded-headers/index.md) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
 To configure trusted proxies for [NGINX Proxy Manager] see the [NGINX] section on
 [Trusted Proxies](../nginx.md#trusted-proxies-and-integration-security). Adapting this to [NGINX Proxy Manager] is beyond the scope of
@@ -50,7 +54,7 @@ this documentation.
 If the OpenID Connect 1.0 Provider [Mutual-TLS](../../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) functionality is used, the client certificate headers must be
 removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
 Mutual-TLS host. See the [NGINX Proxy Manager](../../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#nginx-proxy-manager) section of the Mutual-TLS integration guide.
-The `location` blocks which [NGINX Proxy Manager] generates itself don't remove the `SSL-Client-Cert` header used by
+The `location` blocks which [NGINX Proxy Manager](https://nginxproxymanager.com/) generates itself don't remove the `SSL-Client-Cert` header used by
 the `nginx` implementation.
 {{< /callout >}}
 
@@ -151,8 +155,10 @@ services:
 
 ### Assumptions
 
-_**Important:** Our examples make assumptions about your configuration. These assumptions represent sections that
-either most likely require an adjustment, or may require an adjustment if you're not configuring it in the same way._
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+Our examples make assumptions about your configuration. These assumptions represent sections that
+either most likely require an adjustment, or may require an adjustment if you're not configuring it in the same way.
+{{< /callout >}}
 
 - The domain for Authelia is `{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}` which should be adjusted in all examples and snippets to your actual
   domain.

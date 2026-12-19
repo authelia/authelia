@@ -55,6 +55,10 @@ const purgecss = purgeCSSPlugin({
       "not-content",
       "copy",
       "btn-copy",
+      "is-active",
+      "is-hidden",
+      "is-on",
+      "au-sitevars-open", // site-variables.js
     ],
     greedy: [/^DocSearch/, /^chroma$/], // chroma: Hugo stats omit highlighted token classes
   },

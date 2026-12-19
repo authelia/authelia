@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Xen Orchestra'
+      version: 'v5.105'
+      url: 'https://xen-orchestra.com/blog/xen-orchestra-5-105/'
+logo: ~
 aliases:
   - '/integration/openid-connect/xen-orchestra/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Xen Orchestra]
-  - [v5.105](https://xen-orchestra.com/blog/xen-orchestra-5-105/)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://xen-orchestra.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `xen-orchestra`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -109,6 +118,5 @@ To configure [Xen Orchestra] to utilize Authelia as an [OpenID Connect 1.0] Prov
 - [Xen Orchestra OpenID Connect Guide](https://docs.xen-orchestra.com/users#openid-connect)
 
 [Xen Orchestra]: https://xen-orchestra.com/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

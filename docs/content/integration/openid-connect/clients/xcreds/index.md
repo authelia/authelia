@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'XCreds'
+      version: 'v5.9'
+      url: 'https://github.com/twocanoes/xcreds/releases/tag/tag-5.9%289148%29'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [XCreds]
-  - [v5.9](https://github.com/twocanoes/xcreds/releases/tag/tag-5.9%289148%29)
-
 {{% oidc-common bugs="client-credentials-encoding,claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `xcreds`
@@ -41,6 +48,8 @@ This example makes the following assumptions:
 - **Redirect URI:** `https://127.0.0.1/xcreds`
   - This value is intercepted by [XCreds] and is never actually requested, it must however match the `redirectURI`
     preference.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -130,7 +139,6 @@ solution or by navigating to `System Settings` > `General` > `Device Management`
 - [XCreds Admin Guide](https://twocanoes.com/knowledge-base/xcreds-admin-guide/)
 - [XCreds Identity Provider Integration Guide](https://twocanoes.com/knowledge-base/xcreds-identity-provider-integration-guide/)
 
-[Authelia]: https://www.authelia.com
 [XCreds]: https://twocanoes.com/products/mac/xcreds/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

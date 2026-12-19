@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Chat and social'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Synapse'
+      version: 'v1.145.0'
+      url: 'https://github.com/element-hq/synapse/releases/tag/v1.145.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/synapse/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Synapse]
-  - [v1.145.0](https://github.com/element-hq/synapse/releases/tag/v1.145.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://synapse.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `synapse`
 - **Client Secret:** `insecure_secret`
 - **Groups:** the `synapse-users` group exists and only members of this group are expected to be able to use Synapse.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -135,7 +144,6 @@ oidc_providers:
 
 - [Synapse OpenID Connect Authentication Documentation](https://element-hq.github.io/synapse/latest/openid.html)
 
-[Authelia]: https://www.authelia.com
 [Synapse]: https://github.com/element-hq/synapse
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

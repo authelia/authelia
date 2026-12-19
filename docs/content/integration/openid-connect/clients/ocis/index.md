@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'ownCloud Infinite Scale'
+      version: 'v4.0.5'
+      url: 'https://github.com/owncloud/ocis/releases/tag/v4.0.5'
+logo: ~
 aliases:
   - '/integration/openid-connect/ocis/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [ownCloud Infinite Scale]
-  - [v4.0.5](https://github.com/owncloud/ocis/releases/tag/v4.0.5)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://owncloud.{{< sitevar name="domain" nojs="example.com" >}}`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}`
@@ -45,6 +52,8 @@ This example makes the following assumptions:
 - **Client Secret:**
   - Web Application: `insecure_secret`
   - Other Clients: the values of the other clients are static for compatibility with the native app
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -223,7 +232,6 @@ services:
 - [ownCloud Infinite Scale]
 - [ownCloud Infinite Scale IDP Service Configuration Documentation](https://doc.owncloud.com/ocis/next/deployment/services/s-list/idp.html)
 
-[Authelia]: https://www.authelia.com
 [ownCloud Infinite Scale]: https://owncloud.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

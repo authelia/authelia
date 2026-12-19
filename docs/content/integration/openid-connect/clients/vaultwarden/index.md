@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: true
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Vaultwarden'
+      version: '1.35.0'
+      url: 'https://github.com/dani-garcia/vaultwarden/releases/tag/1.35.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/vaultwarden/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Vaultwarden]
-  - [1.35.0](https://github.com/dani-garcia/vaultwarden/releases/tag/1.35.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://vault.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `vaultwarden`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -170,7 +179,6 @@ SSO_ROLES_TOKEN_PATH=/vaultwarden_roles
 - [Vaultwarden SSO using OpenID Connect](https://github.com/dani-garcia/vaultwarden/wiki/Enabling-SSO-support-using-OpenId-Connect)
 - [OIDCWarden SSO using OpenID Connect](https://github.com/Timshel/OIDCWarden/blob/main/SSO.md)
 
-[Authelia]: https://www.authelia.com
 [Vaultwarden]: https://github.com/dani-garcia/vaultwarden
 [OIDCWarden]: https://github.com/Timshel/OIDCWarden
 [OpenID Connect 1.0]: ../../introduction.md

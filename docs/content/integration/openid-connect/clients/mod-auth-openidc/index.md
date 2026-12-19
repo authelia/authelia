@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Access proxies'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'mod_auth_openidc'
+      version: 'v2.4.20.4'
+      url: 'https://github.com/OpenIDC/mod_auth_openidc/releases/tag/v2.4.20.4'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [mod_auth_openidc]
-  - [v2.4.20.4](https://github.com/OpenIDC/mod_auth_openidc/releases/tag/v2.4.20.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://app.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This is the site served by the [Apache HTTP Server] which is protected by [mod_auth_openidc].
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `mod-auth-openidc`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -127,7 +136,6 @@ as `Require claim groups:admins`.
 - [mod_auth_openidc Documentation](https://github.com/OpenIDC/mod_auth_openidc/wiki)
 - [mod_auth_openidc Configuration Reference](https://github.com/OpenIDC/mod_auth_openidc/blob/master/auth_openidc.conf)
 
-[Authelia]: https://www.authelia.com
 [mod_auth_openidc]: https://github.com/OpenIDC/mod_auth_openidc
 [Apache HTTP Server]: https://httpd.apache.org/
 [OpenID Connect 1.0]: ../../introduction.md

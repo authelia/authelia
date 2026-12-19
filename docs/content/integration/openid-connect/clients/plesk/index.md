@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Plesk'
+      version: 'v18.0.69'
+      url: 'https://docs.plesk.com/release-notes/obsidian/change-log/#plesk-18069'
+logo: ~
 aliases:
   - '/integration/openid-connect/plesk/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Plesk]
-  - [v18.0.69](https://docs.plesk.com/release-notes/obsidian/change-log/#plesk-18069)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://plesk.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `plesk`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -121,7 +130,6 @@ To configure [Plesk] to utilize Authelia as an [OpenID Connect 1.0] Provider, us
 
 - [OAuth login Extension]
 
-[Authelia]: https://www.authelia.com
 [Plesk]: https://www.plesk.com
 [OAuth login Extension]: https://www.plesk.com/extensions/oauth/
 [OpenID Connect 1.0]: ../../introduction.md

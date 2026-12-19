@@ -85,6 +85,8 @@ path.
 
 #### Examples
 
+<div class="au-columns">
+
 ```yaml {title="configuration.yml"}
 server:
   address: 'tcp://127.0.0.1:{{< sitevar name="port" nojs="9091" >}}/'
@@ -105,6 +107,8 @@ server:
 server:
   address: fd://3
 ```
+
+</div>
 
 ### asset_path
 
@@ -140,6 +144,15 @@ guide provided a self-signed certificate is fit for purpose. If a self-signed ce
 the scope of the documentation and if it is not fit for purpose we instead recommend generating a certificate signing
 request or obtaining a certificate signed by one of the many ACME certificate providers. Methods to achieve this are
 beyond the scope of this guide.
+
+{{< card-grid >}}
+{{< link-card title="key" description="The private key for TLS connections." href="#key" >}}
+{{< link-card title="certificate" description="The public certificate for TLS connections." href="#certificate" >}}
+{{< /card-grid >}}
+{{< card-grid >}}
+{{< link-card title="client_certificates" description="Certificates used to authenticate clients (mutual TLS)." href="#client_certificates" >}}
+{{< link-card title="client_authentication" description="The client certificate authentication policy." href="#client_authentication" >}}
+{{< /card-grid >}}
 
 #### key
 

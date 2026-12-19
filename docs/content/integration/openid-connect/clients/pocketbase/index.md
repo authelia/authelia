@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'PocketBase'
+      version: 'v0.27.1'
+      url: 'https://github.com/pocketbase/pocketbase/releases/tag/v0.27.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/pocketbase/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [PocketBase]
-  - [v0.27.1](https://github.com/pocketbase/pocketbase/releases/tag/v0.27.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://pocketbase.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `pocketbase`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -109,7 +118,6 @@ To configure [PocketBase] to utilize Authelia as an [OpenID Connect 1.0] Provide
 
 - [PocketBase OAuth Documentation](https://pocketbase.io/docs/authentication/#oauth2-integration)
 
-[Authelia]: https://www.authelia.com
 [PocketBase]: https://pocketbase.io
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

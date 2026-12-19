@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Gokapi'
+      version: 'v2.2.4'
+      url: 'https://github.com/Forceu/Gokapi/releases/tag/v2.2.4'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Gokapi]
-  - [v2.2.4](https://github.com/Forceu/Gokapi/releases/tag/v2.2.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://gokapi.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `gokapi`
 - **Client Secret:** `insecure_secret`
 - **Authorized Groups:** `gokapi-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -118,7 +127,6 @@ Multiple authorized groups can be separated with a semicolon, and `*` can be use
 - [Gokapi OpenID Connect Examples Documentation](https://gokapi.readthedocs.io/en/stable/examples.html)
 - [Gokapi Setup Documentation](https://gokapi.readthedocs.io/en/stable/setup.html)
 
-[Authelia]: https://www.authelia.com
 [Gokapi]: https://github.com/Forceu/Gokapi
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -1,0 +1,8 @@
+---
+# Proxy name to logo path for the proxy support matrix; proxies without a logo get a lettered tile.
+Traefik: '/images/logos/traefik.png'
+Caddy: '/images/logos/caddy.png'
+Envoy: '/images/logos/envoy.png'
+NGINX: '/images/logos/nginx.png'
+HAProxy: '/images/logos/haproxy.png'
+...

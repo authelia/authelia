@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Kavita'
+      version: 'v0.9.1.4'
+      url: 'https://github.com/Kareadita/Kavita/releases/tag/v0.9.1.4'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Kavita]
-  - [v0.9.1.4](https://github.com/Kareadita/Kavita/releases/tag/v0.9.1.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://kavita.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -45,6 +52,8 @@ This example makes the following assumptions:
 - **Roles Prefix:** `kavita-`
   - Users who should be able to log in must be a member of the `kavita-login` group when
     [syncing user settings with OIDC roles](#web-gui).
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -125,7 +134,6 @@ full list of roles.
 
 - [Kavita OpenID Connect Documentation](https://wiki.kavitareader.com/guides/admin-settings/open-id-connect/)
 
-[Authelia]: https://www.authelia.com
 [Kavita]: https://www.kavitareader.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

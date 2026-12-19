@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Arcane'
+      version: 'v1.16.3'
+      url: 'https://github.com/ofkm/arcane/releases/tag/v1.16.3'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,18 +35,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Arcane]
-  - [v1.16.3](https://github.com/ofkm/arcane/releases/tag/v1.16.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://arcane.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `arcane`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -140,7 +149,6 @@ To configure [Arcane] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 
 - [Arcane OIDC Single Sign-On Documentation](https://getarcane.app/docs/configuration/sso)
 
-[Authelia]: https://www.authelia.com
 [Arcane]: https://getarcane.app/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.19'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.19'
+    - name: 'Stirling-PDF'
+      version: 'v0.42.0'
+      url: 'https://github.com/Stirling-Tools/Stirling-PDF/releases/tag/v0.42.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/stirling-pdf/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.19](https://github.com/authelia/authelia/releases/tag/v4.38.19)
-- [Stirling-PDF]
-  - [v0.42.0](https://github.com/Stirling-Tools/Stirling-PDF/releases/tag/v0.42.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://stirlingpdf.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `stirlingpdf`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -141,7 +150,6 @@ services:
 
 - [Stirling-PDF SSO Documentation](https://docs.stirlingpdf.com/Advanced%20Configuration/Single%20Sign-On%20Configuration)
 
-[Authelia]: https://www.authelia.com
 [Stirling-PDF]: https://www.stirlingpdf.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

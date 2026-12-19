@@ -58,7 +58,7 @@ mainSections = ["overview", "configuration", "integration", "contributing", "roa
   alertDismissable = false # true (default) or false
 
   # Bootstrap
-  bootstrapJavascript = true # false (default) or true
+  bootstrapJavascript = false # assets/js/custom.js imports all of bootstrap; loading it twice doubles every data-api handler
 
   # Nav
   # sectionNav = ["docs"] # ["docs"] (default) or list of sections (e.g. ["docs", "guides"])

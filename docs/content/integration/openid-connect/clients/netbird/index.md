@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Networking and VPN'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.8'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.8'
+    - name: 'NetBird'
+      version: 'v0.36.3'
+      url: 'https://github.com/netbirdio/netbird/releases/tag/v0.36.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/netbird/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.8](https://github.com/authelia/authelia/releases/tag/v4.38.8)
-- [NetBird]
-  - [v0.36.3](https://github.com/netbirdio/netbird/releases/tag/v0.36.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URIs in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `netbird`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -183,7 +192,6 @@ configuration:
 
 - [NetBird Identity Providers Documentation](https://docs.netbird.io/selfhosted/identity-providers)
 
-[Authelia]: https://www.authelia.com
 [NetBird]: https://netbird.io/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

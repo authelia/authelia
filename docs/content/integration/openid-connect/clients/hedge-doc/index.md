@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.16'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.16'
+    - name: 'HedgeDoc'
+      version: 'v1.10.0'
+      url: 'https://github.com/hedgedoc/hedgedoc/releases/tag/1.10.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/hedge-doc/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.16](https://github.com/authelia/authelia/releases/tag/v4.38.16)
-- [HedgeDoc]
-  - [v1.10.0](https://github.com/hedgedoc/hedgedoc/releases/tag/1.10.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://hedgedoc.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `hedgedoc`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -140,6 +149,5 @@ services:
 - [HedgeDoc OAuth2 Login Documentation](https://docs.hedgedoc.org/configuration/#oauth2-login)
 
 [HedgeDoc]: https://hedgedoc.org/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

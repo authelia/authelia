@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'MediaWiki'
+      version: 'v1.46.2'
+      url: 'https://www.mediawiki.org/wiki/Release_notes'
+    - name: 'OpenID Connect Extension'
+      version: 'v8.3.0'
+      url: 'https://www.mediawiki.org/wiki/Extension:OpenID_Connect'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,19 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [MediaWiki]
-  - [v1.46.2](https://www.mediawiki.org/wiki/Release_notes)
-  - [OpenID Connect Extension v8.3.0](https://www.mediawiki.org/wiki/Extension:OpenID_Connect)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://mediawiki.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -46,6 +55,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `mediawiki`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -120,7 +131,6 @@ After installing the extensions run the `maintenance/run.php update` script to c
 - [MediaWiki OpenID Connect Extension Documentation](https://www.mediawiki.org/wiki/Extension:OpenID_Connect)
 - [MediaWiki PluggableAuth Extension Documentation](https://www.mediawiki.org/wiki/Extension:PluggableAuth)
 
-[Authelia]: https://www.authelia.com
 [MediaWiki]: https://www.mediawiki.org/
 [PluggableAuth]: https://www.mediawiki.org/wiki/Extension:PluggableAuth
 [OpenID Connect Extension]: https://www.mediawiki.org/wiki/Extension:OpenID_Connect
