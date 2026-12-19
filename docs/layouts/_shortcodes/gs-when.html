@@ -1,0 +1,17 @@
+{{- /* Prose that applies only to some choices, e.g. {{< gs-when users="lldap,openldap" >}}. Every argument is an axis; each lists the choices it applies to. The label says which, for readers without JavaScript. */ -}}
+{{- $data := hugo.Data.getstarted -}}
+{{- $attrs := slice -}}
+{{- $labels := slice -}}
+{{- range $axis := $data.axes }}
+{{- with $.Get $axis.name }}
+{{- $values := split . "," }}
+{{- $attrs = $attrs | append (printf "data-gs-%s=%q" $axis.name (delimit $values " ")) }}
+{{- $names := slice }}
+{{- range $values }}{{ $v := . }}{{ range where $axis.choices "value" $v }}{{ $names = $names | append .label }}{{ end }}{{ end }}
+{{- $labels = $labels | append (printf "%s: %s" $axis.label (delimit $names ", " " or ")) }}
+{{- end }}
+{{- end -}}
+<div class="au-gs-when" {{ delimit $attrs " " | safeHTMLAttr }}>
+<p class="au-gs-label">{{ delimit $labels " · " }}</p>
+{{ .Inner | .Page.RenderString (dict "display" "block") }}
+</div>

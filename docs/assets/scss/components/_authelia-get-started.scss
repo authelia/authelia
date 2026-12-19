@@ -1,0 +1,148 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Get started guide: the picker, prose variants and assembled files (assets/js/get-started/page.js).
+.au-gs-picker {
+  container-type: inline-size;
+  display: grid;
+  gap: 20px;
+  margin: 24px 0 32px;
+  padding: 20px;
+  border: 1px solid var(--au-border);
+  border-radius: 14px;
+  background: var(--au-card);
+  box-shadow: var(--au-shadow);
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    float: none;
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--au-muted);
+  }
+}
+
+// One column when narrow; three when there's room, with no column narrower than its choices so each axis stays on
+// one line, and the axes with the most choices taking two columns.
+.au-gs-axes {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px 24px;
+}
+
+@container (min-width: 580px) {
+  .au-gs-axes {
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  }
+
+  .au-gs-wide {
+    grid-column: span 2;
+  }
+}
+
+.au-gs-rule {
+  margin: 16px 0;
+  border-color: var(--au-border);
+  opacity: 1;
+}
+
+.au-gs-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.au-gs-choice {
+  padding: 5px 12px;
+  border: 1px solid var(--au-chip-border);
+  border-radius: 999px;
+  background: var(--au-chip-bg);
+  color: var(--au-chip-ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    background: var(--au-hover);
+  }
+}
+
+.btn-check:checked + .au-gs-choice {
+  border-color: var(--au-primary);
+  background: var(--au-primary);
+  color: #fff;
+}
+
+.btn-check:focus-visible + .au-gs-choice {
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--au-ring);
+}
+
+.au-gs-values {
+  padding-top: 16px !important;
+  border-top: 1px solid var(--au-border) !important;
+}
+
+.au-gs-note {
+  margin-bottom: 10px;
+  font-size: 0.875rem;
+  color: var(--au-muted);
+}
+
+.au-gs-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 16px;
+
+  .form-label {
+    margin-bottom: 4px;
+    font-size: 0.875rem;
+  }
+
+  .form-control {
+    border-color: var(--au-field-border);
+  }
+}
+
+// Without JavaScript every variant shows with its label; once the script runs only matching ones show, without labels.
+.au-gs-when {
+  margin: 0 0 16px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--au-note-border);
+}
+
+.au-gs-label {
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--au-muted);
+}
+
+.au-gs-ready {
+  .au-gs-when {
+    padding: 0;
+    border: 0;
+  }
+
+  .au-gs-label {
+    display: none;
+  }
+}
+
+.au-gs-picker [hidden],
+.au-gs-when[hidden],
+.au-gs-file[hidden] {
+  display: none !important;
+}

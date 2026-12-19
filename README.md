@@ -144,24 +144,8 @@ Authelia works in combination with [nginx], [Traefik], [Caddy], [Skipper], [Envo
 
 ## Getting Started
 
-See the [Get Started Guide](https://www.authelia.com/integration/prologue/get-started/) or one of the curated examples
-below.
-
-### docker compose
-
-The `docker compose` bundles act as a starting point for anyone wanting to see Authelia in action. You will have to
-customize them to your needs as they come with self-signed certificates.
-
-#### [Local](https://www.authelia.com/integration/deployment/docker/#local)
-The Local compose bundle is intended to test Authelia without worrying about configuration.
-It's meant to be used for scenarios where the server is not be exposed to the internet.
-Domains will be defined in the local hosts file and self-signed certificates will be utilized.
-
-#### [Lite](https://www.authelia.com/integration/deployment/docker/#lite)
-The Lite compose bundle is intended for scenarios where the server will be exposed to the internet, domains and DNS will
-need to be setup accordingly and certificates will be generated through LetsEncrypt. The Lite element refers to minimal
-external dependencies; File based user storage, SQLite based configuration storage. In this configuration, the service
-will not scale well.
+See the [Get Started Guide](https://www.authelia.com/integration/prologue/get-started/): pick your proxy, storage, users
+and sessions, and it gives you every file and command for a working `docker compose` deployment.
 
 ## Deployment
 

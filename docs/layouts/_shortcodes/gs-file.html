@@ -1,0 +1,11 @@
+{{- /* A file or terminal block the guide assembles from data/getstarted.yaml for the reader's choices, e.g. {{< gs-file name="compose" >}}. Uses the site's code frame so the copy button and styles apply. */ -}}
+{{- $name := .Get "name" -}}
+{{- $file := index (where hugo.Data.getstarted.files "name" $name) 0 -}}
+{{- if not $file }}{{ errorf "gs-file: unknown file %q in %s" $name .Position }}{{ end -}}
+{{- $terminal := eq $file.lang "shell" -}}
+<div class="expressive-code au-code au-gs-file" data-gs-file-block="{{ $name }}">
+  <figure class="frame{{ if $terminal }} is-terminal{{ end }} has-title not-content">
+    <figcaption class="header"><span class="title">{{ $file.path }}</span></figcaption>
+    <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-{{ $file.lang }}" data-gs-file="{{ $name }}">Pick your options above to see this file.</code></pre></div>
+  </figure>
+</div>

@@ -1,0 +1,47 @@
+{{- /* The get started guide's choices and values (assets/js/get-started/page.js). Only available choices are offered; the data travels as JSON for the assembler. */ -}}
+{{- $data := hugo.Data.getstarted -}}
+<form class="au-gs-picker" id="gs-picker" novalidate>
+  {{- range $row := slice "" "users" }}
+  <div class="au-gs-axes">
+    {{- range $data.axes }}
+    {{- $axis := . }}
+    {{- $choices := where .choices "available" true }}
+    {{- if and $choices (eq (.row | default "") $row) }}
+    <fieldset class="au-gs-axis{{ if .wide }} au-gs-wide{{ end }}" data-gs-axis="{{ .name }}"{{ with .requires }} data-gs-requires="{{ jsonify . }}"{{ end }}>
+      <legend>{{ .label }}</legend>
+      <div class="au-gs-choices">
+        {{- range $i, $c := $choices }}
+        <input class="btn-check" type="radio" name="gs-{{ $axis.name }}" id="gs-{{ $axis.name }}-{{ $c.value }}" value="{{ $c.value }}" autocomplete="off"{{ if eq $i 0 }} checked{{ end }}>
+        <label class="au-gs-choice" for="gs-{{ $axis.name }}-{{ $c.value }}">{{ $c.label }}</label>
+        {{- end }}
+      </div>
+    </fieldset>
+    {{- end }}
+    {{- end }}
+  </div>
+  {{- end }}
+  <fieldset class="au-gs-values">
+    <legend>Your values</legend>
+    <p class="au-gs-note">Used in every file and command below. They stay in this browser; passwords are never asked for here.</p>
+    <div class="au-gs-fields">
+      <div class="au-gs-field">
+        <label class="form-label" for="gs-value-domain">Domain</label>
+        <input class="form-control" type="text" id="gs-value-domain" data-gs-value="domain" autocomplete="off" spellcheck="false" placeholder="example.com">
+      </div>
+      <div class="au-gs-field">
+        <label class="form-label" for="gs-value-subdomain-authelia">Authelia subdomain</label>
+        <input class="form-control" type="text" id="gs-value-subdomain-authelia" data-gs-value="subdomain-authelia" autocomplete="off" spellcheck="false" placeholder="auth">
+      </div>
+    </div>
+    <hr class="au-gs-rule">
+    <div class="au-gs-fields">
+      {{- range $data.values }}
+      <div class="au-gs-field">
+        <label class="form-label" for="gs-value-{{ .name }}">{{ .label }}</label>
+        <input class="form-control" type="text" id="gs-value-{{ .name }}" data-gs-value="{{ .name }}" autocomplete="off" spellcheck="false" placeholder="{{ .default }}">
+      </div>
+      {{- end }}
+    </div>
+  </fieldset>
+</form>
+<script type="application/json" id="gs-data">{{ $data | jsonify | safeJS }}</script>

@@ -7,6 +7,7 @@
 import * as bootstrap from "bootstrap";
 import { initClientDirectory } from "./clients-filter.js";
 import { initSiteVariables } from "./site-variables.js";
+import { initGetStarted } from "./get-started/page.js";
 
 window.bootstrap = bootstrap;
 
@@ -119,3 +120,5 @@ if (stepNavs.length > 0 && "IntersectionObserver" in window) {
 }
 
 initClientDirectory();
+
+initGetStarted();

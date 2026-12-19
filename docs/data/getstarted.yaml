@@ -1,0 +1,639 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# The get started guide's choices and files. Each file is the matching pieces joined in order; a piece's `when` lists
+# the choices it applies to (an empty `when` always applies). Placeholders are @name@, or @name:format@ to escape the
+# value for where it lands (see FORMATS in assets/js/get-started/assemble.js). Choices with `available: false` are
+# hidden until they work end to end. Axes with `row: 'users'` show in the picker's second row, and `wide: true` ones
+# take two of its three columns. Pieces are YAML and shell indented as they appear in their own file, so the
+# indentation and line length rules can't apply to them.
+# yamllint disable rule:indentation rule:line-length
+---
+axes:
+  - name: 'deployment'
+    label: 'Deployment'
+    choices:
+      - {value: 'docker', label: 'Docker', available: true}
+      - {value: 'bare-metal', label: 'Bare-metal', available: false}
+  - name: 'install'
+    label: 'Install method'
+    requires: {deployment: ['bare-metal']}
+    choices:
+      - {value: 'debian', label: 'Debian / Ubuntu (APT)', available: false}
+      - {value: 'arch', label: 'Arch Linux', available: false}
+      - {value: 'nix', label: 'Nix', available: false}
+      - {value: 'freebsd', label: 'FreeBSD', available: false}
+      - {value: 'binary', label: 'Binary with systemd', available: false}
+  - name: 'proxy'
+    label: 'Proxy'
+    choices:
+      - {value: 'traefik', label: 'Traefik', available: true}
+      - {value: 'caddy', label: 'Caddy', available: false}
+      - {value: 'envoy', label: 'Envoy', available: false}
+      - {value: 'nginx', label: 'NGINX', available: false}
+  - name: 'certificates'
+    label: 'Certificates'
+    choices:
+      - {value: 'local', label: 'Self-Signed', available: true}
+      - {value: 'letsencrypt', label: "Let's Encrypt", available: false}
+  - name: 'storage'
+    label: 'Storage'
+    wide: true
+    choices:
+      - {value: 'sqlite', label: 'SQLite', available: true}
+      - {value: 'postgres', label: 'PostgreSQL', available: true}
+      - {value: 'mysql', label: 'MySQL', available: true}
+  - name: 'users'
+    label: 'Users'
+    row: 'users'
+    choices:
+      - {value: 'file', label: 'File', available: true}
+      - {value: 'lldap', label: 'LLDAP', available: true}
+      - {value: 'openldap', label: 'OpenLDAP', available: true}
+  - name: 'ldapui'
+    label: 'LDAP web UI'
+    row: 'users'
+    wide: true
+    requires: {users: ['openldap']}
+    choices:
+      - {value: 'phpldapadmin', label: 'phpLDAPadmin', available: true}
+      - {value: 'lam', label: 'LDAP Account Manager', available: true}
+  - name: 'sessions'
+    label: 'Sessions'
+    choices:
+      - {value: 'internal', label: 'Internal', available: true}
+      - {value: 'redis', label: 'Redis cache', available: true}
+
+values:
+  - {name: 'username', label: 'Username', default: 'john', allow: 'a-z0-9._-'}
+  - {name: 'displayname', label: 'Display name', default: 'John Doe'}
+  - {name: 'email', label: 'Email', default: 'john@example.com'}
+
+files:
+  - name: 'setup'
+    path: 'setup.sh'
+    lang: 'shell'
+    pieces:
+      - when: {}
+        text: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p authelia certs secrets
+          [ -f .env ] || printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
+      - when: {proxy: ['traefik']}
+        text: |
+          mkdir -p traefik
+      - when: {users: ['lldap']}
+        text: |
+          mkdir -p lldap/bootstrap/user-configs
+      - when: {users: ['openldap']}
+        text: |
+          mkdir -p openldap/ldif
+      - when: {}
+        text: |
+          authelia() {
+            docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work --entrypoint authelia \
+              'authelia/authelia:4.40.0' "$@"
+          }
+          secret() {
+            [ -f "secrets/$1" ] || authelia crypto rand --length 64 --charset alphanumeric --file "secrets/$1" "${@:2}"
+          }
+      - when: {users: ['file', 'lldap', 'openldap']}
+        text: |
+          password() {
+            local value
+            read -rsp "Choose a password for $1: " value
+            echo >&2
+            [ -n "$value" ] || { echo 'The password must not be empty.' >&2; return 1; }
+            printf '%s' "$value"
+          }
+      - when: {certificates: ['local']}
+        text: |
+          [ -f certs/public.crt ] || authelia crypto certificate rsa generate --directory certs \
+            --common-name '@domain@' --sans '@domain@,*.@domain@'
+      - when: {}
+        text: |
+          secret SESSION_SECRET
+          secret STORAGE_ENCRYPTION_KEY
+          secret RESET_PASSWORD_JWT_SECRET
+      - when: {storage: ['postgres']}
+        text: |
+          secret POSTGRES_PASSWORD --mode-files 0644
+      - when: {storage: ['mysql']}
+        text: |
+          secret MYSQL_PASSWORD --mode-files 0644
+      - when: {sessions: ['redis']}
+        text: |
+          secret REDIS_PASSWORD --mode-files 0644
+      - when: {users: ['lldap']}
+        text: |
+          secret LLDAP_JWT_SECRET --mode-files 0644
+          secret LLDAP_KEY_SEED --mode-files 0644
+          secret LLDAP_ADMIN_PASSWORD --mode-files 0644
+          secret LDAP_AUTHELIA_PASSWORD
+          if [ ! -f secrets/USER_PASSWORD ]; then
+            PASSWORD="$(password '@username@')"
+            (umask 077 && printf '%s' "$PASSWORD" > secrets/USER_PASSWORD)
+            unset PASSWORD
+          fi
+      - when: {users: ['openldap']}
+        text: |
+          ldaphash() {
+            docker run --rm -i --entrypoint sh 'osixia/openldap:2.6.15' -c \
+              'set -a; . /container/environment/.env; . /container/environment/.env.ctl; set +a; openldap-ctl password hash --stdin'
+          }
+          secret OPENLDAP_ADMIN_PASSWORD
+          secret LDAP_AUTHELIA_PASSWORD
+          if [ ! -f secrets/openldap.env ]; then
+            ADMIN="$(ldaphash < secrets/OPENLDAP_ADMIN_PASSWORD)"
+            MANAGEMENT="$(ldaphash < secrets/LDAP_AUTHELIA_PASSWORD)"
+            [ -n "$ADMIN" ] && [ -n "$MANAGEMENT" ]
+            (umask 077 && printf "OPENLDAP_BOOTSTRAP_%s_PASSWORD_HASHED='%s'\n" CONFIG_ROOT "$ADMIN" DATA_ROOT "$ADMIN" DATA_MANAGEMENT "$MANAGEMENT" > secrets/openldap.env)
+            unset ADMIN MANAGEMENT
+          fi
+          if [ ! -f openldap/ldif/50-users.ldif ]; then
+            PASSWORD="$(password '@username@')"
+            HASH="$(printf '%s' "$PASSWORD" | ldaphash)"
+            [ -n "$HASH" ]
+            cat > openldap/ldif/50-users.ldif <<EOF
+          dn: uid=@username@,ou=users,@domain-dn@
+          objectClass: inetOrgPerson
+          uid: @username@
+          cn: @displayname:heredoc@
+          sn: @displayname:heredoc@
+          displayName: @displayname:heredoc@
+          mail: @email:heredoc@
+          userPassword: ${HASH}
+
+          dn: cn=admins,ou=groups,@domain-dn@
+          objectClass: groupOfNames
+          cn: admins
+          member: uid=@username@,ou=users,@domain-dn@
+          EOF
+            unset PASSWORD HASH
+          fi
+      - when: {ldapui: ['lam']}
+        text: |
+          [ -f secrets/lam.env ] || (umask 077 && printf "LAM_PASSWORD='%s'\n" "$(authelia crypto rand --length 32 --charset alphanumeric | sed 's/^Random Value: //')" > secrets/lam.env)
+      - when: {users: ['file']}
+        text: |
+          if [ ! -f authelia/users_database.yml ]; then
+            PASSWORD="$(password '@username@')"
+            DIGEST="$(authelia crypto hash generate argon2 --password "$PASSWORD" | sed -n 's/^Digest: //p')"
+            [ -n "$DIGEST" ]
+            cat > authelia/users_database.yml <<EOF
+          users:
+            '@username@':
+              disabled: false
+              displayname: '@displayname:yaml:heredoc@'
+              password: '${DIGEST}'
+              email: '@email:yaml:heredoc@'
+              groups:
+                - 'admins'
+          EOF
+            unset PASSWORD DIGEST
+          fi
+
+  - name: 'compose'
+    path: 'compose.yml'
+    lang: 'yaml'
+    pieces:
+      - when: {}
+        text: |
+          ---
+          networks:
+            net: {}
+
+          services:
+            authelia:
+              image: 'authelia/authelia:4.40.0'
+              restart: 'unless-stopped'
+              volumes:
+                - './authelia:/config'
+                - './secrets:/secrets:ro'
+              networks:
+                net: {}
+              environment:
+                TZ: 'UTC'
+                PUID: '${PUID}'
+                PGID: '${PGID}'
+                AUTHELIA_SESSION_SECRET_FILE: '/secrets/SESSION_SECRET'
+                AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: '/secrets/STORAGE_ENCRYPTION_KEY'
+                AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE: '/secrets/RESET_PASSWORD_JWT_SECRET'
+      - when: {storage: ['postgres']}
+        text: |2
+                AUTHELIA_STORAGE_POSTGRES_PASSWORD_FILE: '/secrets/POSTGRES_PASSWORD'
+      - when: {storage: ['mysql']}
+        text: |2
+                AUTHELIA_STORAGE_MYSQL_PASSWORD_FILE: '/secrets/MYSQL_PASSWORD'
+      - when: {sessions: ['redis']}
+        text: |2
+                AUTHELIA_CACHE_REDIS_PASSWORD_FILE: '/secrets/REDIS_PASSWORD'
+      - when: {users: ['lldap', 'openldap']}
+        text: |2
+                AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE: '/secrets/LDAP_AUTHELIA_PASSWORD'
+      - when: [{storage: ['postgres', 'mysql']}, {sessions: ['redis']}, {users: ['lldap', 'openldap']}]
+        text: |2
+              depends_on:
+      - when: {storage: ['postgres']}
+        text: |2
+                postgres:
+                  condition: 'service_healthy'
+      - when: {storage: ['mysql']}
+        text: |2
+                mysql:
+                  condition: 'service_healthy'
+      - when: {sessions: ['redis']}
+        text: |2
+                redis:
+                  condition: 'service_healthy'
+      - when: {users: ['lldap']}
+        text: |2
+                lldap:
+                  condition: 'service_healthy'
+      - when: {users: ['openldap']}
+        text: |2
+                openldap:
+                  condition: 'service_healthy'
+      - when: {proxy: ['traefik']}
+        text: |2
+              labels:
+                traefik.enable: 'true'
+                traefik.http.routers.authelia.rule: 'Host(`@subdomain-authelia@.@domain@`)'
+                traefik.http.routers.authelia.entrypoints: 'https'
+                traefik.http.routers.authelia.tls: 'true'
+                traefik.http.middlewares.authelia.forwardAuth.address: 'http://authelia:9091/api/authz/forward-auth'
+                traefik.http.middlewares.authelia.forwardAuth.trustForwardHeader: 'true'
+                traefik.http.middlewares.authelia.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Name,Remote-Email'
+
+            traefik:
+              image: 'traefik:v3.8.3'
+              restart: 'unless-stopped'
+              command:
+                - '--providers.docker=true'
+                - '--providers.docker.exposedByDefault=false'
+                - '--providers.file.directory=/etc/traefik/dynamic'
+                - '--entrypoints.http.address=:80'
+                - '--entrypoints.http.http.redirections.entrypoint.to=https'
+                - '--entrypoints.http.http.redirections.entrypoint.scheme=https'
+                - '--entrypoints.https.address=:443'
+              ports:
+                - '80:80'
+                - '443:443'
+              volumes:
+                - '/var/run/docker.sock:/var/run/docker.sock:ro'
+                - './traefik:/etc/traefik/dynamic:ro'
+                - './certs:/certs:ro'
+              networks:
+                net: {}
+
+            secure:
+              image: 'traefik/whoami:v1.12.0'
+              restart: 'unless-stopped'
+              networks:
+                net: {}
+              labels:
+                traefik.enable: 'true'
+                traefik.http.routers.secure.rule: 'Host(`secure.@domain@`)'
+                traefik.http.routers.secure.entrypoints: 'https'
+                traefik.http.routers.secure.tls: 'true'
+                traefik.http.routers.secure.middlewares: 'authelia@docker'
+      - when: {storage: ['postgres']}
+        text: |2
+
+            postgres:
+              image: 'postgres:19'
+              restart: 'unless-stopped'
+              volumes:
+                - './data/postgres:/var/lib/postgresql'
+                - './secrets:/secrets:ro'
+              networks:
+                net: {}
+              environment:
+                POSTGRES_DB: 'authelia'
+                POSTGRES_USER: 'authelia'
+                POSTGRES_PASSWORD_FILE: '/secrets/POSTGRES_PASSWORD'
+              healthcheck:
+                test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'authelia', '-d', 'authelia']
+                interval: '5s'
+                timeout: '5s'
+                retries: 20
+      - when: {storage: ['mysql']}
+        text: |2
+
+            mysql:
+              image: 'mysql:26.10'
+              restart: 'unless-stopped'
+              volumes:
+                - './data/mysql:/var/lib/mysql'
+                - './secrets:/secrets:ro'
+              networks:
+                net: {}
+              environment:
+                MYSQL_DATABASE: 'authelia'
+                MYSQL_USER: 'authelia'
+                MYSQL_PASSWORD_FILE: '/secrets/MYSQL_PASSWORD'
+                MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+              healthcheck:
+                test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '--silent']
+                interval: '5s'
+                timeout: '5s'
+                retries: 30
+      - when: {sessions: ['redis']}
+        text: |2
+
+            redis:
+              image: 'redis:8.12-alpine'
+              restart: 'unless-stopped'
+              command: ['sh', '-c', 'exec redis-server --requirepass "$$(cat /secrets/REDIS_PASSWORD)"']
+              volumes:
+                - './data/redis:/data'
+                - './secrets:/secrets:ro'
+              networks:
+                net: {}
+              healthcheck:
+                test: ['CMD-SHELL', 'redis-cli --no-auth-warning -a "$$(cat /secrets/REDIS_PASSWORD)" ping | grep -q PONG']
+                interval: '5s'
+                timeout: '5s'
+                retries: 20
+      - when: {users: ['lldap']}
+        text: |2
+
+            lldap:
+              image: 'lldap/lldap:v0.6.4'
+              restart: 'unless-stopped'
+              volumes:
+                - './data/lldap:/data'
+                - './secrets:/secrets:ro'
+              networks:
+                net: {}
+              environment:
+                TZ: 'UTC'
+                LLDAP_LDAP_BASE_DN: '@domain-dn@'
+                LLDAP_JWT_SECRET_FILE: '/secrets/LLDAP_JWT_SECRET'
+                LLDAP_KEY_SEED_FILE: '/secrets/LLDAP_KEY_SEED'
+                LLDAP_LDAP_USER_PASS_FILE: '/secrets/LLDAP_ADMIN_PASSWORD'
+              healthcheck:
+                test: ['CMD', '/app/lldap', 'healthcheck', '--config-file', '/data/lldap_config.toml']
+                interval: '5s'
+                timeout: '5s'
+                retries: 20
+              labels:
+                traefik.enable: 'true'
+                traefik.http.routers.lldap.rule: 'Host(`lldap.@domain@`)'
+                traefik.http.routers.lldap.entrypoints: 'https'
+                traefik.http.routers.lldap.tls: 'true'
+                traefik.http.routers.lldap.middlewares: 'authelia@docker'
+                traefik.http.services.lldap.loadbalancer.server.port: '17170'
+
+            lldap-bootstrap:
+              image: 'lldap/lldap:v0.6.4'
+              profiles: ['bootstrap']
+              entrypoint: ['/app/bootstrap.sh']
+              depends_on:
+                lldap:
+                  condition: 'service_healthy'
+              volumes:
+                - './lldap/bootstrap:/bootstrap:ro'
+                - './secrets:/secrets:ro'
+              networks:
+                net: {}
+              environment:
+                LLDAP_URL: 'http://lldap:17170'
+                LLDAP_ADMIN_PASSWORD_FILE: '/secrets/LLDAP_ADMIN_PASSWORD'
+      - when: {users: ['openldap']}
+        text: |2
+
+            openldap:
+              image: 'osixia/openldap:2.6.15'
+              restart: 'unless-stopped'
+              env_file:
+                - './secrets/openldap.env'
+              environment:
+                OPENLDAP_URLS: 'ldap://:389 ldapi:///'
+                OPENLDAP_BOOTSTRAP_ORGANIZATION: '@domain@'
+                OPENLDAP_BOOTSTRAP_SUFFIX: '@domain-dn@'
+                OPENLDAP_BOOTSTRAP_SCHEMAS: 'core.ldif cosine.ldif inetorgperson.ldif rfc2307bis.ldif'
+                OPENLDAP_BOOTSTRAP_DATA_TREE: 'true'
+                OPENLDAP_BOOTSTRAP_DATA_MANAGEMENT: 'true'
+              volumes:
+                - 'openldap-config:/etc/openldap/slapd.d'
+                - 'openldap-data:/var/lib/openldap/openldap-data'
+                - './openldap/ldif:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro'
+              networks:
+                net: {}
+              healthcheck:
+                test: ['CMD-SHELL', 'ldapsearch -x -H ldap://127.0.0.1 -b "" -s base namingContexts | grep -q namingContexts']
+                interval: '5s'
+                timeout: '5s'
+                retries: 30
+      - when: {ldapui: ['phpldapadmin']}
+        text: |2
+
+            phpldapadmin:
+              image: 'osixia/phpldapadmin:0.9.0'
+              restart: 'unless-stopped'
+              environment:
+                PHPLDAPADMIN_LDAP_HOSTS: 'openldap'
+                PHPLDAPADMIN_HTTPS: 'false'
+              networks:
+                net: {}
+              labels:
+                traefik.enable: 'true'
+                traefik.http.routers.ldap.rule: 'Host(`ldap.@domain@`)'
+                traefik.http.routers.ldap.entrypoints: 'https'
+                traefik.http.routers.ldap.tls: 'true'
+                traefik.http.routers.ldap.middlewares: 'authelia@docker'
+                traefik.http.services.ldap.loadbalancer.server.port: '80'
+      - when: {ldapui: ['lam']}
+        text: |2
+
+            lam:
+              image: 'ldapaccountmanager/lam:8.3'
+              restart: 'unless-stopped'
+              env_file:
+                - './secrets/lam.env'
+              environment:
+                LDAP_SERVER: 'ldap://openldap:389'
+                LDAP_DOMAIN: '@domain@'
+                LDAP_BASE_DN: '@domain-dn@'
+                LDAP_USERS_DN: 'ou=users,@domain-dn@'
+                LDAP_GROUPS_DN: 'ou=groups,@domain-dn@'
+                LDAP_USER: 'cn=admin,@domain-dn@'
+              networks:
+                net: {}
+              labels:
+                traefik.enable: 'true'
+                traefik.http.routers.ldap.rule: 'Host(`ldap.@domain@`)'
+                traefik.http.routers.ldap.entrypoints: 'https'
+                traefik.http.routers.ldap.tls: 'true'
+                traefik.http.routers.ldap.middlewares: 'authelia@docker'
+                traefik.http.services.ldap.loadbalancer.server.port: '80'
+      - when: {users: ['openldap']}
+        text: |
+
+          volumes:
+            openldap-config: {}
+            openldap-data: {}
+
+  - name: 'traefik'
+    path: 'traefik/certificates.yml'
+    lang: 'yaml'
+    pieces:
+      - when: {proxy: ['traefik'], certificates: ['local']}
+        text: |
+          ---
+          tls:
+            stores:
+              default:
+                defaultCertificate:
+                  certFile: '/certs/public.crt'
+                  keyFile: '/certs/private.pem'
+
+  - name: 'lldap-user'
+    path: 'lldap/bootstrap/user-configs/user.json'
+    lang: 'json'
+    pieces:
+      - when: {users: ['lldap']}
+        text: |
+          {
+            "id": "@username@",
+            "email": "@email:json@",
+            "displayName": "@displayname:json@",
+            "password_file": "/secrets/USER_PASSWORD",
+            "groups": ["lldap_admin"]
+          }
+
+  - name: 'lldap-authelia'
+    path: 'lldap/bootstrap/user-configs/authelia.json'
+    lang: 'json'
+    pieces:
+      - when: {users: ['lldap']}
+        text: |
+          {
+            "id": "authelia",
+            "email": "authelia@@domain@",
+            "displayName": "Authelia",
+            "password_file": "/secrets/LDAP_AUTHELIA_PASSWORD",
+            "groups": ["lldap_password_manager"]
+          }
+
+  - name: 'configuration'
+    path: 'authelia/configuration.yml'
+    lang: 'yaml'
+    pieces:
+      - when: {}
+        text: |
+          ---
+          server:
+            address: 'tcp://:9091'
+
+          log:
+            level: 'info'
+
+          access_control:
+            default_policy: 'deny'
+            rules:
+              - domain: '*.@domain@'
+                policy: 'one_factor'
+
+          notifier:
+            filesystem:
+              filename: '/config/notification.txt'
+      - when: {users: ['file']}
+        text: |
+
+          authentication_backend:
+            file:
+              path: '/config/users_database.yml'
+      - when: {users: ['lldap']}
+        text: |
+
+          authentication_backend:
+            ldap:
+              implementation: 'lldap'
+              address: 'ldap://lldap:3890'
+              base_dn: '@domain-dn@'
+              user: 'uid=authelia,ou=people,@domain-dn@'
+      - when: {users: ['openldap']}
+        text: |
+
+          authentication_backend:
+            ldap:
+              implementation: 'rfc2307bis'
+              address: 'ldap://openldap:389'
+              base_dn: '@domain-dn@'
+              additional_users_dn: 'ou=users'
+              additional_groups_dn: 'ou=groups'
+              user: 'cn=management,ou=services,@domain-dn@'
+      - when: {}
+        text: |
+
+          session:
+            cookies:
+              - domain: '@domain@'
+                authelia_url: 'https://@subdomain-authelia@.@domain@'
+                default_redirection_url: 'https://secure.@domain@'
+      - when: {sessions: ['internal']}
+        text: |2
+            storage: 'internal'
+      - when: {sessions: ['redis']}
+        text: |2
+            storage: 'cache'
+      - when: {storage: ['sqlite']}
+        text: |
+
+          storage:
+            local:
+              path: '/config/db.sqlite3'
+      - when: {storage: ['postgres']}
+        text: |
+
+          storage:
+            postgres:
+              address: 'tcp://postgres:5432'
+              database: 'authelia'
+              username: 'authelia'
+      - when: {storage: ['mysql']}
+        text: |
+
+          storage:
+            mysql:
+              address: 'tcp://mysql:3306'
+              database: 'authelia'
+              username: 'authelia'
+      - when: {sessions: ['redis']}
+        text: |
+
+          cache:
+            redis:
+              address: 'tcp://redis:6379'
+
+  - name: 'start'
+    path: 'start.sh'
+    lang: 'shell'
+    pieces:
+      - when: {}
+        text: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+      - when: {certificates: ['local']}
+        text: |
+          HOSTS='127.0.0.1 @subdomain-authelia@.@domain@ secure.@domain@'
+      - when: {certificates: ['local'], users: ['lldap']}
+        text: |
+          HOSTS="$HOSTS lldap.@domain@"
+      - when: {certificates: ['local'], users: ['openldap']}
+        text: |
+          HOSTS="$HOSTS ldap.@domain@"
+      - when: {certificates: ['local']}
+        text: |
+          grep -qF "$HOSTS" /etc/hosts || echo "$HOSTS" | sudo tee -a /etc/hosts
+      - when: {users: ['lldap']}
+        text: |
+          docker compose run --rm lldap-bootstrap
+      - when: {deployment: ['docker']}
+        text: |
+          docker compose up -d
+...

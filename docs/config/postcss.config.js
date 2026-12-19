@@ -58,6 +58,7 @@ const purgecss = purgeCSSPlugin({
       "is-active",
       "is-hidden",
       "is-on",
+      "au-gs-ready", // get-started/page.js
       "au-sitevars-open", // site-variables.js
     ],
     greedy: [/^DocSearch/, /^chroma$/], // chroma: Hugo stats omit highlighted token classes

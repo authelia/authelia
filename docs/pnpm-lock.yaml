@@ -291,6 +291,9 @@ importers:
       vite:
         specifier: 8.4.4
         version: 8.4.4(sass-embedded@1.109.0)(sass@1.109.0)(yaml@2.9.1)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     optionalDependencies:
       hugo-extended:
         specifier: 0.172.2

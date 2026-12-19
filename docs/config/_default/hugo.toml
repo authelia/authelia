@@ -110,3 +110,22 @@ copyRight = "Copyright (c) 2016-%s Authelia"
   [imaging.webp]
     hint = "photo"
     quality = 85
+
+# The adaptive get started guide targets Authelia 4.40.0, so it's only built for next and development until that
+# release; production and staging keep the legacy page at the same address. Remove both entries and the legacy page
+# when 4.40.0 is released.
+[[cascade]]
+  [cascade.build]
+    list = "never"
+    render = "never"
+  [cascade.target]
+    path = "/integration/prologue/get-started-legacy"
+    environment = "{next,development}"
+
+[[cascade]]
+  [cascade.build]
+    list = "never"
+    render = "never"
+  [cascade.target]
+    path = "/integration/prologue/get-started"
+    environment = "{production,staging}"

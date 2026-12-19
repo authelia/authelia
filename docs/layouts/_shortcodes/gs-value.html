@@ -1,0 +1,5 @@
+{{- /* A guide-only value from data/getstarted.yaml (username, display name, email), filled by assets/js/get-started/page.js. */ -}}
+{{- $name := .Get "name" -}}
+{{- $value := index (where hugo.Data.getstarted.values "name" $name) 0 -}}
+{{- if not $value }}{{ errorf "gs-value: unknown value %q in %s" $name .Position }}{{ end -}}
+<span class="site-variable-{{ $name }}">{{ $value.default }}</span>{{ "" -}}

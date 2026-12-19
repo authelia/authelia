@@ -10,7 +10,9 @@
     "ci": "hugo server --disableFastRender --noHTTPCache --disableLiveReload",
     "lint": "eslint --format visualstudio --no-warn-ignored --fix",
     "build": "hugo --minify --gc",
-    "preview": "vite preview --outDir public"
+    "preview": "vite preview --outDir public",
+    "test:get-started": "node --test tests/get-started/",
+    "e2e:get-started": "node --no-warnings tests/get-started/e2e.mjs"
   },
   "dependencies": {
     "@docsearch/css": "5.3.0",
@@ -45,7 +47,8 @@
     "postcss": "8.5.35",
     "postcss-cli": "12.0.0",
     "prettier": "3.10.3",
-    "vite": "8.4.4"
+    "vite": "8.4.4",
+    "yaml": "2.9.1"
   },
   "optionalDependencies": {
     "hugo-extended": "0.172.2",

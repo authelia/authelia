@@ -24,7 +24,7 @@ seo:
 {{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
 This guide is a temporary solution while we work to improve our "Getting Started" section of the website. It is likely this guide will **not** be updated for future versions. At such a time, a deprecation notice will be posted.
 
-This is not a demo. If you would like an all-in-one demo, please take a look at our [local bundle](https://www.authelia.com/integration/deployment/docker/#local).
+This is not a demo. If you would like an all-in-one starting point, please take a look at our [Get Started](../../integration/prologue/get-started.md) guide.
 {{< /callout >}}
 
 ## Assumptions and Adaptation

@@ -141,6 +141,7 @@ export function initSiteVariables(Offcanvas, root = document, storage = window.l
 
   panel.addEventListener("show.bs.offcanvas", () => {
     open = true;
+    saved = loadSaved(storage);
     root.documentElement.classList.add("au-sitevars-open");
     fillForm(form, saved);
     preview();
